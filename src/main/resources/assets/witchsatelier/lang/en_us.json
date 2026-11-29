@@ -46,6 +46,7 @@
   "item.witchsatelier.torn_page": "Crumpled Page",
   "item.witchsatelier.palm_quire.pages": "%s pages",
   "item.witchsatelier.palm_quire.hint": "Use to open · draw with a pen in the other hand · T tears a page out · click paper or crumpled pages onto it to put them in",
+  "item.witchsatelier.glyph_plate.hint": "Use to draw on it with a pen in the other hand · place it on any side of a block to keep its spell going · use it with an empty hand to switch it off and on",
   "item.witchsatelier.grimoire": "Old Grimoire",
   "item.witchsatelier.grimoire.desc": "Glyphs drawn long ago in lasting ink. They will not cast from the book; copy them.",
   "entity.witchsatelier.stranger": "Stranger",
@@ -190,6 +191,8 @@
   "advancements.witchsatelier.water.description": "Cast a glyph of water.",
   "advancements.witchsatelier.palm_quire.title": "Ready in the Hand",
   "advancements.witchsatelier.palm_quire.description": "Cast a glyph prepared on a page.",
+  "advancements.witchsatelier.lamplighter.title": "Lamplighter",
+  "advancements.witchsatelier.lamplighter.description": "Fix a Glyph Plate with a light glyph to a block and watch it shine.",
   "advancements.witchsatelier.birds.title": "Birds of Light",
   "advancements.witchsatelier.birds.description": "Send out birds made of the spell's light.",
   "advancements.witchsatelier.sylph_shoes.title": "Sylph Shoes",
@@ -236,6 +239,7 @@
   "subtitles.witchsatelier.knight_bind": "Binding light rings",
   "subtitles.witchsatelier.water_rush": "Water rushes",
   "block.witchsatelier.glowstone_path": "Glowstone Path",
+  "block.witchsatelier.glyph_plate": "Glyph Plate",
   "block.witchsatelier.dragon_teacup": "Palm Dragon Teacup",
   "glyph.witchsatelier.part.ring": "ring",
   "glyph.witchsatelier.part.sigil": "sigil (element)",
@@ -421,5 +425,6 @@
   "item.witchsatelier.glyph_arrow.hint": "Craft an arrow with paper or a torn page that has a glyph on it · shoot it from a bow, a crossbow or a dispenser",
   "entity.witchsatelier.glyph_arrow": "Glyph Arrow",
   "jei.witchsatelier.info.glyph_arrow": "Craft an arrow with a sheet of paper or a torn page that has a glyph on it. A dispenser shoots glyph arrows, and given a page with a glyph it casts the glyph from its own front, burning the page.",
+  "jei.witchsatelier.info.glyph_plate": "A small board to draw a glyph on with pen and ink, like a page. Fixed to the floor, a wall or a ceiling, it keeps its spell going for as long as it stays there: a Lantern makes a lamp, a Warming Hearth thaws the snow around it, a Wind Underfoot lifts whoever steps over it. Only spells that last while their glyph is whole hold on a plate; bolts, bursts, stone breaking and forbidden glyphs fizzle on it. Rain does not wash a plate. Break it to take it back, glyph and all.",
   "entity.witchsatelier.water_horse": "Water Horse"
 }

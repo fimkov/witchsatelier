@@ -232,7 +232,7 @@ public final class PageService {
         }
         if (len == 0) { len = 1; pot = 1; dur = 1; }
         ServerLevel level = player.serverLevel();
-        if (kind == PageKind.BOOTS) {
+        if (kind == PageKind.BOOTS || kind == PageKind.PLATE) {
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.8f);
             return;
         }
@@ -377,7 +377,7 @@ public final class PageService {
             return;
         }
         stack.set(ModComponents.GLYPH_PAGES.get(), gp);
-        if (kind == PageKind.PAPER || kind == PageKind.BOOK || kind == PageKind.BOOTS) {
+        if (kind == PageKind.PAPER || kind == PageKind.BOOK || kind == PageKind.BOOTS || kind == PageKind.PLATE) {
             if (any) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
             else stack.remove(DataComponents.ENCHANTMENT_GLINT_OVERRIDE);
         }
@@ -390,17 +390,8 @@ public final class PageService {
         if (pg == null || pg.isEmpty()) return null;
         GlyphReading r = GlyphAnalyzer.analyze(points(pg), PAGE_INK);
         if (r.ring() == null) return null;
-        double len = 0, pot = 0, dur = 0, mis = 0;
-        for (int i : r.usedStrokes()) {
-            PageStroke s = pg.strokes().get(i);
-            double l = Math.max(0.02, s.length());
-            len += l;
-            pot += l * s.ink().potency;
-            dur += l * s.ink().duration;
-            mis += l * s.ink().misfire;
-        }
-        if (len == 0) { len = 1; pot = 1; dur = 1; }
-        SpellProgram program = SpellCompiler.compile(r, plane, at.add(plane.normal().scale(0.05)), PageKind.PAPER.scale, pot / len, dur / len, mis / len);
+        double[] ink = inkOf(pg, r);
+        SpellProgram program = SpellCompiler.compile(r, plane, at.add(plane.normal().scale(0.05)), PageKind.PAPER.scale, ink[0], ink[1], ink[2]);
         if (program.form() == Form.FIZZLE) {
             GlyphService.fizzle(level, at, plane, 0.35);
             return null;
@@ -418,8 +409,30 @@ public final class PageService {
         return spell;
     }
 
+    /** The length-weighted potency, duration and misfire of the inks a page's glyph was read from. */
+    public static double[] inkOf(Page pg, GlyphReading r) {
+        double len = 0, pot = 0, dur = 0, mis = 0;
+        for (int i : r.usedStrokes()) {
+            PageStroke s = pg.strokes().get(i);
+            double l = Math.max(0.02, s.length());
+            len += l;
+            pot += l * s.ink().potency;
+            dur += l * s.ink().duration;
+            mis += l * s.ink().misfire;
+        }
+        if (len == 0) return new double[]{1, 1, 0};
+        return new double[]{pot / len, dur / len, mis / len};
+    }
+
+    /** A plate's glyph read and compiled in the plate's frame, or null when it holds no closed ring. */
+    public static GlyphReading readPlate(Page pg) {
+        if (pg == null || pg.isEmpty()) return null;
+        GlyphReading r = GlyphAnalyzer.analyze(points(pg), PAGE_INK);
+        return r.ring() == null || !r.closed() ? null : r;
+    }
+
     /** Whether the strokes a page's glyph was read from are mostly blood ink. */
-    static boolean inBlood(Page pg, GlyphReading r) {
+    public static boolean inBlood(Page pg, GlyphReading r) {
         double all = 0, blood = 0;
         for (int i : r.usedStrokes()) {
             PageStroke s = pg.strokes().get(i);

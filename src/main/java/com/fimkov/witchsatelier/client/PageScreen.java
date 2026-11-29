@@ -177,7 +177,7 @@ public class PageScreen extends Screen {
             renderExplanation(g, width / 2f - r, cy, r);
         }
 
-        String tex = k.round ? "page_round" : k == PageKind.BOOK || k.book() ? "page_book" : "page_square";
+        String tex = k == PageKind.PLATE ? "page_plate" : k.round ? "page_round" : k == PageKind.BOOK || k.book() ? "page_book" : "page_square";
         int size = Math.round(r * 2);
         RenderSystem.enableBlend();
         if (k == PageKind.BOOTS) {
@@ -250,7 +250,7 @@ public class PageScreen extends Screen {
         double angle = flipDir > 0 ? e * Math.PI : (1 - e) * Math.PI;
         float spine = k.book() ? width / 2f : cx - r;
         float size = r * 2;
-        String tex = k.round ? "page_round" : k == PageKind.BOOK || k.book() ? "page_book" : "page_square";
+        String tex = k == PageKind.PLATE ? "page_plate" : k.round ? "page_round" : k == PageKind.BOOK || k.book() ? "page_book" : "page_square";
         var loc = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/" + tex + ".png");
 
         g.pose().pushPose();

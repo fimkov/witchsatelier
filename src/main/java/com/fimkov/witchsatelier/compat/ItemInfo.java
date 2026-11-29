@@ -30,6 +30,7 @@ public final class ItemInfo {
                 of(ModItems.WOODCRUOR_WAND, "item.witchsatelier.woodcruor_wand.desc"),
                 of(ModItems.SEARNEEDLE, "item.witchsatelier.searneedle.desc"),
                 of(ModItems.PALM_QUIRE, "item.witchsatelier.palm_quire.hint"),
+                of(ModItems.GLYPH_PLATE, "item.witchsatelier.glyph_plate.hint", "jei.witchsatelier.info.glyph_plate"),
                 of(ModItems.GRIMOIRE, "item.witchsatelier.grimoire.desc", "item.witchsatelier.grimoire.hint", "jei.witchsatelier.info.grimoire"),
                 of(ModItems.SNUGSTONE, "item.witchsatelier.snugstone.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.VAPOR_BUBBLE, "item.witchsatelier.vapor_bubble.desc", "jei.witchsatelier.info.awakening"),

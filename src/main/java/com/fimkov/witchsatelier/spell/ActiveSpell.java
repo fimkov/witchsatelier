@@ -193,6 +193,10 @@ public final class ActiveSpell {
 
     private boolean stopped;
 
+    public boolean stopped() {
+        return stopped;
+    }
+
     public boolean fxOff;
     private int unpressed, pressTick;
     private boolean lastPressed;
@@ -867,6 +871,13 @@ public final class ActiveSpell {
         }
     }
 
+    /** How bright a Lantern-like spell (Light or Crystal with nothing but a ring) shines; 0 for any other spell. */
+    public static int lanternLight(SpellProgram p) {
+        if (p.form() != Form.MANIFEST || (p.element() != Sigil.LIGHT && p.element() != Sigil.CRYSTAL)
+                || p.has(SpellProgram.CAGE) || p.has(SpellProgram.STEED)) return 0;
+        return Math.max(1, Math.min(15, 8 + (int) p.power()));
+    }
+
     private void manifest(ServerLevel level) {
         SpellProgram p = program;
         if (p.has(SpellProgram.CAGE)) { waterCage(level); return; }
@@ -876,7 +887,7 @@ public final class ActiveSpell {
         if (age == 1) {
             BlockPos front = BlockPos.containing(o);
             switch (p.element()) {
-                case LIGHT, CRYSTAL -> placeTemp(level, front, light(Math.min(15, 8 + (int) p.power())));
+                case LIGHT, CRYSTAL -> placeTemp(level, front, light(lanternLight(p)));
                 case WATER -> { if (p.normal().y > 0.5) placeTemp(level, front, Blocks.WATER.defaultBlockState()); }
                 case FIRE -> { if (!p.gentle() && p.normal().y > 0.5 && BaseFireBlock.canBePlacedAt(level, front, Direction.UP)) placeTemp(level, front, BaseFireBlock.getState(level, front)); }
                 default -> {}

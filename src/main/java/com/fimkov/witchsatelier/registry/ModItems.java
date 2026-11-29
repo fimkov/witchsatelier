@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.item.GlyphArrowItem;
+import com.fimkov.witchsatelier.item.GlyphPlateItem;
 import com.fimkov.witchsatelier.item.GrimoireItem;
 import com.fimkov.witchsatelier.item.InkBottleItem;
 import com.fimkov.witchsatelier.item.InkPenItem;
@@ -126,6 +127,9 @@ public final class ModItems {
     public static final DeferredItem<DeferredSpawnEggItem> KNIGHT_MORALIS_SPAWN_EGG = ITEMS.registerItem("knight_moralis_spawn_egg",
             p -> new DeferredSpawnEggItem(ModEntities.KNIGHT_MORALIS, 0xE8ECF2, 0x6A7A9A, p));
 
+    public static final DeferredItem<GlyphPlateItem> GLYPH_PLATE = ITEMS.registerItem("glyph_plate",
+            p -> new GlyphPlateItem(ModBlocks.GLYPH_PLATE.get(), p));
+
     public static final DeferredItem<TornPageItem> TORN_PAGE = ITEMS.registerItem("torn_page", TornPageItem::new);
 
     public static final DeferredItem<InkBottleItem> CONJURING_INK = ink(InkType.CONJURING, Rarity.COMMON);
@@ -143,6 +147,8 @@ public final class ModItems {
                 out.accept(SEARNEEDLE.get());
                 out.accept(PALM_QUIRE.get());
                 var rnd = RandomSource.create(7);
+                out.accept(GLYPH_PLATE.get());
+                out.accept(GlyphPlateItem.drawn(new ItemStack(GLYPH_PLATE.get()), GlyphLibrary.byName("lantern"), rnd));
                 out.accept(GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, rnd));
                 for (var v : GlyphLibrary.VOLUMES) out.accept(GlyphLibrary.volumeBook(v, rnd));
                 out.accept(GlyphLibrary.volumeBook(GlyphLibrary.RING_NOTES, rnd));

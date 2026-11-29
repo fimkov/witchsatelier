@@ -34,6 +34,7 @@ Minecraft 1.21.1 · NeoForge · [Wiki](https://fimkov.github.io/witchsatelier-wi
 **Inks and tools**
 - Conjuring, waterproof, invisible and lasting inks brewed from Silverwood, plus forbidden blood ink.
 - Ink Pen and inkwell, Woodcruor Wand (chalk on stone), Searneedle (burns into metal), a rag to erase.
+- Glyph Plates: draw a glyph on a small board and fix it to any side of a block, where it keeps its spell going: lamps, thawing hearths, lifts.
 - Silverwood trees, and library ruins with themed grimoires, loose glyph pages and rarer finds.
 
 **Artifacts**

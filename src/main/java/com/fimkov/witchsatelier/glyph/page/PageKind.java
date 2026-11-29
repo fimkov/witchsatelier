@@ -24,7 +24,9 @@ public enum PageKind {
 
     GRIMOIRE(10, 16, 1.0, false, false),
 
-    WITCH_GRIMOIRE(16, 16, 1.0, false, true);
+    WITCH_GRIMOIRE(16, 16, 1.0, false, true),
+
+    PLATE(1, 1, 0.9, false, true);
 
     public final int pages;
     public final int maxPages;
@@ -93,6 +95,7 @@ public enum PageKind {
         if (stack.is(Items.PAPER)) return PAPER;
         if (stack.is(ModItems.PALM_QUIRE.get())) return PALM_QUIRE;
         if (stack.is(ModItems.TORN_PAGE.get())) return TORN_PAGE;
+        if (stack.is(ModItems.GLYPH_PLATE.get())) return PLATE;
         if (stack.getItem() instanceof ArmorItem a && a.getType() == ArmorItem.Type.BOOTS) return BOOTS;
         return null;
     }
