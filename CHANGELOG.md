@@ -2,11 +2,15 @@
 
 ## 1.5.0
 
-- Shoe flight is faster, and the speed is earned. Any shoe glyph that flies goes 7.5 blocks a second; a neat glyph (a round ring, signs evenly set and cleanly drawn) adds up to 5, reinforced soles add 3.75, and the habit of the wind adds up to 3.75 more, for at most 20 blocks a second. Rising and sinking quicken with it.
-- Reinforced soles: Witch's Shoes between two feathers over three phantom membranes. The shoes keep their glyph, enchantments, trim, dye, name and wear; their soles are wider and longer to draw on, and the guide on them is drawn larger.
+- Shoe flight is faster, and the speed is earned. Any shoe glyph that flies goes 7.5 blocks a second; a neat glyph (a round ring, signs evenly set and cleanly drawn) adds up to 5, a ring wider than plain soles hold (it fits only on reinforced soles) adds up to 3.75, and the habit of the wind adds up to 3.75 more, for at most 20 blocks a second. Rising and sinking quicken with it.
+- Reinforced soles: Witch's Shoes between two feathers over three phantom membranes. The shoes keep their glyph, enchantments, trim, dye, name and wear; their soles are wider and longer to draw on, and the guide on them is drawn larger. The shoes add no speed by themselves.
 - The habit of the wind grows with every block soared on enchanted shoes, quickly at first and whole after 40 km. It is kept through death and relogging, and shoes carrying a glyph show how far it has come.
 - A new grimoire page in the wind volume, "Swifter Soles", tells the three ways.
+- Flight wears the glyph on the soles, never the shoes: its ink fades over some four hours aloft until it wears off; soles wiped clean start fresh.
 - Servers give a player soaring on shoes the same room as an elytra before calling a move too quick, so fast flight is not set back on a lagging server.
+- Windowways show the far side even when it is far away, in another world or not loaded: the server sends a picture of the blocks there. Crossing is seamless, and nobody drops a block after coming out.
+- A Bad Apple show can be wiped away with a rag or pen, or by breaking the block under it.
+- The Pyreball Seal smelts what a furnace smelts, ores and stone too, besides cooking food.
 
 ## 1.4.0
 
