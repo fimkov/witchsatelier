@@ -135,8 +135,10 @@ public final class VisualCheck {
         NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> {
             if (recorder != null) recorder.frame();
             WaymarkShots.plainFrame(Minecraft.getInstance());
+            frameTimes();
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> WaymarkShots.plainSegment(Minecraft.getInstance()));
+        NeoForge.EVENT_BUS.addListener(WaymarkShots::onRenderLevel);
 
         SHOTS.add(new Shot("glyph_fire", 30, l -> {
             clear(l, BASE, 18);
@@ -765,9 +767,27 @@ public final class VisualCheck {
                 filmTick = 0;
                 return;
             }
+            if (WaymarkShots.owns(s)) WaymarkShots.beforeGrab(mc, s);
             Screenshot.grab(mc.gameDirectory, "witchsatelier_" + s.name() + ".png", mc.getMainRenderTarget(), msg -> WitchsAtelier.LOGGER.info("[visualcheck] {}", msg.getString()));
             next(mc, server);
         }
+    }
+
+    private static long lastFrame;
+
+    /**
+     * Through a crossing film, one log line a frame: how long the frame took and what the far sides in it cost, to
+     * find the stutter in the last frames before stepping through.
+     */
+    private static void frameTimes() {
+        long now = System.nanoTime();
+        long dt = lastFrame == 0 ? 0 : now - lastFrame;
+        lastFrame = now;
+        String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
+        if (recorder == null || index < 0 || index >= SHOTS.size() || !SHOTS.get(index).name().startsWith("waymark_cross")) return;
+        var p = Minecraft.getInstance().player;
+        WitchsAtelier.LOGGER.info("[visualcheck] frame t={} {} ms, eye {}, far side: {}", filmTick, String.format("%.2f", dt / 1e6),
+                p == null ? "-" : String.format("%.2f %.2f %.2f", p.getX(), p.getEyeY(), p.getZ()), far);
     }
 
     private static String lastScreen = "";
