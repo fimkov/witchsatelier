@@ -25,6 +25,6 @@ public final class Techniques {
 
     public static void sync(ServerPlayer p) {
         if (p.connection == null || !p.connection.hasChannel(Payloads.Techniques.TYPE)) return;
-        PacketDistributor.sendToPlayer(p, new Payloads.Techniques(knowsImaginedRing(p)));
+        PacketDistributor.sendToPlayer(p, new Payloads.Techniques(knowsImaginedRing(p), com.fimkov.witchsatelier.spell.WindHabit.of(p)));
     }
 }

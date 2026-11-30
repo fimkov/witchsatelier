@@ -330,6 +330,7 @@ public final class PageService {
         }
         var spell = GlyphService.startSpell(level, null, program, player, true);
         spell.worn = true;
+        spell.soleNeatness = com.fimkov.witchsatelier.spell.SoaringSpeed.neatness(r);
 
         if (program.form() == Form.LIFT) spell.ticksLeft = Integer.MAX_VALUE / 2;
         MagicTrigger.cast(player, program, "boots");

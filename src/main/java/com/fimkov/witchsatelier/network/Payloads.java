@@ -264,9 +264,12 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record Techniques(boolean imaginedRing) implements CustomPacketPayload {
+    /** What a player has learned: the imagined ring, and how many blocks they have soared on enchanted shoes. */
+    public record Techniques(boolean imaginedRing, double windHabit) implements CustomPacketPayload {
         public static final Type<Techniques> TYPE = typeOf("techniques");
-        public static final StreamCodec<ByteBuf, Techniques> CODEC = ByteBufCodecs.BOOL.map(Techniques::new, Techniques::imaginedRing);
+        public static final StreamCodec<ByteBuf, Techniques> CODEC = StreamCodec.of((buf, t) -> {
+            buf.writeBoolean(t.imaginedRing); buf.writeDouble(t.windHabit);
+        }, buf -> new Techniques(buf.readBoolean(), buf.readDouble()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

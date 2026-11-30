@@ -1,0 +1,26 @@
+{
+  "type": "witchsatelier:reinforced_soles",
+  "category": "equipment",
+  "pattern": [
+    "FBF",
+    "MMM"
+  ],
+  "key": {
+    "F": {
+      "item": "minecraft:feather"
+    },
+    "B": {
+      "item": "witchsatelier:witch_boots"
+    },
+    "M": {
+      "item": "minecraft:phantom_membrane"
+    }
+  },
+  "result": {
+    "id": "witchsatelier:witch_boots",
+    "count": 1,
+    "components": {
+      "witchsatelier:reinforced_soles": true
+    }
+  }
+}

@@ -114,5 +114,7 @@ public class WitchAttireItem extends ArmorItem {
         }
         if (style == Style.WINGCLOAK) lines.add(Component.translatable("item.witchsatelier.wingcloak.desc").withStyle(ChatFormatting.GRAY));
         if (style == Style.MIRROR_MANTLE) lines.add(Component.translatable("item.witchsatelier.mirror_mantle.desc").withStyle(ChatFormatting.GRAY));
+        if (style == Style.BOOTS && ReinforcedSoles.on(stack))
+            lines.add(Component.translatable("item.witchsatelier.witch_boots.reinforced").withStyle(ChatFormatting.GRAY));
     }
 }

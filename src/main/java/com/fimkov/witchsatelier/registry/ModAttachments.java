@@ -15,4 +15,8 @@ public final class ModAttachments {
 
     public static final Supplier<AttachmentType<Boolean>> IMAGINED_RING = TYPES.register("imagined_ring",
             () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).copyOnDeath().build());
+
+    /** Blocks a player has soared on enchanted shoes, all told: the habit of the wind. Kept through death. */
+    public static final Supplier<AttachmentType<Double>> WIND_HABIT = TYPES.register("wind_habit",
+            () -> AttachmentType.builder(() -> 0.0).serialize(Codec.DOUBLE).copyOnDeath().build());
 }

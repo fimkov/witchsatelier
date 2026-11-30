@@ -386,15 +386,16 @@ public final class VisualCheck {
         SHOTS.add(new Shot("jei_awakening", 60, l -> {}, new Vec3(0.5, 222.62, 3.5), 180, 10, false));
         SHOTS.add(new Shot("emi_awakening", 40, l -> {}, new Vec3(0.5, 222.62, 3.5), 180, 10, false));
 
-        for (String what : new String[]{"raincleaver", "boots"}) {
+        for (String what : new String[]{"raincleaver", "boots", "reinforced_boots"}) {
             SHOTS.add(new Shot("canvas_" + what, 40, l -> {
                 ServerPlayer p = player(l.getServer());
                 if (p == null) return;
                 ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
                 InkPenItem.setLoaded(pen, InkType.CONJURING, InkPenItem.NIB_CAPACITY);
                 p.setItemSlot(EquipmentSlot.MAINHAND, pen);
-                ItemStack held = what.equals("boots") ? new ItemStack(ModItems.WITCH_BOOTS.get()) : new ItemStack(ModItems.RAINCLEAVER.get());
-                if (!what.equals("boots")) held.set(ModComponents.DORMANT.get(), true);
+                ItemStack held = what.endsWith("boots") ? new ItemStack(ModItems.WITCH_BOOTS.get()) : new ItemStack(ModItems.RAINCLEAVER.get());
+                if (!what.endsWith("boots")) held.set(ModComponents.DORMANT.get(), true);
+                if (what.equals("reinforced_boots")) held.set(ModComponents.REINFORCED_SOLES.get(), true);
                 p.setItemSlot(EquipmentSlot.OFFHAND, held);
             }, new Vec3(0.5, 222.62, 0.5), 180, 0, true));
         }
@@ -563,7 +564,7 @@ public final class VisualCheck {
      * long for one line on a small page: each is opened and read through every spread.
      */
     static final String[] LONG_PAGES = {"basics", "waymark_window", "page_held_up", "seal_of_obliviation", "petrification",
-            "snare_of_flame", "imagined_ring", "forbidden_magic", "wind_underfoot", "rising_water"};
+            "snare_of_flame", "imagined_ring", "forbidden_magic", "wind_underfoot", "swift_soles", "rising_water"};
 
     static GlyphLibrary.Volume volumeWith(String entry) {
         List<GlyphLibrary.Volume> all = new ArrayList<>(List.of(GlyphLibrary.PRIMER, GlyphLibrary.RING_NOTES, GlyphLibrary.FORBIDDEN_BOOK));

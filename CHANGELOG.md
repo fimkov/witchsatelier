@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Shoe flight is faster, and the speed is earned. Any shoe glyph that flies goes 7.5 blocks a second; a neat glyph (a round ring, signs evenly set and cleanly drawn) adds up to 5, reinforced soles add 3.75, and the habit of the wind adds up to 3.75 more, for at most 20 blocks a second. Rising and sinking quicken with it.
+- Reinforced soles: Witch's Shoes between two feathers over three phantom membranes. The shoes keep their glyph, enchantments, trim, dye, name and wear; their soles are wider and longer to draw on, and the guide on them is drawn larger.
+- The habit of the wind grows with every block soared on enchanted shoes, quickly at first and whole after 40 km. It is kept through death and relogging, and shoes carrying a glyph show how far it has come.
+- A new grimoire page in the wind volume, "Swifter Soles", tells the three ways.
+- Servers give a player soaring on shoes the same room as an elytra before calling a move too quick, so fast flight is not set back on a lagging server.
+
 ## 1.4.0
 
 - Glyph Plate: a small board (paper and any wooden slab) to draw a glyph on with pen and ink, in the same screen as a page. Fixed to a floor, wall or ceiling, it keeps its spell going for as long as it stays there: Lanterns light the block it sits on, a Warming Hearth thaws the snow around it, Wind Underfoot makes a lift, and a Tread sign puts it on a lever or a pressure of feet. It wakes again by itself after a restart.

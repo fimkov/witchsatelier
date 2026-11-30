@@ -89,6 +89,12 @@ public final class ActiveSpell {
     public boolean mending;
     private Vec3 wornLocal;
 
+    /** How neat the glyph on the soles was when the heels were clicked, 0..1 (see {@link SoaringSpeed#neatness}). */
+    public double soleNeatness;
+    /** Where the wearer was a tick ago while soaring, to measure the habit of the wind; null when not aloft. */
+    private Vec3 soaredFrom;
+    private net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> soaredIn;
+
     public static GlyphFrame wornFrame(Vec3 right, Vec3 fwd) {
         return new GlyphFrame() {
             @Override public Vec3 normal() { return new Vec3(0, 1, 0); }
@@ -1390,6 +1396,21 @@ public final class ActiveSpell {
         }
     }
 
+    /**
+     * Counts this tick's flight towards the wearer's habit of the wind: only while aloft and flying by the shoes
+     * themselves (not riding, swimming or flying as in creative), and never a jump no flight makes.
+     */
+    private double trackHabit(ServerPlayer sp) {
+        Vec3 now = sp.position();
+        boolean aloft = !sp.onGround() && !sp.isPassenger() && !sp.isInWater() && !sp.getAbilities().flying && !sp.isSpectator();
+        double habit;
+        if (aloft && soaredFrom != null && sp.level().dimension() == soaredIn) habit = WindHabit.soared(sp, now.distanceTo(soaredFrom));
+        else habit = WindHabit.of(sp);
+        soaredFrom = aloft ? now : null;
+        soaredIn = sp.level().dimension();
+        return habit;
+    }
+
     private boolean wornRun(ServerLevel level) {
         Player w = caster == null ? null : level.getPlayerByUUID(caster);
         if (w == null) return false;
@@ -1412,7 +1433,10 @@ public final class ActiveSpell {
                 w.resetFallDistance();
                 if (age % 2 == 0) level.sendParticles(part, feet.x, feet.y, feet.z, 2, 0.15, 0.02, 0.15, 0.01);
 
-                fxLength = (float) (0.3 + Math.min(p.power() * 0.012, 0.6));
+                double habit = 0;
+                if (w instanceof ServerPlayer sp) habit = p.inverted() ? WindHabit.of(sp) : trackHabit(sp);
+                fxLength = (float) SoaringSpeed.blocksPerTick(soleNeatness,
+                        com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(w.getItemBySlot(EquipmentSlot.FEET)), habit);
                 fxWidth = (float) Math.max(0.3, p.radius());
                 return true;
             }

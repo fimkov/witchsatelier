@@ -41,7 +41,7 @@ Minecraft 1.21.1 · NeoForge · [Wiki](https://fimkov.github.io/witchsatelier-wi
 - 18 artifacts, crafted dormant and woken by drawing their glyph, traced from a faint guide.
 - Washing Barrel, Raincleaver, Glowstone Path, Arcane Lens, Dragon Teacup, Sealchair, Beast Warding Tower, Snugstone, Vapor Bubble, Mirror Mantle, Wingcloak, Tent Staff, Light Tracer Bangle, Capture Pennant and the Void Basin, which drops you into a world of stars.
 - Doorknob Doors: a bound pair of brass knobs; walk through a door wearing one and step out of the door wearing the other. Guidance Orb: seal a fragment inside and a thread of light points to where it came from. Fluttergram: a paper bird that flies a letter to a player by name. All three come from the manga; the details are the mod's own: knobs lead only from their own side and work across dimensions, the orb's rules (a block finds its kind, raw ore its ore, a creature's drop the creature, a forbidden page a Brimhat, a grimoire its keeper), and a fluttergram's delay, its letters-only cargo and its flight home after a day with no one to find.
-- Sylph shoes: draw the flight glyph on your boots, click your heels and fly until water washes it off.
+- Sylph shoes: draw the flight glyph on your boots, click your heels and fly until water washes it off. Fly faster with a neater glyph, reinforced soles and the habit of the wind.
 - A witch's outfit: hat, mantle, robe and boots.
 
 **The Pact**

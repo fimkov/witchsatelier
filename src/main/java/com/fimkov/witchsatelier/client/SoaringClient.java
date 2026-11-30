@@ -11,6 +11,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class SoaringClient {
     private SoaringClient() {}
 
+    /** Blocks this player has soared on enchanted shoes, as the server last told it; shown on the shoes' tooltip. */
+    public static double windHabit;
+
     private static int airborne;
 
     private static double rise;

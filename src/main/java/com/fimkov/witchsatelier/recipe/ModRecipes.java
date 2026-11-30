@@ -16,4 +16,6 @@ public final class ModRecipes {
             SERIALIZERS.register("witch_grimoire_cloning", () -> new SimpleCraftingRecipeSerializer<>(WitchGrimoireCloning::new));
     public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<GlyphArrowRecipe>> GLYPH_ARROW =
             SERIALIZERS.register("glyph_arrow", () -> new SimpleCraftingRecipeSerializer<>(GlyphArrowRecipe::new));
+    public static final DeferredHolder<RecipeSerializer<?>, ReinforcedSolesRecipe.Serializer> REINFORCED_SOLES =
+            SERIALIZERS.register("reinforced_soles", ReinforcedSolesRecipe.Serializer::new);
 }

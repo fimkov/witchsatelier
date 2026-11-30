@@ -98,6 +98,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     @Override
     public void techniques(Payloads.Techniques p) {
         ClientDrawing.imaginedRing = p.imaginedRing();
+        SoaringClient.windHabit = p.windHabit();
     }
 
     @Override

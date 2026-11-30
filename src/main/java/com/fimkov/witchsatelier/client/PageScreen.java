@@ -9,6 +9,7 @@ import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.glyph.recognize.ImaginedRing;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
+import com.fimkov.witchsatelier.item.attire.ReinforcedSoles;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
@@ -97,51 +98,42 @@ public class PageScreen extends Screen {
     private boolean onPage(float[] p) {
         PageKind k = kind();
         if (k == null || pageCount() == 0) return false;
-        if (k == PageKind.BOOTS) return onSole(p[0], p[1]);
+        if (k == PageKind.BOOTS) return PageKind.Soles.of(reinforced()).contains(p[0], p[1]);
         return k.round ? p[0] * p[0] + p[1] * p[1] <= 1.0f : Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1;
     }
 
-    private static float soleHalfWidth(float y) {
-        if (y > 0.98f || y < -0.98f) return 0;
-        double t = (y + 0.98) / 1.96;
-        double w = t > 0.8 ? Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.8) / 0.2, 2))) * 0.47 : 0.47;
-        if (t < 0.18) w = Math.sqrt(Math.max(0, 1 - Math.pow((0.18 - t) / 0.18, 2))) * 0.40;
-        double waist = Math.exp(-Math.pow((t - 0.42) / 0.12, 2));
-        w *= 1 - 0.2 * waist;
-        if (t >= 0.18 && t < 0.3) w = 0.40 + (w - 0.40) * (t - 0.18) / 0.12;
-        return (float) w;
-    }
-
-    private static boolean onSole(float x, float y) {
-        float hw = soleHalfWidth(y);
-        return hw > 0 && (Math.abs(x + 0.5f) <= hw || Math.abs(x - 0.5f) <= hw);
+    /** Whether the shoes open here have reinforced soles, which are wider and longer to draw on. */
+    private boolean reinforced() {
+        return ReinforcedSoles.on(stack());
     }
 
     private void renderSoles(GuiGraphics g, float cx, float cy, float r) {
-        int top = Math.round(cy - r), bottom = Math.round(cy + r);
+        PageKind.Soles s = PageKind.Soles.of(reinforced());
+        float k = s.reach() / PageKind.Soles.PLAIN.reach();
+        int top = Math.round(cy - r * s.reach()), bottom = Math.round(cy + r * s.reach());
         for (int py = top; py <= bottom; py++) {
             float y = -(py - cy) / r;
-            float hw = soleHalfWidth(y);
+            float hw = s.halfWidth(y);
             if (hw <= 0) continue;
-            boolean heel = y < -0.55f;
+            boolean heel = y < -0.55f * k;
             for (int side = -1; side <= 1; side += 2) {
-                float mid = cx + side * 0.5f * r;
+                float mid = cx + side * s.centre() * r;
                 int x0 = Math.round(mid - hw * r), x1 = Math.round(mid + hw * r);
-                g.fill(x0, py, x1, py + 1, 0xFF5B3F2C);
+                g.fill(x0, py, x1, py + 1, s == PageKind.Soles.REINFORCED ? 0xFF8E8C7C : 0xFF5B3F2C);
                 int inset = Math.max(2, Math.round(r * 0.035f));
-                if (x1 - x0 > inset * 2 && soleHalfWidth(y + inset / r) > 0 && soleHalfWidth(y - inset / r) > 0) {
+                if (x1 - x0 > inset * 2 && s.halfWidth(y + inset / r) > 0 && s.halfWidth(y - inset / r) > 0) {
                     g.fill(x0 + inset, py, x1 - inset, py + 1, heel ? 0xFFB29274 : 0xFFC9AB88);
                 }
             }
-            if (Math.abs(y + 0.55f) < 0.6f / r) {
+            if (Math.abs(y + 0.55f * k) < 0.6f / r) {
                 for (int side = -1; side <= 1; side += 2) {
-                    float mid = cx + side * 0.5f * r;
+                    float mid = cx + side * s.centre() * r;
                     g.fill(Math.round(mid - hw * r), py, Math.round(mid + hw * r), py + 1, 0xFF7A5A40);
                 }
             }
         }
 
-        for (int py = Math.round(cy - r * 0.9f); py < Math.round(cy + r * 0.9f); py += 6) {
+        for (int py = Math.round(cy - r * 0.9f * k); py < Math.round(cy + r * 0.9f * k); py += 6) {
             g.fill(Math.round(cx) - 1, py, Math.round(cx) + 1, py + 3, 0x66FFF2D8);
         }
     }
@@ -204,7 +196,7 @@ public class PageScreen extends Screen {
         VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
 
         var guide = Awakening.guideFor(stack());
-        if (guide != null) renderGuide(vc, m, guide, cx, cy, r, k == PageKind.BOOTS);
+        if (guide != null) renderGuide(vc, m, guide, cx, cy, r, k == PageKind.BOOTS ? PageKind.Soles.of(reinforced()).guideScale() : 0);
         if (k == PageKind.GRIMOIRE && isBasics()) renderAnatomy(g, vc, m, cx, cy, r);
         if (k == PageKind.GRIMOIRE && isEntry(GlyphLibrary.IMAGINED_RING)) renderImaginedDiagram(g, vc, m, cx, cy, r);
 
@@ -1081,12 +1073,13 @@ public class PageScreen extends Screen {
 
     private boolean imagining;
 
-    private static void renderGuide(VertexConsumer vc, Matrix4f m, GlyphLibrary.Recipe guide, float cx, float cy, float r, boolean soles) {
+    /** Draws the guide glyph; {@code soles} is the share of the page it spans when spread over a pair of soles, or 0 on a page. */
+    private static void renderGuide(VertexConsumer vc, Matrix4f m, GlyphLibrary.Recipe guide, float cx, float cy, float r, float soles) {
         float w = (float) (PageService.PAGE_INK * r);
         double t = Util.getMillis() / 1000.0;
         int a = (int) (60 + 30 * Math.sin(t * 2.2));
         for (var s : GlyphLibrary.fresh(guide).strokes()) {
-            for (float[] part : soles ? PageKind.splitForSoles(s.pts(), 0.82f) : List.of(s.pts())) {
+            for (float[] part : soles > 0 ? PageKind.splitForSoles(s.pts(), soles) : List.of(s.pts())) {
                 line(vc, m, part, part.length / 2, cx, cy, r, w * 3.2f, (a / 4) << 24 | 0xE8C46A);
                 line(vc, m, part, part.length / 2, cx, cy, r, w * 0.9f, a << 24 | 0xB8862E);
             }

@@ -2,5 +2,13 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "witchsatelier:item/witch_boots"
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "witchsatelier:reinforced": 1
+      },
+      "model": "witchsatelier:item/witch_boots_reinforced"
+    }
+  ]
 }
