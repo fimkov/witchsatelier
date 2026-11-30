@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 - Shoe flight is faster, and the speed is earned. Any shoe glyph that flies goes 7.5 blocks a second; a neat glyph (a round ring, signs evenly set and cleanly drawn) adds up to 5, reinforced soles add 3.75, and the habit of the wind adds up to 3.75 more, for at most 20 blocks a second. Rising and sinking quicken with it.
 - Reinforced soles: Witch's Shoes between two feathers over three phantom membranes. The shoes keep their glyph, enchantments, trim, dye, name and wear; their soles are wider and longer to draw on, and the guide on them is drawn larger.
