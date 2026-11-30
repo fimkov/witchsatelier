@@ -117,6 +117,8 @@ public final class ClientSetup {
         game.addListener(WindowwayClient::onClientTick);
         game.addListener(WindowwayClient::onFramePre);
         game.addListener(WindowwayClient::onRenderLevel);
+        game.addListener(WindowwayClient::onMovementInput);
+        game.addListener(WindowwayClient::onScreenRender);
         modBus.addListener(WindowwayClient::registerShaders);
         modBus.addListener(SpellFxClient::registerShaders);
         game.addListener(HandsRenderer::onClientTick);

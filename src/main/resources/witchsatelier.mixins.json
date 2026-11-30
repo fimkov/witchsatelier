@@ -6,7 +6,8 @@
   "mixins": [
     "WorldDimensionsCompleteMixin",
     "WorldDimensionsInvoker",
-    "ServerGamePacketListenerAccess"
+    "ServerGamePacketListenerAccess",
+    "ServerChunkCacheMixin"
   ],
   "injectors": {
     "defaultRequire": 1

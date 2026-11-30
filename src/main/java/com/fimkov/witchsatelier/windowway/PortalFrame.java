@@ -111,6 +111,21 @@ public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double r
         return m.getNormalizedRotation(new Quaternionf());
     }
 
+    /**
+     * Which way someone faces after going through, as yaw and pitch: her look carried across. Looking straight up or
+     * down after the crossing (into a wall window, out of a floor one) the look alone gives no yaw; then the way her
+     * head was up, carried across, says which way the top of her view points.
+     */
+    public static float[] look(PortalFrame from, PortalFrame to, Vec3 look) {
+        Vec3 f = mapDir(from, to, look);
+        float[] yp = yawPitch(f);
+        if (f.x * f.x + f.z * f.z < 1e-6) {
+            Vec3 up = mapDir(from, to, new Vec3(0, 1, 0));
+            if (up.x * up.x + up.z * up.z > 1e-6) yp[0] = yawPitch(f.y > 0 ? up : up.scale(-1))[0];
+        }
+        return yp;
+    }
+
     public static float[] yawPitch(Vec3 look) {
         double h = Math.sqrt(look.x * look.x + look.z * look.z);
         float yaw = (float) Math.toDegrees(Math.atan2(-look.x, look.z));

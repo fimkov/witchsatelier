@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.windowway.FarRegion;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -23,6 +24,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -59,7 +61,7 @@ import java.util.Map;
 final class FarSide {
     private FarSide() {}
 
-    static final int RADIUS = 30;
+    static final int RADIUS = FarRegion.RADIUS;
     private static final long BUILD_NANOS = 3_000_000L;
     private static final int REFRESH_TICKS = 160;
     private static final int RIM_SEGMENTS = 32;
@@ -100,6 +102,31 @@ final class FarSide {
         LATER.clear();
     }
 
+    /** New sections of a snapshot came in: far sides drawn from it mesh them, and their neighbours, again. */
+    static void snapshotChanged(SnapshotLevel snap, long[] keys) {
+        for (View v : allViews()) {
+            if (v.snap != snap) continue;
+            for (long k : keys) {
+                int sx = SectionPos.x(k), sy = SectionPos.y(k), sz = SectionPos.z(k);
+                for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                    Section s = v.sections.get(SectionPos.asLong(sx + dx, sy + dy, sz + dz));
+                    if (s != null) s.dirty = true;
+                }
+            }
+        }
+    }
+
+    /** A snapshot is gone: so are the far sides drawn from it (but not a landing, which keeps its own). */
+    static void forget(SnapshotLevel snap) {
+        VIEWS.values().removeIf(v -> v.snap == snap);
+    }
+
+    private static List<View> allViews() {
+        List<View> out = new ArrayList<>(VIEWS.values());
+        if (landing != null) out.add(landing);
+        return out;
+    }
+
     /** Iris draws its shadow map with the level's own stage events; the far side stays out of it. */
     static boolean shadowPass() {
         return IrisHook.shadowPass();
@@ -117,13 +144,13 @@ final class FarSide {
      * {@code open} of the disc wide: while a window turns, its iris narrows the hole and the wall closes in round it.
      * Returns false when nothing could be drawn yet, so the caller falls back to the plain disc.
      */
-    static boolean draw(PortalFrame near, PortalFrame far, RenderLevelStageEvent e, double open) {
+    static boolean draw(PortalFrame near, PortalFrame far, RenderLevelStageEvent e, double open, SnapshotLevel snap) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) return false;
         View view = VIEWS.get(near.id());
-        if (view == null || !view.near.samePlace(near) || !view.far.samePlace(far)) {
-            view = new View(near, far);
+        if (view == null || !view.near.samePlace(near) || !view.far.samePlace(far) || view.snap != snap || (snap == null && view.level != level)) {
+            view = new View(near, far, snap == null ? level : null, snap);
             VIEWS.put(near.id(), view);
         }
         view.usedAt = frame;
@@ -145,7 +172,8 @@ final class FarSide {
         int[] budget = {MAX_QUADS};
         for (int l : OPAQUE) layer(view, cone, l, ox, oy, oz, buffers, budget);
         LATER.add(new Later(view, cone, ox, oy, oz, budget[0]));
-        things(view, cone, cam, e, mc, buffers);
+        // a snapshot holds no creatures and no block entities: through it only the blocks are seen
+        if (view.level != null) things(view, cone, cam, e, mc, buffers);
         if (TIMING) {
             spent += System.nanoTime() - started;
             if (++timed % 120 == 0) {
@@ -154,6 +182,53 @@ final class FarSide {
             }
         }
         return true;
+    }
+
+    /** The snapshot drawn where it lies, round a traveller just set down in a place her client has not drawn yet. */
+    private static View landing;
+
+    /**
+     * Draws the snapshot of the place a traveller just came out at in the place itself, wherever the level renderer has
+     * not yet built that part of the world: after a crossing to a far place or another dimension her client is only
+     * then sent the chunks there, and until they are built she would stand in empty sky. Returns false once there is
+     * nothing left to stand in for.
+     */
+    static boolean drawLanding(SnapshotLevel snap, PortalFrame far, RenderLevelStageEvent e) {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null || snap == null) return false;
+        if (landing == null || landing.snap != snap || !landing.far.samePlace(far)) landing = new View(null, far, null, snap);
+        View view = landing;
+        view.build(level, mc.getBlockRenderer());
+        if (!view.anyBuilt) return true;
+        Vec3 cam = e.getCamera().getPosition();
+        Vec3 c = far.center().subtract(cam);
+        float ox = (float) c.x, oy = (float) c.y, oz = (float) c.z;
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        boolean left = false;
+        for (Section s : view.byDistance) {
+            s.hidden = built(mc, level, s.key);
+            left |= !s.hidden && s.data != null;
+        }
+        if (!left) return false;
+        int[] budget = {MAX_QUADS};
+        for (int l : OPAQUE) layer(view, null, l, ox, oy, oz, buffers, budget);
+        LATER.add(new Later(view, null, ox, oy, oz, budget[0]));
+        return true;
+    }
+
+    /** Whether the level renderer has built a section by now (with Sodium, whatever it keeps for that). */
+    private static boolean built(Minecraft mc, ClientLevel level, long key) {
+        int sx = SectionPos.x(key), sy = SectionPos.y(key), sz = SectionPos.z(key);
+        try {
+            return mc.levelRenderer.isSectionCompiled(new BlockPos(sx * 16, sy * 16, sz * 16));
+        } catch (RuntimeException e) {
+            return level.getChunkSource().hasChunk(sx, sz);
+        }
+    }
+
+    static void endLanding() {
+        landing = null;
     }
 
     private static final boolean TIMING = System.getProperty("witchsatelier.visualcheck") != null;
@@ -186,8 +261,8 @@ final class FarSide {
         float[] poly = new float[STRIDE * 64], scratch = new float[STRIDE * 64];
         VertexConsumer out = null;
         for (Section s : view.byDistance) {
-            if (s.data == null || s.counts[l] == 0) continue;
-            int box = cone.classify(s.minX + ox, s.minY + oy, s.minZ + oz, s.maxX + ox, s.maxY + oy, s.maxZ + oz);
+            if (s.data == null || s.counts[l] == 0 || s.hidden) continue;
+            int box = cone == null ? 1 : cone.classify(s.minX + ox, s.minY + oy, s.minZ + oz, s.maxX + ox, s.maxY + oy, s.maxZ + oz);
             if (box < 0) continue;
             float[] d = s.data[l];
             for (int q = 0; q < s.counts[l] && budget[0] > 0; q += 4) {
@@ -614,6 +689,8 @@ final class FarSide {
         List<BlockPos> blockEntities;
         float minX, minY, minZ, maxX, maxY, maxZ;
         boolean dirty = true;
+        /** A landing leaves out the sections the level renderer has built by now. */
+        boolean hidden;
         long builtAt = Long.MIN_VALUE;
         final double order;
 
@@ -624,7 +701,12 @@ final class FarSide {
     }
 
     private static final class View {
-        final PortalFrame near, far;
+        /** The window the far side is seen through, or null for a landing, drawn where it lies. */
+        final PortalFrame near;
+        final PortalFrame far;
+        /** What it is meshed from: this client's own level, or a snapshot. */
+        final ClientLevel level;
+        final SnapshotLevel snap;
         final Matrix4f toNear;
         final Matrix3f normals;
         final Map<Long, Section> sections = new HashMap<>();
@@ -632,52 +714,65 @@ final class FarSide {
         long usedAt;
         boolean anyBuilt;
 
-        View(PortalFrame near, PortalFrame far) {
+        View(PortalFrame near, PortalFrame far, ClientLevel level, SnapshotLevel snap) {
             this.near = near;
             this.far = far;
-            Vec3 x = PortalFrame.mapDir(far, near, new Vec3(1, 0, 0)), y = PortalFrame.mapDir(far, near, new Vec3(0, 1, 0)),
-                    z = PortalFrame.mapDir(far, near, new Vec3(0, 0, 1));
-            normals = new Matrix3f(new Vector3f((float) x.x, (float) x.y, (float) x.z), new Vector3f((float) y.x, (float) y.y, (float) y.z),
-                    new Vector3f((float) z.x, (float) z.y, (float) z.z));
+            this.level = level;
+            this.snap = snap;
+            if (near == null) {
+                normals = new Matrix3f();
+            } else {
+                Vec3 x = PortalFrame.mapDir(far, near, new Vec3(1, 0, 0)), y = PortalFrame.mapDir(far, near, new Vec3(0, 1, 0)),
+                        z = PortalFrame.mapDir(far, near, new Vec3(0, 0, 1));
+                normals = new Matrix3f(new Vector3f((float) x.x, (float) x.y, (float) x.z), new Vector3f((float) y.x, (float) y.y, (float) y.z),
+                        new Vector3f((float) z.x, (float) z.y, (float) z.z));
+            }
             toNear = new Matrix4f(normals).translate((float) -far.center().x, (float) -far.center().y, (float) -far.center().z);
 
-            Vec3 c = far.center();
-            int r = RADIUS + 8;
-            List<Section> list = new ArrayList<>();
-            for (int sx = SectionPos.blockToSectionCoord(c.x - r); sx <= SectionPos.blockToSectionCoord(c.x + r); sx++)
-                for (int sy = SectionPos.blockToSectionCoord(c.y - r); sy <= SectionPos.blockToSectionCoord(c.y + r); sy++)
-                    for (int sz = SectionPos.blockToSectionCoord(c.z - r); sz <= SectionPos.blockToSectionCoord(c.z + r); sz++) {
-                        Vec3 mid = new Vec3(sx * 16 + 8, sy * 16 + 8, sz * 16 + 8);
-                        if (mid.distanceTo(c) > RADIUS + 14) continue;
-                        if (far.side(mid) < -14) continue;
-                        Section s = new Section(SectionPos.asLong(sx, sy, sz), mid.distanceTo(c));
-                        list.add(s);
-                        sections.put(s.key, s);
-                    }
-            list.sort((a, b) -> Double.compare(a.order, b.order));
-            byDistance = list.toArray(new Section[0]);
-        }
-
-        void build(ClientLevel level, BlockRenderDispatcher blocks) {
-            long until = System.nanoTime() + BUILD_NANOS;
-            long now = level.getGameTime();
-            for (Section s : byDistance) {
-                if (!s.dirty && now - s.builtAt < REFRESH_TICKS) continue;
-                if (System.nanoTime() > until) return;
-                mesh(s, level, blocks);
-                s.dirty = false;
-                s.builtAt = now;
-                anyBuilt = true;
+            List<FarRegion.Sec> region = FarRegion.sections(far);
+            byDistance = new Section[region.size()];
+            for (int i = 0; i < region.size(); i++) {
+                FarRegion.Sec r = region.get(i);
+                Section s = new Section(SectionPos.asLong(r.sx(), r.sy(), r.sz()), r.order());
+                byDistance[i] = s;
+                sections.put(s.key, s);
             }
         }
 
-        private void mesh(Section s, ClientLevel level, BlockRenderDispatcher blocks) {
+        BlockAndTintGetter blocks() {
+            return snap != null ? snap : level;
+        }
+
+        void build(ClientLevel clock, BlockRenderDispatcher blocks) {
+            long until = System.nanoTime() + BUILD_NANOS;
+            long now = clock.getGameTime();
+            long started = System.nanoTime();
+            int built = 0;
+            for (Section s : byDistance) {
+                // a snapshot changes only when a new part of it comes in; the level itself is looked at again now and then
+                if (!s.dirty && (snap != null || now - s.builtAt < REFRESH_TICKS)) continue;
+                if (System.nanoTime() > until) break;
+                mesh(s, blocks);
+                if (!s.dirty) {
+                    s.builtAt = now;
+                    anyBuilt = true;
+                    built++;
+                }
+            }
+            if (TIMING && snap != null && built > 0)
+                WitchsAtelier.LOGGER.info("[visualcheck] far view: meshed {} snapshot sections in {} ms", built, String.format("%.2f", (System.nanoTime() - started) / 1e6));
+        }
+
+        private void mesh(Section s, BlockRenderDispatcher blocks) {
             int sx = SectionPos.x(s.key), sy = SectionPos.y(s.key), sz = SectionPos.z(s.key);
-            if (level.isOutsideBuildHeight(sy * 16) && level.isOutsideBuildHeight(sy * 16 + 15)) {
+            BlockAndTintGetter getter = blocks();
+            s.dirty = false;
+            if (getter.isOutsideBuildHeight(sy * 16) && getter.isOutsideBuildHeight(sy * 16 + 15)) {
                 s.data = null;
                 return;
             }
-            if (!level.getChunkSource().hasChunk(sx, sz)) {
+            boolean ready = snap != null ? snap.has(sx, sy, sz) : level.getChunkSource().hasChunk(sx, sz);
+            if (!ready) {
                 s.dirty = true;
                 return;
             }
@@ -691,28 +786,29 @@ final class FarSide {
                 p.set(sx * 16 + x, sy * 16 + y, sz * 16 + z);
                 double dx = p.getX() + 0.5 - c.x, dy = p.getY() + 0.5 - c.y, dz = p.getZ() + 0.5 - c.z;
                 if (dx * dx + dy * dy + dz * dz > (double) RADIUS * RADIUS) continue;
-                if (far.side(new Vec3(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5)) < 0.2) continue;
-                BlockState st = level.getBlockState(p);
+                // a landing is the place itself, all round the traveller; a far side only what lies in front of its disc
+                if (near != null && far.side(new Vec3(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5)) < 0.2) continue;
+                BlockState st = getter.getBlockState(p);
                 if (st.isAir()) continue;
                 FluidState fluid = st.getFluidState();
                 if (!fluid.isEmpty()) {
                     sink.layer = layer(ItemBlockRenderTypes.getRenderLayer(fluid));
-                    blocks.renderLiquid(p, level, sink, st, fluid);
+                    blocks.renderLiquid(p, getter, sink, st, fluid);
                 }
-                if (st.hasBlockEntity()) {
+                if (st.hasBlockEntity() && snap == null) {
                     if (bes == null) bes = new ArrayList<>();
                     bes.add(p.immutable());
                 }
                 if (st.getRenderShape() != RenderShape.MODEL) continue;
                 var model = blocks.getBlockModel(st);
-                ModelData data = model.getModelData(level, p, st, level.getModelData(p));
+                ModelData data = model.getModelData(getter, p, st, snap == null ? level.getModelData(p) : ModelData.EMPTY);
                 random.setSeed(st.getSeed(p));
                 for (RenderType type : model.getRenderTypes(st, random, data)) {
                     sink.layer = layer(type);
                     pose.pushPose();
                     pose.translate(x, y, z);
                     try {
-                        blocks.renderBatched(st, p, level, pose, sink, true, random, data, type);
+                        blocks.renderBatched(st, p, getter, pose, sink, true, random, data, type);
                     } catch (Throwable t) {
                         WitchsAtelier.LOGGER.debug("far side mesh of {} failed", st, t);
                     }
