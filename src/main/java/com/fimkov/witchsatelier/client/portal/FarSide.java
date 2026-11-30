@@ -283,20 +283,20 @@ final class FarSide {
         VertexConsumer out = null;
         for (Section s : view.byDistance) {
             if (s.data == null || s.counts[l] == 0 || s.hidden) continue;
-            statSections++;
+            if (TIMING) statSections++;
             int box = cone == null ? 1 : cone.classify(s.minX + ox, s.minY + oy, s.minZ + oz, s.maxX + ox, s.maxY + oy, s.maxZ + oz);
             if (box < 0) continue;
-            statSectionsDrawn++;
+            if (TIMING) statSectionsDrawn++;
             float[] d = s.data[l];
             for (int q = 0; q < s.counts[l] && budget[0] > 0; q += 4) {
                 int base = q * STRIDE;
-                statQuads++;
+                if (TIMING) statQuads++;
                 if (facesAway(d, base, ox, oy, oz)) continue;
                 int at = box > 0 ? 1 : cone.classifyQuad(d, base, ox, oy, oz);
                 if (at < 0) continue;
                 budget[0]--;
-                statDrawn++;
-                if (at == 0) statCut++;
+                if (TIMING) statDrawn++;
+                if (TIMING && at == 0) statCut++;
                 if (out == null) out = buffers.getBuffer(type);
                 if (at > 0) {
                     for (int k = 0; k < 4; k++) emit(out, d, base + k * STRIDE, ox, oy, oz);
@@ -526,7 +526,10 @@ final class FarSide {
                 in vec4 tint;
                 out vec4 fragColor;
                 float eyeDistance(float depth) {
-                    return ProjMat[3][2] / (depth * 2.0 - 1.0 + ProjMat[2][2]);
+                    // the game multiplies the hurt tilt, view bobbing and the nausea warp into this matrix: its depth
+                    // row is the perspective's times the tilt, and the tilt's own share is undone by the w row
+                    float a = -ProjMat[2][2] / ProjMat[2][3];
+                    return ProjMat[3][2] / (depth * 2.0 - 1.0 + a);
                 }
                 void main() {
                     float stored = texture(Depth, (gl_FragCoord.xy - ScreenOrigin) / ScreenSize).r;
