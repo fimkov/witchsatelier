@@ -9,6 +9,7 @@ import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
+import com.fimkov.witchsatelier.windowway.ExitCheck;
 import com.fimkov.witchsatelier.windowway.FarView;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.fimkov.witchsatelier.windowway.WindowwayNetwork;
@@ -164,6 +165,56 @@ public final class WindowwayExitTests {
                     leave(h, witch);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * Crossings her client already made (a player on a server): where it set her down a little off the server's own
+     * spot, in front of the far window and free, the server follows her there without telling her client anything;
+     * where it set her down a block off, she is put where the server would. And stepping straight back through the
+     * other window, while the first crossing still cools down, is taken all the same: her client already has her
+     * through, and dropping its word would leave the server with her on the wrong side.
+     */
+    @GameTest(template = "empty", timeoutTicks = 80, batch = "ww_exit_carried")
+    public static void aCarriedCrossingIsFollowed(GameTestHelper h) {
+        room(h);
+        ServerPlayer witch = witch(h);
+        var a = bare(h, WEST, witch);
+        var b = bare(h, DOOR, witch);
+        h.startSequence()
+                .thenExecuteAfter(3, () -> {
+                    PortalFrame west = frame(h, WEST), door = frame(h, DOOR);
+                    if (west.link() != door.id()) h.fail("the window and the door should pair");
+                    // into the window, her client setting her down a third of a block nearer the room than the server would
+                    Vec3 feet = carriedInto(h, witch, WEST, west, door, new Vec3(-0.3, 0, 0.1), true);
+                    if (witch.position().distanceTo(feet) > 1e-6)
+                        h.fail("a crossing her client made to nearly the server's spot should be followed there, not corrected; she is at "
+                                + witch.position() + ", her client set her at " + feet);
+                    cameOutClear(h, witch, DOOR, true, "window to door, carried");
+                    // and straight back through the door, at once, her client setting her down a block off
+                    Vec3 far = carriedInto(h, witch, DOOR, door, west, new Vec3(1.0, 0, 0), false);
+                    if (witch.position().distanceTo(far) < 0.5)
+                        h.fail("a crossing her client set down a block off should be put right, not followed; she is at " + witch.position());
+                    cameOutClear(h, witch, WEST, false, "door to window, carried");
+                    wipe(h, a, b);
+                    leave(h, witch);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Steps her into {@code s}, her middle a tenth of a block past its plane, and has her client say it carried her
+     * through to where the server would set her down, moved by {@code off}. Returns where her client set her down.
+     */
+    private static Vec3 carriedInto(GameTestHelper h, ServerPlayer p, Spot s, PortalFrame from, PortalFrame to, Vec3 off, boolean free) {
+        Vec3 a = h.absoluteVec(s.stand());
+        p.teleportTo(h.getLevel(), a.x, a.y, a.z, s.yaw(), 0);
+        Vec3 mid = p.position().add(0, p.getBbHeight() / 2, 0);
+        Vec3 own = ExitCheck.find(h.getLevel(), p, ExitCheck.arrival(from, to, mid, p.getBbHeight()), to.n());
+        if (own == null) h.fail("no room to come out of " + to.id());
+        Vec3 feet = own.add(off);
+        if (free && !ExitCheck.free(h.getLevel(), p, feet)) h.fail("the spot her client picks should be free: " + feet);
+        WindowwayService.handleCross(p, from.id(), from.link(), true, new WindowwayService.Report(mid, Vec3.ZERO, feet));
+        return feet;
     }
 
     /** A Sill and its Kin drawn as a door: she comes out standing on the floor, not dropped half a block onto it. */

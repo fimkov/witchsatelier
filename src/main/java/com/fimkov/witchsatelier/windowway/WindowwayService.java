@@ -165,6 +165,14 @@ public final class WindowwayService {
     private static final Set<UUID> OWED = new HashSet<>();
     /** When someone last went through a window; a refusal is no crossing and sets none, so it never lets her by. */
     private static final Map<UUID, Long> COOLDOWN = new HashMap<>();
+    /** The window someone last went through, so word of that crossing coming from her client after it is known for it. */
+    private static final Map<UUID, Long> THROUGH = new HashMap<>();
+    /**
+     * Crossings the server saw a player make before her client's word of them came, which wait a moment for it: her
+     * client most likely stepped her through already, and the server then only follows her there instead of telling
+     * her client where she is a round trip later.
+     */
+    private static final Map<UUID, Awaited> AWAITED = new HashMap<>();
     /** Where a player's (or a ridden mount's) middle was when a window last saw her, and when that was. */
     private static final Map<UUID, Vec3> LAST = new HashMap<>();
     private static final Map<UUID, Long> LAST_AT = new HashMap<>();
@@ -535,6 +543,8 @@ public final class WindowwayService {
             for (Runnable r : later) r.run();
             if (now % 200 == 0) {
                 COOLDOWN.values().removeIf(t -> now - t > 100);
+                THROUGH.keySet().retainAll(COOLDOWN.keySet());
+                AWAITED.values().removeIf(a -> now - a.at() > 100);
                 LAST_AT.values().removeIf(t -> now - t > 100);
                 LAST.keySet().retainAll(LAST_AT.keySet());
                 OWED.removeIf(id -> server.getPlayerList().getPlayer(id) == null);
@@ -583,9 +593,14 @@ public final class WindowwayService {
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box.inflate(FAST), p -> p.isAlive() && !p.isPassenger() && !p.isSpectator())) {
             Vec3 cur = p.position().add(0, p.getBbHeight() / 2, 0);
             Vec3 prev = stepped(p, cur, now);
+            Vec3 was = awaited(f, p, cur, now);
+            if (was != null) {
+                crossBare(level, p, o, to, was);
+                continue;
+            }
             Long cd = COOLDOWN.get(p.getUUID());
             if (prev == null || (cd != null && now - cd < 6) || prev.distanceTo(cur) > FAST || !crossed(f, prev, cur)) continue;
-            crossBare(level, p, o, to, prev);
+            if (!await(f, p, prev, now)) crossBare(level, p, o, to, prev);
         }
         for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger())) {
             Long cd = COOLDOWN.get(e.getUUID());
@@ -607,11 +622,18 @@ public final class WindowwayService {
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, wide, p -> p.isAlive() && !p.isPassenger() && !p.isSpectator())) {
             Vec3 cur = p.position().add(0, p.getBbHeight() / 2, 0);
             Vec3 prev = stepped(p, cur, now);
-            // no cooldown here: the server saw her go in from the front this very tick, so she is either taken or
-            // set back out, never left in the wall; a refusal sets no cooldown, and a crossing moves her off this plane
+            Vec3 was = awaited(f, p, cur, now);
+            if (was != null) {
+                cross(level, p, o, ANY_LINK, false, was);
+                continue;
+            }
+            // no cooldown here: the server saw her go in from the front this very tick, so she is either taken (at
+            // once, or as soon as her client's word of it is in) or set back out, never left in the wall; a refusal
+            // sets no cooldown, and a crossing moves her off this plane
             if (prev == null || prev.distanceTo(cur) > FAST) continue;
             if (crossed(f, prev, cur)) {
-                cross(level, p, o, ANY_LINK, false, prev);
+                // one it turns away is turned away at once; one it takes may be in her client's hands already
+                if (!takes(level, o, p, now) || !await(f, p, prev, now)) cross(level, p, o, ANY_LINK, false, prev);
                 continue;
             }
             // to one it turns away it is a wall to all of her, not to her middle only: she is stopped where the front
@@ -893,21 +915,102 @@ public final class WindowwayService {
      */
     public static void handleCross(ServerPlayer player, long id, long expectedLink, boolean carried, Report report) {
         ServerLevel level = player.serverLevel();
-        Open o = of(level).get(id);
-        if (o == null || o.frame.link() < 0) return;
-        long now = level.getGameTime();
-        Long cd = COOLDOWN.get(player.getUUID());
-        if (cd != null && now - cd < 6) return;
-        // whatever her client says, she goes in only from the front; from behind the wall there is nothing to cross
-        Vec3 was = cameFrom(o.frame, player, now);
-        if (was == null) return;
         if (report == null) report = Report.NONE;
+        long now = level.getGameTime();
+        UUID me = player.getUUID();
+        // the server saw her go in a moment ago and has waited for this: it goes by where it saw her in front then
+        Awaited seen = AWAITED.get(me);
+        if (seen != null && seen.window() == id) AWAITED.remove(me);
+        else seen = null;
+        // where her client already stepped her through, she is taken or turned away here, never left to find out from
+        // the server's movement checks that it still has her on the near side
+        Open o = of(level).get(id);
+        if (o == null) {
+            if (carried) stay(player);
+            return;
+        }
+        if (o.frame.link() < 0) {
+            if (carried) refused(level, o, player, cameFrom(o.frame, player, now), true);
+            return;
+        }
+        Long cd = COOLDOWN.get(me);
+        if (cd != null && now - cd < 6) {
+            if (Objects.equals(THROUGH.get(me), id)) {
+                // the server took her through this very window just now, before this word of it came: it is done
+                WitchsAtelier.LOGGER.debug("[windowway] {} at {}: already through", player.getGameProfile().getName(), id);
+                return;
+            }
+            // the cooldown keeps the server's own watch from taking her straight back; a step her client made is not held up
+            if (!carried) return;
+        }
+        // whatever her client says, she goes in only from the front; from behind the wall there is nothing to cross
+        Vec3 was = seen != null ? seen.was() : cameFrom(o.frame, player, now);
+        if (was == null) {
+            if (carried) refused(level, o, player, null, true);
+            return;
+        }
         if (o.kind == Kind.BARE) {
             Open to = of(level).get(o.frame.link());
             if (to != null) crossBare(level, player, o, to, was, carried, report);
+            else if (carried) refused(level, o, player, was, true);
             return;
         }
         cross(level, player, o, expectedLink, carried, was, report);
+    }
+
+    /**
+     * A crossing the server saw before her client's word of it came: the window, where she stood in front of it the
+     * tick before, and when.
+     */
+    private record Awaited(long window, Vec3 was, long at) {}
+
+    /** How many ticks the server waits for a client's word of a crossing it saw first before it makes the crossing itself. */
+    static final int AWAIT_TICKS = 2;
+
+    /**
+     * Whether the server waits for her client's word of the crossing it just saw her make through {@code f}: it does
+     * when her client can send that word, which comes right behind the step the server saw, so a server tick that falls
+     * between the two does not turn a crossing her client made into a set-back. Notes the crossing if so.
+     */
+    private static boolean await(PortalFrame f, ServerPlayer p, Vec3 was, long now) {
+        if (!hearsCrossings(p)) return false;
+        AWAITED.put(p.getUUID(), new Awaited(f.id(), was, now));
+        return true;
+    }
+
+    /**
+     * Where she stood in front of {@code f} before a crossing the server has waited for long enough, with no word of it
+     * from her client: the server then makes it itself, if she is still in past the plane. Null while it waits, or with
+     * none to make.
+     */
+    private static Vec3 awaited(PortalFrame f, ServerPlayer p, Vec3 cur, long now) {
+        Awaited a = AWAITED.get(p.getUUID());
+        if (a == null || a.window() != f.id() || now - a.at() < AWAIT_TICKS) return null;
+        AWAITED.remove(p.getUUID());
+        return now - a.at() <= AWAIT_TICKS + 2 && f.side(cur) < 0 ? a.was() : null;
+    }
+
+    /** Whether a player's client tells of the crossings it sees: a client with this mod, not a stand-in for one. */
+    private static boolean hearsCrossings(ServerPlayer p) {
+        try {
+            return p.connection != null && p.connection.hasChannel(Payloads.PortalCross.TYPE);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Notes a crossing someone makes: the window, when the server made it on its own watch ({@code report} is none),
+     * so word of that same crossing from her client after it is not taken for another.
+     */
+    private static void through(ServerPlayer player, PortalFrame f, Report report) {
+        if (report == Report.NONE) THROUGH.put(player.getUUID(), f.id());
+        else THROUGH.remove(player.getUUID());
+    }
+
+    /** Tells her client where she is: it stepped her through a window the server could not take her through. */
+    private static void stay(ServerPlayer who) {
+        who.connection.teleport(who.getX(), who.getY(), who.getZ(), who.getYRot(), who.getXRot());
     }
 
     /** How far in front of a window's plane a client may step her through, to have the far side up before her eye reaches it. */
@@ -934,9 +1037,31 @@ public final class WindowwayService {
         return player.getDeltaMovement();
     }
 
-    /** Whether her client set her down where the server would: then it need not be told anything. */
-    private static boolean sameSpot(boolean carried, Report r, Vec3 feet) {
-        return carried && r.feet() != null && feet.distanceToSqr(r.feet()) < 1e-4;
+    /** How far from where the server would set her down her client may have set her, for the server to go by it. */
+    static final double AGREE = 0.6;
+
+    /**
+     * Where her client set her down, if it stepped her through ({@code carried}) to near where the server would set her,
+     * {@code feet}: to a spot she fits, in front of the far window {@code to}, and no further into its hole than the
+     * server's own. The server then sets her down there too and tells her client nothing, so neither her view nor her
+     * step is broken by a correction that would come a round trip later. Null where she must be told where she is.
+     */
+    private static Vec3 agreed(ServerLevel there, ServerPlayer player, PortalFrame to, boolean carried, Report r, Vec3 feet) {
+        Vec3 at = carried ? r.feet() : null;
+        if (at == null || !Double.isFinite(at.x) || !Double.isFinite(at.y) || !Double.isFinite(at.z) || at.distanceTo(feet) > AGREE) return null;
+        double height = player.getBbHeight();
+        Vec3 n = to.n();
+        if (n.y > 0.5) {
+            // out of a floor window her feet are not down in its hole
+            if (to.side(at) < -1e-4) return null;
+        } else if (n.y < -0.5) {
+            // out of a ceiling window her head is not up in its hole
+            if (to.side(at.add(0, height, 0)) < -1e-4) return null;
+        } else {
+            Vec3 mid = new Vec3(0, height / 2, 0);
+            if (to.side(at.add(mid)) < Math.min(0, to.side(feet.add(mid))) - 1e-3) return null;
+        }
+        return ExitCheck.free(there, player, at) ? at : null;
     }
 
     /** How far past a window's plane a client may say she is with nothing else to show she came from the front: a stride. */
@@ -1046,7 +1171,10 @@ public final class WindowwayService {
     private static void crossBare(ServerLevel level, ServerPlayer player, Open o, Open to, Vec3 was, boolean carried, Report report) {
         PortalFrame f = o.frame;
         Vec3 c = carriedFrom(f, player, was, report);
-        if (c == null) return;
+        if (c == null) {
+            if (carried) refused(level, o, player, was, true);
+            return;
+        }
         long now = level.getGameTime();
         double h = player.getBbHeight() / 2;
         Vec3 arrival = ExitCheck.arrival(f, to.frame, c, player.getBbHeight());
@@ -1054,19 +1182,30 @@ public final class WindowwayService {
         Vec3 feet = ExitCheck.find(level, player, arrival, to.frame.n());
         if (feet == null) {
             // a plain window has no say over who comes, but it sets no one down inside a wall or a floor either
-            refused(level, o, player, was);
+            refused(level, o, player, was, carried);
             return;
         }
         COOLDOWN.put(player.getUUID(), now);
+        through(player, f, report);
         float[] yp = PortalFrame.look(f, to.frame, player.getLookAngle());
         Vec3 vel = PortalFrame.mapDir(f, to.frame, speedOf(player, report));
-        boolean quiet = sameSpot(carried, report, feet);
+        Vec3 agreed = agreed(level, player, to.frame, carried, report, feet);
+        boolean quiet = agreed != null;
+        logSetDown(player, f, carried, report, feet, quiet);
+        if (quiet) feet = agreed;
         setDown(level, level, player, feet, yp, quiet);
         seen(player, feet.add(0, h, 0), now);
         player.setDeltaMovement(vel);
         if (!quiet) player.hurtMarked = true;
         player.resetFallDistance();
         MagicTrigger.fire(player, "windowway");
+    }
+
+    /** One debug line per crossing a player makes: whether her client was only followed, or told where she is. */
+    private static void logSetDown(ServerPlayer player, PortalFrame f, boolean carried, Report report, Vec3 feet, boolean quiet) {
+        if (!WitchsAtelier.LOGGER.isDebugEnabled()) return;
+        String off = carried && report.feet() != null ? String.format("her client's feet %.3f off", feet.distanceTo(report.feet())) : "not carried by her client";
+        WitchsAtelier.LOGGER.debug("[windowway] {} through {}: {} ({})", player.getGameProfile().getName(), f.id(), quiet ? "quiet" : "teleport", off);
     }
 
     /**
@@ -1099,7 +1238,7 @@ public final class WindowwayService {
         Vec3 c = carriedFrom(f, player, was, report);
         if (c == null) {
             // in past the plane, yet nowhere the window can carry her from: it is a wall to her, not a hole
-            if (f.side(player.position().add(0, player.getBbHeight() / 2, 0)) < 0) refused(level, o, player, was);
+            if (carried || f.side(player.position().add(0, player.getBbHeight() / 2, 0)) < 0) refused(level, o, player, was, carried);
             return false;
         }
         MinecraftServer server = level.getServer();
@@ -1109,7 +1248,7 @@ public final class WindowwayService {
         if (stale || now - o.linkedAt < SETTLE_TICKS || !valid(d, player, level)) {
             WitchsAtelier.LOGGER.debug("[windowway] {} turned away at {}: {}", player.getGameProfile().getName(), f.id(),
                     stale ? "stale link" : now - o.linkedAt < SETTLE_TICKS ? "still settling" : d == null ? "nothing there" : "not taking her in");
-            refused(level, o, player, was);
+            refused(level, o, player, was, carried);
             return false;
         }
         double h = player.getBbHeight() / 2;
@@ -1119,14 +1258,19 @@ public final class WindowwayService {
         Vec3 feet = ExitCheck.find(there, player, arrival, d.frame().n());
         if (feet == null) {
             WitchsAtelier.LOGGER.debug("[windowway] {} turned away at {}: no room at {}", player.getGameProfile().getName(), f.id(), arrival);
-            refused(level, o, player, was);
+            refused(level, o, player, was, carried);
             return false;
         }
         COOLDOWN.put(player.getUUID(), now);
+        through(player, f, report);
         float[] yp = PortalFrame.look(f, d.frame(), player.getLookAngle());
         Vec3 vel = PortalFrame.mapDir(f, d.frame(), speedOf(player, report));
-        // her client stepped through ahead of us, to this very spot: nothing to tell it, at any distance
-        boolean quiet = there == level && sameSpot(carried, report, feet);
+        // her client stepped through ahead of us, to about this spot: nothing to tell it, at any distance; into
+        // another dimension she is always moved there by the server
+        Vec3 agreed = there == level ? agreed(there, player, d.frame(), carried, report, feet) : null;
+        boolean quiet = agreed != null;
+        logSetDown(player, f, carried, report, feet, quiet);
+        if (quiet) feet = agreed;
         setDown(level, there, player, feet, yp, quiet);
         seen(player, feet.add(0, h, 0), now);
         player.setDeltaMovement(vel);
@@ -1161,6 +1305,14 @@ public final class WindowwayService {
      * front, and she is left where she is.
      */
     private static void refused(ServerLevel level, Open o, ServerPlayer who, Vec3 was) {
+        refused(level, o, who, was, false);
+    }
+
+    /**
+     * The same; {@code carried} says her client already stepped her through, so she is told where she is even when she
+     * is not set back: her client has her on the far side.
+     */
+    private static void refused(ServerLevel level, Open o, ServerPlayer who, Vec3 was, boolean carried) {
         PortalFrame f = o.frame;
         Vec3 c = f.center();
         long now = level.getGameTime();
@@ -1174,13 +1326,17 @@ public final class WindowwayService {
         double side = f.side(who.position().add(0, h, 0));
         if (side < clear(f, who)) {
             // only someone half way in from the front is set back out; whoever is behind the wall stays there
-            if (was == null) return;
-            Vec3 back = outFront(level, f, who, side, was);
-            if (back == null) return;
+            Vec3 back = was == null ? null : outFront(level, f, who, side, was);
+            if (back == null) {
+                if (carried) stay(who);
+                return;
+            }
             // her client may have stepped through ahead and turned her as if she had come out at the far end; the
             // plain teleport keeps whatever way her client faces, so she is told outright which way she faces here
             who.connection.teleport(back.x, back.y, back.z, who.getYRot(), who.getXRot());
             seen(who, back.add(0, h, 0), now);
+        } else if (carried) {
+            stay(who);
         }
         who.setDeltaMovement(f.n().scale(0.25));
         who.hurtMarked = true;
