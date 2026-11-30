@@ -365,7 +365,7 @@ public final class GlyphLibrary {
             new Volume("flame", List.of("fan_of_flame", "fire_bolts", "warming_hearth", "snare_of_flame", "steam_pillar", "pyreball", "ring_of_fire")),
             new Volume("waters", List.of("spilling_water", "water_jet", "tidal_ring", "breath_of_the_deep", "rainflinger", "rising_water", "water_cage", "water_horse")),
             new Volume("earth", List.of("stone_breaker", "bed_of_sand", "earthen_wall", "rising_earth", "mire", "quickening_soil", "beast_repellent", "wall_bend")),
-            new Volume("wind", List.of("wind_underfoot", "gathering_wind", "gathering_breeze", "feather_fall", "sylph_step", "floating_drops", "wall_of_wind")),
+            new Volume("wind", List.of("wind_underfoot", "swift_soles", "gathering_wind", "gathering_breeze", "feather_fall", "sylph_step", "floating_drops", "wall_of_wind")),
             new Volume("light", List.of("great_lantern", "rain_of_light", "sunlit_spill", "lance_of_light", "beacon_of_birds", "floatglow_lamp")),
             new Volume("rings_within_rings", List.of("everburning_pillar", "sentinel_bolts", "pillar_and_volley", "crystal_ward", "binding_threads")),
             new Volume("odd_signs", List.of("windowway", "waymark_window", "page_held_up", "night_eye", "veil_of_unseeing", "puppet_dance")));

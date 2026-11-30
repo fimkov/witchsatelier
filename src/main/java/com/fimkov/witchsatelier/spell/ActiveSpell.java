@@ -89,6 +89,14 @@ public final class ActiveSpell {
     public boolean mending;
     private Vec3 wornLocal;
 
+    /** How neat the glyph on the soles was when the heels were clicked, 0..1 (see {@link SoaringSpeed#neatness}). */
+    public double soleNeatness;
+    /** How much of the wide-ring speed the sole glyph earns ({@link SoaringSpeed#ringShare}). */
+    public double soleRing;
+    /** Where the wearer was a tick ago while soaring, to measure the habit of the wind; null when not aloft. */
+    private Vec3 soaredFrom;
+    private net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> soaredIn;
+
     public static GlyphFrame wornFrame(Vec3 right, Vec3 fwd) {
         return new GlyphFrame() {
             @Override public Vec3 normal() { return new Vec3(0, 1, 0); }
@@ -192,6 +200,10 @@ public final class ActiveSpell {
     }
 
     private boolean stopped;
+
+    public boolean stopped() {
+        return stopped;
+    }
 
     public boolean fxOff;
     private int unpressed, pressTick;
@@ -867,6 +879,13 @@ public final class ActiveSpell {
         }
     }
 
+    /** How bright a Lantern-like spell (Light or Crystal with nothing but a ring) shines; 0 for any other spell. */
+    public static int lanternLight(SpellProgram p) {
+        if (p.form() != Form.MANIFEST || (p.element() != Sigil.LIGHT && p.element() != Sigil.CRYSTAL)
+                || p.has(SpellProgram.CAGE) || p.has(SpellProgram.STEED)) return 0;
+        return Math.max(1, Math.min(15, 8 + (int) p.power()));
+    }
+
     private void manifest(ServerLevel level) {
         SpellProgram p = program;
         if (p.has(SpellProgram.CAGE)) { waterCage(level); return; }
@@ -876,7 +895,7 @@ public final class ActiveSpell {
         if (age == 1) {
             BlockPos front = BlockPos.containing(o);
             switch (p.element()) {
-                case LIGHT, CRYSTAL -> placeTemp(level, front, light(Math.min(15, 8 + (int) p.power())));
+                case LIGHT, CRYSTAL -> placeTemp(level, front, light(lanternLight(p)));
                 case WATER -> { if (p.normal().y > 0.5) placeTemp(level, front, Blocks.WATER.defaultBlockState()); }
                 case FIRE -> { if (!p.gentle() && p.normal().y > 0.5 && BaseFireBlock.canBePlacedAt(level, front, Direction.UP)) placeTemp(level, front, BaseFireBlock.getState(level, front)); }
                 default -> {}
@@ -1379,6 +1398,21 @@ public final class ActiveSpell {
         }
     }
 
+    /**
+     * Counts this tick's flight towards the wearer's habit of the wind: only while aloft and flying by the shoes
+     * themselves (not riding, swimming or flying as in creative), and never a jump no flight makes.
+     */
+    private double trackHabit(ServerPlayer sp) {
+        Vec3 now = sp.position();
+        boolean aloft = !sp.onGround() && !sp.isPassenger() && !sp.isInWater() && !sp.getAbilities().flying && !sp.isSpectator();
+        double habit;
+        if (aloft && soaredFrom != null && sp.level().dimension() == soaredIn) habit = WindHabit.soared(sp, now.distanceTo(soaredFrom));
+        else habit = WindHabit.of(sp);
+        soaredFrom = aloft ? now : null;
+        soaredIn = sp.level().dimension();
+        return habit;
+    }
+
     private boolean wornRun(ServerLevel level) {
         Player w = caster == null ? null : level.getPlayerByUUID(caster);
         if (w == null) return false;
@@ -1396,12 +1430,15 @@ public final class ActiveSpell {
                     w.addEffect(new MobEffectInstance(MobEffects.JUMP, 10, 0, false, false));
                     w.hurtMarked = true;
                 } else {
-                    if (age % 1200 == 0) w.getItemBySlot(EquipmentSlot.FEET).hurtAndBreak(1, w, EquipmentSlot.FEET);
+                    // flight wears the glyph on the soles, never the shoes: a minute's soaring, one step of wear
+                    if (age % 1200 == 0 && age > 0) com.fimkov.witchsatelier.item.attire.SoleWear.wear(w.getItemBySlot(EquipmentSlot.FEET));
                 }
                 w.resetFallDistance();
                 if (age % 2 == 0) level.sendParticles(part, feet.x, feet.y, feet.z, 2, 0.15, 0.02, 0.15, 0.01);
 
-                fxLength = (float) (0.3 + Math.min(p.power() * 0.012, 0.6));
+                double habit = 0;
+                if (w instanceof ServerPlayer sp) habit = p.inverted() ? WindHabit.of(sp) : trackHabit(sp);
+                fxLength = (float) SoaringSpeed.blocksPerTick(soleNeatness, soleRing, habit);
                 fxWidth = (float) Math.max(0.3, p.radius());
                 return true;
             }
@@ -1652,7 +1689,10 @@ public final class ActiveSpell {
         AABB around = new AABB(ball, ball).inflate(size + 0.5);
         for (var it : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, around.inflate(0.4))) {
             var input = new net.minecraft.world.item.crafting.SingleRecipeInput(it.getItem());
-            var recipe = level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CAMPFIRE_COOKING, input, level);
+            // what a campfire cooks, and what a furnace smelts (ores and stone too: like Create's fans, a fire that holds still)
+            java.util.Optional<? extends net.minecraft.world.item.crafting.RecipeHolder<? extends net.minecraft.world.item.crafting.AbstractCookingRecipe>> recipe =
+                    level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CAMPFIRE_COOKING, input, level);
+            if (recipe.isEmpty()) recipe = level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.SMELTING, input, level);
             if (recipe.isEmpty()) continue;
             it.setDeltaMovement(ball.subtract(it.position()).scale(0.2).add(0, 0.04, 0));
             it.hurtMarked = true;

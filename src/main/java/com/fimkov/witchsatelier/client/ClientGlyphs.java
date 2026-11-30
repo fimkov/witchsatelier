@@ -48,6 +48,11 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void badAppleStop(Payloads.BadAppleStop p) {
+        BadAppleShow.stop(p.plane(), p.u(), p.v());
+    }
+
+    @Override
     public void strokesAdded(Payloads.StrokesAdded p) {
         for (InkStroke s : p.strokes()) {
             strokes.put(s.id(), new Entry(p.plane(), s, s.absolute(), 0, 0));
@@ -98,6 +103,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     @Override
     public void techniques(Payloads.Techniques p) {
         ClientDrawing.imaginedRing = p.imaginedRing();
+        SoaringClient.windHabit = p.windHabit();
     }
 
     @Override
@@ -113,6 +119,16 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     @Override
     public void windowwayRefuse(Payloads.WindowwayRefuse p) {
         WindowwayClient.refused(p.id());
+    }
+
+    @Override
+    public void farView(Payloads.FarViewData p) {
+        WindowwayClient.farView(p);
+    }
+
+    @Override
+    public void farViewDrop(Payloads.FarViewDrop p) {
+        WindowwayClient.farViewDrop(p.window());
     }
 
     @Override

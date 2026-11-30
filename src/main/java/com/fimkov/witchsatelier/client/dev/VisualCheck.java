@@ -134,7 +134,11 @@ public final class VisualCheck {
         NeoForge.EVENT_BUS.addListener(VisualCheck::tick);
         NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> {
             if (recorder != null) recorder.frame();
+            WaymarkShots.plainFrame(Minecraft.getInstance());
+            frameTimes();
         });
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> WaymarkShots.plainSegment(Minecraft.getInstance()));
+        NeoForge.EVENT_BUS.addListener(WaymarkShots::onRenderLevel);
 
         SHOTS.add(new Shot("glyph_fire", 30, l -> {
             clear(l, BASE, 18);
@@ -386,20 +390,22 @@ public final class VisualCheck {
         SHOTS.add(new Shot("jei_awakening", 60, l -> {}, new Vec3(0.5, 222.62, 3.5), 180, 10, false));
         SHOTS.add(new Shot("emi_awakening", 40, l -> {}, new Vec3(0.5, 222.62, 3.5), 180, 10, false));
 
-        for (String what : new String[]{"raincleaver", "boots"}) {
+        for (String what : new String[]{"raincleaver", "boots", "reinforced_boots"}) {
             SHOTS.add(new Shot("canvas_" + what, 40, l -> {
                 ServerPlayer p = player(l.getServer());
                 if (p == null) return;
                 ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
                 InkPenItem.setLoaded(pen, InkType.CONJURING, InkPenItem.NIB_CAPACITY);
                 p.setItemSlot(EquipmentSlot.MAINHAND, pen);
-                ItemStack held = what.equals("boots") ? new ItemStack(ModItems.WITCH_BOOTS.get()) : new ItemStack(ModItems.RAINCLEAVER.get());
-                if (!what.equals("boots")) held.set(ModComponents.DORMANT.get(), true);
+                ItemStack held = what.endsWith("boots") ? new ItemStack(ModItems.WITCH_BOOTS.get()) : new ItemStack(ModItems.RAINCLEAVER.get());
+                if (!what.endsWith("boots")) held.set(ModComponents.DORMANT.get(), true);
+                if (what.equals("reinforced_boots")) held.set(ModComponents.REINFORCED_SOLES.get(), true);
                 p.setItemSlot(EquipmentSlot.OFFHAND, held);
             }, new Vec3(0.5, 222.62, 0.5), 180, 0, true));
         }
         SHOTS.addAll(SpellFilms.shots());
         SHOTS.addAll(WaymarkShots.shots());
+        SHOTS.addAll(CheckShots.shots());
         walkingShot();
         traceShot();
     }
@@ -563,7 +569,7 @@ public final class VisualCheck {
      * long for one line on a small page: each is opened and read through every spread.
      */
     static final String[] LONG_PAGES = {"basics", "waymark_window", "page_held_up", "seal_of_obliviation", "petrification",
-            "snare_of_flame", "imagined_ring", "forbidden_magic", "wind_underfoot", "rising_water"};
+            "snare_of_flame", "imagined_ring", "forbidden_magic", "wind_underfoot", "swift_soles", "rising_water"};
 
     static GlyphLibrary.Volume volumeWith(String entry) {
         List<GlyphLibrary.Volume> all = new ArrayList<>(List.of(GlyphLibrary.PRIMER, GlyphLibrary.RING_NOTES, GlyphLibrary.FORBIDDEN_BOOK));
@@ -742,6 +748,7 @@ public final class VisualCheck {
             ClientDrawing.debugImagine(floor, uv);
         }
         if (WaymarkShots.owns(now)) WaymarkShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (recorder != null) {
             int t = ++filmTick;
             if (now.during() != null) server.execute(() -> now.during().accept(server.overworld(), t));
@@ -760,9 +767,27 @@ public final class VisualCheck {
                 filmTick = 0;
                 return;
             }
+            if (WaymarkShots.owns(s)) WaymarkShots.beforeGrab(mc, s);
             Screenshot.grab(mc.gameDirectory, "witchsatelier_" + s.name() + ".png", mc.getMainRenderTarget(), msg -> WitchsAtelier.LOGGER.info("[visualcheck] {}", msg.getString()));
             next(mc, server);
         }
+    }
+
+    private static long lastFrame;
+
+    /**
+     * Through a crossing film, one log line a frame: how long the frame took and what the far sides in it cost, to
+     * find the stutter in the last frames before stepping through.
+     */
+    private static void frameTimes() {
+        long now = System.nanoTime();
+        long dt = lastFrame == 0 ? 0 : now - lastFrame;
+        lastFrame = now;
+        String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
+        if (recorder == null || index < 0 || index >= SHOTS.size() || !SHOTS.get(index).name().startsWith("waymark_cross")) return;
+        var p = Minecraft.getInstance().player;
+        WitchsAtelier.LOGGER.info("[visualcheck] frame t={} {} ms, eye {}, far side: {}", filmTick, String.format("%.2f", dt / 1e6),
+                p == null ? "-" : String.format("%.2f %.2f %.2f", p.getX(), p.getEyeY(), p.getZ()), far);
     }
 
     private static String lastScreen = "";

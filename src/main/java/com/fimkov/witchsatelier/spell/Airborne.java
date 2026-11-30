@@ -13,6 +13,15 @@ public final class Airborne {
 
     private Airborne() {}
 
+    /** The squared distance a player held aloft may move between two server ticks before the server sets them back, as for an elytra. */
+    public static final float MOVE_ROOM = 300.0F;
+
+    /** Whether a glyph is holding this player aloft right now. */
+    public static boolean held(ServerPlayer p) {
+        Long until = HELD_UNTIL.get(p.getUUID());
+        return until != null && p.serverLevel().getGameTime() <= until;
+    }
+
     public static void hold(ServerPlayer p) {
         HELD_UNTIL.put(p.getUUID(), p.serverLevel().getGameTime() + 40);
     }

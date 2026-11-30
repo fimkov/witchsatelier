@@ -22,6 +22,7 @@ import com.fimkov.witchsatelier.item.artifact.Awakening;
 import com.fimkov.witchsatelier.network.ModNetwork;
 import com.fimkov.witchsatelier.registry.ModBlocks;
 import com.fimkov.witchsatelier.registry.ModEntities;
+import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.fimkov.witchsatelier.registry.ModParticles;
 import net.minecraft.ChatFormatting;
@@ -97,6 +98,20 @@ public final class ClientSetup {
         };
     }
 
+    /** On shoes that carry a flight glyph, and on Witch's Shoes, how far the habit of the wind has come. */
+    private static void windHabitLine(ItemStack stack, java.util.List<Component> lines) {
+        if (SoaringClient.windHabit <= 0 || com.fimkov.witchsatelier.glyph.page.PageKind.of(stack) != com.fimkov.witchsatelier.glyph.page.PageKind.BOOTS) return;
+        var pages = stack.get(ModComponents.GLYPH_PAGES.get());
+        boolean glyph = pages != null && !pages.pages().isEmpty() && !pages.page(0).isEmpty();
+        if (!glyph && !stack.is(ModItems.WITCH_BOOTS.get())) return;
+        Component line = SoaringClient.windHabit >= com.fimkov.witchsatelier.spell.SoaringSpeed.HABIT_FULL
+                ? Component.translatable("tooltip.witchsatelier.wind_habit.whole")
+                : Component.translatable("tooltip.witchsatelier.wind_habit",
+                        String.format(java.util.Locale.ROOT, "%.1f", SoaringClient.windHabit / 1000),
+                        String.format(java.util.Locale.ROOT, "%.0f", com.fimkov.witchsatelier.spell.SoaringSpeed.HABIT_FULL / 1000));
+        lines.add(line.copy().withStyle(ChatFormatting.GRAY));
+    }
+
     public static void init(IEventBus modBus) {
         ModNetwork.client = ClientGlyphs.INSTANCE;
 
@@ -112,11 +127,13 @@ public final class ClientSetup {
         game.addListener(PennantRibbons::onRenderLevel);
         game.addListener(SpellFxClient::render);
         com.fimkov.witchsatelier.client.fx.PassageStarsSky.init(game);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> ClientGlyphs.INSTANCE.reset());
+        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { ClientGlyphs.INSTANCE.reset(); SoaringClient.windHabit = 0; });
         game.addListener(ClientKeys::onClientTick);
         game.addListener(WindowwayClient::onClientTick);
         game.addListener(WindowwayClient::onFramePre);
         game.addListener(WindowwayClient::onRenderLevel);
+        game.addListener(WindowwayClient::onMovementInput);
+        game.addListener(WindowwayClient::onScreenRender);
         modBus.addListener(WindowwayClient::registerShaders);
         modBus.addListener(SpellFxClient::registerShaders);
         game.addListener(HandsRenderer::onClientTick);
@@ -138,6 +155,10 @@ public final class ClientSetup {
             return nibTint(stack.getItem() instanceof SearneedleItem ? InkType.SEARED : nib.type());
         }, ModItems.INK_PEN.get(), ModItems.WOODCRUOR_WAND.get(), ModItems.SEARNEEDLE.get()));
         modBus.addListener(ClientKeys::register);
+        modBus.addListener((net.neoforged.fml.event.lifecycle.FMLClientSetupEvent e) -> e.enqueueWork(() ->
+                net.minecraft.client.renderer.item.ItemProperties.register(ModItems.WITCH_BOOTS.get(),
+                        ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "reinforced"),
+                        (stack, level, entity, seed) -> com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(stack) ? 1 : 0)));
         modBus.addListener((RegisterParticleProvidersEvent e) -> {
             e.registerSpriteSet(ModParticles.DROPLET.get(), s -> new WaterParticle.Provider(s, WaterParticle.Kind.DROPLET));
             e.registerSpriteSet(ModParticles.MIST.get(), s -> new WaterParticle.Provider(s, WaterParticle.Kind.MIST));
@@ -167,6 +188,7 @@ public final class ClientSetup {
             if (id.getNamespace().equals(WitchsAtelier.MODID) && e.getItemStack().getItem() instanceof BlockItem
                     && I18n.exists(desc))
                 e.getToolTip().add(Component.translatable(desc).withStyle(ChatFormatting.GRAY));
+            windHabitLine(e.getItemStack(), e.getToolTip());
             if (Awakening.dormant(e.getItemStack()))
                 e.getToolTip().add(Math.min(1, e.getToolTip().size()), Component.translatable("tooltip.witchsatelier.dormant")
                         .withStyle(ChatFormatting.GOLD, ChatFormatting.ITALIC));
@@ -182,6 +204,7 @@ public final class ClientSetup {
                     e.registerBlockEntityRenderer(ModBlocks.STAR_BLOCK_BE.get(), StarBlockRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.SEALCHAIR_BE.get(), SealchairRenderer.AtRest::new);
                     e.registerBlockEntityRenderer(ModBlocks.WINDOWWAY_GAP_BE.get(), GapRenderer::new);
+                    e.registerBlockEntityRenderer(ModBlocks.GLYPH_PLATE_BE.get(), GlyphPlateRenderer::new);
                     e.registerEntityRenderer(ModEntities.SEALCHAIR.get(), SealchairRenderer::new);
                     e.registerEntityRenderer(ModEntities.GLYPH_ARROW.get(), ctx -> new ArrowRenderer<GlyphArrow>(ctx) {
                         @Override

@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.5.1
+
+- Windowways are seamless to cross: stepping through no longer pops the view up or forward, and on a server the window agrees with where the player's own game set them down instead of setting them back a moment later.
+- An opened window stops the crosshair: what stands behind its wall on the near side can no longer be outlined over the far picture or broken unseen.
+- Under Sodium and Iris, the ground a far window's plane cuts through is closed and lit like the floor above it, so a disc that dips below the floor no longer shows a pale band, the sky or stray blank pixels along its bottom; the far side draws faster in the last steps before crossing.
+- Crossing a window makes no sound.
+
+1.4.0 and 1.5.0 were not released on their own; their changes come with this version:
+
+### 1.5.0
+
+- Shoe flight is faster, and the speed is earned. Any shoe glyph that flies goes 7.5 blocks a second; a neat glyph (a round ring, signs evenly set and cleanly drawn) adds up to 5, a ring wider than plain soles hold (it fits only on reinforced soles) adds up to 3.75, and the habit of the wind adds up to 3.75 more, for at most 20 blocks a second. Rising and sinking quicken with it.
+- Reinforced soles: Witch's Shoes between two feathers over three phantom membranes. The shoes keep their glyph, enchantments, trim, dye, name and wear; their soles are wider and longer to draw on, and the guide on them is drawn larger. The shoes add no speed by themselves.
+- The habit of the wind grows with every block soared on enchanted shoes, quickly at first and whole after 40 km. It is kept through death and relogging, and shoes carrying a glyph show how far it has come.
+- A new grimoire page in the wind volume, "Swifter Soles", tells the three ways.
+- Flight wears the glyph on the soles, never the shoes: its ink fades over some four hours aloft until it wears off; soles wiped clean start fresh.
+- Servers give a player soaring on shoes the same room as an elytra before calling a move too quick, so fast flight is not set back on a lagging server.
+- Windowways show the far side even when it is far away, in another world or not loaded: the server sends a picture of the blocks there. Crossing is seamless, and nobody drops a block after coming out.
+- A Bad Apple show can be wiped away with a rag or pen, or by breaking the block under it.
+- The Pyreball Seal smelts what a furnace smelts, ores and stone too, besides cooking food.
+
+### 1.4.0
+
+- Glyph Plate: a small board (paper and any wooden slab) to draw a glyph on with pen and ink, in the same screen as a page. Fixed to a floor, wall or ceiling, it keeps its spell going for as long as it stays there: Lanterns light the block it sits on, a Warming Hearth thaws the snow around it, Wind Underfoot makes a lift, and a Tread sign puts it on a lever or a pressure of feet. It wakes again by itself after a restart.
+- Only spells that last while their glyph is whole hold on a plate; bolts, bursts, stone breaking, Windowways and forbidden glyphs fizzle on it. Rain never washes a plate. Use it with an empty hand to switch it off and on; break it to take it back, glyph and all.
+- A new advancement, Lamplighter.
+
 ## 1.3.0
 
 - Waymarked Windowways: signs drawn around a Window give it a mark, the name of a place. The first window with a mark is its Sill, its witch's second one is its Kin and opens both ways, and every other window with the mark is a Visitor that opens onto the Sill. Hold a page with another mark before any marked window and it turns, for a while, toward that mark's Sill, however far away and in whichever dimension.

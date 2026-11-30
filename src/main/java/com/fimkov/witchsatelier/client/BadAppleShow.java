@@ -116,6 +116,29 @@ public final class BadAppleShow {
         film();
     }
 
+    /** The show on {@code plane} centred at (u, v) was wiped away: it ends at once, music and all. */
+    static void stop(com.fimkov.witchsatelier.glyph.surface.SurfacePlane plane, double u, double v) {
+        for (var it = SHOWS.iterator(); it.hasNext(); ) {
+            Show s = it.next();
+            if (s.plane.equals(plane) && Math.abs(s.cu - u) < 1e-3 && Math.abs(s.cv - v) < 1e-3) {
+                stopSound(s);
+                it.remove();
+            }
+        }
+    }
+
+    /** Dev checks: how many shows this client is playing. */
+    public static int debugShows() {
+        return SHOWS.size();
+    }
+
+    /** Dev checks: how many shows' music the sound engine is playing. */
+    public static int debugSoundsPlaying() {
+        int n = 0;
+        for (Show s : SHOWS) if (s.sound != null && Minecraft.getInstance().getSoundManager().isActive(s.sound)) n++;
+        return n;
+    }
+
     static void clear() {
         for (Show s : SHOWS) stopSound(s);
         SHOWS.clear();

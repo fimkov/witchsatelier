@@ -22,6 +22,9 @@ public final class GapRenderer implements BlockEntityRenderer<WindowwayGapBlockE
     public void render(WindowwayGapBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         BlockState st = be.original();
         if (st == null || st.getRenderShape() != RenderShape.MODEL) return;
+        var camera = Minecraft.getInstance().getBlockEntityRenderDispatcher().camera;
+        // just through a window, the eye is still in its hole for a moment: the wall round it is not drawn there
+        if (camera != null && WindowwayClient.hidesGap(be.getBlockPos(), camera.getPosition())) return;
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(st, pose, buffers, faceLight(be, light), overlay, ModelData.EMPTY, null);
     }
 

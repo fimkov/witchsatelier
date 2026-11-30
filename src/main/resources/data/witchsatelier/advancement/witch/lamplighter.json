@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "witchsatelier:glyph_plate"
+    },
+    "title": {
+      "translate": "advancements.witchsatelier.lamplighter.title"
+    },
+    "description": {
+      "translate": "advancements.witchsatelier.lamplighter.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "lamplighter": {
+      "trigger": "witchsatelier:magic",
+      "conditions": {
+        "event": "lamplighter"
+      }
+    }
+  },
+  "parent": "witchsatelier:witch/palm_quire"
+}

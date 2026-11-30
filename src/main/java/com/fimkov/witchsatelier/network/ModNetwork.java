@@ -26,12 +26,17 @@ public final class ModNetwork {
         void windowways(Payloads.WindowwaySync p);
         void windowwayLink(Payloads.WindowwayLink p);
         void windowwayRefuse(Payloads.WindowwayRefuse p);
+        void farView(Payloads.FarViewData p);
+        void farViewDrop(Payloads.FarViewDrop p);
         void techniques(Payloads.Techniques p);
         void badApple(Payloads.BadApple p);
+
+        void badAppleStop(Payloads.BadAppleStop p);
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar r = event.registrar("1");
+        // 2: a crossing tells what the client did, and far sides come as snapshots
+        PayloadRegistrar r = event.registrar("2");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) GlyphService.handleDraw(sp, p.plane(), p.absolute());
         });
@@ -70,14 +75,18 @@ public final class ModNetwork {
         r.playToClient(Payloads.BirdFx.TYPE, Payloads.BirdFx.CODEC, (p, ctx) -> { if (client != null) client.birdFx(p); });
         r.playToClient(Payloads.PennantFx.TYPE, Payloads.PennantFx.CODEC, (p, ctx) -> { if (client != null) client.pennantFx(p); });
         r.playToClient(Payloads.BadApple.TYPE, Payloads.BadApple.CODEC, (p, ctx) -> { if (client != null) client.badApple(p); });
+        r.playToClient(Payloads.BadAppleStop.TYPE, Payloads.BadAppleStop.CODEC, (p, ctx) -> { if (client != null) client.badAppleStop(p); });
         r.playToClient(Payloads.Techniques.TYPE, Payloads.Techniques.CODEC, (p, ctx) -> { if (client != null) client.techniques(p); });
         r.playToClient(Payloads.StarShower.TYPE, Payloads.StarShower.CODEC, (p, ctx) -> com.fimkov.witchsatelier.world.PassageStars.toClient(p));
         r.playToClient(Payloads.WindowwaySync.TYPE, Payloads.WindowwaySync.CODEC, (p, ctx) -> { if (client != null) client.windowways(p); });
         r.playToClient(Payloads.WindowwayLink.TYPE, Payloads.WindowwayLink.CODEC, (p, ctx) -> { if (client != null) client.windowwayLink(p); });
         r.playToClient(Payloads.WindowwayRefuse.TYPE, Payloads.WindowwayRefuse.CODEC, (p, ctx) -> { if (client != null) client.windowwayRefuse(p); });
         r.playToServer(Payloads.PortalCross.TYPE, Payloads.PortalCross.CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer sp) WindowwayService.handleCross(sp, p.id(), p.expectedLink(), p.carried());
+            if (ctx.player() instanceof ServerPlayer sp) WindowwayService.handleCross(sp, p.id(), p.expectedLink(), p.carried(),
+                    new WindowwayService.Report(p.from().orElse(null), p.vel().orElse(null), p.feet().orElse(null)));
         });
+        r.playToClient(Payloads.FarViewData.TYPE, Payloads.FarViewData.CODEC, (p, ctx) -> { if (client != null) client.farView(p); });
+        r.playToClient(Payloads.FarViewDrop.TYPE, Payloads.FarViewDrop.CODEC, (p, ctx) -> { if (client != null) client.farViewDrop(p); });
         r.playToServer(Payloads.BootsJoin.TYPE, Payloads.BootsJoin.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleBootsJoin(sp);
         });

@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.windowway.FarRegion;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -23,6 +24,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -59,8 +61,11 @@ import java.util.Map;
 final class FarSide {
     private FarSide() {}
 
-    static final int RADIUS = 30;
+    static final int RADIUS = FarRegion.RADIUS;
+    /** What meshing may take in one frame, over all far sides together. */
     private static final long BUILD_NANOS = 3_000_000L;
+    /** Of that, what looking again at sections nothing is known to have changed in may take. */
+    private static final long REFRESH_NANOS = 1_000_000L;
     private static final int REFRESH_TICKS = 160;
     private static final int RIM_SEGMENTS = 32;
     private static final int STRIDE = 10;
@@ -72,6 +77,8 @@ final class FarSide {
     private static final Map<Long, View> VIEWS = new HashMap<>();
     private static int depthCopy = -1, depthW, depthH;
     private static long frame;
+    /** Meshing time spent so far in the frame {@link #buildFrame}. */
+    private static long buildFrame = -1, buildSpent;
 
     /** A block changed on the client; any far side that shows it re-meshes the sections around it. */
     static void blockChanged(BlockPos pos) {
@@ -100,6 +107,31 @@ final class FarSide {
         LATER.clear();
     }
 
+    /** New sections of a snapshot came in: far sides drawn from it mesh them, and their neighbours, again. */
+    static void snapshotChanged(SnapshotLevel snap, long[] keys) {
+        for (View v : allViews()) {
+            if (v.snap != snap) continue;
+            for (long k : keys) {
+                int sx = SectionPos.x(k), sy = SectionPos.y(k), sz = SectionPos.z(k);
+                for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                    Section s = v.sections.get(SectionPos.asLong(sx + dx, sy + dy, sz + dz));
+                    if (s != null) s.dirty = true;
+                }
+            }
+        }
+    }
+
+    /** A snapshot is gone: so are the far sides drawn from it (but not a landing, which keeps its own). */
+    static void forget(SnapshotLevel snap) {
+        VIEWS.values().removeIf(v -> v.snap == snap);
+    }
+
+    private static List<View> allViews() {
+        List<View> out = new ArrayList<>(VIEWS.values());
+        if (landing != null) out.add(landing);
+        return out;
+    }
+
     /** Iris draws its shadow map with the level's own stage events; the far side stays out of it. */
     static boolean shadowPass() {
         return IrisHook.shadowPass();
@@ -117,13 +149,13 @@ final class FarSide {
      * {@code open} of the disc wide: while a window turns, its iris narrows the hole and the wall closes in round it.
      * Returns false when nothing could be drawn yet, so the caller falls back to the plain disc.
      */
-    static boolean draw(PortalFrame near, PortalFrame far, RenderLevelStageEvent e, double open) {
+    static boolean draw(PortalFrame near, PortalFrame far, RenderLevelStageEvent e, double open, SnapshotLevel snap) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) return false;
         View view = VIEWS.get(near.id());
-        if (view == null || !view.near.samePlace(near) || !view.far.samePlace(far)) {
-            view = new View(near, far);
+        if (view == null || !view.near.samePlace(near) || !view.far.samePlace(far) || view.snap != snap || (snap == null && view.level != level)) {
+            view = new View(near, far, snap == null ? level : null, snap);
             VIEWS.put(near.id(), view);
         }
         view.usedAt = frame;
@@ -134,7 +166,8 @@ final class FarSide {
         Vec3 cam = e.getCamera().getPosition();
         Vec3 c = near.center().subtract(cam);
         double r = near.discRadius() * Math.max(0.02, Math.min(1, open));
-        Cone cone = new Cone(near, c, r);
+        // the view of this frame, as WindowwayClient builds it: Sodium leaves the event's own frustum stale
+        Cone cone = new Cone(near, c, r, new Matrix4f(e.getProjectionMatrix()).mul(e.getModelViewMatrix()));
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         // a shader pack holds block entities and creatures back and draws them in one go later; whatever stands in
         // front of the opening (the wall's own stand-in blocks among it) has to be in the depth buffer first
@@ -145,8 +178,10 @@ final class FarSide {
         int[] budget = {MAX_QUADS};
         for (int l : OPAQUE) layer(view, cone, l, ox, oy, oz, buffers, budget);
         LATER.add(new Later(view, cone, ox, oy, oz, budget[0]));
-        things(view, cone, cam, e, mc, buffers);
+        // a snapshot holds no creatures and no block entities: through it only the blocks are seen
+        if (view.level != null) things(view, cone, cam, e, mc, buffers);
         if (TIMING) {
+            statNanos += System.nanoTime() - started;
             spent += System.nanoTime() - started;
             if (++timed % 120 == 0) {
                 WitchsAtelier.LOGGER.info("[visualcheck] far side: {} ms a frame over {} sections", String.format("%.2f", spent / 120e6), view.sections.size());
@@ -156,8 +191,67 @@ final class FarSide {
         return true;
     }
 
+    /** The snapshot drawn where it lies, round a traveller just set down in a place her client has not drawn yet. */
+    private static View landing;
+
+    /**
+     * Draws the snapshot of the place a traveller just came out at in the place itself, wherever the level renderer has
+     * not yet built that part of the world: after a crossing to a far place or another dimension her client is only
+     * then sent the chunks there, and until they are built she would stand in empty sky. Returns false once there is
+     * nothing left to stand in for.
+     */
+    static boolean drawLanding(SnapshotLevel snap, PortalFrame far, RenderLevelStageEvent e) {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null || snap == null) return false;
+        if (landing == null || landing.snap != snap || !landing.far.samePlace(far)) landing = new View(null, far, null, snap);
+        View view = landing;
+        view.build(level, mc.getBlockRenderer());
+        if (!view.anyBuilt) return true;
+        Vec3 cam = e.getCamera().getPosition();
+        Vec3 c = far.center().subtract(cam);
+        float ox = (float) c.x, oy = (float) c.y, oz = (float) c.z;
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        boolean left = false;
+        for (Section s : view.byDistance) {
+            s.hidden = built(mc, level, s.key);
+            left |= !s.hidden && s.data != null;
+        }
+        if (!left) return false;
+        int[] budget = {MAX_QUADS};
+        for (int l : OPAQUE) layer(view, null, l, ox, oy, oz, buffers, budget);
+        LATER.add(new Later(view, null, ox, oy, oz, budget[0]));
+        return true;
+    }
+
+    /** Whether the level renderer has built a section by now (with Sodium, whatever it keeps for that). */
+    private static boolean built(Minecraft mc, ClientLevel level, long key) {
+        int sx = SectionPos.x(key), sy = SectionPos.y(key), sz = SectionPos.z(key);
+        try {
+            return mc.levelRenderer.isSectionCompiled(new BlockPos(sx * 16, sy * 16, sz * 16));
+        } catch (RuntimeException e) {
+            return level.getChunkSource().hasChunk(sx, sz);
+        }
+    }
+
+    static void endLanding() {
+        landing = null;
+    }
+
     private static final boolean TIMING = System.getProperty("witchsatelier.visualcheck") != null;
     private static long spent, timed;
+    /** What the far sides cost in the frames since the dev checks last asked: sections and faces looked at and drawn. */
+    private static long statNanos, statMeshNanos;
+    private static int statSections, statSectionsDrawn, statQuads, statCut, statDrawn, statMeshed;
+
+    /** The counters since the last call, as one line for the dev checks' log; they start again from nothing. */
+    static String stats() {
+        String out = String.format("draw %.2f ms, mesh %d in %.2f ms, sections %d/%d, faces %d tested %d cut %d drawn",
+                statNanos / 1e6, statMeshed, statMeshNanos / 1e6, statSectionsDrawn, statSections, statQuads, statCut, statDrawn);
+        statNanos = statMeshNanos = 0;
+        statSections = statSectionsDrawn = statQuads = statCut = statDrawn = statMeshed = 0;
+        return out;
+    }
 
     private static final int[] OPAQUE = {0, 1, 2}, SEE_THROUGH = {3, 4};
 
@@ -172,30 +266,37 @@ final class FarSide {
      */
     static void drawTranslucent() {
         if (LATER.isEmpty()) return;
+        long started = System.nanoTime();
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         for (Later l : LATER) {
             int[] budget = {l.budget()};
             for (int layer : SEE_THROUGH) layer(l.view(), l.cone(), layer, l.ox(), l.oy(), l.oz(), buffers, budget);
         }
         LATER.clear();
+        if (TIMING) statNanos += System.nanoTime() - started;
     }
 
     private static void layer(View view, Cone cone, int l, float ox, float oy, float oz, MultiBufferSource.BufferSource buffers, int[] budget) {
         // under a shader pack plain cutout blocks come out blank outside of terrain; the mipped kind draws the same
         RenderType type = l == 2 && IrisHook.packActive() ? LAYERS[1] : LAYERS[l];
-        float[] poly = new float[STRIDE * 64], scratch = new float[STRIDE * 64];
+        float[] poly = new float[STRIDE * 64], scratch = new float[STRIDE * 64], extra = new float[STRIDE];
         VertexConsumer out = null;
         for (Section s : view.byDistance) {
-            if (s.data == null || s.counts[l] == 0) continue;
-            int box = cone.classify(s.minX + ox, s.minY + oy, s.minZ + oz, s.maxX + ox, s.maxY + oy, s.maxZ + oz);
+            if (s.data == null || s.counts[l] == 0 || s.hidden) continue;
+            if (TIMING) statSections++;
+            int box = cone == null ? 1 : cone.classify(s.minX + ox, s.minY + oy, s.minZ + oz, s.maxX + ox, s.maxY + oy, s.maxZ + oz);
             if (box < 0) continue;
+            if (TIMING) statSectionsDrawn++;
             float[] d = s.data[l];
             for (int q = 0; q < s.counts[l] && budget[0] > 0; q += 4) {
                 int base = q * STRIDE;
+                if (TIMING) statQuads++;
                 if (facesAway(d, base, ox, oy, oz)) continue;
                 int at = box > 0 ? 1 : cone.classifyQuad(d, base, ox, oy, oz);
                 if (at < 0) continue;
                 budget[0]--;
+                if (TIMING) statDrawn++;
+                if (TIMING && at == 0) statCut++;
                 if (out == null) out = buffers.getBuffer(type);
                 if (at > 0) {
                     for (int k = 0; k < 4; k++) emit(out, d, base + k * STRIDE, ox, oy, oz);
@@ -204,20 +305,40 @@ final class FarSide {
                 System.arraycopy(d, base, poly, 0, 4 * STRIDE);
                 int n = cone.clip(poly, 4, scratch, ox, oy, oz);
                 if (n < 3) continue;
-                for (int i = 1; i + 1 < n; ) {
-                    if (i + 2 < n) {
-                        emit(out, poly, 0, ox, oy, oz); emit(out, poly, i * STRIDE, ox, oy, oz);
-                        emit(out, poly, (i + 1) * STRIDE, ox, oy, oz); emit(out, poly, (i + 2) * STRIDE, ox, oy, oz);
-                        i += 2;
-                    } else {
-                        emit(out, poly, 0, ox, oy, oz); emit(out, poly, i * STRIDE, ox, oy, oz);
-                        emit(out, poly, (i + 1) * STRIDE, ox, oy, oz); emit(out, poly, (i + 1) * STRIDE, ox, oy, oz);
-                        i += 1;
-                    }
+                if (!cone.cut) {
+                    // only near the rim: the whole face is inside after all
+                    for (int k = 0; k < 4; k++) emit(out, d, base + k * STRIDE, ox, oy, oz);
+                    continue;
                 }
+                float mu = (d[base + 4] + d[base + STRIDE + 4] + d[base + 2 * STRIDE + 4] + d[base + 3 * STRIDE + 4]) * 0.25f;
+                float mv = (d[base + 5] + d[base + STRIDE + 5] + d[base + 2 * STRIDE + 5] + d[base + 3 * STRIDE + 5]) * 0.25f;
+                for (int i = 1; i + 1 < n; i++) cutTriangle(out, poly, i, mu, mv, extra, ox, oy, oz);
             }
         }
         if (out != null) buffers.endBatch(type);
+    }
+
+    /**
+     * One triangle {@code 0, i, i+1} of a face cut at the rim, sent as a quad. A shader pack takes the middle of a
+     * face's texture from the four corners of the quad it comes in, and looks round that middle for the rest of the
+     * texture: from a corner of the cut face it would look past the edge of the block's texture into its neighbours
+     * on the atlas (the missing texture's checks among them). So the fourth corner sits halfway along the edge back
+     * to the first, where it draws nothing, with the texture coordinates that put the quad's middle at the whole
+     * face's. Slivers the cut leaves with no area are dropped: they draw nothing, and a pack cannot shade them.
+     */
+    private static void cutTriangle(VertexConsumer out, float[] p, int i, float mu, float mv, float[] extra, float ox, float oy, float oz) {
+        int a = 0, b = i * STRIDE, c = (i + 1) * STRIDE;
+        float abx = p[b] - p[a], aby = p[b + 1] - p[a + 1], abz = p[b + 2] - p[a + 2];
+        float acx = p[c] - p[a], acy = p[c + 1] - p[a + 1], acz = p[c + 2] - p[a + 2];
+        float cx = aby * acz - abz * acy, cy = abz * acx - abx * acz, cz = abx * acy - aby * acx;
+        if (cx * cx + cy * cy + cz * cz < 1e-12f) return;
+        Cone.lerp(p, c, a, 0.5f, extra, 0);
+        extra[4] = 4 * mu - p[a + 4] - p[b + 4] - p[c + 4];
+        extra[5] = 4 * mv - p[a + 5] - p[b + 5] - p[c + 5];
+        emit(out, p, a, ox, oy, oz);
+        emit(out, p, b, ox, oy, oz);
+        emit(out, p, c, ox, oy, oz);
+        emit(out, extra, 0, ox, oy, oz);
     }
 
     /** Back faces are culled by every block render type anyway; dropping them here halves the work of the cut. */
@@ -354,7 +475,8 @@ final class FarSide {
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
         RenderSystem.disableCull();
-        PunchProgram.draw(verts, seg * 3, RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(), vp, depthCopy);
+        // a pack's frames are jittered by up to half a pixel each way; the plain renderer's are not
+        PunchProgram.draw(verts, seg * 3, RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(), vp, depthCopy, IrisHook.packActive() ? 1.5f : 0.5f);
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.enableCull();
         if (packTarget) mc.getMainRenderTarget().bindWrite(false);
@@ -373,7 +495,7 @@ final class FarSide {
 
     /** The punch pass as a bare GL program, so nothing on the way can skip or replace it. */
     private static final class PunchProgram {
-        private static int program = -2, vao, vbo, uProj, uView, uScreen, uOrigin, uDepth;
+        private static int program = -2, vao, vbo, uProj, uView, uScreen, uOrigin, uDepth, uSlack;
 
         private static final String VERTEX = """
                 #version 150
@@ -389,17 +511,31 @@ final class FarSide {
                 """;
 
         // Wherever the disc is the nearest thing on screen, the depth goes back to the far plane and the colour to
-        // the sky, so the far side can be drawn into the hole. Anything standing in front keeps its place.
+        // the sky, so the far side can be drawn into the hole. Anything standing in front keeps its place. Depths are
+        // compared as distances from the eye: what stands more than a little in front of the disc is kept, however far
+        // off the disc is. The slack is a centimetre, a few steps of the depth buffer, and what the disc's own depth
+        // changes over PixelSlack pixels: the stand-in blocks of the wall lie just behind the disc, in its plane, and
+        // a shader pack that jitters its frames by part of a pixel draws them a little off from where the disc is.
         private static final String FRAGMENT = """
                 #version 150
                 uniform sampler2D Depth;
                 uniform vec2 ScreenSize;
                 uniform vec2 ScreenOrigin;
+                uniform mat4 ProjMat;
+                uniform float PixelSlack;
                 in vec4 tint;
                 out vec4 fragColor;
+                float eyeDistance(float depth) {
+                    // the game multiplies the hurt tilt, view bobbing and the nausea warp into this matrix: its depth
+                    // row is the perspective's times the tilt, and the tilt's own share is undone by the w row
+                    float a = -ProjMat[2][2] / ProjMat[2][3];
+                    return ProjMat[3][2] / (depth * 2.0 - 1.0 + a);
+                }
                 void main() {
                     float stored = texture(Depth, (gl_FragCoord.xy - ScreenOrigin) / ScreenSize).r;
-                    if (stored < gl_FragCoord.z - 0.00001) discard;
+                    float disc = eyeDistance(gl_FragCoord.z);
+                    float slack = 0.01 + PixelSlack * fwidth(disc) + 8.0 * disc * disc / abs(ProjMat[3][2]) / 16777216.0;
+                    if (stored < gl_FragCoord.z && eyeDistance(stored) < disc - slack) discard;
                     fragColor = vec4(tint.rgb, 1.0);
                     gl_FragDepth = 1.0;
                 }
@@ -426,6 +562,7 @@ final class FarSide {
                     uScreen = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "ScreenSize");
                     uOrigin = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "ScreenOrigin");
                     uDepth = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "Depth");
+                    uSlack = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "PixelSlack");
                     vao = GL30.glGenVertexArrays();
                     vbo = org.lwjgl.opengl.GL15.glGenBuffers();
                     program = p;
@@ -445,7 +582,7 @@ final class FarSide {
             return s;
         }
 
-        static void draw(float[] verts, int count, Matrix4f proj, Matrix4f view, int[] vp, int depthTexture) {
+        static void draw(float[] verts, int count, Matrix4f proj, Matrix4f view, int[] vp, int depthTexture, float pixelSlack) {
             BufferUploader.invalidate();
             GlStateManager._glUseProgram(program);
             try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
@@ -455,6 +592,7 @@ final class FarSide {
             org.lwjgl.opengl.GL20.glUniform2f(uScreen, vp[2], vp[3]);
             org.lwjgl.opengl.GL20.glUniform2f(uOrigin, vp[0], vp[1]);
             org.lwjgl.opengl.GL20.glUniform1i(uDepth, 0);
+            org.lwjgl.opengl.GL20.glUniform1f(uSlack, pixelSlack);
             GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
             GlStateManager._bindTexture(depthTexture);
             GL30.glBindVertexArray(vao);
@@ -482,15 +620,28 @@ final class FarSide {
 
     // ---- the cone through the opening --------------------------------------------------------------------------
 
-    /** Planes through the eye and each edge of the disc, plus the disc's own plane; all camera-relative. */
+    /**
+     * Planes through the eye and each edge of the disc, plus the disc's own plane; all camera-relative. After them come
+     * the sides and the near plane of the view: what lies wholly outside those is left out, but nothing is cut to
+     * them (the graphics card does that).
+     */
     private static final class Cone {
+        /** The view's sides and its near plane; everything the far side draws lies well inside its far plane. */
+        private static final int[] VIEW_PLANES = {Matrix4f.PLANE_NX, Matrix4f.PLANE_PX, Matrix4f.PLANE_NY, Matrix4f.PLANE_PY, Matrix4f.PLANE_NZ};
         final float[] nx, ny, nz, d;
-        final int count;
+        /** The cone's own planes; the view's follow up to {@code all}. */
+        final int count, all;
 
-        Cone(PortalFrame f, Vec3 c, double r) {
+        Cone(PortalFrame f, Vec3 c, double r, Matrix4f view) {
             int seg = RIM_SEGMENTS;
             count = seg + 1;
-            nx = new float[count]; ny = new float[count]; nz = new float[count]; d = new float[count];
+            all = count + VIEW_PLANES.length;
+            nx = new float[all]; ny = new float[all]; nz = new float[all]; d = new float[all];
+            org.joml.Vector4f plane = new org.joml.Vector4f();
+            for (int i = 0; i < VIEW_PLANES.length; i++) {
+                view.frustumPlane(VIEW_PLANES[i], plane);
+                nx[count + i] = plane.x; ny[count + i] = plane.y; nz[count + i] = plane.z; d[count + i] = plane.w;
+            }
             Vec3[] p = new Vec3[seg];
             for (int i = 0; i < seg; i++) {
                 double a = (i + 0.5) * Math.PI * 2 / seg;
@@ -525,6 +676,7 @@ final class FarSide {
                 r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
             }
             float r = (float) Math.sqrt(r2);
+            for (int i = count; i < all; i++) if (dist(i, cx, cy, cz) < -r) return -1;
             int result = 1;
             for (int i = 0; i < count; i++) {
                 float dd = dist(i, cx, cy, cz);
@@ -534,10 +686,13 @@ final class FarSide {
             return result;
         }
 
-        /** -1 entirely outside, 1 entirely inside, 0 crossing. */
+        /**
+         * -1 entirely outside the cone or the view, 1 entirely inside both, 0 crossing either: a box that sticks out of
+         * the view has its faces looked at one by one, and those outside it are left out.
+         */
         int classify(float x0, float y0, float z0, float x1, float y1, float z1) {
             boolean inside = true;
-            for (int i = 0; i < count; i++) {
+            for (int i = 0; i < all; i++) {
                 int in = 0;
                 for (int k = 0; k < 8; k++) {
                     float x = (k & 1) == 0 ? x0 : x1, y = (k & 2) == 0 ? y0 : y1, z = (k & 4) == 0 ? z0 : z1;
@@ -562,8 +717,12 @@ final class FarSide {
             return true;
         }
 
+        /** Whether the last {@link #clip} cut anything off. */
+        boolean cut;
+
         /** Sutherland-Hodgman in place; vertex positions in {@code poly} are relative to the disc centre. */
         int clip(float[] poly, int n, float[] tmp, float ox, float oy, float oz) {
+            cut = false;
             for (int i = 0; i < count && n >= 3; i++) {
                 int m = 0;
                 for (int a = 0; a < n; a++) {
@@ -577,6 +736,7 @@ final class FarSide {
                     }
                     if ((da >= 0) != (db >= 0)) {
                         if (m >= 60) return 0;
+                        cut = true;
                         lerp(poly, ia, ib, da / (da - db), tmp, m++ * STRIDE);
                     }
                 }
@@ -614,7 +774,10 @@ final class FarSide {
         List<BlockPos> blockEntities;
         float minX, minY, minZ, maxX, maxY, maxZ;
         boolean dirty = true;
-        long builtAt = Long.MIN_VALUE;
+        /** A landing leaves out the sections the level renderer has built by now. */
+        boolean hidden;
+        /** When the level is looked at again for it, in game ticks; never yet meshed while it is the least there is. */
+        long refreshAt = Long.MIN_VALUE;
         final double order;
 
         Section(long key, double order) {
@@ -624,7 +787,12 @@ final class FarSide {
     }
 
     private static final class View {
-        final PortalFrame near, far;
+        /** The window the far side is seen through, or null for a landing, drawn where it lies. */
+        final PortalFrame near;
+        final PortalFrame far;
+        /** What it is meshed from: this client's own level, or a snapshot. */
+        final ClientLevel level;
+        final SnapshotLevel snap;
         final Matrix4f toNear;
         final Matrix3f normals;
         final Map<Long, Section> sections = new HashMap<>();
@@ -632,55 +800,90 @@ final class FarSide {
         long usedAt;
         boolean anyBuilt;
 
-        View(PortalFrame near, PortalFrame far) {
+        View(PortalFrame near, PortalFrame far, ClientLevel level, SnapshotLevel snap) {
             this.near = near;
             this.far = far;
-            Vec3 x = PortalFrame.mapDir(far, near, new Vec3(1, 0, 0)), y = PortalFrame.mapDir(far, near, new Vec3(0, 1, 0)),
-                    z = PortalFrame.mapDir(far, near, new Vec3(0, 0, 1));
-            normals = new Matrix3f(new Vector3f((float) x.x, (float) x.y, (float) x.z), new Vector3f((float) y.x, (float) y.y, (float) y.z),
-                    new Vector3f((float) z.x, (float) z.y, (float) z.z));
+            this.level = level;
+            this.snap = snap;
+            if (near == null) {
+                normals = new Matrix3f();
+            } else {
+                Vec3 x = PortalFrame.mapDir(far, near, new Vec3(1, 0, 0)), y = PortalFrame.mapDir(far, near, new Vec3(0, 1, 0)),
+                        z = PortalFrame.mapDir(far, near, new Vec3(0, 0, 1));
+                normals = new Matrix3f(new Vector3f((float) x.x, (float) x.y, (float) x.z), new Vector3f((float) y.x, (float) y.y, (float) y.z),
+                        new Vector3f((float) z.x, (float) z.y, (float) z.z));
+            }
             toNear = new Matrix4f(normals).translate((float) -far.center().x, (float) -far.center().y, (float) -far.center().z);
 
-            Vec3 c = far.center();
-            int r = RADIUS + 8;
-            List<Section> list = new ArrayList<>();
-            for (int sx = SectionPos.blockToSectionCoord(c.x - r); sx <= SectionPos.blockToSectionCoord(c.x + r); sx++)
-                for (int sy = SectionPos.blockToSectionCoord(c.y - r); sy <= SectionPos.blockToSectionCoord(c.y + r); sy++)
-                    for (int sz = SectionPos.blockToSectionCoord(c.z - r); sz <= SectionPos.blockToSectionCoord(c.z + r); sz++) {
-                        Vec3 mid = new Vec3(sx * 16 + 8, sy * 16 + 8, sz * 16 + 8);
-                        if (mid.distanceTo(c) > RADIUS + 14) continue;
-                        if (far.side(mid) < -14) continue;
-                        Section s = new Section(SectionPos.asLong(sx, sy, sz), mid.distanceTo(c));
-                        list.add(s);
-                        sections.put(s.key, s);
-                    }
-            list.sort((a, b) -> Double.compare(a.order, b.order));
-            byDistance = list.toArray(new Section[0]);
-        }
-
-        void build(ClientLevel level, BlockRenderDispatcher blocks) {
-            long until = System.nanoTime() + BUILD_NANOS;
-            long now = level.getGameTime();
-            for (Section s : byDistance) {
-                if (!s.dirty && now - s.builtAt < REFRESH_TICKS) continue;
-                if (System.nanoTime() > until) return;
-                mesh(s, level, blocks);
-                s.dirty = false;
-                s.builtAt = now;
-                anyBuilt = true;
+            List<FarRegion.Sec> region = FarRegion.sections(far);
+            byDistance = new Section[region.size()];
+            for (int i = 0; i < region.size(); i++) {
+                FarRegion.Sec r = region.get(i);
+                Section s = new Section(SectionPos.asLong(r.sx(), r.sy(), r.sz()), r.order());
+                byDistance[i] = s;
+                sections.put(s.key, s);
             }
         }
 
-        private void mesh(Section s, ClientLevel level, BlockRenderDispatcher blocks) {
+        BlockAndTintGetter blocks() {
+            return snap != null ? snap : level;
+        }
+
+        void build(ClientLevel clock, BlockRenderDispatcher blocks) {
+            if (buildFrame != frame) {
+                buildFrame = frame;
+                buildSpent = 0;
+            }
+            long now = clock.getGameTime();
+            long started = System.nanoTime();
+            int built = 0;
+            for (int i = 0; i < byDistance.length; i++) {
+                Section s = byDistance[i];
+                // a snapshot changes only when a new part of it comes in; the level itself is looked at again now and then
+                boolean refresh = !s.dirty;
+                if (refresh && (snap != null || now < s.refreshAt)) continue;
+                long spent = buildSpent + System.nanoTime() - started;
+                if (spent > BUILD_NANOS) break;
+                if (refresh && spent > REFRESH_NANOS) continue;
+                boolean first = s.refreshAt == Long.MIN_VALUE;
+                long meshStarted = System.nanoTime();
+                mesh(s, blocks);
+                if (!s.dirty) {
+                    // the first meshes all come at once: their next looks are spread over a whole round, so that they
+                    // never come together again (all of them in one tick was a hitch every few seconds); a section
+                    // that takes long to mesh (leaves, mostly) is looked at again less often, as one alone is a hitch
+                    long cost = System.nanoTime() - meshStarted;
+                    long every = REFRESH_TICKS * Math.max(1, Math.min(8, cost / REFRESH_NANOS));
+                    s.refreshAt = now + every + (first ? (long) i * REFRESH_TICKS / byDistance.length : 0);
+                    anyBuilt = true;
+                    built++;
+                }
+            }
+            buildSpent += System.nanoTime() - started;
+            if (TIMING) {
+                statMeshed += built;
+                statMeshNanos += System.nanoTime() - started;
+            }
+            if (TIMING && snap != null && built > 0)
+                WitchsAtelier.LOGGER.info("[visualcheck] far view: meshed {} snapshot sections in {} ms", built, String.format("%.2f", (System.nanoTime() - started) / 1e6));
+        }
+
+        private void mesh(Section s, BlockRenderDispatcher blocks) {
             int sx = SectionPos.x(s.key), sy = SectionPos.y(s.key), sz = SectionPos.z(s.key);
-            if (level.isOutsideBuildHeight(sy * 16) && level.isOutsideBuildHeight(sy * 16 + 15)) {
+            BlockAndTintGetter getter = blocks();
+            s.dirty = false;
+            if (getter.isOutsideBuildHeight(sy * 16) && getter.isOutsideBuildHeight(sy * 16 + 15)) {
                 s.data = null;
                 return;
             }
-            if (!level.getChunkSource().hasChunk(sx, sz)) {
+            boolean ready = snap != null ? snap.has(sx, sy, sz) : level.getChunkSource().hasChunk(sx, sz);
+            if (!ready) {
                 s.dirty = true;
                 return;
             }
+            // a far side ends at the far disc's plane: what lies behind it is not drawn, and must not hide the faces
+            // of what is (the ground the plane cuts through would show holes into itself)
+            BlockAndTintGetter source = near == null ? getter : new Cut(getter, far);
             Sink sink = new Sink(new Matrix4f(toNear).translate(sx * 16f, sy * 16f, sz * 16f), normals);
             PoseStack pose = new PoseStack();
             RandomSource random = RandomSource.create();
@@ -691,28 +894,29 @@ final class FarSide {
                 p.set(sx * 16 + x, sy * 16 + y, sz * 16 + z);
                 double dx = p.getX() + 0.5 - c.x, dy = p.getY() + 0.5 - c.y, dz = p.getZ() + 0.5 - c.z;
                 if (dx * dx + dy * dy + dz * dz > (double) RADIUS * RADIUS) continue;
-                if (far.side(new Vec3(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5)) < 0.2) continue;
-                BlockState st = level.getBlockState(p);
+                // a landing is the place itself, all round the traveller; a far side only what lies in front of its disc
+                if (near != null && !ahead(far, p)) continue;
+                BlockState st = getter.getBlockState(p);
                 if (st.isAir()) continue;
                 FluidState fluid = st.getFluidState();
                 if (!fluid.isEmpty()) {
                     sink.layer = layer(ItemBlockRenderTypes.getRenderLayer(fluid));
-                    blocks.renderLiquid(p, level, sink, st, fluid);
+                    blocks.renderLiquid(p, source, sink, st, fluid);
                 }
-                if (st.hasBlockEntity()) {
+                if (st.hasBlockEntity() && snap == null) {
                     if (bes == null) bes = new ArrayList<>();
                     bes.add(p.immutable());
                 }
                 if (st.getRenderShape() != RenderShape.MODEL) continue;
                 var model = blocks.getBlockModel(st);
-                ModelData data = model.getModelData(level, p, st, level.getModelData(p));
+                ModelData data = model.getModelData(source, p, st, snap == null ? level.getModelData(p) : ModelData.EMPTY);
                 random.setSeed(st.getSeed(p));
                 for (RenderType type : model.getRenderTypes(st, random, data)) {
                     sink.layer = layer(type);
                     pose.pushPose();
                     pose.translate(x, y, z);
                     try {
-                        blocks.renderBatched(st, p, level, pose, sink, true, random, data, type);
+                        blocks.renderBatched(st, p, source, pose, sink, true, random, data, type);
                     } catch (Throwable t) {
                         WitchsAtelier.LOGGER.debug("far side mesh of {} failed", st, t);
                     }
@@ -721,6 +925,110 @@ final class FarSide {
             }
             sink.finish(s);
             s.blockEntities = bes;
+        }
+    }
+
+    /** Whether a far side draws the block at {@code p}: it lies in front of the far disc's plane. */
+    private static boolean ahead(PortalFrame far, BlockPos p) {
+        Vec3 c = far.center(), n = far.n();
+        return (p.getX() + 0.5 - c.x) * n.x + (p.getY() + 0.5 - c.y) * n.y + (p.getZ() + 0.5 - c.z) * n.z >= 0.2;
+    }
+
+    /**
+     * The far place as its far side is meshed from it: blocks behind the far disc's plane, which the far side does not
+     * draw, read as air there, so the faces of the ground the plane cuts through are drawn instead of culled against
+     * them. Those faces would take the light of the solid ground behind them, which is none: instead they take the
+     * light of the open spaces round the block they belong to, so the top of a floor cut open is lit like the floor
+     * and the earth under it stays dark. Everything else (tint, shade, block entities, height) is the place's own.
+     */
+    private static final class Cut implements BlockAndTintGetter {
+        private final BlockAndTintGetter real;
+        private final PortalFrame far;
+        private final net.minecraft.core.Direction forward;
+
+        Cut(BlockAndTintGetter real, PortalFrame far) {
+            this.real = real;
+            this.far = far;
+            this.forward = net.minecraft.core.Direction.getNearest(far.n().x, far.n().y, far.n().z);
+        }
+
+        @Override
+        public BlockState getBlockState(BlockPos pos) {
+            return ahead(far, pos) ? real.getBlockState(pos) : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        }
+
+        @Override
+        public FluidState getFluidState(BlockPos pos) {
+            return ahead(far, pos) ? real.getFluidState(pos) : net.minecraft.world.level.material.Fluids.EMPTY.defaultFluidState();
+        }
+
+        @Override
+        public BlockEntity getBlockEntity(BlockPos pos) {
+            return real.getBlockEntity(pos);
+        }
+
+        @Override
+        public ModelData getModelData(BlockPos pos) {
+            return real.getModelData(pos);
+        }
+
+        @Override
+        public net.neoforged.neoforge.common.world.AuxiliaryLightManager getAuxLightManager(net.minecraft.world.level.ChunkPos pos) {
+            return real.getAuxLightManager(pos);
+        }
+
+        @Override
+        public float getShade(net.minecraft.core.Direction direction, boolean shade) {
+            return real.getShade(direction, shade);
+        }
+
+        @Override
+        public float getShade(float normalX, float normalY, float normalZ, boolean shade) {
+            return real.getShade(normalX, normalY, normalZ, shade);
+        }
+
+        @Override
+        public net.minecraft.world.level.lighting.LevelLightEngine getLightEngine() {
+            return real.getLightEngine();
+        }
+
+        @Override
+        public int getBlockTint(BlockPos pos, net.minecraft.world.level.ColorResolver resolver) {
+            return real.getBlockTint(pos, resolver);
+        }
+
+        @Override
+        public int getBrightness(net.minecraft.world.level.LightLayer layer, BlockPos pos) {
+            if (ahead(far, pos)) return real.getBrightness(layer, pos);
+            BlockPos front = pos.relative(forward);
+            int best = 0;
+            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+                BlockPos q = front.relative(d);
+                if (!ahead(far, q) || real.getBlockState(q).isSolidRender(real, q)) continue;
+                best = Math.max(best, real.getBrightness(layer, q));
+            }
+            return best;
+        }
+
+        @Override
+        public int getRawBrightness(BlockPos pos, int amount) {
+            if (ahead(far, pos)) return real.getRawBrightness(pos, amount);
+            return Math.max(getBrightness(net.minecraft.world.level.LightLayer.SKY, pos) - amount, getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos));
+        }
+
+        @Override
+        public boolean canSeeSky(BlockPos pos) {
+            return ahead(far, pos) ? real.canSeeSky(pos) : getBrightness(net.minecraft.world.level.LightLayer.SKY, pos) >= 15;
+        }
+
+        @Override
+        public int getHeight() {
+            return real.getHeight();
+        }
+
+        @Override
+        public int getMinBuildHeight() {
+            return real.getMinBuildHeight();
         }
     }
 

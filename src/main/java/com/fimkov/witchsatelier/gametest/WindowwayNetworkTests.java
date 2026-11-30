@@ -595,17 +595,22 @@ public final class WindowwayNetworkTests {
                     b.addAll(window(h, WEST, visitor, LIFTS));
                 })
                 .thenExecuteAfter(WindowwayService.SETTLE_TICKS + 3, () -> {
+                    // a slab right in front of the Sill with a block over it: she would be lifted onto the slab (a
+                    // floor laid a little higher), but there is no headroom on it; further out is stone
                     h.setBlock(new BlockPos(8, 1, 5), Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM));
+                    h.setBlock(8, 3, 5, Blocks.STONE);
                     for (int y = 1; y <= 3; y++) {
                         h.setBlock(7, y, 5, Blocks.STONE);
                         h.setBlock(6, y, 5, Blocks.STONE);
                     }
                     stepInto(h, visitor, WEST);
-                    if (before(h, visitor, EAST)) h.fail("with no room in front of the Sill no one may be set down there");
+                    if (before(h, visitor, EAST)) h.fail("with no room in front of the Sill no one may be set down there, but she was set down at "
+                            + h.relativeVec(visitor.position()));
                     if (!before(h, visitor, WEST)) h.fail("refused, she should stay where she was");
                 })
                 .thenExecuteAfter(8, () -> {
                     h.setBlock(8, 1, 5, Blocks.AIR);
+                    h.setBlock(8, 3, 5, Blocks.AIR);
                     for (int y = 1; y <= 3; y++) {
                         h.setBlock(7, y, 5, Blocks.AIR);
                         h.setBlock(6, y, 5, Blocks.AIR);

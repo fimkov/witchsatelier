@@ -59,5 +59,13 @@ public final class ModComponents {
             COMPONENTS.registerComponentType("fragment", b -> b.persistent(com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem.Fragment.CODEC)
                     .networkSynchronized(com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem.Fragment.STREAM_CODEC));
 
+    /** Witch's Shoes whose soles are lined with phantom membrane and feathers: a wider sole to draw on, and swifter flight. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> REINFORCED_SOLES =
+            COMPONENTS.registerComponentType("reinforced_soles", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
+
+    /** Minutes of soaring the glyph on these soles has worn ({@link com.fimkov.witchsatelier.item.attire.SoleWear}). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOLE_WEAR =
+            COMPONENTS.registerComponentType("sole_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     private ModComponents() {}
 }

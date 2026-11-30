@@ -32,6 +32,7 @@ public final class ServerEvents {
         bus.addListener(ServerEvents::onExplosion);
         bus.addListener(ServerEvents::onPiston);
         bus.addListener(ServerEvents::onLevelUnload);
+        bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.FarView.tick(e.getServer()));
     }
 
     private static void onLevelTick(LevelTickEvent.Post e) {
@@ -61,6 +62,7 @@ public final class ServerEvents {
 
     private static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         GlyphService.forgetPlayer(e.getEntity().getUUID());
+        com.fimkov.witchsatelier.windowway.FarView.forget(e.getEntity().getUUID());
     }
 
     private static void onStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e) {

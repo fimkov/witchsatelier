@@ -1,0 +1,248 @@
+package com.fimkov.witchsatelier.client.dev;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.client.BadAppleShow;
+import com.fimkov.witchsatelier.gametest.GlyphSketch;
+import com.fimkov.witchsatelier.gametest.SoleSketches;
+import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.ink.InkType;
+import com.fimkov.witchsatelier.glyph.model.Sigil;
+import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
+import com.fimkov.witchsatelier.glyph.page.GlyphPages;
+import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.glyph.recognize.Pt;
+import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
+import com.fimkov.witchsatelier.item.attire.SoleWear;
+import com.fimkov.witchsatelier.registry.ModComponents;
+import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.spell.ActiveSpell;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * Dev checks with a log trail: a Bad Apple show wiped away with a rag, a Pyreball Seal smelting ore and stone as well as
+ * cooking meat, and the glyph on flying soles wearing (and fading) while the shoes themselves take no damage.
+ */
+final class CheckShots {
+    private CheckShots() {}
+
+    private static final BlockPos BASE = VisualCheck.BASE;
+
+    static boolean owns(VisualCheck.Shot s) {
+        return s.name().startsWith("check_") || s.name().equals("canvas_worn_boots");
+    }
+
+    static List<VisualCheck.Shot> shots() {
+        List<VisualCheck.Shot> out = new ArrayList<>();
+        out.add(new VisualCheck.Shot("check_apple_wipe", 30, CheckShots::appleStage, new Vec3(0.5, 224.2, 3.0), 180, 52, false, 200, CheckShots::appleDuring));
+        out.add(new VisualCheck.Shot("check_pyreball_smelt", 30, CheckShots::pyreStage, new Vec3(0.5, 223.4, 4.2), 180, 22, false, 260, CheckShots::pyreDuring));
+        out.add(new VisualCheck.Shot("check_sole_fly", 30, CheckShots::soleStage, new Vec3(0.5, 226.6, 4.5), 180, 20, false, 200, CheckShots::soleDuring));
+        out.add(new VisualCheck.Shot("canvas_worn_boots", 40, l -> wornInHand(l, 180), new Vec3(0.5, 222.62, 0.5), 180, 0, true));
+        out.add(new VisualCheck.Shot("check_sole_tooltip", 40, l -> wornInHand(l, 180), new Vec3(0.5, 222.62, 0.5), 180, 0, true));
+        return out;
+    }
+
+    // ---- Bad Apple, wiped with a rag ---------------------------------------------------------------------------
+
+    private static SurfacePlane appleFloor;
+    private static Pt appleMiddle;
+
+    private static void appleStage(ServerLevel l) {
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.platform(l, BASE, 10);
+        appleFloor = SurfacePlane.of(BASE, Direction.UP);
+        appleMiddle = appleFloor.toUV(new Vec3(0.5, BASE.getY() + 1, 0.5));
+        var g = new GlyphSketch(appleMiddle, 1.4).ring(0, 362).sigil(Sigil.APPLE, 1.0);
+        GlyphService.inscribe(l, appleFloor, g.strokes, VisualCheck.player(l.getServer()));
+    }
+
+    private static void appleDuring(ServerLevel l, int t) {
+        if (t != 100) return;
+        ServerPlayer p = VisualCheck.player(l.getServer());
+        if (p == null || appleFloor == null) return;
+        p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.RAG.get()));
+        // a rag's swipe well inside the show's ring, away from its middle
+        double u = appleMiddle.x() + 0.6, v = appleMiddle.y() + 0.3;
+        WitchsAtelier.LOGGER.info("[check] apple: wiping with a rag at ({}, {}), {} from the middle", String.format("%.2f", u),
+                String.format("%.2f", v), String.format("%.2f", Math.hypot(0.6, 0.3)));
+        GlyphService.handleErase(p, appleFloor, u, v, 0.35);
+    }
+
+    // ---- Pyreball smelting -----------------------------------------------------------------------------------
+
+    private static final List<ItemEntity> PYRE = new ArrayList<>();
+
+    private static void pyreStage(ServerLevel l) {
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.platform(l, BASE, 10);
+        PYRE.clear();
+        SurfacePlane floor = SurfacePlane.of(BASE, Direction.UP);
+        Pt c = floor.toUV(new Vec3(0.5, BASE.getY() + 1, 0.5));
+        var page = GlyphLibrary.draw(GlyphLibrary.byName("pyreball"), RandomSource.create(11), false, InkType.CONJURING);
+        double k = 1.4 / GlyphLibrary.OUTER_RADIUS;
+        List<double[]> strokes = new ArrayList<>();
+        for (var s : page.strokes()) {
+            float[] f = s.pts();
+            double[] d = new double[f.length];
+            for (int i = 0; i + 1 < f.length; i += 2) {
+                d[i] = c.x() + f[i] * k;
+                d[i + 1] = c.y() + f[i + 1] * k;
+            }
+            strokes.add(d);
+        }
+        GlyphService.inscribe(l, floor, strokes, InkType.LASTING, null);
+    }
+
+    private static void pyreDuring(ServerLevel l, int t) {
+        if (t == 20) {
+            var spells = GlyphService.activeSpells(l).stream().map(s -> s.program.summary()).collect(Collectors.joining("; "));
+            WitchsAtelier.LOGGER.info("[check] pyreball: spells lit: {}", spells.isEmpty() ? "none" : spells);
+        }
+        if (t == 30) {
+            Item[] drop = {Items.RAW_IRON, Items.COBBLESTONE, Items.BEEF};
+            for (int i = 0; i < drop.length; i++) {
+                var it = new ItemEntity(l, BASE.getX() + 0.5 + (i - 1) * 0.3, BASE.getY() + 1 + 1.8, BASE.getZ() + 0.5, new ItemStack(drop[i], 2));
+                it.setPickUpDelay(32767);
+                it.setDeltaMovement(0, 0, 0);
+                l.addFreshEntity(it);
+                PYRE.add(it);
+            }
+        }
+        if (t >= 30 && t % 20 == 10 || t == 258) {
+            String items = PYRE.stream().map(e -> BuiltInRegistries.ITEM.getKey(e.getItem().getItem()).getPath() + "x" + e.getItem().getCount()
+                    + (e.isAlive() ? "" : "(gone)")).collect(Collectors.joining(", "));
+            WitchsAtelier.LOGGER.info("[check] pyreball t={}: {}", t, items);
+        }
+    }
+
+    // ---- sole wear -------------------------------------------------------------------------------------------
+
+    private static ItemStack sole(int wear) {
+        ItemStack boots = new ItemStack(ModItems.WITCH_BOOTS.get());
+        var strokes = SoleSketches.neat().stream().map(f -> new GlyphPages.PageStroke(f, InkType.CONJURING)).toList();
+        boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1).withPage(0, new GlyphPages.Page(strokes)));
+        for (int i = 0; i < wear; i++) SoleWear.wear(boots);
+        return boots;
+    }
+
+    private static void wornInHand(ServerLevel l, int wear) {
+        ServerPlayer p = VisualCheck.player(l.getServer());
+        if (p == null) return;
+        ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
+        com.fimkov.witchsatelier.item.InkPenItem.setLoaded(pen, InkType.CONJURING, com.fimkov.witchsatelier.item.InkPenItem.NIB_CAPACITY);
+        p.setItemSlot(EquipmentSlot.MAINHAND, pen);
+        p.setItemSlot(EquipmentSlot.OFFHAND, sole(wear));
+    }
+
+    private static int soleDamage;
+
+    private static void soleStage(ServerLevel l) {
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.platform(l, BASE, 10);
+        ServerPlayer p = VisualCheck.player(l.getServer());
+        if (p == null) return;
+        ItemStack boots = sole(0);
+        boots.setDamageValue(7);
+        soleDamage = boots.getDamageValue();
+        p.setItemSlot(EquipmentSlot.FEET, boots);
+    }
+
+    private static Field ageField;
+
+    /** The spell's age, moved on to a tick before the next whole minute: the test hook that speeds soaring time. */
+    private static void skipToMinute(ActiveSpell s) {
+        try {
+            if (ageField == null) {
+                ageField = ActiveSpell.class.getDeclaredField("age");
+                ageField.setAccessible(true);
+            }
+            int age = ageField.getInt(s);
+            ageField.setInt(s, (age / 1200 + 1) * 1200 - 1);
+        } catch (ReflectiveOperationException e) {
+            WitchsAtelier.LOGGER.warn("[check] sole: cannot move the spell's age on: {}", e.toString());
+        }
+    }
+
+    private static void soleDuring(ServerLevel l, int t) {
+        ServerPlayer p = VisualCheck.player(l.getServer());
+        if (p == null) return;
+        if (t == 2) {
+            p.setGameMode(GameType.SURVIVAL);
+            p.getAbilities().flying = false;
+            p.onUpdateAbilities();
+            PageService.handleBootsJoin(p);
+        }
+        ActiveSpell s = GlyphService.wornSpell(l, p.getUUID());
+        // from t=20, every fourth tick is one whole minute aloft
+        if (s != null && t >= 20 && t < 180 && t % 4 == 0) skipToMinute(s);
+        ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);
+        if (t % 20 == 0 || t == 198) {
+            WitchsAtelier.LOGGER.info("[check] sole t={}: flying={} spellAge={} wear={} fade={}% damage={} (was {}) glyph={} y={}", t, s != null,
+                    s == null ? -1 : s.age(), SoleWear.of(boots), Math.round(100 * SoleWear.fade(boots)), boots.getDamageValue(), soleDamage,
+                    PageService.hasBootsGlyphOn(boots), String.format("%.2f", p.getY()));
+        }
+        if (t == 198) {
+            if (s != null) GlyphService.stop(l, s);
+            p.setGameMode(GameType.CREATIVE);
+        }
+    }
+
+    // ---- client side -----------------------------------------------------------------------------------------
+
+    static void clientTick(Minecraft mc, VisualCheck.Shot now, int filmTick, int timer) {
+        if (now.name().equals("check_apple_wipe") && filmTick >= 0 && filmTick % 10 == 0) {
+            WitchsAtelier.LOGGER.info("[check] apple client t={}: shows={} soundsPlaying={}", filmTick, BadAppleShow.debugShows(),
+                    BadAppleShow.debugSoundsPlaying());
+        }
+        if (now.name().equals("check_sole_tooltip") && timer == 20 && mc.player != null) {
+            ItemStack boots = mc.player.getOffhandItem();
+            List<Component> lines = boots.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.Default.NORMAL);
+            WitchsAtelier.LOGGER.info("[check] sole tooltip: {}", lines.stream().map(Component::getString).collect(Collectors.joining(" | ")));
+            mc.setScreen(new TooltipScreen(boots));
+        }
+    }
+
+    /** Shows one stack's tooltip in the middle of the screen. */
+    private static final class TooltipScreen extends Screen {
+        private final ItemStack stack;
+
+        TooltipScreen(ItemStack stack) {
+            super(Component.literal("tooltip"));
+            this.stack = stack;
+        }
+
+        @Override
+        public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+            super.render(g, mouseX, mouseY, partial);
+            g.renderItem(stack, width / 2 - 70, height / 2 - 8);
+            g.renderTooltip(font, stack, width / 2 - 50, height / 2);
+        }
+
+        @Override
+        public boolean isPauseScreen() {
+            return false;
+        }
+    }
+}

@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.windowway.ExitCheck;
 import com.fimkov.witchsatelier.windowway.FarFrame;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
@@ -26,6 +27,10 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
@@ -46,6 +51,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public final class WindowwayClient {
     private WindowwayClient() {}
@@ -152,6 +158,7 @@ public final class WindowwayClient {
             LOOKS.clear();
         }
         for (PortalFrame f : frames) PORTALS.put(f.id(), f);
+        FarSnapshots.retain(PORTALS.keySet());
         for (FarFrame f : far) FAR.put(f.id(), f);
         LOOKS.keySet().retainAll(PORTALS.keySet());
         for (PortalFrame f : frames) {
@@ -173,8 +180,18 @@ public final class WindowwayClient {
         if (changed) turned(turnedTo, before, now(), p.age());
     }
 
+    /** A part of the far-view snapshot of a window's far side came in. */
+    public static void farView(Payloads.FarViewData p) {
+        FarSnapshots.accept(p);
+    }
+
+    public static void farViewDrop(long window) {
+        FarSnapshots.drop(window);
+    }
+
     /** A window would not take someone: it dims and flickers for a moment. */
     public static void refused(long id) {
+        if (hold != null && hold.window() == id) hold = null;
         if (!PORTALS.containsKey(id)) return;
         LOOKS.computeIfAbsent(id, k -> new Look()).refusedAt = now();
     }
@@ -243,12 +260,38 @@ public final class WindowwayClient {
      */
     private static boolean live(Minecraft mc, PortalFrame f, Dest to, double t) {
         if (to == null || !to.here() || f.has(PortalFrame.SHUT) || mc.level == null || open(f, t) <= 0.02) return false;
+        // the server sends a snapshot only when this client lacks some of the far side: then the snapshot is what shows
+        if (FarSnapshots.get(f.id(), to.frame().id()) != null) return false;
         BlockPos at = BlockPos.containing(to.frame().center());
         return mc.level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(at.getX()), SectionPos.blockToSectionCoord(at.getZ()));
     }
 
     public static net.minecraft.client.renderer.SectionOcclusionGraph mainGraphDuringPass() {
         return Graph.mainDuringPass;
+    }
+
+    /** What a disc shows this frame, drawn into the world: the far window, and the snapshot it is drawn from (null for the level itself). */
+    private record Shown(PortalFrame far, SnapshotLevel snap) {}
+
+    /**
+     * Whether the eye stands in a window's hole: behind its plane, within its disc. That happens for the moments
+     * after stepping through, while the eye is still carried out of the far window's hole; nothing of that window
+     * (its disc from behind, the stand-in blocks of its wall) may be drawn then, or the view through it would flash.
+     */
+    static boolean inTunnel(PortalFrame f, Vec3 eye) {
+        double side = f.side(eye);
+        return side <= 0.01 && side > -TUNNEL && f.inPlane(eye) < f.discRadius();
+    }
+
+    private static final double TUNNEL = 1.8;
+
+    /** Whether the stand-in block of a window's wall at {@code pos} is hidden now, the eye being in that window's hole. */
+    public static boolean hidesGap(BlockPos pos, Vec3 eye) {
+        if (eye == null || inPortalPass) return false;
+        for (PortalFrame f : PORTALS.values()) {
+            if (inTunnel(f, eye) && f.opens(Vec3.atCenterOf(pos).add(f.n().scale(0.5)))) return true;
+        }
+        return false;
     }
 
     /** A disc whose far side was drawn into the world, and how far its iris was open. */
@@ -267,6 +310,23 @@ public final class WindowwayClient {
         if (partner != null && Math.abs(partner.side(p)) < 0.2 && partner.inPlane(p) < 0.25) return true;
         for (Opened o : openedLast) if (Math.abs(o.frame().side(p)) < 0.2 && o.frame().inPlane(p) < 0.25) return true;
         return false;
+    }
+
+    /**
+     * The crosshair's target, stopped at an opened window: past its disc the eye sees the far side, while the game
+     * would pick the near side's wall or ground behind it (outlined over the picture, and breakable unseen). A pick
+     * that crosses a disc drawn open last frame is a miss there instead.
+     */
+    public static net.minecraft.world.phys.HitResult stopAtWindows(Vec3 eye, net.minecraft.world.phys.HitResult hit) {
+        if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return hit;
+        for (Opened o : openedLast) {
+            PortalFrame f = o.frame();
+            Vec3 at = f.crossing(eye, hit.getLocation(), Math.min(1.0, o.open()));
+            if (at == null) continue;
+            net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(f.n().x, f.n().y, f.n().z);
+            return net.minecraft.world.phys.BlockHitResult.miss(at, face, BlockPos.containing(at));
+        }
+        return hit;
     }
 
     public static boolean hidesInk(com.fimkov.witchsatelier.glyph.surface.SurfacePlane plane, double[] uv, int n) {
@@ -305,6 +365,11 @@ public final class WindowwayClient {
         FarSide.sectionChanged(x, y, z);
     }
 
+    /** For the dev checks: what the far sides drawn into the world cost since they last asked. */
+    public static String farSideStats() {
+        return FarSide.stats();
+    }
+
     public static boolean inPortalPass() {
         return inPortalPass;
     }
@@ -327,48 +392,81 @@ public final class WindowwayClient {
         }
     }
 
+    /** How near the eye may come to a wall window's disc before she is stepped through: past the camera's near plane. */
+    private static final double EARLY = 0.1;
+
     public static void onClientTick(ClientTickEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || PORTALS.isEmpty() || p.isPassenger()) return;
+        if (p == null) return;
+        if (settleHold(mc)) return;
+        if (PORTALS.isEmpty() || p.isPassenger()) return;
         double h = p.getBbHeight() / 2;
         Vec3 prev = new Vec3(p.xo, p.yo + h, p.zo), cur = p.position().add(0, h, 0);
         if (prev.distanceToSqr(cur) > 25) return;
+        Vec3 eyePrev = new Vec3(p.xo, p.yo + p.getEyeHeight(), p.zo), eyeCur = p.getEyePosition();
         long now = now();
         for (PortalFrame f : PORTALS.values()) {
-            if (f.link() < 0 || !WindowwayService.crossed(f, prev, cur)) continue;
+            if (f.link() < 0) continue;
+            boolean crossed = WindowwayService.crossed(f, prev, cur);
+            if (!crossed && !aboutToCross(f, eyePrev, eyeCur, cur)) continue;
             Dest to = dest(f);
             if (to == null && !f.marked()) continue;
-            // stepping through ahead of the server only where it cannot be turned back: here, near, and settled
-            boolean ahead = to != null && to.here() && !f.has(PortalFrame.SHUT) && settled(f, now) && to.frame().center().distanceTo(p.position()) <= 96
-                    && (!f.marked() || roomAt(p, f, to.frame()));
-            PacketDistributor.sendToServer(new Payloads.PortalCross(f.id(), f.link(), ahead));
-            if (ahead) carry(p, f, to.frame());
+            boolean open = to != null && !f.has(PortalFrame.SHUT) && settled(f, now);
+            // stepping through ahead of the server wherever the far side is here, loaded and has room for her; then
+            // the server only follows, and nothing of the crossing shows but the far side coming up round her
+            Vec3 feet = open && to.here() ? landingSpot(mc, p, f, to.frame(), cur) : null;
+            if (!crossed && feet == null) continue;
+            PacketDistributor.sendToServer(new Payloads.PortalCross(f.id(), f.link(), feet != null, Optional.of(cur),
+                    Optional.of(p.getDeltaMovement()), Optional.ofNullable(feet)));
+            if (feet != null) carry(p, f, to.frame(), feet);
+            else if (open) startHold(mc, p, f, to);
             return;
         }
     }
 
     /**
-     * Whether she could stand where stepping through would set her down. Where she could not, the server finds her
-     * somewhere else or turns her away, and stepping through ahead of it would only show the far side for a moment
-     * before she is put back. Only for marked windows: a plain one has the client step through and the server follow.
+     * Whether her eye is about to reach a wall window's disc: in front of it, nearer than the camera's near plane will
+     * let it be drawn, and coming closer. She is stepped through a tick early then, or the disc would be cut away by the
+     * near plane for a frame and show the inside of the wall.
      */
-    private static boolean roomAt(LocalPlayer p, PortalFrame from, PortalFrame to) {
-        double h = p.getBbHeight() / 2;
-        Vec3 feet = PortalFrame.mapPoint(from, to, p.position().add(0, h, 0)).subtract(0, h, 0);
-        AABB box = p.getDimensions(p.getPose()).makeBoundingBox(feet);
-        return p.level().noCollision(p, box) && !p.level().containsAnyLiquid(box);
+    private static boolean aboutToCross(PortalFrame f, Vec3 eyePrev, Vec3 eyeCur, Vec3 mid) {
+        if (Math.abs(f.n().y) > 0.5) return false;
+        double a = f.side(eyePrev), b = f.side(eyeCur);
+        if (!(b >= 0 && b < EARLY && b < a)) return false;
+        double side = f.side(mid);
+        return side >= 0 && side < WindowwayService.EARLY && f.inPlane(eyeCur) < f.discRadius() - 0.1
+                && f.inOpening(mid.subtract(f.n().scale(side)));
     }
 
-    private static void carry(LocalPlayer p, PortalFrame from, PortalFrame to) {
+    /**
+     * Where stepping through would set her down, worked out as the server does, or null where this client cannot tell:
+     * the far side not loaded here, or no room. Where it is null the server finds her a place, or turns her away.
+     */
+    private static Vec3 landingSpot(Minecraft mc, LocalPlayer p, PortalFrame from, PortalFrame to, Vec3 mid) {
+        Vec3 arrival = ExitCheck.arrival(from, to, mid, p.getBbHeight());
+        var chunks = p.level().getChunkSource();
+        if (!chunks.hasChunk(SectionPos.blockToSectionCoord(arrival.x), SectionPos.blockToSectionCoord(arrival.z))) return null;
+        BlockPos c = BlockPos.containing(to.center());
+        if (!chunks.hasChunk(SectionPos.blockToSectionCoord(c.getX()), SectionPos.blockToSectionCoord(c.getZ()))) return null;
+        return ExitCheck.find(p.level(), p, arrival, to.n());
+    }
+
+    /**
+     * Steps her through: set down at {@code feet}, where the server will set her down. Her last position is carried
+     * along too, so the frames until the next tick go on from where she was, through the far window's hole and out; her
+     * look and speed turn with the window. It is carried as it is, without the lift onto the far floor or the step out
+     * in front that {@code feet} may hold: those are made over the tick, the way a step up a stair is, and not all at
+     * once in the frame she goes through.
+     */
+    private static void carry(LocalPlayer p, PortalFrame from, PortalFrame to, Vec3 feet) {
         double h = p.getBbHeight() / 2;
-        Vec3 now = PortalFrame.mapPoint(from, to, p.position().add(0, h, 0)).subtract(0, h, 0);
         Vec3 old = PortalFrame.mapPoint(from, to, new Vec3(p.xo, p.yo + h, p.zo)).subtract(0, h, 0);
-        float[] yp = PortalFrame.yawPitch(PortalFrame.mapDir(from, to, p.getViewVector(1)));
-        float[] ypOld = PortalFrame.yawPitch(PortalFrame.mapDir(from, to, p.getViewVector(0)));
+        float[] yp = PortalFrame.look(from, to, p.getViewVector(1));
+        float[] ypOld = PortalFrame.look(from, to, p.getViewVector(0));
         float dYaw = yp[0] - p.getYRot();
         Vec3 vel = PortalFrame.mapDir(from, to, p.getDeltaMovement());
-        p.setPos(now);
+        p.setPos(feet);
         p.xo = old.x; p.yo = old.y; p.zo = old.z;
         p.xOld = old.x; p.yOld = old.y; p.zOld = old.z;
         p.setYRot(yp[0]);
@@ -379,6 +477,112 @@ public final class WindowwayClient {
         p.yBodyRot += dYaw; p.yBodyRotO += dYaw;
         p.yBob += dYaw; p.yBobO += dYaw;
         p.setDeltaMovement(vel);
+        p.resetFallDistance();
+    }
+
+    // ---- crossings the server makes ---------------------------------------------------------------------------
+
+    /**
+     * A crossing this client cannot make itself (the far side is in another dimension, or not loaded here): she is held
+     * just in front of the disc, the far side filling her view, until the server sets her down there. Then the snapshot
+     * she was looking at is drawn round her where it lies ({@link Landing}) until her client has built that place.
+     */
+    private record Hold(long window, PortalFrame near, PortalFrame far, ResourceKey<Level> dim, Vec3 feet, long startedMs, SnapshotLevel snap) {}
+
+    private record Landing(SnapshotLevel snap, PortalFrame far, ResourceKey<Level> dim, long startedMs) {}
+
+    private static Hold hold;
+    private static Landing landing;
+    /** How far in front of the disc she is held: her eye clear of the camera's near plane. */
+    private static final double HOLD_GAP = 0.12;
+    private static final long HOLD_MS = 1500, LANDING_MS = 10_000;
+
+    private static void startHold(Minecraft mc, LocalPlayer p, PortalFrame f, Dest to) {
+        double h = p.getBbHeight() / 2;
+        Vec3 mid = p.position().add(0, h, 0);
+        Vec3 at = mid.add(f.n().scale(HOLD_GAP - f.side(mid))).subtract(0, h, 0);
+        hold = new Hold(f.id(), f, to.frame(), p.level().dimension(), at, System.currentTimeMillis(), FarSnapshots.get(f.id(), to.frame().id()));
+        keepHeld(p);
+    }
+
+    private static void keepHeld(LocalPlayer p) {
+        Vec3 at = hold.feet();
+        p.setPos(at);
+        p.xo = at.x; p.yo = at.y; p.zo = at.z;
+        p.xOld = at.x; p.yOld = at.y; p.zOld = at.z;
+        p.setDeltaMovement(Vec3.ZERO);
+    }
+
+    /**
+     * Keeps a held player where she is, or, once the server has set her down elsewhere, lets go of her and starts the
+     * landing. Returns true while she is held.
+     */
+    private static boolean settleHold(Minecraft mc) {
+        if (landing != null && (mc.level == null || mc.level.dimension() != landing.dim()
+                || System.currentTimeMillis() - landing.startedMs() > LANDING_MS)) {
+            landing = null;
+            FarSide.endLanding();
+        }
+        if (hold == null) return false;
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) {
+            hold = null;
+            return false;
+        }
+        double moved = p.position().distanceTo(hold.feet());
+        if (mc.level.dimension() != hold.dim() || moved > 2.5) {
+            if (hold.snap() != null) landing = new Landing(hold.snap(), hold.far(), mc.level.dimension(), System.currentTimeMillis());
+            hold = null;
+            return false;
+        }
+        // set back a little by the server (turned away, or set down close by): she is let go where it put her
+        if (moved > 0.3) {
+            hold = null;
+            return false;
+        }
+        if (System.currentTimeMillis() - hold.startedMs() > HOLD_MS) {
+            hold = null;
+            return false;
+        }
+        keepHeld(p);
+        return true;
+    }
+
+    /** While she is held she does not walk on into the wall. */
+    public static void onMovementInput(MovementInputUpdateEvent e) {
+        if (hold == null) return;
+        var in = e.getInput();
+        in.forwardImpulse = 0;
+        in.leftImpulse = 0;
+        in.jumping = false;
+        in.up = in.down = in.left = in.right = false;
+    }
+
+    /**
+     * The screen a dimension change puts up is not drawn after a crossing: the far side she was looking at stays on
+     * screen, drawn where it lies in the new level, until the level has been built round her.
+     */
+    public static void onScreenRender(ScreenEvent.Render.Pre e) {
+        if (!(e.getScreen() instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen)) return;
+        if ((hold != null && hold.snap() != null) || (landing != null && System.currentTimeMillis() - landing.startedMs() < LANDING_MS)) e.setCanceled(true);
+    }
+
+    /** Draws the landing, if there is one. */
+    private static void land(RenderLevelStageEvent e) {
+        Minecraft mc = Minecraft.getInstance();
+        settleHold(mc);
+        if (landing == null) return;
+        boolean more;
+        try {
+            more = FarSide.drawLanding(landing.snap(), landing.far(), e);
+        } catch (Throwable ex) {
+            WitchsAtelier.LOGGER.warn("windowway landing failed", ex);
+            more = false;
+        }
+        if (!more) {
+            landing = null;
+            FarSide.endLanding();
+        }
     }
 
     private record Seen(PortalFrame near, PortalFrame far) {}
@@ -497,7 +701,11 @@ public final class WindowwayClient {
         return false;
     }
 
-    private static final double CUT = 0.03;
+    /**
+     * How far past the partner's plane the picture starts: just enough to leave out the wall the partner is drawn on.
+     * More than that cut away the first stretch of a floor running up to the window, and showed what lay under it.
+     */
+    private static final double CUT = 0.005;
 
     private static Matrix4f oblique(Matrix4f proj, Matrix4f modelView, PortalFrame at, Vec3 eye) {
         Vec3 n = at.n();
@@ -521,14 +729,18 @@ public final class WindowwayClient {
 
     public static void onRenderLevel(RenderLevelStageEvent e) {
         boolean inline = inline();
-        if (inline && e.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS && !FarSide.shadowPass()) {
-            try {
-                FarSide.drawTranslucent();
-            } catch (Throwable ex) {
-                WitchsAtelier.LOGGER.warn("windowway far side failed", ex);
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+            if (!FarSide.shadowPass() && !inPortalPass) {
+                try {
+                    FarSide.drawTranslucent();
+                } catch (Throwable ex) {
+                    WitchsAtelier.LOGGER.warn("windowway far side failed", ex);
+                }
             }
             return;
         }
+        if (e.getStage() == (inline ? RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES : RenderLevelStageEvent.Stage.AFTER_ENTITIES)
+                && !inPortalPass && !FarSide.shadowPass()) land(e);
         if (!inline && e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
             // the lips of turning irises go over the wall's stand-in blocks, which are drawn after the discs
             List<Runnable> lips = List.copyOf(LIPS);
@@ -546,7 +758,7 @@ public final class WindowwayClient {
         Minecraft mc = Minecraft.getInstance();
         long time = mc.level == null ? 0 : mc.level.getGameTime();
         double t = time + e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Map<Long, PortalFrame> open = inline ? opened(mc, cam, viewFrustum(e, cam), t) : Map.of();
+        Map<Long, Shown> open = inPortalPass ? Map.of() : opened(mc, cam, viewFrustum(e, cam), t, inline);
         List<Opened> drawnNow = new ArrayList<>();
 
         for (PortalFrame f : PORTALS.values()) {
@@ -554,6 +766,7 @@ public final class WindowwayClient {
             boolean front = f.side(cam) > 0;
 
             if (inPortalPass && f.id() == viewPartner) continue;
+            if (!inPortalPass && inTunnel(f, cam)) continue;
             double iris = open(f, t), dim = dim(f, t);
             if (f.marked() && iris < 0.05) {
                 // all but shut: only the lip shows, closing to a point, with no sliver of a face behind it
@@ -561,11 +774,11 @@ public final class WindowwayClient {
                 else LIPS.add(() -> lip(f, cam, dim, iris));
                 continue;
             }
-            PortalFrame far = open.get(f.id());
+            Shown far = open.get(f.id());
             if (far != null) {
                 boolean drawn = false;
                 try {
-                    drawn = FarSide.draw(f, far, e, iris);
+                    drawn = FarSide.draw(f, far.far(), e, iris, far.snap());
                 } catch (Throwable ex) {
                     WitchsAtelier.LOGGER.warn("windowway far side failed", ex);
                 }
@@ -601,22 +814,29 @@ public final class WindowwayClient {
         return f;
     }
 
-    /** The joined discs, nearest first, whose far side is drawn into the world this frame, each with what it shows. */
-    private static Map<Long, PortalFrame> opened(Minecraft mc, Vec3 eye, Frustum frustum, double t) {
+    /**
+     * The joined discs, nearest first, whose far side is drawn into the world this frame, each with what it shows: its
+     * far side in this client's own level (only when {@code inline}; otherwise those are pictures), or a snapshot of it
+     * when the server sent one, in either way of drawing.
+     */
+    private static Map<Long, Shown> opened(Minecraft mc, Vec3 eye, Frustum frustum, double t, boolean inline) {
         if (mc.player == null) return Map.of();
         double reach = mc.options.getEffectiveRenderDistance() * 16 - 24;
         List<Seen> seen = new ArrayList<>();
+        Map<Long, SnapshotLevel> snaps = new HashMap<>();
         for (PortalFrame f : PORTALS.values()) {
             if (f.side(eye) <= 0.01) continue;
             Dest to = shown(f, t);
-            if (!live(mc, f, to, t) || open(f, t) < 0.05) continue;
-            if (f.center().distanceTo(eye) >= 64 || to.frame().center().distanceTo(mc.player.position()) > reach) continue;
+            if (to == null || open(f, t) < 0.05 || f.center().distanceTo(eye) >= 64) continue;
+            SnapshotLevel snap = f.has(PortalFrame.SHUT) ? null : FarSnapshots.get(f.id(), to.frame().id());
+            if (snap == null && (!inline || !live(mc, f, to, t) || to.frame().center().distanceTo(mc.player.position()) > reach)) continue;
             if (frustum != null && !frustum.isVisible(new AABB(f.center(), f.center()).inflate(f.radius()))) continue;
             seen.add(new Seen(f, to.frame()));
+            if (snap != null) snaps.put(f.id(), snap);
         }
         seen.sort(Comparator.comparingDouble(s -> s.near().center().distanceTo(eye)));
-        Map<Long, PortalFrame> out = new LinkedHashMap<>();
-        for (int i = 0; i < Math.min(3, seen.size()); i++) out.put(seen.get(i).near().id(), seen.get(i).far());
+        Map<Long, Shown> out = new LinkedHashMap<>();
+        for (int i = 0; i < Math.min(3, seen.size()); i++) out.put(seen.get(i).near().id(), new Shown(seen.get(i).far(), snaps.get(seen.get(i).near().id())));
         return out;
     }
 

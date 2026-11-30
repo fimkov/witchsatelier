@@ -24,7 +24,9 @@ public enum PageKind {
 
     GRIMOIRE(10, 16, 1.0, false, false),
 
-    WITCH_GRIMOIRE(16, 16, 1.0, false, true);
+    WITCH_GRIMOIRE(16, 16, 1.0, false, true),
+
+    PLATE(1, 1, 0.9, false, true);
 
     public final int pages;
     public final int maxPages;
@@ -41,6 +43,39 @@ public enum PageKind {
     }
 
     public static final float SOLE_GAP = 0.14f;
+
+    /**
+     * The outline of a pair of soles on the boots' drawing screen, in page units: each sole is centred at
+     * {@code +-centre}, runs from heel to toe over {@code +-reach}, and is {@code width} wide either side of its middle,
+     * narrowing to {@code heel} at the heel and pinched by {@code waist} under the arch. Reinforced soles are wider,
+     * longer and barely pinched, so a bigger ring fits on them.
+     */
+    public record Soles(float centre, float reach, float width, float heel, float waist, float guideScale) {
+        public static final Soles PLAIN = new Soles(0.5f, 0.98f, 0.47f, 0.40f, 0.2f, 0.82f);
+        public static final Soles REINFORCED = new Soles(0.54f, 1.04f, 0.5f, 0.46f, 0.08f, 0.95f);
+
+        public static Soles of(boolean reinforced) {
+            return reinforced ? REINFORCED : PLAIN;
+        }
+
+        /** Half the width of a sole at height {@code y}; 0 off its ends. */
+        public float halfWidth(float y) {
+            if (y > reach || y < -reach) return 0;
+            double t = (y + reach) / (2 * reach);
+            double w = t > 0.8 ? Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.8) / 0.2, 2))) * width : width;
+            if (t < 0.18) w = Math.sqrt(Math.max(0, 1 - Math.pow((0.18 - t) / 0.18, 2))) * heel;
+            double arch = Math.exp(-Math.pow((t - 0.42) / 0.12, 2));
+            w *= 1 - waist * arch;
+            if (t >= 0.18 && t < 0.3) w = heel + (w - heel) * (t - 0.18) / 0.12;
+            return (float) w;
+        }
+
+        /** Whether a point of the page lies on one of the two soles. */
+        public boolean contains(float x, float y) {
+            float hw = halfWidth(y);
+            return hw > 0 && (Math.abs(x + centre) <= hw || Math.abs(x - centre) <= hw);
+        }
+    }
 
     public static List<List<Pt>> joinSoles(List<List<Pt>> strokes) {
         List<List<Pt>> out = new ArrayList<>();
@@ -93,6 +128,7 @@ public enum PageKind {
         if (stack.is(Items.PAPER)) return PAPER;
         if (stack.is(ModItems.PALM_QUIRE.get())) return PALM_QUIRE;
         if (stack.is(ModItems.TORN_PAGE.get())) return TORN_PAGE;
+        if (stack.is(ModItems.GLYPH_PLATE.get())) return PLATE;
         if (stack.getItem() instanceof ArmorItem a && a.getType() == ArmorItem.Type.BOOTS) return BOOTS;
         return null;
     }

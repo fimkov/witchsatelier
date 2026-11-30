@@ -84,6 +84,17 @@ public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double r
         return Math.abs(side(face)) <= 0.02 && inPlane(face) <= discRadius() + 0.15;
     }
 
+    /**
+     * Where the straight line from {@code from} (in front of the window) to {@code to} (behind its plane) passes
+     * through the window's disc, shrunk to {@code open} of its size (an iris part open); null where it does not.
+     */
+    public Vec3 crossing(Vec3 from, Vec3 to, double open) {
+        double a = side(from), b = side(to);
+        if (a <= 0 || b >= -0.01) return null;
+        Vec3 at = from.add(to.subtract(from).scale(a / (a - b)));
+        return inPlane(at) <= discRadius() * open ? at : null;
+    }
+
     public boolean inOpening(Vec3 hit) {
         if (inPlane(hit) <= discRadius()) return true;
         BlockPos behind = BlockPos.containing(hit.subtract(n.scale(0.25)));
@@ -109,6 +120,21 @@ public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double r
         Matrix3f m = new Matrix3f(new Vector3f((float) x.x, (float) x.y, (float) x.z), new Vector3f((float) y.x, (float) y.y, (float) y.z),
                 new Vector3f((float) z.x, (float) z.y, (float) z.z));
         return m.getNormalizedRotation(new Quaternionf());
+    }
+
+    /**
+     * Which way someone faces after going through, as yaw and pitch: her look carried across. Looking straight up or
+     * down after the crossing (into a wall window, out of a floor one) the look alone gives no yaw; then the way her
+     * head was up, carried across, says which way the top of her view points.
+     */
+    public static float[] look(PortalFrame from, PortalFrame to, Vec3 look) {
+        Vec3 f = mapDir(from, to, look);
+        float[] yp = yawPitch(f);
+        if (f.x * f.x + f.z * f.z < 1e-6) {
+            Vec3 up = mapDir(from, to, new Vec3(0, 1, 0));
+            if (up.x * up.x + up.z * up.z > 1e-6) yp[0] = yawPitch(f.y > 0 ? up : up.scale(-1))[0];
+        }
+        return yp;
     }
 
     public static float[] yawPitch(Vec3 look) {

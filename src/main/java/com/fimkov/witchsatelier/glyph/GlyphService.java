@@ -316,6 +316,7 @@ public final class GlyphService {
         if (!Double.isFinite(u) || !Double.isFinite(v) || !player.mayBuild() || (!rag && penHand(player) == null)) return;
         if (plane.toWorld(u, v, 0).distanceTo(eyeFor(level, plane, u, v, player)) > REACH || !level.mayInteract(player, plane.blockAt(u, v))) return;
         double r = rag ? Math.max(RAG_MIN, Math.min(RAG_MAX, wanted)) : PEN_ERASE_RADIUS;
+        AppleShows.wiped(level, plane, u, v, r);
         GlyphLevelData data = GlyphLevelData.get(level);
         Map<Long, boolean[]> cuts = new HashMap<>();
         for (InkStroke s : data.near(plane, u, v, 1)) {
@@ -351,6 +352,7 @@ public final class GlyphService {
 
     public static void onBlocksRemoved(ServerLevel level, Collection<BlockPos> positions) {
         if (positions.isEmpty()) return;
+        AppleShows.blocksGone(level, positions);
         GlyphLevelData data = GlyphLevelData.get(level);
         Map<Long, boolean[]> cuts = new HashMap<>();
         double m = INK_WIDTH / 2;
@@ -762,6 +764,7 @@ public final class GlyphService {
         if (r.sigil() == Sigil.APPLE && r.ring().radius() >= MIN_GLYPH_RADIUS) {
             if (running != null) stopSpell(level, running, false);
             Pt c = r.ring().center();
+            AppleShows.started(level, plane, c.x(), c.y(), r.ring().radius());
             Net.toNear(level, plane.toWorld(c, 0.05), 96, new Payloads.BadApple(plane, c.x(), c.y(), (float) r.ring().radius(),
                     (float) upAngle(plane, player), ids.stream().mapToLong(Long::longValue).toArray()));
             eraseStrokes(level, ids);

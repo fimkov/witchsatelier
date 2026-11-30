@@ -4,6 +4,8 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.ArcaneLensBlock;
 import com.fimkov.witchsatelier.block.DragonTeacupBlock;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
+import com.fimkov.witchsatelier.block.GlyphPlateBlock;
+import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
 import com.fimkov.witchsatelier.block.InkwellBlock;
 import com.fimkov.witchsatelier.block.InkwellBlockEntity;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
@@ -121,6 +123,13 @@ public final class ModBlocks {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WindowwayGapBlockEntity>> WINDOWWAY_GAP_BE =
             BLOCK_ENTITIES.register("windowway_gap", () -> BlockEntityType.Builder.of(WindowwayGapBlockEntity::new, WINDOWWAY_GAP.get()).build(null));
+
+    public static final DeferredBlock<GlyphPlateBlock> GLYPH_PLATE = BLOCKS.registerBlock("glyph_plate",
+            GlyphPlateBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(0.2f).sound(SoundType.WOOD)
+                    .noCollission().noOcclusion().ignitedByLava().pushReaction(PushReaction.DESTROY)
+                    .lightLevel(st -> st.getValue(GlyphPlateBlock.LIGHT)));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GlyphPlateBlockEntity>> GLYPH_PLATE_BE =
+            BLOCK_ENTITIES.register("glyph_plate", () -> BlockEntityType.Builder.of(GlyphPlateBlockEntity::new, GLYPH_PLATE.get()).build(null));
 
     private ModBlocks() {}
 }

@@ -31,6 +31,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -79,6 +80,35 @@ final class WaymarkShots {
         // a witch walks into a stranger's blood Sill, and into a window whose far side is walled up
         out.add(new VisualCheck.Shot("waymark_refuse", 60, WaymarkShots::refuseStage, new Vec3(-0.5, 223.2, 0.5), 90, 5, false, 120, WaymarkShots::refuseDuring));
         out.add(new VisualCheck.Shot("waymark_refuse_live", 60, WaymarkShots::blockedStage, new Vec3(-0.5, 223.2, 0.5), 90, 5, false, 120, WaymarkShots::blockedDuring));
+        // far views: the far side of a Kin whose Sill is 1200 blocks off, and of one whose Sill is in the Nether, sent
+        // as snapshots (they showed fog before); looked at from three and a half blocks out
+        out.add(new VisualCheck.Shot("waymark_farview_far", 120, WaymarkShots::crossFarStage, new Vec3(-1.5, 223.2, 0.5), 90, 3, false));
+        out.add(new VisualCheck.Shot("waymark_farview_nether", 120, WaymarkShots::crossNetherStage, new Vec3(-1.5, 223.2, 0.5), 90, 3, false));
+        // the crosshair through an opened window: the near side's wall behind the disc must not be picked or outlined
+        out.add(new VisualCheck.Shot("waymark_pick", 120, WaymarkShots::pickStage, new Vec3(-1.5, 223.2, 0.5), 90, 3, true));
+        // walking through, first person, filmed frame by frame: a Sill 72 blocks off (stepped through on this side),
+        // 1200 blocks off and in the Nether (held at the disc, set down by the server, the snapshot standing in round
+        // her until the place is built). No frame should show the wall's inside, a dark disc, a loading screen or sky.
+        out.add(new VisualCheck.Shot("waymark_cross_near", 60, WaymarkShots::crossNearStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 120, WaymarkShots::report));
+        out.add(new VisualCheck.Shot("waymark_cross_far", 120, WaymarkShots::crossFarStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 140, WaymarkShots::report));
+        out.add(new VisualCheck.Shot("waymark_cross_nether", 120, WaymarkShots::crossNetherStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 160, WaymarkShots::report));
+        // a plain pair on facing walls, the far one drawn lower over its floor and half a block along: stepping through
+        // lifts her onto the far floor, and walking on across the room takes her through again. Walked, then run; every
+        // frame's eye is logged carried back through the pair, so a snap, a pop or a set-back shows as a number
+        out.add(new VisualCheck.Shot("waymark_cross_plain", 60, WaymarkShots::crossPlainStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 150, WaymarkShots::report));
+        out.add(new VisualCheck.Shot("waymark_cross_plain_sprint", 60, WaymarkShots::crossPlainStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 150, WaymarkShots::report));
+        // the floor seam: two pairs onto a room 72 blocks east, both rooms standing on solid ground with a cave under
+        // the far floor, and every disc running below its floor; the far window of the second pair sits half a block
+        // lower, so its floor cuts across the near disc. Looked at standing, slightly down at the bottom of each disc,
+        // from 6 and from 16 blocks (and the first from 29); the band just above the near floor inside the disc is
+        // counted for fog and missing-texture pixels. Then a walk up to and through the first pair, its frame times logged.
+        out.add(new VisualCheck.Shot("waymark_floor_seam", 140, WaymarkShots::floorSeamStage, new Vec3(1.0, 222.62, -3.5), 90, seamPitch(6), false));
+        out.add(new VisualCheck.Shot("waymark_floor_seam_far", 40, l -> {}, new Vec3(11.0, 222.62, -3.5), 90, seamPitch(16), false));
+        out.add(new VisualCheck.Shot("waymark_floor_seam_low", 40, l -> {}, new Vec3(1.0, 222.62, 4.5), 90, seamPitch(6), false));
+        out.add(new VisualCheck.Shot("waymark_floor_seam_low_far", 40, l -> {}, new Vec3(11.0, 222.62, 4.5), 90, seamPitch(16), false));
+        // from 29 blocks, where the depth buffer is coarse: the wall's stand-in blocks must not show through the disc
+        out.add(new VisualCheck.Shot("waymark_floor_seam_range", 40, l -> {}, new Vec3(24.0, 222.62, -3.5), 90, seamPitch(29), false));
+        out.add(new VisualCheck.Shot("waymark_cross_seam", 140, WaymarkShots::floorSeamStage, new Vec3(9.5, 222.62, -3.5), 90, 0, true, 150, WaymarkShots::report));
         return out;
     }
 
@@ -230,6 +260,252 @@ final class WaymarkShots {
         report(l, t);
     }
 
+    /** A Kin on the west wall, straight ahead of the camera, onto a Sill 72 blocks east: both in this client's level. */
+    private static void crossNearStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.wipeFar(l, FAR72);
+        VisualCheck.clear(l, FAR72, 8);
+        fresh(server, "EYE+LEVITATION");
+        VisualCheck.platform(l, BASE, 16);
+        VisualCheck.platform(l, FAR72, 6);
+        walls(l, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS);
+        props(l);
+        farGarden(l);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        window(l, FAR72.offset(0, 2, 0), Direction.EAST, me, InkType.CONJURING, DIAMONDS);
+        window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, DIAMONDS);
+        report(l, 0);
+    }
+
+    /** The same, onto a Sill 1200 blocks off: further than this client is sent chunks, so its far side is a snapshot. */
+    /** The far-view scene with a block right behind the near window's wall, inside the crosshair's reach. */
+    private static void pickStage(ServerLevel l) {
+        crossNearStage(l);
+        for (int y = 2; y <= 3; y++) l.setBlock(BASE.offset(-7, y, 0), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+    }
+
+    private static void crossFarStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.clear(l, FAR1200, 8);
+        fresh(server, "EYE*2");
+        VisualCheck.platform(l, BASE, 16);
+        VisualCheck.platform(l, FAR1200, 8);
+        walls(l, Blocks.STONE_BRICKS, null);
+        props(l);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        for (int y = 1; y <= 5; y++) for (int z = -6; z <= 6; z++) l.setBlock(FAR1200.offset(-6, y, z), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+        for (int k = -2; k <= 2; k++) l.setBlock(FAR1200.offset(-1, 1, k), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        l.setBlock(FAR1200.offset(-2, 1, 2), Blocks.TORCH.defaultBlockState(), 3);
+        l.setBlock(FAR1200.offset(-3, 1, -2), Blocks.WATER.defaultBlockState(), 3);
+        l.setBlock(FAR1200.offset(0, 1, 3), Blocks.OAK_LOG.defaultBlockState(), 3);
+        l.setBlock(FAR1200.offset(0, 2, 3), Blocks.OAK_LEAVES.defaultBlockState(), 3);
+        force(l, FAR1200, true);
+        window(l, FAR1200.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES);
+        later(10, () -> window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES));
+        later(30, () -> report(l, 0));
+    }
+
+    /** Standing eye height over the near floor, looking at the floor line on the near wall from {@code d} blocks out. */
+    private static float seamPitch(double d) {
+        return (float) Math.toDegrees(Math.atan((222.62 - 221.25) / d));
+    }
+
+    /** The near windows of the floor seam scene, as the server opened them, for the pixel count. */
+    private static volatile List<PortalFrame> seamFrames = List.of();
+
+    private static void floorSeamStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.wipeFar(l, FAR72);
+        fresh(server, "EYE+LEVITATION", "RADIAL*2");
+        force(l, FAR1200, false);
+        // both rooms stand on ground: dirt under the floor, stone below that
+        for (int x = -12; x <= 12; x++) for (int z = -10; z <= 10; z++) for (int y = -5; y <= 0; y++) {
+            BlockPos at = BASE.offset(x, y, z);
+            l.setBlock(at, y == 0 ? floorAt(x, z) : y == -1 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState(), 3);
+            BlockPos far = FAR72.offset(x - 2, y, z);
+            l.setBlock(far, y == 0 ? floorAt(x, z) : y == -1 ? Blocks.DIRT.defaultBlockState() : Blocks.STONE.defaultBlockState(), 3);
+        }
+        // a cave under the far floor, just in front of the far wall
+        for (int x = 1; x <= 4; x++) for (int z = -6; z <= 6; z++) for (int y = -3; y <= -2; y++) l.setBlock(FAR72.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+        // past the far room, rolling ground with leafy clumps out to the edge of what the far side draws, so it has
+        // as many faces to cut as a real place
+        for (int x = 11; x <= 30; x++) for (int z = -28; z <= 28; z++) {
+            int top = (int) Math.round(1.6 * Math.sin(x * 0.45) + 1.6 * Math.cos(z * 0.37));
+            for (int y = -5; y <= top; y++) l.setBlock(FAR72.offset(x, y, z), y == top ? Blocks.GRASS_BLOCK.defaultBlockState() : Blocks.DIRT.defaultBlockState(), 2);
+            if (Math.floorMod(x * 7 + z * 13, 11) == 0)
+                for (int dy = 1; dy <= 3; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                    l.setBlock(FAR72.offset(x + dx, top + dy, z + dz), dx == 0 && dz == 0 && dy < 3 ? Blocks.OAK_LOG.defaultBlockState() : Blocks.OAK_LEAVES.defaultBlockState(), 2);
+        }
+        walls(l, Blocks.STONE_BRICKS, null);
+        for (int y = 1; y <= 5; y++) for (int z = -8; z <= 8; z++) l.setBlock(FAR72.offset(0, y, z), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+        // under the lower far window the wall stands on bedrock, which a window does not open: the far floor runs up
+        // against solid ground there, as it does all round the rim of any window
+        for (int y = -2; y <= 0; y++) for (int z = 1; z <= 8; z++) l.setBlock(FAR72.offset(0, y, z), Blocks.BEDROCK.defaultBlockState(), 3);
+        for (int k = -2; k <= 2; k++) l.setBlock(FAR72.offset(5, 1, k - 4), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        for (int k = -2; k <= 2; k++) l.setBlock(FAR72.offset(5, 1, k + 4), Blocks.LAPIS_BLOCK.defaultBlockState(), 3);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        window(l, FAR72.offset(0, 2, -4), Direction.EAST, me, InkType.CONJURING, DIAMONDS);
+        windowAt(l, FAR72.offset(0, 2, 4), Direction.EAST, -0.5, me, InkType.CONJURING, RADIALS);
+        window(l, BASE.offset(-6, 2, -4), Direction.EAST, me, InkType.CONJURING, DIAMONDS);
+        window(l, BASE.offset(-6, 2, 4), Direction.EAST, me, InkType.CONJURING, RADIALS);
+        report(l, 0);
+        later(20, () -> seamFrames(l));
+        later(100, () -> seamFrames(l));
+    }
+
+    private static void seamFrames(ServerLevel l) {
+        List<PortalFrame> near = new ArrayList<>();
+        for (ActiveSpell s : GlyphService.activeSpells(l)) {
+            PortalFrame f = WindowwayService.frameOf(s);
+            if (f == null) continue;
+            WitchsAtelier.LOGGER.info("[visualcheck] seam window at {} radius {} disc {}", f.center(), String.format("%.3f", f.radius()),
+                    String.format("%.3f", f.discRadius()));
+            if (f.center().x < 0) near.add(f);
+        }
+        seamFrames = List.copyOf(near);
+    }
+
+    private static net.minecraft.world.level.block.state.BlockState floorAt(int x, int z) {
+        return ((x + z) & 1) == 0 ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.POLISHED_ANDESITE.defaultBlockState();
+    }
+
+    /** The camera of the last frame drawn, camera-relative, for the pixel counts. */
+    private static Matrix4f lastViewProj;
+    private static Vec3 lastCam;
+
+    /** Keeps the matrices the level was drawn with (not a picture pass nor a shadow pass). */
+    static void onRenderLevel(net.neoforged.neoforge.client.event.RenderLevelStageEvent e) {
+        if (e.getStage() != net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        if (com.fimkov.witchsatelier.client.portal.WindowwayClient.inPortalPass()) return;
+        lastViewProj = new Matrix4f(e.getProjectionMatrix()).mul(e.getModelViewMatrix());
+        lastCam = e.getCamera().getPosition();
+    }
+
+    /**
+     * Before a floor seam shot is saved: reads the frame back and counts, inside the disc the camera looks at and in
+     * the band from the near floor to half a block above it, the pixels that are fog or sky (bluish) and those
+     * of the missing texture (magenta, or black). A crop of the band, four times enlarged, is saved beside the shot.
+     */
+    static void beforeGrab(Minecraft mc, VisualCheck.Shot s) {
+        if (!s.name().startsWith("waymark_floor_seam") || lastViewProj == null || lastCam == null) return;
+        PortalFrame f = null;
+        for (PortalFrame p : seamFrames) if (f == null || Math.abs(p.center().z - s.eye().z) < Math.abs(f.center().z - s.eye().z)) f = p;
+        if (f == null) {
+            WitchsAtelier.LOGGER.warn("[visualcheck] seam {}: no window to count", s.name());
+            return;
+        }
+        Matrix4f inv = new Matrix4f(lastViewProj).invert();
+        double floor = 221.0;
+        try (com.mojang.blaze3d.platform.NativeImage img = net.minecraft.client.Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            int w = img.getWidth(), h = img.getHeight();
+            int band = 0, fog = 0, magenta = 0, black = 0;
+            int x0 = w, y0 = h, x1 = -1, y1 = -1;
+            org.joml.Vector4f a = new org.joml.Vector4f();
+            Vec3 c = f.center().subtract(lastCam);
+            for (int py = 0; py < h; py++) for (int px = 0; px < w; px++) {
+                float nx = (px + 0.5f) / w * 2 - 1, ny = 1 - (py + 0.5f) / h * 2;
+                inv.transform(a.set(nx, ny, 1, 1));
+                Vec3 d = new Vec3(a.x / a.w, a.y / a.w, a.z / a.w);
+                double dn = d.dot(f.n());
+                if (Math.abs(dn) < 1e-9) continue;
+                double t = c.dot(f.n()) / dn;
+                if (t <= 0) continue;
+                Vec3 hit = lastCam.add(d.scale(t));
+                if (hit.y < floor || hit.y > floor + 0.5 || f.inPlane(hit) > f.discRadius() * 0.96) continue;
+                band++;
+                x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+                int v = img.getPixelRGBA(px, py);
+                int r = v & 255, g = (v >> 8) & 255, b = (v >> 16) & 255;
+                int hi = Math.max(r, Math.max(g, b));
+                if (r > 140 && b > 140 && g < 0.45 * Math.min(r, b)) magenta++;
+                else if (hi < 10) black++;
+                else if (b >= 140 && b - r >= 25) fog++;
+            }
+            WitchsAtelier.LOGGER.info("[visualcheck] seam {}: band {} px, fog {}, magenta {}, black {} (window at {})", s.name(), band, fog, magenta, black, f.center());
+            if (x1 < 0) return;
+            x0 = Math.max(0, x0 - 20); y0 = Math.max(0, y0 - 30); x1 = Math.min(w - 1, x1 + 20); y1 = Math.min(h - 1, y1 + 30);
+            int k = 4, cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+            if (cw * k > 4096) k = Math.max(1, 4096 / cw);
+            try (com.mojang.blaze3d.platform.NativeImage crop = new com.mojang.blaze3d.platform.NativeImage(cw * k, ch * k, false)) {
+                for (int y = 0; y < ch * k; y++) for (int x = 0; x < cw * k; x++) crop.setPixelRGBA(x, y, img.getPixelRGBA(x0 + x / k, y0 + y / k));
+                java.io.File dir = new java.io.File(mc.gameDirectory, "screenshots");
+                dir.mkdirs();
+                crop.writeToFile(new java.io.File(dir, "witchsatelier_" + s.name() + "_band.png"));
+            }
+        } catch (Exception ex) {
+            WitchsAtelier.LOGGER.warn("[visualcheck] seam {}: count failed", s.name(), ex);
+        }
+    }
+
+    /** The same, onto a Sill in the Nether. */
+    private static void crossNetherStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        ServerLevel nether = server.getLevel(Level.NETHER);
+        VisualCheck.clear(l, BASE, 18);
+        fresh(server, "COLUMN*2");
+        VisualCheck.platform(l, BASE, 16);
+        walls(l, Blocks.STONE_BRICKS, null);
+        props(l);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        if (nether == null) {
+            WitchsAtelier.LOGGER.warn("[visualcheck] no Nether to draw a Sill in");
+            return;
+        }
+        VisualCheck.clear(nether, BASE, 8);
+        VisualCheck.platform(nether, BASE, 7);
+        for (int y = 1; y <= 5; y++) for (int z = -4; z <= 4; z++) nether.setBlock(BASE.offset(-4, y, z), Blocks.NETHER_BRICKS.defaultBlockState(), 3);
+        for (int k = -2; k <= 2; k++) nether.setBlock(BASE.offset(2, 1, k), Blocks.GLOWSTONE.defaultBlockState(), 3);
+        nether.setBlock(BASE.offset(1, 1, 2), Blocks.MAGMA_BLOCK.defaultBlockState(), 3);
+        force(l, FAR1200, false);
+        force(nether, BASE, true);
+        window(nether, BASE.offset(-4, 2, 0), Direction.EAST, me, InkType.CONJURING, COLUMNS);
+        later(10, () -> window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, COLUMNS));
+        later(30, () -> report(l, 0));
+    }
+
+    /** The near window of the plain crossing films, its middle 1.5 over the floor, and the far one, 1.2 over its floor. */
+    private static final Vec3 PLAIN_NEAR = new Vec3(-5, 222.5, 0.5), PLAIN_FAR = new Vec3(6, 222.2, 1.0);
+    private static volatile PortalFrame plainNear, plainFar;
+
+    private static void crossPlainStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        plainNear = plainFar = null;
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.platform(l, BASE, 16);
+        walls(l, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS);
+        props(l);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        plainAt(l, BASE.offset(-6, 2, 0), Direction.EAST, PLAIN_NEAR);
+        plainAt(l, BASE.offset(6, 2, 0), Direction.WEST, PLAIN_FAR);
+        later(2, () -> {
+            // she walks on the floor for these films, not flies over it
+            ServerPlayer p = VisualCheck.player(server);
+            if (p != null) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+            }
+        });
+        later(40, () -> {
+            for (ActiveSpell s : GlyphService.activeSpells(l)) {
+                PortalFrame f = WindowwayService.frameOf(s);
+                if (f == null) continue;
+                if (f.center().distanceTo(PLAIN_NEAR) < 0.6) plainNear = f;
+                if (f.center().distanceTo(PLAIN_FAR) < 0.6) plainFar = f;
+            }
+            if (plainNear == null || plainFar == null || plainNear.link() != plainFar.id())
+                WitchsAtelier.LOGGER.warn("[visualcheck] cross_plain: the plain pair did not open ({} / {})", plainNear, plainFar);
+            else WitchsAtelier.LOGGER.info("[visualcheck] cross_plain: near at {} far at {}", plainNear.center(), plainFar.center());
+        });
+    }
+
     // ---- client side ------------------------------------------------------------------------------------------
 
     /**
@@ -239,6 +515,22 @@ final class WaymarkShots {
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int filmTick) {
         MinecraftServer server = mc.getSingleplayerServer();
         if (server != null) runDue(server);
+        if (now.name().equals("waymark_pick") && mc.player != null && mc.level != null && mc.level.getGameTime() % 20 == 0) {
+            var raw = mc.player.pick(mc.player.blockInteractionRange(), 1.0F, false);
+            var hit = mc.hitResult;
+            WitchsAtelier.LOGGER.info("[visualcheck] pick: raw {} at {}{}, crosshair {} at {}", raw.getType(), raw.getLocation(),
+                    raw instanceof net.minecraft.world.phys.BlockHitResult b && raw.getType() != net.minecraft.world.phys.HitResult.Type.MISS
+                            ? " block " + b.getBlockPos() + " " + mc.level.getBlockState(b.getBlockPos()).getBlock() : "",
+                    hit == null ? "null" : hit.getType(), hit == null ? "-" : hit.getLocation());
+        }
+        if (now.name().startsWith("waymark_cross_plain") && mc.player != null) {
+            plainTick(mc, filmTick, now.film(), now.name().endsWith("_sprint") ? 0.28 : 0.22);
+            return;
+        }
+        if (now.name().startsWith("waymark_cross") && mc.player != null) {
+            crossTick(mc, filmTick);
+            return;
+        }
         if (!now.name().startsWith("waymark_refuse") || mc.player == null) return;
         if (filmTick < 0) {
             mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
@@ -294,9 +586,161 @@ final class WaymarkShots {
 
     private static boolean walkingIn;
     private static double lastX;
+    private static int crossedAt = -1;
+
+    /**
+     * A crossing film: a steady walk west into the window from 6.5 blocks out, first person, and on out of the far
+     * window the way she then faces, for a second. Logs where the eye is each tick round the crossing, against the
+     * window she went in by and the one she came out of, so a frame from the old side or a snap can be told from the log.
+     */
+    private static void crossTick(Minecraft mc, int filmTick) {
+        var p = mc.player;
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        if (filmTick < 0) {
+            crossedAt = -1;
+            lastX = p.getX();
+            return;
+        }
+        double x = p.getX();
+        if (crossedAt < 0 && Math.abs(x - lastX) > 2) crossedAt = filmTick;
+        boolean far = mc.level != null && mc.level.dimension() != Level.OVERWORLD;
+        lastX = x;
+        if (filmTick >= 20 && (crossedAt < 0 || filmTick - crossedAt < 20)) {
+            Vec3 look = p.getLookAngle();
+            double h = Math.hypot(look.x, look.z);
+            if (h > 1e-3) p.setDeltaMovement(look.x / h * 0.22, p.getDeltaMovement().y, look.z / h * 0.22);
+        }
+        if (crossedAt < 0 ? filmTick >= 20 : filmTick - crossedAt < 12)
+            WitchsAtelier.LOGGER.info("[visualcheck] cross t={} eye {} yaw {} pitch {} {}{}", filmTick,
+                    String.format("%.3f %.3f %.3f", p.getX(), p.getEyeY(), p.getZ()), String.format("%.1f", p.getYRot()),
+                    String.format("%.1f", p.getXRot()), far ? "other dimension" : "overworld", crossedAt == filmTick ? " CROSSED" : "");
+    }
+
+    /** The film tick of the plain crossing film running now, or -1; its speed, and every frame's eye carried back. */
+    private static volatile int plainClock = -1;
+    private static double plainSpeed;
+    private static final List<double[]> PLAIN_FRAMES = new ArrayList<>(), PLAIN_TICKS = new ArrayList<>();
+    private static Vec3 plainCam, lastEnd;
+    /** How many times she has gone through since the film began, as the drawn frames and the tick samples see it. */
+    private static int through, segThrough;
+
+    /**
+     * The plain crossing films: a steady walk (or run) west on the floor into the near window from 6.5 blocks out, on
+     * out of the far one and across the room into the near one again, as long as the film lasts. Each frame's eye is
+     * noted ({@link #plainFrame}), and the eye of each tick ({@link #plainSegment}).
+     */
+    private static void plainTick(Minecraft mc, int filmTick, int film, double speed) {
+        var p = mc.player;
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        if (filmTick < 0) {
+            plainClock = -1;
+            return;
+        }
+        plainSpeed = speed;
+        if (filmTick >= 20 && filmTick < film - 8) {
+            Vec3 look = p.getLookAngle();
+            double h = Math.hypot(look.x, look.z);
+            if (h > 1e-3) p.setDeltaMovement(look.x / h * speed, p.getDeltaMovement().y, look.z / h * speed);
+        }
+        plainClock = filmTick >= 22 && filmTick < film - 10 ? filmTick : -1;
+        if (filmTick == film - 10) plainSummary();
+    }
+
+    /** {@code at} carried back through the pair as many times as she has gone through: where it is on one straight walk. */
+    private static Vec3 back(PortalFrame near, PortalFrame far, Vec3 at, int times) {
+        for (int i = 0; i < times; i++) at = PortalFrame.mapPoint(far, near, at);
+        return at;
+    }
+
+    /**
+     * Each frame drawn: where the eye is, carried back through the pair once she is through, against the film's clock.
+     * A crossing that cannot be told from walking on keeps the eye going west at her speed, neither rising nor dropping
+     * by more than the lift onto the far floor, spread over a tick.
+     */
+    static void plainFrame(Minecraft mc) {
+        int clock = plainClock;
+        PortalFrame near = plainNear, far = plainFar;
+        if (clock < 0 || near == null || far == null) {
+            plainCam = null;
+            return;
+        }
+        Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+        if (plainCam == null) through = 0;
+        else if (cam.distanceTo(plainCam) > 3) through++;
+        plainCam = cam;
+        Vec3 back = back(near, far, cam, through);
+        double t = clock + mc.getTimer().getGameTimeDeltaPartialTick(true);
+        PLAIN_FRAMES.add(new double[]{t, back.x, back.y, back.z, through});
+    }
+
+    /**
+     * At the start of each client tick: the stretch the frames drawn since the last tick were taken from, her eye from
+     * where she was to where she is, carried back through the pair once she is through. Sampled a quarter tick apart, it
+     * is what frames drawn at those moments showed, however few frames this machine draws.
+     */
+    static void plainSegment(Minecraft mc) {
+        int clock = plainClock;
+        PortalFrame near = plainNear, far = plainFar;
+        var p = mc.player;
+        if (clock < 0 || near == null || far == null || p == null) {
+            lastEnd = null;
+            return;
+        }
+        double eye = p.getEyeHeight();
+        Vec3 start = new Vec3(p.xo, p.yo + eye, p.zo), end = new Vec3(p.getX(), p.getY() + eye, p.getZ());
+        if (lastEnd == null) segThrough = 0;
+        else if (start.distanceTo(lastEnd) > 3) segThrough++;
+        lastEnd = end;
+        for (int q = 0; q < 4; q++) {
+            Vec3 back = back(near, far, start.lerp(end, q / 4.0), segThrough);
+            PLAIN_TICKS.add(new double[]{clock + q / 4.0, back.x, back.y, back.z, segThrough});
+        }
+    }
+
+    private static void plainSummary() {
+        plainSummary("frame", PLAIN_FRAMES);
+        plainSummary("tick", PLAIN_TICKS);
+    }
+
+    /**
+     * Logs the eye round each crossing of a plain crossing film, as drawn frames or as quarter-tick samples
+     * ({@code what}), and how far any step strays from a steady walk.
+     */
+    private static void plainSummary(String what, List<double[]> frames) {
+        if (frames.size() < 2) {
+            frames.clear();
+            return;
+        }
+        List<Double> crossings = new ArrayList<>();
+        for (int i = 1; i < frames.size(); i++) if (frames.get(i)[4] != frames.get(i - 1)[4]) crossings.add(frames.get(i)[0]);
+        double worst = 0, worstAt = 0, rise = 0, riseAt = 0, backStep = 0;
+        for (int i = 1; i < frames.size(); i++) {
+            double[] a = frames.get(i - 1), b = frames.get(i);
+            double dt = b[0] - a[0];
+            if (dt <= 0) continue;
+            double dx = b[1] - a[1], dy = b[2] - a[2], dz = b[3] - a[3];
+            // the walk is west, at her speed; the most a frame strays from that, and the most it rises or drops
+            double stray = Math.sqrt(Math.pow(dx + plainSpeed * dt, 2) + dy * dy + dz * dz);
+            if (stray > worst) { worst = stray; worstAt = b[0]; }
+            if (Math.abs(dy) > Math.abs(rise)) { rise = dy; riseAt = b[0]; }
+            if (dx > backStep) backStep = dx;
+            boolean near = false;
+            for (double c : crossings) near |= b[0] > c - 2 && b[0] < c + 4;
+            if (near) WitchsAtelier.LOGGER.info("[visualcheck] cross_plain {} t={} eye(back) {} step {} through {}", what, String.format("%.3f", b[0]),
+                    String.format("%.3f %.3f %.3f", b[1], b[2], b[3]), String.format("%+.3f %+.3f %+.3f", dx, dy, dz), (int) b[4]);
+        }
+        WitchsAtelier.LOGGER.info("[visualcheck] cross_plain {} summary: speed {} samples {} crossings {} at {}; worst stray {} at t={}, biggest rise {} at t={}, biggest step back {}",
+                what, plainSpeed, frames.size(), crossings.size(), crossings, String.format("%.3f", worst), String.format("%.2f", worstAt),
+                String.format("%+.3f", rise), String.format("%.2f", riseAt), String.format("%.3f", backStep));
+        frames.clear();
+    }
 
     static void finish(Minecraft mc) {
+        plainClock = -1;
+        plainSummary();
+        plainCam = lastEnd = null;
         walkingIn = false;
+        crossedAt = -1;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
     }
 
@@ -363,6 +807,17 @@ final class WaymarkShots {
 
     private static List<InkStroke> window(ServerLevel l, BlockPos block, Direction face, ServerPlayer who, InkType ink, SignType... signs) {
         return GlyphService.inscribe(l, plane(block, face), sketch(uv(block, face), 2.0, 1.1, 0.4, signs).strokes, ink, who);
+    }
+
+    /** A plain window drawn on {@code block}'s {@code face}, its middle at {@code center}. */
+    private static void plainAt(ServerLevel l, BlockPos block, Direction face, Vec3 center) {
+        GlyphService.inscribe(l, plane(block, face), new GlyphSketch(plane(block, face).toUV(center), 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+    }
+
+    /** A window as {@link #window} draws it, its middle moved {@code dy} blocks up the face. */
+    private static List<InkStroke> windowAt(ServerLevel l, BlockPos block, Direction face, double dy, ServerPlayer who, InkType ink, SignType... signs) {
+        Vec3 c = Vec3.atCenterOf(block).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5)).add(0, dy, 0);
+        return GlyphService.inscribe(l, plane(block, face), sketch(plane(block, face).toUV(c), 2.0, 1.1, 0.4, signs).strokes, ink, who);
     }
 
     private static void plain(ServerLevel l, BlockPos block, Direction face) {
