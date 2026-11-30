@@ -264,8 +264,8 @@ final class WaymarkShots {
     /** The same, onto a Sill 1200 blocks off: further than this client is sent chunks, so its far side is a snapshot. */
     /** The far-view scene with a block right behind the near window's wall, inside the crosshair's reach. */
     private static void pickStage(ServerLevel l) {
-        crossFarStage(l);
-        later(40, () -> l.setBlock(BASE.offset(-7, 2, 0), Blocks.GOLD_BLOCK.defaultBlockState(), 3));
+        crossNearStage(l);
+        for (int y = 2; y <= 3; y++) l.setBlock(BASE.offset(-7, y, 0), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
     }
 
     private static void crossFarStage(ServerLevel l) {
