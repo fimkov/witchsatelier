@@ -1,6 +1,15 @@
 # Changelog
 
-## 1.5.0
+## 1.5.1
+
+- Windowways are seamless to cross: stepping through no longer pops the view up or forward, and on a server the window agrees with where the player's own game set them down instead of setting them back a moment later.
+- An opened window stops the crosshair: what stands behind its wall on the near side can no longer be outlined over the far picture or broken unseen.
+- Under Sodium and Iris, the ground a far window's plane cuts through is closed and lit like the floor above it, so a disc that dips below the floor no longer shows a pale band, the sky or stray blank pixels along its bottom; the far side draws faster in the last steps before crossing.
+- Crossing a window makes no sound.
+
+1.4.0 and 1.5.0 were not released on their own; their changes come with this version:
+
+### 1.5.0
 
 - Shoe flight is faster, and the speed is earned. Any shoe glyph that flies goes 7.5 blocks a second; a neat glyph (a round ring, signs evenly set and cleanly drawn) adds up to 5, a ring wider than plain soles hold (it fits only on reinforced soles) adds up to 3.75, and the habit of the wind adds up to 3.75 more, for at most 20 blocks a second. Rising and sinking quicken with it.
 - Reinforced soles: Witch's Shoes between two feathers over three phantom membranes. The shoes keep their glyph, enchantments, trim, dye, name and wear; their soles are wider and longer to draw on, and the guide on them is drawn larger. The shoes add no speed by themselves.
@@ -12,7 +21,7 @@
 - A Bad Apple show can be wiped away with a rag or pen, or by breaking the block under it.
 - The Pyreball Seal smelts what a furnace smelts, ores and stone too, besides cooking food.
 
-## 1.4.0
+### 1.4.0
 
 - Glyph Plate: a small board (paper and any wooden slab) to draw a glyph on with pen and ink, in the same screen as a page. Fixed to a floor, wall or ceiling, it keeps its spell going for as long as it stays there: Lanterns light the block it sits on, a Warming Hearth thaws the snow around it, Wind Underfoot makes a lift, and a Tread sign puts it on a lever or a pressure of feet. It wakes again by itself after a restart.
 - Only spells that last while their glyph is whole hold on a plate; bolts, bursts, stone breaking, Windowways and forbidden glyphs fizzle on it. Rain never washes a plate. Use it with an empty hand to switch it off and on; break it to take it back, glyph and all.
