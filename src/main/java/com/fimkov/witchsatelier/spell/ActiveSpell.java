@@ -1689,7 +1689,10 @@ public final class ActiveSpell {
         AABB around = new AABB(ball, ball).inflate(size + 0.5);
         for (var it : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, around.inflate(0.4))) {
             var input = new net.minecraft.world.item.crafting.SingleRecipeInput(it.getItem());
-            var recipe = level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CAMPFIRE_COOKING, input, level);
+            // what a campfire cooks, and what a furnace smelts (ores and stone too: like Create's fans, a fire that holds still)
+            java.util.Optional<? extends net.minecraft.world.item.crafting.RecipeHolder<? extends net.minecraft.world.item.crafting.AbstractCookingRecipe>> recipe =
+                    level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CAMPFIRE_COOKING, input, level);
+            if (recipe.isEmpty()) recipe = level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.SMELTING, input, level);
             if (recipe.isEmpty()) continue;
             it.setDeltaMovement(ball.subtract(it.position()).scale(0.2).add(0, 0.04, 0));
             it.hurtMarked = true;
