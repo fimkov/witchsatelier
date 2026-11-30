@@ -414,7 +414,7 @@ public final class WindowwayClient {
             if (!crossed && feet == null) continue;
             PacketDistributor.sendToServer(new Payloads.PortalCross(f.id(), f.link(), feet != null, Optional.of(cur),
                     Optional.of(p.getDeltaMovement()), Optional.ofNullable(feet)));
-            if (feet != null) carry(p, f, to.frame(), cur, feet);
+            if (feet != null) carry(p, f, to.frame(), feet);
             else if (open) startHold(mc, p, f, to);
             return;
         }
@@ -448,15 +448,15 @@ public final class WindowwayClient {
     }
 
     /**
-     * Steps her through: her middle {@code mid} carried across and set down at {@code feet}, as the server will. Her
-     * last position is carried along too, so the frames until the next tick go on from where she was, through the far
-     * window's hole and out; her look and speed turn with the window.
+     * Steps her through: set down at {@code feet}, where the server will set her down. Her last position is carried
+     * along too, so the frames until the next tick go on from where she was, through the far window's hole and out; her
+     * look and speed turn with the window. It is carried as it is, without the lift onto the far floor or the step out
+     * in front that {@code feet} may hold: those are made over the tick, the way a step up a stair is, and not all at
+     * once in the frame she goes through.
      */
-    private static void carry(LocalPlayer p, PortalFrame from, PortalFrame to, Vec3 mid, Vec3 feet) {
+    private static void carry(LocalPlayer p, PortalFrame from, PortalFrame to, Vec3 feet) {
         double h = p.getBbHeight() / 2;
-        Vec3 mapped = PortalFrame.mapPoint(from, to, mid).subtract(0, h, 0);
-        Vec3 lift = feet.subtract(mapped);
-        Vec3 old = PortalFrame.mapPoint(from, to, new Vec3(p.xo, p.yo + h, p.zo)).subtract(0, h, 0).add(lift);
+        Vec3 old = PortalFrame.mapPoint(from, to, new Vec3(p.xo, p.yo + h, p.zo)).subtract(0, h, 0);
         float[] yp = PortalFrame.look(from, to, p.getViewVector(1));
         float[] ypOld = PortalFrame.look(from, to, p.getViewVector(0));
         float dYaw = yp[0] - p.getYRot();

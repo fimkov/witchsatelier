@@ -91,6 +91,11 @@ final class WaymarkShots {
         out.add(new VisualCheck.Shot("waymark_cross_near", 60, WaymarkShots::crossNearStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 120, WaymarkShots::report));
         out.add(new VisualCheck.Shot("waymark_cross_far", 120, WaymarkShots::crossFarStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 140, WaymarkShots::report));
         out.add(new VisualCheck.Shot("waymark_cross_nether", 120, WaymarkShots::crossNetherStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 160, WaymarkShots::report));
+        // a plain pair on facing walls, the far one drawn lower over its floor and half a block along: stepping through
+        // lifts her onto the far floor, and walking on across the room takes her through again. Walked, then run; every
+        // frame's eye is logged carried back through the pair, so a snap, a pop or a set-back shows as a number
+        out.add(new VisualCheck.Shot("waymark_cross_plain", 60, WaymarkShots::crossPlainStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 150, WaymarkShots::report));
+        out.add(new VisualCheck.Shot("waymark_cross_plain_sprint", 60, WaymarkShots::crossPlainStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 150, WaymarkShots::report));
         return out;
     }
 
@@ -318,6 +323,42 @@ final class WaymarkShots {
         later(30, () -> report(l, 0));
     }
 
+    /** The near window of the plain crossing films, its middle 1.5 over the floor, and the far one, 1.2 over its floor. */
+    private static final Vec3 PLAIN_NEAR = new Vec3(-5, 222.5, 0.5), PLAIN_FAR = new Vec3(6, 222.2, 1.0);
+    private static volatile PortalFrame plainNear, plainFar;
+
+    private static void crossPlainStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        plainNear = plainFar = null;
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.platform(l, BASE, 16);
+        walls(l, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS);
+        props(l);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        plainAt(l, BASE.offset(-6, 2, 0), Direction.EAST, PLAIN_NEAR);
+        plainAt(l, BASE.offset(6, 2, 0), Direction.WEST, PLAIN_FAR);
+        later(2, () -> {
+            // she walks on the floor for these films, not flies over it
+            ServerPlayer p = VisualCheck.player(server);
+            if (p != null) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+            }
+        });
+        later(40, () -> {
+            for (ActiveSpell s : GlyphService.activeSpells(l)) {
+                PortalFrame f = WindowwayService.frameOf(s);
+                if (f == null) continue;
+                if (f.center().distanceTo(PLAIN_NEAR) < 0.6) plainNear = f;
+                if (f.center().distanceTo(PLAIN_FAR) < 0.6) plainFar = f;
+            }
+            if (plainNear == null || plainFar == null || plainNear.link() != plainFar.id())
+                WitchsAtelier.LOGGER.warn("[visualcheck] cross_plain: the plain pair did not open ({} / {})", plainNear, plainFar);
+            else WitchsAtelier.LOGGER.info("[visualcheck] cross_plain: near at {} far at {}", plainNear.center(), plainFar.center());
+        });
+    }
+
     // ---- client side ------------------------------------------------------------------------------------------
 
     /**
@@ -334,6 +375,10 @@ final class WaymarkShots {
                     raw instanceof net.minecraft.world.phys.BlockHitResult b && raw.getType() != net.minecraft.world.phys.HitResult.Type.MISS
                             ? " block " + b.getBlockPos() + " " + mc.level.getBlockState(b.getBlockPos()).getBlock() : "",
                     hit == null ? "null" : hit.getType(), hit == null ? "-" : hit.getLocation());
+        }
+        if (now.name().startsWith("waymark_cross_plain") && mc.player != null) {
+            plainTick(mc, filmTick, now.film(), now.name().endsWith("_sprint") ? 0.28 : 0.22);
+            return;
         }
         if (now.name().startsWith("waymark_cross") && mc.player != null) {
             crossTick(mc, filmTick);
@@ -424,7 +469,129 @@ final class WaymarkShots {
                     String.format("%.1f", p.getXRot()), far ? "other dimension" : "overworld", crossedAt == filmTick ? " CROSSED" : "");
     }
 
+    /** The film tick of the plain crossing film running now, or -1; its speed, and every frame's eye carried back. */
+    private static volatile int plainClock = -1;
+    private static double plainSpeed;
+    private static final List<double[]> PLAIN_FRAMES = new ArrayList<>(), PLAIN_TICKS = new ArrayList<>();
+    private static Vec3 lastCam, lastEnd;
+    /** How many times she has gone through since the film began, as the drawn frames and the tick samples see it. */
+    private static int through, segThrough;
+
+    /**
+     * The plain crossing films: a steady walk (or run) west on the floor into the near window from 6.5 blocks out, on
+     * out of the far one and across the room into the near one again, as long as the film lasts. Each frame's eye is
+     * noted ({@link #plainFrame}), and the eye of each tick ({@link #plainSegment}).
+     */
+    private static void plainTick(Minecraft mc, int filmTick, int film, double speed) {
+        var p = mc.player;
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        if (filmTick < 0) {
+            plainClock = -1;
+            return;
+        }
+        plainSpeed = speed;
+        if (filmTick >= 20 && filmTick < film - 8) {
+            Vec3 look = p.getLookAngle();
+            double h = Math.hypot(look.x, look.z);
+            if (h > 1e-3) p.setDeltaMovement(look.x / h * speed, p.getDeltaMovement().y, look.z / h * speed);
+        }
+        plainClock = filmTick >= 22 && filmTick < film - 10 ? filmTick : -1;
+        if (filmTick == film - 10) plainSummary();
+    }
+
+    /** {@code at} carried back through the pair as many times as she has gone through: where it is on one straight walk. */
+    private static Vec3 back(PortalFrame near, PortalFrame far, Vec3 at, int times) {
+        for (int i = 0; i < times; i++) at = PortalFrame.mapPoint(far, near, at);
+        return at;
+    }
+
+    /**
+     * Each frame drawn: where the eye is, carried back through the pair once she is through, against the film's clock.
+     * A crossing that cannot be told from walking on keeps the eye going west at her speed, neither rising nor dropping
+     * by more than the lift onto the far floor, spread over a tick.
+     */
+    static void plainFrame(Minecraft mc) {
+        int clock = plainClock;
+        PortalFrame near = plainNear, far = plainFar;
+        if (clock < 0 || near == null || far == null) {
+            lastCam = null;
+            return;
+        }
+        Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+        if (lastCam == null) through = 0;
+        else if (cam.distanceTo(lastCam) > 3) through++;
+        lastCam = cam;
+        Vec3 back = back(near, far, cam, through);
+        double t = clock + mc.getTimer().getGameTimeDeltaPartialTick(true);
+        PLAIN_FRAMES.add(new double[]{t, back.x, back.y, back.z, through});
+    }
+
+    /**
+     * At the start of each client tick: the stretch the frames drawn since the last tick were taken from, her eye from
+     * where she was to where she is, carried back through the pair once she is through. Sampled a quarter tick apart, it
+     * is what frames drawn at those moments showed, however few frames this machine draws.
+     */
+    static void plainSegment(Minecraft mc) {
+        int clock = plainClock;
+        PortalFrame near = plainNear, far = plainFar;
+        var p = mc.player;
+        if (clock < 0 || near == null || far == null || p == null) {
+            lastEnd = null;
+            return;
+        }
+        double eye = p.getEyeHeight();
+        Vec3 start = new Vec3(p.xo, p.yo + eye, p.zo), end = new Vec3(p.getX(), p.getY() + eye, p.getZ());
+        if (lastEnd == null) segThrough = 0;
+        else if (start.distanceTo(lastEnd) > 3) segThrough++;
+        lastEnd = end;
+        for (int q = 0; q < 4; q++) {
+            Vec3 back = back(near, far, start.lerp(end, q / 4.0), segThrough);
+            PLAIN_TICKS.add(new double[]{clock + q / 4.0, back.x, back.y, back.z, segThrough});
+        }
+    }
+
+    private static void plainSummary() {
+        plainSummary("frame", PLAIN_FRAMES);
+        plainSummary("tick", PLAIN_TICKS);
+    }
+
+    /**
+     * Logs the eye round each crossing of a plain crossing film, as drawn frames or as quarter-tick samples
+     * ({@code what}), and how far any step strays from a steady walk.
+     */
+    private static void plainSummary(String what, List<double[]> frames) {
+        if (frames.size() < 2) {
+            frames.clear();
+            return;
+        }
+        List<Double> crossings = new ArrayList<>();
+        for (int i = 1; i < frames.size(); i++) if (frames.get(i)[4] != frames.get(i - 1)[4]) crossings.add(frames.get(i)[0]);
+        double worst = 0, worstAt = 0, rise = 0, riseAt = 0, backStep = 0;
+        for (int i = 1; i < frames.size(); i++) {
+            double[] a = frames.get(i - 1), b = frames.get(i);
+            double dt = b[0] - a[0];
+            if (dt <= 0) continue;
+            double dx = b[1] - a[1], dy = b[2] - a[2], dz = b[3] - a[3];
+            // the walk is west, at her speed; the most a frame strays from that, and the most it rises or drops
+            double stray = Math.sqrt(Math.pow(dx + plainSpeed * dt, 2) + dy * dy + dz * dz);
+            if (stray > worst) { worst = stray; worstAt = b[0]; }
+            if (Math.abs(dy) > Math.abs(rise)) { rise = dy; riseAt = b[0]; }
+            if (dx > backStep) backStep = dx;
+            boolean near = false;
+            for (double c : crossings) near |= b[0] > c - 2 && b[0] < c + 4;
+            if (near) WitchsAtelier.LOGGER.info("[visualcheck] cross_plain {} t={} eye(back) {} step {} through {}", what, String.format("%.3f", b[0]),
+                    String.format("%.3f %.3f %.3f", b[1], b[2], b[3]), String.format("%+.3f %+.3f %+.3f", dx, dy, dz), (int) b[4]);
+        }
+        WitchsAtelier.LOGGER.info("[visualcheck] cross_plain {} summary: speed {} samples {} crossings {} at {}; worst stray {} at t={}, biggest rise {} at t={}, biggest step back {}",
+                what, plainSpeed, frames.size(), crossings.size(), crossings, String.format("%.3f", worst), String.format("%.2f", worstAt),
+                String.format("%+.3f", rise), String.format("%.2f", riseAt), String.format("%.3f", backStep));
+        frames.clear();
+    }
+
     static void finish(Minecraft mc) {
+        plainClock = -1;
+        plainSummary();
+        lastCam = lastEnd = null;
         walkingIn = false;
         crossedAt = -1;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
@@ -493,6 +660,11 @@ final class WaymarkShots {
 
     private static List<InkStroke> window(ServerLevel l, BlockPos block, Direction face, ServerPlayer who, InkType ink, SignType... signs) {
         return GlyphService.inscribe(l, plane(block, face), sketch(uv(block, face), 2.0, 1.1, 0.4, signs).strokes, ink, who);
+    }
+
+    /** A plain window drawn on {@code block}'s {@code face}, its middle at {@code center}. */
+    private static void plainAt(ServerLevel l, BlockPos block, Direction face, Vec3 center) {
+        GlyphService.inscribe(l, plane(block, face), new GlyphSketch(plane(block, face).toUV(center), 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
     }
 
     private static void plain(ServerLevel l, BlockPos block, Direction face) {

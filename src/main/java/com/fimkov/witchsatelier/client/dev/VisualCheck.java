@@ -134,7 +134,9 @@ public final class VisualCheck {
         NeoForge.EVENT_BUS.addListener(VisualCheck::tick);
         NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> {
             if (recorder != null) recorder.frame();
+            WaymarkShots.plainFrame(Minecraft.getInstance());
         });
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> WaymarkShots.plainSegment(Minecraft.getInstance()));
 
         SHOTS.add(new Shot("glyph_fire", 30, l -> {
             clear(l, BASE, 18);
