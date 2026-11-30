@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - Glyph Plate: a small board (paper and any wooden slab) to draw a glyph on with pen and ink, in the same screen as a page. Fixed to a floor, wall or ceiling, it keeps its spell going for as long as it stays there: Lanterns light the block it sits on, a Warming Hearth thaws the snow around it, Wind Underfoot makes a lift, and a Tread sign puts it on a lever or a pressure of feet. It wakes again by itself after a restart.
 - Only spells that last while their glyph is whole hold on a plate; bolts, bursts, stone breaking, Windowways and forbidden glyphs fizzle on it. Rain never washes a plate. Use it with an empty hand to switch it off and on; break it to take it back, glyph and all.
