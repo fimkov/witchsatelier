@@ -67,7 +67,7 @@ class SoleNeatnessTest {
             mean[l] = n == 0 ? 0 : sum / n;
             System.out.printf("sloppiness %.1f: %d/40 fly, neatness %.2f (round %.3f sym %.2f clean %.2f) -> %.1f b/s%n", levels[l], n, mean[l],
                     round / Math.max(1, n), sym / Math.max(1, n), clean / Math.max(1, n),
-                    SoaringSpeed.blocksPerSecond(SoaringSpeed.blocksPerTick(mean[l], false, 0)));
+                    SoaringSpeed.blocksPerSecond(SoaringSpeed.blocksPerTick(mean[l], 0, 0)));
         }
         for (int l = 1; l < levels.length; l++) assertTrue(mean[l] <= mean[l - 1] + 0.03, "neatness should fall as the hand shakes: " + java.util.Arrays.toString(mean));
         assertTrue(mean[0] >= 0.85, "a steady hand should earn most of it: " + mean[0]);

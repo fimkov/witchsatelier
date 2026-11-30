@@ -204,7 +204,7 @@ public class PageScreen extends Screen {
         GlyphPages gp = stack().get(ModComponents.GLYPH_PAGES.get());
         if (gp != null) {
             for (GlyphPages.PageStroke s : gp.page(page).strokes()) {
-                line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, faded(s.ink().invisible ? 0x70503A90 : s.ink().color | 0xFF000000));
+                line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, soleWorn(faded(s.ink().invisible ? 0x70503A90 : s.ink().color | 0xFF000000)));
             }
         }
         if (count > 0 && imagining) {
@@ -523,6 +523,19 @@ public class PageScreen extends Screen {
 
     private boolean continuation() {
         return part > 0 && !contents && kind() == PageKind.GRIMOIRE;
+    }
+
+    /** Ink on soles worn by flight fades toward the sole's leather (SoleWear), up to most of the way at the end. */
+    private int soleWorn(int argb) {
+        if (kind() != PageKind.BOOTS) return argb;
+        double f = com.fimkov.witchsatelier.item.attire.SoleWear.fade(stack());
+        if (f <= 0) return argb;
+        int sole = 0xFFC9AB88, out = argb & 0xFF000000;
+        for (int sh = 0; sh <= 16; sh += 8) {
+            int c = argb >> sh & 0xFF, p = sole >> sh & 0xFF;
+            out |= (int) Math.round(c + (p - c) * 0.75 * f) << sh;
+        }
+        return out;
     }
 
     /**

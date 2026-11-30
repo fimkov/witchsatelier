@@ -131,7 +131,7 @@ public final class BootsFlightGameTests {
     public static void neatGlyphFliesFaster(GameTestHelper h) {
         flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.neat()), s -> {
             if (s.soleNeatness < 0.9) h.fail("a careful glyph was judged only " + s.soleNeatness + " neat");
-            expectSpeed(h, s, SoaringSpeed.blocksPerTick(s.soleNeatness, false, 0), "a careful glyph");
+            expectSpeed(h, s, SoaringSpeed.blocksPerTick(s.soleNeatness, s.soleRing, 0), "a careful glyph");
             if (s.fxLength < SoaringSpeed.BASE + 0.9 * SoaringSpeed.NEAT - TOLERANCE)
                 h.fail("a careful glyph should fly near " + SoaringSpeed.blocksPerSecond(SoaringSpeed.BASE + SoaringSpeed.NEAT) + " b/s, not "
                         + SoaringSpeed.blocksPerSecond(s.fxLength));
@@ -139,7 +139,7 @@ public final class BootsFlightGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100, batch = "boots_flight")
-    public static void reinforcedSolesKeepTheShoesAndFlyFaster(GameTestHelper h) {
+    public static void reinforcedSolesKeepTheShoesAndAddNothingByThemselves(GameTestHelper h) {
         floor(h);
         var reg = h.getLevel().registryAccess();
         ItemStack boots = shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.sloppy());
@@ -173,7 +173,7 @@ public final class BootsFlightGameTests {
         p.setItemSlot(EquipmentSlot.FEET, out);
         h.startSequence()
                 .thenExecute(() -> PageService.handleBootsJoin(p))
-                .thenExecuteAfter(3, () -> expectSpeed(h, flight(h, p), SoaringSpeed.BASE + SoaringSpeed.SOLES, "a hurried glyph on reinforced soles"))
+                .thenExecuteAfter(3, () -> expectSpeed(h, flight(h, p), SoaringSpeed.BASE, "the shoes themselves add nothing: a small hurried glyph on reinforced soles"))
                 .thenExecute(() -> p.setItemSlot(EquipmentSlot.FEET, boots))
                 .thenExecuteAfter(2, () -> expectSpeed(h, flight(h, p), SoaringSpeed.BASE, "the same glyph back on plain soles"))
                 .thenExecute(() -> land(p))
@@ -247,5 +247,22 @@ public final class BootsFlightGameTests {
                     server.getPlayerList().remove(p[0]);
                 })
                 .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40, batch = "boots_flight")
+    public static void flightWearsTheGlyphNotTheShoes(GameTestHelper h) {
+        ItemStack boots = shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.neat());
+        int damage = boots.getDamageValue();
+        for (int i = 1; i < com.fimkov.witchsatelier.item.attire.SoleWear.MAX; i++) {
+            com.fimkov.witchsatelier.item.attire.SoleWear.wear(boots);
+            if (com.fimkov.witchsatelier.item.attire.SoleWear.of(boots) != i) h.fail("wear should count minutes: " + i);
+        }
+        if (boots.getDamageValue() != damage) h.fail("flight wore the shoes: damage " + damage + " became " + boots.getDamageValue());
+        if (!PageService.hasBootsGlyphOn(boots)) h.fail("the glyph wore off a minute early");
+        com.fimkov.witchsatelier.item.attire.SoleWear.wear(boots);
+        if (PageService.hasBootsGlyphOn(boots)) h.fail("after four hours the glyph should be worn off the soles");
+        if (com.fimkov.witchsatelier.item.attire.SoleWear.of(boots) != 0) h.fail("worn-off soles should start fresh");
+        if (boots.getDamageValue() != damage) h.fail("wearing the glyph off damaged the shoes");
+        h.succeed();
     }
 }

@@ -6,7 +6,8 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Witch's Shoes with their soles lined in phantom membrane and feathers: a wider sole to draw the flight glyph on,
- * and swifter flight (see {@link com.fimkov.witchsatelier.spell.SoaringSpeed#SOLES}).
+ * room for a ring wider than plain soles hold, which flies faster (see {@link com.fimkov.witchsatelier.spell.SoaringSpeed#ringShare}).
+ * The shoes themselves add nothing to flight: witch attire gives no bonuses.
  */
 public final class ReinforcedSoles {
     private ReinforcedSoles() {}

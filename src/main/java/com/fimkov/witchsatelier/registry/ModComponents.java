@@ -63,5 +63,9 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> REINFORCED_SOLES =
             COMPONENTS.registerComponentType("reinforced_soles", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
 
+    /** Minutes of soaring the glyph on these soles has worn ({@link com.fimkov.witchsatelier.item.attire.SoleWear}). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOLE_WEAR =
+            COMPONENTS.registerComponentType("sole_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     private ModComponents() {}
 }

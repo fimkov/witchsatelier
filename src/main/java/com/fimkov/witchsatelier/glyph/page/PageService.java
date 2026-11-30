@@ -331,15 +331,19 @@ public final class PageService {
         var spell = GlyphService.startSpell(level, null, program, player, true);
         spell.worn = true;
         spell.soleNeatness = com.fimkov.witchsatelier.spell.SoaringSpeed.neatness(r);
+        spell.soleRing = com.fimkov.witchsatelier.spell.SoaringSpeed.ringShare(r);
 
         if (program.form() == Form.LIFT) spell.ticksLeft = Integer.MAX_VALUE / 2;
         MagicTrigger.cast(player, program, "boots");
-        boots.hurtAndBreak(1, player, EquipmentSlot.FEET);
         LOGGER.debug("[boots] {}", program.summary());
     }
 
     public static boolean hasBootsGlyph(net.minecraft.world.entity.player.Player p) {
-        ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);
+        return hasBootsGlyphOn(p.getItemBySlot(EquipmentSlot.FEET));
+    }
+
+    /** Whether these boots carry a glyph on their soles. */
+    public static boolean hasBootsGlyphOn(ItemStack boots) {
         if (PageKind.of(boots) != PageKind.BOOTS) return false;
         GlyphPages gp = boots.get(ModComponents.GLYPH_PAGES.get());
         return gp != null && !gp.pages().isEmpty() && !gp.page(0).isEmpty();
@@ -378,6 +382,7 @@ public final class PageService {
             return;
         }
         stack.set(ModComponents.GLYPH_PAGES.get(), gp);
+        if (kind == PageKind.BOOTS && !any) com.fimkov.witchsatelier.item.attire.SoleWear.reset(stack);
         if (kind == PageKind.PAPER || kind == PageKind.BOOK || kind == PageKind.BOOTS || kind == PageKind.PLATE) {
             if (any) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
             else stack.remove(DataComponents.ENCHANTMENT_GLINT_OVERRIDE);

@@ -6,27 +6,27 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SoaringSpeedTest {
-    private static double bps(double neat, boolean soles, double soared) {
-        return SoaringSpeed.blocksPerSecond(SoaringSpeed.blocksPerTick(neat, soles, soared));
+    private static double bps(double neat, double ring, double soared) {
+        return SoaringSpeed.blocksPerSecond(SoaringSpeed.blocksPerTick(neat, ring, soared));
     }
 
     @Test
     void theTargetNumbers() {
-        assertEquals(7.5, bps(0, false, 0), 1e-9, "any working glyph");
-        assertEquals(12.5, bps(1, false, 0), 1e-9, "a neat glyph adds 5");
-        assertEquals(11.25, bps(0, true, 0), 1e-9, "reinforced soles add 3.75");
-        assertEquals(11.25, bps(0, false, SoaringSpeed.HABIT_FULL), 1e-9, "a whole habit adds 3.75");
-        assertEquals(20, bps(1, true, SoaringSpeed.HABIT_FULL), 1e-9, "all three reach the cap");
-        assertEquals(10, bps(0.5, false, 0), 1e-9);
+        assertEquals(7.5, bps(0, 0, 0), 1e-9, "any working glyph");
+        assertEquals(12.5, bps(1, 0, 0), 1e-9, "a neat glyph adds 5");
+        assertEquals(11.25, bps(0, 1, 0), 1e-9, "a ring wider than plain soles hold adds 3.75");
+        assertEquals(11.25, bps(0, 0, SoaringSpeed.HABIT_FULL), 1e-9, "a whole habit adds 3.75");
+        assertEquals(20, bps(1, 1, SoaringSpeed.HABIT_FULL), 1e-9, "all three reach the cap");
+        assertEquals(10, bps(0.5, 0, 0), 1e-9);
     }
 
     @Test
     void nothingFliesPastTheCap() {
-        assertTrue(SoaringSpeed.blocksPerTick(5, true, 1e9) <= SoaringSpeed.CAP);
-        assertEquals(SoaringSpeed.CAP, SoaringSpeed.BASE + SoaringSpeed.NEAT + SoaringSpeed.SOLES + SoaringSpeed.HABIT, 1e-12,
+        assertTrue(SoaringSpeed.blocksPerTick(5, 5, 1e9) <= SoaringSpeed.CAP);
+        assertEquals(SoaringSpeed.CAP, SoaringSpeed.BASE + SoaringSpeed.NEAT + SoaringSpeed.RING + SoaringSpeed.HABIT, 1e-12,
                 "the three sources together are exactly the cap");
-        assertEquals(7.5, bps(-3, false, -100), 1e-9, "nothing takes away from the base");
-        assertEquals(7.5, bps(Double.NaN, false, Double.NaN), 1e-9);
+        assertEquals(7.5, bps(-3, -2, -100), 1e-9, "nothing takes away from the base");
+        assertEquals(7.5, bps(Double.NaN, Double.NaN, Double.NaN), 1e-9);
     }
 
     @Test
@@ -45,7 +45,7 @@ class SoaringSpeedTest {
             prev = s;
         }
         // the first kilometre already counts: nearly a fifth of a block a second
-        assertTrue(bps(0, false, 1000) - 7.5 > 0.18, "first kilometre adds " + (bps(0, false, 1000) - 7.5));
+        assertTrue(bps(0, 0, 1000) - 7.5 > 0.18, "first kilometre adds " + (bps(0, 0, 1000) - 7.5));
     }
 
     @Test
@@ -72,5 +72,18 @@ class SoaringSpeedTest {
         double half = SoaringSpeed.neatness((SoaringSpeed.ROUND_FROM + SoaringSpeed.ROUND_TO) / 2, 1, 1);
         assertEquals(Math.cbrt(0.5), half, 1e-9);
         assertTrue(SoaringSpeed.neatness(0.95, 0.85, 0.75) > SoaringSpeed.neatness(0.93, 0.8, 0.7));
+    }
+
+    @Test
+    void onlyARingWiderThanPlainSolesHoldEarnsTheRingSpeed() {
+        double plain = com.fimkov.witchsatelier.glyph.page.GlyphLibrary.OUTER_RADIUS
+                * com.fimkov.witchsatelier.glyph.page.PageKind.Soles.PLAIN.guideScale();
+        double wide = com.fimkov.witchsatelier.glyph.page.GlyphLibrary.OUTER_RADIUS
+                * com.fimkov.witchsatelier.glyph.page.PageKind.Soles.REINFORCED.guideScale();
+        assertEquals(0, SoaringSpeed.ringShare(plain), 1e-12, "the plain guide's ring earns nothing");
+        assertEquals(0, SoaringSpeed.ringShare(plain * 0.5), 1e-12);
+        assertEquals(1, SoaringSpeed.ringShare(wide), 1e-12, "the reinforced guide's ring earns it all");
+        double mid = SoaringSpeed.ringShare((plain + wide) / 2);
+        assertTrue(mid > 0.2 && mid < 0.8, "in between earns part: " + mid);
     }
 }

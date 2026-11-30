@@ -91,6 +91,8 @@ public final class ActiveSpell {
 
     /** How neat the glyph on the soles was when the heels were clicked, 0..1 (see {@link SoaringSpeed#neatness}). */
     public double soleNeatness;
+    /** How much of the wide-ring speed the sole glyph earns ({@link SoaringSpeed#ringShare}). */
+    public double soleRing;
     /** Where the wearer was a tick ago while soaring, to measure the habit of the wind; null when not aloft. */
     private Vec3 soaredFrom;
     private net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> soaredIn;
@@ -1428,15 +1430,15 @@ public final class ActiveSpell {
                     w.addEffect(new MobEffectInstance(MobEffects.JUMP, 10, 0, false, false));
                     w.hurtMarked = true;
                 } else {
-                    if (age % 1200 == 0) w.getItemBySlot(EquipmentSlot.FEET).hurtAndBreak(1, w, EquipmentSlot.FEET);
+                    // flight wears the glyph on the soles, never the shoes: a minute's soaring, one step of wear
+                    if (age % 1200 == 0 && age > 0) com.fimkov.witchsatelier.item.attire.SoleWear.wear(w.getItemBySlot(EquipmentSlot.FEET));
                 }
                 w.resetFallDistance();
                 if (age % 2 == 0) level.sendParticles(part, feet.x, feet.y, feet.z, 2, 0.15, 0.02, 0.15, 0.01);
 
                 double habit = 0;
                 if (w instanceof ServerPlayer sp) habit = p.inverted() ? WindHabit.of(sp) : trackHabit(sp);
-                fxLength = (float) SoaringSpeed.blocksPerTick(soleNeatness,
-                        com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(w.getItemBySlot(EquipmentSlot.FEET)), habit);
+                fxLength = (float) SoaringSpeed.blocksPerTick(soleNeatness, soleRing, habit);
                 fxWidth = (float) Math.max(0.3, p.radius());
                 return true;
             }
