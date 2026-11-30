@@ -363,4 +363,16 @@ public final class Payloads {
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
+
+    /** A Bad Apple show wiped away: every client stops the show on {@code plane} centred at (u, v). */
+    public record BadAppleStop(SurfacePlane plane, double u, double v) implements CustomPacketPayload {
+        public static final Type<BadAppleStop> TYPE = typeOf("bad_apple_stop");
+        public static final StreamCodec<ByteBuf, BadAppleStop> CODEC = StreamCodec.of((buf, f) -> {
+            SurfacePlane.STREAM_CODEC.encode(buf, f.plane);
+            buf.writeDouble(f.u); buf.writeDouble(f.v);
+        }, buf -> new BadAppleStop(SurfacePlane.STREAM_CODEC.decode(buf), buf.readDouble(), buf.readDouble()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
 }
