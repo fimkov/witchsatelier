@@ -127,6 +127,18 @@ public final class BadAppleShow {
         }
     }
 
+    /** Dev checks: how many shows this client is playing. */
+    public static int debugShows() {
+        return SHOWS.size();
+    }
+
+    /** Dev checks: how many shows' music the sound engine is playing. */
+    public static int debugSoundsPlaying() {
+        int n = 0;
+        for (Show s : SHOWS) if (s.sound != null && Minecraft.getInstance().getSoundManager().isActive(s.sound)) n++;
+        return n;
+    }
+
     static void clear() {
         for (Show s : SHOWS) stopSound(s);
         SHOWS.clear();

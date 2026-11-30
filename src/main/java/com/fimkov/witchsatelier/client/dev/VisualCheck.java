@@ -401,6 +401,7 @@ public final class VisualCheck {
         }
         SHOTS.addAll(SpellFilms.shots());
         SHOTS.addAll(WaymarkShots.shots());
+        SHOTS.addAll(CheckShots.shots());
         walkingShot();
         traceShot();
     }
@@ -743,6 +744,7 @@ public final class VisualCheck {
             ClientDrawing.debugImagine(floor, uv);
         }
         if (WaymarkShots.owns(now)) WaymarkShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (recorder != null) {
             int t = ++filmTick;
             if (now.during() != null) server.execute(() -> now.during().accept(server.overworld(), t));
