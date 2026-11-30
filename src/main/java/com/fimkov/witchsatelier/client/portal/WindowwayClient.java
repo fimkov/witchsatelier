@@ -365,6 +365,11 @@ public final class WindowwayClient {
         FarSide.sectionChanged(x, y, z);
     }
 
+    /** For the dev checks: what the far sides drawn into the world cost since they last asked. */
+    public static String farSideStats() {
+        return FarSide.stats();
+    }
+
     public static boolean inPortalPass() {
         return inPortalPass;
     }
@@ -696,7 +701,11 @@ public final class WindowwayClient {
         return false;
     }
 
-    private static final double CUT = 0.03;
+    /**
+     * How far past the partner's plane the picture starts: just enough to leave out the wall the partner is drawn on.
+     * More than that cut away the first stretch of a floor running up to the window, and showed what lay under it.
+     */
+    private static final double CUT = 0.005;
 
     private static Matrix4f oblique(Matrix4f proj, Matrix4f modelView, PortalFrame at, Vec3 eye) {
         Vec3 n = at.n();
