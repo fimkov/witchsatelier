@@ -11,6 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -326,11 +327,59 @@ public final class Payloads {
 
     /** A player went through window {@code id} while, on her screen, it looked at {@code expectedLink}. */
     /** A client went through window {@code id} looking at {@code expectedLink}; {@code carried} if it set its player down on the far side itself. */
-    public record PortalCross(long id, long expectedLink, boolean carried) implements CustomPacketPayload {
+    /** A vector that may be missing, written as three doubles with NaN for none. */
+    static final StreamCodec<ByteBuf, Optional<Vec3>> MAYBE_VEC = new StreamCodec<>() {
+        @Override
+        public Optional<Vec3> decode(ByteBuf buf) {
+            double x = buf.readDouble(), y = buf.readDouble(), z = buf.readDouble();
+            return Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(z) ? Optional.empty() : Optional.of(new Vec3(x, y, z));
+        }
+
+        @Override
+        public void encode(ByteBuf buf, Optional<Vec3> v) {
+            buf.writeDouble(v.map(a -> a.x).orElse(Double.NaN));
+            buf.writeDouble(v.map(a -> a.y).orElse(Double.NaN));
+            buf.writeDouble(v.map(a -> a.z).orElse(Double.NaN));
+        }
+    };
+
+    /**
+     * A client saw its player go through a window. {@code carried}: it stepped her through itself, carrying her middle
+     * {@code from} across and setting her feet at {@code feet}; {@code vel} is her speed as she went in.
+     */
+    public record PortalCross(long id, long expectedLink, boolean carried, Optional<Vec3> from, Optional<Vec3> vel, Optional<Vec3> feet)
+            implements CustomPacketPayload {
         public static final Type<PortalCross> TYPE = typeOf("portal_cross");
         public static final StreamCodec<ByteBuf, PortalCross> CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_LONG, PortalCross::id, ByteBufCodecs.VAR_LONG, PortalCross::expectedLink,
-                ByteBufCodecs.BOOL, PortalCross::carried, PortalCross::new);
+                ByteBufCodecs.BOOL, PortalCross::carried, MAYBE_VEC, PortalCross::from, MAYBE_VEC, PortalCross::vel,
+                MAYBE_VEC, PortalCross::feet, PortalCross::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /**
+     * A part of the far-view snapshot of window {@code window}'s far side (see {@code FarView}): sections of the blocks
+     * round the window {@code farFrame}, deflated. {@code reset} starts a new snapshot ({@code generation}); later parts
+     * of the same generation add sections to it or replace them.
+     */
+    public record FarViewData(long window, long farFrame, int generation, boolean reset, byte[] data) implements CustomPacketPayload {
+        public static final int MAX_BYTES = 1 << 20;
+        public static final Type<FarViewData> TYPE = typeOf("far_view");
+        public static final StreamCodec<ByteBuf, FarViewData> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_LONG, FarViewData::window, ByteBufCodecs.VAR_LONG, FarViewData::farFrame,
+                ByteBufCodecs.VAR_INT, FarViewData::generation, ByteBufCodecs.BOOL, FarViewData::reset,
+                ByteBufCodecs.byteArray(MAX_BYTES), FarViewData::data, FarViewData::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** The far-view snapshot of a window is no longer kept up: its player went away from it, or it looks elsewhere. */
+    public record FarViewDrop(long window) implements CustomPacketPayload {
+        public static final Type<FarViewDrop> TYPE = typeOf("far_view_drop");
+        public static final StreamCodec<ByteBuf, FarViewDrop> CODEC = ByteBufCodecs.VAR_LONG.map(FarViewDrop::new, FarViewDrop::window);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

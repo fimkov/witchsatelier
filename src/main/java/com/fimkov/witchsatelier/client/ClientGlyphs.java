@@ -122,6 +122,16 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void farView(Payloads.FarViewData p) {
+        WindowwayClient.farView(p);
+    }
+
+    @Override
+    public void farViewDrop(Payloads.FarViewDrop p) {
+        WindowwayClient.farViewDrop(p.window());
+    }
+
+    @Override
     public void birdFx(Payloads.BirdFx p) {
         SpellFxClient.acceptBird(p);
     }

@@ -79,6 +79,16 @@ final class WaymarkShots {
         // a witch walks into a stranger's blood Sill, and into a window whose far side is walled up
         out.add(new VisualCheck.Shot("waymark_refuse", 60, WaymarkShots::refuseStage, new Vec3(-0.5, 223.2, 0.5), 90, 5, false, 120, WaymarkShots::refuseDuring));
         out.add(new VisualCheck.Shot("waymark_refuse_live", 60, WaymarkShots::blockedStage, new Vec3(-0.5, 223.2, 0.5), 90, 5, false, 120, WaymarkShots::blockedDuring));
+        // far views: the far side of a Kin whose Sill is 1200 blocks off, and of one whose Sill is in the Nether, sent
+        // as snapshots (they showed fog before); looked at from three and a half blocks out
+        out.add(new VisualCheck.Shot("waymark_farview_far", 120, WaymarkShots::crossFarStage, new Vec3(-1.5, 223.2, 0.5), 90, 3, false));
+        out.add(new VisualCheck.Shot("waymark_farview_nether", 120, WaymarkShots::crossNetherStage, new Vec3(-1.5, 223.2, 0.5), 90, 3, false));
+        // walking through, first person, filmed frame by frame: a Sill 72 blocks off (stepped through on this side),
+        // 1200 blocks off and in the Nether (held at the disc, set down by the server, the snapshot standing in round
+        // her until the place is built). No frame should show the wall's inside, a dark disc, a loading screen or sky.
+        out.add(new VisualCheck.Shot("waymark_cross_near", 60, WaymarkShots::crossNearStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 120, WaymarkShots::report));
+        out.add(new VisualCheck.Shot("waymark_cross_far", 120, WaymarkShots::crossFarStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 140, WaymarkShots::report));
+        out.add(new VisualCheck.Shot("waymark_cross_nether", 120, WaymarkShots::crossNetherStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 160, WaymarkShots::report));
         return out;
     }
 
@@ -230,6 +240,76 @@ final class WaymarkShots {
         report(l, t);
     }
 
+    /** A Kin on the west wall, straight ahead of the camera, onto a Sill 72 blocks east: both in this client's level. */
+    private static void crossNearStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.wipeFar(l, FAR72);
+        VisualCheck.clear(l, FAR72, 8);
+        fresh(server, "EYE+LEVITATION");
+        VisualCheck.platform(l, BASE, 16);
+        VisualCheck.platform(l, FAR72, 6);
+        walls(l, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS);
+        props(l);
+        farGarden(l);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        window(l, FAR72.offset(0, 2, 0), Direction.EAST, me, InkType.CONJURING, DIAMONDS);
+        window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, DIAMONDS);
+        report(l, 0);
+    }
+
+    /** The same, onto a Sill 1200 blocks off: further than this client is sent chunks, so its far side is a snapshot. */
+    private static void crossFarStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.clear(l, FAR1200, 8);
+        fresh(server, "EYE*2");
+        VisualCheck.platform(l, BASE, 16);
+        VisualCheck.platform(l, FAR1200, 8);
+        walls(l, Blocks.STONE_BRICKS, null);
+        props(l);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        for (int y = 1; y <= 5; y++) for (int z = -6; z <= 6; z++) l.setBlock(FAR1200.offset(-6, y, z), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+        for (int k = -2; k <= 2; k++) l.setBlock(FAR1200.offset(-1, 1, k), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        l.setBlock(FAR1200.offset(-2, 1, 2), Blocks.TORCH.defaultBlockState(), 3);
+        l.setBlock(FAR1200.offset(-3, 1, -2), Blocks.WATER.defaultBlockState(), 3);
+        l.setBlock(FAR1200.offset(0, 1, 3), Blocks.OAK_LOG.defaultBlockState(), 3);
+        l.setBlock(FAR1200.offset(0, 2, 3), Blocks.OAK_LEAVES.defaultBlockState(), 3);
+        force(l, FAR1200, true);
+        window(l, FAR1200.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES);
+        later(10, () -> window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES));
+        later(30, () -> report(l, 0));
+    }
+
+    /** The same, onto a Sill in the Nether. */
+    private static void crossNetherStage(ServerLevel l) {
+        MinecraftServer server = l.getServer();
+        ServerPlayer me = VisualCheck.player(server);
+        ServerLevel nether = server.getLevel(Level.NETHER);
+        VisualCheck.clear(l, BASE, 18);
+        fresh(server, "COLUMN*2");
+        VisualCheck.platform(l, BASE, 16);
+        walls(l, Blocks.STONE_BRICKS, null);
+        props(l);
+        if (me != null) me.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        if (nether == null) {
+            WitchsAtelier.LOGGER.warn("[visualcheck] no Nether to draw a Sill in");
+            return;
+        }
+        VisualCheck.clear(nether, BASE, 8);
+        VisualCheck.platform(nether, BASE, 7);
+        for (int y = 1; y <= 5; y++) for (int z = -4; z <= 4; z++) nether.setBlock(BASE.offset(-4, y, z), Blocks.NETHER_BRICKS.defaultBlockState(), 3);
+        for (int k = -2; k <= 2; k++) nether.setBlock(BASE.offset(2, 1, k), Blocks.GLOWSTONE.defaultBlockState(), 3);
+        nether.setBlock(BASE.offset(1, 1, 2), Blocks.MAGMA_BLOCK.defaultBlockState(), 3);
+        force(l, FAR1200, false);
+        force(nether, BASE, true);
+        window(nether, BASE.offset(-4, 2, 0), Direction.EAST, me, InkType.CONJURING, COLUMNS);
+        later(10, () -> window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, COLUMNS));
+        later(30, () -> report(l, 0));
+    }
+
     // ---- client side ------------------------------------------------------------------------------------------
 
     /**
@@ -239,6 +319,10 @@ final class WaymarkShots {
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int filmTick) {
         MinecraftServer server = mc.getSingleplayerServer();
         if (server != null) runDue(server);
+        if (now.name().startsWith("waymark_cross") && mc.player != null) {
+            crossTick(mc, filmTick);
+            return;
+        }
         if (!now.name().startsWith("waymark_refuse") || mc.player == null) return;
         if (filmTick < 0) {
             mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
@@ -294,9 +378,39 @@ final class WaymarkShots {
 
     private static boolean walkingIn;
     private static double lastX;
+    private static int crossedAt = -1;
+
+    /**
+     * A crossing film: a steady walk west into the window from 6.5 blocks out, first person, and on out of the far
+     * window the way she then faces, for a second. Logs where the eye is each tick round the crossing, against the
+     * window she went in by and the one she came out of, so a frame from the old side or a snap can be told from the log.
+     */
+    private static void crossTick(Minecraft mc, int filmTick) {
+        var p = mc.player;
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        if (filmTick < 0) {
+            crossedAt = -1;
+            lastX = p.getX();
+            return;
+        }
+        double x = p.getX();
+        if (crossedAt < 0 && Math.abs(x - lastX) > 2) crossedAt = filmTick;
+        boolean far = mc.level != null && mc.level.dimension() != Level.OVERWORLD;
+        lastX = x;
+        if (filmTick >= 20 && (crossedAt < 0 || filmTick - crossedAt < 20)) {
+            Vec3 look = p.getLookAngle();
+            double h = Math.hypot(look.x, look.z);
+            if (h > 1e-3) p.setDeltaMovement(look.x / h * 0.22, p.getDeltaMovement().y, look.z / h * 0.22);
+        }
+        if (crossedAt < 0 ? filmTick >= 20 : filmTick - crossedAt < 12)
+            WitchsAtelier.LOGGER.info("[visualcheck] cross t={} eye {} yaw {} pitch {} {}{}", filmTick,
+                    String.format("%.3f %.3f %.3f", p.getX(), p.getEyeY(), p.getZ()), String.format("%.1f", p.getYRot()),
+                    String.format("%.1f", p.getXRot()), far ? "other dimension" : "overworld", crossedAt == filmTick ? " CROSSED" : "");
+    }
 
     static void finish(Minecraft mc) {
         walkingIn = false;
+        crossedAt = -1;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
     }
 
