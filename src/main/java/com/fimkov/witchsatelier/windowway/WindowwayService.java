@@ -920,8 +920,13 @@ public final class WindowwayService {
         UUID me = player.getUUID();
         // the server saw her go in a moment ago and has waited for this: it goes by where it saw her in front then
         Awaited seen = AWAITED.get(me);
-        if (seen != null && seen.window() == id) AWAITED.remove(me);
-        else seen = null;
+        if (seen != null && seen.window() == id) {
+            AWAITED.remove(me);
+            // a wait left from before she went off some other way (a pearl, a teleport) says nothing about this report
+            if (now - seen.at() > AWAIT_TICKS + 2) seen = null;
+        } else {
+            seen = null;
+        }
         // where her client already stepped her through, she is taken or turned away here, never left to find out from
         // the server's movement checks that it still has her on the near side
         Open o = of(level).get(id);
@@ -940,8 +945,9 @@ public final class WindowwayService {
                 WitchsAtelier.LOGGER.debug("[windowway] {} at {}: already through", player.getGameProfile().getName(), id);
                 return;
             }
-            // the cooldown keeps the server's own watch from taking her straight back; a step her client made is not held up
-            if (!carried) return;
+            // the cooldown keeps the server's own watch from taking her straight back; a step her client made is not
+            // held up, and neither is one the server saw itself and was only waiting to hear about
+            if (!carried && seen == null) return;
         }
         // whatever her client says, she goes in only from the front; from behind the wall there is nothing to cross
         Vec3 was = seen != null ? seen.was() : cameFrom(o.frame, player, now);
@@ -1048,7 +1054,9 @@ public final class WindowwayService {
      */
     private static Vec3 agreed(ServerLevel there, ServerPlayer player, PortalFrame to, boolean carried, Report r, Vec3 feet) {
         Vec3 at = carried ? r.feet() : null;
-        if (at == null || !Double.isFinite(at.x) || !Double.isFinite(at.y) || !Double.isFinite(at.z) || at.distanceTo(feet) > AGREE) return null;
+        // never more than she is wide: free() checks only where she lands, and a narrower step cannot pass a wall
+        double agree = Math.min(AGREE, player.getBbWidth());
+        if (at == null || !Double.isFinite(at.x) || !Double.isFinite(at.y) || !Double.isFinite(at.z) || at.distanceTo(feet) > agree) return null;
         double height = player.getBbHeight();
         Vec3 n = to.n();
         if (n.y > 0.5) {
