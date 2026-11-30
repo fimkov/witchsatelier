@@ -83,6 +83,8 @@ final class WaymarkShots {
         // as snapshots (they showed fog before); looked at from three and a half blocks out
         out.add(new VisualCheck.Shot("waymark_farview_far", 120, WaymarkShots::crossFarStage, new Vec3(-1.5, 223.2, 0.5), 90, 3, false));
         out.add(new VisualCheck.Shot("waymark_farview_nether", 120, WaymarkShots::crossNetherStage, new Vec3(-1.5, 223.2, 0.5), 90, 3, false));
+        // the crosshair through an opened window: the near side's wall behind the disc must not be picked or outlined
+        out.add(new VisualCheck.Shot("waymark_pick", 120, WaymarkShots::pickStage, new Vec3(-1.5, 223.2, 0.5), 90, 3, true));
         // walking through, first person, filmed frame by frame: a Sill 72 blocks off (stepped through on this side),
         // 1200 blocks off and in the Nether (held at the disc, set down by the server, the snapshot standing in round
         // her until the place is built). No frame should show the wall's inside, a dark disc, a loading screen or sky.
@@ -260,6 +262,12 @@ final class WaymarkShots {
     }
 
     /** The same, onto a Sill 1200 blocks off: further than this client is sent chunks, so its far side is a snapshot. */
+    /** The far-view scene with a block right behind the near window's wall, inside the crosshair's reach. */
+    private static void pickStage(ServerLevel l) {
+        crossFarStage(l);
+        later(40, () -> l.setBlock(BASE.offset(-7, 2, 0), Blocks.GOLD_BLOCK.defaultBlockState(), 3));
+    }
+
     private static void crossFarStage(ServerLevel l) {
         MinecraftServer server = l.getServer();
         ServerPlayer me = VisualCheck.player(server);
@@ -319,6 +327,14 @@ final class WaymarkShots {
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int filmTick) {
         MinecraftServer server = mc.getSingleplayerServer();
         if (server != null) runDue(server);
+        if (now.name().equals("waymark_pick") && mc.player != null && mc.level != null && mc.level.getGameTime() % 20 == 0) {
+            var raw = mc.player.pick(mc.player.blockInteractionRange(), 1.0F, false);
+            var hit = mc.hitResult;
+            WitchsAtelier.LOGGER.info("[visualcheck] pick: raw {} at {}{}, crosshair {} at {}", raw.getType(), raw.getLocation(),
+                    raw instanceof net.minecraft.world.phys.BlockHitResult b && raw.getType() != net.minecraft.world.phys.HitResult.Type.MISS
+                            ? " block " + b.getBlockPos() + " " + mc.level.getBlockState(b.getBlockPos()).getBlock() : "",
+                    hit == null ? "null" : hit.getType(), hit == null ? "-" : hit.getLocation());
+        }
         if (now.name().startsWith("waymark_cross") && mc.player != null) {
             crossTick(mc, filmTick);
             return;

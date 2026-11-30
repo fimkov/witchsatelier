@@ -312,6 +312,23 @@ public final class WindowwayClient {
         return false;
     }
 
+    /**
+     * The crosshair's target, stopped at an opened window: past its disc the eye sees the far side, while the game
+     * would pick the near side's wall or ground behind it (outlined over the picture, and breakable unseen). A pick
+     * that crosses a disc drawn open last frame is a miss there instead.
+     */
+    public static net.minecraft.world.phys.HitResult stopAtWindows(Vec3 eye, net.minecraft.world.phys.HitResult hit) {
+        if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return hit;
+        for (Opened o : openedLast) {
+            PortalFrame f = o.frame();
+            Vec3 at = f.crossing(eye, hit.getLocation(), Math.min(1.0, o.open()));
+            if (at == null) continue;
+            net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(f.n().x, f.n().y, f.n().z);
+            return net.minecraft.world.phys.BlockHitResult.miss(at, face, BlockPos.containing(at));
+        }
+        return hit;
+    }
+
     public static boolean hidesInk(com.fimkov.witchsatelier.glyph.surface.SurfacePlane plane, double[] uv, int n) {
         if (n <= 0) return false;
         if (inPortalPass) {

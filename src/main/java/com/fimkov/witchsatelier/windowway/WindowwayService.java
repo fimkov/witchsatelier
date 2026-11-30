@@ -684,14 +684,12 @@ public final class WindowwayService {
             Vec3 vel = PortalFrame.mapDir(f, d.frame(), e.getDeltaMovement());
             if (d.level() == level) {
                 place(e, feet, yp, vel);
-                whoosh(level, f, d.level(), d.frame());
             } else {
                 later.add(() -> {
                     if (!e.isAlive() || e.level() != level) return;
                     Entity moved = e.changeDimension(new DimensionTransition(d.level(), feet, vel, yp[0], yp[1], DimensionTransition.DO_NOTHING));
                     if (moved != null) {
                         COOLDOWN.put(moved.getUUID(), now);
-                        whoosh(level, f, d.level(), d.frame());
                     }
                 });
             }
@@ -864,7 +862,6 @@ public final class WindowwayService {
         float[] yp = PortalFrame.look(from, to, e.getLookAngle());
         Vec3 vel = PortalFrame.mapDir(from, to, e.getDeltaMovement());
         place(e, feet, yp, vel);
-        whoosh(level, from, level, to);
     }
 
     /**
@@ -1069,7 +1066,6 @@ public final class WindowwayService {
         player.setDeltaMovement(vel);
         if (!quiet) player.hurtMarked = true;
         player.resetFallDistance();
-        whoosh(level, f, level, to.frame);
         MagicTrigger.fire(player, "windowway");
     }
 
@@ -1137,7 +1133,6 @@ public final class WindowwayService {
         if (!quiet) player.hurtMarked = true;
         player.resetFallDistance();
         o.lastCross = now;
-        whoosh(level, f, there, d.frame());
         if (d.station() != null) discover(server, player.getUUID(), d.station().wid());
         openBack(d, f.id(), now);
         MagicTrigger.fire(player, "windowway");
@@ -1257,10 +1252,6 @@ public final class WindowwayService {
         return level.noCollision(who, who.getDimensions(who.getPose()).makeBoundingBox(before)) ? before : null;
     }
 
-    private static void whoosh(ServerLevel level, PortalFrame a, ServerLevel otherLevel, PortalFrame b) {
-        level.playSound(null, a.center().x, a.center().y, a.center().z, ModSounds.WINDOWWAY.get(), SoundSource.PLAYERS, 0.8f, 1f);
-        otherLevel.playSound(null, b.center().x, b.center().y, b.center().z, ModSounds.WINDOWWAY.get(), SoundSource.PLAYERS, 0.8f, 1f);
-    }
 
     /** The colour a window's rim shows: its mark's for a marked window, -1 for a plain one. */
     public static int tint(long frameId) {

@@ -84,6 +84,17 @@ public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double r
         return Math.abs(side(face)) <= 0.02 && inPlane(face) <= discRadius() + 0.15;
     }
 
+    /**
+     * Where the straight line from {@code from} (in front of the window) to {@code to} (behind its plane) passes
+     * through the window's disc, shrunk to {@code open} of its size (an iris part open); null where it does not.
+     */
+    public Vec3 crossing(Vec3 from, Vec3 to, double open) {
+        double a = side(from), b = side(to);
+        if (a <= 0 || b >= -0.01) return null;
+        Vec3 at = from.add(to.subtract(from).scale(a / (a - b)));
+        return inPlane(at) <= discRadius() * open ? at : null;
+    }
+
     public boolean inOpening(Vec3 hit) {
         if (inPlane(hit) <= discRadius()) return true;
         BlockPos behind = BlockPos.containing(hit.subtract(n.scale(0.25)));
