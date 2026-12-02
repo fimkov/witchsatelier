@@ -913,6 +913,18 @@ public final class ActiveSpell {
                 if (st.getBlock() instanceof BonemealableBlock b && b.isValidBonemealTarget(level, bp, st)
                         && !(st.getBlock() instanceof GrassBlock)) growing.add(bp.immutable());
             }
+            // sugar cane and cactus take no bone meal: the soil hurries their own growth instead
+            for (BlockPos bp : BlockPos.betweenClosed(c.offset(-ri, -1, -ri), c.offset(ri, 2, ri))) {
+                if (bp.distToCenterSqr(p.origin()) > r * r) continue;
+                BlockState st = level.getBlockState(bp);
+                if (st.is(net.minecraft.world.level.block.Blocks.SUGAR_CANE) || st.is(net.minecraft.world.level.block.Blocks.CACTUS)) {
+                    for (int i = 0; i < 4; i++) {
+                        BlockState now = level.getBlockState(bp);
+                        if (!now.is(st.getBlock())) break;
+                        now.randomTick(level, bp, level.random);
+                    }
+                }
+            }
             Collections.shuffle(growing, new Random(level.random.nextLong()));
             for (BlockPos at : growing.subList(0, Math.min(3, growing.size()))) {
                 BlockState st = level.getBlockState(at);

@@ -186,7 +186,7 @@ public final class ClientDrawing {
             if (mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
                 plane = SurfacePlane.of(bh.getBlockPos(), bh.getDirection());
                 planeBlock = bh.getBlockPos().immutable();
-                erasing = p.isShiftKeyDown() || p.getUseItem().getItem() instanceof RagItem;
+                erasing = p.getUseItem().getItem() instanceof RagItem; // only a rag rubs out; a pen draws
                 count = 0;
                 imagining = false;
                 laid = false;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.2
+
+- Only a rag rubs ink out of the world; a pen just draws (pages still rub out with a right-drag).
+- Quickening Soil hurries sugar cane and cactus too.
+
 ## 1.5.1
 
 - Windowways are seamless to cross: stepping through no longer pops the view up or forward, and on a server the window agrees with where the player's own game set them down instead of setting them back a moment later.

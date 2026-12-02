@@ -313,7 +313,8 @@ public final class GlyphService {
         ServerLevel level = player.serverLevel();
         boolean rag = player.getMainHandItem().getItem() instanceof RagItem
                 || player.getOffhandItem().getItem() instanceof RagItem;
-        if (!Double.isFinite(u) || !Double.isFinite(v) || !player.mayBuild() || (!rag && penHand(player) == null)) return;
+        // only a rag rubs ink out of the world; a pen draws (pages keep their own right-drag rubbing)
+        if (!Double.isFinite(u) || !Double.isFinite(v) || !player.mayBuild() || !rag) return;
         if (plane.toWorld(u, v, 0).distanceTo(eyeFor(level, plane, u, v, player)) > REACH || !level.mayInteract(player, plane.blockAt(u, v))) return;
         double r = rag ? Math.max(RAG_MIN, Math.min(RAG_MAX, wanted)) : PEN_ERASE_RADIUS;
         AppleShows.wiped(level, plane, u, v, r);
