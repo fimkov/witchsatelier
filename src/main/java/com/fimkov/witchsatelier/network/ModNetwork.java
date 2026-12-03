@@ -122,6 +122,15 @@ public final class ModNetwork {
             if (ctx.player() instanceof ServerPlayer sp) WindowwayService.handleCross(sp, p.id(), p.expectedLink(), p.carried(),
                     new WindowwayService.Report(p.from().orElse(null), p.vel().orElse(null), p.feet().orElse(null)));
         });
+        r.playToServer(Payloads.FarBreak.TYPE, Payloads.FarBreak.CODEC, (p, ctx) -> {
+            if (!(ctx.player() instanceof ServerPlayer sp)) return;
+            var actions = com.fimkov.witchsatelier.windowway.FarHands.Action.values();
+            if (p.action() < 0 || p.action() >= actions.length) return;
+            com.fimkov.witchsatelier.windowway.FarHands.handleBreak(sp, p.window(), p.farFrame(), actions[p.action()], p.pos(), p.face());
+        });
+        r.playToServer(Payloads.FarUse.TYPE, Payloads.FarUse.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.windowway.FarHands.handleUse(sp, p.window(), p.farFrame(), p.hit());
+        });
         r.playToClient(Payloads.FarViewData.TYPE, Payloads.FarViewData.CODEC, (p, ctx) -> { if (client != null) client.farView(p); });
         r.playToClient(Payloads.FarViewDrop.TYPE, Payloads.FarViewDrop.CODEC, (p, ctx) -> { if (client != null) client.farViewDrop(p); });
         r.playToServer(Payloads.BootsJoin.TYPE, Payloads.BootsJoin.CODEC, (p, ctx) -> {

@@ -356,7 +356,8 @@ public final class WindowwayClient {
      * The crosshair's target, carried through an opened window: past its disc the eye sees the far side, while the
      * game would pick the near side's wall or ground behind it (outlined over the picture, and breakable unseen). A
      * look through a disc drawn open last frame picks on into the far side where that is drawn from this client's own
-     * level ({@link FarPick}), with what is left of her reach; elsewhere (a snapshot, fog) it is a miss at the disc.
+     * level ({@link FarPick}), with what is left of her reach; elsewhere (a snapshot, fog) it is a miss at the disc,
+     * a snapshot's block picked behind it for {@link FarHandsClient}.
      */
     public static net.minecraft.world.phys.HitResult pickThrough(Entity camera, float pt, net.minecraft.world.phys.HitResult hit) {
         FarPick.clear();
@@ -384,6 +385,10 @@ public final class WindowwayClient {
             var far = FarPick.pick(mc.level, camera, f, to.frame(), at, look, blockReach - d, entityReach - d);
             if (far != null) return far;
         }
+        // a far side drawn from a snapshot: its blocks are picked among the snapshot's, and broken or used by payloads
+        // of our own; the game itself is shown a miss at the disc, its blocks being none of this level's
+        SnapshotLevel snap = to == null || f.has(PortalFrame.SHUT) || camera != mc.player ? null : FarSnapshots.get(f.id(), to.frame().id());
+        if (snap != null) FarPick.pickSnapshot(snap, camera, f, to.frame(), at, look, blockReach - at.distanceTo(eye));
         net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(f.n().x, f.n().y, f.n().z);
         return net.minecraft.world.phys.BlockHitResult.miss(at, face, BlockPos.containing(at));
     }
@@ -856,6 +861,7 @@ public final class WindowwayClient {
                     FarSide.drawTranslucent();
                     // a far block picked through a disc, outlined where it shows behind the disc; a picture draws its own
                     if (inline) FarPick.draw(e);
+                    FarPick.drawSnapshot(e);
                 } catch (Throwable ex) {
                     WitchsAtelier.LOGGER.warn("windowway far side failed", ex);
                 }

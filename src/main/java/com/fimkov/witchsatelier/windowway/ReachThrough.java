@@ -16,8 +16,9 @@ import java.util.function.Supplier;
  * on from the far disc to the thing. Her client picks out what she looks at that way (WindowwayClient) and asks for it
  * with the game's own packets; the server's reach checks ({@code Player.canInteractWithBlock} and
  * {@code canInteractWithEntity}, see the PlayerReachMixin) let a request through when this says the thing is in reach
- * that way. Only a far side in her own dimension can be reached: the game's packets name a block or an entity of her
- * own level.
+ * that way. Only a far side her client has as blocks of its own level is reached so: the game's packets name a block
+ * or an entity of her own level. A far side her client has only as a snapshot (another dimension, or a place it is not
+ * sent) is reached with payloads of our own instead ({@link FarHands}).
  * <p>
  * What she does there goes the way she looks through the pair, not the way she faces in the world: a block she sets
  * down faces her turned look, and a creature she strikes is knocked away from where her eye stands behind the far
@@ -33,7 +34,7 @@ public final class ReachThrough {
      */
     static final double DISC_SLACK = 0.5;
     /** How much farther than the reach a window's middle may lie from the eye: its disc reaches out from its middle. */
-    private static final double WINDOW_SLACK = 8;
+    static final double WINDOW_SLACK = 8;
 
     /**
      * Whether something in {@code box} on the far side of {@code far} lies within {@code range} of an eye in front of

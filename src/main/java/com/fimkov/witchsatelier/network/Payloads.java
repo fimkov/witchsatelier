@@ -505,6 +505,43 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /**
+     * Breaking a block on the far side of window {@code window}, seen leading to {@code farFrame}, that this client has
+     * only as a snapshot (see {@code FarHands}): her first blow, her client's word that it broke, or her letting go.
+     */
+    public record FarBreak(long window, long farFrame, byte action, net.minecraft.core.BlockPos pos, net.minecraft.core.Direction face)
+            implements CustomPacketPayload {
+        public static final Type<FarBreak> TYPE = typeOf("far_break");
+        public static final StreamCodec<ByteBuf, FarBreak> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_LONG, FarBreak::window, ByteBufCodecs.VAR_LONG, FarBreak::farFrame, ByteBufCodecs.BYTE, FarBreak::action,
+                net.minecraft.core.BlockPos.STREAM_CODEC, FarBreak::pos, net.minecraft.core.Direction.STREAM_CODEC, FarBreak::face, FarBreak::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** Using what she holds on a block on the far side of window {@code window} that this client has only as a snapshot. */
+    public record FarUse(long window, long farFrame, net.minecraft.world.phys.BlockHitResult hit) implements CustomPacketPayload {
+        public static final Type<FarUse> TYPE = typeOf("far_use");
+        public static final StreamCodec<ByteBuf, FarUse> CODEC = new StreamCodec<>() {
+            @Override
+            public FarUse decode(ByteBuf buf) {
+                long window = ByteBufCodecs.VAR_LONG.decode(buf), farFrame = ByteBufCodecs.VAR_LONG.decode(buf);
+                return new FarUse(window, farFrame, new net.minecraft.network.FriendlyByteBuf(buf).readBlockHitResult());
+            }
+
+            @Override
+            public void encode(ByteBuf buf, FarUse p) {
+                ByteBufCodecs.VAR_LONG.encode(buf, p.window);
+                ByteBufCodecs.VAR_LONG.encode(buf, p.farFrame);
+                new net.minecraft.network.FriendlyByteBuf(buf).writeBlockHitResult(p.hit);
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     /** The far-view snapshot of a window is no longer kept up: its player went away from it, or it looks elsewhere. */
     public record FarViewDrop(long window) implements CustomPacketPayload {
         public static final Type<FarViewDrop> TYPE = typeOf("far_view_drop");
