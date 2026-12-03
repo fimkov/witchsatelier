@@ -1,9 +1,29 @@
 # Changelog
 
-## 1.5.2
+## 1.6.0
 
+- A glyph on a sheet of paper or a crumpled page holds its spell like a Glyph Plate: the page is not used up, and the spell lasts while the page is held and its glyph is whole. Put it away or rub it out and it stops; close the ring again (V) to wake it. A dropped page keeps its spell going where it lies until it is picked up. Volleys, bursts and broken stone still go off once and spend the page; a palm quire still wipes its page and turns to the next.
+- A Pull cast from the hand no longer drags the caster along; things come to within the caster's reach. A Gathering from the hand brings loose items to the caster's feet, a held lantern's light moves with the caster, and Wall Bend from a page raises the wall where you look.
+- Windowways:
+  - Hit, break and place blocks, hit creatures and use blocks through an opened window, as far as your reach goes counting both sides (same world, far side loaded).
+  - From behind, an opened window's wall is the wall it was: solid, breakable, drawn and lit like the blocks around it.
+  - Arrows, snowballs and other thrown things fly through an open pair and are drawn on the far side.
+  - Other players seen through a window walk and turn properly, and other players crossing a window walk through it instead of jumping.
+  - Name tags, glyph ink and glow, lamps and spell particles show through a window. A held torch lights the far side when a dynamic lights mod is installed.
+  - Several windows in view cost far less: off-screen and hidden windows are skipped and the far sides share one budget.
+  - Standing half way through a window no longer shows the inside of the wall.
+- Others watch your ink being drawn stroke by stroke instead of seeing the line pop in at once.
+- Drawing on pages and plates feels like drawing on the ground: the same pen pace and scratch, and a stroke stops where the pen runs dry instead of being lost. The drawing screens show the faint whole circle while you imagine a ring.
+- Levitation drawn as a caret with a separate dash, or with one arm running into its stem, reads as Levitation and no longer as a Column (a Pyreball no longer turns into a fire beam).
+- Fire held by a Glyph Plate or a dropped page burns creatures that come close but never sets the blocks around it alight.
+- Artifact awakening forgives one misread sign on glyphs of four signs or more, and the awakening guide is drawn thinner so its small signs can be traced.
+- Witch's attire can be enchanted at an enchanting table and an anvil like other armor.
+- The Wandering Trader sells conjuring ink, and now and then rarer inks.
+- Witch's Atelier's magic particles no longer show through walls (they set their own depth and blending, and keep the shader pack's particle program under Iris).
 - Only a rag rubs ink out of the world; a pen just draws (pages still rub out with a right-drag).
 - Quickening Soil hurries sugar cane and cactus too.
+
+1.5.2 was not released on its own; its changes are the last two lines above.
 
 ## 1.5.1
 
