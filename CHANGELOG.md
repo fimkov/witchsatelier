@@ -2,6 +2,7 @@
 
 ## 1.6.0
 
+- Drawing Sheet: lay a practice page on a desk, draw and rub out glyphs where it lies, hear a chime when one reads, then copy it onto a blank page, torn page, Glyph Plate or Witch Grimoire.
 - Glyph Press (with Create): a press on rotation stamps the glyph of a template plate onto blank Glyph Plates on a depot or belt, using ink poured into it like an inkwell.
 - A glyph on a sheet of paper or a crumpled page holds its spell like a Glyph Plate: the page is not used up, and the spell lasts while the page is held and its glyph is whole. Put it away or rub it out and it stops; close the ring again (V) to wake it. A dropped page keeps its spell going where it lies until it is picked up. Volleys, bursts and broken stone still go off once and spend the page.
 - A palm quire's page holds its spell the same way: the page is not wiped, and the spell lasts while the quire is in hand, open at that page, and the glyph is unchanged. Turn the page or put the quire away and it stops; turn back and close the ring (V) to wake it. Volleys, bursts and broken stone still go off once, wipe the page and turn the quire to the next.
@@ -14,6 +15,7 @@
   - Name tags, glyph ink and glow, lamps and spell particles show through a window. A held torch lights the far side when a dynamic lights mod is installed.
   - Several windows in view cost far less: off-screen and hidden windows are skipped and the far sides share one budget.
   - Blocks set down through a turned pair of windows face the way you look through it, and blows struck through one knock back the way you see.
+  - Break, place and use blocks through a window whose far side is in another dimension or too far away to be loaded for you.
   - Standing half way through a window no longer shows the inside of the wall.
 - A pen anywhere in your inventory now draws on pages, quires, plates and soles (the off hand's first), others see you writing, and ink stays put the moment the pen lifts.
 - Others watch your ink being drawn stroke by stroke instead of seeing the line pop in at once.
