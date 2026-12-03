@@ -64,7 +64,13 @@ public class PageScreen extends Screen {
     private float[] cur = new float[512];
     private int count;
     private boolean drawing, erasing;
-    private long lastErase;
+    /** The rub under way: the brush's path not yet sent, in page units, and on which page. */
+    private final float[] rubPath = new float[PageService.MAX_RUB_POINTS * 2];
+    private int rubCount, rubFresh, rubPage;
+    private long lastRub;
+    /** How far the rubbing hand has travelled, which rocks it to and fro. */
+    private float rubTravel;
+    private double rubLastX, rubLastY;
     private long lastScratch;
     /** Ink left for the stroke under way, in the same units the server charges, so a long stroke stops where the pen runs dry. */
     private double budget;
@@ -216,16 +222,16 @@ public class PageScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        if (debugMouseX >= 0) {
+            mouseX = debugMouseX;
+            mouseY = debugMouseY;
+        }
         super.render(g, mouseX, mouseY, partialTick);
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         PageKind k = kind();
         if (k == null) { onClose(); return; }
-        if (erasing && Util.getMillis() - lastErase > 60) {
-            float[] p = toPage(mouseX, mouseY);
-            PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetErase(sheet, p[0], p[1]) : new Payloads.PageErase(hand, page, p[0], p[1]));
-            lastErase = Util.getMillis();
-        }
+        if (erasing && rubFresh > 0 && Util.getMillis() - lastRub > RUB_SEND_MS) sendRub();
 
         float cx = width / 2f, cy = height / 2f, r = radius();
         if (k.book()) {
@@ -270,17 +276,17 @@ public class PageScreen extends Screen {
         GlyphPages gp = stack().get(ModComponents.GLYPH_PAGES.get());
         settle(gp);
         DrawingSheetBlockEntity onSheet = sheetEntity();
+        GlyphPages.Page shown = shownPage(gp);
         if (gp != null && onSheet != null && onSheet.glow() != 0) {
             int wash = (onSheet.glow() & 0xFFFFFF) | 0x50000000;
-            for (GlyphPages.PageStroke s : gp.page(page).strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f, wash);
+            for (GlyphPages.PageStroke s : shown.strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f, wash);
         }
-        if (gp != null) {
-            for (GlyphPages.PageStroke s : gp.page(page).strokes()) {
-                line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()));
-            }
+        for (GlyphPages.PageStroke s : shown.strokes()) {
+            line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()));
         }
         for (Pending p : pending) {
-            if (p.page == page) line(vc, m, p.pts, p.pts.length / 2, cx, cy, r, w, inkColor(p.ink));
+            if (p.page != page) continue;
+            for (float[] part : rubbedLater(p)) line(vc, m, part, part.length / 2, cx, cy, r, w, inkColor(p.ink));
         }
         if (count > 0 && imagining) {
             g.pose().pushPose();
@@ -297,7 +303,8 @@ public class PageScreen extends Screen {
         g.flush();
         g.pose().popPose();
         updateLean(mouseX);
-        renderPenCursor(g, mouseX, mouseY);
+        if (erasing) renderRubCursor(g, mouseX, mouseY, r);
+        else renderPenCursor(g, mouseX, mouseY);
 
         if (k.book()) renderGutter(g, width / 2f, cy, r);
         int count = pageCount();
@@ -820,8 +827,18 @@ public class PageScreen extends Screen {
             dryWarned = false;
             if (!pen().isEmpty()) pose(DrawingPoses.STROKING);
             addPoint(x, y);
-        } else if (button == 1 && kind() != null && kind().erasable) {
+        } else if (button == 1 && kind() != null && kind().erasable && !drawing) {
+            if (pen().isEmpty()) {
+                Minecraft.getInstance().player.displayClientMessage(Component.translatable("screen.witchsatelier.page.no_pen_rub"), true);
+                return true;
+            }
             erasing = true;
+            rubCount = 0;
+            rubFresh = 0;
+            rubLastX = x;
+            rubLastY = y;
+            setCursorHidden(true);
+            addRubPoint(x, y);
         }
         return true;
     }
@@ -830,6 +847,7 @@ public class PageScreen extends Screen {
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
         if (!drawing && getFocused() != null) return super.mouseDragged(x, y, button, dx, dy);
         if (button == 0 && drawing) addPoint(x, y);
+        if (button == 1 && erasing) addRubPoint(x, y);
         return true;
     }
 
@@ -840,7 +858,12 @@ public class PageScreen extends Screen {
             send();
             if (!pen().isEmpty()) pose(DrawingPoses.OPEN);
         }
-        if (button == 1) erasing = false;
+        if (button == 1 && erasing) {
+            addRubPoint(x, y);
+            sendRub();
+            erasing = false;
+            setCursorHidden(!pen().isEmpty());
+        }
         if (!drawing) super.mouseReleased(x, y, button);
         return true;
     }
@@ -876,6 +899,8 @@ public class PageScreen extends Screen {
     @Override
     public void removed() {
         if (drawing) send();
+        if (erasing) sendRub();
+        erasing = false;
         pose(DrawingPoses.NONE);
         flushNotes();
         setCursorHidden(false);
@@ -906,6 +931,72 @@ public class PageScreen extends Screen {
         g.pose().popPose();
     }
 
+    private static final ResourceLocation RUB_HAND = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/rub_hand.png");
+
+    /**
+     * While rubbing out: the brush's circle, faint on the page, and a small hand over it that rocks to and fro as it
+     * moves, in place of the pen. {@code r} is the page's radius on screen.
+     */
+    private void renderRubCursor(GuiGraphics g, int mouseX, int mouseY, float r) {
+        float rr = PageService.RUB_RADIUS * r;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 300);
+        Matrix4f m = g.pose().last().pose();
+        VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
+        disc(vc, m, mouseX, mouseY, rr, 0x1C3A2A1A, 48);
+        ring(vc, m, mouseX, mouseY, rr, 1f, 0x703A2A1A, 48);
+        g.flush();
+        float rock = rubTravel * 0.45f;
+        int ox = Math.round((float) Math.sin(rock) * 1.5f), oy = Math.round((float) Math.cos(rock * 2) * 0.6f) + 1;
+        RenderSystem.enableBlend();
+        g.blit(RUB_HAND, mouseX - 8 + ox, mouseY - 9 + oy, 0, 0, 16, 16, 16, 16);
+        g.pose().popPose();
+    }
+
+    /** Adds a point to the rub under way, sending what it has once it holds as much as one rub may. */
+    private void addRubPoint(double x, double y) {
+        rubTravel += (float) Math.hypot(x - rubLastX, y - rubLastY);
+        rubLastX = x;
+        rubLastY = y;
+        float[] p = toPage(x, y);
+        if (Math.hypot(p[0], p[1]) > RUB_REACH) return;
+        if (rubCount > 0 && rubPage != page) {
+            sendRub();
+            rubCount = 0;
+        }
+        if (rubCount > 0) {
+            float du = p[0] - rubPath[rubCount * 2 - 2], dv = p[1] - rubPath[rubCount * 2 - 1];
+            float step = PageService.RUB_RADIUS * 0.25f;
+            if (du * du + dv * dv < step * step) return;
+        }
+        rubPage = page;
+        rubPath[rubCount * 2] = p[0];
+        rubPath[rubCount * 2 + 1] = p[1];
+        rubCount++;
+        rubFresh++;
+        rubVersion++;
+        if (rubCount >= PageService.MAX_RUB_POINTS) sendRub();
+    }
+
+    /**
+     * Sends the rub under way and keeps it on show as rubbed until the page that comes back has it, as a stroke is
+     * kept on show (see {@link Pending}); the last point stays to start the next rub, so a long rub is one unbroken
+     * path.
+     */
+    private void sendRub() {
+        lastRub = Util.getMillis();
+        if (rubCount == 0 || rubFresh == 0) return;
+        float[] path = Arrays.copyOf(rubPath, rubCount * 2);
+        rubs.add(new Rub(rubPage, path, PageService.RUB_RADIUS, ++sent));
+        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetRub(sheet, PageService.RUB_RADIUS, path)
+                : new Payloads.PageRub(hand, rubPage, PageService.RUB_RADIUS, path));
+        rubPath[0] = path[path.length - 2];
+        rubPath[1] = path[path.length - 1];
+        rubCount = 1;
+        rubFresh = 0;
+        rubVersion++;
+    }
+
     @Override
     protected void init() {
         super.init();
@@ -929,6 +1020,28 @@ public class PageScreen extends Screen {
 
     public void debugTurn(int d) {
         turn(d);
+    }
+
+    private int debugMouseX = -1, debugMouseY;
+
+    /** Rubs along a path given in page units, as a right-drag does, and keeps the brush down at its end, for the visual check. */
+    public void debugRub(float[] path) {
+        PageKind k = kind();
+        float r = radius(), cx = width / 2f;
+        if (k != null && k.book()) {
+            r = Math.min(r, width / 4.5f);
+            cx = width / 2f + r;
+        }
+        double px = 0, py = 0;
+        for (int i = 0; i + 1 < path.length; i += 2) {
+            double x = cx + path[i] * r, y = height / 2.0 - path[i + 1] * r;
+            if (i == 0) mouseClicked(x, y, 1);
+            else mouseDragged(x, y, 1, x - px, y - py);
+            px = x;
+            py = y;
+        }
+        debugMouseX = (int) Math.round(px);
+        debugMouseY = (int) Math.round(py);
     }
 
     /** Opens one spread of the current entry's text, for the visual check; false when the entry has no such spread. */
@@ -1228,19 +1341,102 @@ public class PageScreen extends Screen {
         final InkType ink;
         final int key;
         final double cost;
+        final int seq;
         final long sentAt;
         byte answer = -1;
         long answeredAt;
         GlyphPages answeredOn;
 
-        Pending(int page, float[] pts, InkType ink, double cost) {
+        Pending(int page, float[] pts, InkType ink, double cost, int seq) {
             this.page = page;
             this.pts = pts;
             this.ink = ink;
             this.key = Payloads.StrokeAck.keyOf(pts);
             this.cost = cost;
+            this.seq = seq;
             this.sentAt = Util.getMillis();
         }
+    }
+
+    /**
+     * A rub sent from this screen, kept on show as rubbed until the page that comes back has been rubbed by the
+     * server, in the same way as {@link Pending}: so the ink goes at once and does not blink back while the server
+     * works. It goes when the server answers that it took nothing, once the page after its answer arrives, or, should
+     * no answer come, after a while.
+     */
+    private static final class Rub {
+        final int page;
+        final float[] path;
+        final float radius;
+        final int key;
+        final int seq;
+        final long sentAt;
+        byte answer = -1;
+        long answeredAt;
+        GlyphPages answeredOn;
+
+        Rub(int page, float[] path, float radius, int seq) {
+            this.page = page;
+            this.path = path;
+            this.radius = radius;
+            this.key = Payloads.StrokeAck.keyOf(path);
+            this.seq = seq;
+            this.sentAt = Util.getMillis();
+        }
+    }
+
+    private final List<Rub> rubs = new ArrayList<>();
+    /** Strokes and rubs are numbered as they are sent, so a rub is shown over the strokes drawn before it only. */
+    private int sent;
+    /** Bumped whenever the rubs on show change, so the rubbed page is worked out again only then. */
+    private int rubVersion;
+    private GlyphPages.Page shownFrom, shown;
+    private int shownVersion = -1, shownOn = -1;
+    private static final long RUB_SEND_MS = 50;
+    /** How far off the page's middle a rub still counts, in page radii; the server takes points this far out. */
+    private static final double RUB_REACH = 1.5;
+
+    /** The open page as it is shown: the server's page, with the rubs not yet come back from it already done. */
+    private GlyphPages.Page shownPage(GlyphPages gp) {
+        GlyphPages.Page base = gp == null ? GlyphPages.Page.EMPTY : gp.page(page);
+        boolean any = rubCount > 0 && rubPage == page;
+        for (Rub r : rubs) any |= r.page == page;
+        if (!any || base.isEmpty()) return base;
+        if (base == shownFrom && shownVersion == rubVersion && shownOn == page) return shown;
+        GlyphPages.Page out = base;
+        for (Rub r : rubs) {
+            if (r.page != page) continue;
+            GlyphPages.Page next = PageService.rubbed(out, r.path, r.radius);
+            if (next != null) out = next;
+        }
+        if (rubCount > 0 && rubPage == page) {
+            GlyphPages.Page next = PageService.rubbed(out, Arrays.copyOf(rubPath, rubCount * 2), PageService.RUB_RADIUS);
+            if (next != null) out = next;
+        }
+        shownFrom = base;
+        shownVersion = rubVersion;
+        shownOn = page;
+        shown = out;
+        return out;
+    }
+
+    /** What is shown of a stroke on its way: rubbed by the rubs sent after it, as the server will rub it. */
+    private List<float[]> rubbedLater(Pending p) {
+        GlyphPages.Page left = null;
+        for (Rub r : rubs) {
+            if (r.page != p.page || r.seq < p.seq) continue;
+            GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left, r.path, r.radius);
+            if (next != null) left = next;
+        }
+        if (rubCount > 0 && rubPage == p.page) {
+            GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left,
+                    Arrays.copyOf(rubPath, rubCount * 2), PageService.RUB_RADIUS);
+            if (next != null) left = next;
+        }
+        if (left == null) return List.of(p.pts);
+        List<float[]> parts = new ArrayList<>();
+        for (GlyphPages.PageStroke s : left.strokes()) parts.add(s.pts());
+        return parts;
     }
 
     private final List<Pending> pending = new ArrayList<>();
@@ -1254,7 +1450,7 @@ public class PageScreen extends Screen {
         double len = 0;
         for (int i = 2; i + 1 < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
         double cost = Math.max(1, Math.ceil(len * (k == null ? 1 : k.scale) * GlyphService.INK_PER_BLOCK));
-        pending.add(new Pending(page, pts, ink, cost));
+        pending.add(new Pending(page, pts, ink, cost, ++sent));
         PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetStroke(sheet, pts) : new Payloads.PageStroke(hand, page, pts));
     }
 
@@ -1266,6 +1462,14 @@ public class PageScreen extends Screen {
             p.answer = result;
             p.answeredAt = Util.getMillis();
             p.answeredOn = gp;
+            settle(gp);
+            return;
+        }
+        for (Rub r : rubs) {
+            if (r.key != key || r.answer >= 0) continue;
+            r.answer = result;
+            r.answeredAt = Util.getMillis();
+            r.answeredOn = gp;
             break;
         }
         settle(gp);
@@ -1273,6 +1477,7 @@ public class PageScreen extends Screen {
 
     /** Drops the strokes on show that the page now holds, or that will not come. */
     private void settle(GlyphPages gp) {
+        settleRubs(gp);
         if (pending.isEmpty()) return;
         // the server takes strokes in the order they were sent: once it holds one, every earlier one has been answered
         int last = -1;
@@ -1289,6 +1494,22 @@ public class PageScreen extends Screen {
             case Payloads.StrokeAck.TAKEN -> gp != p.answeredOn || now - p.answeredAt > TAKEN_WAIT_MS;
             default -> now - p.sentAt > unanswered;
         });
+    }
+
+    /** Drops the rubs on show that the page has now been rubbed by, or that will not come. */
+    private void settleRubs(GlyphPages gp) {
+        if (rubs.isEmpty()) return;
+        long now = Util.getMillis();
+        var conn = Minecraft.getInstance().getConnection();
+        long unanswered = conn != null && conn.hasChannel(Payloads.StrokeAck.TYPE) ? ANSWER_WAIT_MS : NO_ANSWER_MS;
+        boolean gone = rubs.removeIf(r -> switch (r.answer) {
+            // it took nothing: nothing of it is to come
+            case Payloads.StrokeAck.REFUSED -> true;
+            // the page sent after the answer has been rubbed by it
+            case Payloads.StrokeAck.KEPT -> gp != r.answeredOn || now - r.answeredAt > KEPT_WAIT_MS;
+            default -> now - r.sentAt > unanswered;
+        });
+        if (gone) rubVersion++;
     }
 
     private static boolean holds(GlyphPages gp, Pending p) {
@@ -1362,6 +1583,16 @@ public class PageScreen extends Screen {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
             quad(vc, m, cx, cy, cx + (float) Math.cos(a1) * r, cy + (float) Math.sin(a1) * r,
                     cx + (float) Math.cos(a0) * r, cy + (float) Math.sin(a0) * r, cx, cy, argb);
+        }
+    }
+
+    /** A circle's outline {@code w} wide. */
+    private static void ring(VertexConsumer vc, Matrix4f m, float cx, float cy, float r, float w, int argb, int seg) {
+        float r0 = Math.max(0, r - w / 2), r1 = r + w / 2;
+        for (int i = 0; i < seg; i++) {
+            double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            quad(vc, m, cx + c1 * r1, cy + s1 * r1, cx + c0 * r1, cy + s0 * r1, cx + c0 * r0, cy + s0 * r0, cx + c1 * r0, cy + s1 * r0, argb);
         }
     }
 

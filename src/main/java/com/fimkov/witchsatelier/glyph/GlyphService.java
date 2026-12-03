@@ -19,6 +19,7 @@ import com.fimkov.witchsatelier.glyph.recognize.RingFinder;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
 import com.fimkov.witchsatelier.windowway.WindowMark;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
+import com.fimkov.witchsatelier.glyph.surface.InkRub;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.fimkov.witchsatelier.glyph.surface.StrokeState;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
@@ -315,7 +316,7 @@ public final class GlyphService {
         ServerLevel level = player.serverLevel();
         boolean rag = player.getMainHandItem().getItem() instanceof RagItem
                 || player.getOffhandItem().getItem() instanceof RagItem;
-        // only a rag rubs ink out of the world; a pen draws (pages keep their own right-drag rubbing)
+        // only a rag rubs ink out of the world; a pen draws (pages are rubbed with a right-drag, see PageService.rubbed)
         if (!Double.isFinite(u) || !Double.isFinite(v) || !player.mayBuild() || !rag) return;
         if (plane.toWorld(u, v, 0).distanceTo(eyeFor(level, plane, u, v, player)) > REACH || !level.mayInteract(player, plane.blockAt(u, v))) return;
         double r = rag ? Math.max(RAG_MIN, Math.min(RAG_MAX, wanted)) : PEN_ERASE_RADIUS;
@@ -325,8 +326,7 @@ public final class GlyphService {
         for (InkStroke s : data.near(plane, u, v, 1)) {
             boolean[] drop = null;
             for (int i = 0; i < s.size(); i++) {
-                double du = s.u(i) - u, dv = s.v(i) - v;
-                if (du * du + dv * dv < r * r) {
+                if (InkRub.under(s.u(i), s.v(i), u, v, r)) {
                     if (drop == null) drop = new boolean[s.size()];
                     drop[i] = true;
                 }

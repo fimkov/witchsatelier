@@ -37,6 +37,8 @@ final class SheetShots {
         out.add(new VisualCheck.Shot("sheet_desk", 40, SheetShots::stage, new Vec3(1.0, 224.9, 3.2), 170, 42, false));
         out.add(new VisualCheck.Shot("sheet_close", 40, SheetShots::stage, new Vec3(0.5, 224.0, 1.6), 180, 62, false));
         out.add(new VisualCheck.Shot("sheet_draw", 40, SheetShots::stage, new Vec3(0.5, 224.0, 1.6), 180, 62, true));
+        // rubbing out: a right-drag across the ring and a sign, the brush still down, the hand and its circle on show
+        out.add(new VisualCheck.Shot("sheet_rub", 50, SheetShots::stage, new Vec3(0.5, 224.0, 1.6), 180, 62, true));
         return out;
     }
 
@@ -58,6 +60,9 @@ final class SheetShots {
     }
 
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int timer) {
-        if (now.name().equals("sheet_draw") && timer == 20 && !(mc.screen instanceof PageScreen)) mc.setScreen(new PageScreen(SHEET));
+        if ((now.name().equals("sheet_draw") || now.name().equals("sheet_rub")) && timer == 20 && !(mc.screen instanceof PageScreen)) mc.setScreen(new PageScreen(SHEET));
+        if (now.name().equals("sheet_rub") && timer == 12 && mc.screen instanceof PageScreen ps) {
+            ps.debugRub(new float[]{-0.95f, 0.35f, -0.75f, 0.3f, -0.55f, 0.22f, -0.38f, 0.12f, -0.25f, 0.02f});
+        }
     }
 }

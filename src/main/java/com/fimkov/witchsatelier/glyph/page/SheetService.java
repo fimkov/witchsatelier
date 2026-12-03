@@ -86,13 +86,14 @@ public final class SheetService {
         return true;
     }
 
-    /** A rub at (u, v) on the sheet at that place. */
-    public static void handleErase(ServerPlayer player, BlockPos pos, float u, float v) {
+    /** A rub along the path on the sheet at that place, as on a page in hand; whether it took any ink off. */
+    public static boolean handleRub(ServerPlayer player, BlockPos pos, float[] path, float radius) {
         DrawingSheetBlockEntity sheet = reachable(player, pos);
-        if (sheet == null || InkSupply.forPage(player) == null) return;
-        List<PageStroke> keep = PageService.rubbedOut(sheet.page(), u, v);
-        if (keep.size() == sheet.page().strokes().size()) return;
-        sheet.draw(new Page(List.copyOf(keep)));
+        if (sheet == null || InkSupply.forPage(player) == null) return false;
+        Page left = PageService.rubbed(sheet.page(), path, radius);
+        if (left == null) return false;
+        sheet.draw(left);
+        return true;
     }
 
     /** Whether using this on a sheet copies the sheet onto it: a page, a torn page, a Glyph Plate or a Witch Grimoire. */

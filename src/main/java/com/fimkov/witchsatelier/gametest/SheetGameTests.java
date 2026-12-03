@@ -9,6 +9,7 @@ import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages.Page;
+import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.glyph.page.SheetService;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.registry.ModBlocks;
@@ -84,6 +85,12 @@ public final class SheetGameTests {
         return be;
     }
 
+    private static double inkLength(Page page) {
+        double d = 0;
+        for (GlyphPages.PageStroke s : page.strokes()) d += s.length();
+        return d;
+    }
+
     private static Page pageOf(ItemStack st) {
         GlyphPages gp = st.get(ModComponents.GLYPH_PAGES.get());
         return gp == null ? Page.EMPTY : gp.page(0);
@@ -148,9 +155,11 @@ public final class SheetGameTests {
         if (!h.getBlockState(SHEET).is(ModBlocks.DRAWING_SHEET.get())) h.fail("the sheet is never used up");
 
         float[] ring = lantern.strokes().get(0).pts();
-        int n = be.page().strokes().size();
-        SheetService.handleErase(p, at, ring[0], ring[1]);
-        if (be.page().strokes().size() >= n) h.fail("a rub should take a stroke off the sheet");
+        double inked = inkLength(be.page());
+        if (!SheetService.handleRub(p, at, new float[]{ring[0], ring[1]}, PageService.RUB_RADIUS)) h.fail("a rub on the ring should take ink off");
+        double left = inkLength(be.page());
+        if (left >= inked) h.fail("a rub should take ink off the sheet");
+        if (left < inked - 4 * PageService.RUB_RADIUS) h.fail("a rub should take off only the ink under the brush: " + inked + " -> " + left);
 
         Vec3 far = h.absoluteVec(new Vec3(5.5, 1, 5.5)).add(0, 0, 12);
         p.moveTo(far.x, far.y, far.z);
