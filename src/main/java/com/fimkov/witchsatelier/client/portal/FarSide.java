@@ -475,10 +475,14 @@ final class FarSide {
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
         RenderSystem.disableCull();
-        // a pack's frames are jittered by up to half a pixel each way; the plain renderer's are not
-        PunchProgram.draw(verts, seg * 3, RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(), vp, depthCopy, IrisHook.packActive() ? 1.5f : 0.5f);
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
-        RenderSystem.enableCull();
+        try {
+            // a pack's frames are jittered by up to half a pixel each way; the plain renderer's are not
+            PunchProgram.draw(verts, seg * 3, RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(), vp, depthCopy, IrisHook.packActive() ? 1.5f : 0.5f);
+        } finally {
+            // ALWAYS left behind would let every later draw this frame show through walls
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.enableCull();
+        }
         if (packTarget) mc.getMainRenderTarget().bindWrite(false);
     }
 
