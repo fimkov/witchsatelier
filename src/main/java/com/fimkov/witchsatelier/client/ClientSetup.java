@@ -127,6 +127,9 @@ public final class ClientSetup {
         game.addListener(GlyphRenderer::onRenderLevel);
         game.addListener(PennantRibbons::onRenderLevel);
         game.addListener(SpellFxClient::render);
+        // what is drawn round a window's far end is drawn again into its far side, seen through the window
+        com.fimkov.witchsatelier.client.portal.FarLook.add(GlyphRenderer::drawFar);
+        com.fimkov.witchsatelier.client.portal.FarLook.add(SpellFxClient::drawFar);
         com.fimkov.witchsatelier.client.fx.PassageStarsSky.init(game);
         game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { ClientGlyphs.INSTANCE.reset(); SoaringClient.windHabit = 0; });
         game.addListener(ClientKeys::onClientTick);
