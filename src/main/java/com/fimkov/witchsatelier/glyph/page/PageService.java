@@ -288,7 +288,7 @@ public final class PageService {
         ServerLevel level = player.serverLevel();
         GlyphLibrary.Recipe want = Awakening.glyphOf(stack);
         Vec3 at = player.getEyePosition().add(player.getLookAngle().scale(0.7)).subtract(0, 0.3, 0);
-        if (want == null || !GlyphLibrary.readsAs(want, r)) {
+        if (want == null || !GlyphLibrary.readsNearlyAs(want, r)) {
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.4f, 1.6f);
             level.sendParticles(ParticleTypes.SMOKE, at.x, at.y, at.z, 6, 0.15, 0.15, 0.15, 0.01);
             return;

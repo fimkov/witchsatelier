@@ -90,6 +90,7 @@ public final class DroppedPages {
         Entity owner = item.getOwner();
         ActiveSpell spell = GlyphService.startSpell(level, plane, program, owner == null ? null : owner.getUUID(), false);
         spell.fromPage = true;
+        spell.onPlate = true; // it runs unwatched like a plate's: it burns creatures, never the blocks around
         spell.bloodInk = PageService.inBlood(page, r);
         spell.quiet = item.getPersistentData().getBoolean(WOKE);
         if (!spell.quiet) {

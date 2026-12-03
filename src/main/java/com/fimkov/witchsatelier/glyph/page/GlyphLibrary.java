@@ -301,6 +301,36 @@ public final class GlyphLibrary {
         return core.sigil() == r.sigil() && core.centerSign() == r.centerSign() && sameSigns(r.signs(), core) && sides.equals(read);
     }
 
+    /**
+     * Whether a glyph copied from a guide is close enough to wake an artifact: it reads as the recipe, or it has the
+     * recipe's sigil, centre and sides and at most one of four or more signs is lost, misread or stray. The small
+     * signs of a guide are easy to smudge when traced, and no other artifact's glyph is that close to this one.
+     */
+    public static boolean readsNearlyAs(Recipe r, GlyphReading g) {
+        if (readsAs(r, g)) return true;
+        if (g.ring() == null || g.core() != null || !r.bands().isEmpty()) return false;
+        if (g.sigil() != r.sigil() || g.centerSign() != r.centerSign()) return false;
+        Map<Sigil, Integer> sides = new EnumMap<>(Sigil.class), read = new EnumMap<>(Sigil.class);
+        for (Sigil s : r.sides()) sides.merge(s, 1, Integer::sum);
+        for (Sigil s : g.sides()) read.merge(s, 1, Integer::sum);
+        if (!sides.equals(read)) return false;
+        Map<SignType, Integer> want = new EnumMap<>(SignType.class), got = new EnumMap<>(SignType.class);
+        int total = 0;
+        for (Signs s : r.signs()) { want.merge(s.type(), s.count(), Integer::sum); total += s.count(); }
+        if (total < 4) return false;
+        for (var s : g.signs()) got.merge(s.type(), 1, Integer::sum);
+        int off = g.unknown(), shortBy = 0;
+        for (var e : got.entrySet()) {
+            int w = want.getOrDefault(e.getKey(), 0);
+            if (e.getValue() > w) {
+                if (w > 0) return false;
+                off += e.getValue();
+            }
+        }
+        for (var e : want.entrySet()) shortBy += Math.max(0, e.getValue() - got.getOrDefault(e.getKey(), 0));
+        return off <= 1 && shortBy <= 1;
+    }
+
     private static boolean sameSigns(List<Signs> want, GlyphReading g) {
         Map<SignType, Integer> a = new EnumMap<>(SignType.class), b = new EnumMap<>(SignType.class);
         for (Signs s : want) a.merge(s.type(), s.count(), Integer::sum);
