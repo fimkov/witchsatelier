@@ -433,7 +433,8 @@ public final class GlyphGameTests {
                     if (mine.size() != 1) h.fail("quick close should cast one spell, got " + mine.size());
                     if (!mine.get(0).handheld || mine.get(0).program.element() != Sigil.FIRE) h.fail("cast " + mine.get(0).program.summary());
                     var after = player.getOffhandItem().get(ModComponents.GLYPH_PAGES.get());
-                    if (after == null || !after.page(0).isEmpty() || after.current() != 1) h.fail("the used page should be burnt and turned");
+                    if (after == null || after.page(0).isEmpty() || after.current() != 0) h.fail("a lasting spell should keep its page open, glyph and all");
+                    if (mine.get(0).heldPage == null || !mine.get(0).heldPage.equals(after.page(0))) h.fail("the spell should be held by the quire's page");
                 })
                 .thenSucceed();
     }
