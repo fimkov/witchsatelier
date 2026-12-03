@@ -49,4 +49,71 @@ class AwakeningGlyphsTest {
         System.out.println("waking glyphs read right " + ok + "/" + total + "; weak: " + weak);
         assertTrue(weak.isEmpty(), "these read poorly: " + weak);
     }
+
+    private static GlyphLibrary.Recipe glyph(String name) {
+        return GLYPHS.stream().filter(g -> g.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    /** The guide's strokes with every stroke of one sign (all strokes centred near {@code at}) left out. */
+    private static List<List<Pt>> withoutSignAt(List<List<Pt>> strokes, Pt at, double reach) {
+        List<List<Pt>> out = new ArrayList<>();
+        for (var s : strokes) if (s.size() < 2 || PointCloud.centroid(s).dist(at) > reach) out.add(s);
+        return out;
+    }
+
+    @Test
+    void aTracedGuideWithOneSmudgedSignStillWakes() {
+        GlyphLibrary.Recipe barrel = glyph("WATERREPETITION");
+        var guide = GlyphLibrary.strokesOf(GlyphLibrary.fresh(barrel));
+        double at = GlyphLibrary.OUTER_RADIUS * 0.62;
+        Pt corner = new Pt(Math.cos(Math.toRadians(45)) * at, Math.sin(Math.toRadians(45)) * at);
+        List<List<Pt>> smudged = withoutSignAt(guide, corner, 0.15);
+        List<Pt> blob = new ArrayList<>();
+        for (int a = 0; a <= 40; a++) blob.add(new Pt(corner.x() + Math.cos(a * 2.3) * 0.03, corner.y() + Math.sin(a * 1.7) * 0.03));
+        smudged.add(blob);
+        GlyphReading r = GlyphAnalyzer.analyze(smudged, 0.035);
+        assertFalse(GlyphLibrary.readsAs(barrel, r), "one sign is a blob: " + r.describe());
+        assertTrue(GlyphLibrary.readsNearlyAs(barrel, r), "three of four signs and the sigil are right: " + r.describe());
+
+        Pt other = new Pt(-corner.x(), -corner.y());
+        GlyphReading two = GlyphAnalyzer.analyze(withoutSignAt(smudged, other, 0.15), 0.035);
+        assertFalse(GlyphLibrary.readsNearlyAs(barrel, two), "two signs lost: " + two.describe());
+    }
+
+    @Test
+    void nearlyIsNeverAnotherArtifactsGlyph() {
+        for (GlyphLibrary.Recipe g : GLYPHS) {
+            for (long seed = 0; seed < 4; seed++) {
+                HandDrawn h = new HandDrawn(seed, 0.8);
+                h.recipe(g, 0.85, 0);
+                GlyphReading r = GlyphAnalyzer.analyze(h.strokes, 0.035);
+                for (GlyphLibrary.Recipe other : GLYPHS) {
+                    if (other != g) assertFalse(GlyphLibrary.readsNearlyAs(other, r), g.name() + " wakes " + other.name() + ": " + r.describe());
+                }
+            }
+        }
+    }
+
+    @Test
+    void theGuideReadsWhenTracedWithAShakyHand() {
+        for (GlyphLibrary.Recipe g : GLYPHS) {
+            var guide = GlyphLibrary.strokesOf(GlyphLibrary.fresh(g));
+            int good = 0, n = 12;
+            for (long seed = 0; seed < n; seed++) {
+                java.util.Random rnd = new java.util.Random(seed);
+                List<List<Pt>> traced = new ArrayList<>();
+                for (var s : guide) {
+                    double dx = rnd.nextGaussian() * 0.005, dy = rnd.nextGaussian() * 0.005, ph = rnd.nextDouble() * 10;
+                    List<Pt> q = new ArrayList<>();
+                    for (int i = 0; i < s.size(); i++) {
+                        Pt p = s.get(i);
+                        q.add(new Pt(p.x() + dx + Math.sin(ph + i * 0.7) * 0.006, p.y() + dy + Math.cos(ph + i * 0.5) * 0.006));
+                    }
+                    traced.add(q);
+                }
+                if (GlyphLibrary.readsNearlyAs(g, GlyphAnalyzer.analyze(traced, 0.035))) good++;
+            }
+            assertTrue(good >= n - 1, g.name() + " traced reads " + good + "/" + n);
+        }
+    }
 }

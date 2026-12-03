@@ -105,7 +105,7 @@ public final class ArtifactGameTests {
                 var r = GlyphAnalyzer.analyze(PageService.pointsOf(page), PageService.PAGE_INK);
                 if (!r.closed() || !GlyphLibrary.readsAs(e.glyph(), r)) h.fail(e.glyph().name() + " should read as itself: " + r.describe());
                 for (Awakening.Entry other : Awakening.ALL)
-                    if (other != e && GlyphLibrary.readsAs(other.glyph(), r)) h.fail(e.glyph().name() + " also wakes " + other.glyph().name());
+                    if (other != e && GlyphLibrary.readsNearlyAs(other.glyph(), r)) h.fail(e.glyph().name() + " also wakes " + other.glyph().name());
             }
         }
         h.succeed();

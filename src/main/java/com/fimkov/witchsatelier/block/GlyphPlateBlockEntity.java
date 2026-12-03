@@ -165,6 +165,7 @@ public class GlyphPlateBlockEntity extends BlockEntity {
         SurfacePlane plane = SurfacePlane.of(worldPosition.relative(out.getOpposite()), out);
         ActiveSpell s = GlyphService.startSpell(sl, plane, program, owner, false);
         s.frame = frame;
+        s.onPlate = true;
         s.quiet = woke;
         s.bloodInk = PageService.inBlood(page, r);
         s.ringRadius = r.ring().radius() * PageKind.PLATE.scale;

@@ -181,6 +181,12 @@ public final class ActiveSpell {
     /** Set for glyphs cast from a page laid on a surface rather than drawn there: such a window only ever visits. */
     public boolean fromPage;
 
+    /**
+     * Set for spells a Glyph Plate keeps going: they run unwatched for as long as the plate is whole, so they burn
+     * creatures that come close but never set the blocks around them alight.
+     */
+    public boolean onPlate;
+
     /** Set for glyphs cast from a page drawn mostly in blood ink; glyphs on a surface are judged by their own strokes. */
     public boolean bloodInk;
 
@@ -561,7 +567,7 @@ public final class ActiveSpell {
             switch (p.element()) {
                 case FIRE -> {
                     if (p.gentle()) melt(level, hp);
-                    else if (level.isEmptyBlock(front) && BaseFireBlock.canBePlacedAt(level, front, hit.getDirection()) && Earthworks.mayChange(level, front, caster, false)) {
+                    else if (!onPlate && level.isEmptyBlock(front) && BaseFireBlock.canBePlacedAt(level, front, hit.getDirection()) && Earthworks.mayChange(level, front, caster, false)) {
                         level.setBlock(front, BaseFireBlock.getState(level, front), 11);
                     }
                 }
@@ -661,7 +667,7 @@ public final class ActiveSpell {
                 if (bp.distToCenterSqr(o) > r * r || !allowed(Vec3.atCenterOf(bp))) continue;
                 if (regional() && Math.sqrt(bp.distToCenterSqr(o)) > p.radius() + 1.0) continue;
                 if (p.gentle()) melt(level, bp);
-                else if ((level.random.nextInt(12) == 0 || (regional() && level.random.nextInt(4) == 0)) && level.isEmptyBlock(bp) && BaseFireBlock.canBePlacedAt(level, bp, Direction.UP) && Earthworks.mayChange(level, bp, caster, false)) {
+                else if (!onPlate && (level.random.nextInt(12) == 0 || (regional() && level.random.nextInt(4) == 0)) && level.isEmptyBlock(bp) && BaseFireBlock.canBePlacedAt(level, bp, Direction.UP) && Earthworks.mayChange(level, bp, caster, false)) {
                     level.setBlock(bp.immutable(), BaseFireBlock.getState(level, bp), 11);
                 }
             }

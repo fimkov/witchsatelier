@@ -211,6 +211,7 @@ public class PageScreen extends Screen {
             g.pose().pushPose();
             g.pose().translate(0, -3, 0);
             Matrix4f lifted = g.pose().last().pose();
+            if (imaginedGuide != null) line(vc, lifted, imaginedGuide, imaginedGuide.length / 2, cx, cy, r, w * 0.6f, 0x40B8A8FF);
             line(vc, m, cur, count, cx, cy + 3, r, w * 0.7f, 0x203A2A1A);
             line(vc, lifted, cur, count, cx, cy, r, w * 2.2f, 0x389A84FF);
             line(vc, lifted, cur, count, cx, cy, r, w * 0.7f, 0xC0B4A4FF);
@@ -1031,11 +1032,13 @@ public class PageScreen extends Screen {
             double[] xy = new double[count * 2];
             for (int i = 0; i < xy.length; i++) xy[i] = cur[i];
             imagining = ImaginedRing.noticed(xy, count, 0.12, 1.3);
+            if (imagining) imaginedGuide = floats(ImaginedRing.guide(xy, count, 96));
         }
         if (imagining && count % 3 == 0) {
             double[] xy = new double[count * 2];
             for (int i = 0; i < xy.length; i++) xy[i] = cur[i];
             if (ImaginedRing.circledTwice(xy, count)) layImaginedRing();
+            else imaginedGuide = floats(ImaginedRing.guide(xy, count, 96));
         }
 
         if (Util.getMillis() - lastScratch > 140) {
@@ -1065,6 +1068,7 @@ public class PageScreen extends Screen {
         }
         count = 0;
         imagining = false;
+        imaginedGuide = null;
     }
 
     private void layImaginedRing() {
@@ -1074,6 +1078,7 @@ public class PageScreen extends Screen {
         double[] ring = ImaginedRing.trueRing(xy, count, 0.12, 1.3, 0.07, 0.02);
         count = 0;
         imagining = false;
+        imaginedGuide = null;
         laid = true;
         if (ring == null || ClientDrawing.heldPen(player).isEmpty() || ClientDrawing.inkAvailable(player) <= 0) return;
         float[] pts = new float[ring.length];
@@ -1086,6 +1091,22 @@ public class PageScreen extends Screen {
 
     private boolean imagining;
 
+    /** The whole circle the ring being imagined is heading for, shown faintly to trace as on the ground; null when none. */
+    private float[] imaginedGuide;
+
+    private static float[] floats(double[] d) {
+        if (d == null) return null;
+        float[] f = new float[d.length];
+        for (int i = 0; i < d.length; i++) f[i] = (float) d[i];
+        return f;
+    }
+
+    /**
+     * The guide's glow and line widths in pen widths. A wide glow smeared a sign's small spiral and strokes into one
+     * blob, which could only be traced as a blob that reads as no sign at all.
+     */
+    private static final float GUIDE_GLOW = 1.7f, GUIDE_LINE = 0.6f;
+
     /** Draws the guide glyph; {@code soles} is the share of the page it spans when spread over a pair of soles, or 0 on a page. */
     private static void renderGuide(VertexConsumer vc, Matrix4f m, GlyphLibrary.Recipe guide, float cx, float cy, float r, float soles) {
         float w = (float) (PageService.PAGE_INK * r);
@@ -1093,8 +1114,8 @@ public class PageScreen extends Screen {
         int a = (int) (60 + 30 * Math.sin(t * 2.2));
         for (var s : GlyphLibrary.fresh(guide).strokes()) {
             for (float[] part : soles > 0 ? PageKind.splitForSoles(s.pts(), soles) : List.of(s.pts())) {
-                line(vc, m, part, part.length / 2, cx, cy, r, w * 3.2f, (a / 4) << 24 | 0xE8C46A);
-                line(vc, m, part, part.length / 2, cx, cy, r, w * 0.9f, a << 24 | 0xB8862E);
+                line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_GLOW, (a / 4) << 24 | 0xE8C46A);
+                line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_LINE, a << 24 | 0xB8862E);
             }
         }
     }

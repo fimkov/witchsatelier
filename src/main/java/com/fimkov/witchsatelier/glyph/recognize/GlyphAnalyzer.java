@@ -84,9 +84,30 @@ public final class GlyphAnalyzer {
     }
 
     static int endSides(List<List<Pt>> strokes, List<Integer> g) {
+        double[] e = endReach(strokes, g);
+        if (e == null) return 0;
+        double len = e[4];
+        int best = 0;
+        double bestReach = 0;
+        for (int end = 0; end < 2; end++) {
+            double pos = e[end * 2], neg = e[end * 2 + 1];
+            double reach = Math.max(pos, neg);
+            if (reach < 0.12 * len || reach <= bestReach) continue;
+            bestReach = reach;
+            best = Math.min(pos, neg) > 0.4 * reach ? 2 : Math.min(pos, neg) < 0.2 * reach ? 1 : 0;
+        }
+        return best;
+    }
+
+    /**
+     * How far a sign's ink reaches out to either side of its long axis near each of its two ends: {@code {left0, right0,
+     * left1, right1, length}}, or null for a sign too small to tell. A Column has a bar at one end only, a Levitation an
+     * arrowhead at one end and a bar at the other.
+     */
+    static double[] endReach(List<List<Pt>> strokes, List<Integer> g) {
         List<Pt> pts = new ArrayList<>();
         for (int i : g) pts.addAll(strokes.get(i));
-        if (pts.size() < 8) return 0;
+        if (pts.size() < 8) return null;
         Pt c = PointCloud.centroid(pts);
 
         double sxx = 0, syy = 0, sxy = 0;
@@ -96,18 +117,18 @@ public final class GlyphAnalyzer {
         double lo = Double.POSITIVE_INFINITY, hi = Double.NEGATIVE_INFINITY;
         for (Pt p : pts) { double a = (p.x() - c.x()) * ax + (p.y() - c.y()) * ay; lo = Math.min(lo, a); hi = Math.max(hi, a); }
         double len = hi - lo;
-        if (len <= 0) return 0;
+        if (len <= 0) return null;
 
         List<Double> mid = new ArrayList<>();
         for (Pt p : pts) {
             double a = (p.x() - c.x()) * ax + (p.y() - c.y()) * ay;
             if (a > lo + 0.3 * len && a < hi - 0.3 * len) mid.add(-(p.x() - c.x()) * ay + (p.y() - c.y()) * ax);
         }
-        if (mid.isEmpty()) return 0;
+        if (mid.isEmpty()) return null;
         Collections.sort(mid);
         double line = mid.get(mid.size() / 2);
-        int best = 0;
-        double bestReach = 0;
+        double[] out = new double[5];
+        out[4] = len;
         for (int end = 0; end < 2; end++) {
             double pos = 0, neg = 0;
             for (Pt p : pts) {
@@ -118,12 +139,79 @@ public final class GlyphAnalyzer {
                 pos = Math.max(pos, d);
                 neg = Math.max(neg, -d);
             }
-            double reach = Math.max(pos, neg);
-            if (reach < 0.12 * len || reach <= bestReach) continue;
-            bestReach = reach;
-            best = Math.min(pos, neg) > 0.4 * reach ? 2 : Math.min(pos, neg) < 0.2 * reach ? 1 : 0;
+            out[end * 2] = pos;
+            out[end * 2 + 1] = neg;
         }
-        return best;
+        return out;
+    }
+
+    /**
+     * A Levitation whose arrowhead lost an arm (drawn as one stroke up one arm and down the stem) scores like a Column
+     * with its bar at the inner end, or like a Bend. A stem with something sticking out at both ends is the arrow.
+     */
+    static List<Match> arrowOrColumn(List<List<Pt>> strokes, List<Integer> g, List<Match> rank) {
+        if (rank.size() < 2 || rank.get(0).template() == null) return rank;
+        Match top = rank.get(0);
+        SignType t = top.template().sign();
+        if (t != SignType.COLUMN && t != SignType.BEND) return rank;
+        int at = -1;
+        for (int i = 1; i < rank.size(); i++) if (rank.get(i).template().sign() == SignType.LEVITATION) { at = i; break; }
+        if (at < 0 || top.score() - rank.get(at).score() > 0.12 || rank.get(at).score() < 0.3) return rank;
+        double[] e = endReach(strokes, g);
+        if (e == null) return rank;
+        double len = e[4];
+        if (Math.max(e[0], e[1]) < 0.12 * len || Math.max(e[2], e[3]) < 0.12 * len) return rank;
+        List<Match> out = new ArrayList<>(rank);
+        Match m = out.remove(at);
+        out.add(0, m);
+        return out;
+    }
+
+    /**
+     * Joins a caret and a separate dash lying across its axis on the side away from its point into one Levitation: an
+     * arrow drawn without its stem. Read apart they make a Direction and a Bend, which casts a beam.
+     */
+    static void joinArrowBars(List<List<Pt>> strokes, List<List<Integer>> groups, Pt c, double r) {
+        for (int i = 0; i < groups.size(); i++) {
+            List<Integer> caret = groups.get(i);
+            Pt ac = centroid(strokes, caret);
+            if (ac.dist(c) < 0.35 * r) continue;
+            double outward = Math.atan2(ac.y() - c.y(), ac.x() - c.x());
+            Match asCaret = SymbolRecognizer.classifySign(pick(strokes, caret), outward);
+            if (asCaret.template() == null || asCaret.template().sign() != SignType.DIRECTION || asCaret.score() < MIN_SCORE) continue;
+            double point = switch (asCaret.orientation()) {
+                case OUTWARD -> 1;
+                case INWARD -> -1;
+                default -> 0;
+            };
+            if (point == 0) continue;
+            double ux = Math.cos(outward), uy = Math.sin(outward);
+            double size = size(strokes, caret);
+            for (int j = 0; j < groups.size(); j++) {
+                if (j == i) continue;
+                List<Integer> dash = groups.get(j);
+                if (dash.size() != 1) continue;
+                List<Pt> d = strokes.get(dash.get(0));
+                if (d.size() < 2) continue;
+                Pt d0 = d.get(0), d1 = d.get(d.size() - 1);
+                double span = d0.dist(d1);
+                if (span < 0.4 * size || span > 2 * size || bow(d, d0, d1) > 0.15 * span) continue;
+                if (Math.abs(((d1.x() - d0.x()) * ux + (d1.y() - d0.y()) * uy) / span) > 0.5) continue;
+                Pt dc = PointCloud.centroid(d);
+                double along = (dc.x() - ac.x()) * ux + (dc.y() - ac.y()) * uy;
+                double across = Math.abs(-(dc.x() - ac.x()) * uy + (dc.y() - ac.y()) * ux);
+                double reach = Math.max(size, span);
+                if (along * point > -0.3 * reach || -along * point > 2.6 * reach || across > 0.35 * reach) continue;
+                List<Integer> both = new ArrayList<>(caret);
+                both.addAll(dash);
+                Match lev = SymbolRecognizer.exactSign(pick(strokes, both), outward, SignType.LEVITATION);
+                if (lev.template() == null || lev.score() < MIN_SCORE) continue;
+                caret.addAll(dash);
+                groups.remove(j);
+                if (j < i) i--;
+                break;
+            }
+        }
     }
 
     static boolean hasPupil(List<List<Pt>> strokes, List<Integer> g) {
@@ -237,6 +325,7 @@ public final class GlyphAnalyzer {
         joinSeals(groups, seals);
         mergeEnclosed(strokes, groups, c, r);
         mergeParts(strokes, groups, c, r);
+        joinArrowBars(strokes, groups, c, r);
         for (var it = groups.iterator(); it.hasNext(); ) {
             List<Integer> g = it.next();
             if (centroid(strokes, g).dist(c) < 0.35 * r || !struckOut(strokes, g, c, turn)) continue;
@@ -367,6 +456,7 @@ public final class GlyphAnalyzer {
             List<Match> rank = SymbolRecognizer.rankSign(pick(strokes, g), Math.atan2(cen.y() - c.y(), cen.x() - c.x()));
             rank = pupilMakesAnEye(strokes, g, rank, Math.atan2(cen.y() - c.y(), cen.x() - c.x()));
             rank = barOrHook(strokes, g, rank);
+            rank = arrowOrColumn(strokes, g, rank);
             ranked.add(rank);
             Match best = rank.isEmpty() ? Match.NONE : rank.get(0);
             double margin = rank.size() > 1 ? best.score() - rank.get(1).score() : best.score();
@@ -637,6 +727,13 @@ public final class GlyphAnalyzer {
                 merged = true;
             }
         }
+    }
+
+    /** How far a stroke strays from the straight line between {@code a} and {@code b}. */
+    private static double bow(List<Pt> s, Pt a, Pt b) {
+        double far = 0;
+        for (Pt p : s) far = Math.max(far, segmentDist(p, a, b));
+        return far;
     }
 
     private static double signScore(List<List<Pt>> strokes, List<Integer> g, Pt c) {
