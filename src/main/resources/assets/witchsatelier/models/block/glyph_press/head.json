@@ -1,0 +1,6 @@
+{
+  "parent": "create:block/mechanical_press/head",
+  "textures": {
+    "mechanical_press_head": "witchsatelier:block/glyph_press_head"
+  }
+}

@@ -432,5 +432,17 @@
   "jei.witchsatelier.info.glyph_arrow": "Craft an arrow with a sheet of paper or a torn page that has a glyph on it. A dispenser shoots glyph arrows, and given a page with a glyph it casts the glyph from its own front, burning the page.",
   "jei.witchsatelier.info.glyph_plate": "A small board to draw a glyph on with pen and ink, like a page. Fixed to the floor, a wall or a ceiling, it keeps its spell going for as long as it stays there: a Lantern makes a lamp, a Warming Hearth thaws the snow around it, a Wind Underfoot lifts whoever steps over it. Only spells that last while their glyph is whole hold on a plate; bolts, bursts, stone breaking and forbidden glyphs fizzle on it. Fire kept on a plate burns whoever comes close but never sets the blocks around it alight. Rain does not wash a plate. Break it to take it back, glyph and all.",
   "entity.witchsatelier.water_horse": "Water Horse",
-  "tooltip.witchsatelier.sole_wear": "Sole glyph worn: %s%%"
+  "tooltip.witchsatelier.sole_wear": "Sole glyph worn: %s%%",
+  "block.witchsatelier.glyph_press": "Glyph Press",
+  "item.witchsatelier.glyph_press.desc": "Runs on rotation like a Mechanical Press. Use a drawn Glyph Plate on it to set it as the template (an empty hand takes it out) and pour ink bottles into it. Blank plates on a depot or belt under it are stamped with the template's glyph.",
+  "jei.witchsatelier.info.glyph_press": "A Mechanical Press made to print glyphs. Use a Glyph Plate with a glyph drawn on it on the press: it stays inside as the template, and an empty hand takes it back out. Pour bottles of ink into it, as into an inkwell (any bottled ink but blood, one kind at a time, up to four bottles). Give it rotation and set a depot or a belt two blocks under it, or drop plates on the ground just below: every blank Glyph Plate that comes under the head is stamped with the template's glyph, one at a time. A stamp lays the template's strokes in the press's ink and costs as much ink as drawing them by hand would. With no template, no ink left or not enough for the glyph, plates pass by blank. Breaking the press keeps its ink and drops the template.",
+  "message.witchsatelier.glyph_press.full": "The press cannot take another bottle",
+  "message.witchsatelier.glyph_press.other_ink": "The press holds another ink; use it up first",
+  "message.witchsatelier.glyph_press.no_blood": "Blood ink is not for machines",
+  "message.witchsatelier.glyph_press.blank_template": "Draw a glyph on the plate first: the press copies it",
+  "tooltip.witchsatelier.glyph_press.template": "Template plate set",
+  "tooltip.witchsatelier.glyph_press.no_template": "No template plate",
+  "tooltip.witchsatelier.glyph_press.no_ink": "No ink",
+  "tooltip.witchsatelier.glyph_press.ink": "%s: %s / %s",
+  "tooltip.witchsatelier.glyph_press.stamps": "Ink for %s stamps (%s each)"
 }
