@@ -55,7 +55,13 @@ public final class CanonSpellGameTests {
             }
             strokes.add(d);
         }
-        GlyphService.inscribe(h.getLevel(), plane, strokes, InkType.LASTING, null);
+        var ink = GlyphService.inscribe(h.getLevel(), plane, strokes, InkType.LASTING, null);
+        // These tests watch what each canon spell does once lit, not the misfire roll a fresh cast makes on its first
+        // turn (a glyph with one sign, the water horse's, is lopsided and misfires one time in ten): the spell lit from
+        // this ink is marked quiet, as a glyph woken with the world is, which skips only that roll.
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (var st : ink) ids.add(st.id());
+        for (ActiveSpell sp : GlyphService.activeSpells(h.getLevel())) if (sp.strokes.stream().anyMatch(ids::contains)) sp.quiet = true;
     }
 
     private static void lit(GameTestHelper h, SurfacePlane plane, String recipe) {

@@ -9,7 +9,9 @@
     "ServerGamePacketListenerAccess",
     "ServerGamePacketListenerMixin",
     "ServerChunkCacheMixin",
-    "PlayerReachMixin"
+    "PlayerReachMixin",
+    "ServerPlayerGameModeMixin",
+    "LivingEntityBlowMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -19,6 +21,7 @@
     "client.ItemInHandLayerMixin",
     "client.LevelRendererMixin",
     "client.ClientLevelMixin",
-    "client.GameRendererPickMixin"
+    "client.GameRendererPickMixin",
+    "client.MultiPlayerGameModeMixin"
   ]
 }

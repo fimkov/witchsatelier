@@ -42,6 +42,11 @@ final class FarPick {
         return near != null;
     }
 
+    /** The pair of windows the crosshair picks through now, in at the near one and out of the far; null otherwise. */
+    static com.fimkov.witchsatelier.windowway.ReachThrough.Turn turn() {
+        return near == null ? null : new com.fimkov.witchsatelier.windowway.ReachThrough.Turn(near, far);
+    }
+
     static void clear() {
         near = far = null;
     }

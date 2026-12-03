@@ -388,6 +388,14 @@ public final class WindowwayClient {
         return net.minecraft.world.phys.BlockHitResult.miss(at, face, BlockPos.containing(at));
     }
 
+    /**
+     * The pair of windows {@code hit} was picked through, when it is the crosshair's target this frame and lies on a
+     * window's far side ({@link FarPick}); null otherwise.
+     */
+    public static com.fimkov.witchsatelier.windowway.ReachThrough.Turn pickedThrough(net.minecraft.world.phys.HitResult hit) {
+        return hit != null && hit == Minecraft.getInstance().hitResult ? FarPick.turn() : null;
+    }
+
     public static boolean hidesInk(com.fimkov.witchsatelier.glyph.surface.SurfacePlane plane, double[] uv, int n) {
         if (n <= 0) return false;
         if (inPortalPass) {

@@ -3,8 +3,12 @@ package com.fimkov.witchsatelier.windowway;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.function.Supplier;
 
 /**
  * Reaching through an opened Windowway. A witch in front of a window strikes, breaks, places and uses things on its
@@ -14,6 +18,11 @@ import net.minecraft.world.phys.Vec3;
  * {@code canInteractWithEntity}, see the PlayerReachMixin) let a request through when this says the thing is in reach
  * that way. Only a far side in her own dimension can be reached: the game's packets name a block or an entity of her
  * own level.
+ * <p>
+ * What she does there goes the way she looks through the pair, not the way she faces in the world: a block she sets
+ * down faces her turned look, and a creature she strikes is knocked away from where her eye stands behind the far
+ * window, as if she stood there ({@link #turned}). The server finds the pair a request came through by her look
+ * ({@link #turnFor}); her client knows it from its pick.
  */
 public final class ReachThrough {
     private ReachThrough() {}
@@ -71,5 +80,77 @@ public final class ReachThrough {
             if (through(s.frame(), s.dest().frame(), eye, box, range)) return true;
         }
         return false;
+    }
+
+    /** A pair of windows a look goes through: in at {@code near}, out of {@code far}. */
+    public record Turn(PortalFrame near, PortalFrame far) {}
+
+    /** The pair a player's look is turned through while something she does through it runs, on this thread. */
+    private record Turning(Entity who, Turn turn) {}
+
+    private static final ThreadLocal<Turning> TURNING = new ThreadLocal<>();
+
+    /**
+     * The pair of windows a player's look at {@code at} (a point of her own level) went through, when her client
+     * picked it through one: a window near her, its far side within {@code range}, whose far disc the line from her
+     * carried eye to it crosses, and whose turned look points at it more nearly than her own look points at it in the
+     * world. Null when her own look finds it.
+     */
+    public static Turn turnFor(ServerPlayer p, Vec3 at, double range) {
+        ServerLevel level = p.serverLevel();
+        Vec3 eye = p.getEyePosition(), look = p.getLookAngle();
+        Vec3 straight = at.subtract(eye);
+        double best = straight.lengthSqr() < 1e-9 ? 1 : look.dot(straight.normalize());
+        Turn out = null;
+        for (WindowwayService.Seeing s : WindowwayService.seenBy(p, range + WINDOW_SLACK)) {
+            if (s.dest().level() != level) continue;
+            PortalFrame near = s.frame(), far = s.dest().frame();
+            if (near.side(eye) <= 0) continue;
+            Vec3 seen = PortalFrame.mapPoint(near, far, eye);
+            Vec3 way = at.subtract(seen);
+            if (way.lengthSqr() >= range * range || way.lengthSqr() < 1e-9) continue;
+            // a face lying in the far window's own plane is still in front of it
+            if (!crossesDisc(far, seen, at.add(far.n().scale(0.01)))) continue;
+            double cos = PortalFrame.mapDir(near, far, look).dot(way.normalize());
+            if (cos > best) {
+                best = cos;
+                out = new Turn(near, far);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Runs {@code action} with {@code p}'s look turned through {@code turn}: her yaw and pitch (and her head) are those
+     * of her look carried out of the far window, and a blow she deals comes from her place carried there too (see
+     * {@link #carried}). Her own look is back when it returns.
+     */
+    public static <T> T turned(Player p, Turn turn, Supplier<T> action) {
+        float yRot = p.getYRot(), xRot = p.getXRot(), head = p.getYHeadRot();
+        float[] yp = PortalFrame.look(turn.near(), turn.far(), p.getLookAngle());
+        Turning before = TURNING.get();
+        TURNING.set(new Turning(p, turn));
+        p.setYRot(yp[0]);
+        p.setXRot(yp[1]);
+        p.setYHeadRot(yp[0]);
+        try {
+            return action.get();
+        } finally {
+            p.setYRot(yRot);
+            p.setXRot(xRot);
+            p.setYHeadRot(head);
+            if (before == null) TURNING.remove();
+            else TURNING.set(before);
+        }
+    }
+
+    /**
+     * Where a blow by {@code who} comes from, given her place {@code from} in the world: while she strikes through a
+     * pair of windows, her place carried out of the far window, as the one struck sees her there.
+     */
+    public static Vec3 carried(Entity who, Vec3 from) {
+        Turning t = TURNING.get();
+        if (from == null || t == null || t.who() != who) return from;
+        return PortalFrame.mapPoint(t.turn().near(), t.turn().far(), from);
     }
 }
