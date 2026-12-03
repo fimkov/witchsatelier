@@ -133,6 +133,11 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void windowwayCarried(Payloads.WindowwayCarried p) {
+        com.fimkov.witchsatelier.client.portal.WatchedCarry.carried(p);
+    }
+
+    @Override
     public void farView(Payloads.FarViewData p) {
         WindowwayClient.farView(p);
     }

@@ -414,17 +414,18 @@ final class FarSide {
                                      PoseStack pose, MultiBufferSource.BufferSource buffers, Minecraft mc) {
         var entities = mc.getEntityRenderDispatcher();
         boolean any = false;
-        for (Entity en : mc.level.getEntities((Entity) null, region, x -> !x.isRemoved() && far.side(x.position()) > 0)) {
+        for (Entity en : mc.level.getEntities((Entity) null, region, x -> !x.isRemoved() && inFront(far, x))) {
             Vec3 at = en.getPosition(pt);
             AABB box = en.getBoundingBox().move(at.subtract(en.position()));
             if (!cone.touches(mapBox(far, near, box, cam))) continue;
+            SeenThrough.seen(en);
             Vec3 there = PortalFrame.mapPoint(far, near, at).subtract(cam);
             pose.pushPose();
             pose.translate(there.x, there.y, there.z);
             pose.mulPose(rot);
             int light = entities.getPackedLightCoords(en, pt);
             try {
-                entities.render(en, 0, 0, 0, en.getYRot(), pt, pose, buffers, light);
+                entities.render(en, 0, 0, 0, net.minecraft.util.Mth.lerp(pt, en.yRotO, en.getYRot()), pt, pose, buffers, light);
                 any = true;
             } catch (Throwable t) {
                 WitchsAtelier.LOGGER.debug("far side entity {} failed", en, t);
@@ -432,6 +433,17 @@ final class FarSide {
             pose.popPose();
         }
         return any;
+    }
+
+    /**
+     * Whether any of {@code e} is in front of the far window's plane. Someone half through it stands partly in its
+     * hole; the rest of her, mapped across, comes out of the near window toward the eye, where she has yet to leave.
+     */
+    static boolean inFront(PortalFrame far, Entity e) {
+        AABB b = e.getBoundingBox();
+        Vec3 n = far.n();
+        double reach = (Math.abs(n.x) * b.getXsize() + Math.abs(n.y) * b.getYsize() + Math.abs(n.z) * b.getZsize()) / 2;
+        return far.side(b.getCenter()) > -reach;
     }
 
     /** The eight corners of a far-side box, mapped through the pair and made camera-relative. */

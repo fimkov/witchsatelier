@@ -26,4 +26,26 @@ public final class GapSide {
     public static boolean inFront(Direction front, BlockPos pos, Vec3 point) {
         return along(front, pos, point) > 0.5;
     }
+
+    /** How deep a window's hole is behind its plane: the one block of wall it opened. */
+    public static final double HOLE = 1.0;
+
+    /**
+     * Whether {@code eye} lies in the hole a window {@code f} opened: behind its plane, no deeper than the opened block,
+     * within its disc. No one stands there but one half way out of the window: from behind, the wall holds anyone off
+     * past its back face, so an eye behind the wall is always deeper than that.
+     */
+    public static boolean inHole(PortalFrame f, Vec3 eye) {
+        double side = f.side(eye);
+        return side <= 0.01 && side > -HOLE && f.inPlane(eye) < f.discRadius();
+    }
+
+    /**
+     * Whether an eye now at {@code eye} in a window's hole was set down there (a crossing came out of it a step short of
+     * out) rather than stepped in from {@code last}, where it was a tick ago: one who walks into a hole from the front
+     * is going in, not coming out, and was never more than a step away.
+     */
+    public static boolean setDownIn(PortalFrame f, Vec3 last, Vec3 eye) {
+        return inHole(f, eye) && (last == null || last.distanceToSqr(eye) > 1);
+    }
 }

@@ -382,6 +382,22 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /**
+     * Entity {@code entity} went through window {@code from} and came out of {@code to}, both in the receiver's level.
+     * Sent to those who may see it before its new place reaches them, so their clients carry it across the pair.
+     */
+    public record WindowwayCarried(int entity, long from, long to) implements CustomPacketPayload {
+        public static final Type<WindowwayCarried> TYPE = typeOf("windowway_carried");
+        public static final StreamCodec<ByteBuf, WindowwayCarried> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, WindowwayCarried::entity,
+                ByteBufCodecs.VAR_LONG, WindowwayCarried::from,
+                ByteBufCodecs.VAR_LONG, WindowwayCarried::to,
+                WindowwayCarried::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     /** Window {@code id} would not take someone: its picture flickers and dims for a moment. */
     public record WindowwayRefuse(long id) implements CustomPacketPayload {
         public static final Type<WindowwayRefuse> TYPE = typeOf("windowway_refuse");
