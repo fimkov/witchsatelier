@@ -32,6 +32,8 @@ public final class ServerEvents {
         bus.addListener(ServerEvents::onExplosion);
         bus.addListener(ServerEvents::onPiston);
         bus.addListener(ServerEvents::onLevelUnload);
+        // on both sides: a client's own arrows fly on into a window too
+        bus.addListener(com.fimkov.witchsatelier.windowway.ThrownThrough::onImpact);
         bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.FarView.tick(e.getServer()));
     }
 

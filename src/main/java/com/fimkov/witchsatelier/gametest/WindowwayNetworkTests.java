@@ -1203,16 +1203,20 @@ public final class WindowwayNetworkTests {
                 .thenSucceed();
     }
 
-    /** One the window would take is not walled off from behind: she walks through the hole as she always could. */
+    /**
+     * The wall a window opened stands as it was from behind, even to one the window would take: walking into the back
+     * of the hole for two seconds never gets her into it.
+     */
     @GameTest(template = "empty", timeoutTicks = 200, batch = "ww_back_open")
-    public static void allowedWalkerPassesTheHoleFromBehind(GameTestHelper h) {
+    public static void wallStandsBehindEvenForOneItTakes(GameTestHelper h) {
         room(h);
         fresh(h, "EYE*2");
         ServerPlayer owner = witch(h), stranger = witch(h);
         var a = litQuietly(h, WEST, owner.getUUID(), InkType.BLOOD, EYES);
         List<InkStroke> b = new ArrayList<>();
         Vec3 push = Vec3.atLowerCornerOf(EAST.face().getNormal()).scale(0.3);
-        boolean[] out = {false};
+        double hole = h.absoluteVec(new Vec3(10, 0, 0)).x;
+        boolean[] met = {false};
         h.startSequence()
                 .thenWaitUntil(() -> station(h, WEST))
                 .thenExecute(() -> {
@@ -1220,30 +1224,34 @@ public final class WindowwayNetworkTests {
                     b.addAll(window(h, EAST, stranger, EYES));
                 })
                 .thenExecuteAfter(WindowwayService.SETTLE_TICKS + 3, () -> standAt(h, owner, BEHIND_EAST, -EAST.yaw()))
-                .thenWaitUntil(() -> {
-                    if (!out[0] && sideOf(h, owner, EAST) > 0.4) out[0] = true;
-                    if (out[0]) return;
+                .thenExecuteFor(40, () -> {
+                    double into = hole - owner.getBoundingBox().minX;
+                    if (into > 1e-3) h.fail("she got into the hole from behind, " + into + " deep: "
+                            + owner.position().subtract(h.absoluteVec(Vec3.ZERO)));
+                    if (sideOf(h, owner, EAST) > -1) h.fail("she came through the wall from behind: "
+                            + owner.position().subtract(h.absoluteVec(Vec3.ZERO)));
+                    if (into > -0.2) met[0] = true;
                     owner.move(MoverType.SELF, push);
-                    h.fail("not through the hole yet");
                 })
                 .thenExecute(() -> {
-                    if (before(h, owner, WEST)) h.fail("walking out of the hole from behind is no crossing");
+                    if (!met[0]) h.fail("she should have come right up to the back of the wall");
+                    if (before(h, owner, WEST)) h.fail("walking into the back of the wall is no crossing");
                     wipe(h, a, b);
                     leave(h, owner, stranger);
                 })
                 .thenSucceed();
     }
 
-    /** Something thrown at the back of the hole of a window that will not carry it glances off there, never comes out in front. */
+    /** Something thrown at the back of the hole strikes the wall there, as it would have before, and never comes out in front. */
     @GameTest(template = "empty", timeoutTicks = 200, batch = "ww_back_throw")
-    public static void thrownAtTheBackGlancesOff(GameTestHelper h) {
+    public static void thrownAtTheBackStrikesTheWall(GameTestHelper h) {
         room(h);
         fresh(h, "EYE*2");
         ServerPlayer owner = witch(h), stranger = witch(h);
         var a = litQuietly(h, WEST, owner.getUUID(), InkType.BLOOD, EYES);
         List<InkStroke> b = new ArrayList<>();
         net.minecraft.world.entity.Entity[] ball = {null};
-        boolean[] glanced = {false};
+        boolean[] struck = {false};
         double front = h.absoluteVec(new Vec3(9.5, 0, 0)).x;
         h.startSequence()
                 .thenWaitUntil(() -> station(h, WEST))
@@ -1263,10 +1271,11 @@ public final class WindowwayNetworkTests {
                     var snow = ball[0];
                     if (snow.isAlive() && snow.getX() < front) h.fail("thrown from behind, it came through the hole: "
                             + snow.position().subtract(h.absoluteVec(Vec3.ZERO)));
-                    if (snow.isAlive() && snow.getDeltaMovement().x > 0) glanced[0] = true;
+                    if (!snow.isAlive()) struck[0] = true;
                 })
                 .thenExecute(() -> {
-                    if (!glanced[0]) h.fail("thrown at the back of the hole, it should have glanced off");
+                    if (!struck[0]) h.fail("thrown at the back of the hole, it should have struck the wall, it is at "
+                            + ball[0].position().subtract(h.absoluteVec(Vec3.ZERO)));
                     if (ball[0].isAlive()) ball[0].discard();
                     wipe(h, a, b);
                     leave(h, owner, stranger);

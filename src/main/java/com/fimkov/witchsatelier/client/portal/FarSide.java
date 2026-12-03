@@ -368,23 +368,16 @@ final class FarSide {
         PoseStack pose = new PoseStack();
         var entities = mc.getEntityRenderDispatcher();
         AABB region = new AABB(far.center(), far.center()).inflate(RADIUS);
-        boolean any = false;
-        for (Entity en : mc.level.getEntities((Entity) null, region, x -> !x.isRemoved() && far.side(x.position()) > 0)) {
-            Vec3 at = en.getPosition(pt);
-            AABB box = en.getBoundingBox().move(at.subtract(en.position()));
-            if (!cone.touches(mapBox(far, near, box, cam))) continue;
-            Vec3 there = PortalFrame.mapPoint(far, near, at).subtract(cam);
-            pose.pushPose();
-            pose.translate(there.x, there.y, there.z);
-            pose.mulPose(rot);
-            int light = entities.getPackedLightCoords(en, pt);
-            try {
-                entities.render(en, 0, 0, 0, en.getYRot(), pt, pose, buffers, light);
-                any = true;
-            } catch (Throwable t) {
-                WitchsAtelier.LOGGER.debug("far side entity {} failed", en, t);
-            }
-            pose.popPose();
+        boolean any;
+        // the creatures are drawn for an eye looking out of the far window: name tags turn to it and show within its
+        // reach, and not to the eye here, which may be a thousand blocks off and look another way
+        var here = e.getCamera();
+        THROUGH.place(PortalFrame.mapPoint(near, far, cam), PortalFrame.rotation(near, far).mul(new Quaternionf(here.rotation())));
+        entities.prepare(mc.level, THROUGH, mc.crosshairPickEntity);
+        try {
+            any = creatures(far, near, cone, cam, rot, pt, region, pose, buffers, mc);
+        } finally {
+            entities.prepare(mc.level, here, mc.crosshairPickEntity);
         }
         var blockEntities = mc.getBlockEntityRenderDispatcher();
         for (Section s : view.sections.values()) {
@@ -411,6 +404,34 @@ final class FarSide {
             }
         }
         if (any) buffers.endBatch();
+    }
+
+    /** The eye of the picture a far side shows: the eye here, carried out of the far window. */
+    private static final PortalCamera THROUGH = new PortalCamera();
+
+    /** Draws the creatures on the far side that can be seen through the opening; whether any were drawn. */
+    private static boolean creatures(PortalFrame far, PortalFrame near, Cone cone, Vec3 cam, Quaternionf rot, float pt, AABB region,
+                                     PoseStack pose, MultiBufferSource.BufferSource buffers, Minecraft mc) {
+        var entities = mc.getEntityRenderDispatcher();
+        boolean any = false;
+        for (Entity en : mc.level.getEntities((Entity) null, region, x -> !x.isRemoved() && far.side(x.position()) > 0)) {
+            Vec3 at = en.getPosition(pt);
+            AABB box = en.getBoundingBox().move(at.subtract(en.position()));
+            if (!cone.touches(mapBox(far, near, box, cam))) continue;
+            Vec3 there = PortalFrame.mapPoint(far, near, at).subtract(cam);
+            pose.pushPose();
+            pose.translate(there.x, there.y, there.z);
+            pose.mulPose(rot);
+            int light = entities.getPackedLightCoords(en, pt);
+            try {
+                entities.render(en, 0, 0, 0, en.getYRot(), pt, pose, buffers, light);
+                any = true;
+            } catch (Throwable t) {
+                WitchsAtelier.LOGGER.debug("far side entity {} failed", en, t);
+            }
+            pose.popPose();
+        }
+        return any;
     }
 
     /** The eight corners of a far-side box, mapped through the pair and made camera-relative. */
