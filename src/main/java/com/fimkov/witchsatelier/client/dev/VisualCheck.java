@@ -223,6 +223,11 @@ public final class VisualCheck {
             GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
         }, new Vec3(-1.5, 223.2, 0.5), 90, 5, false));
 
+        // the wall a window opened, from behind: it should stand whole, drawn like the bricks round it
+        SHOTS.add(new Shot("wwsides_behind", 40, VisualCheck::namedPair, new Vec3(-9.5, 223.2, 0.5), -90, 5, false));
+        // a name tag over a creature seen through the window, as over the one beside it on this side (name tags need the gui)
+        SHOTS.add(new Shot("wwsides_names", 40, VisualCheck::namedPair, new Vec3(-1.5, 223.2, 0.5), 90, 5, true));
+
         SHOTS.add(new Shot("windowway_far", 80, l -> {
             clear(l, BASE, 18);
             wipeFar(l, BASE.offset(72, 0, 0));
@@ -852,6 +857,34 @@ public final class VisualCheck {
         if (p == null && !server.getPlayerList().getPlayers().isEmpty()) p = server.getPlayerList().getPlayers().get(0);
         if (p == null) WitchsAtelier.LOGGER.warn("[visualcheck] no server player (players: {})", server.getPlayerList().getPlayerCount());
         return p;
+    }
+
+    /** A joined pair of wall windows on two brick walls, with a named pig out beyond the second. */
+    private static void namedPair(ServerLevel l) {
+        clear(l, BASE, 18);
+        platform(l, BASE, 16);
+        for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) {
+            l.setBlock(BASE.offset(-6, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            l.setBlock(BASE.offset(6, y, z), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+        }
+        l.setBlock(BASE.offset(9, 1, 0), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        namedPig(l, new Vec3(8.5, 1, 1.5), "Through the window");
+        namedPig(l, new Vec3(-4.5, 1, -3.5), "This side");
+        BlockPos a = BASE.offset(-6, 2, 0), b = BASE.offset(6, 2, 0);
+        SurfacePlane pa = SurfacePlane.of(a, Direction.EAST), pb = SurfacePlane.of(b, Direction.EAST);
+        Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0.5, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(0.5, 0.5, 0));
+        GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+        GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+    }
+
+    private static void namedPig(ServerLevel l, Vec3 at, String name) {
+        var pig = EntityType.PIG.create(l);
+        if (pig == null) return;
+        pig.moveTo(BASE.getX() + at.x, BASE.getY() + at.y, BASE.getZ() + at.z, 90, 0);
+        pig.setNoAi(true);
+        pig.setCustomName(net.minecraft.network.chat.Component.literal(name));
+        pig.setCustomNameVisible(true);
+        l.addFreshEntity(pig);
     }
 
     /** Empties the ground the far Windowway shots build on, so each starts from the same sky. */

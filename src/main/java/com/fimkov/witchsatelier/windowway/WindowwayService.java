@@ -458,7 +458,7 @@ public final class WindowwayService {
             BlockState st = level.getBlockState(p);
             if (st.isAir() || st.is(ModBlocks.WINDOWWAY_GAP.get()) || st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0) continue;
             BlockPos at = p.immutable();
-            level.setBlock(at, ModBlocks.WINDOWWAY_GAP.get().defaultBlockState(), 2 | 16);
+            level.setBlock(at, WindowwayGapBlock.facing(f.n()), 2 | 16);
             if (level.getBlockEntity(at) instanceof WindowwayGapBlockEntity be) {
                 be.setOriginal(st);
                 level.sendBlockUpdated(at, st, level.getBlockState(at), 2);
@@ -602,7 +602,7 @@ public final class WindowwayService {
             if (prev == null || (cd != null && now - cd < 6) || prev.distanceTo(cur) > FAST || !crossed(f, prev, cur)) continue;
             if (!await(f, p, prev, now)) crossBare(level, p, o, to, prev);
         }
-        for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger())) {
+        for (Entity e : level.getEntities((Entity) null, box.inflate(FAST), e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger() && near(e, box))) {
             Long cd = COOLDOWN.get(e.getUUID());
             if (cd != null && now - cd < 4) continue;
             Vec3 prev = new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo);
@@ -672,7 +672,7 @@ public final class WindowwayService {
         }
         Station from = o.wid == null ? null : WindowwayNetwork.get(level.getServer()).station(o.wid);
         boolean shut = from != null && from.blood();
-        for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger() && !e.isVehicle())) {
+        for (Entity e : level.getEntities((Entity) null, wide, e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger() && !e.isVehicle() && near(e, box))) {
             Long cd = COOLDOWN.get(e.getUUID());
             if (cd != null && now - cd < 4) continue;
             Vec3 prev = new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo);
@@ -702,8 +702,8 @@ public final class WindowwayService {
                 continue;
             }
             COOLDOWN.put(e.getUUID(), now);
-            float[] yp = PortalFrame.look(f, d.frame(), e.getLookAngle());
             Vec3 vel = PortalFrame.mapDir(f, d.frame(), e.getDeltaMovement());
+            float[] yp = thrown && vel.lengthSqr() > 1e-8 ? ThrownThrough.flightRot(vel) : PortalFrame.look(f, d.frame(), e.getLookAngle());
             if (d.level() == level) {
                 place(e, feet, yp, vel);
             } else {
@@ -718,6 +718,15 @@ public final class WindowwayService {
         }
     }
 
+    /**
+     * Whether a thing is near enough a window for it to look whether it went through. A thing in flight may have gone
+     * a few blocks past the plane in its tick, flying on into the hole (see {@link ThrownThrough}): it is looked for
+     * as far off as anyone falling.
+     */
+    private static boolean near(Entity e, AABB box) {
+        return e instanceof Projectile || e.getBoundingBox().intersects(box);
+    }
+
     /** Asks for the far end to be loaded before anyone is set down there. */
     private static void arriving(ServerLevel level, Vec3 at, int who) {
         ChunkPos cp = new ChunkPos(BlockPos.containing(at));
@@ -725,13 +734,20 @@ public final class WindowwayService {
         level.getChunk(cp.x, cp.z);
     }
 
+    /**
+     * Sets a thing down past a window, its look and speed turned with it. Its new place goes out to clients at once:
+     * arrows and thrown things are otherwise told where they are only once a second, and would fly on from the wall.
+     */
     private static void place(Entity e, Vec3 feet, float[] yp, Vec3 vel) {
+        // a thing in flight faces the way it flies, kept another way than a creature's look
+        if (e instanceof Projectile && vel.lengthSqr() > 1e-8) yp = ThrownThrough.flightRot(vel);
         e.teleportTo(feet.x, feet.y, feet.z);
         e.setYRot(yp[0]);
         e.setXRot(yp[1]);
         e.setYHeadRot(yp[0]);
         e.setDeltaMovement(vel);
         e.hurtMarked = true;
+        e.hasImpulse = true;
         e.setOldPosAndRot();
     }
 
@@ -1139,6 +1155,7 @@ public final class WindowwayService {
         double into = v.dot(n);
         e.setDeltaMovement(e instanceof Projectile ? v.subtract(n.scale(2 * into)).scale(0.5) : v.subtract(n.scale(into)));
         e.hurtMarked = true;
+        e.hasImpulse = true;
         seen(e, prevMid, now);
         if (e.getControllingPassenger() instanceof ServerPlayer driver) driver.connection.send(new ClientboundMoveVehiclePacket(e));
         thud(level, o, now);

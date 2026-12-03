@@ -687,6 +687,58 @@ public final class GlyphGameTests {
                 .thenSucceed();
     }
 
+    /**
+     * The wall a window opened is a hole only from in front: from behind it stands as it was. And an arrow shot into the
+     * window flies through it, though the wall behind the opened blocks lies within its one tick's flight.
+     */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void windowwayWallStandsBehindAndArrowsFlyThrough(GameTestHelper h) {
+        floor(h);
+        for (int y = 1; y <= 4; y++) for (int z = 2; z <= 8; z++) { h.setBlock(1, y, z, Blocks.STONE); h.setBlock(9, y, z, Blocks.STONE); }
+        BlockPos a = h.absolutePos(new BlockPos(1, 2, 5)), b = h.absolutePos(new BlockPos(9, 2, 5));
+        SurfacePlane pa = SurfacePlane.of(a, Direction.EAST), pb = SurfacePlane.of(b, Direction.WEST);
+        Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(-0.5, 0, 0));
+        GlyphService.inscribe(h.getLevel(), pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+        GlyphService.inscribe(h.getLevel(), pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+        var arrow = new Arrow(EntityType.ARROW, h.getLevel());
+        double[] best = {Double.NaN};
+
+        h.startSequence()
+                .thenExecuteAfter(3, () -> {
+                    BlockPos gap = new BlockPos(1, 2, 5);
+                    h.assertBlockPresent(ModBlocks.WINDOWWAY_GAP.get(), gap);
+                    var probe = new ItemEntity(h.getLevel(), 0, 0, 0, new ItemStack(Items.FEATHER));
+                    var state = h.getBlockState(gap);
+                    Vec3 front = h.absoluteVec(new Vec3(2.4, 2.5, 5.5)), back = h.absoluteVec(new Vec3(0.6, 2.5, 5.5));
+                    probe.setPos(front.x, front.y, front.z);
+                    if (!state.getCollisionShape(h.getLevel(), h.absolutePos(gap), net.minecraft.world.phys.shapes.CollisionContext.of(probe)).isEmpty())
+                        h.fail("from in front the opened wall should be a hole");
+                    probe.setPos(back.x, back.y, back.z);
+                    if (state.getCollisionShape(h.getLevel(), h.absolutePos(gap), net.minecraft.world.phys.shapes.CollisionContext.of(probe)).isEmpty())
+                        h.fail("from behind the opened wall should stand as it was");
+                    // a second layer of wall behind the opened one, within the arrow's first step
+                    for (int y = 1; y <= 4; y++) for (int z = 2; z <= 8; z++) h.setBlock(0, y, z, Blocks.STONE);
+
+                    Vec3 start = h.absoluteVec(new Vec3(3.4, 2.5, 5.5));
+                    arrow.setPos(start.x, start.y, start.z);
+                    arrow.setNoGravity(true);
+                    arrow.setDeltaMovement(-2.5, 0, 0);
+                    h.getLevel().addFreshEntity(arrow);
+                })
+                .thenWaitUntil(() -> {
+                    Vec3 rel = arrow.position().subtract(h.absoluteVec(Vec3.ZERO));
+                    if (rel.x > 3.5 && rel.x < 9) best[0] = rel.x;
+                    if (Double.isNaN(best[0])) h.fail("the arrow should come out of the east window flying on, it is at " + rel
+                            + (arrow.isRemoved() ? " (gone)" : "") + ", v=" + arrow.getDeltaMovement());
+                })
+                .thenExecute(() -> {
+                    for (var s : spellsOn(h, pa)) GlyphService.stop(h.getLevel(), s);
+                    for (var s : spellsOn(h, pb)) GlyphService.stop(h.getLevel(), s);
+                    arrow.discard();
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void windowwayMathIsAHalfTurn(GameTestHelper h) {
         var A = PortalFrame.of(1, new Vec3(3, 2.5, 5.5), new Vec3(0, 1, 0), new Vec3(1, 0, 0), 1.5, 2);

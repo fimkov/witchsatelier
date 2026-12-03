@@ -5,6 +5,7 @@ import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.windowway.ExitCheck;
 import com.fimkov.witchsatelier.windowway.FarFrame;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
+import com.fimkov.witchsatelier.windowway.ThrownThrough;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -25,6 +26,9 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.resources.ResourceKey;
@@ -46,6 +50,7 @@ import org.lwjgl.opengl.GL30;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -274,25 +279,25 @@ public final class WindowwayClient {
     private record Shown(PortalFrame far, SnapshotLevel snap) {}
 
     /**
-     * Whether the eye stands in a window's hole: behind its plane, within its disc. That happens for the moments
-     * after stepping through, while the eye is still carried out of the far window's hole; nothing of that window
-     * (its disc from behind, the stand-in blocks of its wall) may be drawn then, or the view through it would flash.
+     * Whether the eye stands in a window's hole: behind its plane, within its disc, just after this client stepped her
+     * out of that window. For the moments after stepping through the eye is still carried out of the far window's
+     * hole; its disc, seen from behind, may not be drawn then, or the view through it would flash. Anyone else behind
+     * a window's plane is behind its wall, and sees the wall.
      */
     static boolean inTunnel(PortalFrame f, Vec3 eye) {
+        if (f.id() != tunnelWindow || now() > tunnelUntil) return false;
         double side = f.side(eye);
         return side <= 0.01 && side > -TUNNEL && f.inPlane(eye) < f.discRadius();
     }
 
     private static final double TUNNEL = 1.8;
-
-    /** Whether the stand-in block of a window's wall at {@code pos} is hidden now, the eye being in that window's hole. */
-    public static boolean hidesGap(BlockPos pos, Vec3 eye) {
-        if (eye == null || inPortalPass) return false;
-        for (PortalFrame f : PORTALS.values()) {
-            if (inTunnel(f, eye) && f.opens(Vec3.atCenterOf(pos).add(f.n().scale(0.5)))) return true;
-        }
-        return false;
-    }
+    /** The window this client last stepped her out of, and until when her eye may still be in its hole. */
+    private static long tunnelWindow = -1, tunnelUntil = Long.MIN_VALUE;
+    /**
+     * How deep in the far window's hole the eye may start the frames after a crossing: within the opened block. From
+     * deeper in, the back of the wall the hole was opened in would stand between her eye and the way out.
+     */
+    private static final double HOLE_DEPTH = 0.9;
 
     /** A disc whose far side was drawn into the world, and how far its iris was open. */
     private record Opened(PortalFrame frame, double open) {}
@@ -399,6 +404,7 @@ public final class WindowwayClient {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) return;
+        carryThrown(mc);
         if (settleHold(mc)) return;
         if (PORTALS.isEmpty() || p.isPassenger()) return;
         double h = p.getBbHeight() / 2;
@@ -422,6 +428,53 @@ public final class WindowwayClient {
             if (feet != null) carry(p, f, to.frame(), feet);
             else if (open) startHold(mc, p, f, to);
             return;
+        }
+    }
+
+    /** The windows of this client's own level, as it knows them, for {@link ThrownThrough}. */
+    public static Collection<PortalFrame> frames(Level level) {
+        Minecraft mc = Minecraft.getInstance();
+        return level == mc.level && !PORTALS.isEmpty() ? List.copyOf(PORTALS.values()) : List.of();
+    }
+
+    /** How far past a window's plane a thing in flight may be found the tick it went in: as far as anyone falls. */
+    private static final double THROWN_REACH = 5;
+
+    /**
+     * Arrows, thrown things and dropped items this client moves itself go through a window here ahead of the server,
+     * as she does, and fly on out of the far one. Left to the server they would hang in the wall behind the hole until
+     * its word of the crossing came in, and an arrow there sticks fast. The server carries them all the same and puts
+     * right whatever this client guessed wrong.
+     */
+    private static void carryThrown(Minecraft mc) {
+        if (mc.level == null || PORTALS.isEmpty()) return;
+        long now = now();
+        for (PortalFrame f : List.copyOf(PORTALS.values())) {
+            if (f.link() < 0 || f.has(PortalFrame.SHUT) || !settled(f, now)) continue;
+            Dest to = dest(f);
+            if (to == null || !to.here()) continue;
+            AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2 + THROWN_REACH);
+            for (Entity e : mc.level.getEntities((Entity) null, box, x -> (x instanceof Projectile || x instanceof ItemEntity)
+                    && x.isAlive() && !x.isPassenger() && !x.getType().is(WindowwayService.BLOCKED))) {
+                double h = e.getBbHeight() / 2;
+                Vec3 prev = new Vec3(e.xo, e.yo + h, e.zo), cur = e.position().add(0, h, 0);
+                if (!WindowwayService.crossed(f, prev, cur)) continue;
+                Vec3 feet = ExitCheck.find(mc.level, e, ExitCheck.arrival(f, to.frame(), cur, e.getBbHeight()), to.frame().n());
+                if (feet == null) continue;
+                Vec3 old = PortalFrame.mapPoint(f, to.frame(), prev).subtract(0, h, 0);
+                Vec3 vel = PortalFrame.mapDir(f, to.frame(), e.getDeltaMovement());
+                e.setPos(feet);
+                e.xo = old.x; e.yo = old.y; e.zo = old.z;
+                e.xOld = old.x; e.yOld = old.y; e.zOld = old.z;
+                e.setDeltaMovement(vel);
+                if (e instanceof Projectile && vel.lengthSqr() > 1e-8) {
+                    float[] r = ThrownThrough.flightRot(vel);
+                    e.setYRot(r[0]);
+                    e.setXRot(r[1]);
+                    e.yRotO = r[0];
+                    e.xRotO = r[1];
+                }
+            }
         }
     }
 
@@ -462,6 +515,10 @@ public final class WindowwayClient {
     private static void carry(LocalPlayer p, PortalFrame from, PortalFrame to, Vec3 feet) {
         double h = p.getBbHeight() / 2;
         Vec3 old = PortalFrame.mapPoint(from, to, new Vec3(p.xo, p.yo + h, p.zo)).subtract(0, h, 0);
+        double deep = -to.side(old.add(0, p.getEyeHeight(), 0)) - HOLE_DEPTH;
+        if (deep > 0) old = old.add(to.n().scale(deep));
+        tunnelWindow = to.id();
+        tunnelUntil = now() + 2;
         float[] yp = PortalFrame.look(from, to, p.getViewVector(1));
         float[] ypOld = PortalFrame.look(from, to, p.getViewVector(0));
         float dYaw = yp[0] - p.getYRot();

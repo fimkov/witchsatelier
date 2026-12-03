@@ -9,6 +9,7 @@ import com.fimkov.witchsatelier.client.fx.SpellFxClient;
 import com.fimkov.witchsatelier.client.fx.WaterParticle;
 import com.fimkov.witchsatelier.client.model.ClothMotion;
 import com.fimkov.witchsatelier.client.model.WitchModels;
+import com.fimkov.witchsatelier.client.portal.GapModel;
 import com.fimkov.witchsatelier.client.portal.GapRenderer;
 import com.fimkov.witchsatelier.client.portal.WindowwayClient;
 import com.fimkov.witchsatelier.entity.GlyphArrow;
@@ -141,6 +142,9 @@ public final class ClientSetup {
         modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
                 (state, level, pos, tint) -> tint == 0 ? inkTint(state.getValue(InkwellBlock.INK)) : -1,
                 ModBlocks.INKWELL.get()));
+        modBus.addListener(GapModel::colours);
+        modBus.addListener(GapModel::wrap);
+        com.fimkov.witchsatelier.windowway.ThrownThrough.clientFrames = WindowwayClient::frames;
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
             if (tint != 0) return -1;
             var c = InkwellItem.contents(stack);
