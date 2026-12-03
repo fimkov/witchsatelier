@@ -46,7 +46,7 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
         }
     }
 
-    private static void line(VertexConsumer vc, Matrix4f m, GlyphPlateBlock.Frame f, Vec3 c, float[] pts, float s, float w,
+    static void line(VertexConsumer vc, Matrix4f m, GlyphPlateBlock.Frame f, Vec3 c, float[] pts, float s, float w,
                              double lift, int argb) {
         int n = pts.length / 2;
         float hw = w / 2;
@@ -70,7 +70,7 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
         vc.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(argb);
     }
 
-    private static int withAlpha(int rgb, int a) {
+    static int withAlpha(int rgb, int a) {
         return (Math.max(0, Math.min(255, a)) << 24) | (rgb & 0xFFFFFF);
     }
 

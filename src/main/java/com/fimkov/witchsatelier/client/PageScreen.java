@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.block.DrawingSheetBlockEntity;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
@@ -21,6 +22,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderType;
@@ -54,6 +56,8 @@ public class PageScreen extends Screen {
     private static final int EDGE = 0xFF6B4E2E;
 
     private final InteractionHand hand;
+    /** The Drawing Sheet this screen draws on where it lies, or null for a page held in {@link #hand}. */
+    private final BlockPos sheet;
     private int page;
     /** Which spread of the current entry's text is open, when the text runs on past one page. */
     private int part;
@@ -79,6 +83,7 @@ public class PageScreen extends Screen {
     public PageScreen(InteractionHand hand) {
         super(Component.translatable("screen.witchsatelier.page"));
         this.hand = hand;
+        this.sheet = null;
         ItemStack st = stack();
         GlyphPages gp = st.get(ModComponents.GLYPH_PAGES.get());
         this.page = gp == null ? 0 : gp.current();
@@ -89,12 +94,57 @@ public class PageScreen extends Screen {
         this.page = page;
     }
 
+    /** Opens the Drawing Sheet lying at that place. */
+    public PageScreen(BlockPos sheet) {
+        super(Component.translatable("screen.witchsatelier.page"));
+        this.hand = InteractionHand.MAIN_HAND;
+        this.sheet = sheet.immutable();
+        this.page = 0;
+    }
+
     private ItemStack stack() {
+        if (sheet != null) return sheetStack();
         return Minecraft.getInstance().player.getItemInHand(hand);
     }
 
     private PageKind kind() {
+        if (sheet != null) return sheetEntity() == null ? null : PageKind.SHEET;
         return PageKind.of(stack());
+    }
+
+    private GlyphPages.Page sheetPage;
+    private ItemStack sheetStack = ItemStack.EMPTY;
+
+    private DrawingSheetBlockEntity sheetEntity() {
+        var level = Minecraft.getInstance().level;
+        return sheet != null && level != null && level.getBlockEntity(sheet) instanceof DrawingSheetBlockEntity be ? be : null;
+    }
+
+    /**
+     * The sheet's page dressed as a held page, so the screen reads it as it reads any other. It is made again only when
+     * the sheet's page changes, which keeps the answered-on page of a stroke on its way the same object until then.
+     */
+    private ItemStack sheetStack() {
+        DrawingSheetBlockEntity be = sheetEntity();
+        if (be == null) return ItemStack.EMPTY;
+        if (sheetStack.isEmpty() || be.page() != sheetPage) {
+            sheetPage = be.page();
+            sheetStack = new ItemStack(ModItems.DRAWING_SHEET.get());
+            sheetStack.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.of(sheetPage), 0));
+        }
+        return sheetStack;
+    }
+
+    /** The drawing pose shows a page held in a hand; drawing on a sheet lying on a desk takes none. */
+    private void pose(byte state) {
+        if (sheet == null) PenPoses.local(hand, state);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        var player = Minecraft.getInstance().player;
+        if (sheet != null && (player == null || sheetEntity() == null || !player.canInteractWithBlock(sheet, 1.0))) onClose();
     }
 
     private float radius() {
@@ -173,7 +223,7 @@ public class PageScreen extends Screen {
         if (k == null) { onClose(); return; }
         if (erasing && Util.getMillis() - lastErase > 60) {
             float[] p = toPage(mouseX, mouseY);
-            PacketDistributor.sendToServer(new Payloads.PageErase(hand, page, p[0], p[1]));
+            PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetErase(sheet, p[0], p[1]) : new Payloads.PageErase(hand, page, p[0], p[1]));
             lastErase = Util.getMillis();
         }
 
@@ -219,6 +269,11 @@ public class PageScreen extends Screen {
         float w = (float) (PageService.PAGE_INK * r);
         GlyphPages gp = stack().get(ModComponents.GLYPH_PAGES.get());
         settle(gp);
+        DrawingSheetBlockEntity onSheet = sheetEntity();
+        if (gp != null && onSheet != null && onSheet.glow() != 0) {
+            int wash = (onSheet.glow() & 0xFFFFFF) | 0x50000000;
+            for (GlyphPages.PageStroke s : gp.page(page).strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f, wash);
+        }
         if (gp != null) {
             for (GlyphPages.PageStroke s : gp.page(page).strokes()) {
                 line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()));
@@ -763,7 +818,7 @@ public class PageScreen extends Screen {
             imagining = false;
             budget = penBudget();
             dryWarned = false;
-            if (!pen().isEmpty()) PenPoses.local(hand, DrawingPoses.STROKING);
+            if (!pen().isEmpty()) pose(DrawingPoses.STROKING);
             addPoint(x, y);
         } else if (button == 1 && kind() != null && kind().erasable) {
             erasing = true;
@@ -783,7 +838,7 @@ public class PageScreen extends Screen {
         if (button == 0 && drawing) {
             drawing = false;
             send();
-            if (!pen().isEmpty()) PenPoses.local(hand, DrawingPoses.OPEN);
+            if (!pen().isEmpty()) pose(DrawingPoses.OPEN);
         }
         if (button == 1) erasing = false;
         if (!drawing) super.mouseReleased(x, y, button);
@@ -821,7 +876,7 @@ public class PageScreen extends Screen {
     @Override
     public void removed() {
         if (drawing) send();
-        PenPoses.local(hand, DrawingPoses.NONE);
+        pose(DrawingPoses.NONE);
         flushNotes();
         setCursorHidden(false);
     }
@@ -861,7 +916,7 @@ public class PageScreen extends Screen {
         if (kind() == PageKind.WITCH_GRIMOIRE) makeNoteBoxes();
         setCursorHidden(!pen().isEmpty());
         PageKind k = kind();
-        if (k != null && !k.readOnly() && !pen().isEmpty()) PenPoses.local(hand, DrawingPoses.OPEN);
+        if (k != null && !k.readOnly() && !pen().isEmpty()) pose(DrawingPoses.OPEN);
     }
 
     private static void setCursorHidden(boolean hidden) {
@@ -1200,7 +1255,7 @@ public class PageScreen extends Screen {
         for (int i = 2; i + 1 < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
         double cost = Math.max(1, Math.ceil(len * (k == null ? 1 : k.scale) * GlyphService.INK_PER_BLOCK));
         pending.add(new Pending(page, pts, ink, cost));
-        PacketDistributor.sendToServer(new Payloads.PageStroke(hand, page, pts));
+        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetStroke(sheet, pts) : new Payloads.PageStroke(hand, page, pts));
     }
 
     /** The server answered for a stroke sent from this screen. */
