@@ -11,6 +11,7 @@ import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -28,8 +29,10 @@ import org.joml.Matrix4f;
  * The crosshair's pick carried on through an opened window: from the matching point of the far window, turned as the
  * view through the disc is, with what is left of her reach once the way to the disc is taken off. What it finds is a
  * block or a creature of the far side itself, which this client then breaks, uses or strikes with the game's own
- * packets; the server lets those through (see {@code ReachThrough}). Only a far side drawn from this client's own level
- * is picked into; a snapshot or fog stops the pick at the disc.
+ * packets; the server lets those through (see {@code ReachThrough}). A far side drawn from a snapshot (another
+ * dimension, or a place this client is not sent) is picked into among the snapshot's blocks; what is found there is no
+ * block of this client's level, so the game is shown a miss at the disc while {@link FarHandsClient} breaks and uses it
+ * with payloads of its own. A snapshot has no creatures in it: none are picked there. Fog stops the pick at the disc.
  */
 final class FarPick {
     private FarPick() {}
@@ -49,6 +52,23 @@ final class FarPick {
 
     static void clear() {
         near = far = null;
+        FarHandsClient.target = null;
+    }
+
+    /**
+     * What the look of {@code camera} finds among the blocks of the snapshot {@code snap} of the far side of
+     * {@code from}, entered at {@code at} on its disc along {@code look}: a block within {@code blockLeft} of the far
+     * disc, or null. It becomes the target of {@link FarHandsClient}.
+     */
+    static BlockHitResult pickSnapshot(SnapshotLevel snap, Entity camera, PortalFrame from, PortalFrame to, Vec3 at, Vec3 look, double blockLeft) {
+        if (blockLeft <= 0) return null;
+        Vec3 dir = PortalFrame.mapDir(from, to, look).normalize();
+        Vec3 start = PortalFrame.mapPoint(from, to, at).add(to.n().scale(1e-4));
+        Vec3 end = start.add(dir.scale(blockLeft));
+        BlockHitResult block = snap.clip(new ClipContext(start, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, camera));
+        if (block.getType() != HitResult.Type.BLOCK || block.getLocation().distanceTo(start) > blockLeft) return null;
+        FarHandsClient.target = new FarHandsClient.Target(from, to, snap, block);
+        return block;
     }
 
     /**
@@ -88,8 +108,23 @@ final class FarPick {
     static void draw(RenderLevelStageEvent e) {
         Minecraft mc = Minecraft.getInstance();
         if (near == null || mc.level == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
-        BlockPos pos = hit.getBlockPos();
-        BlockState state = mc.level.getBlockState(pos);
+        int stage = mc.gameMode == null || !mc.gameMode.isDestroying() ? -1 : mc.gameMode.getDestroyStage();
+        outline(e, near, far, mc.level, hit.getBlockPos(), stage);
+    }
+
+    /**
+     * The outline and cracks of a far block picked among a snapshot's blocks ({@link FarHandsClient}): a snapshot is
+     * always drawn into the world, whichever way the level's own far sides are drawn.
+     */
+    static void drawSnapshot(RenderLevelStageEvent e) {
+        FarHandsClient.Target t = FarHandsClient.target;
+        if (t == null) return;
+        outline(e, t.near(), t.far(), t.snap(), t.hit().getBlockPos(), FarHandsClient.stage(t));
+    }
+
+    private static void outline(RenderLevelStageEvent e, PortalFrame near, PortalFrame far, BlockAndTintGetter level, BlockPos pos, int stage) {
+        Minecraft mc = Minecraft.getInstance();
+        BlockState state = level.getBlockState(pos);
         if (state.isAir()) return;
         Entity camera = mc.getCameraEntity() == null ? mc.player : mc.getCameraEntity();
         Vec3 cam = e.getCamera().getPosition();
@@ -100,11 +135,10 @@ final class FarPick {
         ps.mulPose(PortalFrame.rotation(far, near));
         ps.translate(pos.getX() - far.center().x, pos.getY() - far.center().y, pos.getZ() - far.center().z);
 
-        int stage = mc.gameMode == null || !mc.gameMode.isDestroying() ? -1 : mc.gameMode.getDestroyStage();
         if (stage >= 0 && stage < ModelBakery.DESTROY_TYPES.size()) {
             MultiBufferSource.BufferSource crumbling = mc.renderBuffers().crumblingBufferSource();
             VertexConsumer cracks = new SheetedDecalTextureGenerator(crumbling.getBuffer(ModelBakery.DESTROY_TYPES.get(stage)), ps.last(), 1.0F);
-            mc.getBlockRenderer().renderBreakingTexture(state, pos, mc.level, ps, cracks);
+            mc.getBlockRenderer().renderBreakingTexture(state, pos, level, ps, cracks);
             crumbling.endBatch();
         }
 
@@ -114,7 +148,7 @@ final class FarPick {
         }
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-        VoxelShape shape = state.getShape(mc.level, pos, CollisionContext.of(camera));
+        VoxelShape shape = state.getShape(level, pos, CollisionContext.of(camera));
         PoseStack.Pose pose = ps.last();
         Matrix4f m = pose.pose();
         shape.forAllEdges((x0, y0, z0, x1, y1, z1) -> {

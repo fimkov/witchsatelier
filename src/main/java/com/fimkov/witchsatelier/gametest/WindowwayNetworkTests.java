@@ -17,6 +17,7 @@ import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.registry.ModBlocks;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
+import com.fimkov.witchsatelier.windowway.FarHands;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.fimkov.witchsatelier.windowway.WindowMark;
 import com.fimkov.witchsatelier.windowway.WindowwayNetwork;
@@ -37,6 +38,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -842,6 +844,109 @@ public final class WindowwayNetworkTests {
                     GlyphService.eraseStrokes(nether, a.stream().map(InkStroke::id).toList());
                     wipe(h, b);
                     leave(h, owner, traveller, late);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Through a window whose far side is in the Nether a witch breaks and places on the far side as she would in her
+     * own world, with the payloads her client sends for a far side it has only as a snapshot: a block takes as long to
+     * break as by hand at her feet (her client's word that it broke, come too early, is not taken until it would have
+     * broken), its drop falls in the Nether where it stood, and a block set down there is taken from her hand. From
+     * across the room, the same requests are out of her reach.
+     */
+    @SuppressWarnings("removal")
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "ww_far_hands")
+    public static void breaksAndPlacesThroughAWindowIntoTheNether(GameTestHelper h) {
+        room(h);
+        fresh(h, "LEVITATION*2");
+        ServerLevel level = h.getLevel();
+        ServerLevel nether = level.getServer().getLevel(Level.NETHER);
+        if (nether == null) { h.succeed(); return; }
+        ServerPlayer owner = witch(h), witch = witch(h);
+        BlockPos o = new BlockPos(h.absolutePos(BlockPos.ZERO).getX() / 8 + 24, 64, h.absolutePos(BlockPos.ZERO).getZ() / 8);
+        int cx = (o.getX() + 9) >> 4, cz = (o.getZ() + 5) >> 4;
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) nether.setChunkForced(cx + dx, cz + dz, true);
+        for (int x = 2; x <= 11; x++) for (int y = -1; y <= 6; y++) for (int z = 0; z <= 10; z++) nether.setBlockAndUpdate(o.offset(x, y, z), Blocks.STONE.defaultBlockState());
+        for (int x = 3; x <= 10; x++) for (int y = 0; y <= 5; y++) for (int z = 1; z <= 9; z++) {
+            boolean wall = x == 9 && y >= 1 && y <= 4 && z >= 2 && z <= 8;
+            nether.setBlockAndUpdate(o.offset(x, y, z), y == 0 || wall ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        }
+        BlockPos farBlock = o.offset(9, 2, 5);
+        SurfacePlane farPlane = SurfacePlane.of(farBlock, Direction.WEST);
+        Vec3 farCenter = Vec3.atCenterOf(farBlock).add(-0.5, 0, 0);
+        // a step inside the Nether window, past her plain reach in her own world: a dirt block, and the floor beside it
+        BlockPos dirt = o.offset(7, 1, 5), floor = o.offset(6, 0, 4), placed = floor.above();
+        nether.setBlockAndUpdate(dirt, Blocks.DIRT.defaultBlockState());
+        var a = GlyphService.inscribe(nether, farPlane, sketch(farPlane.toUV(farCenter), 2.0, 1.1, 0.4, LIFTS).strokes, InkType.CONJURING, owner);
+        List<InkStroke> b = new ArrayList<>();
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    var s = GlyphService.activeSpells(nether).stream().filter(x -> farPlane.equals(x.plane)).findFirst().orElse(null);
+                    if (s == null || WindowwayService.stationOf(nether, s) == null) h.fail("the Sill in the Nether should open");
+                    // the drop is looked for there: its creatures must be loaded, which comes a while after its blocks
+                    if (!nether.isPositionEntityTicking(dirt)) h.fail("the Nether room should be loaded, creatures and all");
+                })
+                .thenExecute(() -> {
+                    var s = GlyphService.activeSpells(nether).stream().filter(x -> farPlane.equals(x.plane)).findFirst().orElseThrow();
+                    WindowwayService.discover(level.getServer(), witch.getUUID(), WindowwayService.stationOf(nether, s).wid());
+                    b.addAll(window(h, WEST, witch, LIFTS));
+                })
+                .thenExecuteAfter(WindowwayService.SETTLE_TICKS + 2, () -> {
+                    PortalFrame west = frame(h, WEST);
+                    if (west.link() < 0) h.fail("the window should look into the Nether");
+                    standAt(h, witch, new Vec3(2.6, 1, 5.5), 90);
+                    ((com.fimkov.witchsatelier.mixin.ServerGamePacketListenerAccess) witch.connection).witchsatelier$setAwaitingPositionFromClient(null);
+                    witch.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                    witch.setOnGround(true);
+                    witch.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    float f = nether.getBlockState(dirt).getDestroyProgress(witch, nether, dirt);
+                    if (!(f > 0 && f < 0.5F)) h.fail("the test is no test: dirt should take a while to break by hand, " + f + " a tick");
+                    FarHands.handleBreak(witch, west.id(), west.link(), FarHands.Action.START, dirt, Direction.EAST);
+                    if (!FarHands.breaking(witch.getUUID())) h.fail("she should start breaking the dirt in the Nether through the window");
+                    // her client's word that it broke, at once: too early by the server's count
+                    FarHands.handleBreak(witch, west.id(), west.link(), FarHands.Action.FINISH, dirt, Direction.EAST);
+                    if (!nether.getBlockState(dirt).is(Blocks.DIRT)) h.fail("dirt should not break the moment she first strikes it");
+                })
+                .thenExecuteAfter(2, () -> {
+                    if (!nether.getBlockState(dirt).is(Blocks.DIRT)) h.fail("dirt should not break before its time");
+                })
+                .thenWaitUntil(() -> {
+                    if (!nether.getBlockState(dirt).isAir()) h.fail("the dirt should break once it has been struck long enough");
+                })
+                .thenWaitUntil(() -> {
+                    var drops = nether.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(dirt).inflate(1.5),
+                            e -> e.getItem().is(Items.DIRT));
+                    if (drops.isEmpty()) h.fail("the dirt should drop in the Nether where it stood; near it: "
+                            + nether.getEntities((net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(dirt).inflate(6), e -> true)
+                            + ", entities ticking there " + nether.isPositionEntityTicking(dirt));
+                })
+                .thenExecute(() -> {
+                    nether.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(dirt).inflate(1.5),
+                            e -> e.getItem().is(Items.DIRT)).forEach(net.minecraft.world.entity.Entity::discard);
+                    if (!level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, witch.getBoundingBox().inflate(8)).isEmpty())
+                        h.fail("nothing should drop at her feet");
+
+                    PortalFrame west = frame(h, WEST);
+                    witch.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COBBLESTONE, 4));
+                    FarHands.handleUse(witch, west.id(), west.link(), new BlockHitResult(Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false));
+                    if (!nether.getBlockState(placed).is(Blocks.COBBLESTONE)) h.fail("she should set cobblestone down on the Nether floor, found " + nether.getBlockState(placed));
+                    if (witch.getMainHandItem().getCount() != 3) h.fail("the cobblestone she set down should leave her hand, she holds " + witch.getMainHandItem());
+
+                    // from across the room the far side is out of her reach
+                    standAt(h, witch, new Vec3(7.5, 1, 5.5), 90);
+                    ((com.fimkov.witchsatelier.mixin.ServerGamePacketListenerAccess) witch.connection).witchsatelier$setAwaitingPositionFromClient(null);
+                    FarHands.handleBreak(witch, west.id(), west.link(), FarHands.Action.START, placed, Direction.EAST);
+                    if (FarHands.breaking(witch.getUUID())) h.fail("from across the room she should not reach the Nether floor");
+                    witch.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COBBLESTONE, 4));
+                    FarHands.handleUse(witch, west.id(), west.link(), new BlockHitResult(Vec3.atCenterOf(placed).add(0, 0.5, 0), Direction.UP, placed, false));
+                    if (!nether.getBlockState(placed.above()).isAir()) h.fail("from across the room she should not build in the Nether");
+                })
+                .thenExecute(() -> {
+                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) nether.setChunkForced(cx + dx, cz + dz, false);
+                    GlyphService.eraseStrokes(nether, a.stream().map(InkStroke::id).toList());
+                    wipe(h, b);
+                    leave(h, owner, witch);
                 })
                 .thenSucceed();
     }

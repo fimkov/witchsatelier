@@ -22,6 +22,8 @@
     "client.LevelRendererMixin",
     "client.ClientLevelMixin",
     "client.GameRendererPickMixin",
-    "client.MultiPlayerGameModeMixin"
+    "client.MultiPlayerGameModeMixin",
+    "client.MultiPlayerGameModeAccess",
+    "client.MinecraftFarHandsMixin"
   ]
 }

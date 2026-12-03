@@ -37,6 +37,7 @@ public final class ServerEvents {
         // on both sides: a client's own arrows fly on into a window too
         bus.addListener(com.fimkov.witchsatelier.windowway.ThrownThrough::onImpact);
         bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.FarView.tick(e.getServer()));
+        bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.FarHands.tick(e.getServer()));
     }
 
     private static void onLevelTick(LevelTickEvent.Post e) {
@@ -53,7 +54,7 @@ public final class ServerEvents {
     }
 
     private static void onChangeDimension(PlayerEvent.PlayerChangedDimensionEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p) { GlyphService.syncAll(p); WindowwayService.syncTo(p); Techniques.sync(p); Tracing.forget(p.getUUID()); LiveRelay.end(p); }
+        if (e.getEntity() instanceof ServerPlayer p) { GlyphService.syncAll(p); WindowwayService.syncTo(p); Techniques.sync(p); Tracing.forget(p.getUUID()); LiveRelay.end(p); com.fimkov.witchsatelier.windowway.FarHands.forget(p.getUUID()); }
     }
 
     private static void onRespawn(PlayerEvent.PlayerRespawnEvent e) {
@@ -69,6 +70,7 @@ public final class ServerEvents {
         if (e.getEntity() instanceof ServerPlayer p) LiveRelay.end(p);
         LiveRelay.forget(e.getEntity().getUUID());
         com.fimkov.witchsatelier.windowway.FarView.forget(e.getEntity().getUUID());
+        com.fimkov.witchsatelier.windowway.FarHands.forget(e.getEntity().getUUID());
     }
 
     private static void onStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e) {

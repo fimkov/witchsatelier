@@ -238,6 +238,22 @@ public final class FarView {
         }
     }
 
+    /**
+     * A block a witch changed with her own hands through a window (see {@link FarHands}): far views showing it send
+     * the sections round it again at the next tick, without the wait that keeps a working farm from streaming.
+     */
+    public static void changedByHand(ServerLevel level, BlockPos pos) {
+        if (WATCHES.isEmpty()) return;
+        blockChanged(level, pos);
+        long now = level.getServer().getTickCount();
+        long key = SectionPos.asLong(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getY()), SectionPos.blockToSectionCoord(pos.getZ()));
+        for (Map<Long, Watch> m : WATCHES.values()) {
+            for (Watch w : m.values()) {
+                if (w.dim == level.dimension() && w.keys.contains(key)) w.changedFirst = now - MAX_WAIT;
+            }
+        }
+    }
+
     /** Forgets a player's far views (she left, or changed dimension and will be looked over afresh). */
     public static void forget(UUID player) {
         WATCHES.remove(player);

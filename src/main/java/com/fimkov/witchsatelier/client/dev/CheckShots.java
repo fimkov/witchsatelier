@@ -65,6 +65,10 @@ final class CheckShots {
         out.add(new VisualCheck.Shot("check_wwpick", 40, l -> reachStage(l, false), new Vec3(-3.5, 223, 0.5), 90, 0, true));
         out.add(new VisualCheck.Shot("check_wwbreak", 40, l -> reachStage(l, false), new Vec3(-3.5, 223, 0.5), 90, 0, true));
         out.add(new VisualCheck.Shot("check_wwpig", 40, l -> reachStage(l, true), new Vec3(-3.5, 223, 0.5), 90, 21, true));
+        // the same through a window onto a far place sent as a snapshot: picked, broken and built on with payloads of our own
+        out.add(new VisualCheck.Shot("check_wwfarpick", 80, CheckShots::farStage, new Vec3(-3.5, 223, 0.5), 90, 0, true));
+        out.add(new VisualCheck.Shot("check_wwfarbreak", 80, CheckShots::farStage, new Vec3(-3.5, 223, 0.5), 90, 0, true));
+        out.add(new VisualCheck.Shot("check_wwfarplace", 80, CheckShots::farStage, new Vec3(-3.5, 223, 0.5), 90, 0, true));
         return out;
     }
 
@@ -220,7 +224,8 @@ final class CheckShots {
             WitchsAtelier.LOGGER.info("[check] apple client t={}: shows={} soundsPlaying={}", filmTick, BadAppleShow.debugShows(),
                     BadAppleShow.debugSoundsPlaying());
         }
-        if (now.name().startsWith("check_ww")) reachTick(mc, now, timer);
+        if (now.name().startsWith("check_wwfar")) farTick(mc, now, timer);
+        else if (now.name().startsWith("check_ww")) reachTick(mc, now, timer);
         if (now.name().equals("check_sole_tooltip") && timer == 20 && mc.player != null) {
             ItemStack boots = mc.player.getOffhandItem();
             List<Component> lines = boots.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.Default.NORMAL);
@@ -257,6 +262,63 @@ final class CheckShots {
         Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0.5, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(0.5, 0.5, 0));
         GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 1.1).strokes, null);
         GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 1.1).strokes, null);
+    }
+
+    private static final BlockPos FAR = BASE.offset(320, 0, 0);
+
+    /**
+     * A wall window here and its pair 326 blocks off, beyond what this client is sent (and held loaded): the far side
+     * comes as a snapshot. Out beyond the far window, a column of gold 3.5 away through the window.
+     */
+    private static void farStage(ServerLevel l) {
+        int cx = FAR.getX() >> 4, cz = FAR.getZ() >> 4;
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) l.setChunkForced(cx + dx, cz + dz, true);
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.wipeFar(l, FAR);
+        VisualCheck.clear(l, FAR, 8);
+        VisualCheck.platform(l, BASE, 16);
+        VisualCheck.platform(l, FAR, 6);
+        for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) {
+            l.setBlock(BASE.offset(-6, y, z), net.minecraft.world.level.block.Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            l.setBlock(FAR.offset(0, y, z), net.minecraft.world.level.block.Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+        }
+        for (int y = 1; y <= 3; y++) l.setBlock(FAR.offset(3, y, 0), net.minecraft.world.level.block.Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        BlockPos a = BASE.offset(-6, 2, 0), b = FAR.offset(0, 2, 0);
+        SurfacePlane pa = SurfacePlane.of(a, Direction.EAST), pb = SurfacePlane.of(b, Direction.EAST);
+        Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0.5, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(0.5, 0.5, 0));
+        GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 1.1).strokes, null);
+        GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 1.1).strokes, null);
+        ServerPlayer p = VisualCheck.player(l.getServer());
+        if (p != null) p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.COBBLESTONE, 8));
+    }
+
+    private static void farTick(Minecraft mc, VisualCheck.Shot now, int timer) {
+        if (mc.player == null || mc.level == null || mc.gameMode == null) return;
+        var server = mc.getSingleplayerServer();
+        if (timer == 30) {
+            WitchsAtelier.LOGGER.info("[check] {}: the crosshair picks {}; among the snapshot: {}; the gold here on the client: {}", now.name(),
+                    described(mc.hitResult), com.fimkov.witchsatelier.client.portal.FarHandsClient.debugTarget(), mc.level.getBlockState(FAR.offset(3, 3, 0)));
+            if (now.name().equals("check_wwfarbreak")) WitchsAtelier.LOGGER.info("[check] {}: attack taken by the far hands: {}", now.name(),
+                    com.fimkov.witchsatelier.client.portal.FarHandsClient.attack(mc));
+            if (now.name().equals("check_wwfarplace")) WitchsAtelier.LOGGER.info("[check] {}: use taken by the far hands: {}", now.name(),
+                    com.fimkov.witchsatelier.client.portal.FarHandsClient.use(mc));
+        }
+        if (timer == 6 && server != null) {
+            WitchsAtelier.LOGGER.info("[check] {}: afterwards the crosshair picks among the snapshot: {}", now.name(),
+                    com.fimkov.witchsatelier.client.portal.FarHandsClient.debugTarget());
+            server.execute(() -> {
+                ServerLevel l = server.overworld();
+                ServerPlayer p = VisualCheck.player(server);
+                WitchsAtelier.LOGGER.info("[check] {}: server: gold top {}, in front of it {}; she holds {}; far views {}", now.name(),
+                        l.getBlockState(FAR.offset(3, 3, 0)), l.getBlockState(FAR.offset(2, 3, 0)), p == null ? "-" : p.getMainHandItem(),
+                        p == null ? "-" : com.fimkov.witchsatelier.windowway.FarView.stats(p.getUUID()));
+                if (p != null) {
+                    ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
+                    com.fimkov.witchsatelier.item.InkPenItem.setLoaded(pen, InkType.CONJURING, com.fimkov.witchsatelier.item.InkPenItem.NIB_CAPACITY);
+                    p.setItemSlot(EquipmentSlot.MAINHAND, pen);
+                }
+            });
+        }
     }
 
     private static String described(net.minecraft.world.phys.HitResult hit) {
