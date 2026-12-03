@@ -90,6 +90,11 @@ public final class VisualCheck {
         }
     }
 
+    /** Scene steps the server takes some ticks after a shot is set up. */
+    private record Later(int at, Runnable run) {}
+
+    private static final List<Later> LATER = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     private static FilmRecorder recorder;
     private static int filmTick;
 
@@ -139,6 +144,12 @@ public final class VisualCheck {
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> WaymarkShots.plainSegment(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener(WaymarkShots::onRenderLevel);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> {
+            int now = e.getServer().getTickCount();
+            List<Later> due = LATER.stream().filter(t -> t.at() <= now).toList();
+            LATER.removeAll(due);
+            due.forEach(t -> t.run().run());
+        });
 
         SHOTS.add(new Shot("glyph_fire", 30, l -> {
             clear(l, BASE, 18);
@@ -291,6 +302,53 @@ public final class VisualCheck {
             GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
             GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
         }, new Vec3(-2.5, 223.2, 0.5), 90, 5, false));
+
+        // a hub: three windows side by side, each onto a crowded far place; the log holds what each frame cost
+        SHOTS.add(new Shot("windowway_hub", 240, l -> {
+            clear(l, BASE, 18);
+            // windows left at the far wall by earlier runs would pair with these
+            GlyphService.eraseArea(l, Vec3.atCenterOf(BASE.offset(72, 2, 0)), 24);
+            wipeFar(l, BASE.offset(72, 0, 0));
+            platform(l, BASE, 16);
+            for (int y = 1; y <= 5; y++) for (int z = -10; z <= 10; z++) l.setBlock(BASE.offset(-6, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            BlockPos far = BASE.offset(72, 0, 0);
+            var rnd = net.minecraft.util.RandomSource.create(11);
+            // leaves that keep: falling away they would change the far place every tick and measure meshing instead
+            var leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
+            var kinds = List.of(Blocks.STONE.defaultBlockState(), Blocks.DIRT.defaultBlockState(), Blocks.COBBLESTONE.defaultBlockState(), leaves,
+                    Blocks.GLASS.defaultBlockState(), Blocks.IRON_ORE.defaultBlockState(), Blocks.SAND.defaultBlockState());
+            for (int x = -14; x <= 30; x++) for (int z = -30; z <= 30; z++) {
+                int top = 1 + (int) (6 + 5 * Math.sin(x * 0.31) * Math.cos(z * 0.23));
+                for (int y = -12; y <= top; y++) {
+                    if (x < 4 && y > 0) continue;
+                    var kind = y == top ? Blocks.GRASS_BLOCK.defaultBlockState() : y > top - 3 ? Blocks.DIRT.defaultBlockState() : kinds.get(rnd.nextInt(kinds.size()));
+                    l.setBlock(far.offset(x, y, z), kind, 2);
+                }
+            }
+            for (int y = 1; y <= 5; y++) for (int z = -10; z <= 10; z++) l.setBlock(far.offset(0, y, z), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+            // one window every five server ticks, each open before the next is written, so each pairs with the one before
+            for (int i = 0; i < 6; i++) {
+                int k = i / 2;
+                boolean side = i % 2 == 1;
+                LATER.add(new Later(l.getServer().getTickCount() + 5 * i, () -> hubWindow(l, k, side)));
+            }
+        }, new Vec3(5.5, 223.2, 0.5), 90, 3, false));
+
+        // the magic round a far window, seen through its pair: a lit glyph, its lamp and the motes round it
+        SHOTS.add(new Shot("windowway_fx", 80, l -> {
+            clear(l, BASE, 18);
+            platform(l, BASE, 16);
+            for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) {
+                l.setBlock(BASE.offset(-6, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+                l.setBlock(BASE.offset(6, y, z), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+            }
+            floorGlyph(l, BASE.offset(9, 0, 0), new GlyphSketch(new Pt(0, 0), 1.2).ring(0, 362).sigil(Sigil.LIGHT, 0.7));
+            BlockPos a = BASE.offset(-6, 2, 0), b = BASE.offset(6, 2, 0);
+            SurfacePlane pa = SurfacePlane.of(a, Direction.EAST), pb = SurfacePlane.of(b, Direction.EAST);
+            Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0.5, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(0.5, 0.5, 0));
+            GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+            GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+        }, new Vec3(-2.5, 223.2, 0.5), 90, 8, false));
 
         SHOTS.add(new Shot("windowway_small", 40, l -> {
             clear(l, BASE, 18);
@@ -789,6 +847,8 @@ public final class VisualCheck {
         long dt = lastFrame == 0 ? 0 : now - lastFrame;
         lastFrame = now;
         String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
+        if (recorder == null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().equals("windowway_hub") && timer > 0 && timer <= 60)
+            WitchsAtelier.LOGGER.info("[visualcheck] hub frame {} ms, far side: {}", String.format("%.2f", dt / 1e6), far);
         if (recorder == null || index < 0 || index >= SHOTS.size() || !SHOTS.get(index).name().startsWith("waymark_cross")) return;
         var p = Minecraft.getInstance().player;
         WitchsAtelier.LOGGER.info("[visualcheck] frame t={} {} ms, eye {}, far side: {}", filmTick, String.format("%.2f", dt / 1e6),
@@ -885,6 +945,17 @@ public final class VisualCheck {
         pig.setCustomName(net.minecraft.network.chat.Component.literal(name));
         pig.setCustomNameVisible(true);
         l.addFreshEntity(pig);
+    }
+
+    /**
+     * The {@code k}th window of the hub shot, in the hub's wall or in the far wall. Windows pair in the order they open,
+     * so they are written a few ticks apart.
+     */
+    private static void hubWindow(ServerLevel l, int k, boolean far) {
+        BlockPos a = BASE.offset(far ? 72 : -6, 2, (k - 1) * 6);
+        SurfacePlane pa = SurfacePlane.of(a, Direction.EAST);
+        Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0.5, 0));
+        GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
     }
 
     /** Empties the ground the far Windowway shots build on, so each starts from the same sky. */

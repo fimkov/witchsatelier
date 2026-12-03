@@ -127,22 +127,37 @@ public final class SpellFxClient {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER || (FX.isEmpty() && BIRDS.isEmpty())) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
-        float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        double time = mc.level.getGameTime() + pt;
-        Vec3 cam = e.getCamera().getPosition();
         PoseStack ps = e.getPoseStack();
-        Matrix4f m = ps.last().pose();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        draw(mc, e.getPartialTick().getGameTimeDeltaPartialTick(false), e.getCamera().getPosition(), ps.last().pose(),
+                mc.renderBuffers().bufferSource(), e.getCamera(), null);
+    }
+
+    /**
+     * The spells round the far window of a Windowway, drawn again into its far side: their rings, beams, lamps and
+     * clouds, as an eye looking out of the far window sees them.
+     */
+    public static void drawFar(com.fimkov.witchsatelier.client.portal.FarLook far) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || (FX.isEmpty() && BIRDS.isEmpty())) return;
+        draw(mc, far.partialTick(), far.eye(), new Matrix4f(), far.buffers(), far.camera(), far);
+    }
+
+    /** Draws the spells seen from {@code cam}; with {@code far}, only those round its far window, leaving the rest be. */
+    private static void draw(Minecraft mc, float pt, Vec3 cam, Matrix4f m, MultiBufferSource.BufferSource buffers, net.minecraft.client.Camera camera,
+                             com.fimkov.witchsatelier.client.portal.FarLook far) {
+        double time = mc.level.getGameTime() + pt;
         VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.GLOW);
         LocalPlayer me = mc.player;
         List<Object[]> waterJets = new ArrayList<>(), rains = new ArrayList<>(), clouds = new ArrayList<>();
-        Vec3 camLook = new Vec3(e.getCamera().getLookVector());
 
         for (Iterator<Fx> it = FX.values().iterator(); it.hasNext(); ) {
             Fx fx = it.next();
             Payloads.SpellFx p = fx.p;
             double fade = fx.ended < 0 ? 1 : 1 - (time - fx.ended) / 10.0;
-            if (fade <= 0 || (fx.ended < 0 && time - fx.seen > 40)) { it.remove(); continue; }
+            if (fade <= 0 || (fx.ended < 0 && time - fx.seen > 40)) {
+                if (far == null) it.remove();
+                continue;
+            }
             double left = p.duration() > 0 ? Math.max(0, (p.ticksLeft() - (time - fx.seen)) / p.duration()) : 1;
             double life = fx.ended < 0 ? 0.35 + 0.65 * left : 0.35;
             int color = p.color();
@@ -164,6 +179,8 @@ public final class SpellFxClient {
                 d = look.add(d.subtract(n)).normalize();
                 n = look;
             }
+            // through a window, only what lies round the far one; and not a window's own glyph, which would lie over the opening
+            if (far != null && (!far.shows(o) || far.onWindow(o))) continue;
             Vec3 lo = o.subtract(cam);
             Vec3[] ab = basis(n);
             double radius = p.handheld() ? 0.32 : p.radius();
@@ -248,9 +265,13 @@ public final class SpellFxClient {
             Payloads.BirdFx p = b.p;
             double left = p.life() - p.age() - since;
             alpha *= Math.min(1, left / 12.0);
-            if (alpha <= 0.01) { it.remove(); continue; }
+            if (alpha <= 0.01) {
+                if (far == null) it.remove();
+                continue;
+            }
             Vec3 vel = new Vec3(p.vx(), p.vy(), p.vz());
             Vec3 at = new Vec3(p.x(), p.y(), p.z()).add(vel.scale(Math.min(since, 2)));
+            if (far != null && !far.shows(at)) continue;
             bird(vc, m, at.subtract(cam), vel, p.color(), alpha, time + p.bird() * 7.3, p.age() + since);
 
             Vec3 prev = at;
@@ -267,8 +288,9 @@ public final class SpellFxClient {
         }
         buffers.endBatch(WitchRenderTypes.GLOW);
         if (!clouds.isEmpty()) {
-            Vec3 up = new Vec3(e.getCamera().getUpVector()), left = new Vec3(e.getCamera().getLeftVector());
-            if (glassShader != null && !OFF.contains("glass")) {
+            Vec3 up = new Vec3(camera.getUpVector()), left = new Vec3(camera.getLeftVector());
+            // the glass clouds bend the picture behind them, which is drawn by then; through a window they are plain
+            if (far == null && glassShader != null && !OFF.contains("glass")) {
                 glassClouds(mc, m, clouds, up, left, time);
             } else {
                 VertexConsumer cv = buffers.getBuffer(WitchRenderTypes.CLOUD);
