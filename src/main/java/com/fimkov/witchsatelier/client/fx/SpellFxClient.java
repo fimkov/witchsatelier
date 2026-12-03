@@ -461,17 +461,14 @@ public final class SpellFxClient {
         for (Object[] c : clouds) liftCloud(b, m, (Vec3) c[0], up, left, (double) c[1], (int) c[2], (double) c[3], (double) c[4], time);
         var mesh = b.build();
         if (mesh == null) return;
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(false);
+        FxGlState.translucent();
+        FxGlState.depthTested(false);
         RenderSystem.disableCull();
         RenderSystem.setShader(() -> glassShader);
         RenderSystem.setShaderTexture(0, CLOUD_TEXTURE);
         RenderSystem.setShaderTexture(1, sceneCopy.getColorTextureId());
         BufferUploader.drawWithShader(mesh);
-        RenderSystem.enableCull();
-        RenderSystem.depthMask(true);
+        FxGlState.settle();
     }
 
     private static int mixColor(int a, int b, double t) {
