@@ -318,20 +318,39 @@ public final class WindowwayClient {
     }
 
     /**
-     * The crosshair's target, stopped at an opened window: past its disc the eye sees the far side, while the game
-     * would pick the near side's wall or ground behind it (outlined over the picture, and breakable unseen). A pick
-     * that crosses a disc drawn open last frame is a miss there instead.
+     * The crosshair's target, carried through an opened window: past its disc the eye sees the far side, while the
+     * game would pick the near side's wall or ground behind it (outlined over the picture, and breakable unseen). A
+     * look through a disc drawn open last frame picks on into the far side where that is drawn from this client's own
+     * level ({@link FarPick}), with what is left of her reach; elsewhere (a snapshot, fog) it is a miss at the disc.
      */
-    public static net.minecraft.world.phys.HitResult stopAtWindows(Vec3 eye, net.minecraft.world.phys.HitResult hit) {
-        if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return hit;
+    public static net.minecraft.world.phys.HitResult pickThrough(Entity camera, float pt, net.minecraft.world.phys.HitResult hit) {
+        FarPick.clear();
+        Minecraft mc = Minecraft.getInstance();
+        if (hit == null || openedLast.isEmpty() || mc.player == null || mc.level == null) return hit;
+        Vec3 eye = camera.getEyePosition(pt), look = camera.getViewVector(pt);
+        double blockReach = mc.player.blockInteractionRange(), entityReach = mc.player.entityInteractionRange();
+        Vec3 end = eye.add(look.scale(Math.max(blockReach, entityReach)));
+        Opened through = null;
+        Vec3 at = null;
         for (Opened o : openedLast) {
-            PortalFrame f = o.frame();
-            Vec3 at = f.crossing(eye, hit.getLocation(), Math.min(1.0, o.open()));
-            if (at == null) continue;
-            net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(f.n().x, f.n().y, f.n().z);
-            return net.minecraft.world.phys.BlockHitResult.miss(at, face, BlockPos.containing(at));
+            Vec3 c = o.frame().crossing(eye, end, Math.min(1.0, o.open()));
+            if (c != null && (at == null || c.distanceToSqr(eye) < at.distanceToSqr(eye))) {
+                through = o;
+                at = c;
+            }
         }
-        return hit;
+        // the look meets something before the disc, or in its face (a block the window could not open)
+        if (through == null || (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && through.frame().side(hit.getLocation()) > -0.01)) return hit;
+        PortalFrame f = through.frame();
+        double t = mc.level.getGameTime() + pt;
+        Dest to = shown(f, t);
+        if (camera.level() == mc.level && live(mc, f, to, t)) {
+            double d = at.distanceTo(eye);
+            var far = FarPick.pick(mc.level, camera, f, to.frame(), at, look, blockReach - d, entityReach - d);
+            if (far != null) return far;
+        }
+        net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(f.n().x, f.n().y, f.n().z);
+        return net.minecraft.world.phys.BlockHitResult.miss(at, face, BlockPos.containing(at));
     }
 
     public static boolean hidesInk(com.fimkov.witchsatelier.glyph.surface.SurfacePlane plane, double[] uv, int n) {
@@ -705,7 +724,7 @@ public final class WindowwayClient {
             lr.prepareCullFrustum(vEye, modelView, lastProjection);
             RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
             if (!System.getProperty("witchsatelier.fxoff", "").contains("portalrender"))
-                lr.renderLevel(e.getPartialTick(), false, CAMERA, mc.gameRenderer, mc.gameRenderer.lightTexture(), modelView, projection);
+                lr.renderLevel(e.getPartialTick(), FarPick.active() && !mc.options.hideGui, CAMERA, mc.gameRenderer, mc.gameRenderer.lightTexture(), modelView, projection);
         } catch (Throwable t) {
             WitchsAtelier.LOGGER.warn("windowway view failed", t);
         } finally {
@@ -790,6 +809,8 @@ public final class WindowwayClient {
             if (!FarSide.shadowPass() && !inPortalPass) {
                 try {
                     FarSide.drawTranslucent();
+                    // a far block picked through a disc, outlined where it shows behind the disc; a picture draws its own
+                    if (inline) FarPick.draw(e);
                 } catch (Throwable ex) {
                     WitchsAtelier.LOGGER.warn("windowway far side failed", ex);
                 }
