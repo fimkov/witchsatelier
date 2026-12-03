@@ -14,8 +14,8 @@ import java.util.Optional;
 
 /**
  * A spell particle that each client draws in its own effect style: in the Classic style it spawns {@code classic}
- * (the particle the spell always used, or nothing), in the Drawn style the cel flipbook of its own type, tinted by
- * {@code argb} where the drawing is grey, at {@code scale} times the flipbook's size.
+ * (the particle the spell always used, or nothing), in the Drawn style the ink strokes of its own type (a stroke
+ * gesture, see StrokeParticle), tinted by {@code argb} where the look takes a tint, at {@code scale} times its size.
  */
 public record StyledParticleOption(ParticleType<StyledParticleOption> type, Optional<ParticleOptions> classic, int argb, float scale)
         implements ParticleOptions {

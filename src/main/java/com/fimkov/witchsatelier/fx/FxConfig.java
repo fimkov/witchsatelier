@@ -25,7 +25,7 @@ public final class FxConfig {
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
-        EFFECT_STYLE = b.comment("How spell effects are drawn: CLASSIC (as always) or DRAWN (hand-drawn cel sprites, a prototype).")
+        EFFECT_STYLE = b.comment("How spell effects are drawn: CLASSIC (as always) or DRAWN (anime-style uneven ink strokes, a prototype).")
                 .translation("witchsatelier.configuration.effectStyle")
                 .defineEnum("effectStyle", EffectStyle.CLASSIC);
         IMPACT_FRAMES = b.comment("Two-frame high-contrast flashes on big moments, such as taking off on enchanted shoes from a fall (Drawn style).")

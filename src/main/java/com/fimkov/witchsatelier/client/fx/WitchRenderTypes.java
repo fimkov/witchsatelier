@@ -69,8 +69,8 @@ public final class WitchRenderTypes extends RenderType {
     };
 
     /**
-     * The Drawn style's cel sprites: plain alpha blending over binary-alpha drawings, depth tested and written, so
-     * a drawing hides what is behind it as a cutout does and its coloured ink line survives (an additive sheet
+     * The Drawn style's ink strokes: plain alpha blending over opaque flat-coloured ribbons, depth tested and
+     * written, so a stroke hides what is behind it as a cutout does and its dark ink edge survives (an additive sheet
      * cannot darken). Like {@link #GLOW_PARTICLES} it sets its own depth and blend state and leaves the shader to
      * the engine (under Iris, the shader pack's particle program), and it is drawn in the translucent pass.
      */
@@ -90,7 +90,7 @@ public final class WitchRenderTypes extends RenderType {
 
         @Override
         public String toString() {
-            return "witchsatelier:cel";
+            return "witchsatelier:ink";
         }
     };
 

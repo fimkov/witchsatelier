@@ -1,10 +1,5 @@
 {
   "textures": [
-    "witchsatelier:cel_star_0",
-    "witchsatelier:cel_star_1",
-    "witchsatelier:cel_star_2",
-    "witchsatelier:cel_star_3",
-    "witchsatelier:cel_star_4",
-    "witchsatelier:cel_star_5"
+    "witchsatelier:ink"
   ]
 }

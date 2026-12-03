@@ -22,7 +22,7 @@ public final class ModParticles {
 
     public static final DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> MIST = colored("mist");
 
-    // The Drawn effect style's cel flipbooks. Each carries the particle the Classic style shows instead.
+    // The Drawn effect style's ink-stroke gestures (the ids are older than the look). Each carries the particle the Classic style shows instead.
     public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_FLAME = styled("cel_flame");
     public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_BURST = styled("cel_burst");
     public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_PUFF = styled("cel_puff");

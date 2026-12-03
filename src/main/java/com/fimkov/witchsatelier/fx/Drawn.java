@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 
 /**
  * Spell particles that follow each viewer's effect style: {@code Drawn.flame(ParticleTypes.FLAME)} is a vanilla
- * flame in the Classic style and a cel flame tongue in the Drawn style. The {@code only} forms show nothing in
+ * flame in the Classic style and flickering ink flame tongues in the Drawn style. The {@code only} forms show nothing in
  * the Classic style.
  */
 public final class Drawn {
@@ -46,7 +46,7 @@ public final class Drawn {
         return star(classic, element == null ? SPARK : ElementLook.color(element, null), scale);
     }
 
-    /** Marks a fire bolt's fireball (its synced item), so a Drawn client draws it as a cel bolt. */
+    /** Marks a fire bolt's fireball (its synced item), so a Drawn client draws it as an ink bolt. */
     public static final String BOLT_TAG = "witchsatelier_bolt";
 
     public static ItemStack boltItem() {

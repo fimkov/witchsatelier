@@ -149,31 +149,52 @@ public final class ImpactFrame {
         BufferUploader.drawWithShader(b.buildOrThrow());
     }
 
-    /** Radial speed lines: tapered wedges from beyond the screen edge toward a clear middle. */
+    /**
+     * Bold radial speed lines, as ink strokes are drawn: each one from beyond the screen edge toward a clear middle,
+     * kinked at two joints, widest at the edge and tapering to a point, uneven in width and reach, with a few very
+     * bold ones; each of the two frames throws its own set.
+     */
     private static void lines(Matrix4f m, float w, float h, boolean negative) {
         float[] c = negative ? PAPER : INK;
-        RandomSource r = RandomSource.create(seed);
+        RandomSource r = RandomSource.create(seed + (negative ? 0 : 7919));
         float cx = w / 2, cy = h / 2;
-        float far = (float) Math.hypot(w, h) * 0.6f, clear = Math.min(w, h) * 0.3f;
+        float far = (float) Math.hypot(w, h) * 0.62f, clear = Math.min(w, h) * 0.26f, unit = Math.min(w, h) / 100f;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-        int n = 56;
+        int n = 46, joints = 3;
         for (int i = 0; i < n; i++) {
-            double a = (i + r.nextFloat() * 0.8) * Math.PI * 2 / n;
-            float inner = clear * (0.9f + r.nextFloat() * 0.9f);
-            double half = (0.004 + r.nextFloat() * 0.012) * (i % 4 == 0 ? 2.2 : 1);
-            float tipX = cx + (float) Math.cos(a) * inner, tipY = cy + (float) Math.sin(a) * inner;
-            float ax = cx + (float) Math.cos(a - half) * far, ay = cy + (float) Math.sin(a - half) * far;
-            float bx = cx + (float) Math.cos(a + half) * far, by = cy + (float) Math.sin(a + half) * far;
-            b.addVertex(m, tipX, tipY, 0).setColor(c[0], c[1], c[2], 1f);
-            b.addVertex(m, bx, by, 0).setColor(c[0], c[1], c[2], 1f);
-            b.addVertex(m, ax, ay, 0).setColor(c[0], c[1], c[2], 1f);
+            double a = (i + r.nextFloat() * 0.9) * Math.PI * 2 / n;
+            float inner = clear * (0.75f + r.nextFloat() * 1.3f);
+            float half = unit * (0.35f + r.nextFloat() * 1.1f) * (r.nextInt(6) == 0 ? 2.8f : 1);
+            float px = 0, py = 0, pw = 0;
+            for (int k = 0; k <= joints; k++) {
+                float t = (float) k / joints;
+                float rad = far + (inner - far) * t;
+                double ang = a + (k == 0 || k == joints ? 0 : (r.nextFloat() - 0.5f) * 0.035f);
+                float x = cx + (float) Math.cos(ang) * rad, y = cy + (float) Math.sin(ang) * rad;
+                float hw = half * (1 - t) * (1 - t * 0.3f);
+                if (k > 0) {
+                    // across the line, at right angles to the ray
+                    float nx = (float) -Math.sin(a), ny = (float) Math.cos(a);
+                    tri(b, m, px - nx * pw, py - ny * pw, px + nx * pw, py + ny * pw, x + nx * hw, y + ny * hw, c);
+                    tri(b, m, px - nx * pw, py - ny * pw, x + nx * hw, y + ny * hw, x - nx * hw, y - ny * hw, c);
+                }
+                px = x;
+                py = y;
+                pw = hw;
+            }
         }
         RenderSystem.disableCull();
         BufferUploader.drawWithShader(b.buildOrThrow());
         RenderSystem.enableCull();
+    }
+
+    private static void tri(BufferBuilder b, Matrix4f m, float x0, float y0, float x1, float y1, float x2, float y2, float[] c) {
+        b.addVertex(m, x0, y0, 0).setColor(c[0], c[1], c[2], 1f);
+        b.addVertex(m, x1, y1, 0).setColor(c[0], c[1], c[2], 1f);
+        b.addVertex(m, x2, y2, 0).setColor(c[0], c[1], c[2], 1f);
     }
 
     private static Method irisInstance, irisInUse;

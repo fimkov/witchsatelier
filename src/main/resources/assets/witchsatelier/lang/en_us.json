@@ -453,7 +453,7 @@
   "witchsatelier.configuration.section.witchsatelier.client.toml": "Client Settings",
   "witchsatelier.configuration.section.witchsatelier.client.toml.title": "Client Settings",
   "witchsatelier.configuration.effectStyle": "Effect Style",
-  "witchsatelier.configuration.effectStyle.tooltip": "Classic: spell effects as they always were. Drawn: hand-drawn effects in flat colours with an ink line (a prototype). Switches at once.",
+  "witchsatelier.configuration.effectStyle.tooltip": "Classic: spell effects as they always were. Drawn: anime-style effects drawn in uneven ink strokes, speed lines and bursts (a prototype). Switches at once.",
   "witchsatelier.configuration.effectStyle.classic": "Classic",
   "witchsatelier.configuration.effectStyle.drawn": "Drawn",
   "witchsatelier.configuration.impactFrames": "Impact Frames",
