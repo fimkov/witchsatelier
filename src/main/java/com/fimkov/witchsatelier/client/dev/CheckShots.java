@@ -61,6 +61,10 @@ final class CheckShots {
         out.add(new VisualCheck.Shot("check_sole_fly", 30, CheckShots::soleStage, new Vec3(0.5, 226.6, 4.5), 180, 20, false, 200, CheckShots::soleDuring));
         out.add(new VisualCheck.Shot("canvas_worn_boots", 40, l -> wornInHand(l, 180), new Vec3(0.5, 222.62, 0.5), 180, 0, true));
         out.add(new VisualCheck.Shot("check_sole_tooltip", 40, l -> wornInHand(l, 180), new Vec3(0.5, 222.62, 0.5), 180, 0, true));
+        // looking through a joined window at a gold block just outside its pair, then breaking it, then striking a pig there
+        out.add(new VisualCheck.Shot("check_wwpick", 40, l -> reachStage(l, false), new Vec3(-3.5, 223, 0.5), 90, 0, true));
+        out.add(new VisualCheck.Shot("check_wwbreak", 40, l -> reachStage(l, false), new Vec3(-3.5, 223, 0.5), 90, 0, true));
+        out.add(new VisualCheck.Shot("check_wwpig", 40, l -> reachStage(l, true), new Vec3(-3.5, 223, 0.5), 90, 21, true));
         return out;
     }
 
@@ -216,11 +220,75 @@ final class CheckShots {
             WitchsAtelier.LOGGER.info("[check] apple client t={}: shows={} soundsPlaying={}", filmTick, BadAppleShow.debugShows(),
                     BadAppleShow.debugSoundsPlaying());
         }
+        if (now.name().startsWith("check_ww")) reachTick(mc, now, timer);
         if (now.name().equals("check_sole_tooltip") && timer == 20 && mc.player != null) {
             ItemStack boots = mc.player.getOffhandItem();
             List<Component> lines = boots.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.Default.NORMAL);
             WitchsAtelier.LOGGER.info("[check] sole tooltip: {}", lines.stream().map(Component::getString).collect(Collectors.joining(" | ")));
             mc.setScreen(new TooltipScreen(boots));
+        }
+    }
+
+    // ---- reaching through a Windowway ----------------------------------------------------------------------------
+
+    /**
+     * Two joined wall windows twelve blocks apart, both looking east; out beyond the second a column of gold, or a pig.
+     * From 1.5 in front of the first the gold is 3.5 away through the window, and twelve in the world.
+     */
+    private static void reachStage(ServerLevel l, boolean pig) {
+        VisualCheck.clear(l, BASE, 18);
+        VisualCheck.platform(l, BASE, 16);
+        for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) {
+            l.setBlock(BASE.offset(-6, y, z), net.minecraft.world.level.block.Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            l.setBlock(BASE.offset(6, y, z), net.minecraft.world.level.block.Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+        }
+        if (pig) {
+            var p = net.minecraft.world.entity.EntityType.PIG.create(l);
+            if (p != null) {
+                p.moveTo(BASE.getX() + 9.5, BASE.getY() + 1, BASE.getZ() + 0.5, 90, 0);
+                p.setNoAi(true);
+                l.addFreshEntity(p);
+            }
+        } else {
+            for (int y = 1; y <= 3; y++) l.setBlock(BASE.offset(9, y, 0), net.minecraft.world.level.block.Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        }
+        BlockPos a = BASE.offset(-6, 2, 0), b = BASE.offset(6, 2, 0);
+        SurfacePlane pa = SurfacePlane.of(a, Direction.EAST), pb = SurfacePlane.of(b, Direction.EAST);
+        Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0.5, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(0.5, 0.5, 0));
+        GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 1.1).strokes, null);
+        GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 1.1).strokes, null);
+    }
+
+    private static String described(net.minecraft.world.phys.HitResult hit) {
+        if (hit instanceof net.minecraft.world.phys.BlockHitResult b)
+            return b.getType() + " " + b.getBlockPos().toShortString() + " " + b.getDirection() + " at " + b.getLocation();
+        if (hit instanceof net.minecraft.world.phys.EntityHitResult e) return "ENTITY " + e.getEntity() + " at " + e.getLocation();
+        return String.valueOf(hit);
+    }
+
+    private static void reachTick(Minecraft mc, VisualCheck.Shot now, int timer) {
+        if (mc.player == null || mc.level == null || mc.gameMode == null) return;
+        var hit = mc.hitResult;
+        var server = mc.getSingleplayerServer();
+        if (timer == 25) {
+            WitchsAtelier.LOGGER.info("[check] {}: the crosshair picks {} (crosshair entity {})", now.name(), described(hit), mc.crosshairPickEntity);
+            if (now.name().equals("check_wwbreak") && hit instanceof net.minecraft.world.phys.BlockHitResult b
+                    && b.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+                mc.gameMode.startDestroyBlock(b.getBlockPos(), b.getDirection());
+            }
+            if (now.name().equals("check_wwpig") && hit instanceof net.minecraft.world.phys.EntityHitResult e) {
+                mc.gameMode.attack(mc.player, e.getEntity());
+            }
+        }
+        if (timer == 8 && server != null) {
+            BlockPos gold = BASE.offset(9, 3, 0);
+            String client = mc.level.getBlockState(gold).toString();
+            server.execute(() -> {
+                ServerLevel l = server.overworld();
+                String pigs = l.getEntities(net.minecraft.world.entity.EntityType.PIG, new AABB(BASE).inflate(20), x -> true).stream()
+                        .map(x -> String.format("pig health %.2f/%.2f", x.getHealth(), x.getMaxHealth())).collect(Collectors.joining(", "));
+                WitchsAtelier.LOGGER.info("[check] {}: gold top client {} server {}; {}", now.name(), client, l.getBlockState(gold), pigs);
+            });
         }
     }
 
