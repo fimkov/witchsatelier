@@ -13,11 +13,13 @@
   - Other players seen through a window walk and turn properly, and other players crossing a window walk through it instead of jumping.
   - Name tags, glyph ink and glow, lamps and spell particles show through a window. A held torch lights the far side when a dynamic lights mod is installed.
   - Several windows in view cost far less: off-screen and hidden windows are skipped and the far sides share one budget.
+  - Blocks set down through a turned pair of windows face the way you look through it, and blows struck through one knock back the way you see.
   - Standing half way through a window no longer shows the inside of the wall.
 - A pen anywhere in your inventory now draws on pages, quires, plates and soles (the off hand's first), others see you writing, and ink stays put the moment the pen lifts.
 - Others watch your ink being drawn stroke by stroke instead of seeing the line pop in at once.
 - Drawing on pages and plates feels like drawing on the ground: the same pen pace and scratch, and a stroke stops where the pen runs dry instead of being lost. The drawing screens show the faint whole circle while you imagine a ring.
 - Levitation drawn as a caret with a separate dash, or with one arm running into its stem, reads as Levitation and no longer as a Column (a Pyreball no longer turns into a fire beam).
+- A glyph always reads the same way, whatever the strokes around it.
 - Fire held by a Glyph Plate or a dropped page burns creatures that come close but never sets the blocks around it alight.
 - Artifact awakening forgives one misread sign on glyphs of four signs or more, and the awakening guide is drawn thinner so its small signs can be traced.
 - Witch's attire can be enchanted at an enchanting table and an anvil like other armor.
