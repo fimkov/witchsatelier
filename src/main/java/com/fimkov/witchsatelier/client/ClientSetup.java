@@ -113,6 +113,12 @@ public final class ClientSetup {
         lines.add(line.copy().withStyle(ChatFormatting.GRAY));
     }
 
+    /** The mod list's Config button opens NeoForge's screen for the client settings (effect style, impact frames). */
+    public static void configScreen(net.neoforged.fml.ModContainer container) {
+        container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
+                net.neoforged.neoforge.client.gui.ConfigurationScreen::new);
+    }
+
     public static void init(IEventBus modBus) {
         ModNetwork.client = ClientGlyphs.INSTANCE;
 
@@ -122,6 +128,10 @@ public final class ClientSetup {
         com.fimkov.witchsatelier.block.DrawingSheetBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new PageScreen(pos));
         IEventBus game = NeoForge.EVENT_BUS;
         game.addListener(ClientDrawing::onInteract);
+        game.addListener(com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
+        game.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::onClientTick);
+        modBus.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::registerLayer);
+        modBus.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::registerShaders);
         game.addListener(ClientDrawing::onClientTick);
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);
@@ -177,6 +187,7 @@ public final class ClientSetup {
             e.registerSpriteSet(ModParticles.MOTE.get(), s -> new GlowParticle.Provider(s, GlowParticle.Kind.MOTE));
             e.registerSpriteSet(ModParticles.SPARK.get(), s -> new GlowParticle.Provider(s, GlowParticle.Kind.SPARK));
             e.registerSpriteSet(ModParticles.RUNE.get(), s -> new GlowParticle.Provider(s, GlowParticle.Kind.RUNE));
+            com.fimkov.witchsatelier.client.fx.DrawnFx.registerProviders(e);
         });
         modBus.addListener((RegisterClientExtensionsEvent e) -> {
             e.registerItem(new PenAnimation(), ModItems.INK_PEN.get(), ModItems.WOODCRUOR_WAND.get(), ModItems.SEARNEEDLE.get());
@@ -226,6 +237,7 @@ public final class ClientSetup {
                         }
                     });
                     e.registerEntityRenderer(ModEntities.KNIGHT_MORALIS.get(), KnightMoralisRenderer::new);
+                    e.registerEntityRenderer(net.minecraft.world.entity.EntityType.SMALL_FIREBALL, com.fimkov.witchsatelier.client.fx.DrawnBolts.Renderer::new);
                 });
         modBus.addListener((EntityRenderersEvent.RegisterLayerDefinitions e) -> {
             e.registerLayerDefinition(WitchModels.HAT, WitchModels::pointedHat);

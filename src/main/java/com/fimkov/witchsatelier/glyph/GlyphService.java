@@ -783,7 +783,7 @@ public final class GlyphService {
         if (ArcaneLensBlock.near(level, program.origin()) || ArcaneLensBlock.near(level, plane.toWorld(r.ring().center(), -0.5))) {
             program = program.amplified(ArcaneLensBlock.AMPLIFY);
             if (player != null) MagicTrigger.fire(player, "cast_amplified");
-            level.sendParticles(ParticleTypes.END_ROD, program.origin().x, program.origin().y, program.origin().z, 12, 0.4, 0.4, 0.4, 0.03);
+            level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.star(ParticleTypes.END_ROD), program.origin().x, program.origin().y, program.origin().z, 12, 0.4, 0.4, 0.4, 0.03);
         }
 
         boolean tooSmallToBurst = program.form() == SpellProgram.Form.BURST && r.ring().radius() < MIN_BURST_RADIUS;
@@ -1020,7 +1020,7 @@ public final class GlyphService {
         for (int k = 0; k < 24; k++) {
             double a = k * Math.PI * 2 / 24;
             Vec3 p = at.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(radius));
-            level.sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 1, 0.02, 0.05, 0.02, 0.01);
+            level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.smoke(ParticleTypes.SMOKE, 0.6f), p.x, p.y, p.z, 1, 0.02, 0.05, 0.02, 0.01);
             if (k % 3 == 0) level.sendParticles(ModParticles.spark(0xB0A0A0A8), p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0.02);
         }
     }
@@ -1136,7 +1136,7 @@ public final class GlyphService {
         }
         if (level.random.nextInt(3) == 0) {
             Vec3 p = s.plane.toWorld(st.u(at), st.v(at), 0.05);
-            level.sendParticles(ParticleTypes.SPLASH, p.x, p.y, p.z, 4, 0.1, 0.02, 0.1, 0.02);
+            level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.splash(ParticleTypes.SPLASH), p.x, p.y, p.z, 4, 0.1, 0.02, 0.1, 0.02);
         }
     }
 

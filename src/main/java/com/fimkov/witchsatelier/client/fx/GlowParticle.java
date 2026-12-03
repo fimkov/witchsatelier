@@ -71,6 +71,10 @@ public class GlowParticle extends TextureSheetParticle {
     public record Provider(SpriteSet sprites, Kind kind) implements ParticleProvider<ColorParticleOption> {
         @Override
         public Particle createParticle(ColorParticleOption o, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
+            if (kind != Kind.RUNE && DrawnFx.drawn()) {
+                Particle drawn = DrawnFx.legacy(kind == Kind.SPARK ? DrawnFx.Legacy.SPARK : DrawnFx.Legacy.MOTE, o, level, x, y, z, vx, vy, vz);
+                if (drawn != null) return drawn;
+            }
             return new GlowParticle(level, x, y, z, vx, vy, vz, o, sprites, kind);
         }
     }

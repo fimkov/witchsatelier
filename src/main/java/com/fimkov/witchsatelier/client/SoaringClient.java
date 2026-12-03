@@ -1,7 +1,9 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.client.fx.SpellFxClient;
+import com.fimkov.witchsatelier.client.fx.TakeoffFx;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.spell.TakeoffCurve;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -18,16 +20,36 @@ public final class SoaringClient {
 
     private static double rise;
 
+    private static boolean wasSoaring;
+    /** Tick of a takeoff from a fall ({@link TakeoffCurve}), or -1. */
+    private static int takeoff = -1;
+    private static double takeoffFrom;
+
+    private static void reset() {
+        airborne = 0;
+        rise = 0;
+        wasSoaring = false;
+        takeoff = -1;
+    }
+
     public static void onClientTick(ClientTickEvent.Pre e) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || mc.level == null || p.isPassenger() || p.isInWater() || p.getAbilities().flying) { airborne = 0; rise = 0; return; }
+        if (p == null || mc.level == null || p.isPassenger() || p.isInWater() || p.getAbilities().flying) { reset(); return; }
         double speed = SpellFxClient.soarSpeed(p);
-        if (speed <= 0) { airborne = 0; rise = 0; return; }
+        if (speed <= 0) { reset(); return; }
         float forward = p.input.forwardImpulse, left = p.input.leftImpulse;
         double vertical = (p.input.jumping ? 1 : 0) - (p.input.shiftKeyDown ? 1 : 0);
+        Vec3 v = p.getDeltaMovement();
+        if (!wasSoaring) {
+            wasSoaring = true;
+            if (TakeoffCurve.starts(p.onGround(), v.y)) {
+                takeoff = 0;
+                takeoffFrom = v.y;
+            }
+        }
 
-        if (p.onGround() && airborne > 10 && vertical <= 0) {
+        if (takeoff < 0 && p.onGround() && airborne > 10 && vertical <= 0) {
             airborne = 0;
             PacketDistributor.sendToServer(new Payloads.BootsJoin());
             return;
@@ -38,13 +60,29 @@ public final class SoaringClient {
         Vec3 flat = ahead.scale(forward).add(leftward.scale(left));
         if (flat.lengthSqr() > 1) flat = flat.normalize();
         Vec3 want = new Vec3(flat.x * speed, vertical * speed * 0.75, flat.z * speed);
-        Vec3 v = p.getDeltaMovement();
 
-        if (p.verticalCollision) rise = 0;
+        if (p.verticalCollision) {
+            rise = 0;
+            if (takeoff >= 0 && takeoff != TakeoffCurve.GUST_AT) takeoff = -1;
+        }
 
         double nx = v.x + (want.x - v.x) * 0.3, nz = v.z + (want.z - v.z) * 0.3;
-        rise += (want.y - rise) * 0.3;
+        if (takeoff >= 0) {
+            rise = TakeoffCurve.rise(takeoff, takeoffFrom, TakeoffCurve.peak(speed * 0.75), want.y);
+            TakeoffFx.tick(p, takeoff);
+            if (++takeoff >= TakeoffCurve.LENGTH) takeoff = -1;
+        } else {
+            rise += (want.y - rise) * 0.3;
+        }
         p.setDeltaMovement(nx / 0.91, rise, nz / 0.91);
         p.resetFallDistance();
+    }
+
+    /** How far the local witch is crouched for a takeoff's wind-up, 0 to 1 (third-person pose). */
+    public static float crouch(net.minecraft.world.entity.Entity e) {
+        if (takeoff < 0 || e != Minecraft.getInstance().player) return 0;
+        if (takeoff < TakeoffCurve.CATCH) return (takeoff + 1f) / (TakeoffCurve.CATCH + 1f);
+        if (takeoff <= TakeoffCurve.GUST_AT) return 1;
+        return Math.max(0, 1 - (takeoff - TakeoffCurve.GUST_AT) / 3f);
     }
 }

@@ -24,6 +24,8 @@
     "client.GameRendererPickMixin",
     "client.MultiPlayerGameModeMixin",
     "client.MultiPlayerGameModeAccess",
-    "client.MinecraftFarHandsMixin"
+    "client.MinecraftFarHandsMixin",
+    "client.BoltTrailMixin",
+    "client.BoltFireMixin"
   ]
 }

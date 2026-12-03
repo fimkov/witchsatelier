@@ -54,5 +54,16 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         rightArm.zRot = 0.5f + sway - Math.min(0, lean) * 0.6f;
         leftArm.xRot = -0.1f;
         rightArm.xRot = -0.1f;
+
+        // a takeoff from a fall: knees drawn up and arms in for the wind-up, then let go with the gust
+        float c = com.fimkov.witchsatelier.client.SoaringClient.crouch(entity);
+        if (c > 0) {
+            leftLeg.xRot = Mth.lerp(c, leftLeg.xRot, -1.1f);
+            rightLeg.xRot = Mth.lerp(c, rightLeg.xRot, -0.85f);
+            leftArm.zRot = Mth.lerp(c, leftArm.zRot, -0.15f);
+            rightArm.zRot = Mth.lerp(c, rightArm.zRot, 0.15f);
+            leftArm.xRot = Mth.lerp(c, leftArm.xRot, -0.7f);
+            rightArm.xRot = Mth.lerp(c, rightArm.xRot, -0.7f);
+        }
     }
 }

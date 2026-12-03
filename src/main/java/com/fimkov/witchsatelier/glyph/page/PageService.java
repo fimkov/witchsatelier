@@ -302,13 +302,13 @@ public final class PageService {
         Vec3 at = player.getEyePosition().add(player.getLookAngle().scale(0.7)).subtract(0, 0.3, 0);
         if (want == null || !GlyphLibrary.readsNearlyAs(want, r)) {
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.4f, 1.6f);
-            level.sendParticles(ParticleTypes.SMOKE, at.x, at.y, at.z, 6, 0.15, 0.15, 0.15, 0.01);
+            level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.smoke(ParticleTypes.SMOKE, 0.8f), at.x, at.y, at.z, 6, 0.15, 0.15, 0.15, 0.01);
             return;
         }
         Awakening.wake(stack);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 1.2f);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.RING_IGNITE.get(), SoundSource.PLAYERS, 0.8f, 1.1f);
-        level.sendParticles(ParticleTypes.END_ROD, at.x, at.y, at.z, 24, 0.25, 0.25, 0.25, 0.04);
+        level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.star(ParticleTypes.END_ROD), at.x, at.y, at.z, 24, 0.25, 0.25, 0.25, 0.04);
         MagicTrigger.fire(player, "awaken");
     }
 

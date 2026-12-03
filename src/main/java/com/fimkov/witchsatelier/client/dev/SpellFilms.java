@@ -89,6 +89,85 @@ final class SpellFilms {
         return out;
     }
 
+    /**
+     * The Drawn effect style prototype against the Classic one: the same spells filmed once in each style
+     * ({@code fx_classic_*}, {@code fx_drawn_*}), plus a takeoff on enchanted shoes out of a fall.
+     */
+    static List<VisualCheck.Shot> styleShots() {
+        List<VisualCheck.Shot> out = new ArrayList<>();
+        List<GlyphLibrary.Recipe> all = new ArrayList<>(GlyphLibrary.ALL);
+        all.addAll(GlyphLibrary.FORBIDDEN);
+        for (var style : com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.values()) {
+            String tag = "fx_" + style.name().toLowerCase(java.util.Locale.ROOT) + "_";
+            for (String name : List.of("fire_bolts", "fan_of_flame", "water_jet", "spilling_water", "wall_of_wind", "lantern")) {
+                var r = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
+                if (r != null) out.add(styled(recipeFilm(r), tag + name, style));
+            }
+            out.add(styled(takeoffFilm(), tag + "takeoff", style));
+        }
+        out.add(styled(takeoffFilm(), "fx_drawn_takeoff_noimpact", com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.DRAWN));
+        return out;
+    }
+
+    private static VisualCheck.Shot styled(VisualCheck.Shot s, String name, com.fimkov.witchsatelier.fx.FxConfig.EffectStyle style) {
+        Consumer<ServerLevel> setup = l -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                com.fimkov.witchsatelier.fx.FxConfig.EFFECT_STYLE.set(style);
+                com.fimkov.witchsatelier.fx.FxConfig.IMPACT_FRAMES.set(!name.endsWith("_noimpact"));
+            });
+            s.setup().accept(l);
+        };
+        return new VisualCheck.Shot(name, s.delay(), setup, s.eye(), s.yaw(), s.pitch(), s.firstPerson(), s.film(), s.during());
+    }
+
+    /** Falling, then the shoes take hold mid-fall (jump held): the takeoff curve, gust and impact frames. */
+    private static VisualCheck.Shot takeoffFilm() {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            var boots = new ItemStack(Items.LEATHER_BOOTS);
+            GlyphSketch g = new GlyphSketch(new Pt(0, 0), 0.85).ring(0, 360).sigil(Sigil.WIND, 0.55)
+                    .signs(SignType.LEVITATION, 4, Orientation.OUTWARD, 0.28, 45);
+            List<GlyphPages.PageStroke> halves = new ArrayList<>();
+            for (double[] d : g.strokes) {
+                float[] f = new float[d.length];
+                for (int i = 0; i < d.length; i++) f[i] = (float) d[i];
+                for (float[] part : PageKind.splitForSoles(f, 0.82f))
+                    halves.add(new GlyphPages.PageStroke(part, InkType.CONJURING));
+            }
+            boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1)
+                    .withPage(0, new GlyphPages.Page(List.copyOf(halves))));
+            p.setItemSlot(EquipmentSlot.FEET, boots);
+        };
+        int fallAt = 16, joinAt = 30;
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            if (t == fallAt) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+            }
+            if (t == joinAt) {
+                WitchsAtelier.LOGGER.info("[visualcheck] takeoff: shoes take hold at y {} falling {}", p.getY(), p.getDeltaMovement().y);
+                PageService.handleBootsJoin(p);
+            }
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                mc.player.setXRot(12);
+                mc.player.xRotO = 12;
+                mc.options.keyJump.setDown(t >= joinAt && t < joinAt + 36);
+                if (t >= 150) mc.options.keyJump.setDown(false);
+            });
+            if (t > joinAt && t < joinAt + 24 && t % 2 == 0)
+                WitchsAtelier.LOGGER.info("[visualcheck] takeoff t+{}: y {}", t - joinAt, String.format(java.util.Locale.ROOT, "%.2f", p.getY()));
+        };
+        return new VisualCheck.Shot("film_takeoff", 10, setup, new Vec3(0.5, 240.5, 6.5), 180, 12, false, 150, during);
+    }
+
     private static VisualCheck.Shot recipeFilm(GlyphLibrary.Recipe r) {
         String name = r.name();
         boolean wall = name.equals("stone_breaker");
