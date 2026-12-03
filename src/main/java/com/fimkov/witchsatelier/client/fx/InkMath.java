@@ -71,6 +71,46 @@ public final class InkMath {
         return (h & 0xFFFFFF) / (float) 0x7FFFFF - 1;
     }
 
+    /** Samples along a curling stroke's centre line ({@link #curve}): this many steps, so one more point. */
+    public static final int CURVE_STEPS = 16;
+
+    /**
+     * The centre line of a stroke of unit length that leans off its direction by {@code lean} radians at its tail and
+     * turns {@code curl} radians more by its head, the turn growing along it (a pen stroke that sweeps, then curls up
+     * at its end: a wind swirl, a wave's lip, a smoke curl). Writes {@link #CURVE_STEPS} + 1 points, x along the
+     * stroke's direction and y across it toward its bend side, into {@code out} from {@code off}; points are a unit of
+     * arc length apart in total, so a stroke curls in on itself rather than growing.
+     */
+    public static void curve(float lean, float curl, float[] out, int off) {
+        float x = 0, y = 0;
+        out[off] = 0;
+        out[off + 1] = 0;
+        float ds = 1f / CURVE_STEPS;
+        for (int i = 0; i < CURVE_STEPS; i++) {
+            float s = (i + 0.5f) * ds;
+            float a = lean + curl * s * s;
+            x += (float) Math.cos(a) * ds;
+            y += (float) Math.sin(a) * ds;
+            out[off + (i + 1) * 2] = x;
+            out[off + (i + 1) * 2 + 1] = y;
+        }
+    }
+
+    /** Interpolates a {@link #curve} table at {@code a} (0..1): x into {@code into[0]}, y into {@code into[1]}. */
+    public static void curveAt(float[] table, int off, float a, float[] into) {
+        float f = Math.max(0, Math.min(1, a)) * CURVE_STEPS;
+        int i = Math.min(CURVE_STEPS - 1, (int) f);
+        float k = f - i;
+        int o = off + i * 2;
+        into[0] = table[o] + (table[o + 2] - table[o]) * k;
+        into[1] = table[o + 1] + (table[o + 3] - table[o + 1]) * k;
+    }
+
+    /** {@code argb} with its alpha set to {@code alpha} (0..255). */
+    public static int alpha(int argb, int alpha) {
+        return (argb & 0xFFFFFF) | (Math.max(0, Math.min(255, alpha)) << 24);
+    }
+
     /** {@code argb} moved toward white by {@code t}. */
     public static int lighten(int argb, float t) {
         int r = (argb >> 16) & 255, g = (argb >> 8) & 255, b = argb & 255;

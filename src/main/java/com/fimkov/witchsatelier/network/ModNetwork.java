@@ -47,6 +47,7 @@ public final class ModNetwork {
         void badAppleStop(Payloads.BadAppleStop p);
         void strokeAck(Payloads.StrokeAck p);
         void drawingPose(Payloads.DrawingPose p);
+        void flightPuff(Payloads.FlightPuffFx p);
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
@@ -149,6 +150,10 @@ public final class ModNetwork {
         r.playToServer(Payloads.BootsJoin.TYPE, Payloads.BootsJoin.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleBootsJoin(sp);
         });
+        r.playToServer(Payloads.FlightPuff.TYPE, Payloads.FlightPuff.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.spell.FlightPuffs.relay(sp, p.kind());
+        });
+        r.playToClient(Payloads.FlightPuffFx.TYPE, Payloads.FlightPuffFx.CODEC, (p, ctx) -> { if (client != null) client.flightPuff(p); });
         r.playToClient(Payloads.ResetGlyphs.TYPE, Payloads.ResetGlyphs.CODEC, (p, ctx) -> { if (client != null) client.reset(); });
     }
 

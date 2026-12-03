@@ -105,6 +105,9 @@ public final class SpellFxClient {
             fx.born = now;
             FX.put(p.id(), fx);
 
+            // one ring a spell (its layers come as their own payloads, without the worn flag)
+            if ((p.mods() & GlyphService.WORN_FX) == 0 && p.id() > 0)
+                DrawnFx.glyphRing(p.ox(), p.oy(), p.oz(), p.nx(), p.ny(), p.nz(), p.handheld() ? 0.32 : p.radius(), 0xFF000000 | p.color());
             var me = Minecraft.getInstance().player;
             if (me != null && p.handheld() && p.id() > 0 && me.getUUID().equals(p.caster())) {
                 boolean off = PageKind.of(me.getOffhandItem()) != null;
@@ -116,6 +119,33 @@ public final class SpellFxClient {
         if (now < fx.born) fx.born = now;
         fx.seen = now;
         if (p.ticksLeft() == 0 && fx.ended < 0) fx.ended = now;
+    }
+
+    /**
+     * The Drawn style's moving parts of lasting spells, each tick: a water jet's curling spiral lines running along it
+     * and the curls of its splash where it ends.
+     */
+    public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || FX.isEmpty() || mc.isPaused() || !DrawnFx.drawn()) return;
+        long now = mc.level.getGameTime();
+        for (Fx fx : FX.values()) {
+            Payloads.SpellFx p = fx.p;
+            if (fx.ended >= 0 || p.length() <= 0 || (p.mods() & GlyphService.WORN_FX) != 0) continue;
+            if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] != Form.BEAM) continue;
+            if (((p.form() & 0xFF) >> 4) - 1 != Sigil.WATER.ordinal()) continue;
+            double len = p.length();
+            if (mc.player != null && mc.player.distanceToSqr(p.ox(), p.oy(), p.oz()) > 96 * 96) continue;
+            long k = now + p.id();
+            if (k % 2 == 0) {
+                double at = mc.level.random.nextDouble() * len * 0.8;
+                DrawnFx.spawn(StrokeParticle.Look.SPIRAL, p.ox() + p.dx() * at, p.oy() + p.dy() * at, p.oz() + p.dz() * at,
+                        p.dx() * 0.5, p.dy() * 0.5, p.dz() * 0.5, -1, (float) Math.max(0.8, Math.min(1.6, p.width() * 2)));
+            }
+            if (k % 4 == 0)
+                DrawnFx.spawn(StrokeParticle.Look.SPLASH, p.ox() + p.dx() * len, p.oy() + p.dy() * len, p.oz() + p.dz() * len,
+                        0, 0, 0, -1, 1.2f);
+        }
     }
 
     public static void clear() {

@@ -4,26 +4,35 @@ import com.fimkov.witchsatelier.fx.Drawn;
 import com.fimkov.witchsatelier.registry.ModParticles;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
+import org.joml.Vector3f;
 
 /**
- * One gesture of the Drawn effect style: a handful of uneven ink strokes (see {@link InkStroke}) drawn round one
- * point. Every stroke has its own length, width, bend, delay, life and speed; it is born as a point, shoots out to
- * its length, then snaps away (its tail races after its head), and its joints jitter on 2s, as hand-drawn effects
- * boil. The {@link Look} picks how the strokes are thrown: speed lines, wind slashes, flame tongues and sparks, burst
- * lines, splash arcs, drops, smoke curls, crackling ticks, and the shoes' air burst and broken shock ring.
+ * One gesture of the Drawn (storybook) effect style: a handful of uneven pen strokes (see {@link InkStroke}) drawn
+ * round one point, as magic is drawn in an illustrated book: a dark ink line round a light fill. Every stroke has its
+ * own length, width, sweep and curl, delay, life and speed; it is born as a point, draws itself out to its length,
+ * holds, then lifts away (its tail races after its head), and its joints boil on 2s, as hand-drawn animation does.
+ * Strokes can curl up at their ends ({@link InkMath#curve}), wind round an axis (spirals), fall, face the camera
+ * (sparkles), carry hatching (flames) and a soft light under them (glyph lines, sparkles, flames: drawn by a
+ * {@link HaloParticle}).
  * <p>
- * All strokes are made when the particle is (a few small arrays, sized for its look); each frame only
- * computes points into shared scratch arrays.
+ * The {@link Look} picks the gesture: streamlines, wind curves with leaves, inked flame tongues, a burst of pen lines
+ * with stipple, water curls, drops, smoke curls, sparkles, the shoes' gust of curling air, a glyph ring drawing itself,
+ * a water spiral and a trailing wind curl.
+ * <p>
+ * All strokes are made when the particle is (a few small arrays, sized for its look); each frame only computes points
+ * into shared scratch arrays.
  */
 public class StrokeParticle extends Particle {
     public enum Look {
-        STREAK(2), SICKLE(2), FLAME(4), BURST(12), SPLASH(10), DROP(1), WISP(3), CRACKLE(6), AIR_BURST(22), SHOCK_RING(12), SPEED(1);
+        STREAK(2), SPEED(1), SICKLE(3), LEAF(1), FLAME(3), BURST(16), SPLASH(10), DROP(1), WISP(3), STAR(4),
+        AIR_BURST(20), RING_TRACE(20), SPIRAL(2), TRAIL(1);
 
         /** The most strokes one particle of this look has. */
         final int max;
@@ -33,28 +42,41 @@ public class StrokeParticle extends Particle {
         }
     }
 
-    /** Wind and air: white lines with a deep teal ink edge (white alone vanishes against snow and cloud). */
-    static final int AIR_INK = 0xFF2C7462, AIR_CORE = 0xFFF4FFFA;
-    static final int FIRE_INK = 0xFFC22E16, FIRE_CORE = 0xFFFFD36A;
-    static final int FIRE_INNER_INK = 0xFFF07A1E, FIRE_INNER_CORE = 0xFFFFF6D2;
-    static final int SPARK_INK = 0xFFE0601A, SPARK_CORE = 0xFFFFF4C0;
-    static final int WATER_INK = 0xFF1C56A4, WATER_CORE = 0xFFE2F6FF;
+    /** Wind and air: a deep green-teal pen line round paper white. */
+    static final int AIR_INK = 0xFF1F4D42, AIR_FILL = 0xFFF3FCF7;
+    static final int FIRE_INK = 0xFF4A1810, FIRE_FILL = 0xFFFFB347;
+    static final int FIRE_INNER_INK = 0xFF8C2E10, FIRE_INNER_FILL = 0xFFFFEFC2;
+    /** The warm light under a flame: soft, never a blaze. */
+    static final int FIRE_GLOW = 0x48FF8A2A;
+    static final int WATER_INK = 0xFF153F73, WATER_FILL = 0xFFDDF3FF;
+    static final int LEAF_INK = 0xFF2F4A1E, LEAF_FILL = 0xFFC8E29A;
 
-    // per stroke, STRIDE floats: start offset, direction, bend direction, own velocity
+    // per stroke, STRIDE floats
     private static final int OX = 0, OY = 1, OZ = 2, DX = 3, DY = 4, DZ = 5, NX = 6, NY = 7, NZ = 8, VX = 9, VY = 10, VZ = 11,
-            LEN = 12, WID = 13, BEND = 14, JIT = 15, DELAY = 16, LIFE = 17, GROW = 18, SNAP = 19, EXPAND = 20, STRIDE = 21;
+            LEN = 12, WID = 13, BEND = 14, JIT = 15, DELAY = 16, LIFE = 17, GROW = 18, SNAP = 19, EXPAND = 20,
+            TRAD = 21, TWIST = 22, TPH = 23, SPIN = 24, GRAV = 25, STRIDE = 26;
+    private static final int CURVE = (InkMath.CURVE_STEPS + 1) * 2;
 
     private final Look look;
     private final float[] s;
-    /** Per stroke: segment count, taper mode, ink, core, seed, flags. */
-    private final int[] segs, taper, ink, core, seed;
-    private final boolean[] flicker, anchored;
+    /** Per stroke: segment count, taper mode, ink, fill, seed, glow (0 none), hatch lines. */
+    private final int[] segs, taper, ink, core, seed, glow, hatch;
+    private final boolean[] flicker, anchored, billboard, curled;
+    /** Curled strokes' centre lines ({@link InkMath#curve}), made with the first one. */
+    private float[] curves;
     private int n;
     private float reach;
+    private boolean glows;
     /** DROP: its one stroke follows the flight, head at the particle. */
     private boolean follow;
     private final float texU, texV;
     private AABB box;
+
+    private static final float[] XY = new float[2];
+
+    /** Timing for the harness: when on, the time spent laying strokes adds up in {@link #profileNs}. */
+    public static boolean profile;
+    public static long profileNs;
 
     public StrokeParticle(ClientLevel level, double x, double y, double z, double vx, double vy, double vz,
                           Look look, TextureAtlasSprite ink, int argb, float scale) {
@@ -75,8 +97,12 @@ public class StrokeParticle extends Particle {
         this.ink = new int[max];
         core = new int[max];
         seed = new int[max];
+        glow = new int[max];
+        hatch = new int[max];
         flicker = new boolean[max];
         anchored = new boolean[max];
+        billboard = new boolean[max];
+        curled = new boolean[max];
         build(scale, argb);
         float end = 0;
         for (int i = 0; i < n; i++) end = Math.max(end, s[i * STRIDE + DELAY] + s[i * STRIDE + LIFE]);
@@ -86,10 +112,17 @@ public class StrokeParticle extends Particle {
             float sp = (float) Math.sqrt(s[o + VX] * s[o + VX] + s[o + VY] * s[o + VY] + s[o + VZ] * s[o + VZ]);
             float off = (float) Math.sqrt(s[o + OX] * s[o + OX] + s[o + OY] * s[o + OY] + s[o + OZ] * s[o + OZ]);
             float life = s[o + LIFE] + s[o + DELAY];
-            reach = Math.max(reach, (off + s[o + LEN] * 1.5f) * (1 + s[o + EXPAND] * life) + sp * life);
+            reach = Math.max(reach, (off + s[o + LEN] * 1.5f + s[o + TRAD]) * (1 + s[o + EXPAND] * life) + sp * life
+                    + 0.5f * s[o + GRAV] * life * life);
+            if (glow[i] != 0) glows = true;
         }
-        reach += 0.5f + (float) Math.sqrt(vx * vx + vy * vy + vz * vz) * lifetime;
+        reach += 0.5f + (float) Math.sqrt(xd * xd + yd * yd + zd * zd) * lifetime * 2;
+        if (glows) Minecraft.getInstance().particleEngine.add(new HaloParticle(level, this, lifetime));
     }
+
+    double x() { return x; }
+    double y() { return y; }
+    double z() { return z; }
 
     // ------------------------------------------------------------------ the looks
 
@@ -101,187 +134,339 @@ public class StrokeParticle extends Particle {
         switch (look) {
             case STREAK -> {
                 if (!moving) { float a = r.nextFloat() * Mth.TWO_PI; fx = Mth.cos(a); fz = Mth.sin(a); fy = 0; }
-                float len = Math.min(2.5f, (0.45f + 0.6f * r.nextFloat()) * sc * (1 + 2.5f * vl));
-                int inkC = argb == -1 ? AIR_INK : InkMath.darken(argb, 0.45f), coreC = argb == -1 ? AIR_CORE : InkMath.lighten(argb, 0.45f);
-                int i = stroke(0, 0, 0, fx, fy, fz, len, (0.022f + 0.02f * r.nextFloat()) * sc, rnd(0.04f, 0.14f), 0.02f,
-                        r.nextInt(2), 6 + r.nextInt(5), 0.3f, 0.45f, InkMath.SPEAR, 4, inkC, coreC);
+                float len = Math.min(2.2f, (0.45f + 0.6f * r.nextFloat()) * sc * (1 + 2f * vl));
+                int inkC = argb == -1 ? AIR_INK : InkMath.darken(argb, 0.55f), coreC = argb == -1 ? AIR_FILL : InkMath.lighten(argb, 0.6f);
+                float cl = sign() * rnd(0.4f, 1.4f);
+                int i = stroke(0, 0, 0, fx, fy, fz, len, (0.016f + 0.012f * r.nextFloat()) * sc, 0, 0.015f,
+                        r.nextInt(2), 7 + r.nextInt(5), 0.3f, 0.5f, InkMath.SPEAR, 8, inkC, coreC);
+                curl(i, rnd(-0.15f, 0.15f), cl);
                 if (r.nextFloat() < 0.5f && i >= 0) {
                     int o = i * STRIDE;
-                    float off = 0.07f * sc;
-                    stroke(s[o + NX] * off, s[o + NY] * off, s[o + NZ] * off, fx, fy, fz, len * 0.65f, s[o + WID] * 0.6f, s[o + BEND], 0.02f,
-                            (int) s[o + DELAY] + 1, (int) s[o + LIFE] - 1, 0.3f, 0.45f, InkMath.SPEAR, 3, inkC, coreC);
+                    float off = 0.06f * sc;
+                    int k = stroke(s[o + NX] * off, s[o + NY] * off, s[o + NZ] * off, fx, fy, fz, len * 0.6f, s[o + WID] * 0.6f, 0, 0.015f,
+                            (int) s[o + DELAY] + 1, (int) s[o + LIFE] - 1, 0.3f, 0.5f, InkMath.SPEAR, 6, inkC, coreC);
+                    sameSide(k, i);
+                    curl(k, 0, cl * 1.2f);
                 }
                 friction = 0.88f;
             }
             case SPEED -> {
                 if (!moving) { fx = 0; fy = 1; fz = 0; }
-                float len = (1.2f + 1.6f * r.nextFloat()) * sc;
-                stroke(-fx * len * 0.5f, -fy * len * 0.5f, -fz * len * 0.5f, fx, fy, fz, len, (0.014f + 0.022f * r.nextFloat()) * sc,
-                        rnd(0.01f, 0.04f), 0.015f, 0, 6 + r.nextInt(4), 0.25f, 0.45f, InkMath.SPEAR, 4, AIR_INK, AIR_CORE);
+                float len = (1.1f + 1.3f * r.nextFloat()) * sc;
+                float sg = sign();
+                int i = stroke(-fx * len * 0.5f, -fy * len * 0.5f, -fz * len * 0.5f, fx, fy, fz, len, (0.010f + 0.010f * r.nextFloat()) * sc,
+                        0, 0.01f, 0, 6 + r.nextInt(4), 0.25f, 0.5f, InkMath.SPEAR, 8, AIR_INK, AIR_FILL);
+                curl(i, sg * rnd(0.1f, 0.25f), -sg * rnd(0.25f, 0.6f));
                 friction = 1f;
             }
             case SICKLE -> {
-                float a = r.nextFloat() * Mth.TWO_PI, dy = (r.nextFloat() - 0.5f) * 0.6f;
+                float a = r.nextFloat() * Mth.TWO_PI, dy = (r.nextFloat() - 0.5f) * 0.5f;
                 float dx = Mth.cos(a), dz = Mth.sin(a);
-                float len = (0.7f + 0.4f * r.nextFloat()) * sc;
-                float wid = (0.06f + 0.03f * r.nextFloat()) * sc;
-                int i = stroke(-dx * len * 0.5f, -dy * len * 0.5f, -dz * len * 0.5f, dx, dy, dz, len, wid, rnd(0.26f, 0.4f), 0.015f,
-                        0, 7 + r.nextInt(5), 0.22f, 0.5f, InkMath.SPEAR, 6, AIR_INK, AIR_CORE);
+                float dl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+                dx /= dl; dy /= dl; dz /= dl;
+                float len = (0.9f + 0.5f * r.nextFloat()) * sc;
+                float wid = (0.03f + 0.015f * r.nextFloat()) * sc;
+                float sg = sign(), lean = -sg * rnd(0.2f, 0.5f), cl = sg * rnd(2.4f, 3.6f);
+                int i = stroke(-dx * len * 0.5f, -dy * len * 0.5f, -dz * len * 0.5f, dx, dy, dz, len, wid, 0, 0.012f,
+                        0, 11 + r.nextInt(6), 0.3f, 0.55f, InkMath.SPEAR, 12, AIR_INK, AIR_FILL);
+                curl(i, lean, cl);
                 if (i >= 0 && r.nextFloat() < 0.6f) {
                     int o = i * STRIDE;
-                    float off = -0.13f * sc;
-                    stroke(s[o + OX] + s[o + NX] * off, s[o + OY] + s[o + NY] * off, s[o + OZ] + s[o + NZ] * off, dx, dy, dz, len * 0.7f,
-                            wid * 0.6f, s[o + BEND], 0.02f, 1, (int) s[o + LIFE] - 1, 0.22f, 0.5f, InkMath.SPEAR, 5, AIR_INK, AIR_CORE);
+                    float off = -0.1f * sc;
+                    int k = stroke(s[o + OX] + s[o + NX] * off, s[o + OY] + s[o + NY] * off, s[o + OZ] + s[o + NZ] * off, dx, dy, dz, len * 0.75f,
+                            wid * 0.55f, 0, 0.015f, 1, (int) s[o + LIFE] - 1, 0.3f, 0.55f, InkMath.SPEAR, 10, AIR_INK, AIR_FILL);
+                    sameSide(k, i);
+                    curl(k, lean, cl * 0.85f);
                 }
+                if (r.nextFloat() < 0.35f) leaf(sc, dx * len * rnd(-0.3f, 0.5f), (r.nextFloat() - 0.5f) * 0.3f * sc, dz * len * rnd(-0.3f, 0.5f),
+                        dx * 0.04f, 0.01f, dz * 0.04f, argb);
                 friction = 0.9f;
+            }
+            case LEAF -> {
+                leaf(sc, 0, 0, 0, 0, 0, 0, argb);
+                friction = 0.95f;
             }
             case FLAME -> {
                 int tongues = 2 + r.nextInt(2);
                 for (int k = 0; k < tongues; k++) {
                     boolean inner = k == tongues - 1;
-                    float lx = (r.nextFloat() - 0.5f) * 0.7f + fx * 0.5f, lz = (r.nextFloat() - 0.5f) * 0.7f + fz * 0.5f;
+                    float lx = (r.nextFloat() - 0.5f) * 0.6f + fx * 0.5f, lz = (r.nextFloat() - 0.5f) * 0.6f + fz * 0.5f;
                     float ly = 1 + Math.max(0, fy) * 0.5f;
                     float dl = (float) Math.sqrt(lx * lx + ly * ly + lz * lz);
-                    float len = (inner ? 0.2f + 0.15f * r.nextFloat() : 0.3f + 0.22f * r.nextFloat()) * sc;
+                    float len = (inner ? 0.22f + 0.14f * r.nextFloat() : 0.32f + 0.23f * r.nextFloat()) * sc;
                     int i = stroke((r.nextFloat() - 0.5f) * 0.12f * sc, 0, (r.nextFloat() - 0.5f) * 0.12f * sc, lx / dl, ly / dl, lz / dl,
-                            len, (inner ? 0.05f : 0.075f + 0.035f * r.nextFloat()) * sc, rnd(0.08f, 0.2f), 0.1f,
-                            r.nextInt(3), 6 + r.nextInt(5), 0.3f, 0.55f, InkMath.BASE, 5,
-                            inner ? FIRE_INNER_INK : FIRE_INK, inner ? FIRE_INNER_CORE : FIRE_CORE);
-                    if (i >= 0) { flicker[i] = true; anchored[i] = true; }
+                            len, (inner ? 0.05f : 0.075f + 0.03f * r.nextFloat()) * sc, 0, 0.06f,
+                            r.nextInt(3), 7 + r.nextInt(5), 0.3f, 0.55f, InkMath.BASE, 8,
+                            inner ? FIRE_INNER_INK : FIRE_INK, inner ? FIRE_INNER_FILL : FIRE_FILL);
+                    curl(i, rnd(-0.25f, 0.25f), sign() * rnd(0.5f, 1.3f));
+                    if (i >= 0) {
+                        flicker[i] = true;
+                        anchored[i] = true;
+                        if (!inner) {
+                            glow[i] = FIRE_GLOW;
+                            hatch[i] = 1 + r.nextInt(2);
+                        }
+                    }
                 }
-                if (r.nextFloat() < 0.6f) spark(sc, 1 + r.nextInt(4));
+                if (r.nextFloat() < 0.5f) spark(sc, 1 + r.nextInt(4));
                 friction = 0.94f;
             }
             case BURST -> {
-                int lines = 9 + r.nextInt(4);
-                int inkC = argb == -1 ? FIRE_INK : InkMath.darken(argb, 0.45f), coreC = argb == -1 ? FIRE_CORE : InkMath.lighten(argb, 0.35f);
+                int lines = 8 + r.nextInt(3);
+                int inkC = argb == -1 ? FIRE_INK : InkMath.darken(argb, 0.55f), coreC = argb == -1 ? FIRE_FILL : InkMath.lighten(argb, 0.5f);
                 for (int k = 0; k < lines; k++) {
                     float dy = r.nextFloat() * 2 - 1, a = r.nextFloat() * Mth.TWO_PI, h = (float) Math.sqrt(1 - dy * dy);
                     float dx = h * Mth.cos(a), dz = h * Mth.sin(a);
-                    float sp = (0.04f + 0.1f * r.nextFloat()) * sc;
-                    int i = stroke(dx * 0.12f * sc, dy * 0.12f * sc, dz * 0.12f * sc, dx, dy, dz, (0.35f + 0.55f * r.nextFloat()) * sc,
-                            (0.04f + 0.04f * r.nextFloat()) * sc * (k % 4 == 0 ? 1.5f : 1), rnd(0.02f, 0.1f), 0.03f,
-                            r.nextInt(3), 5 + r.nextInt(4), 0.25f, 0.4f, InkMath.HEAD, 4, inkC, coreC);
+                    float sp = (0.03f + 0.05f * r.nextFloat()) * sc;
+                    int i = stroke(dx * 0.1f * sc, dy * 0.1f * sc, dz * 0.1f * sc, dx, dy, dz, (0.3f + 0.3f * r.nextFloat()) * sc,
+                            (0.022f + 0.013f * r.nextFloat()) * sc, 0, 0.02f,
+                            r.nextInt(2), 6 + r.nextInt(4), 0.25f, 0.45f, InkMath.HEAD, 8, inkC, coreC);
+                    curl(i, 0, sign() * rnd(0.5f, 1.6f));
                     vel(i, dx * sp, dy * sp, dz * sp);
                 }
+                stipple(sc, 6, inkC);
                 xd *= 0.15; yd *= 0.15; zd *= 0.15;
                 friction = 0.8f;
             }
             case SPLASH -> {
                 int arcs = 5 + r.nextInt(3);
                 for (int k = 0; k < arcs; k++) {
-                    float a = (k + r.nextFloat() * 0.7f) * Mth.TWO_PI / arcs, el = rnd(0.6f, 1.2f);
+                    float a = (k + r.nextFloat() * 0.7f) * Mth.TWO_PI / arcs, el = rnd(0.75f, 1.25f);
                     float c = Mth.cos(el);
                     float dx = c * Mth.cos(a), dy = Mth.sin(el), dz = c * Mth.sin(a);
-                    int i = stroke(0, 0, 0, dx, dy, dz, (0.3f + 0.25f * r.nextFloat()) * sc, (0.035f + 0.025f * r.nextFloat()) * sc,
-                            0, 0.02f, r.nextInt(2), 6 + r.nextInt(4), 0.3f, 0.5f, InkMath.SPEAR, 5, WATER_INK, WATER_CORE);
-                    // bend down, in the arc's own vertical plane: a fountain's curve
-                    bendToward(i, 0, -1, 0, rnd(0.18f, 0.3f));
+                    int i = stroke(0, 0, 0, dx, dy, dz, (0.28f + 0.17f * r.nextFloat()) * sc, (0.024f + 0.012f * r.nextFloat()) * sc,
+                            0, 0.012f, r.nextInt(2), 8 + r.nextInt(5), 0.3f, 0.55f, InkMath.SPEAR, 10, WATER_INK, WATER_FILL);
+                    // curls outward and over, as a wave's lip
+                    bendToward(i, Mth.cos(a), 0, Mth.sin(a), 0.01f);
+                    curl(i, 0, rnd(2.0f, 3.2f));
                 }
                 int drops = 2 + r.nextInt(2);
                 for (int k = 0; k < drops; k++) {
                     float a = r.nextFloat() * Mth.TWO_PI, el = rnd(0.9f, 1.4f), c = Mth.cos(el);
                     float dx = c * Mth.cos(a), dy = Mth.sin(el), dz = c * Mth.sin(a);
-                    float sp = rnd(0.07f, 0.13f) * sc;
-                    int i = stroke(dx * 0.2f * sc, dy * 0.2f * sc, dz * 0.2f * sc, dx, dy, dz, 0.12f * sc, 0.03f * sc, 0, 0,
-                            1 + r.nextInt(3), 5 + r.nextInt(3), 0.2f, 0.6f, InkMath.HEAD, 2, WATER_INK, WATER_CORE);
+                    float sp = rnd(0.06f, 0.11f) * sc;
+                    int i = stroke(dx * 0.2f * sc, dy * 0.2f * sc, dz * 0.2f * sc, dx, dy, dz, 0.08f * sc, 0.03f * sc, 0, 0,
+                            1 + r.nextInt(3), 7 + r.nextInt(3), 0.2f, 0.7f, InkMath.HEAD, 2, WATER_INK, WATER_FILL);
                     vel(i, dx * sp, dy * sp, dz * sp);
+                    if (i >= 0) s[i * STRIDE + GRAV] = 0.02f * sc;
                 }
                 xd *= 0.15; yd *= 0.15; zd *= 0.15;
                 friction = 0.8f;
             }
             case DROP -> {
                 follow = true;
-                stroke(0, 0, 0, 0, -1, 0, 0.12f * sc, 0.032f * sc, 0, 0, 0, 24 + r.nextInt(16), 0.05f, 0.92f, InkMath.HEAD, 2, WATER_INK, WATER_CORE);
+                stroke(0, 0, 0, 0, -1, 0, 0.12f * sc, 0.03f * sc, 0, 0, 0, 24 + r.nextInt(16), 0.05f, 0.92f, InkMath.HEAD, 2, WATER_INK, WATER_FILL);
                 gravity = 0.9f;
                 friction = 0.98f;
                 hasPhysics = true;
                 orientDrop();
             }
             case WISP -> {
-                int coreC = argb == -1 ? Drawn.SMOKE : argb, inkC = InkMath.darken(coreC, 0.5f);
+                int coreC = argb == -1 ? Drawn.SMOKE : argb, inkC = InkMath.darken(coreC, 0.55f);
                 int curls = 2 + r.nextInt(2);
                 for (int k = 0; k < curls; k++) {
                     float a = r.nextFloat() * Mth.TWO_PI, dy = (r.nextFloat() - 0.3f) * 0.8f;
                     float dx = Mth.cos(a), dz = Mth.sin(a);
-                    float len = (0.25f + 0.2f * r.nextFloat()) * sc;
-                    stroke((r.nextFloat() - 0.5f) * 0.25f * sc - dx * len * 0.5f, (r.nextFloat() - 0.5f) * 0.2f * sc,
-                            (r.nextFloat() - 0.5f) * 0.25f * sc - dz * len * 0.5f, dx, dy, dz, len, (0.03f + 0.02f * r.nextFloat()) * sc,
-                            rnd(0.35f, 0.5f), 0.03f, r.nextInt(5), 11 + r.nextInt(7), 0.4f, 0.6f, InkMath.SPEAR, 5, inkC, coreC);
+                    float dl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    dx /= dl; dy /= dl; dz /= dl;
+                    float len = (0.3f + 0.2f * r.nextFloat()) * sc;
+                    int i = stroke((r.nextFloat() - 0.5f) * 0.25f * sc - dx * len * 0.4f, (r.nextFloat() - 0.5f) * 0.2f * sc,
+                            (r.nextFloat() - 0.5f) * 0.25f * sc - dz * len * 0.4f, dx, dy, dz, len, (0.022f + 0.013f * r.nextFloat()) * sc,
+                            0, 0.02f, r.nextInt(4), 12 + r.nextInt(7), 0.4f, 0.6f, InkMath.SPEAR, 12, inkC, coreC);
+                    curl(i, rnd(-0.4f, 0.4f), sign() * rnd(3.8f, 5.6f));
                 }
                 friction = 0.92f;
             }
-            case CRACKLE -> {
-                int coreC = InkMath.lighten(argb == -1 ? Drawn.SPARK : argb, 0.3f), inkC = InkMath.darken(argb == -1 ? Drawn.SPARK : argb, 0.45f);
-                int ticks = 4 + r.nextInt(3);
-                for (int k = 0; k < ticks; k++) {
-                    float dy = r.nextFloat() * 2 - 1, a = r.nextFloat() * Mth.TWO_PI, h = (float) Math.sqrt(1 - dy * dy);
-                    float dx = h * Mth.cos(a), dz = h * Mth.sin(a);
-                    float off = rnd(0.06f, 0.14f) * sc, sp = rnd(0.01f, 0.03f) * sc;
-                    int i = stroke(dx * off, dy * off, dz * off, dx, dy, dz, rnd(0.15f, 0.3f) * sc, rnd(0.022f, 0.038f) * sc, rnd(0, 0.15f), 0.08f,
-                            r.nextInt(7), 3 + r.nextInt(3), 0.35f, 0.55f, InkMath.HEAD, 3, inkC, coreC);
-                    vel(i, dx * sp, dy * sp, dz * sp);
+            case STAR -> {
+                int c = argb == -1 ? Drawn.SPARK : argb;
+                int fill = InkMath.lighten(c, 0.65f), inkC = InkMath.darken(c, 0.5f), gl = InkMath.alpha(c, 0x60);
+                float len = rnd(0.2f, 0.32f) * sc, wid = rnd(0.026f, 0.034f) * sc;
+                int delay = r.nextInt(3), life = 8 + r.nextInt(6);
+                float tilt = rnd(-0.25f, 0.25f), ct = Mth.cos(tilt), st = Mth.sin(tilt);
+                star(-st, ct, len, wid, delay, life, inkC, fill, gl);
+                star(ct, st, len * rnd(0.6f, 0.75f), wid * 0.85f, delay, life, inkC, fill, gl);
+                if (r.nextFloat() < 0.5f) {
+                    float d = 0.7071f;
+                    star(d * (ct - st), d * (st + ct), len * 0.32f, wid * 0.6f, delay + 1, life - 2, inkC, fill, 0);
+                    star(d * (ct + st), d * (st - ct), len * 0.32f, wid * 0.6f, delay + 1, life - 2, inkC, fill, 0);
                 }
-                friction = 0.9f;
+                friction = 0.92f;
             }
             case AIR_BURST -> {
-                int lines = 18 + r.nextInt(5);
+                float nx = 0, ny = 1, nz = 0;
+                if (moving) { nx = fx; ny = fy; nz = fz; }
+                // two axes in the plane the gust spreads over
+                float ex = ny * 0 - nz * 1, ey = nz * 0 - nx * 0, ez = nx * 1 - ny * 0;
+                float el = (float) Math.sqrt(ex * ex + ey * ey + ez * ez);
+                if (el < 1e-3f) { ex = 1; ey = 0; ez = 0; el = 1; }
+                ex /= el; ey /= el; ez /= el;
+                float gx = ny * ez - nz * ey, gy = nz * ex - nx * ez, gz = nx * ey - ny * ex;
+                int lines = 12 + r.nextInt(5);
                 for (int k = 0; k < lines; k++) {
-                    float a = (k + r.nextFloat() * 0.8f) * Mth.TWO_PI / lines;
-                    float dx = Mth.cos(a), dz = Mth.sin(a), dy = -rnd(0, 0.14f);
+                    float a = (k + r.nextFloat() * 0.8f) * Mth.TWO_PI / lines, ca = Mth.cos(a), sa = Mth.sin(a);
+                    float drop = rnd(-0.06f, 0.1f);
+                    float dx = ex * ca + gx * sa - nx * drop, dy = ey * ca + gy * sa - ny * drop, dz = ez * ca + gz * sa - nz * drop;
                     float dl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
                     dx /= dl; dy /= dl; dz /= dl;
-                    float off = rnd(0.3f, 0.6f) * sc, sp = rnd(0.22f, 0.7f) * sc;
+                    float off = rnd(0.2f, 0.45f) * sc, sp = rnd(0.12f, 0.32f) * sc;
                     boolean bold = r.nextInt(4) == 0;
-                    int i = stroke(dx * off, dy * off - 0.05f, dz * off, dx, dy, dz, rnd(1.0f, 2.4f) * sc,
-                            rnd(0.022f, 0.045f) * sc * (bold ? 1.9f : 1), rnd(0, 0.14f), 0.035f, r.nextInt(3), 7 + r.nextInt(6),
-                            0.2f, 0.4f, InkMath.HEAD, 5, AIR_INK, AIR_CORE);
+                    int i = stroke(dx * off, dy * off, dz * off, dx, dy, dz, rnd(1.1f, 2.1f) * sc,
+                            rnd(0.028f, 0.05f) * sc * (bold ? 1.5f : 1), 0, 0.012f, r.nextInt(2), 11 + r.nextInt(6),
+                            0.25f, 0.5f, InkMath.SPEAR, 12, AIR_INK, AIR_FILL);
                     vel(i, dx * sp, dy * sp, dz * sp);
-                    if (i >= 0) bendToward(i, -dz, 0.3f, dx, s[i * STRIDE + BEND] * (r.nextBoolean() ? 1 : -1));
+                    // curls sideways in the gust's own plane, like a drawn swirl of air
+                    float sg = sign();
+                    bendToward(i, (-ex * sa + gx * ca) * sg, (-ey * sa + gy * ca) * sg, (-ez * sa + gz * ca) * sg, 0.01f);
+                    curl(i, rnd(-0.1f, 0.25f), rnd(1.4f, 3.4f));
                 }
+                int swirls = 3 + r.nextInt(2);
+                for (int k = 0; k < swirls; k++) {
+                    float a = r.nextFloat() * Mth.TWO_PI, ca = Mth.cos(a), sa = Mth.sin(a);
+                    float rx = ex * ca + gx * sa, ry = ey * ca + gy * sa, rz = ez * ca + gz * sa;
+                    float rad = rnd(0.9f, 1.3f) * sc;
+                    int i = stroke(rx * rad, ry * rad, rz * rad, rx, ry, rz, rnd(0.3f, 0.42f) * sc, rnd(0.022f, 0.03f) * sc, 0, 0.015f,
+                            2 + r.nextInt(3), 12 + r.nextInt(5), 0.35f, 0.6f, InkMath.SPEAR, 12, AIR_INK, AIR_FILL);
+                    bendToward(i, nx, ny, nz, 0.01f);
+                    curl(i, 0, rnd(4.5f, 5.8f));
+                    vel(i, rx * 0.08f * sc + nx * 0.02f, ry * 0.08f * sc + ny * 0.02f, rz * 0.08f * sc + nz * 0.02f);
+                }
+                xd = yd = zd = 0;
+                friction = 1;
             }
-            case SHOCK_RING -> {
-                int arcs = 9 + r.nextInt(4);
-                float rad = 0.6f * sc;
+            case RING_TRACE -> {
+                float rad = Math.max(0.2f, vl);
+                float nx = moving ? fx : 0, ny = moving ? fy : 1, nz = moving ? fz : 0;
+                float ex = -nz, ey = 0, ez = nx;
+                float el = (float) Math.sqrt(ex * ex + ez * ez);
+                if (el < 1e-3f) { ex = 1; ez = 0; el = 1; }
+                ex /= el; ez /= el;
+                float gx = ny * ez - nz * ey, gy = nz * ex - nx * ez, gz = nx * ey - ny * ex;
+                int c = argb == -1 ? Drawn.SPARK : argb;
+                int fill = InkMath.lighten(c, 0.6f), inkC = InkMath.darken(c, 0.55f), gl = InkMath.alpha(InkMath.lighten(c, 0.2f), 0x70);
+                int arcs = 14;
+                float phase = r.nextFloat() * Mth.TWO_PI, step = Mth.TWO_PI / arcs;
+                float thick = sc * Math.min(1.6f, 0.75f + rad * 0.2f);
                 for (int k = 0; k < arcs; k++) {
-                    float span = Mth.TWO_PI / arcs * rnd(0.45f, 0.8f);
-                    float a0 = (k + r.nextFloat() * 0.3f) * Mth.TWO_PI / arcs, a1 = a0 + span, am = (a0 + a1) * 0.5f;
-                    float x0 = Mth.cos(a0) * rad, z0 = Mth.sin(a0) * rad, x1 = Mth.cos(a1) * rad, z1 = Mth.sin(a1) * rad;
-                    float cx = x1 - x0, cz = z1 - z0, chord = (float) Math.sqrt(cx * cx + cz * cz);
+                    float span = step * rnd(1.08f, 1.3f);
+                    float a0 = phase + k * step - step * 0.1f, a1 = a0 + span, am = (a0 + a1) * 0.5f;
+                    float r0 = rad * rnd(0.985f, 1.015f), r1 = rad * rnd(0.985f, 1.015f);
+                    float x0 = (ex * Mth.cos(a0) + gx * Mth.sin(a0)) * r0, y0 = (ey * Mth.cos(a0) + gy * Mth.sin(a0)) * r0, z0 = (ez * Mth.cos(a0) + gz * Mth.sin(a0)) * r0;
+                    float x1 = (ex * Mth.cos(a1) + gx * Mth.sin(a1)) * r1, y1 = (ey * Mth.cos(a1) + gy * Mth.sin(a1)) * r1, z1 = (ez * Mth.cos(a1) + gz * Mth.sin(a1)) * r1;
+                    float cx = x1 - x0, cy = y1 - y0, cz = z1 - z0, chord = (float) Math.sqrt(cx * cx + cy * cy + cz * cz);
                     float sag = rad * (1 - Mth.cos(span * 0.5f));
-                    float y0 = (r.nextFloat() - 0.5f) * 0.08f * sc;
-                    int i = stroke(x0, y0, z0, cx / chord, 0, cz / chord, chord, rnd(0.04f, 0.08f) * sc, sag / chord, 0.03f,
-                            r.nextInt(2), 7 + r.nextInt(4), 0.15f, 0.5f, InkMath.SPEAR, 4, AIR_INK, AIR_CORE);
+                    int i = stroke(x0 + nx * 0.06f, y0 + ny * 0.06f, z0 + nz * 0.06f, cx / chord, cy / chord, cz / chord, chord,
+                            rnd(0.035f, 0.055f) * thick, sag / chord, 0.006f, Math.round(k * 0.7f), 26 + r.nextInt(7),
+                            0.25f, 0.75f, InkMath.SPEAR, 4, inkC, fill);
                     if (i >= 0) {
                         int o = i * STRIDE;
-                        s[o + NX] = Mth.cos(am);
-                        s[o + NY] = 0;
-                        s[o + NZ] = Mth.sin(am);
-                        s[o + EXPAND] = rnd(0.18f, 0.26f);
+                        s[o + NX] = ex * Mth.cos(am) + gx * Mth.sin(am);
+                        s[o + NY] = ey * Mth.cos(am) + gy * Mth.sin(am);
+                        s[o + NZ] = ez * Mth.cos(am) + gz * Mth.sin(am);
+                        glow[i] = gl;
                     }
                 }
+                // the spell rising out of the drawing: thin curls lifting off the ring
+                int curls = 6;
+                for (int k = 0; k < curls; k++) {
+                    float a = phase + (k + r.nextFloat() * 0.6f) * Mth.TWO_PI / curls;
+                    float ox = (ex * Mth.cos(a) + gx * Mth.sin(a)) * rad, oy = (ey * Mth.cos(a) + gy * Mth.sin(a)) * rad, oz = (ez * Mth.cos(a) + gz * Mth.sin(a)) * rad;
+                    float len = rnd(0.5f, 0.9f) * sc * Math.min(2f, (float) Math.sqrt(rad));
+                    int i = stroke(ox, oy, oz, nx, ny, nz, len, rnd(0.018f, 0.026f) * sc, 0, 0.01f, 8 + r.nextInt(7), 14 + r.nextInt(7),
+                            0.4f, 0.6f, InkMath.SPEAR, 10, inkC, fill);
+                    float sg = sign();
+                    bendToward(i, ox, oy, oz, 0.01f);
+                    curl(i, sg * rnd(0.1f, 0.35f), -sg * rnd(1.8f, 3.2f));
+                    vel(i, nx * 0.03f, ny * 0.03f, nz * 0.03f);
+                    if (i >= 0) glow[i] = gl;
+                }
+                xd = yd = zd = 0;
+                friction = 1;
             }
-        }
-        if (look == Look.AIR_BURST || look == Look.SHOCK_RING) {
-            xd = yd = zd = 0;
-            friction = 1;
+            case SPIRAL -> {
+                if (!moving) { fx = 0; fy = 1; fz = 0; }
+                float len = rnd(1.4f, 2.4f) * sc, rad = rnd(0.14f, 0.22f) * sc, ph = r.nextFloat() * Mth.TWO_PI, tw = rnd(4f, 7f);
+                for (int k = 0; k < 2; k++) {
+                    boolean lineOnly = k == 1;
+                    int i = stroke(-fx * len * 0.5f, -fy * len * 0.5f, -fz * len * 0.5f, fx, fy, fz, len * (lineOnly ? 0.8f : 1),
+                            (lineOnly ? 0.012f : 0.024f) * sc, 0, 0.006f, k, 8 + r.nextInt(5), 0.3f, 0.5f, InkMath.SPEAR, 12,
+                            WATER_INK, lineOnly ? 0xFFFFFFFF : WATER_FILL);
+                    if (i >= 0) {
+                        int o = i * STRIDE;
+                        s[o + TRAD] = rad * (lineOnly ? 0.75f : 1);
+                        s[o + TWIST] = tw;
+                        s[o + TPH] = ph + (lineOnly ? Mth.PI : 0);
+                        s[o + SPIN] = 0.35f;
+                    }
+                }
+                friction = 1;
+            }
+            case TRAIL -> {
+                if (!moving) { fx = 0; fy = -1; fz = 0; }
+                float len = Mth.clamp(vl * 2.5f, 0.5f, 2.0f) * sc;
+                int i = stroke(0, 0, 0, -fx, -fy, -fz, len, rnd(0.016f, 0.026f) * sc, 0, 0.01f, 0, 8 + r.nextInt(5),
+                        0.3f, 0.5f, InkMath.SPEAR, 12, AIR_INK, AIR_FILL);
+                curl(i, rnd(-0.1f, 0.1f), sign() * rnd(1.2f, 2.6f));
+                xd *= 0.1; yd *= 0.1; zd *= 0.1;
+                friction = 0.9f;
+            }
         }
     }
 
-    /** A fire spark: a short bright streak shot up and out after a delay. */
+    /** A leaf or speck the wind carries: a small bent pen shape that flutters. */
+    private void leaf(float sc, float ox, float oy, float oz, float vx, float vy, float vz, int argb) {
+        var r = random;
+        float a = r.nextFloat() * Mth.TWO_PI, dy = rnd(-0.5f, 0.5f);
+        int inkC = argb == -1 || argb == Drawn.CLOUD ? LEAF_INK : InkMath.darken(argb, 0.55f);
+        int coreC = argb == -1 || argb == Drawn.CLOUD ? LEAF_FILL : InkMath.lighten(argb, 0.4f);
+        int i = stroke(ox, oy, oz, Mth.cos(a), dy, Mth.sin(a), rnd(0.08f, 0.13f) * sc, rnd(0.032f, 0.042f) * sc, 0.3f, 0.2f,
+                r.nextInt(3), 24 + r.nextInt(12), 0.15f, 0.8f, InkMath.SPEAR, 3, inkC, coreC);
+        vel(i, vx, vy, vz);
+    }
+
+    /** A fire spark: a short pen streak flicked up and out after a delay. */
     private void spark(float sc, int delay) {
         var r = random;
         float dx = (r.nextFloat() - 0.5f) * 1.2f, dy = 1, dz = (r.nextFloat() - 0.5f) * 1.2f;
         float l = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
         dx /= l; dy /= l; dz /= l;
-        float sp = rnd(0.1f, 0.18f) * sc;
-        int i = stroke(dx * 0.1f * sc, dy * 0.1f * sc, dz * 0.1f * sc, dx, dy, dz, 0.13f * sc, 0.022f * sc, rnd(0, 0.2f), 0.05f,
-                delay, 4 + r.nextInt(3), 0.3f, 0.5f, InkMath.SPEAR, 3, SPARK_INK, SPARK_CORE);
+        float sp = rnd(0.08f, 0.14f) * sc;
+        int i = stroke(dx * 0.1f * sc, dy * 0.1f * sc, dz * 0.1f * sc, dx, dy, dz, 0.12f * sc, 0.02f * sc, 0, 0.03f,
+                delay, 5 + r.nextInt(3), 0.3f, 0.5f, InkMath.SPEAR, 4, FIRE_INK, FIRE_INNER_FILL);
+        curl(i, 0, sign() * rnd(0.6f, 1.5f));
         vel(i, dx * sp, dy * sp, dz * sp);
+    }
+
+    /** Stipple: tiny dots of ink thrown out round the middle. */
+    private void stipple(float sc, int count, int inkC) {
+        var r = random;
+        for (int k = 0; k < count; k++) {
+            float dy = r.nextFloat() * 2 - 1, a = r.nextFloat() * Mth.TWO_PI, h = (float) Math.sqrt(1 - dy * dy);
+            float dx = h * Mth.cos(a), dz = h * Mth.sin(a), off = rnd(0.15f, 0.45f) * sc, sp = rnd(0.01f, 0.03f) * sc;
+            int i = stroke(dx * off, dy * off, dz * off, dx, dy, dz, 0.035f * sc, 0.024f * sc, 0, 0, 1 + r.nextInt(4), 5 + r.nextInt(4),
+                    0.2f, 0.6f, InkMath.SPEAR, 1, inkC, inkC);
+            vel(i, dx * sp, dy * sp, dz * sp);
+        }
+    }
+
+    /** One ray of a sparkle, in the camera's plane: {@code (dx, dy)} right and up, through the middle. */
+    private void star(float dx, float dy, float len, float wid, int delay, int life, int inkC, int fill, int gl) {
+        int i = stroke(-dx * len * 0.5f, -dy * len * 0.5f, 0, dx, dy, 0, len, wid, 0, 0, delay, life, 0.35f, 0.6f, InkMath.SPEAR, 4, inkC, fill);
+        if (i < 0) return;
+        int o = i * STRIDE;
+        s[o + NX] = -dy;
+        s[o + NY] = dx;
+        s[o + NZ] = 0;
+        billboard[i] = true;
+        flicker[i] = true;
+        glow[i] = gl;
     }
 
     private float rnd(float a, float b) {
         return a + (b - a) * random.nextFloat();
+    }
+
+    private float sign() {
+        return random.nextBoolean() ? 1 : -1;
     }
 
     /** Adds a stroke; its bend side is a random direction across it. Returns its index, or -1 when full. */
@@ -305,6 +490,20 @@ public class StrokeParticle extends Particle {
         core[i] = coreC;
         seed[i] = random.nextInt();
         return i;
+    }
+
+    /** Stroke {@code i} sweeps off its direction by {@code lean} and curls {@code curl} radians by its head. */
+    private void curl(int i, float lean, float curl) {
+        if (i < 0) return;
+        if (curves == null) curves = new float[segs.length * CURVE];
+        InkMath.curve(lean, curl, curves, i * CURVE);
+        curled[i] = true;
+    }
+
+    /** Stroke {@code k} bends to the same side as stroke {@code i}. */
+    private void sameSide(int k, int i) {
+        if (k < 0 || i < 0) return;
+        System.arraycopy(s, i * STRIDE + NX, s, k * STRIDE + NX, 3);
     }
 
     private void vel(int i, float vx, float vy, float vz) {
@@ -346,6 +545,12 @@ public class StrokeParticle extends Particle {
         switch (look) {
             case FLAME -> yd += 0.003;
             case WISP -> yd += 0.002;
+            case STAR -> yd += 0.001;
+            case LEAF -> {
+                yd -= 0.003;
+                xd += Mth.sin(age * 0.35f + seed[0]) * 0.004;
+                zd += Mth.cos(age * 0.29f + seed[0]) * 0.004;
+            }
             case DROP -> {
                 if (onGround) {
                     if (DrawnFx.drawn())
@@ -361,53 +566,109 @@ public class StrokeParticle extends Particle {
 
     @Override
     public void render(VertexConsumer buffer, Camera camera, float partialTicks) {
+        draw(buffer, camera, partialTicks, false);
+    }
+
+    /** The glowing strokes' soft light, for the {@link HaloParticle}. */
+    void renderGlow(VertexConsumer buffer, Camera camera, float partialTicks) {
+        draw(buffer, camera, partialTicks, true);
+    }
+
+    private void draw(VertexConsumer buffer, Camera camera, float partialTicks, boolean light) {
+        long t0 = profile ? System.nanoTime() : 0;
         var cam = camera.getPosition();
         float px = (float) (Mth.lerp(partialTicks, xo, x) - cam.x);
         float py = (float) (Mth.lerp(partialTicks, yo, y) - cam.y);
         float pz = (float) (Mth.lerp(partialTicks, zo, z) - cam.z);
         float now = age + partialTicks;
         int step = age >> 1;
-        float[] P = InkStroke.P, W = InkStroke.W;
+        Vector3f left = camera.getLeftVector(), up = camera.getUpVector();
         for (int i = 0; i < n; i++) {
-            int o = i * STRIDE;
-            float t = now - s[o + DELAY], life = s[o + LIFE];
-            if (t <= 0 || t >= life) continue;
-            float p = t / life;
-            float head = InkMath.head(p, s[o + GROW]), tail = InkMath.tail(p, s[o + SNAP]);
-            if (head - tail < 0.02f) continue;
-            float len = s[o + LEN];
-            if (flicker[i]) len *= 0.78f + 0.36f * (InkMath.noise(seed[i], 99, step) * 0.5f + 0.5f);
-            float grow = 1 + s[o + EXPAND] * t;
-            // snapping away: the stroke is also flung on along itself
-            float fling = tail * tail * 0.35f * len;
-            float vx = s[o + VX] * t, vy = s[o + VY] * t, vz = s[o + VZ] * t;
-            float dx = s[o + DX], dy = s[o + DY], dz = s[o + DZ];
-            float nx = s[o + NX], ny = s[o + NY], nz = s[o + NZ];
-            // second axis across the stroke, for jitter
-            float mx = dy * nz - dz * ny, my = dz * nx - dx * nz, mz = dx * ny - dy * nx;
-            float bend = s[o + BEND] * len, jit = s[o + JIT] * len;
-            float wid = s[o + WID] * Math.min(1, 0.35f + 2.5f * (head - tail));
-            int seg = segs[i];
-            for (int k = 0; k <= seg; k++) {
-                float u = (float) k / seg;
-                float a = tail + (head - tail) * u;
-                float along = a * len + fling;
-                float arc = 4 * a * (1 - a) * bend;
-                float j1 = 0, j2 = 0;
-                if (jit > 0 && !(anchored[i] && k == 0)) {
-                    j1 = InkMath.noise(seed[i], k, step) * jit;
-                    j2 = InkMath.noise(seed[i], k + 17, step) * jit;
-                }
-                float lx = s[o + OX] + dx * along + nx * (arc + j1) + mx * j2;
-                float ly = s[o + OY] + dy * along + ny * (arc + j1) + my * j2;
-                float lz = s[o + OZ] + dz * along + nz * (arc + j1) + mz * j2;
-                P[k * 3] = px + lx * grow + vx;
-                P[k * 3 + 1] = py + ly * grow + vy;
-                P[k * 3 + 2] = pz + lz * grow + vz;
-                W[k] = wid * InkMath.taper(taper[i], u);
+            if (light && glow[i] == 0) continue;
+            int pts = shape(i, now, step, px, py, pz, left, up);
+            if (pts == 0) continue;
+            float wid = s[i * STRIDE + WID];
+            if (light) {
+                InkStroke.emitGlow(buffer, null, pts, 0, 0, 0, Math.max(0.05f, wid * 2.6f), glow[i], texU, texV, 0xF000F0);
+            } else {
+                InkStroke.emit(buffer, null, pts, 0, 0, 0, Math.max(0.005f, wid * 0.3f), ink[i], core[i], texU, texV, 0xF000F0);
+                if (hatch[i] > 0)
+                    InkStroke.hatch(buffer, null, pts, 0, 0, 0, 0.08f, 0.45f, hatch[i], Math.max(0.0035f, wid * 0.12f), 0.45f, ink[i], texU, texV, 0xF000F0);
             }
-            InkStroke.emit(buffer, null, seg + 1, 0, 0, 0, Math.max(0.006f, s[o + WID] * 0.32f), ink[i], core[i], texU, texV, 0xF000F0);
         }
+        if (profile) profileNs += System.nanoTime() - t0;
+    }
+
+    /** Lays stroke {@code i} at this moment into {@link InkStroke#P} and {@link InkStroke#W}; returns its point count, 0 when not showing. */
+    private int shape(int i, float now, int step, float px, float py, float pz, Vector3f left, Vector3f up) {
+        int o = i * STRIDE;
+        float t = now - s[o + DELAY], life = s[o + LIFE];
+        if (t <= 0 || t >= life) return 0;
+        float p = t / life;
+        float head = InkMath.head(p, s[o + GROW]), tail = InkMath.tail(p, s[o + SNAP]);
+        if (head - tail < 0.02f) return 0;
+        float[] P = InkStroke.P, W = InkStroke.W;
+        float len = s[o + LEN];
+        if (flicker[i]) len *= 0.78f + 0.36f * (InkMath.noise(seed[i], 99, step) * 0.5f + 0.5f);
+        float grow = 1 + s[o + EXPAND] * t;
+        // lifting away: the stroke is also flung on along itself
+        float fling = tail * tail * 0.3f * len;
+        float vx = s[o + VX] * t, vy = s[o + VY] * t - 0.5f * s[o + GRAV] * t * t, vz = s[o + VZ] * t;
+        float dx = s[o + DX], dy = s[o + DY], dz = s[o + DZ];
+        float nx = s[o + NX], ny = s[o + NY], nz = s[o + NZ];
+        float ox = s[o + OX], oy = s[o + OY], oz = s[o + OZ];
+        if (billboard[i]) {
+            // right = -left; the stored vectors are (right, up) in the camera's plane
+            float rx = -left.x(), ry = -left.y(), rz = -left.z();
+            float wx = dx * rx + dy * up.x(), wy = dx * ry + dy * up.y(), wz = dx * rz + dy * up.z();
+            float qx = nx * rx + ny * up.x(), qy = nx * ry + ny * up.y(), qz = nx * rz + ny * up.z();
+            float ax = ox * rx + oy * up.x(), ay = ox * ry + oy * up.y(), az = ox * rz + oy * up.z();
+            dx = wx; dy = wy; dz = wz;
+            nx = qx; ny = qy; nz = qz;
+            ox = ax; oy = ay; oz = az;
+        }
+        // second axis across the stroke, for jitter and spirals
+        float mx = dy * nz - dz * ny, my = dz * nx - dx * nz, mz = dx * ny - dy * nx;
+        float bend = s[o + BEND] * len, jit = s[o + JIT] * len;
+        float wid = s[o + WID] * Math.min(1, 0.35f + 2.5f * (head - tail));
+        float trad = s[o + TRAD] * grow;
+        int seg = segs[i];
+        boolean c = curled[i];
+        for (int k = 0; k <= seg; k++) {
+            float u = (float) k / seg;
+            float a = tail + (head - tail) * u;
+            float along, across;
+            if (c) {
+                InkMath.curveAt(curves, i * CURVE, a, XY);
+                along = XY[0] * len + fling;
+                across = XY[1] * len;
+            } else {
+                along = a * len + fling;
+                across = 4 * a * (1 - a) * bend;
+            }
+            float j1 = 0, j2 = 0;
+            if (jit > 0 && !(anchored[i] && k == 0)) {
+                j1 = InkMath.noise(seed[i], k, step) * jit;
+                j2 = InkMath.noise(seed[i], k + 17, step) * jit;
+            }
+            float lx = ox + dx * along + nx * (across + j1) + mx * j2;
+            float ly = oy + dy * along + ny * (across + j1) + my * j2;
+            float lz = oz + dz * along + nz * (across + j1) + mz * j2;
+            if (trad > 0) {
+                float th = s[o + TPH] + s[o + TWIST] * a + s[o + SPIN] * t;
+                float cs = Mth.cos(th) * trad, sn = Mth.sin(th) * trad;
+                lx += nx * cs + mx * sn;
+                ly += ny * cs + my * sn;
+                lz += nz * cs + mz * sn;
+            }
+            P[k * 3] = px + lx * grow + vx;
+            P[k * 3 + 1] = py + ly * grow + vy;
+            P[k * 3 + 2] = pz + lz * grow + vz;
+            // uneven pen pressure along the line, boiling with the joints
+            float press = seg < 3 ? 1 : 0.8f + 0.4f * (InkMath.noise(seed[i], k + 33, step) * 0.5f + 0.5f);
+            W[k] = wid * InkMath.taper(taper[i], u) * press;
+        }
+        return seg + 1;
     }
 
     /** Big enough for every stroke wherever it flies; made again only when the particle has moved. */

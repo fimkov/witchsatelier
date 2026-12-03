@@ -1,30 +1,32 @@
 package com.fimkov.witchsatelier.client.fx;
 
 import com.fimkov.witchsatelier.client.fx.StrokeParticle.Look;
+import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.spell.TakeoffCurve;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * What the witch sees of her own flight on enchanted shoes in the Drawn style, all in ink lines and on her own client
- * only (others see the worn lift as before):
+ * The witch's flight on enchanted shoes in the Drawn (storybook) style, drawn in flowing pen lines:
  * <ul>
- *     <li>a takeoff from a fall: lines streaming up past her while the shoes catch the fall, wind lines drawn in
- *     toward her and the impact frames on the wind-up, then the gust: jagged air lines bursting out from under her
- *     feet along the ground plane, a broken shock ring and streamlines shot down;</li>
- *     <li>fast flight: thin speed lines streaming past (two to five a tick) and trailing behind;</li>
- *     <li>a hard landing or a sharp turn: a smaller burst.</li>
+ *     <li>a takeoff from a fall: streamlines running up past her while the shoes catch the fall, an ink flash on the
+ *     wind-up, then the gust: a puff of air bursting out from under her feet as curling lines along the ground, dust
+ *     curls and leaves where the ground is near, streamlines shot down and wind curves round her;</li>
+ *     <li>lifting off the ground and landing: a smaller puff;</li>
+ *     <li>flight: a few thin streamlines going by and wind curls trailing off her feet and hands;</li>
+ *     <li>a sharp turn: a sweeping wind curve.</li>
  * </ul>
- * Strokes are counted: a few a tick while flying, one burst (two particles) per event, at most one burst every
- * {@link #BURST_COOLDOWN} ticks.
+ * The puffs are also sent to the server, which passes them to the witches watching ({@link Payloads.FlightPuff}).
+ * Strokes are counted: a few a tick while flying, one puff per event, at most one every {@link #BURST_COOLDOWN} ticks.
  */
 public final class TakeoffFx {
     private TakeoffFx() {}
 
-    /** Accent for the impact frame: the wind's shade tone. */
+    /** Accent for the ink flash: the wind's shade tone. */
     private static final int WIND_SHADE = 0x3FB98A;
-    /** Flight faster than this (blocks a tick) draws speed lines; at {@link #FAST} three a tick. */
+    /** Flight faster than this (blocks a tick) draws streamlines; at {@link #FAST} three a tick. */
     private static final double LINES_FROM = 0.3, FAST = 0.6;
     /** A hard landing: falling at least this fast, or flying at least {@link #HARD_FLAT} flat. */
     private static final double HARD_FALL = 0.28, HARD_FLAT = 0.35;
@@ -32,10 +34,13 @@ public final class TakeoffFx {
     private static final double TURN_ANGLE = Math.toRadians(55);
     private static final int TURN_WINDOW = 4, BURST_COOLDOWN = 12;
 
+    public static final byte TAKEOFF = 0, LIFT = 1, LAND = 2;
+
     private static final double[] HEADING_X = new double[TURN_WINDOW], HEADING_Z = new double[TURN_WINDOW];
     private static int headingAt, headings, lastBurst = -100, clock;
 
     public static void tick(LocalPlayer p, int t) {
+        if (t == TakeoffCurve.GUST_AT) puff(TAKEOFF);
         if (!DrawnFx.drawn()) return;
         var r = p.level().random;
         double x = p.getX(), y = p.getY(), z = p.getZ();
@@ -47,29 +52,29 @@ public final class TakeoffFx {
             }
         } else if (t == TakeoffCurve.CATCH) {
             ImpactFrame.trigger(WIND_SHADE);
-            for (int i = 0; i < 9; i++) {
-                double a = (i + r.nextDouble() * 0.6) * Math.PI * 2 / 9;
-                double ox = Math.cos(a) * 2.4, oz = Math.sin(a) * 2.4;
-                DrawnFx.spawn(Look.STREAK, x + ox, y + 0.2 + r.nextDouble() * 1.2, z + oz, -ox * 0.16, 0.02, -oz * 0.16, -1, 1.5f);
+            // air drawn in toward her feet on the wind-up
+            for (int i = 0; i < 7; i++) {
+                double a = (i + r.nextDouble() * 0.6) * Math.PI * 2 / 7;
+                double ox = Math.cos(a) * 2.2, oz = Math.sin(a) * 2.2;
+                DrawnFx.spawn(Look.STREAK, x + ox, y + 0.1 + r.nextDouble() * 1.0, z + oz, -ox * 0.12, 0.01, -oz * 0.12, -1, 1.2f);
             }
         } else if (t == TakeoffCurve.GUST_AT) {
-            DrawnFx.spawn(Look.AIR_BURST, x, y + 0.05, z, 0, 0, 0, -1, 1.6f);
-            DrawnFx.spawn(Look.AIR_BURST, x, y - 0.1, z, 0, 0, 0, -1, 1.0f);
-            DrawnFx.spawn(Look.SHOCK_RING, x, y + 0.05, z, 0, 0, 0, -1, 1.2f);
-            for (int i = 0; i < 4; i++) {
-                double a = r.nextDouble() * Math.PI * 2, d = 0.15 + r.nextDouble() * 0.4;
-                DrawnFx.spawn(Look.STREAK, x + Math.cos(a) * d, y - 0.3, z + Math.sin(a) * d,
-                        Math.cos(a) * 0.15, -0.6 - r.nextDouble() * 0.4, Math.sin(a) * 0.15, -1, 1.0f);
-            }
+            DrawnFx.gust(x, y, z, 1f, false);
             lastBurst = clock;
-        } else if (t == TakeoffCurve.GUST_AT + 2) {
-            DrawnFx.spawn(Look.SHOCK_RING, x, y - 0.6, z, 0, 0, 0, -1, 0.7f);
         }
     }
 
+    /** Lifting off the ground on the shoes (not out of a fall). */
+    public static void lifted(LocalPlayer p) {
+        if (clock - lastBurst <= BURST_COOLDOWN) return;
+        lastBurst = clock;
+        DrawnFx.gust(p.getX(), p.getY(), p.getZ(), 0.7f, false);
+        puff(LIFT);
+    }
+
     /**
-     * Each tick of soaring: speed lines and the sharp-turn burst. {@code takingOff}: in a takeoff from a fall, whose
-     * own lines and burst then have the screen to themselves.
+     * Each tick of soaring: streamlines, trailing wind curls and the sharp-turn curve. {@code takingOff}: in a takeoff
+     * from a fall, whose own lines and puff then have the screen to themselves.
      */
     public static void flying(LocalPlayer p, Vec3 v, boolean takingOff) {
         clock++;
@@ -84,7 +89,7 @@ public final class TakeoffFx {
         var r = p.level().random;
         double speed = v.length();
         if (speed > LINES_FROM) {
-            int count = speed >= FAST ? 5 : speed >= (LINES_FROM + FAST) / 2 ? 3 : 2;
+            int count = speed >= FAST ? 3 : speed >= (LINES_FROM + FAST) / 2 ? 2 : 1;
             double dx = v.x / speed, dy = v.y / speed, dz = v.z / speed;
             // two axes across the flight
             double ax = -dz, az = dx, al = Math.sqrt(ax * ax + az * az);
@@ -92,26 +97,33 @@ public final class TakeoffFx {
             ax /= al;
             az /= al;
             double bx = dy * az, by = dz * ax - dx * az, bz = -dy * ax;
-            float scale = (float) Math.min(1.3, 0.7 + speed * 0.8);
+            float scale = (float) Math.min(1.2, 0.7 + speed * 0.6);
             double cy = p.getY() + p.getBbHeight() * 0.5;
             for (int i = 0; i < count; i++) {
-                double a = r.nextDouble() * Math.PI * 2, d = 0.6 + r.nextDouble() * 1.8, ahead = 2 + r.nextDouble() * 5;
+                double a = r.nextDouble() * Math.PI * 2, d = 0.8 + r.nextDouble() * 1.8, ahead = 2 + r.nextDouble() * 5;
                 double ox = (ax * Math.cos(a) + bx * Math.sin(a)) * d, oy = by * Math.sin(a) * d, oz = (az * Math.cos(a) + bz * Math.sin(a)) * d;
                 DrawnFx.spawn(Look.SPEED, p.getX() + ox + v.x * ahead, cy + oy + v.y * ahead, p.getZ() + oz + v.z * ahead,
                         v.x * 0.02, v.y * 0.02, v.z * 0.02, -1, scale);
             }
-            // trailing just behind the feet
-            if (clock % 2 == 0)
-                DrawnFx.spawn(Look.SPEED, p.getX() - v.x * 2, p.getY() + 0.1 - v.y * 2, p.getZ() - v.z * 2, v.x * 0.02, v.y * 0.02, v.z * 0.02, -1, scale * 0.8f);
+            // wind curls trailing off the feet, now one, now the other, and now and then off a hand
+            double yaw = Math.toRadians(p.yBodyRot);
+            double sx = Math.cos(yaw) * 0.2, sz = Math.sin(yaw) * 0.2;
+            if (clock % 3 == 0) {
+                double side = (clock / 3) % 2 == 0 ? 1 : -1;
+                DrawnFx.spawn(Look.TRAIL, p.getX() + sx * side, p.getY() + 0.1, p.getZ() + sz * side, v.x, v.y, v.z, -1, scale);
+            }
+            if (clock % 7 == 0) {
+                double side = (clock / 7) % 2 == 0 ? 1.8 : -1.8;
+                DrawnFx.spawn(Look.TRAIL, p.getX() + sx * side, p.getY() + 1.0, p.getZ() + sz * side, v.x, v.y, v.z, -1, scale * 0.8f);
+            }
         }
         if (headings == TURN_WINDOW && flat > HARD_FLAT && clock - lastBurst > BURST_COOLDOWN) {
             int newest = Math.floorMod(headingAt - 1, TURN_WINDOW), oldest = headingAt;
             double dot = HEADING_X[newest] * HEADING_X[oldest] + HEADING_Z[newest] * HEADING_Z[oldest];
             if (Math.acos(Mth.clamp(dot, -1, 1)) > TURN_ANGLE) {
                 lastBurst = clock;
-                DrawnFx.spawn(Look.AIR_BURST, p.getX(), p.getY() + 0.4, p.getZ(), 0, 0, 0, -1, 0.6f);
                 for (int i = 0; i < 2; i++)
-                    DrawnFx.spawn(Look.SICKLE, p.getX() - v.x * 1.5, p.getY() + 0.6 + i * 0.5, p.getZ() - v.z * 1.5, -v.x * 0.1, 0, -v.z * 0.1, -1, 1.2f);
+                    DrawnFx.spawn(Look.SICKLE, p.getX() - v.x * 1.5, p.getY() + 0.5 + i * 0.6, p.getZ() - v.z * 1.5, -v.x * 0.1, 0, -v.z * 0.1, -1, 1.3f);
             }
         }
     }
@@ -119,10 +131,17 @@ public final class TakeoffFx {
     /** Landing on the shoes, from flight at {@code v} (the last tick in the air). */
     public static void landed(LocalPlayer p, Vec3 v) {
         headings = 0;
-        if (!DrawnFx.drawn() || clock - lastBurst <= BURST_COOLDOWN) return;
+        if (clock - lastBurst <= BURST_COOLDOWN) return;
         if (-v.y < HARD_FALL && Math.sqrt(v.x * v.x + v.z * v.z) < HARD_FLAT) return;
         lastBurst = clock;
-        DrawnFx.spawn(Look.AIR_BURST, p.getX(), p.getY() + 0.05, p.getZ(), 0, 0, 0, -1, 0.75f);
-        DrawnFx.spawn(Look.SHOCK_RING, p.getX(), p.getY() + 0.05, p.getZ(), 0, 0, 0, -1, 0.7f);
+        DrawnFx.gust(p.getX(), p.getY(), p.getZ(), 0.8f, true);
+        puff(LAND);
+    }
+
+    /** Tells the server, which passes it on to the witches watching (they draw it in their own style). */
+    private static void puff(byte kind) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        var puff = new Payloads.FlightPuff(kind);
+        if (mc.getConnection() != null && mc.getConnection().hasChannel(puff)) PacketDistributor.sendToServer(puff);
     }
 }
