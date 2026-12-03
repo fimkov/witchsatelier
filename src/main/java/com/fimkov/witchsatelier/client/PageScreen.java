@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
+import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.PageFlow;
@@ -217,10 +218,14 @@ public class PageScreen extends Screen {
 
         float w = (float) (PageService.PAGE_INK * r);
         GlyphPages gp = stack().get(ModComponents.GLYPH_PAGES.get());
+        settle(gp);
         if (gp != null) {
             for (GlyphPages.PageStroke s : gp.page(page).strokes()) {
-                line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, soleWorn(faded(s.ink().invisible ? 0x70503A90 : s.ink().color | 0xFF000000)));
+                line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()));
             }
+        }
+        for (Pending p : pending) {
+            if (p.page == page) line(vc, m, p.pts, p.pts.length / 2, cx, cy, r, w, inkColor(p.ink));
         }
         if (count > 0 && imagining) {
             g.pose().pushPose();
@@ -232,7 +237,7 @@ public class PageScreen extends Screen {
             line(vc, lifted, cur, count, cx, cy, r, w * 0.7f, 0xC0B4A4FF);
             g.pose().popPose();
         } else if (count > 0) {
-            line(vc, m, cur, count, cx, cy, r, w, ClientDrawing.currentInk().color | 0xFF000000);
+            line(vc, m, cur, count, cx, cy, r, w, inkColor(ClientDrawing.inkOf(pen())));
         }
         g.flush();
         g.pose().popPose();
@@ -758,6 +763,7 @@ public class PageScreen extends Screen {
             imagining = false;
             budget = penBudget();
             dryWarned = false;
+            if (!pen().isEmpty()) PenPoses.local(hand, DrawingPoses.STROKING);
             addPoint(x, y);
         } else if (button == 1 && kind() != null && kind().erasable) {
             erasing = true;
@@ -777,6 +783,7 @@ public class PageScreen extends Screen {
         if (button == 0 && drawing) {
             drawing = false;
             send();
+            if (!pen().isEmpty()) PenPoses.local(hand, DrawingPoses.OPEN);
         }
         if (button == 1) erasing = false;
         if (!drawing) super.mouseReleased(x, y, button);
@@ -814,6 +821,7 @@ public class PageScreen extends Screen {
     @Override
     public void removed() {
         if (drawing) send();
+        PenPoses.local(hand, DrawingPoses.NONE);
         flushNotes();
         setCursorHidden(false);
     }
@@ -830,8 +838,7 @@ public class PageScreen extends Screen {
     }
 
     private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY) {
-        var player = Minecraft.getInstance().player;
-        ItemStack pen = ClientDrawing.heldPen(player);
+        ItemStack pen = pen();
         if (pen.isEmpty()) return;
         float scale = 2.2f;
         float press = drawing ? 1.5f : 0f;
@@ -852,7 +859,9 @@ public class PageScreen extends Screen {
             PacketDistributor.sendToServer(new Payloads.PageTurn(hand, page));
         }
         if (kind() == PageKind.WITCH_GRIMOIRE) makeNoteBoxes();
-        setCursorHidden(!ClientDrawing.heldPen(Minecraft.getInstance().player).isEmpty());
+        setCursorHidden(!pen().isEmpty());
+        PageKind k = kind();
+        if (k != null && !k.readOnly() && !pen().isEmpty()) PenPoses.local(hand, DrawingPoses.OPEN);
     }
 
     private static void setCursorHidden(boolean hidden) {
@@ -1100,21 +1109,34 @@ public class PageScreen extends Screen {
         }
     }
 
-    /** The ink the held pen can still lay down; without a pen the stroke is drawn and refused on release, as before. */
-    private static double penBudget() {
+    /** The pen that draws here: carried anywhere, the off hand's first (see {@link com.fimkov.witchsatelier.item.InkPenItem#pagePenSlot}). */
+    private static ItemStack pen() {
+        return ClientDrawing.pagePen(Minecraft.getInstance().player);
+    }
+
+    /**
+     * The ink the pen can still lay down, less what the strokes still on their way will cost; without a pen the
+     * stroke is drawn and refused on release, as before.
+     */
+    private double penBudget() {
         var player = Minecraft.getInstance().player;
-        return ClientDrawing.heldPen(player).isEmpty() ? Double.MAX_VALUE : ClientDrawing.inkAvailable(player);
+        ItemStack pen = pen();
+        if (pen.isEmpty()) return Double.MAX_VALUE;
+        double owed = 0;
+        for (Pending p : pending) owed += p.cost;
+        return Math.max(0, ClientDrawing.inkAvailable(player, pen) - owed);
     }
 
     private void send() {
         if (count > 0) {
             var player = Minecraft.getInstance().player;
-            if (ClientDrawing.heldPen(player).isEmpty()) {
+            ItemStack pen = pen();
+            if (pen.isEmpty()) {
                 player.displayClientMessage(Component.translatable("screen.witchsatelier.page.no_pen"), true);
-            } else if (ClientDrawing.inkAvailable(player) <= 0) {
+            } else if (ClientDrawing.inkAvailable(player, pen) <= 0) {
                 player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
             } else {
-                PacketDistributor.sendToServer(new Payloads.PageStroke(hand, page, Arrays.copyOf(cur, count * 2)));
+                sendStroke(Arrays.copyOf(cur, count * 2), ClientDrawing.inkOf(pen));
             }
         }
         count = 0;
@@ -1131,11 +1153,98 @@ public class PageScreen extends Screen {
         imagining = false;
         imaginedGuide = null;
         laid = true;
-        if (ring == null || ClientDrawing.heldPen(player).isEmpty() || ClientDrawing.inkAvailable(player) <= 0) return;
+        ItemStack pen = pen();
+        if (ring == null || pen.isEmpty() || ClientDrawing.inkAvailable(player, pen) <= 0) return;
         float[] pts = new float[ring.length];
         for (int i = 0; i < ring.length; i++) pts[i] = (float) ring[i];
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.4f, 1.7f);
+        sendStroke(pts, ClientDrawing.inkOf(pen));
+    }
+
+    /**
+     * A finished stroke, sent and kept on show as drawn until the page that comes back holds it, so the ink never
+     * blinks out while the server takes it in. It goes when the server refuses it, when the page it was drawn on
+     * was spent with it (a cast turned or burned the page) once that page arrives, or, should no answer come,
+     * after a while, so no ghost ink stays.
+     */
+    private static final class Pending {
+        final int page;
+        final float[] pts;
+        final InkType ink;
+        final int key;
+        final double cost;
+        final long sentAt;
+        byte answer = -1;
+        long answeredAt;
+        GlyphPages answeredOn;
+
+        Pending(int page, float[] pts, InkType ink, double cost) {
+            this.page = page;
+            this.pts = pts;
+            this.ink = ink;
+            this.key = Payloads.StrokeAck.keyOf(pts);
+            this.cost = cost;
+            this.sentAt = Util.getMillis();
+        }
+    }
+
+    private final List<Pending> pending = new ArrayList<>();
+    /** How long an unanswered stroke stays: long with a server that answers (a lost answer only), short with one that does not. */
+    private static final long ANSWER_WAIT_MS = 8000, NO_ANSWER_MS = 2500;
+    /** How long a stroke the server kept, or spent with its page, waits for the page to come back. */
+    private static final long KEPT_WAIT_MS = 2500, TAKEN_WAIT_MS = 600;
+
+    private void sendStroke(float[] pts, InkType ink) {
+        PageKind k = kind();
+        double len = 0;
+        for (int i = 2; i + 1 < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+        double cost = Math.max(1, Math.ceil(len * (k == null ? 1 : k.scale) * GlyphService.INK_PER_BLOCK));
+        pending.add(new Pending(page, pts, ink, cost));
         PacketDistributor.sendToServer(new Payloads.PageStroke(hand, page, pts));
+    }
+
+    /** The server answered for a stroke sent from this screen. */
+    public void acked(int key, byte result) {
+        GlyphPages gp = stack().get(ModComponents.GLYPH_PAGES.get());
+        for (Pending p : pending) {
+            if (p.key != key || p.answer >= 0) continue;
+            p.answer = result;
+            p.answeredAt = Util.getMillis();
+            p.answeredOn = gp;
+            break;
+        }
+        settle(gp);
+    }
+
+    /** Drops the strokes on show that the page now holds, or that will not come. */
+    private void settle(GlyphPages gp) {
+        if (pending.isEmpty()) return;
+        // the server takes strokes in the order they were sent: once it holds one, every earlier one has been answered
+        int last = -1;
+        for (int i = 0; i < pending.size(); i++) if (holds(gp, pending.get(i))) last = i;
+        if (last >= 0) pending.subList(0, last + 1).clear();
+        long now = Util.getMillis();
+        var conn = Minecraft.getInstance().getConnection();
+        long unanswered = conn != null && conn.hasChannel(Payloads.StrokeAck.TYPE) ? ANSWER_WAIT_MS : NO_ANSWER_MS;
+        pending.removeIf(p -> switch (p.answer) {
+            case Payloads.StrokeAck.REFUSED -> true;
+            // the page that came back after the answer no longer holds it (rubbed out, torn out), or never came
+            case Payloads.StrokeAck.KEPT -> gp != p.answeredOn || now - p.answeredAt > KEPT_WAIT_MS;
+            // spent with its page: it goes together with the rest of the page, when that page arrives
+            case Payloads.StrokeAck.TAKEN -> gp != p.answeredOn || now - p.answeredAt > TAKEN_WAIT_MS;
+            default -> now - p.sentAt > unanswered;
+        });
+    }
+
+    private static boolean holds(GlyphPages gp, Pending p) {
+        if (gp == null || p.page >= gp.pages().size()) return false;
+        for (GlyphPages.PageStroke s : gp.page(p.page).strokes()) if (Arrays.equals(s.pts(), p.pts)) return true;
+        return false;
+    }
+
+    /** How ink of that kind shows on this page, as drawn and as kept alike, so a line does not change as it is taken in. */
+    private int inkColor(InkType ink) {
+        return soleWorn(faded(ink.invisible ? 0x70503A90 : ink.color | 0xFF000000));
     }
 
     private boolean laid;

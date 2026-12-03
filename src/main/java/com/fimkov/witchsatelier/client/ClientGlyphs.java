@@ -61,6 +61,17 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void strokeAck(Payloads.StrokeAck p) {
+        ClientDrawing.acked(p.key(), p.result());
+        if (Minecraft.getInstance().screen instanceof PageScreen screen) screen.acked(p.key(), p.result());
+    }
+
+    @Override
+    public void drawingPose(Payloads.DrawingPose p) {
+        PenPoses.accept(p);
+    }
+
+    @Override
     public void inkLive(Payloads.InkLive p) {
         LiveStrokes.accept(p);
     }
@@ -99,6 +110,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
         strokes.clear();
         wear.clear();
         LiveStrokes.clear();
+        PenPoses.clear();
         SpellFxClient.clear();
         PennantRibbons.clear();
         BadAppleShow.clear();

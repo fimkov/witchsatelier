@@ -132,6 +132,10 @@ public final class ClientSetup {
         com.fimkov.witchsatelier.client.portal.FarLook.add(SpellFxClient::drawFar);
         com.fimkov.witchsatelier.client.fx.PassageStarsSky.init(game);
         game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { ClientGlyphs.INSTANCE.reset(); SoaringClient.windHabit = 0; });
+        game.addListener((ClientPlayerNetworkEvent.Clone e) -> PenPoses.clear());
+        game.addListener((net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e) -> {
+            if (e.getLevel().isClientSide()) PenPoses.forget(e.getEntity().getId());
+        });
         game.addListener(ClientKeys::onClientTick);
         game.addListener(WindowwayClient::onClientTick);
         game.addListener(WindowwayClient::onFramePre);

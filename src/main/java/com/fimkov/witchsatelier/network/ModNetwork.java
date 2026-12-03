@@ -2,12 +2,20 @@ package com.fimkov.witchsatelier.network;
 
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.Tracing;
+import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
+import com.fimkov.witchsatelier.glyph.page.GlyphPages;
+import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.glyph.surface.LiveRelay;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+import java.util.Arrays;
+import java.util.Objects;
 
 public final class ModNetwork {
     private ModNetwork() {}
@@ -36,6 +44,8 @@ public final class ModNetwork {
         void badApple(Payloads.BadApple p);
 
         void badAppleStop(Payloads.BadAppleStop p);
+        void strokeAck(Payloads.StrokeAck p);
+        void drawingPose(Payloads.DrawingPose p);
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
@@ -43,8 +53,10 @@ public final class ModNetwork {
         PayloadRegistrar r = event.registrar("2");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
-            GlyphService.handleDraw(sp, p.plane(), p.absolute());
+            boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute());
             LiveRelay.end(sp);
+            Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.au(), p.av(), p.rel()),
+                    drawn ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
         });
         r.playToServer(Payloads.StrokeLive.TYPE, Payloads.StrokeLive.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) LiveRelay.handle(sp, p);
@@ -62,7 +74,15 @@ public final class ModNetwork {
             if (ctx.player() instanceof ServerPlayer sp) GlyphService.handleErase(sp, p.plane(), p.u(), p.v(), p.radius());
         });
         r.playToServer(Payloads.PageStroke.TYPE, Payloads.PageStroke.CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer sp) PageService.handleStroke(sp, p.hand(), p.page(), p.pts());
+            if (!(ctx.player() instanceof ServerPlayer sp)) return;
+            ItemStack held = sp.getItemInHand(p.hand());
+            GlyphPages before = held.get(ModComponents.GLYPH_PAGES.get());
+            int count = held.getCount();
+            PageService.handleStroke(sp, p.hand(), p.page(), p.pts());
+            Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.pts()), pageStrokeResult(sp, p, held, before, count)));
+        });
+        r.playToServer(Payloads.PageDrawing.TYPE, Payloads.PageDrawing.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) DrawingPoses.handle(sp, p.hand(), p.state());
         });
         r.playToServer(Payloads.PageErase.TYPE, Payloads.PageErase.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleErase(sp, p.hand(), p.page(), p.u(), p.v());
@@ -90,6 +110,8 @@ public final class ModNetwork {
         r.playToClient(Payloads.PennantFx.TYPE, Payloads.PennantFx.CODEC, (p, ctx) -> { if (client != null) client.pennantFx(p); });
         r.playToClient(Payloads.BadApple.TYPE, Payloads.BadApple.CODEC, (p, ctx) -> { if (client != null) client.badApple(p); });
         r.playToClient(Payloads.BadAppleStop.TYPE, Payloads.BadAppleStop.CODEC, (p, ctx) -> { if (client != null) client.badAppleStop(p); });
+        r.playToClient(Payloads.StrokeAck.TYPE, Payloads.StrokeAck.CODEC, (p, ctx) -> { if (client != null) client.strokeAck(p); });
+        r.playToClient(Payloads.DrawingPose.TYPE, Payloads.DrawingPose.CODEC, (p, ctx) -> { if (client != null) client.drawingPose(p); });
         r.playToClient(Payloads.Techniques.TYPE, Payloads.Techniques.CODEC, (p, ctx) -> { if (client != null) client.techniques(p); });
         r.playToClient(Payloads.StarShower.TYPE, Payloads.StarShower.CODEC, (p, ctx) -> com.fimkov.witchsatelier.world.PassageStars.toClient(p));
         r.playToClient(Payloads.WindowwaySync.TYPE, Payloads.WindowwaySync.CODEC, (p, ctx) -> { if (client != null) client.windowways(p); });
@@ -106,5 +128,19 @@ public final class ModNetwork {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleBootsJoin(sp);
         });
         r.playToClient(Payloads.ResetGlyphs.TYPE, Payloads.ResetGlyphs.CODEC, (p, ctx) -> { if (client != null) client.reset(); });
+    }
+
+    /** Whether a page stroke stayed on the page held in that hand, went in and was spent with the page, or was refused. */
+    private static byte pageStrokeResult(ServerPlayer sp, Payloads.PageStroke p, ItemStack held, GlyphPages before, int count) {
+        ItemStack now = sp.getItemInHand(p.hand());
+        PageKind kind = PageKind.of(now);
+        GlyphPages gp = kind == null ? null : now.get(ModComponents.GLYPH_PAGES.get());
+        if (gp != null && !gp.pages().isEmpty()) {
+            for (GlyphPages.PageStroke s : gp.page(Math.floorMod(p.page(), gp.pages().size())).strokes()) {
+                if (Arrays.equals(s.pts(), p.pts())) return Payloads.StrokeAck.KEPT;
+            }
+        }
+        boolean changed = now != held || now.getCount() != count || !Objects.equals(gp, before);
+        return changed ? Payloads.StrokeAck.TAKEN : Payloads.StrokeAck.REFUSED;
     }
 }

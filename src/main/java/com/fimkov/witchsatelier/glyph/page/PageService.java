@@ -79,10 +79,9 @@ public final class PageService {
     public static void handleStroke(ServerPlayer player, InteractionHand hand, int page, float[] pts) {
         ItemStack stack = player.getItemInHand(hand);
         PageKind kind = PageKind.of(stack);
-        InkSupply supply = InkSupply.of(player);
-        if (kind == null || kind.readOnly() || supply == null || supply.penHand == hand || pts.length < 2 || pts.length % 2 != 0) {
-            LOGGER.debug("[page] stroke rejected: kind={} pen={} penHand={} hand={} pts={}", kind, supply != null,
-                    supply == null ? null : supply.penHand, hand, pts.length);
+        InkSupply supply = InkSupply.forPage(player);
+        if (kind == null || kind.readOnly() || supply == null || pts.length < 2 || pts.length % 2 != 0) {
+            LOGGER.debug("[page] stroke rejected: kind={} pen={} hand={} pts={}", kind, supply != null, hand, pts.length);
             return;
         }
         Witnesses.saw(player);
@@ -116,7 +115,7 @@ public final class PageService {
     public static void handleErase(ServerPlayer player, InteractionHand hand, int page, float u, float v) {
         ItemStack stack = player.getItemInHand(hand);
         PageKind kind = PageKind.of(stack);
-        if (kind == null || !kind.erasable || InkSupply.of(player) == null) return;
+        if (kind == null || !kind.erasable || InkSupply.forPage(player) == null) return;
         stack = single(player, hand, stack);
         GlyphPages gp = pages(stack, kind);
         if (gp.pages().isEmpty()) return;
@@ -190,7 +189,7 @@ public final class PageService {
                     arc[i * 2] = (float) (r.ring().center().x() + Math.cos(a) * r.ring().radius());
                     arc[i * 2 + 1] = (float) (r.ring().center().y() + Math.sin(a) * r.ring().radius());
                 }
-                InkSupply supply = InkSupply.of(player);
+                InkSupply supply = InkSupply.forPage(player);
                 var ink = supply != null ? supply.ink : gp.page(p).strokes().get(0).ink();
                 if (pageFull(gp.page(p), arc.length / 2)) return;
                 stack = single(player, hand, stack);

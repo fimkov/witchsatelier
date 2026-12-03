@@ -36,7 +36,9 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class ClientDrawing {
     private static final double MIN_STEP = 0.012;
@@ -144,10 +146,19 @@ public final class ClientDrawing {
         return ItemStack.EMPTY;
     }
 
+    /** The pen that draws on a page held in a hand: carried anywhere, the off hand's first (see {@link InkPenItem#pagePenSlot}). */
+    static ItemStack pagePen(LocalPlayer p) {
+        return p == null ? ItemStack.EMPTY : InkPenItem.pagePen(p);
+    }
+
     static InkType currentInk() {
+        return inkOf(heldPen(Minecraft.getInstance().player));
+    }
+
+    /** The ink that pen lays down, by the local player's inkwells. */
+    static InkType inkOf(ItemStack pen) {
         LocalPlayer p = Minecraft.getInstance().player;
-        ItemStack pen = heldPen(p);
-        if (pen.isEmpty()) return InkType.CONJURING;
+        if (pen.isEmpty() || p == null) return InkType.CONJURING;
         InkPenItem tool = (InkPenItem) pen.getItem();
         return tool.selfInked() ? InkType.CHALK : tool.lineInk(InkPenItem.inkFor(p, pen));
     }
@@ -159,7 +170,7 @@ public final class ClientDrawing {
     static void onInteract(InputEvent.InteractionKeyMappingTriggered e) {
         Minecraft mc = Minecraft.getInstance();
         if (!e.isUseItem() || mc.screen != null || e.getHand() != InteractionHand.MAIN_HAND) return;
-        if (heldPen(mc.player).isEmpty()) return;
+        if (pagePen(mc.player).isEmpty()) return;
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) return;
         if (ItemCanvas.findPage(mc.player) != null) {
             e.setCanceled(true);
@@ -344,8 +355,12 @@ public final class ClientDrawing {
     }
 
     static double inkAvailable(LocalPlayer p) {
+        return inkAvailable(p, heldPen(p));
+    }
+
+    /** The ink units that pen can still lay down, by what is on its nib and in the player's inkwells. */
+    static double inkAvailable(LocalPlayer p, ItemStack pen) {
         if (p.getAbilities().instabuild) return Double.MAX_VALUE;
-        ItemStack pen = heldPen(p);
         if (pen.isEmpty()) return 0;
         if (((InkPenItem) pen.getItem()).selfInked()) return Math.max(0, (pen.getMaxDamage() - pen.getDamageValue()) * 4 - 2);
         InkType ink = InkPenItem.inkFor(p, pen);
@@ -417,8 +432,16 @@ public final class ClientDrawing {
         }
     }
 
-    public record Sent(SurfacePlane plane, double[] uv, int n, int color, long until) {}
+    /**
+     * A finished stroke shown as drawn until the server has answered for every piece it went out in
+     * ({@code waiting}, the pieces' {@link Payloads.StrokeAck} keys): its ink arrives just before the answer, so
+     * the line never blinks out between the pen lifting and the ink coming back. A server that does not answer
+     * leaves it to {@link #arrived} and a short timeout, as before.
+     */
+    public record Sent(SurfacePlane plane, double[] uv, int n, int color, long until, Set<Integer> waiting) {}
     private static final List<Sent> SENT = new ArrayList<>();
+    /** How long a sent stroke may wait for its answer before it is dropped: a lost answer must not leave a ghost line. */
+    private static final long ANSWER_WAIT_MS = 8000, NO_ANSWER_MS = 1000;
 
     public static List<Sent> sent() {
         long now = Util.getMillis();
@@ -428,12 +451,27 @@ public final class ClientDrawing {
 
     static void arrived(SurfacePlane on, InkStroke s) {
         if (SENT.isEmpty() || s.size() == 0) return;
-        SENT.removeIf(x -> x.plane().equals(on) && Math.abs(x.uv()[0] - s.u(0)) < 0.01 && Math.abs(x.uv()[1] - s.v(0)) < 0.01);
+        SENT.removeIf(x -> x.waiting() == null && x.plane().equals(on)
+                && Math.abs(x.uv()[0] - s.u(0)) < 0.01 && Math.abs(x.uv()[1] - s.v(0)) < 0.01);
+    }
+
+    /** The server answered for one piece of a stroke: drawn (its ink came just before) or refused. Either way it now shows the truth. */
+    static void acked(int key, byte result) {
+        if (SENT.isEmpty()) return;
+        SENT.removeIf(x -> x.waiting() != null && x.waiting().remove(key) && x.waiting().isEmpty());
+    }
+
+    private static boolean answers() {
+        var conn = Minecraft.getInstance().getConnection();
+        return conn != null && conn.hasChannel(Payloads.StrokeAck.TYPE);
     }
 
     private static void flush() {
+        boolean answered = answers();
+        Set<Integer> waiting = answered ? new HashSet<>() : null;
         if (count > 0 && plane != null && !erasing) {
-            SENT.add(new Sent(plane, Arrays.copyOf(buf, count * 2), count, currentInk().color, Util.getMillis() + 1000));
+            SENT.add(new Sent(plane, Arrays.copyOf(buf, count * 2), count, currentInk().color,
+                    Util.getMillis() + (answered ? ANSWER_WAIT_MS : NO_ANSWER_MS), waiting));
         }
         if (count > 0 && plane != null && Minecraft.getInstance().getConnection() != null) {
             for (int start = 0; start < count; start += MAX_POINTS - 1) {
@@ -444,6 +482,7 @@ public final class ClientDrawing {
                     rel[(i - start) * 2] = (float) (buf[i * 2] - au);
                     rel[(i - start) * 2 + 1] = (float) (buf[i * 2 + 1] - av);
                 }
+                if (waiting != null) waiting.add(Payloads.StrokeAck.keyOf(au, av, rel));
                 PacketDistributor.sendToServer(new Payloads.DrawStroke(plane, au, av, rel));
                 if (end >= count) break;
             }

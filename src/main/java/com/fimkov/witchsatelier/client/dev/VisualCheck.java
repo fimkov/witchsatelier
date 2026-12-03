@@ -466,6 +466,18 @@ public final class VisualCheck {
                 p.setItemSlot(EquipmentSlot.OFFHAND, held);
             }, new Vec3(0.5, 222.62, 0.5), 180, 0, true));
         }
+        for (String what : new String[]{"open", "stroking"}) {
+            // a quire in the off hand, the pen only carried: the pen shows in the drawing hand, the arms write
+            SHOTS.add(new Shot("penpose_" + what, 40, l -> {
+                ServerPlayer p = player(l.getServer());
+                if (p == null) return;
+                ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
+                InkPenItem.setLoaded(pen, InkType.CONJURING, InkPenItem.NIB_CAPACITY);
+                p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.PALM_QUIRE.get()));
+                p.getInventory().setItem(20, pen);
+            }, new Vec3(0.5, 222.62, 0.5), 180, 10, false));
+        }
         SHOTS.addAll(SpellFilms.shots());
         SHOTS.addAll(WaymarkShots.shots());
         SHOTS.addAll(CheckShots.shots());
@@ -773,6 +785,10 @@ public final class VisualCheck {
             mc.setScreen(new PageScreen(InteractionHand.MAIN_HAND,
                     Integer.parseInt(now.name().substring("grimoire_".length()))));
         }
+        if (timer == 20 && now.name().startsWith("penpose_")) {
+            mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            com.fimkov.witchsatelier.client.PenPoses.debugLocal(InteractionHand.OFF_HAND, now.name().endsWith("stroking"));
+        }
         if (timer == 20 && now.name().startsWith("canvas_") && !(mc.screen instanceof PageScreen)) {
             mc.setScreen(new PageScreen(InteractionHand.OFF_HAND));
         }
@@ -890,6 +906,7 @@ public final class VisualCheck {
         sceneReady = false;
         if (mc.screen instanceof PageScreen) mc.setScreen(null);
         mc.options.setCameraType(CameraType.FIRST_PERSON);
+        com.fimkov.witchsatelier.client.PenPoses.debugLocal(InteractionHand.OFF_HAND, null);
         WaymarkShots.finish(mc);
         RemoteShots.finish(mc);
         mc.options.hideGui = !s.firstPerson();

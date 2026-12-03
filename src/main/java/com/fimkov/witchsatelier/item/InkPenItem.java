@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.context.UseOnContext;
@@ -75,7 +76,29 @@ public class InkPenItem extends Item {
         ItemStack other = player.getMainHandItem() == pen ? player.getOffhandItem() : player.getMainHandItem();
         if (usable(other, ink)) return other;
         for (ItemStack st : player.getInventory().items) if (usable(st, ink)) return st;
+        if (usable(player.getOffhandItem(), ink)) return player.getOffhandItem();
         return ItemStack.EMPTY;
+    }
+
+    /**
+     * The inventory slot of the pen that draws on a page, a plate or soles held in a hand: it only has to be
+     * carried. The off hand comes first, then the main hand, the hotbar, the rest of the inventory; -1 when the
+     * player carries none. {@link Inventory#SLOT_OFFHAND} stands for the off hand.
+     */
+    public static int pagePenSlot(Player player) {
+        Inventory inv = player.getInventory();
+        if (inv.offhand.get(0).getItem() instanceof InkPenItem) return Inventory.SLOT_OFFHAND;
+        if (Inventory.isHotbarSlot(inv.selected) && inv.items.get(inv.selected).getItem() instanceof InkPenItem) return inv.selected;
+        for (int i = 0; i < inv.items.size(); i++) {
+            if (i != inv.selected && inv.items.get(i).getItem() instanceof InkPenItem) return i;
+        }
+        return -1;
+    }
+
+    /** The pen {@link #pagePenSlot} finds, or empty. */
+    public static ItemStack pagePen(Player player) {
+        int slot = pagePenSlot(player);
+        return slot < 0 ? ItemStack.EMPTY : player.getInventory().getItem(slot);
     }
 
     private static boolean usable(ItemStack st, InkType ink) {

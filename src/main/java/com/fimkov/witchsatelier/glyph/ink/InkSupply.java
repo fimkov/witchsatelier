@@ -3,11 +3,15 @@ package com.fimkov.witchsatelier.glyph.ink;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.item.InkwellItem;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 public final class InkSupply {
+    /** The hand holding the pen, or null when the pen is carried elsewhere in the inventory (drawing on a page). */
     public final InteractionHand penHand;
 
     public final InkType ink;
@@ -22,10 +26,12 @@ public final class InkSupply {
     private final int inBottle;
     private final boolean creative;
 
-    private InkSupply(ServerPlayer player, InteractionHand penHand) {
+    private InkSupply(ServerPlayer player, int slot) {
         this.player = player;
-        this.penHand = penHand;
-        this.pen = player.getItemInHand(penHand);
+        Inventory inv = player.getInventory();
+        this.penHand = slot == Inventory.SLOT_OFFHAND ? InteractionHand.OFF_HAND
+                : slot == inv.selected ? InteractionHand.MAIN_HAND : null;
+        this.pen = inv.getItem(slot);
         this.creative = player.getAbilities().instabuild;
         InkPenItem tool = (InkPenItem) pen.getItem();
         this.self = tool.selfInked();
@@ -46,10 +52,17 @@ public final class InkSupply {
         this.inBottle = c != null && c.type() == source ? c.amount() : 0;
     }
 
+    /** The pen held in a hand, the main hand first: drawing on the world, inking a seal. Null without one. */
     public static InkSupply of(ServerPlayer player) {
-        if (player.getMainHandItem().getItem() instanceof InkPenItem) return new InkSupply(player, InteractionHand.MAIN_HAND);
-        if (player.getOffhandItem().getItem() instanceof InkPenItem) return new InkSupply(player, InteractionHand.OFF_HAND);
+        if (player.getMainHandItem().getItem() instanceof InkPenItem) return new InkSupply(player, player.getInventory().selected);
+        if (player.getOffhandItem().getItem() instanceof InkPenItem) return new InkSupply(player, Inventory.SLOT_OFFHAND);
         return null;
+    }
+
+    /** The pen that draws on a page, plate or soles: anywhere in the inventory, as {@link InkPenItem#pagePenSlot} finds it. */
+    public static InkSupply forPage(ServerPlayer player) {
+        int slot = InkPenItem.pagePenSlot(player);
+        return slot < 0 ? null : new InkSupply(player, slot);
     }
 
     public int available() {
@@ -59,14 +72,10 @@ public final class InkSupply {
     public void consume(int cost) {
         if (creative) return;
         if (self) {
-            pen.hurtAndBreak(Math.max(1, (cost + 3) / 4), player, penHand == InteractionHand.MAIN_HAND
-                    ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
+            wear(Math.max(1, (cost + 3) / 4));
             return;
         }
-        if (ink != source && pen.isDamageableItem()) {
-            pen.hurtAndBreak(Math.max(1, cost / 64), player, penHand == InteractionHand.MAIN_HAND
-                    ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
-        }
+        if (ink != source && pen.isDamageableItem()) wear(Math.max(1, cost / 64));
         int fromNib = Math.min(cost, onNib);
         int need = cost - fromNib;
         int nibAfter = onNib - fromNib;
@@ -76,5 +85,14 @@ public final class InkSupply {
             InkwellItem.setContents(well, new LoadedInk(source, inBottle - take));
         }
         InkPenItem.setLoaded(pen, source, nibAfter);
+    }
+
+    private void wear(int amount) {
+        if (penHand != null) {
+            pen.hurtAndBreak(amount, player, penHand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
+            return;
+        }
+        pen.hurtAndBreak(amount, player.serverLevel(), player, item -> player.level().playSound(null, player.getX(), player.getY(),
+                player.getZ(), SoundEvents.ITEM_BREAK, SoundSource.PLAYERS, 0.8f, 0.8f + player.getRandom().nextFloat() * 0.4f));
     }
 }
