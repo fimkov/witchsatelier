@@ -24,6 +24,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -151,6 +153,87 @@ public final class WindowwayReachTests {
                     witch.gameMode.handleBlockBreakAction(placed, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.EAST,
                             h.getLevel().getMaxBuildHeight(), 3);
                     if (h.getLevel().getBlockState(placed).isAir()) h.fail("with the windows shut she should not break a block across the room");
+                    pig.discard();
+                    h.getLevel().getServer().getPlayerList().remove(witch);
+                })
+                .thenSucceed();
+    }
+
+    /** A window on the west wall, looking east, its plane at x 2, near the south end of the room. */
+    private static final BlockPos TURN_WEST = new BlockPos(1, 2, 8);
+    /** A window on the north wall, looking south into the room, its plane at z 2: turned from the west one. */
+    private static final BlockPos TURN_NORTH = new BlockPos(8, 2, 1);
+    /** Where she stands: just in front of the west window, looking west into it, far from the north one. */
+    private static final Vec3 TURN_STAND = new Vec3(2.3, 1, 8.5);
+
+    /** A floor with a west wall at x 1 and a north wall at z 1, all within the test's own space. */
+    private static void corner(GameTestHelper h) {
+        for (int x = 0; x <= 10; x++) for (int z = 0; z <= 10; z++) h.setBlock(x, 0, z, Blocks.STONE);
+        for (int y = 1; y <= 4; y++) {
+            for (int k = 2; k <= 10; k++) {
+                h.setBlock(1, y, k, Blocks.STONE);
+                h.setBlock(k, y, 1, Blocks.STONE);
+            }
+        }
+    }
+
+    /**
+     * Through a pair of windows turned from each other (she looks west into one on the west wall and out of one on the
+     * north wall, looking south) what she sets down faces her turned look: stairs face south, a piston faces back north
+     * at her, not west and east as she faces in the room; and a pig she strikes is knocked south, away from where she
+     * stands behind the north window, not away from her place across the room.
+     */
+    @SuppressWarnings("removal")
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "ww_reach_turned")
+    public static void whatSheSetsDownThroughATurnedWindowFacesHerTurnedLook(GameTestHelper h) {
+        corner(h);
+        ServerPlayer witch = h.makeMockServerPlayerInLevel();
+        List<InkStroke> ink = new ArrayList<>();
+        Vec3 westFace = new Vec3(0.5, 0, 0), northFace = new Vec3(0, 0, 0.5);
+        ink.addAll(bare(h, TURN_WEST, Direction.EAST, westFace, witch));
+        ink.addAll(bare(h, TURN_NORTH, Direction.SOUTH, northFace, witch));
+        BlockPos floor = h.absolutePos(new BlockPos(8, 0, 3)), stairs = floor.above();
+        BlockPos floor2 = h.absolutePos(new BlockPos(9, 0, 3)), piston = floor2.above();
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(8, 1, 4));
+        h.startSequence()
+                .thenExecuteAfter(3, () -> {
+                    PortalFrame west = frame(h, TURN_WEST, Direction.EAST, westFace);
+                    PortalFrame north = frame(h, TURN_NORTH, Direction.SOUTH, northFace);
+                    if (west.link() != north.id()) h.fail("the west and the north window should pair");
+                    Vec3 at = h.absoluteVec(TURN_STAND);
+                    witch.moveTo(at.x, at.y, at.z, 90, 0);
+                    ((ServerGamePacketListenerAccess) witch.connection).witchsatelier$setAwaitingPositionFromClient(null);
+                    witch.setGameMode(GameType.CREATIVE);
+                    if (witch.getDirection() != Direction.WEST) h.fail("she should face west, into the window, not " + witch.getDirection());
+                    if (plainReach(witch, floor) || plainReach(witch, floor2))
+                        h.fail("the test is no test: the floor by the north window should be out of her plain reach");
+
+                    witch.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_STAIRS));
+                    witch.connection.handleUseItemOn(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND,
+                            new BlockHitResult(Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false), 2));
+                    var placed = h.getLevel().getBlockState(stairs);
+                    if (!placed.is(Blocks.OAK_STAIRS)) h.fail("she should set stairs down through the window, found " + placed);
+                    if (placed.getValue(StairBlock.FACING) != Direction.SOUTH)
+                        h.fail("stairs set down through the turned window should face her turned look, south, not " + placed.getValue(StairBlock.FACING));
+                    if (witch.getYRot() != 90 || witch.getXRot() != 0) h.fail("her own look should be hers again, yaw " + witch.getYRot());
+
+                    witch.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PISTON));
+                    witch.connection.handleUseItemOn(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND,
+                            new BlockHitResult(Vec3.atCenterOf(floor2).add(0, 0.5, 0), Direction.UP, floor2, false), 3));
+                    var p = h.getLevel().getBlockState(piston);
+                    if (!p.is(Blocks.PISTON)) h.fail("she should set a piston down through the window, found " + p);
+                    if (p.getValue(PistonBaseBlock.FACING) != Direction.NORTH)
+                        h.fail("a piston set down through the turned window should face back at her turned eye, north, not " + p.getValue(PistonBaseBlock.FACING));
+
+                    pig.setDeltaMovement(Vec3.ZERO);
+                    float before = pig.getHealth();
+                    witch.connection.handleInteract(ServerboundInteractPacket.createAttackPacket(pig, false));
+                    if (!(pig.getHealth() < before)) h.fail("she should strike the pig through the window");
+                    Vec3 push = pig.getDeltaMovement();
+                    if (!(push.z > 0.05 && Math.abs(push.x) < push.z * 0.3))
+                        h.fail("the pig should be knocked south, away from her eye behind the north window, but moves " + push);
+
+                    GlyphService.eraseStrokes(h.getLevel(), ink.stream().map(InkStroke::id).toList());
                     pig.discard();
                     h.getLevel().getServer().getPlayerList().remove(witch);
                 })

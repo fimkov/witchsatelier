@@ -88,6 +88,9 @@ public final class GlyphLevelData extends SavedData {
                 if (m != null) out.addAll(m.values());
             }
         }
+        // in the order they were drawn: a glyph's reading may lean on the order of its strokes, and neither the hash
+        // order of their ids nor how the glyph falls across cells should change what it reads as
+        out.sort(java.util.Comparator.comparingLong(InkStroke::id));
         return out;
     }
 
