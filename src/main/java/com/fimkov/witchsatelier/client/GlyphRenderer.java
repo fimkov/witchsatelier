@@ -89,6 +89,11 @@ public final class GlyphRenderer {
 
         BadAppleShow.render(vc, pose, cam, w);
 
+        for (var live : LiveStrokes.all()) {
+            if (live.size() == 0 || seen(live.plane(), live.uv()[0], live.uv()[1], 0).distanceToSqr(cam) > MAX_DIST_SQR) continue;
+            drawStroke(vc, pose, cam, live.plane(), live.uv(), live.size(), w, live.color(), OFFSET * 1.2);
+        }
+
         for (ClientDrawing.Sent sent : ClientDrawing.sent()) {
             if (sent.n() > 0) drawStroke(vc, pose, cam, sent.plane(), sent.uv(), sent.n(), w, sent.color(), OFFSET * 1.2);
         }

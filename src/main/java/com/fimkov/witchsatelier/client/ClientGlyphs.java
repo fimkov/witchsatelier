@@ -61,6 +61,16 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void inkLive(Payloads.InkLive p) {
+        LiveStrokes.accept(p);
+    }
+
+    @Override
+    public void inkLiveEnd(Payloads.InkLiveEnd p) {
+        LiveStrokes.end(p.drawer());
+    }
+
+    @Override
     public void strokesRemoved(Payloads.StrokesRemoved p) {
         for (long id : p.ids()) {
             strokes.remove(id);
@@ -88,6 +98,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     public void reset() {
         strokes.clear();
         wear.clear();
+        LiveStrokes.clear();
         SpellFxClient.clear();
         PennantRibbons.clear();
         BadAppleShow.clear();

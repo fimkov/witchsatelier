@@ -7,6 +7,7 @@ import com.fimkov.witchsatelier.glyph.recognize.ImaginedRing;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.recognize.RingFinder;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
+import com.fimkov.witchsatelier.glyph.surface.StrokeStream;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.item.InkwellItem;
@@ -19,6 +20,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -38,6 +40,8 @@ import java.util.List;
 
 public final class ClientDrawing {
     private static final double MIN_STEP = 0.012;
+    /** The shortest pen move that adds a point, as a share of the line's width; page screens resample by the same rule. */
+    public static final double STEP_PER_WIDTH = MIN_STEP / GlyphService.INK_WIDTH;
     private static final int MAX_POINTS = InkStroke.MAX_POINTS - 8;
 
     private static SurfacePlane plane;
@@ -174,6 +178,7 @@ public final class ClientDrawing {
             laid = false;
             imagined = null;
             hover = null;
+            STREAM.restart();
             return;
         }
         boolean using = mc.screen == null && usingTool(p);
@@ -202,6 +207,43 @@ public final class ClientDrawing {
                 eraseCooldown = 2;
             }
         }
+        if (plane != null && !erasing) stream();
+    }
+
+    private static final StrokeStream STREAM = new StrokeStream();
+
+    /** Sends what is new of the stroke, which the server shows to the players nearby while it is drawn. */
+    private static void stream() {
+        if (imagining || laid) {
+            endLive();
+            return;
+        }
+        StrokeStream.Batch b = STREAM.tick(count);
+        if (b == null) return;
+        int au = 0, av = 0;
+        float[] rel = new float[(b.to() - b.from()) * 2];
+        if (!b.empty()) {
+            au = (int) Math.floor(u(b.from()));
+            av = (int) Math.floor(v(b.from()));
+            for (int i = b.from(); i < b.to(); i++) {
+                rel[(i - b.from()) * 2] = (float) (u(i) - au);
+                rel[(i - b.from()) * 2 + 1] = (float) (v(i) - av);
+            }
+        }
+        sendIfHeard(new Payloads.StrokeLive(plane, au, av, rel, b.fresh()));
+    }
+
+    /** Takes back the preview of a stroke that will not be sent whole (it turned into an imagined ring, or was dropped). */
+    private static void endLive() {
+        if (!STREAM.open()) return;
+        STREAM.restart();
+        sendIfHeard(new Payloads.StrokeLiveEnd());
+    }
+
+    /** Sends to a server that knows the payload; one without live strokes simply shows the finished line as before. */
+    private static void sendIfHeard(CustomPacketPayload payload) {
+        var conn = Minecraft.getInstance().getConnection();
+        if (conn != null && conn.hasChannel(payload)) PacketDistributor.sendToServer(payload);
     }
 
     static void sample(float partialTick) {
@@ -335,6 +377,7 @@ public final class ClientDrawing {
 
     private static void finish() {
         if (!erasing && count > 0 && !laid) flush();
+        endLive();
         imagining = false;
         imagined = null;
         plane = null;
@@ -406,5 +449,6 @@ public final class ClientDrawing {
             }
         }
         count = 0;
+        STREAM.restart(); // the server ends the preview once it has the whole stroke
     }
 }

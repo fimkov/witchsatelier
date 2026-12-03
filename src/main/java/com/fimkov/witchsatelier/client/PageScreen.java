@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
@@ -33,6 +34,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -59,6 +61,19 @@ public class PageScreen extends Screen {
     private boolean drawing, erasing;
     private long lastErase;
     private long lastScratch;
+    /** Ink left for the stroke under way, in the same units the server charges, so a long stroke stops where the pen runs dry. */
+    private double budget;
+    private boolean dryWarned;
+    /** The pen cursor's tilt, -1..1, following the hand's sideways speed. */
+    private float lean;
+    private long leanNanos;
+    private double leanX;
+
+    /**
+     * The shortest move that adds a point: the same share of the line's width as on the ground, so a page
+     * stroke is as evenly spaced as a ground stroke and does not use the page's point allowance up faster.
+     */
+    private static final float STEP = (float) (PageService.PAGE_INK * ClientDrawing.STEP_PER_WIDTH);
 
     public PageScreen(InteractionHand hand) {
         super(Component.translatable("screen.witchsatelier.page"));
@@ -220,6 +235,7 @@ public class PageScreen extends Screen {
         }
         g.flush();
         g.pose().popPose();
+        updateLean(mouseX);
         renderPenCursor(g, mouseX, mouseY);
 
         if (k.book()) renderGutter(g, width / 2f, cy, r);
@@ -739,6 +755,8 @@ public class PageScreen extends Screen {
             count = 0;
             laid = false;
             imagining = false;
+            budget = penBudget();
+            dryWarned = false;
             addPoint(x, y);
         } else if (button == 1 && kind() != null && kind().erasable) {
             erasing = true;
@@ -799,6 +817,17 @@ public class PageScreen extends Screen {
         setCursorHidden(false);
     }
 
+    /** Tilts the pen cursor with the hand's sideways speed, as the held pen sways while drawing on the ground. */
+    private void updateLean(int mouseX) {
+        long now = System.nanoTime();
+        float dt = leanNanos == 0 ? 0.016f : Math.min(0.1f, (now - leanNanos) / 1e9f);
+        leanNanos = now;
+        if (dt <= 0) return;
+        float speed = (float) ((mouseX - leanX) / dt / Math.max(1f, radius() * 4));
+        leanX = mouseX;
+        lean += (Mth.clamp(speed, -1, 1) - lean) * (1 - (float) Math.exp(-dt * 7));
+    }
+
     private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY) {
         var player = Minecraft.getInstance().player;
         ItemStack pen = ClientDrawing.heldPen(player);
@@ -806,8 +835,10 @@ public class PageScreen extends Screen {
         float scale = 2.2f;
         float press = drawing ? 1.5f : 0f;
         g.pose().pushPose();
-        g.pose().translate(mouseX - 0.5f * scale + press, mouseY - 15.5f * scale + press, 300);
+        g.pose().translate(mouseX + press, mouseY + press, 300);
+        g.pose().mulPose(Axis.ZP.rotationDegrees(-lean * 8f));
         g.pose().scale(scale, scale, 1);
+        g.pose().translate(-0.5f, -15.5f, 0);
         g.renderItem(pen, 0, 0);
         g.pose().popPose();
     }
@@ -1018,11 +1049,22 @@ public class PageScreen extends Screen {
             if (count > 0) send();
             return;
         }
+        double seg = 0;
         if (count > 0) {
             float du = p[0] - cur[(count - 1) * 2], dv = p[1] - cur[(count - 1) * 2 + 1];
-            if (du * du + dv * dv < 0.004f * 0.004f) return;
+            if (du * du + dv * dv < STEP * STEP) return;
+            seg = Math.sqrt(du * du + dv * dv);
         }
         if (imagining && count >= 4000) return;
+        double cost = seg * kind().scale * GlyphService.INK_PER_BLOCK;
+        if (cost > budget) {
+            if (!dryWarned) {
+                Minecraft.getInstance().player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
+                dryWarned = true;
+            }
+            return;
+        }
+        if (!imagining) budget -= cost;
         if (count * 2 + 2 > cur.length) cur = Arrays.copyOf(cur, cur.length * 2);
         cur[count * 2] = p[0];
         cur[count * 2 + 1] = p[1];
@@ -1031,6 +1073,7 @@ public class PageScreen extends Screen {
             double[] xy = new double[count * 2];
             for (int i = 0; i < xy.length; i++) xy[i] = cur[i];
             imagining = ImaginedRing.noticed(xy, count, 0.12, 1.3);
+            if (imagining) budget = penBudget();
         }
         if (imagining && count % 3 == 0) {
             double[] xy = new double[count * 2];
@@ -1038,10 +1081,10 @@ public class PageScreen extends Screen {
             if (ImaginedRing.circledTwice(xy, count)) layImaginedRing();
         }
 
-        if (Util.getMillis() - lastScratch > 140) {
+        if (Util.getMillis() - lastScratch > 120) {
             lastScratch = Util.getMillis();
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
-                    ModSounds.QUILL_SCRATCH.get(), 0.9f + (float) Math.random() * 0.2f, 0.35f));
+                    ModSounds.QUILL_SCRATCH.get(), 0.85f + (float) Math.random() * 0.3f, 0.35f));
         }
         if (count >= 2000 && !imagining) {
             float lu = cur[(count - 1) * 2], lv = cur[(count - 1) * 2 + 1];
@@ -1050,6 +1093,12 @@ public class PageScreen extends Screen {
             cur[1] = lv;
             count = 1;
         }
+    }
+
+    /** The ink the held pen can still lay down; without a pen the stroke is drawn and refused on release, as before. */
+    private static double penBudget() {
+        var player = Minecraft.getInstance().player;
+        return ClientDrawing.heldPen(player).isEmpty() ? Double.MAX_VALUE : ClientDrawing.inkAvailable(player);
     }
 
     private void send() {

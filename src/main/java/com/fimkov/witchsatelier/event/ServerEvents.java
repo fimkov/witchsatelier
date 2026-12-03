@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.event;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.Techniques;
 import com.fimkov.witchsatelier.glyph.Tracing;
+import com.fimkov.witchsatelier.glyph.surface.LiveRelay;
 import com.fimkov.witchsatelier.util.TimedBlocks;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
 import com.fimkov.witchsatelier.worldgen.WorldGlyphs;
@@ -49,7 +50,7 @@ public final class ServerEvents {
     }
 
     private static void onChangeDimension(PlayerEvent.PlayerChangedDimensionEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p) { GlyphService.syncAll(p); WindowwayService.syncTo(p); Techniques.sync(p); Tracing.forget(p.getUUID()); }
+        if (e.getEntity() instanceof ServerPlayer p) { GlyphService.syncAll(p); WindowwayService.syncTo(p); Techniques.sync(p); Tracing.forget(p.getUUID()); LiveRelay.end(p); }
     }
 
     private static void onRespawn(PlayerEvent.PlayerRespawnEvent e) {
@@ -62,6 +63,8 @@ public final class ServerEvents {
 
     private static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         GlyphService.forgetPlayer(e.getEntity().getUUID());
+        if (e.getEntity() instanceof ServerPlayer p) LiveRelay.end(p);
+        LiveRelay.forget(e.getEntity().getUUID());
         com.fimkov.witchsatelier.windowway.FarView.forget(e.getEntity().getUUID());
     }
 
