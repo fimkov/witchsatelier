@@ -2,6 +2,7 @@
 
 ## 1.6.0
 
+- Effect style setting (Classic or Drawn): Drawn shows spell effects as uneven ink lines (speed lines, slashes, flame tongues, splash arcs, crackling ticks); enchanted shoes catch a fall and take off with a gust that bursts lines of air out from under the feet, stream speed lines in fast flight, and burst again on a hard landing or sharp turn. Impact frames can be turned off.
 - Drawing Sheet: lay a practice page on a desk, draw and rub out glyphs where it lies, hear a chime when one reads, then copy it onto a blank page, torn page, Glyph Plate or Witch Grimoire.
 - Glyph Press (with Create): a press on rotation stamps the glyph of a template plate onto blank Glyph Plates on a depot or belt, using ink poured into it like an inkwell.
 - A glyph on a sheet of paper or a crumpled page holds its spell like a Glyph Plate: the page is not used up, and the spell lasts while the page is held and its glyph is whole. Put it away or rub it out and it stops; close the ring again (V) to wake it. A dropped page keeps its spell going where it lies until it is picked up. Volleys, bursts and broken stone still go off once and spend the page.
