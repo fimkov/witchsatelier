@@ -1,10 +1,5 @@
 {
   "textures": [
-    "witchsatelier:cel_sickle_0",
-    "witchsatelier:cel_sickle_1",
-    "witchsatelier:cel_sickle_2",
-    "witchsatelier:cel_sickle_3",
-    "witchsatelier:cel_sickle_4",
-    "witchsatelier:cel_sickle_5"
+    "witchsatelier:ink"
   ]
 }

@@ -24,12 +24,15 @@ public final class SoaringClient {
     /** Tick of a takeoff from a fall ({@link TakeoffCurve}), or -1. */
     private static int takeoff = -1;
     private static double takeoffFrom;
+    /** The flight on the last tick, for a landing's burst. */
+    private static Vec3 lastFlight = Vec3.ZERO;
 
     private static void reset() {
         airborne = 0;
         rise = 0;
         wasSoaring = false;
         takeoff = -1;
+        lastFlight = Vec3.ZERO;
     }
 
     public static void onClientTick(ClientTickEvent.Pre e) {
@@ -51,6 +54,7 @@ public final class SoaringClient {
 
         if (takeoff < 0 && p.onGround() && airborne > 10 && vertical <= 0) {
             airborne = 0;
+            TakeoffFx.landed(p, lastFlight);
             PacketDistributor.sendToServer(new Payloads.BootsJoin());
             return;
         }
@@ -74,8 +78,11 @@ public final class SoaringClient {
         } else {
             rise += (want.y - rise) * 0.3;
         }
+        boolean takingOff = takeoff >= 0;
         p.setDeltaMovement(nx / 0.91, rise, nz / 0.91);
         p.resetFallDistance();
+        lastFlight = new Vec3(nx, rise, nz);
+        TakeoffFx.flying(p, lastFlight, takingOff);
     }
 
     /** How far the local witch is crouched for a takeoff's wind-up, 0 to 1 (third-person pose). */

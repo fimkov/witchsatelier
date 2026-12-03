@@ -4,12 +4,10 @@ import com.fimkov.witchsatelier.fx.Drawn;
 import com.fimkov.witchsatelier.registry.ModParticles;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.util.Mth;
@@ -19,15 +17,18 @@ import net.minecraft.world.entity.projectile.SmallFireball;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 /**
  * Fire bolts (the small fireballs a fire bolts glyph throws, marked by {@link Drawn#boltItem}) in the Drawn style:
- * a cel bolt drawn along its flight on 2s, a trail of flame tongues and smoke puffs, and a burst where it lands.
- * Other small fireballs (blazes, dispensers) and the Classic style keep the vanilla look.
+ * a jagged ink bolt drawn along its flight (a spear of flame with two crackling side tongues, boiling on 2s), a trail
+ * of flame tongues, sparks and streaks, and a burst of lines where it lands. Other small fireballs (blazes,
+ * dispensers) and the Classic style keep the vanilla look.
  */
 public final class DrawnBolts {
     private DrawnBolts() {}
+
+    /** Fire orange: tints the bolt's trailing streaks. */
+    private static final int TRAIL = 0xFFFF8A2A;
 
     public static boolean drawnBolt(Entity e) {
         return e instanceof SmallFireball fb && e.level().isClientSide && DrawnFx.drawn() && Drawn.isBolt(fb.getItem());
@@ -39,14 +40,16 @@ public final class DrawnBolts {
         Vec3 v = p.getDeltaMovement();
         double h = p.getBbHeight() * 0.5;
         var level = p.level();
-        level.addParticle(Drawn.only(ModParticles.CEL_FLAME, -1, 0.9f), p.getX() - v.x * 0.4, p.getY() + h - v.y * 0.4, p.getZ() - v.z * 0.4,
+        level.addParticle(Drawn.only(ModParticles.CEL_FLAME, -1, 0.8f), p.getX() - v.x * 0.4, p.getY() + h - v.y * 0.4, p.getZ() - v.z * 0.4,
                 v.x * 0.05, v.y * 0.05 + 0.01, v.z * 0.05);
-        if (p.tickCount % 2 == 0)
-            level.addParticle(Drawn.only(ModParticles.CEL_PUFF, Drawn.SMOKE, 0.8f), p.getX() - v.x, p.getY() + h - v.y, p.getZ() - v.z, 0, 0.01, 0);
+        level.addParticle(Drawn.only(ModParticles.CEL_STREAK, TRAIL, 0.9f), p.getX() - v.x * 0.8, p.getY() + h - v.y * 0.8, p.getZ() - v.z * 0.8,
+                v.x * 0.08, v.y * 0.08, v.z * 0.08);
+        if (p.tickCount % 3 == 0)
+            level.addParticle(Drawn.only(ModParticles.CEL_PUFF, Drawn.SMOKE, 0.7f), p.getX() - v.x, p.getY() + h - v.y, p.getZ() - v.z, 0, 0.01, 0);
         return true;
     }
 
-    /** Where a marked bolt leaves the world (it hit something), a burst, flame tongues and smoke. */
+    /** Where a marked bolt leaves the world (it hit something), a burst of lines, flame tongues and a curl of smoke. */
     public static void onLeave(EntityLeaveLevelEvent e) {
         if (!drawnBolt(e.getEntity())) return;
         Entity b = e.getEntity();
@@ -54,22 +57,25 @@ public final class DrawnBolts {
         double x = b.getX(), y = b.getY() + b.getBbHeight() * 0.5, z = b.getZ();
         level.addParticle(Drawn.only(ModParticles.CEL_BURST, -1, 1.3f), x, y, z, 0, 0, 0);
         var r = level.random;
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 4; i++)
             level.addParticle(Drawn.only(ModParticles.CEL_FLAME, -1, 1.1f), x, y, z, r.nextGaussian() * 0.06, 0.04 + r.nextFloat() * 0.05, r.nextGaussian() * 0.06);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 2; i++)
             level.addParticle(Drawn.only(ModParticles.CEL_PUFF, Drawn.SMOKE, 1.4f), x, y + 0.2, z, r.nextGaussian() * 0.03, 0.03, r.nextGaussian() * 0.03);
     }
 
-    /** The vanilla renderer for small fireballs, except a Drawn client's marked bolts, drawn as a cel strip. */
+    /** The vanilla renderer for small fireballs, except a Drawn client's marked bolts, drawn as ink strokes. */
     public static final class Renderer extends ThrownItemRenderer<SmallFireball> {
         public Renderer(EntityRendererProvider.Context ctx) {
             super(ctx, 0.75f, true);
         }
 
+        // spear, two side tongues: length, half width, side offset, jitter (fractions of the length)
+        private static final float[][] STROKES = {{1.5f, 0.13f, 0f, 0.05f}, {0.9f, 0.07f, 0.12f, 0.12f}, {0.75f, 0.06f, -0.11f, 0.14f}};
+
         @Override
         public void render(SmallFireball e, float yaw, float partialTicks, PoseStack ps, MultiBufferSource buffers, int light) {
-            SpriteSet sprites = DrawnFx.sprites(CelKind.BOLT);
-            if (sprites == null || !drawnBolt(e)) {
+            TextureAtlasSprite ink = DrawnFx.inkSprite();
+            if (ink == null || !drawnBolt(e)) {
                 super.render(e, yaw, partialTicks, ps, buffers, light);
                 return;
             }
@@ -77,35 +83,44 @@ public final class DrawnBolts {
             if (v.lengthSqr() < 1e-6) v = new Vec3(e.getX() - e.xo, e.getY() - e.yo, e.getZ() - e.zo);
             if (v.lengthSqr() < 1e-6) v = new Vec3(1, 0, 0);
             v = v.normalize();
-            // centred on the hitbox, the head a little ahead of the entity
-            Vec3 at = new Vec3(Mth.lerp(partialTicks, e.xo, e.getX()), Mth.lerp(partialTicks, e.yo, e.getY()) + e.getBbHeight() * 0.5,
-                    Mth.lerp(partialTicks, e.zo, e.getZ()));
+            float dx = (float) v.x, dy = (float) v.y, dz = (float) v.z;
+            // across the flight: horizontal where it can be, for the side tongues and jitter
+            float ax = -dz, ay = 0, az = dx;
+            float al = (float) Math.sqrt(ax * ax + az * az);
+            if (al < 1e-3f) { ax = 1; az = 0; al = 1; }
+            ax /= al; az /= al;
+            float bx = dy * az - dz * ay, by = dz * ax - dx * az, bz = dx * ay - dy * ax;
             Vec3 cam = entityRenderDispatcher.camera.getPosition();
-            Vector3f toCam = cam.subtract(at).toVector3f();
-            int frame = (e.tickCount / CelKind.BOLT.hold) % CelKind.BOLT.frames;
-            TextureAtlasSprite s = sprites.get(frame, CelKind.BOLT.frames - 1);
-            float half = CelKind.BOLT.size;
-            Vector3f dir = v.toVector3f();
-            Vector3f side = new Vector3f(dir).cross(toCam);
-            if (side.lengthSquared() < 1e-8) side.set(0, 1, 0).cross(dir);
-            if (side.lengthSquared() < 1e-8) side.set(1, 0, 0);
-            side.normalize(half);
-            Vector3f len = new Vector3f(dir).mul(half * CelKind.BOLT.along);
-            Vector3f off = new Vector3f(0, e.getBbHeight() * 0.5f, 0).sub(new Vector3f(dir).mul(half * 0.6f));
-            ps.pushPose();
-            Matrix4f m = ps.last().pose();
+            float cx = (float) (cam.x - Mth.lerp(partialTicks, e.xo, e.getX()));
+            float cy = (float) (cam.y - Mth.lerp(partialTicks, e.yo, e.getY()));
+            float cz = (float) (cam.z - Mth.lerp(partialTicks, e.zo, e.getZ()));
+            float hy = e.getBbHeight() * 0.5f;
+            int step = e.tickCount >> 1;
+            int seed = e.getId();
+            float u = (ink.getU0() + ink.getU1()) * 0.5f, w = (ink.getV0() + ink.getV1()) * 0.5f;
             VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_PARTICLES));
-            vert(vc, ps, m, off, -1, -1, len, side, s.getU0(), s.getV1());
-            vert(vc, ps, m, off, -1, 1, len, side, s.getU0(), s.getV0());
-            vert(vc, ps, m, off, 1, 1, len, side, s.getU1(), s.getV0());
-            vert(vc, ps, m, off, 1, -1, len, side, s.getU1(), s.getV1());
-            ps.popPose();
-        }
-
-        private static void vert(VertexConsumer vc, PoseStack ps, Matrix4f m, Vector3f off, int a, int b, Vector3f len, Vector3f side, float u, float v) {
-            vc.addVertex(m, off.x + len.x * a + side.x * b, off.y + len.y * a + side.y * b, off.z + len.z * a + side.z * b)
-                    .setColor(255, 255, 255, 255).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0)
-                    .setNormal(ps.last(), 0, 1, 0);
+            Matrix4f m = ps.last().pose();
+            float[] P = InkStroke.P, W = InkStroke.W;
+            for (int s = 0; s < STROKES.length; s++) {
+                float[] k = STROKES[s];
+                float len = k[0] * (0.85f + 0.3f * (InkMath.noise(seed, 50 + s, step) * 0.5f + 0.5f));
+                int seg = 5;
+                for (int i = 0; i <= seg; i++) {
+                    float t = (float) i / seg;
+                    // from the tail behind the bolt to the head a little ahead of it
+                    float along = -len * (1 - t) + 0.25f;
+                    float j = i == seg ? 0 : k[3] * len;
+                    float j1 = InkMath.noise(seed, s * 8 + i, step) * j, j2 = InkMath.noise(seed, s * 8 + i + 40, step) * j;
+                    float side = k[2] * (1 - t);
+                    P[i * 3] = dx * along + ax * (side + j1) + bx * j2;
+                    P[i * 3 + 1] = hy + dy * along + ay * (side + j1) + by * j2;
+                    P[i * 3 + 2] = dz * along + az * (side + j1) + bz * j2;
+                    W[i] = k[1] * InkMath.taper(InkMath.HEAD, t);
+                }
+                int inkC = s == 0 ? StrokeParticle.FIRE_INK : StrokeParticle.FIRE_INNER_INK;
+                int coreC = s == 0 ? StrokeParticle.FIRE_INNER_CORE : StrokeParticle.FIRE_CORE;
+                InkStroke.emit(vc, m, seg + 1, cx, cy, cz, k[1] * 0.3f, inkC, coreC, u, w, 0xF000F0);
+            }
         }
     }
 }

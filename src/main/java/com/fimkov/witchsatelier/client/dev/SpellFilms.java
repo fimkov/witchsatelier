@@ -104,6 +104,7 @@ final class SpellFilms {
                 if (r != null) out.add(styled(recipeFilm(r), tag + name, style));
             }
             out.add(styled(takeoffFilm(), tag + "takeoff", style));
+            out.add(styled(flightFilm(), tag + "flight", style));
         }
         out.add(styled(takeoffFilm(), "fx_drawn_takeoff_noimpact", com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.DRAWN));
         return out;
@@ -126,20 +127,7 @@ final class SpellFilms {
         Consumer<ServerLevel> setup = l -> {
             stage(l, false);
             var p = VisualCheck.player(l.getServer());
-            if (p == null) return;
-            var boots = new ItemStack(Items.LEATHER_BOOTS);
-            GlyphSketch g = new GlyphSketch(new Pt(0, 0), 0.85).ring(0, 360).sigil(Sigil.WIND, 0.55)
-                    .signs(SignType.LEVITATION, 4, Orientation.OUTWARD, 0.28, 45);
-            List<GlyphPages.PageStroke> halves = new ArrayList<>();
-            for (double[] d : g.strokes) {
-                float[] f = new float[d.length];
-                for (int i = 0; i < d.length; i++) f[i] = (float) d[i];
-                for (float[] part : PageKind.splitForSoles(f, 0.82f))
-                    halves.add(new GlyphPages.PageStroke(part, InkType.CONJURING));
-            }
-            boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1)
-                    .withPage(0, new GlyphPages.Page(List.copyOf(halves))));
-            p.setItemSlot(EquipmentSlot.FEET, boots);
+            if (p != null) flightShoes(p);
         };
         int fallAt = 16, joinAt = 30;
         BiConsumer<ServerLevel, Integer> during = (l, t) -> {
@@ -166,6 +154,62 @@ final class SpellFilms {
                 WitchsAtelier.LOGGER.info("[visualcheck] takeoff t+{}: y {}", t - joinAt, String.format(java.util.Locale.ROOT, "%.2f", p.getY()));
         };
         return new VisualCheck.Shot("film_takeoff", 10, setup, new Vec3(0.5, 240.5, 6.5), 180, 12, false, 150, during);
+    }
+
+    /** Leather shoes with a neat wind glyph on the soles. */
+    private static void flightShoes(net.minecraft.server.level.ServerPlayer p) {
+        var boots = new ItemStack(Items.LEATHER_BOOTS);
+        GlyphSketch g = new GlyphSketch(new Pt(0, 0), 0.85).ring(0, 360).sigil(Sigil.WIND, 0.55)
+                .signs(SignType.LEVITATION, 4, Orientation.OUTWARD, 0.28, 45);
+        List<GlyphPages.PageStroke> halves = new ArrayList<>();
+        for (double[] d : g.strokes) {
+            float[] f = new float[d.length];
+            for (int i = 0; i < d.length; i++) f[i] = (float) d[i];
+            for (float[] part : PageKind.splitForSoles(f, 0.82f))
+                halves.add(new GlyphPages.PageStroke(part, InkType.CONJURING));
+        }
+        boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1)
+                .withPage(0, new GlyphPages.Page(List.copyOf(halves))));
+        p.setItemSlot(EquipmentSlot.FEET, boots);
+    }
+
+    /**
+     * Fast flight on enchanted shoes: soaring from a hover, straight ahead, a sharp turn, then sinking fast onto the
+     * platform (a hard landing): the speed lines, the turn burst and the landing burst.
+     */
+    private static VisualCheck.Shot flightFilm() {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        int joinAt = 12, turnAt = 40, sinkAt = 54;
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            if (t == joinAt - 2) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+            }
+            if (t == joinAt) PageService.handleBootsJoin(p);
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                float yaw = t < turnAt ? 180 : t < turnAt + 3 ? 180 + (t - turnAt + 1) * 30 : 270;
+                mc.player.setYRot(yaw);
+                mc.player.yRotO = yaw;
+                mc.player.setXRot(15);
+                mc.player.xRotO = 15;
+                mc.options.keyUp.setDown(t > joinAt && t < sinkAt + 12);
+                mc.options.keyShift.setDown(t >= sinkAt && t < sinkAt + 12);
+                mc.options.keyJump.setDown(false);
+            });
+            if (t % 4 == 0 && t > joinAt && t < 90)
+                WitchsAtelier.LOGGER.info("[visualcheck] flight t{}: at {} speed {}", t, p.position(),
+                        String.format(java.util.Locale.ROOT, "%.2f", p.getDeltaMovement().length()));
+        };
+        return new VisualCheck.Shot("film_flight", 10, setup, new Vec3(0.5, 224.5, 12.5), 180, 15, false, 110, during);
     }
 
     private static VisualCheck.Shot recipeFilm(GlyphLibrary.Recipe r) {
