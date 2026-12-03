@@ -485,6 +485,7 @@ public final class VisualCheck {
             }, new Vec3(0.5, 222.62, 0.5), 180, 10, false));
         }
         SHOTS.addAll(SpellFilms.shots());
+        SHOTS.addAll(SpellFilms.styleShots());
         SHOTS.addAll(WaymarkShots.shots());
         SHOTS.addAll(CheckShots.shots());
         SHOTS.addAll(RemoteShots.shots());

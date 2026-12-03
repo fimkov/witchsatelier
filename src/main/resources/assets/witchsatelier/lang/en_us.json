@@ -444,5 +444,14 @@
   "tooltip.witchsatelier.glyph_press.no_template": "No template plate",
   "tooltip.witchsatelier.glyph_press.no_ink": "No ink",
   "tooltip.witchsatelier.glyph_press.ink": "%s: %s / %s",
-  "tooltip.witchsatelier.glyph_press.stamps": "Ink for %s stamps (%s each)"
+  "tooltip.witchsatelier.glyph_press.stamps": "Ink for %s stamps (%s each)",
+  "witchsatelier.configuration.title": "Witch's Atelier Settings",
+  "witchsatelier.configuration.section.witchsatelier.client.toml": "Client Settings",
+  "witchsatelier.configuration.section.witchsatelier.client.toml.title": "Client Settings",
+  "witchsatelier.configuration.effectStyle": "Effect Style",
+  "witchsatelier.configuration.effectStyle.tooltip": "Classic: spell effects as they always were. Drawn: hand-drawn effects in flat colours with an ink line (a prototype). Switches at once.",
+  "witchsatelier.configuration.effectStyle.classic": "Classic",
+  "witchsatelier.configuration.effectStyle.drawn": "Drawn",
+  "witchsatelier.configuration.impactFrames": "Impact Frames",
+  "witchsatelier.configuration.impactFrames.tooltip": "In the Drawn style, two high-contrast frames flash over the screen at big moments, such as taking off on enchanted shoes from a fall. Turn this off if flashes bother you."
 }

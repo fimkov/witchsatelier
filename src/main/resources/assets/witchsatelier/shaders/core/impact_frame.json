@@ -1,0 +1,14 @@
+{
+  "vertex": "witchsatelier:impact_frame",
+  "fragment": "witchsatelier:impact_frame",
+  "samplers": [ { "name": "Sampler0" } ],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+    { "name": "ScreenSize", "type": "float", "count": 2, "values": [ 1.0, 1.0 ] },
+    { "name": "Negative", "type": "float", "count": 1, "values": [ 1.0 ] },
+    { "name": "Ink", "type": "float", "count": 3, "values": [ 0.08, 0.06, 0.1 ] },
+    { "name": "Paper", "type": "float", "count": 3, "values": [ 0.96, 0.93, 0.86 ] },
+    { "name": "Accent", "type": "float", "count": 3, "values": [ 0.25, 0.72, 0.54 ] }
+  ]
+}

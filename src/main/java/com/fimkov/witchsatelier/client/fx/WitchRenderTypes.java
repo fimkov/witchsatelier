@@ -68,6 +68,32 @@ public final class WitchRenderTypes extends RenderType {
         }
     };
 
+    /**
+     * The Drawn style's cel sprites: plain alpha blending over binary-alpha drawings, depth tested and written, so
+     * a drawing hides what is behind it as a cutout does and its coloured ink line survives (an additive sheet
+     * cannot darken). Like {@link #GLOW_PARTICLES} it sets its own depth and blend state and leaves the shader to
+     * the engine (under Iris, the shader pack's particle program), and it is drawn in the translucent pass.
+     */
+    public static final ParticleRenderType CEL_PARTICLES = new ParticleRenderType() {
+        @Override
+        public BufferBuilder begin(Tesselator t, TextureManager tm) {
+            FxGlState.depthTested(true);
+            FxGlState.translucent();
+            RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+            return t.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+
+        @Override
+        public boolean isTranslucent() {
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return "witchsatelier:cel";
+        }
+    };
+
     private WitchRenderTypes(String name, VertexFormat fmt, VertexFormat.Mode mode, int size, boolean crumbling, boolean sort,
                              Runnable setup, Runnable clear) {
         super(name, fmt, mode, size, crumbling, sort, setup, clear);

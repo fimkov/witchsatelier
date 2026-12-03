@@ -80,6 +80,10 @@ public class WaterParticle extends TextureSheetParticle {
     public record Provider(SpriteSet sprites, Kind kind) implements ParticleProvider<ColorParticleOption> {
         @Override
         public Particle createParticle(ColorParticleOption o, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
+            if (DrawnFx.drawn()) {
+                Particle drawn = DrawnFx.legacy(kind == Kind.DROPLET ? DrawnFx.Legacy.DROPLET : DrawnFx.Legacy.MIST, o, level, x, y, z, vx, vy, vz);
+                if (drawn != null) return drawn;
+            }
             return new WaterParticle(level, x, y, z, vx, vy, vz, o, sprites, kind);
         }
     }

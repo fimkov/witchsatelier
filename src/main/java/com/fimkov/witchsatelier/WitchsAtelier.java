@@ -45,7 +45,8 @@ public final class WitchsAtelier {
     public static final Logger LOGGER = LogUtils.getLogger();
     public static final String MODID = "witchsatelier";
 
-    public WitchsAtelier(IEventBus modBus) {
+    public WitchsAtelier(IEventBus modBus, net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, com.fimkov.witchsatelier.fx.FxConfig.SPEC);
         ModBlocks.BLOCKS.register(modBus);
         ModBlocks.BLOCK_ENTITIES.register(modBus);
         WitchAttire.MATERIALS.register(modBus);
@@ -108,6 +109,7 @@ public final class WitchsAtelier {
         }
         if (FMLEnvironment.dist == Dist.CLIENT) {
             ClientSetup.init(modBus);
+            ClientSetup.configScreen(container);
         }
     }
 }
