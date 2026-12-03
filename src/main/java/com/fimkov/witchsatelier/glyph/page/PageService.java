@@ -16,6 +16,7 @@ import com.fimkov.witchsatelier.glyph.recognize.GlyphAnalyzer;
 import com.fimkov.witchsatelier.glyph.recognize.GlyphReading;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.recognize.RingFinder;
+import com.fimkov.witchsatelier.glyph.surface.InkRub;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
 import com.fimkov.witchsatelier.registry.ModComponents;
@@ -119,28 +120,59 @@ public final class PageService {
         return len;
     }
 
-    /** The strokes of a page that a rub at (u, v) leaves. */
-    static List<PageStroke> rubbedOut(Page page, float u, float v) {
-        List<PageStroke> keep = new ArrayList<>();
-        for (PageStroke s : page.strokes()) {
-            boolean hit = false;
-            for (int i = 0; i + 1 < s.pts().length && !hit; i += 2) hit = Math.hypot(s.pts()[i] - u, s.pts()[i + 1] - v) < 0.07;
-            if (!hit) keep.add(s);
+    /**
+     * The brush that rubs ink off a page, in page units: as wide against a page's line as the rag is against a line on
+     * the ground, so a page is rubbed out the way the ground is.
+     */
+    public static final float RUB_RADIUS = (float) (PAGE_INK * GlyphService.RAG_RADIUS / GlyphService.INK_WIDTH);
+    public static final float RUB_MIN = (float) PAGE_INK, RUB_MAX = 0.3f;
+    /** The most points one rub sent from a page screen may hold. */
+    public static final int MAX_RUB_POINTS = 64;
+
+    /**
+     * The page once a round brush of that radius has passed along the path (x, y pairs in page units): every stroke it
+     * crosses is cut at the brush's edge and only the ink under it goes, as a rag rubs the ground (see {@link InkRub}).
+     * Null when the brush touched no ink or the path is not one a screen sends. The page screen works out the same
+     * for its own preview, so the ink it shows gone is the ink the server takes.
+     */
+    public static Page rubbed(Page page, float[] path, float radius) {
+        if (page == null || page.isEmpty() || path == null || path.length < 2 || path.length % 2 != 0
+                || path.length > MAX_RUB_POINTS * 2 || !(radius >= RUB_MIN && radius <= RUB_MAX)) return null;
+        for (int i = 0; i + 1 < path.length; i += 2) {
+            if (!Float.isFinite(path[i]) || !Float.isFinite(path[i + 1]) || Math.hypot(path[i], path[i + 1]) > MAX_COORD * 1.42) return null;
         }
-        return keep;
+        float[] dabs = InkRub.dabs(path, radius);
+        List<PageStroke> keep = new ArrayList<>();
+        List<PageStroke> whole = new ArrayList<>();
+        boolean touched = false;
+        for (PageStroke s : page.strokes()) {
+            List<float[]> left = InkRub.cut(s.pts(), dabs, radius);
+            if (left == null) {
+                keep.add(s);
+                whole.add(s);
+                continue;
+            }
+            touched = true;
+            for (float[] piece : left) keep.add(new PageStroke(piece, s.ink()));
+        }
+        if (!touched) return null;
+        // a page holds so many strokes at most: cut into more, the strokes the brush touched go whole instead
+        return new Page(List.copyOf(keep.size() > MAX_PAGE_STROKES && keep.size() > page.strokes().size() ? whole : keep));
     }
 
-    public static void handleErase(ServerPlayer player, InteractionHand hand, int page, float u, float v) {
+    /** A rub along the path on a page in hand; whether it took any ink off. */
+    public static boolean handleRub(ServerPlayer player, InteractionHand hand, int page, float[] path, float radius) {
         ItemStack stack = player.getItemInHand(hand);
         PageKind kind = PageKind.of(stack);
-        if (kind == null || !kind.erasable || InkSupply.forPage(player) == null) return;
-        stack = single(player, hand, stack);
+        if (kind == null || !kind.erasable || InkSupply.forPage(player) == null) return false;
         GlyphPages gp = pages(stack, kind);
-        if (gp.pages().isEmpty()) return;
+        if (gp.pages().isEmpty()) return false;
         int p = Math.floorMod(page, gp.pages().size());
-        List<PageStroke> keep = rubbedOut(gp.page(p), u, v);
-        if (keep.size() == gp.page(p).strokes().size()) return;
-        save(stack, kind, gp.withPage(p, new Page(List.copyOf(keep))));
+        Page left = rubbed(gp.page(p), path, radius);
+        if (left == null) return false;
+        stack = single(player, hand, stack);
+        save(stack, kind, pages(stack, kind).withPage(p, left));
+        return true;
     }
 
     public static void handleTurn(ServerPlayer player, InteractionHand hand, int page) {

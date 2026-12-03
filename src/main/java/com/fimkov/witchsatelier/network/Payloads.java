@@ -45,6 +45,24 @@ public final class Payloads {
         }
     };
 
+    /** The points of one rub: a few dozen at most. */
+    static final StreamCodec<ByteBuf, float[]> RUB_PATH = new StreamCodec<>() {
+        @Override
+        public float[] decode(ByteBuf buf) {
+            int n = ByteBufCodecs.VAR_INT.decode(buf);
+            if (n < 0 || n > com.fimkov.witchsatelier.glyph.page.PageService.MAX_RUB_POINTS * 2) throw new IllegalArgumentException("rub too long: " + n);
+            float[] f = new float[n];
+            for (int i = 0; i < n; i++) f[i] = buf.readFloat();
+            return f;
+        }
+
+        @Override
+        public void encode(ByteBuf buf, float[] f) {
+            ByteBufCodecs.VAR_INT.encode(buf, f.length);
+            for (float x : f) buf.writeFloat(x);
+        }
+    };
+
     static final StreamCodec<ByteBuf, long[]> LONGS = new StreamCodec<>() {
         @Override
         public long[] decode(ByteBuf buf) {
@@ -213,11 +231,15 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record PageErase(InteractionHand hand, int page, float u, float v) implements CustomPacketPayload {
-        public static final Type<PageErase> TYPE = typeOf("page_erase");
-        public static final StreamCodec<ByteBuf, PageErase> CODEC = StreamCodec.composite(
-                HAND, PageErase::hand, ByteBufCodecs.VAR_INT, PageErase::page, ByteBufCodecs.FLOAT, PageErase::u,
-                ByteBufCodecs.FLOAT, PageErase::v, PageErase::new);
+    /**
+     * A rub on a page in hand: a round brush of that radius passed along the path (x, y pairs in page units). The
+     * server cuts the strokes it crosses and answers with a {@link StrokeAck} keyed by the path.
+     */
+    public record PageRub(InteractionHand hand, int page, float radius, float[] path) implements CustomPacketPayload {
+        public static final Type<PageRub> TYPE = typeOf("page_rub");
+        public static final StreamCodec<ByteBuf, PageRub> CODEC = StreamCodec.composite(
+                HAND, PageRub::hand, ByteBufCodecs.VAR_INT, PageRub::page, ByteBufCodecs.FLOAT, PageRub::radius,
+                RUB_PATH, PageRub::path, PageRub::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -261,12 +283,12 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** A rub on the Drawing Sheet lying at that place. */
-    public record SheetErase(net.minecraft.core.BlockPos pos, float u, float v) implements CustomPacketPayload {
-        public static final Type<SheetErase> TYPE = typeOf("sheet_erase");
-        public static final StreamCodec<ByteBuf, SheetErase> CODEC = StreamCodec.composite(
-                net.minecraft.core.BlockPos.STREAM_CODEC, SheetErase::pos, ByteBufCodecs.FLOAT, SheetErase::u,
-                ByteBufCodecs.FLOAT, SheetErase::v, SheetErase::new);
+    /** A rub on the Drawing Sheet lying at that place, as {@link PageRub} on a page in hand. */
+    public record SheetRub(net.minecraft.core.BlockPos pos, float radius, float[] path) implements CustomPacketPayload {
+        public static final Type<SheetRub> TYPE = typeOf("sheet_rub");
+        public static final StreamCodec<ByteBuf, SheetRub> CODEC = StreamCodec.composite(
+                net.minecraft.core.BlockPos.STREAM_CODEC, SheetRub::pos, ByteBufCodecs.FLOAT, SheetRub::radius,
+                RUB_PATH, SheetRub::path, SheetRub::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

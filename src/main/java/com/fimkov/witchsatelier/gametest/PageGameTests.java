@@ -73,6 +73,79 @@ public final class PageGameTests {
         return player;
     }
 
+    /** Rubs along a stroke the way a page screen sends a long rub: in rubs of at most so many points, each starting where the last ended. */
+    private static boolean rubAlong(ServerPlayer player, InteractionHand hand, float[] pts) {
+        boolean took = false;
+        int n = pts.length / 2, per = PageService.MAX_RUB_POINTS;
+        for (int from = 0; from < n; from += per - 1) {
+            int to = Math.min(n, from + per);
+            took |= PageService.handleRub(player, hand, 0, java.util.Arrays.copyOfRange(pts, from * 2, to * 2), PageService.RUB_RADIUS);
+            if (to == n) break;
+        }
+        return took;
+    }
+
+    private static float[] line(float x0, float y0, float x1, float y1, int n) {
+        float[] f = new float[n * 2];
+        for (int i = 0; i < n; i++) {
+            f[i * 2] = x0 + (x1 - x0) * i / (n - 1);
+            f[i * 2 + 1] = y0 + (y1 - y0) * i / (n - 1);
+        }
+        return f;
+    }
+
+    private static void penInHand(ServerPlayer player) {
+        var pen = new ItemStack(ModItems.INK_PEN.get());
+        InkPenItem.setLoaded(pen, InkType.CONJURING, 256);
+        player.setItemInHand(InteractionHand.MAIN_HAND, pen);
+    }
+
+    /** A rub on a page cuts the strokes it crosses at the brush's edge: only the ink under the circle goes. */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aRubOnAPageTakesOnlyTheInkUnderTheBrush(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        penInHand(player);
+        float[] across = line(-0.8f, 0, 0.8f, 0, 81), apart = line(0, 0.6f, 0.5f, 0.6f, 11);
+        player.setItemInHand(InteractionHand.OFF_HAND, paper(new Page(List.of(
+                new GlyphPages.PageStroke(across, InkType.CONJURING), new GlyphPages.PageStroke(apart, InkType.CONJURING)))));
+        float r = PageService.RUB_RADIUS;
+        if (!PageService.handleRub(player, InteractionHand.OFF_HAND, 0, new float[]{0, 0}, r)) h.fail("a rub across a stroke should take ink off");
+        GlyphPages gp = player.getOffhandItem().get(ModComponents.GLYPH_PAGES.get());
+        if (gp == null) { h.fail("the page should keep the ink outside the brush"); return; }
+        List<GlyphPages.PageStroke> left = gp.page(0).strokes();
+        if (left.size() != 3) h.fail("the line should fall into two pieces beside the untouched stroke, got " + left.size() + " strokes");
+        if (left.stream().noneMatch(s -> java.util.Arrays.equals(s.pts(), apart))) h.fail("a stroke outside the brush must stay exactly as it was");
+        for (GlyphPages.PageStroke s : left) {
+            for (int i = 0; i + 1 < s.pts().length; i += 2) {
+                if (Math.hypot(s.pts()[i], s.pts()[i + 1]) < r - 1e-4) h.fail("ink under the brush should be gone: " + s.pts()[i] + ", " + s.pts()[i + 1]);
+            }
+        }
+        for (int i = 0; i + 1 < across.length; i += 2) {
+            if (Math.abs(across[i]) <= r + 1e-4) continue;
+            float x = across[i];
+            boolean kept = left.stream().anyMatch(s -> { for (int j = 0; j + 1 < s.pts().length; j += 2) if (s.pts()[j] == x && s.pts()[j + 1] == 0) return true; return false; });
+            if (!kept) h.fail("ink outside the brush should stay where it was: " + x);
+        }
+        double cut = 0;
+        for (GlyphPages.PageStroke s : left) if (!java.util.Arrays.equals(s.pts(), apart)) cut += s.length();
+        if (Math.abs(cut - (1.6 - 2 * r)) > 1e-3) h.fail("the brush should take its width out of the line, no more: " + cut);
+        h.succeed();
+    }
+
+    /** A palm quire's pages cannot be rubbed out: a rub leaves them as they are. */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aPalmQuireIsNotRubbedOut(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        penInHand(player);
+        Page drawnOn = new Page(List.of(new GlyphPages.PageStroke(line(-0.5f, 0, 0.5f, 0, 21), InkType.CONJURING)));
+        player.setItemInHand(InteractionHand.OFF_HAND, quire(drawnOn));
+        if (PageService.handleRub(player, InteractionHand.OFF_HAND, 0, new float[]{0, 0, 0.2f, 0}, PageService.RUB_RADIUS))
+            h.fail("a quire's page cannot be rubbed out");
+        GlyphPages gp = quirePages(player);
+        if (gp == null || !gp.page(0).equals(drawnOn)) h.fail("the quire's page should stay as it was");
+        h.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void paperHoldsItsSpellWhileItIsHeld(GameTestHelper h) {
         floor(h);
@@ -109,7 +182,7 @@ public final class PageGameTests {
                 })
                 .thenExecuteAfter(1, () -> {
                     if (mine(h, player).size() != 1) h.fail("taken up again and closed, the page should wake its spell");
-                    PageService.handleErase(player, InteractionHand.OFF_HAND, 0, last.pts()[0], last.pts()[1]);
+                    if (!rubAlong(player, InteractionHand.OFF_HAND, last.pts())) h.fail("a rub along the closing stroke should take ink off");
                 })
                 .thenExecuteAfter(2, () -> {
                     if (!mine(h, player).isEmpty()) h.fail("rubbed out, the glyph should let its spell go");

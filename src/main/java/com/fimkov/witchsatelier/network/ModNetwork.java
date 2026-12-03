@@ -85,8 +85,10 @@ public final class ModNetwork {
         r.playToServer(Payloads.PageDrawing.TYPE, Payloads.PageDrawing.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) DrawingPoses.handle(sp, p.hand(), p.state());
         });
-        r.playToServer(Payloads.PageErase.TYPE, Payloads.PageErase.CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer sp) PageService.handleErase(sp, p.hand(), p.page(), p.u(), p.v());
+        r.playToServer(Payloads.PageRub.TYPE, Payloads.PageRub.CODEC, (p, ctx) -> {
+            if (!(ctx.player() instanceof ServerPlayer sp)) return;
+            boolean took = PageService.handleRub(sp, p.hand(), p.page(), p.path(), p.radius());
+            Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.path()), took ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
         });
         r.playToServer(Payloads.PageNote.TYPE, Payloads.PageNote.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleNote(sp, p.hand(), p.page(), p.title(), p.notes());
@@ -102,8 +104,10 @@ public final class ModNetwork {
             boolean kept = SheetService.handleStroke(sp, p.pos(), p.pts());
             Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.pts()), kept ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
         });
-        r.playToServer(Payloads.SheetErase.TYPE, Payloads.SheetErase.CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer sp) SheetService.handleErase(sp, p.pos(), p.u(), p.v());
+        r.playToServer(Payloads.SheetRub.TYPE, Payloads.SheetRub.CODEC, (p, ctx) -> {
+            if (!(ctx.player() instanceof ServerPlayer sp)) return;
+            boolean took = SheetService.handleRub(sp, p.pos(), p.path(), p.radius());
+            Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.path()), took ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
         });
         r.playToServer(Payloads.QuickClose.TYPE, Payloads.QuickClose.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuickClose(sp);
