@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.mixin.client;
 
+import com.fimkov.witchsatelier.client.PenPoses;
 import com.fimkov.witchsatelier.client.fx.SpellFxClient;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -19,6 +20,12 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
     @Shadow @Final public ModelPart leftLeg;
     @Shadow @Final public ModelPart rightArm;
     @Shadow @Final public ModelPart leftArm;
+    @Shadow public boolean crouching;
+
+    @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
+    private void witchsatelier$drawing(T entity, float limbSwing, float amount, float age, float headYaw, float headPitch, CallbackInfo ci) {
+        if (entity instanceof Player) PenPoses.pose(entity, rightArm, leftArm, age, headPitch, crouching);
+    }
 
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void witchsatelier$soaring(T entity, float limbSwing, float amount, float age, float headYaw, float headPitch, CallbackInfo ci) {

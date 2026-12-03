@@ -171,24 +171,25 @@ public final class GlyphService {
         return toPlot != null ? toPlot.apply(eye) : eye;
     }
 
-    public static void handleDraw(ServerPlayer player, SurfacePlane plane, double[] uv) {
+    /** Inks a stroke drawn on the world; false when nothing of it was drawn. */
+    public static boolean handleDraw(ServerPlayer player, SurfacePlane plane, double[] uv) {
         ServerLevel level = player.serverLevel();
         InkSupply supply = InkSupply.of(player);
-        if (supply == null || uv.length < 2 || uv.length % 2 != 0 || player.isSpectator() || !player.mayBuild()) return;
-        if (!withinBudget(player, uv.length / 2)) return;
+        if (supply == null || uv.length < 2 || uv.length % 2 != 0 || player.isSpectator() || !player.mayBuild()) return false;
+        if (!withinBudget(player, uv.length / 2)) return false;
         InkType ink = supply.ink;
         if (ink == InkType.BLOOD) Taboo.add(player, 1);
         int inkLeft = supply.available();
         if (inkLeft <= 0) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
-            return;
+            return false;
         }
 
         Witnesses.saw(player);
 
         List<double[]> pieces = new ArrayList<>();
         List<Double> cur = new ArrayList<>();
-        if (!Double.isFinite(uv[0]) || !Double.isFinite(uv[1])) return;
+        if (!Double.isFinite(uv[0]) || !Double.isFinite(uv[1])) return false;
         Vec3 eye = eyeFor(level, plane, uv[0], uv[1], player);
         Map<BlockPos, Boolean> allowed = new HashMap<>();
         double spent = 0;
@@ -218,11 +219,12 @@ public final class GlyphService {
             }
         }
         if (!cur.isEmpty()) pieces.add(toArray(cur));
-        if (pieces.isEmpty() || pieces.size() > MAX_PIECES) return;
+        if (pieces.isEmpty() || pieces.size() > MAX_PIECES) return false;
 
         supply.consume(Math.max(pieces.size(), (int) Math.ceil(spent * INK_PER_BLOCK)));
 
         inscribe(level, plane, pieces, ink, player);
+        return true;
     }
 
     public static List<InkStroke> inscribe(ServerLevel level, SurfacePlane plane, List<double[]> pieces, InkType ink, ServerPlayer caster) {

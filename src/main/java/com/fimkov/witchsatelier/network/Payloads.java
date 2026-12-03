@@ -7,11 +7,13 @@ import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.windowway.FarFrame;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -149,6 +151,51 @@ public final class Payloads {
     public record InkLiveEnd(int drawer) implements CustomPacketPayload {
         public static final Type<InkLiveEnd> TYPE = typeOf("ink_live_end");
         public static final StreamCodec<ByteBuf, InkLiveEnd> CODEC = ByteBufCodecs.VAR_INT.map(InkLiveEnd::new, InkLiveEnd::drawer);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /**
+     * The server's answer to one finished stroke the client drew, so the client can stop showing its own copy
+     * of the line: {@link #KEPT} once the stroke is part of the page or the ground, {@link #TAKEN} when it went
+     * in and the page was spent at once (a cast turned or burned it), {@link #REFUSED} when it was not drawn.
+     * {@code key} names the stroke: {@link #keyOf} of the points the client sent.
+     */
+    public record StrokeAck(int key, byte result) implements CustomPacketPayload {
+        public static final byte REFUSED = 0, KEPT = 1, TAKEN = 2;
+        public static final Type<StrokeAck> TYPE = typeOf("stroke_ack");
+        public static final StreamCodec<ByteBuf, StrokeAck> CODEC = StreamCodec.composite(
+                ByteBufCodecs.INT, StrokeAck::key, ByteBufCodecs.BYTE, StrokeAck::result, StrokeAck::new);
+
+        public static int keyOf(float[] pts) {
+            return java.util.Arrays.hashCode(pts);
+        }
+
+        public static int keyOf(int au, int av, float[] rel) {
+            return (au * 31 + av) * 31 + java.util.Arrays.hashCode(rel);
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** The client's page screen is open ({@code state} 1), a stroke is under way (2), or the screen closed (0). */
+    public record PageDrawing(InteractionHand hand, byte state) implements CustomPacketPayload {
+        public static final Type<PageDrawing> TYPE = typeOf("page_drawing");
+        public static final StreamCodec<ByteBuf, PageDrawing> CODEC = StreamCodec.composite(
+                HAND, PageDrawing::hand, ByteBufCodecs.BYTE, PageDrawing::state, PageDrawing::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** Tells the players nearby that one draws on a page held in {@code pageHand} with a carried {@code pen}; state 0 ends it. */
+    public record DrawingPose(int entity, byte state, InteractionHand pageHand, ItemStack pen) implements CustomPacketPayload {
+        public static final Type<DrawingPose> TYPE = typeOf("drawing_pose");
+        public static final StreamCodec<RegistryFriendlyByteBuf, DrawingPose> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, DrawingPose::entity, ByteBufCodecs.BYTE, DrawingPose::state,
+                HAND.cast(), DrawingPose::pageHand, ItemStack.OPTIONAL_STREAM_CODEC, DrawingPose::pen, DrawingPose::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

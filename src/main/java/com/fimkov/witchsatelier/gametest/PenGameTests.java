@@ -1,0 +1,135 @@
+package com.fimkov.witchsatelier.gametest;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.glyph.ink.InkSupply;
+import com.fimkov.witchsatelier.glyph.ink.InkType;
+import com.fimkov.witchsatelier.glyph.ink.LoadedInk;
+import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
+import com.fimkov.witchsatelier.glyph.page.GlyphPages;
+import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.item.InkPenItem;
+import com.fimkov.witchsatelier.registry.ModComponents;
+import com.fimkov.witchsatelier.registry.ModItems;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** A page is drawn on with a pen that is only carried: the off hand's first, then the main hand, the hotbar, the rest. */
+@GameTestHolder(WitchsAtelier.MODID)
+@PrefixGameTestTemplate(false)
+public final class PenGameTests {
+    private static final float[] LINE = {-0.3f, 0f, 0f, 0f, 0.3f, 0f};
+
+    @SuppressWarnings("removal")
+    private static ServerPlayer witch(GameTestHelper h) {
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        Vec3 at = h.absoluteVec(new Vec3(2.5, 1, 2.5));
+        player.moveTo(at.x, at.y, at.z, -90, 0);
+        player.getInventory().clearContent();
+        player.getInventory().selected = 0;
+        return player;
+    }
+
+    private static ItemStack pen(InkType ink) {
+        ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
+        InkPenItem.setLoaded(pen, ink, InkPenItem.NIB_CAPACITY);
+        return pen;
+    }
+
+    private static int nib(ItemStack pen) {
+        LoadedInk l = InkPenItem.loaded(pen);
+        return l == null ? 0 : l.amount();
+    }
+
+    private static GlyphPages.PageStroke lastStroke(GameTestHelper h, ItemStack page) {
+        GlyphPages gp = page.get(ModComponents.GLYPH_PAGES.get());
+        if (gp == null || gp.page(0).strokes().isEmpty()) h.fail("the stroke should be drawn on the page");
+        var strokes = gp.page(0).strokes();
+        return strokes.get(strokes.size() - 1);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void aCarriedPenDrawsTheOffHandsFirst(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        Inventory inv = player.getInventory();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PAPER));
+        ItemStack deep = pen(InkType.LASTING), hotbar = pen(InkType.WATERPROOF), off = pen(InkType.CONJURING);
+
+        inv.setItem(20, deep);
+        if (InkPenItem.pagePenSlot(player) != 20) h.fail("a pen deep in the inventory should be found, got slot " + InkPenItem.pagePenSlot(player));
+        PageService.handleStroke(player, InteractionHand.MAIN_HAND, 0, LINE);
+        if (lastStroke(h, player.getMainHandItem()).ink() != InkType.LASTING) h.fail("the carried pen's ink should be drawn");
+        if (nib(deep) >= InkPenItem.NIB_CAPACITY) h.fail("the carried pen should spend its ink");
+
+        inv.setItem(3, hotbar);
+        if (InkPenItem.pagePenSlot(player) != 3) h.fail("a pen on the hotbar should come before one deeper in");
+        PageService.handleStroke(player, InteractionHand.MAIN_HAND, 0, LINE);
+        if (lastStroke(h, player.getMainHandItem()).ink() != InkType.WATERPROOF) h.fail("the hotbar pen should draw");
+
+        player.setItemInHand(InteractionHand.OFF_HAND, off);
+        if (InkPenItem.pagePenSlot(player) != Inventory.SLOT_OFFHAND) h.fail("the off hand's pen should come first");
+        int deepLeft = nib(deep), hotbarLeft = nib(hotbar);
+        PageService.handleStroke(player, InteractionHand.MAIN_HAND, 0, LINE);
+        if (lastStroke(h, player.getMainHandItem()).ink() != InkType.CONJURING) h.fail("the off hand's pen should draw");
+        if (nib(off) >= InkPenItem.NIB_CAPACITY) h.fail("the off hand's pen should spend its ink");
+        if (nib(deep) != deepLeft || nib(hotbar) != hotbarLeft) h.fail("only the pen that drew should spend ink");
+        if (InkSupply.forPage(player).penHand != InteractionHand.OFF_HAND) h.fail("the page pen should be the off hand's");
+
+        // the page in the off hand: the main hand's pen comes before the hotbar's
+        ItemStack page = player.getMainHandItem();
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.OFF_HAND, page);
+        inv.selected = 5;
+        ItemStack main = pen(InkType.INVISIBLE);
+        inv.setItem(5, main);
+        if (InkPenItem.pagePenSlot(player) != 5) h.fail("the main hand's pen should come before the hotbar's, got " + InkPenItem.pagePenSlot(player));
+        PageService.handleStroke(player, InteractionHand.OFF_HAND, 0, LINE);
+        if (lastStroke(h, player.getOffhandItem()).ink() != InkType.INVISIBLE) h.fail("the main hand's pen should draw on the off hand's page");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void noPenAnywhereDrawsNothing(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PAPER));
+        player.getInventory().setItem(12, new ItemStack(ModItems.INKWELL.get()));
+        if (InkPenItem.pagePenSlot(player) != -1 || InkSupply.forPage(player) != null) h.fail("there is no pen to find");
+        PageService.handleStroke(player, InteractionHand.MAIN_HAND, 0, LINE);
+        if (player.getMainHandItem().has(ModComponents.GLYPH_PAGES.get())) h.fail("without a pen nothing should be drawn");
+        DrawingPoses.handle(player, InteractionHand.MAIN_HAND, DrawingPoses.OPEN);
+        if (DrawingPoses.state(player) != null) h.fail("without a pen no one should be seen drawing");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void theDrawingPoseEndsWhenThePenIsPutAway(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(ModItems.PALM_QUIRE.get()));
+        player.getInventory().setItem(30, pen(InkType.CONJURING));
+        h.startSequence()
+                .thenExecute(() -> {
+                    DrawingPoses.handle(player, InteractionHand.OFF_HAND, DrawingPoses.STROKING);
+                    Byte s = DrawingPoses.state(player);
+                    if (s == null || s != DrawingPoses.STROKING) h.fail("a player drawing with a carried pen should be seen drawing");
+                    player.getInventory().setItem(30, ItemStack.EMPTY);
+                    DrawingPoses.check(player);
+                })
+                .thenExecuteAfter(1, () -> {
+                    if (DrawingPoses.state(player) != null) h.fail("with the pen put away the pose should end");
+                    player.getInventory().setItem(8, pen(InkType.CONJURING));
+                    DrawingPoses.handle(player, InteractionHand.OFF_HAND, DrawingPoses.OPEN);
+                    DrawingPoses.handle(player, InteractionHand.OFF_HAND, DrawingPoses.NONE);
+                    if (DrawingPoses.state(player) != null) h.fail("closing the screen should end the pose");
+                })
+                .thenSucceed();
+    }
+}
