@@ -181,6 +181,13 @@ public final class ActiveSpell {
     /** Set for glyphs cast from a page laid on a surface rather than drawn there: such a window only ever visits. */
     public boolean fromPage;
 
+    /**
+     * The drawing of the loose page a handheld spell was cast from and lives on: the spell runs while its caster holds
+     * a page with exactly this drawing, and ends once the page leaves their hands or its glyph is rubbed out or changed.
+     * Null for any other spell.
+     */
+    public com.fimkov.witchsatelier.glyph.page.GlyphPages.Page heldPage;
+
     /** Set for glyphs cast from a page drawn mostly in blood ink; glyphs on a surface are judged by their own strokes. */
     public boolean bloodInk;
 
@@ -408,6 +415,7 @@ public final class ActiveSpell {
     private boolean followCaster(ServerLevel level) {
         LivingEntity p = casterEntity(level);
         if (p == null || !p.isAlive()) return false;
+        if (heldPage != null && !com.fimkov.witchsatelier.glyph.page.HeldPages.holds(p, heldPage)) return false;
         Vec3 look = p.getLookAngle();
         if (p instanceof Mob m && m.getTarget() != null) {
             look = m.getTarget().getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
@@ -781,7 +789,9 @@ public final class ActiveSpell {
         if (p.has(SpellProgram.BEND)) { wallBend(level); return; }
         double r = 3 + p.radius() * 1.5 + p.power() * 0.1;
         fxLength = (float) r;
-        Vec3 o = p.origin().add(p.normal().scale(0.5));
+        // from the hand the pull draws to just before the caster, within reach of their hands
+        Vec3 o = handheld ? p.origin() : p.origin().add(p.normal().scale(0.5));
+        LivingEntity self = handheld ? casterEntity(level) : null;
         double accel = 0.04 + Math.min(p.power() * 0.004, 0.12);
         for (int i = 0; i < 4; i++) {
             double a = level.random.nextDouble() * Math.PI * 2;
@@ -790,7 +800,8 @@ public final class ActiveSpell {
             level.sendParticles(ElementLook.particle(p.element()), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
         }
         for (Entity e : level.getEntities((Entity) null, new AABB(o, o).inflate(r), Entity::isAlive)) {
-            Vec3 to = o.subtract(e.position());
+            if (self != null && carries(e, self)) continue;
+            Vec3 to = o.subtract(handheld ? e.getBoundingBox().getCenter() : e.position());
             double d = to.length();
             if (d > r || d < 0.4 || !allowed(e.position())) continue;
             Vec3 f = to.normalize().scale(p.inverted() ? -accel * 1.5 : accel);
@@ -803,6 +814,11 @@ public final class ActiveSpell {
                 if (!p.inverted()) e.setDeltaMovement(e.getDeltaMovement().multiply(0.6, 1, 0.6));
             }
         }
+    }
+
+    /** Whether {@code e} is the caster, or carries them or is carried by them: a spell in hand never drags its own witch. */
+    static boolean carries(Entity e, Entity caster) {
+        return e == caster || e.hasIndirectPassenger(caster) || caster.hasIndirectPassenger(e);
     }
 
     private void rain(ServerLevel level) {
@@ -892,7 +908,8 @@ public final class ActiveSpell {
         if (p.has(SpellProgram.STEED)) { waterHorse(level); return; }
         Vec3 o = p.origin().add(p.normal().scale(0.4));
         if (age % 2 == 0) level.sendParticles(ElementLook.particle(p.element()), o.x, o.y, o.z, 2, p.radius() * 0.2, 0.1, p.radius() * 0.2, 0.01);
-        if (age == 1) {
+        if (handheld && lanternLight(p) > 0 && (age == 1 || age % 4 == 0)) carryLight(level, BlockPos.containing(o));
+        else if (age == 1) {
             BlockPos front = BlockPos.containing(o);
             switch (p.element()) {
                 case LIGHT, CRYSTAL -> placeTemp(level, front, light(lanternLight(p)));
@@ -1189,7 +1206,9 @@ public final class ActiveSpell {
         }
         if (p.has(SpellProgram.GATHER)) {
             double reach = r * 2;
-            Vec3 into = o.add(p.normal().scale(0.6));
+            LivingEntity self = handheld ? casterEntity(level) : null;
+            // gathered from the hand, loose things come to the caster's feet, where they can be picked up
+            Vec3 into = self != null ? self.position().add(0, 0.2, 0) : o.add(p.normal().scale(0.6));
             for (Entity e : level.getEntities((Entity) null, new AABB(o, o).inflate(reach),
                     e -> e instanceof ItemEntity || e instanceof ExperienceOrb)) {
                 Vec3 to = into.subtract(e.position());
@@ -1652,6 +1671,18 @@ public final class ActiveSpell {
         boolean in = (m & SpellProgram.REGION_IN) != 0, out = (m & SpellProgram.REGION_OUT) != 0;
         if (in && out) return Math.abs(d - ring) <= 0.8;
         return in ? d <= ring + 0.3 : d >= ring - 0.3;
+    }
+
+    private BlockPos carriedLight;
+
+    /** A lantern held in the hand: its light goes along with the caster instead of staying where it was cast. */
+    private void carryLight(ServerLevel level, BlockPos front) {
+        if (front.equals(carriedLight)) return;
+        clearTemp(level, carriedLight);
+        carriedLight = null;
+        if (!level.getBlockState(front).isAir()) return;
+        placeTemp(level, front, light(lanternLight(program)));
+        carriedLight = front.immutable();
     }
 
     private void clearTemp(ServerLevel level, BlockPos pos) {

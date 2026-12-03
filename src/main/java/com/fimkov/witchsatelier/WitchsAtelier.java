@@ -10,6 +10,7 @@ import com.fimkov.witchsatelier.entity.StrangerSpawner;
 import com.fimkov.witchsatelier.entity.Taboo;
 import com.fimkov.witchsatelier.entity.Witnesses;
 import com.fimkov.witchsatelier.event.ServerEvents;
+import com.fimkov.witchsatelier.glyph.page.DroppedPages;
 import com.fimkov.witchsatelier.glyph.page.PageDispensing;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.item.artifact.DormantEvents;
@@ -82,6 +83,8 @@ public final class WitchsAtelier {
         NeoForge.EVENT_BUS.addListener(DormantEvents::onUseItem);
         NeoForge.EVENT_BUS.addListener(Starfall::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(PageService::washBoots);
+        NeoForge.EVENT_BUS.addListener(DroppedPages::onTick);
+        NeoForge.EVENT_BUS.addListener(DroppedPages::onLeave);
         NeoForge.EVENT_BUS.addListener(DormantEvents::onUseOnBlock);
         NeoForge.EVENT_BUS.addListener(BeastWardingTowerBlock::onSpawnCheck);
         NeoForge.EVENT_BUS.addListener(WitchAttireItem::onChangeTarget);
