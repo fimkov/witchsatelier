@@ -72,6 +72,7 @@ public final class ServerEvents {
             WindowwayService.closeAll(level);
             TimedBlocks.restoreAll(level);
         }
+        com.fimkov.witchsatelier.glyph.page.DroppedPages.clear();
     }
 
     private static void onPiston(PistonEvent.Post e) {

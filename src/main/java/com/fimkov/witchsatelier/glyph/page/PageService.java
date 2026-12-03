@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.glyph.page;
 
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
+import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
 import com.fimkov.witchsatelier.entity.Taboo;
 import com.fimkov.witchsatelier.entity.Witnesses;
 import com.fimkov.witchsatelier.glyph.DrawingDump;
@@ -220,6 +221,7 @@ public final class PageService {
             awaken(player, stack, r);
             return;
         }
+        if (HeldPages.loose(kind) && HeldPages.running(player.serverLevel(), player.getUUID(), pg) != null) return;
         DrawingDump.savePage(points(pg), PAGE_INK, r);
         double len = 0, pot = 0, dur = 0, mis = 0;
         for (int i : r.usedStrokes()) {
@@ -245,8 +247,10 @@ public final class PageService {
             return;
         }
 
-        boolean needsSurface = program.form() == Form.CRUSH || program.form() == Form.RESTORE;
+        boolean needsSurface = program.form() == Form.CRUSH || program.form() == Form.RESTORE
+                || (program.form() == Form.PULL && program.has(SpellProgram.BEND));
         if (program.element() == Sigil.EARTH && program.form() == Form.BEAM) program = program.withForm(Form.BOLTS);
+        HeldPages.Outcome outcome = HeldPages.outcome(kind, !needsSurface && GlyphPlateBlockEntity.fits(program));
         if (needsSurface) {
             BlockHitResult hit = level.clip(new ClipContext(player.getEyePosition(), player.getEyePosition().add(look.scale(8)),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
@@ -257,20 +261,23 @@ public final class PageService {
             SurfacePlane plane = SurfacePlane.of(hit.getBlockPos(), hit.getDirection());
             Vec3 at = hit.getLocation();
             program = SpellCompiler.compile(r, plane, at.add(plane.normal().scale(0.05)), kind.scale, pot / len, dur / len, mis / len);
-            GlyphService.startSpell(level, plane, program, player, false).bloodInk = inBlood(pg, r);
+            var spell = GlyphService.startSpell(level, plane, program, player, false);
+            spell.bloodInk = inBlood(pg, r);
+            spell.ticksLeft = Math.min(spell.ticksLeft, HELD_TICKS);
         } else {
             var spell = GlyphService.startSpell(level, null, program, player, true);
-            spell.ticksLeft = Math.min(spell.ticksLeft, HELD_TICKS);
+            if (outcome == HeldPages.Outcome.HOLD) spell.heldPage = pg;
+            else spell.ticksLeft = Math.min(spell.ticksLeft, HELD_TICKS);
         }
         if (program.form() == Form.PETRIFY) Taboo.add(player, 40);
         MagicTrigger.cast(player, program, "page");
         LOGGER.debug("[cast] {}", program.summary());
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.5f, 1.6f);
 
-        if (kind == PageKind.PAPER || kind == PageKind.TORN_PAGE) {
-            stack.shrink(1);
-        } else {
-            save(stack, kind, gp.withPage(page, Page.EMPTY).withCurrent(page + 1));
+        switch (outcome) {
+            case HOLD -> {}
+            case BURN -> stack.shrink(1);
+            case TURN -> save(stack, kind, gp.withPage(page, Page.EMPTY).withCurrent(page + 1));
         }
         int color = ElementLook.color(program.element(), program.centerSign());
         level.sendParticles(new DustParticleOptions(new Vector3f(((color >> 16) & 255) / 255f,
