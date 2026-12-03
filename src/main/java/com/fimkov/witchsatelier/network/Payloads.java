@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.network;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
+import com.fimkov.witchsatelier.glyph.surface.StrokeStream;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.windowway.FarFrame;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
@@ -88,7 +89,72 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    static final StreamCodec<ByteBuf, InteractionHand> HAND = ByteBufCodecs.BOOL.map(
+    /** A live batch's points: at most one batch's worth, so a forged packet cannot grow large. */
+    static final StreamCodec<ByteBuf, float[]> LIVE_FLOATS = new StreamCodec<>() {
+        @Override
+        public float[] decode(ByteBuf buf) {
+            int n = ByteBufCodecs.VAR_INT.decode(buf);
+            if (n < 0 || n > StrokeStream.MAX_BATCH * 2 || n % 2 != 0) throw new IllegalArgumentException("bad live batch: " + n);
+            float[] f = new float[n];
+            for (int i = 0; i < n; i++) f[i] = buf.readFloat();
+            return f;
+        }
+
+        @Override
+        public void encode(ByteBuf buf, float[] f) {
+            ByteBufCodecs.VAR_INT.encode(buf, f.length);
+            for (float x : f) buf.writeFloat(x);
+        }
+    };
+
+    /** A batch of the stroke being drawn right now, as offsets from (au, av); {@code fresh} starts a new stroke. */
+    public record StrokeLive(SurfacePlane plane, int au, int av, float[] rel, boolean fresh) implements CustomPacketPayload {
+        public static final Type<StrokeLive> TYPE = typeOf("stroke_live");
+        public static final StreamCodec<ByteBuf, StrokeLive> CODEC = StreamCodec.composite(
+                SurfacePlane.STREAM_CODEC, StrokeLive::plane, ByteBufCodecs.VAR_INT, StrokeLive::au, ByteBufCodecs.VAR_INT, StrokeLive::av,
+                LIVE_FLOATS, StrokeLive::rel, ByteBufCodecs.BOOL, StrokeLive::fresh, StrokeLive::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** The stroke being drawn was abandoned without being sent whole. */
+    public record StrokeLiveEnd() implements CustomPacketPayload {
+        public static final Type<StrokeLiveEnd> TYPE = typeOf("stroke_live_end");
+        public static final StreamCodec<ByteBuf, StrokeLiveEnd> CODEC = StreamCodec.unit(new StrokeLiveEnd());
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** Another player's stroke as it is drawn: a batch relayed by the server, coloured by the ink the server sees. */
+    public record InkLive(int drawer, SurfacePlane plane, int au, int av, float[] rel, int color, boolean fresh) implements CustomPacketPayload {
+        public static final Type<InkLive> TYPE = typeOf("ink_live");
+        public static final StreamCodec<ByteBuf, InkLive> CODEC = StreamCodec.of((buf, f) -> {
+            ByteBufCodecs.VAR_INT.encode(buf, f.drawer);
+            SurfacePlane.STREAM_CODEC.encode(buf, f.plane);
+            ByteBufCodecs.VAR_INT.encode(buf, f.au);
+            ByteBufCodecs.VAR_INT.encode(buf, f.av);
+            LIVE_FLOATS.encode(buf, f.rel);
+            buf.writeInt(f.color);
+            buf.writeBoolean(f.fresh);
+        }, buf -> new InkLive(ByteBufCodecs.VAR_INT.decode(buf), SurfacePlane.STREAM_CODEC.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
+                ByteBufCodecs.VAR_INT.decode(buf), LIVE_FLOATS.decode(buf), buf.readInt(), buf.readBoolean()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** The drawer's live stroke is over: committed (its ink arrived just before this) or abandoned. */
+    public record InkLiveEnd(int drawer) implements CustomPacketPayload {
+        public static final Type<InkLiveEnd> TYPE = typeOf("ink_live_end");
+        public static final StreamCodec<ByteBuf, InkLiveEnd> CODEC = ByteBufCodecs.VAR_INT.map(InkLiveEnd::new, InkLiveEnd::drawer);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    static final StreamCodec<ByteBuf, InteractionHand> HAND =ByteBufCodecs.BOOL.map(
             b -> b ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, h -> h == InteractionHand.OFF_HAND);
 
     public record PageStroke(InteractionHand hand, int page, float[] pts) implements CustomPacketPayload {

@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.network;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.Tracing;
 import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.glyph.surface.LiveRelay;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -18,6 +19,8 @@ public final class ModNetwork {
         void strokesRemoved(Payloads.StrokesRemoved p);
         void strokeStates(Payloads.StrokeStates p);
         void strokeWear(Payloads.StrokeWear p);
+        void inkLive(Payloads.InkLive p);
+        void inkLiveEnd(Payloads.InkLiveEnd p);
         void reset();
         void spellFx(Payloads.SpellFx p);
         void birdFx(Payloads.BirdFx p);
@@ -38,7 +41,15 @@ public final class ModNetwork {
         // 2: a crossing tells what the client did, and far sides come as snapshots
         PayloadRegistrar r = event.registrar("2");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer sp) GlyphService.handleDraw(sp, p.plane(), p.absolute());
+            if (!(ctx.player() instanceof ServerPlayer sp)) return;
+            GlyphService.handleDraw(sp, p.plane(), p.absolute());
+            LiveRelay.end(sp);
+        });
+        r.playToServer(Payloads.StrokeLive.TYPE, Payloads.StrokeLive.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) LiveRelay.handle(sp, p);
+        });
+        r.playToServer(Payloads.StrokeLiveEnd.TYPE, Payloads.StrokeLiveEnd.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) LiveRelay.end(sp);
         });
         r.playToServer(Payloads.TracePin.TYPE, Payloads.TracePin.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
@@ -68,6 +79,8 @@ public final class ModNetwork {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuickClose(sp);
         });
         r.playToClient(Payloads.StrokesAdded.TYPE, Payloads.StrokesAdded.CODEC, (p, ctx) -> { if (client != null) client.strokesAdded(p); });
+        r.playToClient(Payloads.InkLive.TYPE, Payloads.InkLive.CODEC, (p, ctx) -> { if (client != null) client.inkLive(p); });
+        r.playToClient(Payloads.InkLiveEnd.TYPE, Payloads.InkLiveEnd.CODEC, (p, ctx) -> { if (client != null) client.inkLiveEnd(p); });
         r.playToClient(Payloads.StrokesRemoved.TYPE, Payloads.StrokesRemoved.CODEC, (p, ctx) -> { if (client != null) client.strokesRemoved(p); });
         r.playToClient(Payloads.StrokeWear.TYPE, Payloads.StrokeWear.CODEC, (p, ctx) -> { if (client != null) client.strokeWear(p); });
         r.playToClient(Payloads.StrokeStates.TYPE, Payloads.StrokeStates.CODEC, (p, ctx) -> { if (client != null) client.strokeStates(p); });
