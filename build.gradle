@@ -32,6 +32,10 @@ repositories {
         url = 'https://maven.ryanhcode.dev/releases'
         content { includeGroupByRegex 'dev\\.ryanhcode.*' }
     }
+    maven {
+        url = 'https://maven.createmod.net'
+        content { includeGroup 'com.simibubi.create'; includeGroup 'net.createmod.ponder'; includeGroup 'dev.engine-room.flywheel' }
+    }
 }
 
 base {
@@ -98,6 +102,12 @@ neoForge {
             systemProperty 'witchsatelier.syncReading', 'true'
         }
 
+        gameTestCreate {
+            type = "gameTestServer"
+            gameDirectory = project.file('run-gametest-create')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'witchsatelier_create'
+        }
+
         data {
             data()
 
@@ -120,6 +130,8 @@ neoForge {
 
 configurations {
     runtimeClasspath.extendsFrom localRuntime
+    // the full Create jar (flywheel, ponder and registrate inside), dropped into run-gametest/mods for the GameTests
+    createMod { transitive = false }
 }
 
 dependencies {
@@ -130,6 +142,11 @@ dependencies {
     compileOnly "mezz.jei:jei-1.21.1-common-api:19.70.0.469"
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.70.0.469"
     compileOnly "dev.emi:emi-neoforge:1.1.24+1.21.1:api"
+    // Create is optional: only compat/create touches it, and only when it is loaded (the pack ships 6.0.10)
+    compileOnly('com.simibubi.create:create-1.21.1:6.0.10-281:slim') { transitive = false }
+    compileOnly('net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1') { transitive = false }
+    compileOnly('dev.engine-room.flywheel:flywheel-neoforge-api-1.21.1:1.0.6') { transitive = false }
+    createMod 'com.simibubi.create:create-1.21.1:6.0.10-281'
 
 }
 
@@ -197,6 +214,15 @@ tasks.named('jar', Jar) {
     exclude 'com/fimkov/witchsatelier/dev/**'
     exclude 'com/fimkov/witchsatelier/compat/SableFilm*'
 }
+
+// The Glyph Press GameTests need Create: they run alone in run-gametest-create with Create in its mods folder
+// (runGameTestCreate). The main GameTests stay without Create, which also shows the mod works alone, and must:
+// Create broadcasts payloads the mock players of those tests cannot take.
+var gameTestCreateMods = tasks.register('gameTestCreateMods', Sync) {
+    from configurations.createMod
+    into 'run-gametest-create/mods'
+}
+tasks.matching { it.name == 'runGameTestCreate' }.configureEach { dependsOn gameTestCreateMods }
 
 if (project.hasProperty('jei')) {
     dependencies {

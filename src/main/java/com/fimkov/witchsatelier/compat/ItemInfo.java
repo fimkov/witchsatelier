@@ -1,9 +1,13 @@
 package com.fimkov.witchsatelier.compat;
 
+import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.registry.ModItems;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -19,7 +23,7 @@ public final class ItemInfo {
     }
 
     public static List<Entry> entries() {
-        return List.of(
+        List<Entry> all = new ArrayList<>(List.of(
                 of(ModItems.INK_PEN, "item.witchsatelier.ink_pen.hint_draw", "item.witchsatelier.ink_pen.hint_dip", "jei.witchsatelier.info.ink_pen"),
                 of(ModItems.INKWELL, "item.witchsatelier.inkwell.hint"),
                 of(ModItems.CONJURING_INK, "item.witchsatelier.conjuring_ink.desc", "item.witchsatelier.ink.hint"),
@@ -56,6 +60,10 @@ public final class ItemInfo {
                 of(ModItems.BRIMHAT_MANTLE, "jei.witchsatelier.info.brimhat_mantle"),
                 of(ModItems.DOORKNOB, "glyph.witchsatelier.doorknob.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.GUIDANCE_ORB, "glyph.witchsatelier.guidance_orb.desc", "jei.witchsatelier.info.awakening"),
-                of(ModItems.FLUTTERGRAM, "glyph.witchsatelier.fluttergram.desc", "jei.witchsatelier.info.awakening"));
+                of(ModItems.FLUTTERGRAM, "glyph.witchsatelier.fluttergram.desc", "jei.witchsatelier.info.awakening")));
+        // only there with Create; looked up by name so that nothing here touches Create's classes
+        BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "glyph_press"))
+                .ifPresent(press -> all.add(of(() -> press, "item.witchsatelier.glyph_press.desc", "jei.witchsatelier.info.glyph_press")));
+        return List.copyOf(all);
     }
 }

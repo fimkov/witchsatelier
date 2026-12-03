@@ -212,6 +212,12 @@ public final class VisualCheck {
             l.setBlock(BASE.offset(3, 1, 2), ModBlocks.DRAGON_TEACUP.get().defaultBlockState().setValue(DragonTeacupBlock.DANCING, true), 3);
         }, new Vec3(0.5, 224, 6.5), 180, 28, false));
 
+        SHOTS.add(new Shot("glyph_press", 66, l -> {
+            clear(l, BASE, 18);
+            platform(l, BASE, 10);
+            if (ModList.get().isLoaded("create")) PressShots.stage(l, BASE);
+        }, new Vec3(0.5, 222.6, 5.2), 180, 10, false));
+
         SHOTS.add(new Shot("library", 120, l -> {
             clear(l, BASE, 18);
             platform(l, BASE, 16);

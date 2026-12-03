@@ -1,0 +1,22 @@
+{
+  "neoforge:conditions": [
+    { "type": "neoforge:mod_loaded", "modid": "create" }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "WCW",
+    " I "
+  ],
+  "key": {
+    "S": { "item": "create:shaft" },
+    "C": { "item": "create:andesite_casing" },
+    "I": { "item": "create:iron_sheet" },
+    "W": { "item": "witchsatelier:inkwell" }
+  },
+  "result": {
+    "id": "witchsatelier:glyph_press",
+    "count": 1
+  }
+}
