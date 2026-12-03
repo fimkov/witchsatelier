@@ -19,6 +19,7 @@
   - Break, place and use blocks through a window whose far side is in another dimension or too far away to be loaded for you.
   - Standing half way through a window no longer shows the inside of the wall.
 - A pen anywhere in your inventory now draws on pages, quires, plates and soles (the off hand's first), others see you writing, and ink stays put the moment the pen lifts.
+- Rubbing out on pages, plates, soles and the Drawing Sheet works like the rag: a right-drag rubs away only the ink under a round brush, shown by a small rubbing hand, instead of whole strokes.
 - Others watch your ink being drawn stroke by stroke instead of seeing the line pop in at once.
 - Drawing on pages and plates feels like drawing on the ground: the same pen pace and scratch, and a stroke stops where the pen runs dry instead of being lost. The drawing screens show the faint whole circle while you imagine a ring.
 - Levitation drawn as a caret with a separate dash, or with one arm running into its stem, reads as Levitation and no longer as a Column (a Pyreball no longer turns into a fire beam).
