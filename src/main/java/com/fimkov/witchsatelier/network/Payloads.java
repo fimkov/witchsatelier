@@ -580,6 +580,26 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** A witch's shoes threw a puff of air (0 takeoff out of a fall, 1 lift-off, 2 landing), for those watching. */
+    public record FlightPuff(byte kind) implements CustomPacketPayload {
+        public static final Type<FlightPuff> TYPE = typeOf("flight_puff");
+        public static final StreamCodec<ByteBuf, FlightPuff> CODEC = ByteBufCodecs.BYTE.map(FlightPuff::new, FlightPuff::kind);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** Another witch's {@link FlightPuff}, where the server has her. */
+    public record FlightPuffFx(int entity, byte kind, double x, double y, double z) implements CustomPacketPayload {
+        public static final Type<FlightPuffFx> TYPE = typeOf("flight_puff_fx");
+        public static final StreamCodec<ByteBuf, FlightPuffFx> CODEC = StreamCodec.of((buf, f) -> {
+            buf.writeInt(f.entity); buf.writeByte(f.kind); buf.writeDouble(f.x); buf.writeDouble(f.y); buf.writeDouble(f.z);
+        }, buf -> new FlightPuffFx(buf.readInt(), buf.readByte(), buf.readDouble(), buf.readDouble(), buf.readDouble()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record ResetGlyphs() implements CustomPacketPayload {
         public static final Type<ResetGlyphs> TYPE = typeOf("reset_glyphs");
         public static final StreamCodec<ByteBuf, ResetGlyphs> CODEC = StreamCodec.unit(new ResetGlyphs());

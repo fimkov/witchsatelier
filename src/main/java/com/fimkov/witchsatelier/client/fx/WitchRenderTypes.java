@@ -94,6 +94,30 @@ public final class WitchRenderTypes extends RenderType {
         }
     };
 
+    /**
+     * The soft light under the Drawn style's glyph lines, sparkles and flames: additive, depth tested but never
+     * written (a clear fringe must not hide what lies behind it), drawn with the translucent particles.
+     */
+    public static final ParticleRenderType HALO_PARTICLES = new ParticleRenderType() {
+        @Override
+        public BufferBuilder begin(Tesselator t, TextureManager tm) {
+            FxGlState.depthTested(false);
+            FxGlState.additive();
+            RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+            return t.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+
+        @Override
+        public boolean isTranslucent() {
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return "witchsatelier:halo";
+        }
+    };
+
     private WitchRenderTypes(String name, VertexFormat fmt, VertexFormat.Mode mode, int size, boolean crumbling, boolean sort,
                              Runnable setup, Runnable clear) {
         super(name, fmt, mode, size, crumbling, sort, setup, clear);

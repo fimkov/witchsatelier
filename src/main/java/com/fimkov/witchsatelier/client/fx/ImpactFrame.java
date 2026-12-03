@@ -17,7 +17,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.RandomSource;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
@@ -30,52 +29,51 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 
 /**
- * Anime impact frames: two drawings, one tick each, over the whole screen at a big moment. Frame A is a negative
- * (dark field, lit shapes and speed lines in paper), frame B the paper field with ink shapes, ink speed lines and the
- * element's colour as the one accent; then straight back to colour.
+ * The ink flash (the client setting {@code impactFrames}): at a big moment, such as the shoes' gust out of a fall, the
+ * picture is redrawn for an instant as a pen-and-ink illustration on paper (ink on the edges, hatching in the
+ * shadows, a faint wash of colour) and fades back over two more beats, as a storybook page turning to its drawing.
  * <p>
- * Without a shader pack it reads the finished picture through a small core shader (two tones split on brightness,
- * ink edges). With an Iris shader pack on, it does not touch the pack's picture: a flat tone over the screen and the
- * speed lines (the overlay fallback). It is a GUI layer below all others, so it shows even with the HUD hidden,
- * and it is drawn after Iris has finished its composite.
- * <p>
- * The client setting {@code impactFrames} turns it off; at most one pair every two seconds.
+ * It is timed by drawn frames, not ticks: each beat shows on at least one frame and for at least its time, so a slow
+ * frame rate cannot skip it. Without a shader pack it reads the finished picture through a small core shader; with an
+ * Iris shader pack it reads the pack's finished picture the same way (drawn as a GUI layer, after the pack's
+ * composite), and falls back to a plain paper wash if the shader is missing. A GUI layer below all others, so it shows
+ * even with the HUD hidden; at most one every two seconds.
  */
 public final class ImpactFrame {
     private ImpactFrame() {}
 
     private static final int COOLDOWN = 40;
-    private static final float[] INK = {0.07f, 0.06f, 0.09f};
-    private static final float[] PAPER = {0.96f, 0.93f, 0.86f};
+    private static final float[] INK = {0.13f, 0.10f, 0.12f};
+    private static final float[] PAPER = {0.97f, 0.94f, 0.87f};
+    /** The beats: how strong the drawing lies over the picture, and the least time each shows (ns). */
+    private static final float[] MIX = {1f, 0.62f, 0.3f};
+    private static final long[] HOLD = {90_000_000L, 50_000_000L, 50_000_000L};
 
-    private static int frame = -1;
-    private static boolean armed;
+    private static int beat = -1, beatFrames;
+    private static long beatStart;
     private static int ticks, lastAt = -COOLDOWN;
     private static float[] accent = {0.25f, 0.72f, 0.54f};
-    private static long seed;
 
     private static ShaderInstance shader;
     private static RenderTarget copy;
 
-    /** Shows the pair from the next tick on, unless turned off or one showed in the last two seconds. */
+    /** Shows the flash from the next drawn frame on, unless turned off or one showed in the last two seconds. */
     public static boolean trigger(int accentRgb) {
         if (!FxConfig.impactFrames() || ticks - lastAt < COOLDOWN) return false;
         lastAt = ticks;
-        frame = 0;
-        armed = true;
-        seed = RandomSource.create().nextLong();
+        beat = 0;
+        beatFrames = 0;
+        beatStart = -1;
         accent = new float[]{((accentRgb >> 16) & 255) / 255f, ((accentRgb >> 8) & 255) / 255f, (accentRgb & 255) / 255f};
         return true;
     }
 
     public static boolean showing() {
-        return frame >= 0;
+        return beat >= 0;
     }
 
     public static void onClientTick(ClientTickEvent.Post e) {
         ticks++;
-        if (armed) { armed = false; return; }
-        if (frame >= 0 && ++frame > 1) frame = -1;
     }
 
     public static void registerLayer(RegisterGuiLayersEvent e) {
@@ -92,20 +90,30 @@ public final class ImpactFrame {
     }
 
     private static void render(GuiGraphics g, DeltaTracker dt) {
-        if (frame < 0 || armed) return;
-        boolean negative = frame == 0;
+        if (beat < 0) return;
+        long now = System.nanoTime();
+        if (beatStart < 0) beatStart = now;
+        if (beatFrames > 0 && now - beatStart >= HOLD[beat]) {
+            beatFrames = 0;
+            beatStart = now;
+            if (++beat >= MIX.length) {
+                beat = -1;
+                return;
+            }
+        }
+        beatFrames++;
         float w = g.guiWidth(), h = g.guiHeight();
         Matrix4f m = g.pose().last().pose();
         g.flush();
         RenderSystem.disableDepthTest();
-        if (shader != null && !shaderPackOn()) scene(m, w, h, negative);
-        else flat(m, w, h, negative);
-        lines(m, w, h, negative);
+        if (shader != null) scene(m, w, h, MIX[beat]);
+        else wash(m, w, h, MIX[beat]);
         RenderSystem.enableDepthTest();
+        RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
     }
 
-    private static void scene(Matrix4f m, float w, float h, boolean negative) {
+    private static void scene(Matrix4f m, float w, float h, float mix) {
         var main = Minecraft.getInstance().getMainRenderTarget();
         if (copy == null) {
             copy = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
@@ -119,11 +127,12 @@ public final class ImpactFrame {
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, was);
 
         shader.safeGetUniform("ScreenSize").set((float) main.width, (float) main.height);
-        shader.safeGetUniform("Negative").set(negative ? 1f : 0f);
+        shader.safeGetUniform("Mix").set(mix);
         shader.safeGetUniform("Ink").set(INK[0], INK[1], INK[2]);
         shader.safeGetUniform("Paper").set(PAPER[0], PAPER[1], PAPER[2]);
         shader.safeGetUniform("Accent").set(accent[0], accent[1], accent[2]);
-        RenderSystem.disableBlend();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(() -> shader);
         RenderSystem.setShaderTexture(0, copy.getColorTextureId());
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
@@ -134,67 +143,18 @@ public final class ImpactFrame {
         BufferUploader.drawWithShader(b.buildOrThrow());
     }
 
-    /** The overlay fallback under a shader pack: one flat tone over the pack's picture. */
-    private static void flat(Matrix4f m, float w, float h, boolean negative) {
-        float[] c = negative ? INK : PAPER;
-        float a = negative ? 0.8f : 0.72f;
+    /** Without the shader: a plain paper wash over the picture. */
+    private static void wash(Matrix4f m, float w, float h, float mix) {
+        float a = 0.7f * mix;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        b.addVertex(m, 0, h, 0).setColor(c[0], c[1], c[2], a);
-        b.addVertex(m, w, h, 0).setColor(c[0], c[1], c[2], a);
-        b.addVertex(m, w, 0, 0).setColor(c[0], c[1], c[2], a);
-        b.addVertex(m, 0, 0, 0).setColor(c[0], c[1], c[2], a);
+        b.addVertex(m, 0, h, 0).setColor(PAPER[0], PAPER[1], PAPER[2], a);
+        b.addVertex(m, w, h, 0).setColor(PAPER[0], PAPER[1], PAPER[2], a);
+        b.addVertex(m, w, 0, 0).setColor(PAPER[0], PAPER[1], PAPER[2], a);
+        b.addVertex(m, 0, 0, 0).setColor(PAPER[0], PAPER[1], PAPER[2], a);
         BufferUploader.drawWithShader(b.buildOrThrow());
-    }
-
-    /**
-     * Bold radial speed lines, as ink strokes are drawn: each one from beyond the screen edge toward a clear middle,
-     * kinked at two joints, widest at the edge and tapering to a point, uneven in width and reach, with a few very
-     * bold ones; each of the two frames throws its own set.
-     */
-    private static void lines(Matrix4f m, float w, float h, boolean negative) {
-        float[] c = negative ? PAPER : INK;
-        RandomSource r = RandomSource.create(seed + (negative ? 0 : 7919));
-        float cx = w / 2, cy = h / 2;
-        float far = (float) Math.hypot(w, h) * 0.62f, clear = Math.min(w, h) * 0.26f, unit = Math.min(w, h) / 100f;
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-        int n = 46, joints = 3;
-        for (int i = 0; i < n; i++) {
-            double a = (i + r.nextFloat() * 0.9) * Math.PI * 2 / n;
-            float inner = clear * (0.75f + r.nextFloat() * 1.3f);
-            float half = unit * (0.35f + r.nextFloat() * 1.1f) * (r.nextInt(6) == 0 ? 2.8f : 1);
-            float px = 0, py = 0, pw = 0;
-            for (int k = 0; k <= joints; k++) {
-                float t = (float) k / joints;
-                float rad = far + (inner - far) * t;
-                double ang = a + (k == 0 || k == joints ? 0 : (r.nextFloat() - 0.5f) * 0.035f);
-                float x = cx + (float) Math.cos(ang) * rad, y = cy + (float) Math.sin(ang) * rad;
-                float hw = half * (1 - t) * (1 - t * 0.3f);
-                if (k > 0) {
-                    // across the line, at right angles to the ray
-                    float nx = (float) -Math.sin(a), ny = (float) Math.cos(a);
-                    tri(b, m, px - nx * pw, py - ny * pw, px + nx * pw, py + ny * pw, x + nx * hw, y + ny * hw, c);
-                    tri(b, m, px - nx * pw, py - ny * pw, x + nx * hw, y + ny * hw, x - nx * hw, y - ny * hw, c);
-                }
-                px = x;
-                py = y;
-                pw = hw;
-            }
-        }
-        RenderSystem.disableCull();
-        BufferUploader.drawWithShader(b.buildOrThrow());
-        RenderSystem.enableCull();
-    }
-
-    private static void tri(BufferBuilder b, Matrix4f m, float x0, float y0, float x1, float y1, float x2, float y2, float[] c) {
-        b.addVertex(m, x0, y0, 0).setColor(c[0], c[1], c[2], 1f);
-        b.addVertex(m, x1, y1, 0).setColor(c[0], c[1], c[2], 1f);
-        b.addVertex(m, x2, y2, 0).setColor(c[0], c[1], c[2], 1f);
     }
 
     private static Method irisInstance, irisInUse;

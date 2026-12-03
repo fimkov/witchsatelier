@@ -90,23 +90,31 @@ final class SpellFilms {
     }
 
     /**
-     * The Drawn effect style prototype against the Classic one: the same spells filmed once in each style
-     * ({@code fx_classic_*}, {@code fx_drawn_*}), plus a takeoff on enchanted shoes out of a fall.
+     * The Drawn (storybook) effect style: takeoff out of a fall, a lift-off from the ground, fast flight with a turn
+     * and a landing, fire bolts striking a ceiling, a water jet, a wall of wind and glyphs closing ({@code wha_*}),
+     * the same few in the Classic style ({@code wha_classic_*}), and a crowded scene timed with and without the
+     * drawings ({@code wha_stress}, {@code wha_stress_off}).
      */
     static List<VisualCheck.Shot> styleShots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         List<GlyphLibrary.Recipe> all = new ArrayList<>(GlyphLibrary.ALL);
         all.addAll(GlyphLibrary.FORBIDDEN);
-        for (var style : com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.values()) {
-            String tag = "fx_" + style.name().toLowerCase(java.util.Locale.ROOT) + "_";
-            for (String name : List.of("fire_bolts", "fan_of_flame", "water_jet", "spilling_water", "wall_of_wind", "lantern")) {
-                var r = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
-                if (r != null) out.add(styled(recipeFilm(r), tag + name, style));
-            }
-            out.add(styled(takeoffFilm(), tag + "takeoff", style));
-            out.add(styled(flightFilm(), tag + "flight", style));
+        var drawn = com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.DRAWN;
+        var classic = com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.CLASSIC;
+        out.add(styled(takeoffFilm(), "wha_takeoff", drawn));
+        out.add(styled(takeoffFilm(), "wha_takeoff_noflash", drawn));
+        out.add(styled(liftFilm(), "wha_liftoff", drawn));
+        out.add(styled(flightFilm(), "wha_flight", drawn));
+        for (String name : List.of("fire_bolts", "water_jet", "wall_of_wind", "lantern", "pillar_of_flame", "spilling_water")) {
+            var r = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
+            if (r == null) continue;
+            VisualCheck.Shot f = name.equals("fire_bolts") ? ceilingFilm(r) : recipeFilm(r);
+            out.add(styled(f, "wha_" + name, drawn));
+            if (name.equals("fire_bolts") || name.equals("water_jet")) out.add(styled(f, "wha_classic_" + name, classic));
         }
-        out.add(styled(takeoffFilm(), "fx_drawn_takeoff_noimpact", com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.DRAWN));
+        out.add(styled(takeoffFilm(), "wha_classic_takeoff", classic));
+        out.add(styled(stressFilm(true), "wha_stress", drawn));
+        out.add(styled(stressFilm(false), "wha_stress_off", drawn));
         return out;
     }
 
@@ -115,11 +123,131 @@ final class SpellFilms {
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> {
                 com.fimkov.witchsatelier.fx.FxConfig.EFFECT_STYLE.set(style);
-                com.fimkov.witchsatelier.fx.FxConfig.IMPACT_FRAMES.set(!name.endsWith("_noimpact"));
+                com.fimkov.witchsatelier.fx.FxConfig.IMPACT_FRAMES.set(!name.endsWith("_noflash"));
             });
             s.setup().accept(l);
         };
         return new VisualCheck.Shot(name, s.delay(), setup, s.eye(), s.yaw(), s.pitch(), s.firstPerson(), s.film(), s.during());
+    }
+
+    /** Fire bolts from a glyph on a west wall across to an east wall, filmed from the side: the flight and the landings. */
+    private static VisualCheck.Shot ceilingFilm(GlyphLibrary.Recipe r) {
+        Glyph[] glyph = new Glyph[1];
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            for (int y = 1; y <= 5; y++) for (int z = -3; z <= 2; z++) {
+                l.setBlock(B.offset(-5, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+                l.setBlock(B.offset(5, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            }
+            BlockPos at = B.offset(-5, 3, 0);
+            SurfacePlane plane = SurfacePlane.of(at, Direction.EAST);
+            glyph[0] = page(r, plane, plane.toUV(Vec3.atCenterOf(at).add(0.5, 0, 0)), 1.4, new Vec3(0, 1, 0));
+            GlyphService.inscribe(l, glyph[0].plane(), glyph[0].open(), null);
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            if (t == CLOSE_AT) GlyphService.inscribe(l, glyph[0].plane(), glyph[0].closer(), null);
+        };
+        return new VisualCheck.Shot("film_" + r.name(), 10, setup, new Vec3(0.5, 223.6, 7.5), 180, 8, false, 150, during);
+    }
+
+    /** Standing on the platform, then lifting off on the shoes with jump held. */
+    private static VisualCheck.Shot liftFilm() {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        int joinAt = 14, jumpAt = 30;
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            if (t == 4) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                p.teleportTo(0.5, B.getY() + 1, 0.5);
+            }
+            if (t == joinAt) PageService.handleBootsJoin(p);
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                mc.player.setXRot(18);
+                mc.player.xRotO = 18;
+                mc.options.keyJump.setDown(t >= jumpAt && t < jumpAt + 14);
+            });
+        };
+        return new VisualCheck.Shot("film_liftoff", 10, setup, new Vec3(0.5, 222.6, 6.5), 180, 18, false, 90, during);
+    }
+
+    private static final java.util.Random STRESS = new java.util.Random(7);
+
+    /**
+     * A crowded scene for timing: every tick two glyph rings, three gusts, four flames, three wind curves, two water
+     * spirals, four sparkles and two bursts round the platform ({@code on}), or nothing but the platform; the frame
+     * times and the strokes' own drawing time go to the log.
+     */
+    private static VisualCheck.Shot stressFilm(boolean on) {
+        Consumer<ServerLevel> setup = l -> stage(l, false);
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) mc.execute(() -> stressStart(on ? "wha_stress" : "wha_stress_off"));
+            if (!on || t < 4) return;
+            mc.execute(() -> {
+                for (int i = 0; i < 20; i++) {
+                    var look = switch (i) {
+                        case 0, 1 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.RING_TRACE;
+                        case 2, 3, 4 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.AIR_BURST;
+                        case 5, 6, 7, 8 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.FLAME;
+                        case 9, 10, 11 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.SICKLE;
+                        case 12, 13 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.SPIRAL;
+                        case 14, 15, 16, 17 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.STAR;
+                        default -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.BURST;
+                    };
+                    double x = B.getX() + 0.5 + (STRESS.nextDouble() - 0.5) * 16, z = B.getZ() + 0.5 - STRESS.nextDouble() * 12;
+                    double y = B.getY() + 1.1 + STRESS.nextDouble() * 2;
+                    boolean ring = i < 2;
+                    com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(look, x, ring ? B.getY() + 1.02 : y, z, 0, ring ? 2 : 0.3, 0,
+                            ring ? 0xFFFFB347 : -1, 1.2f);
+                }
+            });
+        };
+        return new VisualCheck.Shot(on ? "film_stress" : "film_stress_off", 10, setup, new Vec3(0.5, 223.5, 8.5), 180, 20, false, 200, during);
+    }
+
+    private static String stressName;
+    private static int stressFrames;
+    private static long stressNs, stressMax, strokeNs;
+
+    private static void stressStart(String name) {
+        stressName = name;
+        stressFrames = 0;
+        stressNs = 0;
+        stressMax = 0;
+        strokeNs = 0;
+        com.fimkov.witchsatelier.client.fx.StrokeParticle.profileNs = 0;
+        com.fimkov.witchsatelier.client.fx.StrokeParticle.profile = true;
+    }
+
+    /** Each drawn frame of a stress film (after the scene fills, from its 60th tick): the frame time; at its end, the log line. */
+    static void stressFrame(String shot, int filmTick, int length, long dt) {
+        if (stressName == null || !shot.equals(stressName)) return;
+        if (filmTick < 60) {
+            com.fimkov.witchsatelier.client.fx.StrokeParticle.profileNs = 0;
+            return;
+        }
+        stressFrames++;
+        stressNs += dt;
+        stressMax = Math.max(stressMax, dt);
+        if (filmTick >= length - 2) {
+            Minecraft mc = Minecraft.getInstance();
+            long strokes = com.fimkov.witchsatelier.client.fx.StrokeParticle.profileNs;
+            WitchsAtelier.LOGGER.info("[visualcheck] {}: {} frames, mean {} ms, worst {} ms, stroke drawing {} ms a frame, particles {}",
+                    stressName, stressFrames, String.format(java.util.Locale.ROOT, "%.2f", stressNs / 1e6 / Math.max(1, stressFrames)),
+                    String.format(java.util.Locale.ROOT, "%.2f", stressMax / 1e6),
+                    String.format(java.util.Locale.ROOT, "%.3f", strokes / 1e6 / Math.max(1, stressFrames)), mc.particleEngine.countParticles());
+            com.fimkov.witchsatelier.client.fx.StrokeParticle.profile = false;
+            stressName = null;
+        }
     }
 
     /** Falling, then the shoes take hold mid-fall (jump held): the takeoff curve, gust and impact frames. */

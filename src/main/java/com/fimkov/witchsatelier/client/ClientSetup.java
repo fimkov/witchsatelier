@@ -130,6 +130,8 @@ public final class ClientSetup {
         game.addListener(ClientDrawing::onInteract);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
         game.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::onClientTick);
+        game.addListener(com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);
+        game.addListener(com.fimkov.witchsatelier.client.fx.SpellFxClient::onClientTick);
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::registerLayer);
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::registerShaders);
         game.addListener(ClientDrawing::onClientTick);

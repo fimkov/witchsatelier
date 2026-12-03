@@ -26,6 +26,8 @@ public final class SoaringClient {
     private static double takeoffFrom;
     /** The flight on the last tick, for a landing's burst. */
     private static Vec3 lastFlight = Vec3.ZERO;
+    /** Jump held last tick: pressing it near the ground is a lift-off. */
+    private static boolean rising;
 
     private static void reset() {
         airborne = 0;
@@ -33,6 +35,7 @@ public final class SoaringClient {
         wasSoaring = false;
         takeoff = -1;
         lastFlight = Vec3.ZERO;
+        rising = false;
     }
 
     public static void onClientTick(ClientTickEvent.Pre e) {
@@ -59,6 +62,9 @@ public final class SoaringClient {
             return;
         }
         if (!p.onGround()) airborne++;
+        // on the shoes she hovers rather than stands (onGround stays false): rising from just above the ground is a lift-off
+        if (vertical > 0 && !rising && takeoff < 0 && !p.level().noCollision(p, p.getBoundingBox().move(0, -0.6, 0))) TakeoffFx.lifted(p);
+        rising = vertical > 0;
         double yaw = Math.toRadians(p.getYRot());
         Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)), leftward = new Vec3(Math.cos(yaw), 0, Math.sin(yaw));
         Vec3 flat = ahead.scale(forward).add(leftward.scale(left));

@@ -873,6 +873,8 @@ public final class VisualCheck {
         long now = System.nanoTime();
         long dt = lastFrame == 0 ? 0 : now - lastFrame;
         lastFrame = now;
+        if (recorder != null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().startsWith("wha_stress"))
+            SpellFilms.stressFrame(SHOTS.get(index).name(), filmTick, SHOTS.get(index).film(), dt);
         String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
         if (recorder == null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().equals("windowway_hub") && timer > 0 && timer <= 60)
             WitchsAtelier.LOGGER.info("[visualcheck] hub frame {} ms, far side: {}", String.format("%.2f", dt / 1e6), far);

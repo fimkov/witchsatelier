@@ -160,6 +160,11 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void flightPuff(Payloads.FlightPuffFx p) {
+        com.fimkov.witchsatelier.client.fx.DrawnFx.flightPuff(p.kind(), p.x(), p.y(), p.z());
+    }
+
+    @Override
     public void birdFx(Payloads.BirdFx p) {
         SpellFxClient.acceptBird(p);
     }

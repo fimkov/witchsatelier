@@ -453,9 +453,9 @@
   "witchsatelier.configuration.section.witchsatelier.client.toml": "Client Settings",
   "witchsatelier.configuration.section.witchsatelier.client.toml.title": "Client Settings",
   "witchsatelier.configuration.effectStyle": "Effect Style",
-  "witchsatelier.configuration.effectStyle.tooltip": "Classic: spell effects as they always were. Drawn: anime-style effects drawn in uneven ink strokes, speed lines and bursts (a prototype). Switches at once.",
+  "witchsatelier.configuration.effectStyle.tooltip": "Storybook: magic drawn as in an illustrated book, in fine pen-and-ink lines that draw themselves: curling water and wind, inked flames, sparkles and softly glowing glyph lines. Classic: soft glows and vanilla particles, as before. Switches at once.",
   "witchsatelier.configuration.effectStyle.classic": "Classic",
-  "witchsatelier.configuration.effectStyle.drawn": "Drawn",
-  "witchsatelier.configuration.impactFrames": "Impact Frames",
-  "witchsatelier.configuration.impactFrames.tooltip": "In the Drawn style, two high-contrast frames flash over the screen at big moments, such as taking off on enchanted shoes from a fall. Turn this off if flashes bother you."
+  "witchsatelier.configuration.effectStyle.drawn": "Storybook",
+  "witchsatelier.configuration.impactFrames": "Ink Flashes",
+  "witchsatelier.configuration.impactFrames.tooltip": "In the Storybook style, the picture turns for an instant into a pen-and-ink drawing on paper at big moments, such as taking off on enchanted shoes from a fall. Turn this off if flashes bother you."
 }

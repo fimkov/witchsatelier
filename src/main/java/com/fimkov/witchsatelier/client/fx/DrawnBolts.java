@@ -20,8 +20,9 @@ import org.joml.Matrix4f;
 
 /**
  * Fire bolts (the small fireballs a fire bolts glyph throws, marked by {@link Drawn#boltItem}) in the Drawn style:
- * a jagged ink bolt drawn along its flight (a spear of flame with two crackling side tongues, boiling on 2s), a trail
- * of flame tongues, sparks and streaks, and a burst of lines where it lands. Other small fireballs (blazes,
+ * an inked flame spear drawn along its flight (hatched, with two curling side tongues and a pale inner one, boiling
+ * on 2s, a soft warm light under it), a trail of flame tongues, sparks and smoke curls, and a burst of pen lines
+ * where it lands ({@link DrawnFx#boltImpact}). Other small fireballs (blazes,
  * dispensers) and the Classic style keep the vanilla look.
  */
 public final class DrawnBolts {
@@ -40,27 +41,21 @@ public final class DrawnBolts {
         Vec3 v = p.getDeltaMovement();
         double h = p.getBbHeight() * 0.5;
         var level = p.level();
-        level.addParticle(Drawn.only(ModParticles.CEL_FLAME, -1, 0.8f), p.getX() - v.x * 0.4, p.getY() + h - v.y * 0.4, p.getZ() - v.z * 0.4,
-                v.x * 0.05, v.y * 0.05 + 0.01, v.z * 0.05);
-        level.addParticle(Drawn.only(ModParticles.CEL_STREAK, TRAIL, 0.9f), p.getX() - v.x * 0.8, p.getY() + h - v.y * 0.8, p.getZ() - v.z * 0.8,
-                v.x * 0.08, v.y * 0.08, v.z * 0.08);
-        if (p.tickCount % 3 == 0)
-            level.addParticle(Drawn.only(ModParticles.CEL_PUFF, Drawn.SMOKE, 0.7f), p.getX() - v.x, p.getY() + h - v.y, p.getZ() - v.z, 0, 0.01, 0);
+        level.addParticle(Drawn.only(ModParticles.CEL_FLAME, -1, 0.75f), p.getX() - v.x * 0.5, p.getY() + h - v.y * 0.5, p.getZ() - v.z * 0.5,
+                v.x * 0.04, v.y * 0.04 + 0.01, v.z * 0.04);
+        if (p.tickCount % 2 == 0)
+            level.addParticle(Drawn.only(ModParticles.CEL_STAR, TRAIL, 0.5f), p.getX() - v.x * 0.9 + level.random.nextGaussian() * 0.12,
+                    p.getY() + h - v.y * 0.9 + level.random.nextGaussian() * 0.12, p.getZ() - v.z * 0.9 + level.random.nextGaussian() * 0.12, 0, 0.01, 0);
+        if (p.tickCount % 4 == 0)
+            level.addParticle(Drawn.only(ModParticles.CEL_PUFF, Drawn.SMOKE, 0.7f), p.getX() - v.x * 1.2, p.getY() + h - v.y * 1.2, p.getZ() - v.z * 1.2, 0, 0.01, 0);
         return true;
     }
 
-    /** Where a marked bolt leaves the world (it hit something), a burst of lines, flame tongues and a curl of smoke. */
+    /** Where a marked bolt leaves the world (it hit something): a burst of pen lines, flame tongues, smoke curls and sparks. */
     public static void onLeave(EntityLeaveLevelEvent e) {
         if (!drawnBolt(e.getEntity())) return;
         Entity b = e.getEntity();
-        var level = b.level();
-        double x = b.getX(), y = b.getY() + b.getBbHeight() * 0.5, z = b.getZ();
-        level.addParticle(Drawn.only(ModParticles.CEL_BURST, -1, 1.3f), x, y, z, 0, 0, 0);
-        var r = level.random;
-        for (int i = 0; i < 4; i++)
-            level.addParticle(Drawn.only(ModParticles.CEL_FLAME, -1, 1.1f), x, y, z, r.nextGaussian() * 0.06, 0.04 + r.nextFloat() * 0.05, r.nextGaussian() * 0.06);
-        for (int i = 0; i < 2; i++)
-            level.addParticle(Drawn.only(ModParticles.CEL_PUFF, Drawn.SMOKE, 1.4f), x, y + 0.2, z, r.nextGaussian() * 0.03, 0.03, r.nextGaussian() * 0.03);
+        DrawnFx.boltImpact(b.getX(), b.getY() + b.getBbHeight() * 0.5, b.getZ());
     }
 
     /** The vanilla renderer for small fireballs, except a Drawn client's marked bolts, drawn as ink strokes. */
@@ -69,8 +64,11 @@ public final class DrawnBolts {
             super(ctx, 0.75f, true);
         }
 
-        // spear, two side tongues: length, half width, side offset, jitter (fractions of the length)
-        private static final float[][] STROKES = {{1.5f, 0.13f, 0f, 0.05f}, {0.9f, 0.07f, 0.12f, 0.12f}, {0.75f, 0.06f, -0.11f, 0.14f}};
+        // an inked flame spear, two curling side tongues, a pale inner tongue: length, half width, side offset,
+        // jitter (fractions of the length), curl at the tail (across, fraction of the length)
+        private static final float[][] STROKES = {{1.6f, 0.16f, 0f, 0.04f, 0f}, {1.0f, 0.075f, 0.14f, 0.08f, 0.22f},
+                {0.85f, 0.065f, -0.13f, 0.09f, -0.2f}, {0.8f, 0.07f, 0f, 0.03f, 0f}};
+        private static final int BOLT_GLOW = 0x40FF8A2A;
 
         @Override
         public void render(SmallFireball e, float yaw, float partialTicks, PoseStack ps, MultiBufferSource buffers, int light) {
@@ -98,10 +96,20 @@ public final class DrawnBolts {
             int step = e.tickCount >> 1;
             int seed = e.getId();
             float u = (ink.getU0() + ink.getU1()) * 0.5f, w = (ink.getV0() + ink.getV1()) * 0.5f;
-            VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_PARTICLES));
             Matrix4f m = ps.last().pose();
+            // the soft light first: asking an immediate buffer source for a second buffer ends the first
+            VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.GLOW);
             float[] P = InkStroke.P, W = InkStroke.W;
-            for (int s = 0; s < STROKES.length; s++) {
+            // later strokes a hair nearer the camera, so overlapping ribbons do not fight over depth
+            float cl = (float) Math.sqrt(cx * cx + (cy - hy) * (cy - hy) + cz * cz);
+            float tx = cl > 1e-3f ? cx / cl : 0, ty = cl > 1e-3f ? (cy - hy) / cl : 0, tz = cl > 1e-3f ? cz / cl : 0;
+            for (int pass = -1, s = 0; s < STROKES.length; s++) {
+                if (pass < 0 && s > 0) {
+                    pass = 0;
+                    s = 0;
+                    vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_PARTICLES));
+                }
+                float lift = s * 0.012f;
                 float[] k = STROKES[s];
                 float len = k[0] * (0.85f + 0.3f * (InkMath.noise(seed, 50 + s, step) * 0.5f + 0.5f));
                 int seg = 5;
@@ -111,15 +119,22 @@ public final class DrawnBolts {
                     float along = -len * (1 - t) + 0.25f;
                     float j = i == seg ? 0 : k[3] * len;
                     float j1 = InkMath.noise(seed, s * 8 + i, step) * j, j2 = InkMath.noise(seed, s * 8 + i + 40, step) * j;
-                    float side = k[2] * (1 - t);
-                    P[i * 3] = dx * along + ax * (side + j1) + bx * j2;
-                    P[i * 3 + 1] = hy + dy * along + ay * (side + j1) + by * j2;
-                    P[i * 3 + 2] = dz * along + az * (side + j1) + bz * j2;
+                    // the side tongues sweep off and curl at their tails
+                    float side = k[2] * (1 - t) + k[4] * len * (1 - t) * (1 - t) * (1 - t);
+                    P[i * 3] = dx * along + ax * (side + j1) + bx * j2 + tx * lift;
+                    P[i * 3 + 1] = hy + dy * along + ay * (side + j1) + by * j2 + ty * lift;
+                    P[i * 3 + 2] = dz * along + az * (side + j1) + bz * j2 + tz * lift;
                     W[i] = k[1] * InkMath.taper(InkMath.HEAD, t);
                 }
-                int inkC = s == 0 ? StrokeParticle.FIRE_INK : StrokeParticle.FIRE_INNER_INK;
-                int coreC = s == 0 ? StrokeParticle.FIRE_INNER_CORE : StrokeParticle.FIRE_CORE;
-                InkStroke.emit(vc, m, seg + 1, cx, cy, cz, k[1] * 0.3f, inkC, coreC, u, w, 0xF000F0);
+                boolean inner = s == STROKES.length - 1;
+                int inkC = inner ? StrokeParticle.FIRE_INNER_INK : StrokeParticle.FIRE_INK;
+                int coreC = inner ? StrokeParticle.FIRE_INNER_FILL : StrokeParticle.FIRE_FILL;
+                if (pass < 0) {
+                    InkStroke.emitGlow(vc, m, seg + 1, cx, cy, cz, 0.18f, BOLT_GLOW, u, w, 0xF000F0);
+                    continue;
+                }
+                InkStroke.emit(vc, m, seg + 1, cx, cy, cz, k[1] * (inner ? 0.25f : 0.2f), inkC, coreC, u, w, 0xF000F0);
+                if (s == 0) InkStroke.hatch(vc, m, seg + 1, cx, cy, cz, 0.12f, 0.5f, 3, 0.012f, 0.5f, inkC, u, w, 0xF000F0);
             }
         }
     }
