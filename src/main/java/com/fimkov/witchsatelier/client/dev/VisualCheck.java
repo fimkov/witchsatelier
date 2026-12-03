@@ -411,6 +411,7 @@ public final class VisualCheck {
         SHOTS.addAll(SpellFilms.shots());
         SHOTS.addAll(WaymarkShots.shots());
         SHOTS.addAll(CheckShots.shots());
+        SHOTS.addAll(RemoteShots.shots());
         walkingShot();
         traceShot();
     }
@@ -754,6 +755,7 @@ public final class VisualCheck {
         }
         if (WaymarkShots.owns(now)) WaymarkShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
+        if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
         if (recorder != null) {
             int t = ++filmTick;
             if (now.during() != null) server.execute(() -> now.during().accept(server.overworld(), t));
@@ -829,6 +831,7 @@ public final class VisualCheck {
         if (mc.screen instanceof PageScreen) mc.setScreen(null);
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         WaymarkShots.finish(mc);
+        RemoteShots.finish(mc);
         mc.options.hideGui = !s.firstPerson();
         server.execute(() -> {
             ServerLevel l = server.overworld();

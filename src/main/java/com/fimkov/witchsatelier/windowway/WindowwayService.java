@@ -705,6 +705,8 @@ public final class WindowwayService {
             Vec3 vel = PortalFrame.mapDir(f, d.frame(), e.getDeltaMovement());
             float[] yp = thrown && vel.lengthSqr() > 1e-8 ? ThrownThrough.flightRot(vel) : PortalFrame.look(f, d.frame(), e.getLookAngle());
             if (d.level() == level) {
+                // thrown things and items each client carries itself; creatures it is told of
+                if (!thrown && !(e instanceof net.minecraft.world.entity.item.ItemEntity)) WatchedCrossing.tell(level, e, f, d.frame());
                 place(e, feet, yp, vel);
             } else {
                 later.add(() -> {
@@ -1218,6 +1220,7 @@ public final class WindowwayService {
         boolean quiet = agreed != null;
         logSetDown(player, f, carried, report, feet, quiet);
         if (quiet) feet = agreed;
+        WatchedCrossing.tell(level, player, f, to.frame);
         setDown(level, level, player, feet, yp, quiet);
         seen(player, feet.add(0, h, 0), now);
         player.setDeltaMovement(vel);
@@ -1296,6 +1299,7 @@ public final class WindowwayService {
         boolean quiet = agreed != null;
         logSetDown(player, f, carried, report, feet, quiet);
         if (quiet) feet = agreed;
+        if (there == level) WatchedCrossing.tell(level, player, f, d.frame());
         setDown(level, there, player, feet, yp, quiet);
         seen(player, feet.add(0, h, 0), now);
         player.setDeltaMovement(vel);

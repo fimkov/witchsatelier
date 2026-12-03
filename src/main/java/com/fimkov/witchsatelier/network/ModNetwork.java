@@ -29,6 +29,7 @@ public final class ModNetwork {
         void windowways(Payloads.WindowwaySync p);
         void windowwayLink(Payloads.WindowwayLink p);
         void windowwayRefuse(Payloads.WindowwayRefuse p);
+        void windowwayCarried(Payloads.WindowwayCarried p);
         void farView(Payloads.FarViewData p);
         void farViewDrop(Payloads.FarViewDrop p);
         void techniques(Payloads.Techniques p);
@@ -94,6 +95,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.WindowwaySync.TYPE, Payloads.WindowwaySync.CODEC, (p, ctx) -> { if (client != null) client.windowways(p); });
         r.playToClient(Payloads.WindowwayLink.TYPE, Payloads.WindowwayLink.CODEC, (p, ctx) -> { if (client != null) client.windowwayLink(p); });
         r.playToClient(Payloads.WindowwayRefuse.TYPE, Payloads.WindowwayRefuse.CODEC, (p, ctx) -> { if (client != null) client.windowwayRefuse(p); });
+        r.playToClient(Payloads.WindowwayCarried.TYPE, Payloads.WindowwayCarried.CODEC, (p, ctx) -> { if (client != null) client.windowwayCarried(p); });
         r.playToServer(Payloads.PortalCross.TYPE, Payloads.PortalCross.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) WindowwayService.handleCross(sp, p.id(), p.expectedLink(), p.carried(),
                     new WindowwayService.Report(p.from().orElse(null), p.vel().orElse(null), p.feet().orElse(null)));

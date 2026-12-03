@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.windowway.ExitCheck;
 import com.fimkov.witchsatelier.windowway.FarFrame;
+import com.fimkov.witchsatelier.windowway.GapSide;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.fimkov.witchsatelier.windowway.ThrownThrough;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
@@ -215,6 +216,11 @@ public final class WindowwayClient {
         return mc.level == null ? 0 : mc.level.getGameTime();
     }
 
+    /** A window of this client's level, by its id; null if it knows of none. */
+    static PortalFrame frame(long id) {
+        return PORTALS.get(id);
+    }
+
     /** Where a window leads: one of the windows here, else the far end the server told of. */
     static Dest dest(PortalFrame f) {
         if (f == null || f.link() < 0) return null;
@@ -279,20 +285,49 @@ public final class WindowwayClient {
     private record Shown(PortalFrame far, SnapshotLevel snap) {}
 
     /**
-     * Whether the eye stands in a window's hole: behind its plane, within its disc, just after this client stepped her
-     * out of that window. For the moments after stepping through the eye is still carried out of the far window's
-     * hole; its disc, seen from behind, may not be drawn then, or the view through it would flash. Anyone else behind
-     * a window's plane is behind its wall, and sees the wall.
+     * Whether the eye stands in a window's hole: behind its plane, within its disc, coming out of that window. For the
+     * moments after stepping through the eye is still carried out of the far window's hole, and one who stops half way
+     * out stands in it as long as she likes; its disc, seen from behind, may not be drawn then, or she would look at
+     * the back of the window as from inside the wall. Anyone else behind a window's plane is behind its wall, and sees
+     * the wall.
      */
     static boolean inTunnel(PortalFrame f, Vec3 eye) {
-        if (f.id() != tunnelWindow || now() > tunnelUntil) return false;
+        if (f.id() != tunnelWindow) return false;
         double side = f.side(eye);
         return side <= 0.01 && side > -TUNNEL && f.inPlane(eye) < f.discRadius();
     }
 
     private static final double TUNNEL = 1.8;
-    /** The window this client last stepped her out of, and until when her eye may still be in its hole. */
+    /**
+     * The window this client last stepped her out of (or the server set her down in, a step short of out), while her
+     * eye is still in its hole; and until when it counts as in there whatever the eye's place, the frames after a
+     * crossing that still go on from where she was.
+     */
     private static long tunnelWindow = -1, tunnelUntil = Long.MIN_VALUE;
+    /** Where her eye was at the end of the last tick, to tell being set down in a window's hole from stepping into it. */
+    private static Vec3 lastEye;
+
+    /**
+     * Keeps the eye's window while she is still in its hole, however long she stands there half way out, and lets go
+     * once she is out. Set down in a hole by the server (a crossing her client could not make itself, a step short of
+     * out), she is in that window's hole as well; one who walks into a hole from the front is not.
+     */
+    private static void trackTunnel(LocalPlayer p) {
+        Vec3 eye = p.getEyePosition();
+        PortalFrame t = tunnelWindow < 0 ? null : PORTALS.get(tunnelWindow);
+        // the frames of the coming tick go from where the eye was to where it is: out of the hole only once both are
+        if (t == null || (now() > tunnelUntil && !GapSide.inHole(t, eye) && (lastEye == null || !GapSide.inHole(t, lastEye)))) tunnelWindow = -1;
+        if (tunnelWindow < 0) {
+            for (PortalFrame f : PORTALS.values()) {
+                if (!GapSide.setDownIn(f, lastEye, eye)) continue;
+                tunnelWindow = f.id();
+                tunnelUntil = now();
+                break;
+            }
+        }
+        lastEye = eye;
+    }
+
     /**
      * How deep in the far window's hole the eye may start the frames after a crossing: within the opened block. From
      * deeper in, the back of the wall the hole was opened in would stand between her eye and the way out.
@@ -405,6 +440,7 @@ public final class WindowwayClient {
         LocalPlayer p = mc.player;
         if (p == null) return;
         carryThrown(mc);
+        trackTunnel(p);
         if (settleHold(mc)) return;
         if (PORTALS.isEmpty() || p.isPassenger()) return;
         double h = p.getBbHeight() / 2;
@@ -703,6 +739,7 @@ public final class WindowwayClient {
         try {
             if (!System.getProperty("witchsatelier.fxoff", "").contains("noswap")) graph.swapIn(lr);
             lr.prepareCullFrustum(vEye, modelView, lastProjection);
+            SeenThrough.around(mc.level, partner, FarSide.RADIUS);
             RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
             if (!System.getProperty("witchsatelier.fxoff", "").contains("portalrender"))
                 lr.renderLevel(e.getPartialTick(), false, CAMERA, mc.gameRenderer, mc.gameRenderer.lightTexture(), modelView, projection);
