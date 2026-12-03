@@ -251,6 +251,27 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** A stroke drawn on the Drawing Sheet lying at that place. */
+    public record SheetStroke(net.minecraft.core.BlockPos pos, float[] pts) implements CustomPacketPayload {
+        public static final Type<SheetStroke> TYPE = typeOf("sheet_stroke");
+        public static final StreamCodec<ByteBuf, SheetStroke> CODEC = StreamCodec.composite(
+                net.minecraft.core.BlockPos.STREAM_CODEC, SheetStroke::pos, FLOATS, SheetStroke::pts, SheetStroke::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** A rub on the Drawing Sheet lying at that place. */
+    public record SheetErase(net.minecraft.core.BlockPos pos, float u, float v) implements CustomPacketPayload {
+        public static final Type<SheetErase> TYPE = typeOf("sheet_erase");
+        public static final StreamCodec<ByteBuf, SheetErase> CODEC = StreamCodec.composite(
+                net.minecraft.core.BlockPos.STREAM_CODEC, SheetErase::pos, ByteBufCodecs.FLOAT, SheetErase::u,
+                ByteBufCodecs.FLOAT, SheetErase::v, SheetErase::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record QuickClose() implements CustomPacketPayload {
         public static final Type<QuickClose> TYPE = typeOf("quick_close");
         public static final StreamCodec<ByteBuf, QuickClose> CODEC = StreamCodec.unit(new QuickClose());

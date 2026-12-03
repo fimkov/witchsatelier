@@ -26,7 +26,10 @@ public enum PageKind {
 
     WITCH_GRIMOIRE(16, 16, 1.0, false, true),
 
-    PLATE(1, 1, 0.9, false, true);
+    PLATE(1, 1, 0.9, false, true),
+
+    /** A Drawing Sheet laid on a block: drawn on in place, never cast; costs ink as a paper page does. */
+    SHEET(1, 1, 0.9, false, true);
 
     public final int pages;
     public final int maxPages;

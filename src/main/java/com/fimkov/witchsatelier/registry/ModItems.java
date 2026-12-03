@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.registry;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
+import com.fimkov.witchsatelier.item.DrawingSheetItem;
 import com.fimkov.witchsatelier.item.GlyphArrowItem;
 import com.fimkov.witchsatelier.item.GlyphPlateItem;
 import com.fimkov.witchsatelier.item.GrimoireItem;
@@ -130,6 +131,9 @@ public final class ModItems {
     public static final DeferredItem<GlyphPlateItem> GLYPH_PLATE = ITEMS.registerItem("glyph_plate",
             p -> new GlyphPlateItem(ModBlocks.GLYPH_PLATE.get(), p));
 
+    public static final DeferredItem<DrawingSheetItem> DRAWING_SHEET = ITEMS.registerItem("drawing_sheet",
+            p -> new DrawingSheetItem(ModBlocks.DRAWING_SHEET.get(), p));
+
     public static final DeferredItem<TornPageItem> TORN_PAGE = ITEMS.registerItem("torn_page", TornPageItem::new);
 
     public static final DeferredItem<InkBottleItem> CONJURING_INK = ink(InkType.CONJURING, Rarity.COMMON);
@@ -149,6 +153,7 @@ public final class ModItems {
                 var rnd = RandomSource.create(7);
                 out.accept(GLYPH_PLATE.get());
                 out.accept(GlyphPlateItem.drawn(new ItemStack(GLYPH_PLATE.get()), GlyphLibrary.byName("lantern"), rnd));
+                out.accept(DRAWING_SHEET.get());
                 out.accept(GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, rnd));
                 for (var v : GlyphLibrary.VOLUMES) out.accept(GlyphLibrary.volumeBook(v, rnd));
                 out.accept(GlyphLibrary.volumeBook(GlyphLibrary.RING_NOTES, rnd));

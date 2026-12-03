@@ -488,6 +488,7 @@ public final class VisualCheck {
         SHOTS.addAll(WaymarkShots.shots());
         SHOTS.addAll(CheckShots.shots());
         SHOTS.addAll(RemoteShots.shots());
+        SHOTS.addAll(SheetShots.shots());
         walkingShot();
         traceShot();
     }
@@ -836,6 +837,7 @@ public final class VisualCheck {
         if (WaymarkShots.owns(now)) WaymarkShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
+        if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (recorder != null) {
             int t = ++filmTick;
             if (now.during() != null) server.execute(() -> now.during().accept(server.overworld(), t));

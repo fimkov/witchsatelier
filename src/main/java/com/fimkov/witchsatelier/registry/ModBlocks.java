@@ -3,6 +3,8 @@ package com.fimkov.witchsatelier.registry;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.ArcaneLensBlock;
 import com.fimkov.witchsatelier.block.DragonTeacupBlock;
+import com.fimkov.witchsatelier.block.DrawingSheetBlock;
+import com.fimkov.witchsatelier.block.DrawingSheetBlockEntity;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
@@ -130,6 +132,12 @@ public final class ModBlocks {
                     .lightLevel(st -> st.getValue(GlyphPlateBlock.LIGHT)));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GlyphPlateBlockEntity>> GLYPH_PLATE_BE =
             BLOCK_ENTITIES.register("glyph_plate", () -> BlockEntityType.Builder.of(GlyphPlateBlockEntity::new, GLYPH_PLATE.get()).build(null));
+
+    public static final DeferredBlock<DrawingSheetBlock> DRAWING_SHEET = BLOCKS.registerBlock("drawing_sheet",
+            DrawingSheetBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOL).strength(0.2f).sound(SoundType.WOOD)
+                    .noCollission().noOcclusion().ignitedByLava().pushReaction(PushReaction.DESTROY));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DrawingSheetBlockEntity>> DRAWING_SHEET_BE =
+            BLOCK_ENTITIES.register("drawing_sheet", () -> BlockEntityType.Builder.of(DrawingSheetBlockEntity::new, DRAWING_SHEET.get()).build(null));
 
     private ModBlocks() {}
 }

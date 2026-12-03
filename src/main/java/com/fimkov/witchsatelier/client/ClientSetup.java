@@ -119,6 +119,7 @@ public final class ClientSetup {
         if (System.getProperty("witchsatelier.visualcheck") != null) VisualCheck.init();
         if (System.getProperty("witchsatelier.smoke") != null) SmokeClient.init();
         PalmQuireItem.clientOpener = hand -> Minecraft.getInstance().setScreen(new PageScreen(hand));
+        com.fimkov.witchsatelier.block.DrawingSheetBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new PageScreen(pos));
         IEventBus game = NeoForge.EVENT_BUS;
         game.addListener(ClientDrawing::onInteract);
         game.addListener(ClientDrawing::onClientTick);
@@ -216,6 +217,7 @@ public final class ClientSetup {
                     e.registerBlockEntityRenderer(ModBlocks.SEALCHAIR_BE.get(), SealchairRenderer.AtRest::new);
                     e.registerBlockEntityRenderer(ModBlocks.WINDOWWAY_GAP_BE.get(), GapRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.GLYPH_PLATE_BE.get(), GlyphPlateRenderer::new);
+                    e.registerBlockEntityRenderer(ModBlocks.DRAWING_SHEET_BE.get(), DrawingSheetRenderer::new);
                     e.registerEntityRenderer(ModEntities.SEALCHAIR.get(), SealchairRenderer::new);
                     e.registerEntityRenderer(ModEntities.GLYPH_ARROW.get(), ctx -> new ArrowRenderer<GlyphArrow>(ctx) {
                         @Override

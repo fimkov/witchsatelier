@@ -85,11 +85,8 @@ public final class PageService {
             return;
         }
         Witnesses.saw(player);
-        double len = 0;
-        for (int i = 0; i + 1 < pts.length; i += 2) {
-            if (!Float.isFinite(pts[i]) || !Float.isFinite(pts[i + 1]) || Math.hypot(pts[i], pts[i + 1]) > MAX_COORD * 1.42) return;
-            if (i >= 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
-        }
+        double len = strokeLength(pts);
+        if (len < 0) return;
         GlyphPages before = pages(stack, kind);
         if (!before.pages().isEmpty() && pageFull(before.page(Math.floorMod(page, before.pages().size())), pts.length / 2)) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.page_full"), true);
@@ -112,6 +109,27 @@ public final class PageService {
         evaluate(player, hand, stack, kind, p);
     }
 
+    /** The length of a stroke sent for a page, in page units, or -1 when a point is not a number or lies far off the page. */
+    static double strokeLength(float[] pts) {
+        double len = 0;
+        for (int i = 0; i + 1 < pts.length; i += 2) {
+            if (!Float.isFinite(pts[i]) || !Float.isFinite(pts[i + 1]) || Math.hypot(pts[i], pts[i + 1]) > MAX_COORD * 1.42) return -1;
+            if (i >= 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+        }
+        return len;
+    }
+
+    /** The strokes of a page that a rub at (u, v) leaves. */
+    static List<PageStroke> rubbedOut(Page page, float u, float v) {
+        List<PageStroke> keep = new ArrayList<>();
+        for (PageStroke s : page.strokes()) {
+            boolean hit = false;
+            for (int i = 0; i + 1 < s.pts().length && !hit; i += 2) hit = Math.hypot(s.pts()[i] - u, s.pts()[i + 1] - v) < 0.07;
+            if (!hit) keep.add(s);
+        }
+        return keep;
+    }
+
     public static void handleErase(ServerPlayer player, InteractionHand hand, int page, float u, float v) {
         ItemStack stack = player.getItemInHand(hand);
         PageKind kind = PageKind.of(stack);
@@ -120,12 +138,7 @@ public final class PageService {
         GlyphPages gp = pages(stack, kind);
         if (gp.pages().isEmpty()) return;
         int p = Math.floorMod(page, gp.pages().size());
-        List<PageStroke> keep = new ArrayList<>();
-        for (PageStroke s : gp.page(p).strokes()) {
-            boolean hit = false;
-            for (int i = 0; i + 1 < s.pts().length && !hit; i += 2) hit = Math.hypot(s.pts()[i] - u, s.pts()[i + 1] - v) < 0.07;
-            if (!hit) keep.add(s);
-        }
+        List<PageStroke> keep = rubbedOut(gp.page(p), u, v);
         if (keep.size() == gp.page(p).strokes().size()) return;
         save(stack, kind, gp.withPage(p, new Page(List.copyOf(keep))));
     }
@@ -380,7 +393,7 @@ public final class PageService {
         return out;
     }
 
-    private static void save(ItemStack stack, PageKind kind, GlyphPages gp) {
+    static void save(ItemStack stack, PageKind kind, GlyphPages gp) {
         boolean any = gp.pages().stream().anyMatch(pg -> !pg.isEmpty());
         if (!any && (kind == PageKind.PAPER)) {
             stack.remove(ModComponents.GLYPH_PAGES.get());
@@ -473,13 +486,23 @@ public final class PageService {
             var plane = SurfacePlane.of(hit.getBlockPos(), hit.getDirection());
             found = GlyphService.glyphAsPage(level, plane, plane.toUV(hit.getLocation()), player);
         }
+        copyIntoGrimoire(player, hand, found, title);
+    }
+
+    /**
+     * Copies a found page onto the Witch Grimoire held in that hand: onto the open page when it is blank, else the
+     * first blank one; a glyph found elsewhere (a surface, a grimoire, a Drawing Sheet) goes the same way.
+     */
+    public static boolean copyIntoGrimoire(ServerPlayer player, InteractionHand hand, Page found, String title) {
+        ItemStack book = player.getItemInHand(hand);
+        if (PageKind.of(book) != PageKind.WITCH_GRIMOIRE) return false;
         if (found == null || found.isEmpty()) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.grimoire.nothing"), true);
-            return;
+            return false;
         }
         if (pageFull(found, 0)) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.page_full"), true);
-            return;
+            return false;
         }
         book = single(player, hand, book);
         GlyphPages gp = pages(book, PageKind.WITCH_GRIMOIRE);
@@ -487,7 +510,7 @@ public final class PageService {
         for (int i = 0; target < 0 && i < gp.pages().size(); i++) if (gp.page(i).isEmpty()) target = i;
         if (target < 0) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.grimoire.full"), true);
-            return;
+            return false;
         }
         save(book, PageKind.WITCH_GRIMOIRE, gp.withPage(target, found).withCurrent(target));
         setNote(book, target, title, null);
@@ -495,6 +518,7 @@ public final class PageService {
         Witnesses.saw(player);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.QUILL_SCRATCH.get(), SoundSource.PLAYERS, 1f, 1f);
         player.displayClientMessage(Component.translatable("message.witchsatelier.grimoire.copied", target + 1), true);
+        return true;
     }
 
     public static void handleNote(ServerPlayer player, InteractionHand hand, int page, String title, String notes) {
@@ -529,7 +553,7 @@ public final class PageService {
         if (!book.has(ModComponents.KEEPER.get())) book.set(ModComponents.KEEPER.get(), player.getGameProfile().getName());
     }
 
-    private static ItemStack single(ServerPlayer player, InteractionHand hand, ItemStack stack) {
+    static ItemStack single(ServerPlayer player, InteractionHand hand, ItemStack stack) {
         if (stack.getCount() <= 1 || Awakening.wakesAsStack(stack)) return stack;
         ItemStack sheet = stack.split(1);
         ItemStack rest = stack.copy();

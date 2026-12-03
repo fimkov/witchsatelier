@@ -6,6 +6,7 @@ import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.glyph.page.SheetService;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.glyph.surface.LiveRelay;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
@@ -95,6 +96,14 @@ public final class ModNetwork {
         });
         r.playToServer(Payloads.PageTear.TYPE, Payloads.PageTear.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleTear(sp, p.hand(), p.page());
+        });
+        r.playToServer(Payloads.SheetStroke.TYPE, Payloads.SheetStroke.CODEC, (p, ctx) -> {
+            if (!(ctx.player() instanceof ServerPlayer sp)) return;
+            boolean kept = SheetService.handleStroke(sp, p.pos(), p.pts());
+            Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.pts()), kept ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
+        });
+        r.playToServer(Payloads.SheetErase.TYPE, Payloads.SheetErase.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) SheetService.handleErase(sp, p.pos(), p.u(), p.v());
         });
         r.playToServer(Payloads.QuickClose.TYPE, Payloads.QuickClose.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuickClose(sp);
