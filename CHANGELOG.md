@@ -2,7 +2,8 @@
 
 ## 1.6.0
 
-- A glyph on a sheet of paper or a crumpled page holds its spell like a Glyph Plate: the page is not used up, and the spell lasts while the page is held and its glyph is whole. Put it away or rub it out and it stops; close the ring again (V) to wake it. A dropped page keeps its spell going where it lies until it is picked up. Volleys, bursts and broken stone still go off once and spend the page; a palm quire still wipes its page and turns to the next.
+- A glyph on a sheet of paper or a crumpled page holds its spell like a Glyph Plate: the page is not used up, and the spell lasts while the page is held and its glyph is whole. Put it away or rub it out and it stops; close the ring again (V) to wake it. A dropped page keeps its spell going where it lies until it is picked up. Volleys, bursts and broken stone still go off once and spend the page.
+- A palm quire's page holds its spell the same way: the page is not wiped, and the spell lasts while the quire is in hand, open at that page, and the glyph is unchanged. Turn the page or put the quire away and it stops; turn back and close the ring (V) to wake it. Volleys, bursts and broken stone still go off once, wipe the page and turn the quire to the next.
 - A Pull cast from the hand no longer drags the caster along; things come to within the caster's reach. A Gathering from the hand brings loose items to the caster's feet, a held lantern's light moves with the caster, and Wall Bend from a page raises the wall where you look.
 - Windowways:
   - Hit, break and place blocks, hit creatures and use blocks through an opened window, as far as your reach goes counting both sides (same world, far side loaded).

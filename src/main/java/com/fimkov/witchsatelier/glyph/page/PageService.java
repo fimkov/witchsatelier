@@ -221,7 +221,7 @@ public final class PageService {
             awaken(player, stack, r);
             return;
         }
-        if (HeldPages.loose(kind) && HeldPages.running(player.serverLevel(), player.getUUID(), pg) != null) return;
+        if (HeldPages.holding(kind) && HeldPages.running(player.serverLevel(), player.getUUID(), pg) != null) return;
         DrawingDump.savePage(points(pg), PAGE_INK, r);
         double len = 0, pot = 0, dur = 0, mis = 0;
         for (int i : r.usedStrokes()) {

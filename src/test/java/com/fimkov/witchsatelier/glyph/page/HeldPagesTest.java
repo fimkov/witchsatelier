@@ -21,9 +21,17 @@ class HeldPagesTest {
     }
 
     @Test
-    void aQuirePageIsWipedAndTurnedWhateverItCasts() {
-        assertEquals(HeldPages.Outcome.TURN, HeldPages.outcome(PageKind.PALM_QUIRE, true));
+    void aQuirePageHoldsLastingSpellsAndIsWipedAndTurnedByTheRest() {
+        assertEquals(HeldPages.Outcome.HOLD, HeldPages.outcome(PageKind.PALM_QUIRE, true));
         assertEquals(HeldPages.Outcome.TURN, HeldPages.outcome(PageKind.PALM_QUIRE, false));
+    }
+
+    @Test
+    void boundAndWornPagesNeverHold() {
+        for (PageKind k : new PageKind[]{PageKind.BOOK, PageKind.BOOTS, PageKind.PLATE, PageKind.GRIMOIRE}) {
+            assertEquals(false, HeldPages.holding(k), k.name());
+            assertNotEquals(HeldPages.Outcome.HOLD, HeldPages.outcome(k, true), k.name());
+        }
     }
 
     @Test
