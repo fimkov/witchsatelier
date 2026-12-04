@@ -237,6 +237,17 @@ public final class WindowwayService {
         double radius = spell.program.radius();
         String mark = spell.windowMark == null ? "" : spell.windowMark;
         long passing = spell.id | TRANSIENT;
+        // a window waking with the world (lit ink read again, untouched since) is the window the network knows by its
+        // ink, whatever the reader makes of its signs now: a reader that changed with an update, or reads the strokes in
+        // another order, would otherwise forget it and enter it anew, and its mark's Sill and Kin would go to whichever
+        // of its windows woke first
+        if (spell.quiet && !spell.fromPage && !spell.strokes.isEmpty()) {
+            Station known = WindowwayNetwork.get(level.getServer()).station(GlyphLevelData.get(level).windowIdOf(spell.strokes));
+            if (known != null && !known.mark().equals(mark) && known.dim().equals(level.dimension()) && find(known.frameId()) == null) {
+                mark = known.mark();
+                spell.windowMark = mark;
+            }
+        }
 
         if (mark.isEmpty()) {
             Open me = new Open(spell, level, Kind.BARE, null, PortalFrame.of(passing, center, upFor(level, spell, n), n, radius, -1));
