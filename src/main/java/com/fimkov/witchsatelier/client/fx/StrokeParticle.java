@@ -32,7 +32,9 @@ import org.joml.Vector3f;
 public class StrokeParticle extends Particle {
     public enum Look {
         STREAK(2), SPEED(1), SICKLE(3), LEAF(1), FLAME(3), BURST(16), SPLASH(10), DROP(1), WISP(3), STAR(4),
-        AIR_BURST(20), RING_TRACE(20), SPIRAL(2), TRAIL(1);
+        AIR_BURST(20), RING_TRACE(20), SPIRAL(2), TRAIL(1),
+        /** A calm four-point twinkle (a Light lantern's): no flicker, a slow life and a soft round light under it. */
+        TWINKLE(4);
 
         /** The most strokes one particle of this look has. */
         final int max;
@@ -71,6 +73,9 @@ public class StrokeParticle extends Particle {
     private boolean follow;
     private final float texU, texV;
     private AABB box;
+    /** TWINKLE: the colour (alpha included) of the soft round light under it, 0 for none, and its radius. */
+    private int roundGlow;
+    private float roundR;
 
     private static final float[] XY = new float[2];
 
@@ -116,6 +121,7 @@ public class StrokeParticle extends Particle {
                     + 0.5f * s[o + GRAV] * life * life);
             if (glow[i] != 0) glows = true;
         }
+        if (roundGlow != 0) glows = true;
         reach += 0.5f + (float) Math.sqrt(xd * xd + yd * yd + zd * zd) * lifetime * 2;
         if (glows) Minecraft.getInstance().particleEngine.add(new HaloParticle(level, this, lifetime));
     }
@@ -292,6 +298,21 @@ public class StrokeParticle extends Particle {
                 }
                 friction = 0.92f;
             }
+            case TWINKLE -> {
+                int c = argb == -1 ? Drawn.SPARK : argb;
+                int fill = InkMath.lighten(c, 0.75f), inkC = InkMath.darken(c, 0.55f);
+                float half = rnd(0.13f, 0.17f) * sc, wid = rnd(0.03f, 0.036f) * sc;
+                int life = 22 + r.nextInt(8);
+                float tilt = rnd(-0.12f, 0.12f), ct = Mth.cos(tilt), st = Mth.sin(tilt);
+                // four half rays from the middle out, the upright pair longer: they open from the centre and slip off their tips
+                twinkle(-st, ct, half, wid, life, inkC, fill);
+                twinkle(st, -ct, half, wid, life, inkC, fill);
+                twinkle(ct, st, half * 0.7f, wid * 0.85f, life, inkC, fill);
+                twinkle(-ct, -st, half * 0.7f, wid * 0.85f, life, inkC, fill);
+                roundGlow = InkMath.alpha(InkMath.lighten(c, 0.3f), 0x50);
+                roundR = half * 1.1f;
+                friction = 0.92f;
+            }
             case AIR_BURST -> {
                 float nx = 0, ny = 1, nz = 0;
                 if (moving) { nx = fx; ny = fy; nz = fz; }
@@ -461,6 +482,20 @@ public class StrokeParticle extends Particle {
         glow[i] = gl;
     }
 
+    /**
+     * One half ray of a {@link Look#TWINKLE}, in the camera's plane from the middle out along {@code (dx, dy)} (right and
+     * up): wide at the middle, pointed at its tip, never flickering, and with no pen boil (two segments).
+     */
+    private void twinkle(float dx, float dy, float len, float wid, int life, int inkC, int fill) {
+        int i = stroke(0, 0, 0, dx, dy, 0, len, wid, 0, 0, 0, life, 0.3f, 0.7f, InkMath.BASE, 2, inkC, fill);
+        if (i < 0) return;
+        int o = i * STRIDE;
+        s[o + NX] = -dy;
+        s[o + NY] = dx;
+        s[o + NZ] = 0;
+        billboard[i] = true;
+    }
+
     private float rnd(float a, float b) {
         return a + (b - a) * random.nextFloat();
     }
@@ -545,7 +580,7 @@ public class StrokeParticle extends Particle {
         switch (look) {
             case FLAME -> yd += 0.003;
             case WISP -> yd += 0.002;
-            case STAR -> yd += 0.001;
+            case STAR, TWINKLE -> yd += 0.001;
             case LEAF -> {
                 yd -= 0.003;
                 xd += Mth.sin(age * 0.35f + seed[0]) * 0.004;
@@ -583,6 +618,7 @@ public class StrokeParticle extends Particle {
         float now = age + partialTicks;
         int step = age >> 1;
         Vector3f left = camera.getLeftVector(), up = camera.getUpVector();
+        if (light && roundGlow != 0) disc(buffer, px, py, pz, now, left, up);
         for (int i = 0; i < n; i++) {
             if (light && glow[i] == 0) continue;
             int pts = shape(i, now, step, px, py, pz, left, up);
@@ -597,6 +633,35 @@ public class StrokeParticle extends Particle {
             }
         }
         if (profile) profileNs += System.nanoTime() - t0;
+    }
+
+    /**
+     * A TWINKLE's soft round light facing the camera: lit in the middle, clear at its rim, swelling in and out over the
+     * twinkle's life (a smooth curve, no flicker).
+     */
+    private void disc(VertexConsumer vc, float px, float py, float pz, float now, Vector3f left, Vector3f up) {
+        float p = (now - s[DELAY]) / s[LIFE];
+        if (p <= 0 || p >= 1) return;
+        float env = Mth.sin(Mth.PI * p);
+        int a = Math.round((roundGlow >>> 24) * env);
+        if (a <= 0) return;
+        int lit = (a << 24) | (roundGlow & 0xFFFFFF), clear = roundGlow & 0xFFFFFF;
+        float r = roundR * (0.7f + 0.3f * env);
+        int seg = 10;
+        float c0 = r, s0 = 0;
+        for (int k = 1; k <= seg; k++) {
+            float t = k * Mth.TWO_PI / seg, c1 = Mth.cos(t) * r, s1 = Mth.sin(t) * r;
+            discVert(vc, px, py, pz, lit);
+            discVert(vc, px, py, pz, lit);
+            discVert(vc, px + left.x() * c1 + up.x() * s1, py + left.y() * c1 + up.y() * s1, pz + left.z() * c1 + up.z() * s1, clear);
+            discVert(vc, px + left.x() * c0 + up.x() * s0, py + left.y() * c0 + up.y() * s0, pz + left.z() * c0 + up.z() * s0, clear);
+            c0 = c1;
+            s0 = s1;
+        }
+    }
+
+    private void discVert(VertexConsumer vc, float x, float y, float z, int argb) {
+        vc.addVertex(x, y, z).setUv(texU, texV).setColor(argb).setLight(0xF000F0);
     }
 
     /** Lays stroke {@code i} at this moment into {@link InkStroke#P} and {@link InkStroke#W}; returns its point count, 0 when not showing. */
