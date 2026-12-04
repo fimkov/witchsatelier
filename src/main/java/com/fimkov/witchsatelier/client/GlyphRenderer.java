@@ -45,7 +45,13 @@ public final class GlyphRenderer {
         UUID me = mc.player != null ? mc.player.getUUID() : null;
 
         TraceGuide.render(vc, pose, cam, w);
-        glyphs(vc, pose, cam, time, w, me, null);
+        // the view is the eye's own (in a Windowway's view pass too, whose eye and view go together)
+        view = cam.equals(e.getCamera().getPosition()) ? e.getFrustum() : null;
+        try {
+            glyphs(vc, pose, cam, time, w, me, null);
+        } finally {
+            view = null;
+        }
 
         BadAppleShow.render(vc, pose, cam, w);
 
@@ -143,6 +149,10 @@ public final class GlyphRenderer {
             }
             Vec3 at = seen(plane, uv[0], uv[1], 0);
             if (at.distanceToSqr(cam) > MAX_DIST_SQR) continue;
+            if (view != null && far == null) {
+                var box = bounds(plane, uv, s.size(), at);
+                if (box != null && !view.isVisible(box)) continue;
+            }
             if (far != null ? !far.shows(at) || far.hidesInk(plane, uv, s.size())
                     : com.fimkov.witchsatelier.client.portal.WindowwayClient.hidesInk(plane, uv, s.size())) continue;
             byte[] worn = ClientGlyphs.INSTANCE.wear(s.id());
@@ -191,6 +201,30 @@ public final class GlyphRenderer {
     }
 
     private static final double IGNITE = 16;
+
+    /** The level's view while drawing the glyphs in it; ink wholly outside it is not drawn. */
+    private static net.minecraft.client.renderer.culling.Frustum view;
+    private static final java.util.Map<double[], net.minecraft.world.phys.AABB> BOUNDS = new java.util.WeakHashMap<>();
+
+    /**
+     * The box round a stroke and all it may draw (its glow, worn smears and drips), kept per stroke; for ink on a moving
+     * ship, which this box does not follow, none (always drawn).
+     */
+    private static net.minecraft.world.phys.AABB bounds(SurfacePlane plane, double[] uv, int n, Vec3 seenStart) {
+        Vec3 start = plane.toWorld(uv[0], uv[1], 0);
+        if (seenStart.distanceToSqr(start) > 1e-8) return null;
+        net.minecraft.world.phys.AABB box = BOUNDS.get(uv);
+        if (box == null) {
+            double x0 = start.x, y0 = start.y, z0 = start.z, x1 = x0, y1 = y0, z1 = z0;
+            for (int i = 1; i < n; i++) {
+                Vec3 q = plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0);
+                x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); z0 = Math.min(z0, q.z);
+                x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); z1 = Math.max(z1, q.z);
+            }
+            BOUNDS.put(uv, box = new net.minecraft.world.phys.AABB(x0, y0, z0, x1, y1, z1).inflate(1));
+        }
+        return box;
+    }
 
     private static void ignite(VertexConsumer vc, Matrix4f pose, Vec3 cam, SurfacePlane plane, double[] uv, int n, float w,
                                int glow, int core, int ink, double frac) {
