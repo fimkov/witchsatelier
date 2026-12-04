@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2
+
+- Glyph Plates and ink are worked out once and kept on the graphics card instead of being rebuilt every frame, with the same look: rooms full of plate lamps and inked bases run up to half again as fast.
+
 ## 1.6.1
 
 - Spell visuals, spell birds and ink outside the view are no longer drawn, and glow and rings cost less to draw, with the same look: halls full of lamps and windows turn much more smoothly.
