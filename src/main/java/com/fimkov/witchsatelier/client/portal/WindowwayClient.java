@@ -1204,7 +1204,16 @@ public final class WindowwayClient {
         return (y << 16) | (y << 8) | y;
     }
 
-    private static final int DARK = 0x07050F;
+    static final int DARK = 0x07050F;
+
+    /**
+     * The colour at the edge of the plain disc of {@code f} (segment {@code i}, at angle {@code a}), as a window shows
+     * it where nothing is seen through it; its middle is {@link #DARK}. For a window standing in a far side.
+     */
+    static int plainEdge(PortalFrame f, int i, double a, double time) {
+        Face face = dest(f) != null ? Face.JOINED : Face.IDLE;
+        return shade(face, f, pairColour(f), f.has(PortalFrame.SHUT), i, a, 1, time, 1);
+    }
 
     /**
      * Draws a disc whose iris is {@code open} of the way open: past the iris the wall itself shows, with a bright lip
