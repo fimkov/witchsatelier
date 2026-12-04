@@ -849,6 +849,7 @@ public final class VisualCheck {
             }
             return;
         }
+        if (timer == 12 && now.name().equals("wha_inkflash")) com.fimkov.witchsatelier.client.fx.ImpactFrame.holdForCheck(true, 0x3FB98A);
         if (--timer == 0) {
             Shot s = SHOTS.get(index);
             if (s.film() > 0) {
@@ -859,6 +860,7 @@ public final class VisualCheck {
             }
             if (WaymarkShots.owns(s)) WaymarkShots.beforeGrab(mc, s);
             Screenshot.grab(mc.gameDirectory, "witchsatelier_" + s.name() + ".png", mc.getMainRenderTarget(), msg -> WitchsAtelier.LOGGER.info("[visualcheck] {}", msg.getString()));
+            com.fimkov.witchsatelier.client.fx.ImpactFrame.holdForCheck(false, 0);
             next(mc, server);
         }
     }
