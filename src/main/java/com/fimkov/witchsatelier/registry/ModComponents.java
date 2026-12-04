@@ -67,5 +67,15 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOLE_WEAR =
             COMPONENTS.registerComponentType("sole_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    /**
+     * Marks of the glyphs on a page (or on a palm quire's pages) whose ring was closed and that held their spell: such a
+     * page wakes its spell again by itself when it comes back into the hand with the glyph unchanged
+     * ({@link com.fimkov.witchsatelier.glyph.page.PageWake}). Each mark is {@link com.fimkov.witchsatelier.glyph.page.HeldPages#mark}
+     * of the drawing; a changed or rubbed glyph no longer matches its mark and needs closing again.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<List<Integer>>> CLOSED_GLYPHS =
+            COMPONENTS.registerComponentType("closed_glyphs", b -> b.persistent(Codec.INT.listOf())
+                    .networkSynchronized(ByteBufCodecs.INT.apply(ByteBufCodecs.list(64))));
+
     private ModComponents() {}
 }

@@ -88,6 +88,7 @@ public final class WitchsAtelier {
         NeoForge.EVENT_BUS.addListener(DroppedPages::onTick);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.block.DrawingSheetBlock::onRightClickBlock);
         NeoForge.EVENT_BUS.addListener(DroppedPages::onLeave);
+        com.fimkov.witchsatelier.glyph.page.PageWake.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(DormantEvents::onUseOnBlock);
         NeoForge.EVENT_BUS.addListener(BeastWardingTowerBlock::onSpawnCheck);
         NeoForge.EVENT_BUS.addListener(WitchAttireItem::onChangeTarget);

@@ -8,6 +8,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -16,6 +19,9 @@ import java.util.UUID;
  * {@link DroppedPages}). A palm quire's page holds its spell the same way while the quire is in a hand and open at
  * that page (only in the hand: a quire on the ground keeps its spells shut). Only spells that fit on a plate hold on a
  * page; the rest go off once and use the page up (a quire's page is wiped and the quire turns to the next).
+ * <p>
+ * A page whose ring was closed and held its spell keeps a mark of its glyph ({@link ModComponents#CLOSED_GLYPHS}), so
+ * when it comes back into the hand with the glyph unchanged the spell wakes by itself (see {@link PageWake}).
  */
 public final class HeldPages {
     private HeldPages() {}
@@ -75,5 +81,46 @@ public final class HeldPages {
             if (!s.stopped() && caster.equals(s.caster) && page.equals(s.heldPage)) return s;
         }
         return null;
+    }
+
+    /**
+     * A mark of a page's drawing that stays the same across restarts (unlike {@link Page#hashCode}, whose ink is an
+     * enum): every point's exact bits and every stroke's ink by name.
+     */
+    public static int mark(Page page) {
+        int h = 1;
+        for (GlyphPages.PageStroke s : page.strokes()) {
+            h = 31 * h + Arrays.hashCode(s.pts());
+            h = 31 * h + s.ink().name().hashCode();
+        }
+        return h;
+    }
+
+    /** Whether the ring of this drawing on the stack was closed and held its spell, the glyph unchanged since. */
+    public static boolean closed(ItemStack stack, Page page) {
+        List<Integer> marks = stack.get(ModComponents.CLOSED_GLYPHS.get());
+        return marks != null && page != null && !page.isEmpty() && marks.contains(mark(page));
+    }
+
+    /** Remembers on the stack that the ring of this drawing was closed and holds its spell. */
+    public static void markClosed(ItemStack stack, Page page) {
+        if (page == null || page.isEmpty() || closed(stack, page)) return;
+        List<Integer> marks = new ArrayList<>(stack.getOrDefault(ModComponents.CLOSED_GLYPHS.get(), List.of()));
+        marks.add(mark(page));
+        stack.set(ModComponents.CLOSED_GLYPHS.get(), List.copyOf(marks));
+    }
+
+    /** Forgets the marks of drawings no longer on the stack's pages: a glyph rubbed out or changed must be closed anew. */
+    public static void prune(ItemStack stack, GlyphPages gp) {
+        List<Integer> marks = stack.get(ModComponents.CLOSED_GLYPHS.get());
+        if (marks == null) return;
+        List<Integer> still = new ArrayList<>();
+        if (gp != null) for (Page p : gp.pages()) {
+            if (p.isEmpty()) continue;
+            int m = mark(p);
+            if (marks.contains(m) && !still.contains(m)) still.add(m);
+        }
+        if (still.isEmpty()) stack.remove(ModComponents.CLOSED_GLYPHS.get());
+        else if (still.size() != marks.size()) stack.set(ModComponents.CLOSED_GLYPHS.get(), List.copyOf(still));
     }
 }

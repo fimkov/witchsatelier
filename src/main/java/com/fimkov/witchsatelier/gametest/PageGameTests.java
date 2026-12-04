@@ -6,7 +6,9 @@ import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages.Page;
+import com.fimkov.witchsatelier.glyph.page.HeldPages;
 import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.glyph.page.PageWake;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
@@ -173,19 +175,35 @@ public final class PageGameTests {
                 })
                 .thenExecuteAfter(1, () -> {
                     if (mine(h, player).size() != 1) h.fail("closing a page that already holds its spell must not cast it twice");
+                    if (!HeldPages.closed(sheet[0], HeldPages.pageOf(sheet[0]))) h.fail("a page holding its spell should remember its ring was closed");
                     player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                    PageWake.check(player);
                 })
                 .thenExecuteAfter(2, () -> {
                     if (!mine(h, player).isEmpty()) h.fail("put away, the page should let its spell go");
                     player.setItemInHand(InteractionHand.OFF_HAND, sheet[0]);
-                    PageService.handleQuickClose(player);
+                    PageWake.check(player);
                 })
                 .thenExecuteAfter(1, () -> {
-                    if (mine(h, player).size() != 1) h.fail("taken up again and closed, the page should wake its spell");
+                    if (mine(h, player).size() != 1) h.fail("taken up again with its glyph unchanged, the page should wake its spell by itself, got " + mine(h, player).size());
+                    PageService.handleQuickClose(player);
+                    PageWake.check(player);
+                })
+                .thenExecuteAfter(1, () -> {
+                    if (mine(h, player).size() != 1) h.fail("a page that woke by itself must not be cast twice by closing it again");
                     if (!rubAlong(player, InteractionHand.OFF_HAND, last.pts())) h.fail("a rub along the closing stroke should take ink off");
                 })
                 .thenExecuteAfter(2, () -> {
                     if (!mine(h, player).isEmpty()) h.fail("rubbed out, the glyph should let its spell go");
+                    if (player.getOffhandItem().has(ModComponents.CLOSED_GLYPHS.get())) h.fail("a rubbed glyph should forget that its ring was closed");
+                    ItemStack rubbed = player.getOffhandItem();
+                    player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                    PageWake.check(player);
+                    player.setItemInHand(InteractionHand.OFF_HAND, rubbed);
+                    PageWake.check(player);
+                })
+                .thenExecuteAfter(2, () -> {
+                    if (!mine(h, player).isEmpty()) h.fail("a rubbed page taken up again must stay asleep until its ring is closed anew");
                 })
                 .thenSucceed();
     }
@@ -284,6 +302,7 @@ public final class PageGameTests {
                 .thenExecuteAfter(1, () -> {
                     if (mine(h, player).size() != 1) h.fail("closing a page that already holds its spell must not cast it twice");
                     PageService.handleTurn(player, InteractionHand.OFF_HAND, 1);
+                    PageWake.check(player);
                 })
                 .thenExecuteAfter(2, () -> {
                     if (!mine(h, player).isEmpty()) h.fail("turned to another page, the quire should let its spell go");
@@ -292,23 +311,25 @@ public final class PageGameTests {
                 .thenExecuteAfter(1, () -> {
                     if (!mine(h, player).isEmpty()) h.fail("a blank page casts nothing");
                     PageService.handleTurn(player, InteractionHand.OFF_HAND, 0);
+                    PageWake.check(player);
                 })
                 .thenExecuteAfter(2, () -> {
-                    if (!mine(h, player).isEmpty()) h.fail("turning back alone should not wake the spell");
+                    if (mine(h, player).size() != 1) h.fail("turned back to the page, its glyph unchanged, the spell should wake by itself, got " + mine(h, player).size());
                     PageService.handleQuickClose(player);
                 })
                 .thenExecuteAfter(1, () -> {
-                    if (mine(h, player).size() != 1) h.fail("turned back and closed, the page should wake its spell");
+                    if (mine(h, player).size() != 1) h.fail("closing a page that woke by itself must not cast it twice");
                     book[0] = player.getOffhandItem();
                     player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                    PageWake.check(player);
                 })
                 .thenExecuteAfter(2, () -> {
                     if (!mine(h, player).isEmpty()) h.fail("put away, the quire should let its spell go");
                     player.setItemInHand(InteractionHand.OFF_HAND, book[0]);
-                    PageService.handleQuickClose(player);
+                    PageWake.check(player);
                 })
                 .thenExecuteAfter(1, () -> {
-                    if (mine(h, player).size() != 1) h.fail("taken up again and closed, the page should wake its spell");
+                    if (mine(h, player).size() != 1) h.fail("taken up again, the quire's page should wake its spell by itself");
                     PageService.handleStroke(player, InteractionHand.OFF_HAND, 0, new float[]{0.9f, 0.9f, 0.95f, 0.95f});
                 })
                 .thenExecuteAfter(2, () -> {
@@ -334,5 +355,84 @@ public final class PageGameTests {
                     for (ActiveSpell s : mine(h, player)) if (s.heldPage != null) h.fail("a volley cannot be held by a page");
                 })
                 .thenSucceed();
+    }
+
+    /** A page whose ring was never closed by its witch (copied or handed over closed) waits for V: it does not wake by itself. */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void aPageNeverClosedDoesNotWakeByItself(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        PageWake.check(player);
+        player.setItemInHand(InteractionHand.OFF_HAND, paper(drawn("lantern")));
+        PageWake.check(player);
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    if (!mine(h, player).isEmpty()) h.fail("a page whose ring was never closed must wait for V");
+                    PageService.handleQuickClose(player);
+                })
+                .thenExecuteAfter(1, () -> {
+                    if (mine(h, player).size() != 1) h.fail("closed with V, the page should hold its spell");
+                })
+                .thenSucceed();
+    }
+
+    /** Waking by itself never casts what goes off once: a volley page marked closed is neither fired nor spent. */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void aVolleyPageNeverWakesByItself(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        Page bolts = drawn("fire_bolts");
+        ItemStack sheet = paper(bolts);
+        HeldPages.markClosed(sheet, bolts);
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        PageWake.check(player);
+        player.setItemInHand(InteractionHand.OFF_HAND, sheet);
+        PageWake.check(player);
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    if (!mine(h, player).isEmpty()) h.fail("a volley must never go off by itself");
+                    if (!player.getOffhandItem().is(Items.PAPER)) h.fail("a volley page must not be spent by being taken up");
+                })
+                .thenSucceed();
+    }
+
+    /** Two pages with the same closed glyph, one in each hand, hold one spell between them, not two. */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void twoCopiesOfAClosedPageWakeOneSpell(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        Page lantern = drawn("lantern");
+        ItemStack a = paper(lantern), b = paper(lantern);
+        HeldPages.markClosed(a, lantern);
+        HeldPages.markClosed(b, lantern);
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        PageWake.check(player);
+        player.setItemInHand(InteractionHand.MAIN_HAND, a);
+        player.setItemInHand(InteractionHand.OFF_HAND, b);
+        PageWake.check(player);
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    if (mine(h, player).size() != 1) h.fail("two copies of one page should hold one spell, got " + mine(h, player).size());
+                    player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    PageWake.check(player);
+                })
+                .thenExecuteAfter(2, () -> {
+                    if (mine(h, player).size() != 1) h.fail("the copy still in hand should keep the spell going");
+                })
+                .thenSucceed();
+    }
+
+    /** The mark of a closed glyph stays the same after the page is saved and loaded again, so a page wakes after a relog. */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aClosedMarkSurvivesSaving(GameTestHelper h) {
+        Page lantern = drawn("lantern");
+        ItemStack sheet = paper(lantern);
+        HeldPages.markClosed(sheet, lantern);
+        var saved = sheet.save(h.getLevel().registryAccess());
+        ItemStack loaded = ItemStack.parseOptional(h.getLevel().registryAccess(), (net.minecraft.nbt.CompoundTag) saved);
+        if (!HeldPages.closed(loaded, HeldPages.pageOf(loaded))) h.fail("a page loaded again should still know its ring was closed");
+        h.succeed();
     }
 }
