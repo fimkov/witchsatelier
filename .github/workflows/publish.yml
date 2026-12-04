@@ -40,8 +40,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${GITHUB_REF_NAME}" "build/libs/witchsatelier-${{ steps.meta.outputs.version }}.jar" --clobber
+      - name: Check the store tokens
+        run: |
+          missing=""
+          [ -n "$MODRINTH_TOKEN" ] || missing="$missing MODRINTH_TOKEN"
+          [ -n "$CURSEFORGE_TOKEN" ] || missing="$missing CURSEFORGE_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Repository secrets missing:$missing. Add them in Settings > Secrets and variables > Actions, then re-run this job." >&2
+            exit 1
+          fi
       - uses: Kir-Antipov/mc-publish@v3.3
-        if: ${{ env.MODRINTH_TOKEN != '' && env.CURSEFORGE_TOKEN != '' }}
         with:
           modrinth-id: ${{ vars.MODRINTH_ID }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
