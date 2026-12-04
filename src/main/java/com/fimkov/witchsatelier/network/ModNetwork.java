@@ -35,6 +35,7 @@ public final class ModNetwork {
         void birdFx(Payloads.BirdFx p);
 
         void pennantFx(Payloads.PennantFx p);
+        void knightBound(Payloads.KnightBound p);
         void windowways(Payloads.WindowwaySync p);
         void windowwayLink(Payloads.WindowwayLink p);
         void windowwayRefuse(Payloads.WindowwayRefuse p);
@@ -122,6 +123,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.SpellFx.TYPE, Payloads.SpellFx.CODEC, (p, ctx) -> { if (client != null) client.spellFx(p); });
         r.playToClient(Payloads.BirdFx.TYPE, Payloads.BirdFx.CODEC, (p, ctx) -> { if (client != null) client.birdFx(p); });
         r.playToClient(Payloads.PennantFx.TYPE, Payloads.PennantFx.CODEC, (p, ctx) -> { if (client != null) client.pennantFx(p); });
+        r.playToClient(Payloads.KnightBound.TYPE, Payloads.KnightBound.CODEC, (p, ctx) -> { if (client != null) client.knightBound(p); });
         r.playToClient(Payloads.BadApple.TYPE, Payloads.BadApple.CODEC, (p, ctx) -> { if (client != null) client.badApple(p); });
         r.playToClient(Payloads.BadAppleStop.TYPE, Payloads.BadAppleStop.CODEC, (p, ctx) -> { if (client != null) client.badAppleStop(p); });
         r.playToClient(Payloads.StrokeAck.TYPE, Payloads.StrokeAck.CODEC, (p, ctx) -> { if (client != null) client.strokeAck(p); });

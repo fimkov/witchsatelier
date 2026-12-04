@@ -1199,6 +1199,8 @@ public final class ActiveSpell {
                 if (by instanceof Mob && e.getType() == by.getType()) continue;
                 e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 4, false, false));
                 e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 30, 1, false, false));
+                if (by instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity && e instanceof Player held)
+                    com.fimkov.witchsatelier.entity.KnightBinding.hold(held, 30);
                 for (int i = 0; i < 6; i++) {
                     double a = i * Math.PI / 3 + age * 0.1;
                     level.sendParticles(ElementLook.trail(p.element()), e.getX() + Math.cos(a) * 0.5, e.getY() + 0.2 + i * 0.25, e.getZ() + Math.sin(a) * 0.5, 1, 0, 0, 0, 0);

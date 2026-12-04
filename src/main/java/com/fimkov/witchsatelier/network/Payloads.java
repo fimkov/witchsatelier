@@ -409,6 +409,16 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** The knights' binding holds this player for so many more ticks (0 lets them go): no eating or drinking. */
+    public record KnightBound(int ticks) implements CustomPacketPayload {
+        public static final Type<KnightBound> TYPE = typeOf("knight_bound");
+        public static final StreamCodec<ByteBuf, KnightBound> CODEC = StreamCodec.of((buf, f) -> buf.writeInt(f.ticks),
+                buf -> new KnightBound(buf.readInt()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record TracePin(boolean pinned, SurfacePlane plane, double u, double v, double turn, double scale) implements CustomPacketPayload {
         public static final Type<TracePin> TYPE = typeOf("trace_pin");
         public static final StreamCodec<ByteBuf, TracePin> CODEC = StreamCodec.of((buf, f) -> {

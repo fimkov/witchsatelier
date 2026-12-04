@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.gametest;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
+import com.fimkov.witchsatelier.entity.KnightBinding;
 import com.fimkov.witchsatelier.entity.KnightMoralisEntity;
 import com.fimkov.witchsatelier.entity.Taboo;
 import com.fimkov.witchsatelier.entity.Witnesses;
@@ -38,10 +39,12 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.npc.Villager;
@@ -52,6 +55,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BellBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -308,6 +313,101 @@ public final class PactGameTests {
                     if (knight.mayTakeAlive(witch)) h.fail("only the knights of this hunt take her");
                 })
                 .thenSucceed();
+    }
+
+    @GameTest(template = "empty")
+    public static void knightsComeTwoToFourAtATime(GameTestHelper h) {
+        if (Taboo.knightsFor(Taboo.HUNTED) != 2) h.fail("a fresh hunt should send two knights");
+        if (Taboo.knightsFor(Taboo.HUNTED * 2) != 3) h.fail("twice the debt should send three knights");
+        if (Taboo.knightsFor(Taboo.HUNTED * 3) != 4) h.fail("three times the debt should send four knights");
+        if (Taboo.knightsFor(Taboo.MAX) != 4) h.fail("never more than four knights");
+        h.succeed();
+    }
+
+    private static boolean near(double a, double b) {
+        return Math.abs(a - b) < 1e-6;
+    }
+
+    @GameTest(template = "empty", batch = "pact_knight_gear")
+    public static void knightsMatchTheQuarrysGear(GameTestHelper h) {
+        floor(h);
+        if (KnightMoralisEntity.gearScore(0, 0, 1) != 0) h.fail("nothing at all should score 0");
+        if (!near(KnightMoralisEntity.gearScore(20, 12, 10), 1)) h.fail("full netherite and a strong weapon should score 1");
+        double iron = KnightMoralisEntity.gearScore(15, 0, 6), netherite = KnightMoralisEntity.gearScore(20, 12, 8);
+        if (!(0 < iron && iron < netherite && netherite < 1)) h.fail("better gear should score higher: iron " + iron + ", netherite " + netherite);
+
+        KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 3));
+        if (!near(knight.getMaxHealth(), KnightMoralisEntity.BASE_HEALTH)) h.fail("an unfitted knight should have the base health");
+
+        knight.fitTo(0);
+        if (!near(knight.getMaxHealth(), KnightMoralisEntity.FLOOR_HEALTH) || !near(knight.getHealth(), knight.getMaxHealth()))
+            h.fail("against a beginner the knight should be weaker, at full health: " + knight.getHealth() + "/" + knight.getMaxHealth());
+        if (!near(knight.getAttributeBaseValue(Attributes.ARMOR) + knight.getAttribute(Attributes.ARMOR).getModifier(KnightMoralisEntity.GEAR_FIT).amount(),
+                KnightMoralisEntity.FLOOR_ARMOR)) h.fail("against a beginner the knight should wear less armour");
+        if (!near(knight.getAttribute(Attributes.ATTACK_DAMAGE).getModifier(KnightMoralisEntity.GEAR_FIT).amount(),
+                KnightMoralisEntity.FLOOR_DAMAGE - KnightMoralisEntity.BASE_DAMAGE)) h.fail("against a beginner the knight should hit softer");
+
+        knight.fitTo(KnightMoralisEntity.GEAR_PIVOT);
+        if (!near(knight.getMaxHealth(), KnightMoralisEntity.BASE_HEALTH)) h.fail("middling gear should meet the base knight");
+
+        knight.fitTo(1);
+        if (!near(knight.getMaxHealth(), KnightMoralisEntity.BASE_HEALTH + KnightMoralisEntity.BONUS_HEALTH) || !near(knight.getHealth(), knight.getMaxHealth()))
+            h.fail("against full gear the knight should be at its strongest: " + knight.getMaxHealth());
+        if (knight.getAttribute(Attributes.MAX_HEALTH).getModifiers().size() != 1) h.fail("fitting again should replace, not stack");
+        if (!near(knight.getAttribute(Attributes.ATTACK_DAMAGE).getModifier(KnightMoralisEntity.GEAR_FIT).amount(), KnightMoralisEntity.BONUS_DAMAGE))
+            h.fail("against full gear the knight should hit harder");
+
+        ServerPlayer bare = witchAt(h, 5.5, 5.5);
+        knight.fitTo(bare);
+        if (!(knight.getMaxHealth() < KnightMoralisEntity.BASE_HEALTH)) h.fail("a witch with nothing should face a weaker knight");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "pact_knight_bind")
+    public static void aWitchHeldByTheKnightsCannotEatOrDrink(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 5.5, 5.5);
+        witch.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD));
+        KnightBinding.hold(witch, 40);
+        if (!KnightBinding.isBound(witch)) h.fail("the witch should be held");
+        witch.startUsingItem(InteractionHand.MAIN_HAND);
+        if (witch.isUsingItem()) h.fail("a held witch should not eat");
+        witch.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.POTION));
+        witch.startUsingItem(InteractionHand.MAIN_HAND);
+        if (witch.isUsingItem()) h.fail("a held witch should not drink");
+        witch.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHIELD));
+        witch.startUsingItem(InteractionHand.MAIN_HAND);
+        if (!witch.isUsingItem()) h.fail("a held witch may still raise a shield");
+        witch.stopUsingItem();
+
+        KnightBinding.release(witch);
+        if (KnightBinding.isBound(witch)) h.fail("the hold should lift");
+        witch.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD));
+        witch.startUsingItem(InteractionHand.MAIN_HAND);
+        if (!witch.isUsingItem()) h.fail("once let go the witch should eat again");
+        witch.stopUsingItem();
+
+        KnightBinding.hold(witch, 1);
+        h.runAfterDelay(3, () -> {
+            if (KnightBinding.isBound(witch)) h.fail("the hold should lift by itself once the binding stops refreshing it");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "pact_knight_xp")
+    public static void knightsAreNotWorthExperience(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 5.5, 5.5);
+        KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 3));
+        knight.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        knight.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.CAPTURE_PENNANT.get()));
+        for (int i = 0; i < 32; i++) {
+            int xp = knight.getExperienceReward(h.getLevel(), witch);
+            if (xp > KnightMoralisEntity.MAX_XP) h.fail("a knight should leave almost no experience, got " + xp);
+        }
+        var drop = NeoForge.EVENT_BUS.post(new LivingExperienceDropEvent(knight, witch, 50));
+        if (drop.getDroppedExperience() > KnightMoralisEntity.MAX_XP) h.fail("no other source should add experience to a knight, got " + drop.getDroppedExperience());
+        h.succeed();
     }
 
     private static List<double[]> integration(Pt c) {

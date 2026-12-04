@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Knights Moralis are far tougher and come two to four at a time, sized to the hunted witch's armour and weapon (weaker against a beginner, much stronger against netherite); their binding light now stops you eating or drinking, and they leave almost no experience.
 - Hitting an opened window's wall from behind no longer crashes the game.
 - The Light glyph's lantern is drawn like a manga lamp: a soft glowing orb in hand-inked rings, a faint magic circle and fine rays, with a calm twinkle now and then, instead of flat discs and a swarm of stars.
 - Windowways keep their roles and partners across restarts even when a newer version reads their ink a little differently.

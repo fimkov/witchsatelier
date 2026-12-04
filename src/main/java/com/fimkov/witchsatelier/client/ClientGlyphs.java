@@ -173,4 +173,10 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     public void pennantFx(Payloads.PennantFx p) {
         PennantRibbons.add(p);
     }
+
+    @Override
+    public void knightBound(Payloads.KnightBound p) {
+        var player = Minecraft.getInstance().player;
+        if (player != null) com.fimkov.witchsatelier.entity.KnightBinding.mark(player, p.ticks());
+    }
 }

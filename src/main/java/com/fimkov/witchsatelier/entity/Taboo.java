@@ -62,7 +62,7 @@ public final class Taboo {
             return;
         }
         ServerLevel level = p.serverLevel();
-        int knights = t >= HUNTED * 3 ? 3 : t >= HUNTED * 2 ? 2 : 1;
+        int knights = knightsFor(t);
         if (hunt == 0) {
             if (p.tickCount % 1200 != 0 || level.random.nextFloat() > 0.12f + (t - HUNTED) * 0.004f) return;
             hunt = level.random.nextLong() | 1;
@@ -81,6 +81,11 @@ public final class Taboo {
         p.getPersistentData().putInt(LOST, lost);
     }
 
+    /** How many knights come for a debt this deep: two, three past twice the hunted mark, four past three times. */
+    public static int knightsFor(int taboo) {
+        return taboo >= HUNTED * 3 ? 4 : taboo >= HUNTED * 2 ? 3 : 2;
+    }
+
     public static int send(ServerLevel level, ServerPlayer p, int knights, long hunt) {
         int sent = 0;
         for (int k = 0; k < knights; k++) {
@@ -95,6 +100,7 @@ public final class Taboo {
                 KnightMoralisEntity kn = ModEntities.KNIGHT_MORALIS.get().spawn(level, spot, MobSpawnType.EVENT);
                 if (kn != null) {
                     kn.hunt(p, hunt);
+                    kn.fitTo(p);
                     KnightMoralisEntity.arrive(level, kn.position());
                     sent++;
                     break;
@@ -123,6 +129,7 @@ public final class Taboo {
     public static void settle(ServerPlayer p, int keep) {
         p.getPersistentData().putInt(KEY, Math.max(0, Math.min(of(p), keep)));
         endHunt(p);
+        KnightBinding.release(p);
         for (KnightMoralisEntity k : p.serverLevel().getEntitiesOfClass(KnightMoralisEntity.class, new AABB(p.blockPosition()).inflate(96)))
             if (k.isHunting(p) || k.getTarget() == p) k.leave();
     }
