@@ -1228,7 +1228,7 @@ final class FarSide {
                 if (st.isAir()) continue;
                 // a snapshot holds no block entities, so the wall a window there opened has no block it stands in for:
                 // the window is shut with the wall beside it, and what lies behind that wall does not show through
-                if (snap != null && st.getBlock() instanceof WindowwayGapBlock) {
+                if (near != null && snap != null && st.getBlock() instanceof WindowwayGapBlock) {
                     st = wallFor(getter, p, st.getValue(WindowwayGapBlock.FACING));
                     if (st == null) continue;
                 }
