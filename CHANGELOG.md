@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.1
+
+- Spell visuals, spell birds and ink outside the view are no longer drawn, and glow and rings cost less to draw, with the same look: halls full of lamps and windows turn much more smoothly.
+- Storybook flight draws far fewer air strokes around the witch.
+
 ## 1.6.0
 
 - Spell effects now default to a Storybook style: magic drawn in fine pen and ink that draws itself, with curling wind and water, hatched flames, sparkles, glyph rings that trace themselves in soft light, puffs of air from enchanted shoes (seen by others too), a takeoff that catches a fall with a gust, and an ink-flash moment on takeoff (can be turned off); Classic stays as an option.
