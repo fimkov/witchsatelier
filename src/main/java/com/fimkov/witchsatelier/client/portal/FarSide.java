@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.client.portal;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.windowway.FarRegion;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
+import com.fimkov.witchsatelier.windowway.WindowwayGapBlock;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -201,6 +202,7 @@ final class FarSide {
         float[] lights = view.level != null ? FarLights.around(level, near, e.getPartialTick().getGameTimeDeltaPartialTick(false)) : null;
         int[] budget = {share.quads()};
         for (int l : OPAQUE) layer(view, cone, l, ox, oy, oz, buffers, budget, share.reach(), reuse, lights);
+        nestedDiscs(view, cone, cam, ox, oy, oz, level.getGameTime() + e.getPartialTick().getGameTimeDeltaPartialTick(false));
         LATER.add(new Later(view, cone, ox, oy, oz, budget[0], share.reach(), reuse, lights, cam,
                 new Quaternionf(e.getCamera().rotation()), e.getPartialTick().getGameTimeDeltaPartialTick(false)));
         // a snapshot holds no creatures and no block entities: through it only the blocks are seen
@@ -443,30 +445,111 @@ final class FarSide {
             entities.prepare(mc.level, here, mc.crosshairPickEntity);
         }
         var blockEntities = mc.getBlockEntityRenderDispatcher();
-        for (Section s : view.sections.values()) {
-            if (s.blockEntities == null) continue;
-            for (BlockPos p : s.blockEntities) {
-                BlockEntity be = mc.level.getBlockEntity(p);
-                if (be == null || blockEntities.getRenderer(be) == null) continue;
-                if (!cone.touches(mapBox(far, near, new AABB(p), cam))) continue;
-                Vec3 there = PortalFrame.mapPoint(far, near, Vec3.atLowerCornerOf(p)).subtract(cam);
-                pose.pushPose();
-                pose.translate(there.x, there.y, there.z);
-                pose.mulPose(rot);
-                try {
-                    @SuppressWarnings({"unchecked", "rawtypes"})
-                    net.minecraft.client.renderer.blockentity.BlockEntityRenderer<BlockEntity> renderer =
-                            (net.minecraft.client.renderer.blockentity.BlockEntityRenderer) blockEntities.getRenderer(be);
-                    renderer.render(be, pt, pose, buffers, net.minecraft.client.renderer.LevelRenderer.getLightColor(mc.level, p),
-                            net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
-                    any = true;
-                } catch (Throwable t) {
-                    WitchsAtelier.LOGGER.debug("far side block entity at {} failed", p, t);
+        // block entities too are drawn for the eye looking out of the far window: the wall round a window standing in
+        // the far side shows its face toward that window only to an eye in front of it, and the eye here, a thousand
+        // blocks off, is in front of it or not by chance
+        var eye = blockEntities.camera;
+        blockEntities.camera = THROUGH;
+        try {
+            for (Section s : view.sections.values()) {
+                if (s.blockEntities == null) continue;
+                for (BlockPos p : s.blockEntities) {
+                    BlockEntity be = mc.level.getBlockEntity(p);
+                    if (be == null || blockEntities.getRenderer(be) == null) continue;
+                    if (!cone.touches(mapBox(far, near, new AABB(p), cam))) continue;
+                    Vec3 there = PortalFrame.mapPoint(far, near, Vec3.atLowerCornerOf(p)).subtract(cam);
+                    pose.pushPose();
+                    pose.translate(there.x, there.y, there.z);
+                    pose.mulPose(rot);
+                    try {
+                        @SuppressWarnings({"unchecked", "rawtypes"})
+                        net.minecraft.client.renderer.blockentity.BlockEntityRenderer<BlockEntity> renderer =
+                                (net.minecraft.client.renderer.blockentity.BlockEntityRenderer) blockEntities.getRenderer(be);
+                        renderer.render(be, pt, pose, buffers, net.minecraft.client.renderer.LevelRenderer.getLightColor(mc.level, p),
+                                net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+                        any = true;
+                    } catch (Throwable t) {
+                        WitchsAtelier.LOGGER.debug("far side block entity at {} failed", p, t);
+                    }
+                    pose.popPose();
                 }
-                pose.popPose();
             }
+        } finally {
+            blockEntities.camera = eye;
         }
         if (any) buffers.endBatch();
+    }
+
+    /**
+     * The windows standing in a far side. Their own far sides are not drawn there: each is drawn as the plain disc a
+     * window shows where nothing is seen through it (as a picture seen through a window draws them), over the hole it
+     * opened in its wall. Without it the hole showed what lies behind that wall, as far as the far side reaches: bands
+     * of a place cut off at its edges, as if torn. Only windows of this level are known here, so a far side elsewhere
+     * keeps its walls shut ({@link #wallFor}).
+     */
+    private static void nestedDiscs(View view, Cone cone, Vec3 cam, float ox, float oy, float oz, double time) {
+        PortalFrame near = view.near, far = view.far;
+        Minecraft mc = Minecraft.getInstance();
+        PortalFrame known = WindowwayClient.frame(far.id());
+        if (near == null || mc.level == null || (view.level == null && (known == null || !known.samePlace(far)))) return;
+        Vec3 eye = PortalFrame.mapPoint(near, far, cam);
+        int seg = 48;
+        float[] poly = new float[STRIDE * 64], scratch = new float[STRIDE * 64];
+        Vec3[] rim = new Vec3[seg];
+        int[] edge = new int[seg];
+        BufferBuilder b = null;
+        for (PortalFrame g : WindowwayClient.frames(mc.level)) {
+            // the far window itself, a window on its wall (cut away with it), one too far off, or one seen from behind
+            if (g.id() == far.id() || far.side(g.center()) < 0.2 || g.center().distanceTo(far.center()) > RADIUS + g.radius()
+                    || g.side(eye) <= 0.01) continue;
+            double r = g.discRadius();
+            Vec3 c = PortalFrame.mapPoint(far, near, g.center().add(g.n().scale(0.004))).subtract(cam);
+            for (int i = 0; i < seg; i++) {
+                double a = i * Math.PI * 2 / seg;
+                Vec3 p = g.center().add(g.n().scale(0.004)).add(g.u().scale(Math.cos(a) * r)).add(g.v().scale(Math.sin(a) * r));
+                rim[i] = PortalFrame.mapPoint(far, near, p).subtract(cam);
+                edge[i] = WindowwayClient.plainEdge(g, i, a, time);
+            }
+            for (int i = 0; i < seg; i++) {
+                int j = (i + 1) % seg;
+                // as the plain disc: the rim's colour at its edge, dark in its middle
+                corner(poly, 0, rim[i], edge[i], ox, oy, oz);
+                corner(poly, 1, rim[j], edge[i], ox, oy, oz);
+                corner(poly, 2, c, WindowwayClient.DARK, ox, oy, oz);
+                int n = cone.clip(poly, 3, scratch, ox, oy, oz);
+                if (n < 3) continue;
+                if (b == null) b = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+                for (int k = 1; k + 1 < n; k++) {
+                    discVertex(b, poly, 0, ox, oy, oz);
+                    discVertex(b, poly, k, ox, oy, oz);
+                    discVertex(b, poly, k + 1, ox, oy, oz);
+                }
+            }
+        }
+        if (b == null) return;
+        var mesh = b.build();
+        if (mesh == null) return;
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableCull();
+        RenderSystem.disableBlend();
+        RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionColorShader);
+        BufferUploader.drawWithShader(mesh);
+        RenderSystem.enableCull();
+    }
+
+    private static void corner(float[] poly, int i, Vec3 p, int rgb, float ox, float oy, float oz) {
+        int o = i * STRIDE;
+        Arrays.fill(poly, o, o + STRIDE, 0);
+        poly[o] = (float) p.x - ox;
+        poly[o + 1] = (float) p.y - oy;
+        poly[o + 2] = (float) p.z - oz;
+        poly[o + 3] = Float.intBitsToFloat(0xFF000000 | rgb);
+    }
+
+    private static void discVertex(BufferBuilder b, float[] poly, int i, float ox, float oy, float oz) {
+        int o = i * STRIDE, col = Float.floatToRawIntBits(poly[o + 3]);
+        b.addVertex(poly[o] + ox, poly[o + 1] + oy, poly[o + 2] + oz).setColor((col >> 16) & 255, (col >> 8) & 255, col & 255, 255);
     }
 
     /** The eye of the picture a far side shows: the eye here, carried out of the far window. */
@@ -1143,6 +1226,12 @@ final class FarSide {
                 if (near != null && !ahead(far, p)) continue;
                 BlockState st = getter.getBlockState(p);
                 if (st.isAir()) continue;
+                // a snapshot holds no block entities, so the wall a window there opened has no block it stands in for:
+                // the window is shut with the wall beside it, and what lies behind that wall does not show through
+                if (near != null && snap != null && st.getBlock() instanceof WindowwayGapBlock) {
+                    st = wallFor(getter, p, st.getValue(WindowwayGapBlock.FACING));
+                    if (st == null) continue;
+                }
                 FluidState fluid = st.getFluidState();
                 if (!fluid.isEmpty()) {
                     sink.layer = layer(ItemBlockRenderTypes.getRenderLayer(fluid));
@@ -1170,6 +1259,23 @@ final class FarSide {
             }
             s.blockEntities = bes;
         }
+    }
+
+    /**
+     * The block of wall nearest a block a window opened, in its wall beside the opening; null if there is none. Stands
+     * in for it where the far side is drawn from a snapshot.
+     */
+    private static BlockState wallFor(BlockAndTintGetter getter, BlockPos p, net.minecraft.core.Direction front) {
+        for (int d = 1; d <= 4; d++) {
+            for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
+                if (side.getAxis() == front.getAxis()) continue;
+                BlockPos q = p.relative(side, d);
+                BlockState s = getter.getBlockState(q);
+                if (!s.isAir() && !(s.getBlock() instanceof WindowwayGapBlock) && s.getRenderShape() == RenderShape.MODEL
+                        && s.isSolidRender(getter, q)) return s;
+            }
+        }
+        return null;
     }
 
     /** Whether a far side draws the block at {@code p}: it lies in front of the far disc's plane. */
