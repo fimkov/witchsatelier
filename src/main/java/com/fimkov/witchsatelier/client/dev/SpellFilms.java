@@ -103,6 +103,8 @@ final class SpellFilms {
         var classic = com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.CLASSIC;
         out.add(styled(takeoffFilm(), "wha_takeoff", drawn));
         out.add(styled(takeoffFilm(), "wha_takeoff_noflash", drawn));
+        out.add(styled(inkFlashShot(), "wha_inkflash", drawn));
+        out.add(styled(inkFlashShot(), "wha_inkflash_plain", drawn));
         out.add(styled(liftFilm(), "wha_liftoff", drawn));
         out.add(styled(flightFilm(), "wha_flight", drawn));
         for (String name : List.of("fire_bolts", "water_jet", "wall_of_wind", "lantern", "pillar_of_flame", "spilling_water")) {
@@ -282,6 +284,19 @@ final class SpellFilms {
                 WitchsAtelier.LOGGER.info("[visualcheck] takeoff t+{}: y {}", t - joinAt, String.format(java.util.Locale.ROOT, "%.2f", p.getY()));
         };
         return new VisualCheck.Shot("film_takeoff", 10, setup, new Vec3(0.5, 240.5, 6.5), 180, 12, false, 150, during);
+    }
+
+    /**
+     * The ink flash held at full ({@code wha_inkflash}; {@link VisualCheck} holds it over the last ticks before the
+     * picture) and the same view without it ({@code wha_inkflash_plain}): the snowy stage, a wall and pigs.
+     */
+    private static VisualCheck.Shot inkFlashShot() {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            wall(l);
+            pigs(l, 2);
+        };
+        return new VisualCheck.Shot("inkflash", 40, setup, new Vec3(0.5, 223.5, 7.5), 180, 14, true);
     }
 
     /** Leather shoes with a neat wind glyph on the soles. */

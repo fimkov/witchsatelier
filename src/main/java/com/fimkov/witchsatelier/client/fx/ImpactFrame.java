@@ -29,9 +29,10 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 
 /**
- * The ink flash (the client setting {@code impactFrames}): at a big moment, such as the shoes' gust out of a fall, the
- * picture is redrawn for an instant as a pen-and-ink illustration on paper (ink on the edges, hatching in the
- * shadows, a faint wash of colour) and fades back over two more beats, as a storybook page turning to its drawing.
+ * The ink flash (the client setting {@code impactFrames}): at a big moment, such as the shoes' gust out of a fall or a
+ * hard landing on them, the picture is redrawn as a pen-and-ink illustration on paper (ink on the edges, hatching in
+ * the shadows, a faint wash of colour, focus lines drawn in from the page's edges), held for a moment and faded back
+ * over two more beats, as a storybook page turning to its drawing.
  * <p>
  * It is timed by drawn frames, not ticks: each beat shows on at least one frame and for at least its time, so a slow
  * frame rate cannot skip it. Without a shader pack it reads the finished picture through a small core shader; with an
@@ -45,11 +46,16 @@ public final class ImpactFrame {
     private static final int COOLDOWN = 40;
     private static final float[] INK = {0.13f, 0.10f, 0.12f};
     private static final float[] PAPER = {0.97f, 0.94f, 0.87f};
-    /** The beats: how strong the drawing lies over the picture, and the least time each shows (ns). */
-    private static final float[] MIX = {1f, 0.62f, 0.3f};
-    private static final long[] HOLD = {90_000_000L, 50_000_000L, 50_000_000L};
+    /**
+     * The beats: how strong the drawing lies over the picture, and the least time each shows (ns). The drawing is held
+     * long enough to be seen as a drawing (a fifth of a second), then fades back in two steps.
+     */
+    private static final float[] MIX = {1f, 0.6f, 0.28f};
+    private static final long[] HOLD = {220_000_000L, 120_000_000L, 120_000_000L};
 
     private static int beat = -1, beatFrames;
+    /** The screenshot harness holds the first beat until it has its picture. */
+    private static boolean held;
     private static long beatStart;
     private static int ticks, lastAt = -COOLDOWN;
     private static float[] accent = {0.25f, 0.72f, 0.54f};
@@ -66,6 +72,16 @@ public final class ImpactFrame {
         beatStart = -1;
         accent = new float[]{((accentRgb >> 16) & 255) / 255f, ((accentRgb >> 8) & 255) / 255f, (accentRgb & 255) / 255f};
         return true;
+    }
+
+    /** The screenshot harness: shows the drawing at full and holds it there ({@code true}), or lets it fade ({@code false}). */
+    public static void holdForCheck(boolean hold, int accentRgb) {
+        held = hold;
+        if (!hold) return;
+        beat = 0;
+        beatFrames = 0;
+        beatStart = -1;
+        accent = new float[]{((accentRgb >> 16) & 255) / 255f, ((accentRgb >> 8) & 255) / 255f, (accentRgb & 255) / 255f};
     }
 
     public static boolean showing() {
@@ -93,7 +109,7 @@ public final class ImpactFrame {
         if (beat < 0) return;
         long now = System.nanoTime();
         if (beatStart < 0) beatStart = now;
-        if (beatFrames > 0 && now - beatStart >= HOLD[beat]) {
+        if (!held && beatFrames > 0 && now - beatStart >= HOLD[beat]) {
             beatFrames = 0;
             beatStart = now;
             if (++beat >= MIX.length) {
@@ -115,12 +131,14 @@ public final class ImpactFrame {
 
     private static void scene(Matrix4f m, float w, float h, float mix) {
         var main = Minecraft.getInstance().getMainRenderTarget();
+        // read before the copy is made or resized: making a target clears it and leaves the window's framebuffer (0)
+        // bound, and the flash (and the rest of the HUD) drawn there that frame was painted over by the main target
+        int was = GlStateManager._getInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         if (copy == null) {
             copy = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
             copy.setClearColor(0, 0, 0, 0);
         }
         if (copy.width != main.width || copy.height != main.height) copy.resize(main.width, main.height, Minecraft.ON_OSX);
-        int was = GlStateManager._getInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
         GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, copy.frameBufferId);
         GlStateManager._glBlitFrameBuffer(0, 0, main.width, main.height, 0, 0, main.width, main.height, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
@@ -145,7 +163,7 @@ public final class ImpactFrame {
 
     /** Without the shader: a plain paper wash over the picture. */
     private static void wash(Matrix4f m, float w, float h, float mix) {
-        float a = 0.7f * mix;
+        float a = 0.8f * mix;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);

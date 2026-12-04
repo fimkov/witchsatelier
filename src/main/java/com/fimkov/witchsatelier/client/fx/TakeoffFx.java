@@ -30,6 +30,8 @@ public final class TakeoffFx {
     private static final double LINES_FROM = 0.3, FAST = 0.6;
     /** A hard landing: falling at least this fast, or flying at least {@link #HARD_FLAT} flat. */
     private static final double HARD_FALL = 0.28, HARD_FLAT = 0.35;
+    /** The ink flash comes only when the shoes catch a real fall: at least this many blocks. */
+    private static final float FLASH_FALLEN = 6;
     /** A sharp turn: the heading swings this far (radians) within {@link #TURN_WINDOW} ticks while flying fast. */
     private static final double TURN_ANGLE = Math.toRadians(55);
     private static final int TURN_WINDOW = 4, BURST_COOLDOWN = 12;
@@ -51,7 +53,6 @@ public final class TakeoffFx {
                         0, 0.5 + r.nextDouble() * 0.4, 0, -1, 0.9f);
             }
         } else if (t == TakeoffCurve.CATCH) {
-            ImpactFrame.trigger(WIND_SHADE);
             // air drawn in toward her feet on the wind-up
             for (int i = 0; i < 4; i++) {
                 double a = (i + r.nextDouble() * 0.6) * Math.PI * 2 / 4;
@@ -62,6 +63,14 @@ public final class TakeoffFx {
             DrawnFx.gust(x, y, z, 1f, false);
             lastBurst = clock;
         }
+    }
+
+    /**
+     * The shoes came on in a fall of {@code fallen} blocks and a takeoff begins: the ink flash shows at once when the fall
+     * was a real one, so it never waits on the catch (which the ground may cut short) and never shows for a hop.
+     */
+    public static void started(float fallen) {
+        if (DrawnFx.drawn() && fallen >= FLASH_FALLEN) ImpactFrame.trigger(WIND_SHADE);
     }
 
     /** Lifting off the ground on the shoes (not out of a fall). */
@@ -132,8 +141,20 @@ public final class TakeoffFx {
     /** Landing on the shoes, from flight at {@code v} (the last tick in the air). */
     public static void landed(LocalPlayer p, Vec3 v) {
         headings = 0;
+        double flat = Math.sqrt(v.x * v.x + v.z * v.z);
         if (clock - lastBurst <= BURST_COOLDOWN) return;
-        if (-v.y < HARD_FALL && Math.sqrt(v.x * v.x + v.z * v.z) < HARD_FLAT) return;
+        if (-v.y < HARD_FALL && flat < HARD_FLAT) return;
+        lastBurst = clock;
+        DrawnFx.gust(p.getX(), p.getY(), p.getZ(), 0.8f, true);
+        puff(LAND);
+    }
+
+    /**
+     * A takeoff out of a fall that the ground cut short before the shoes caught her (switched on just above it): it
+     * lands as a hard landing (its ink flash already showed when the shoes came on).
+     */
+    public static void cutShort(LocalPlayer p) {
+        if (clock - lastBurst <= BURST_COOLDOWN) return;
         lastBurst = clock;
         DrawnFx.gust(p.getX(), p.getY(), p.getZ(), 0.8f, true);
         puff(LAND);

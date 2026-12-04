@@ -28,7 +28,7 @@ public final class FxConfig {
         EFFECT_STYLE = b.comment("How spell effects are drawn: DRAWN (storybook: magic drawn in fine pen and ink, curling lines, sparkles and softly glowing glyph lines) or CLASSIC (soft glows and vanilla particles, as before).")
                 .translation("witchsatelier.configuration.effectStyle")
                 .defineEnum("effectStyle", EffectStyle.DRAWN);
-        IMPACT_FRAMES = b.comment("Ink flashes: for an instant the picture turns into a pen-and-ink drawing on paper at big moments, such as taking off on enchanted shoes from a fall (Drawn style).")
+        IMPACT_FRAMES = b.comment("Ink flashes: for an instant the picture turns into a pen-and-ink drawing on paper at big moments, such as taking off on enchanted shoes from a fall or a hard landing on them (Drawn style).")
                 .translation("witchsatelier.configuration.impactFrames")
                 .define("impactFrames", true);
         SPEC = b.build();

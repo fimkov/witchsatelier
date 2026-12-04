@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The ink flash is held longer and drawn boldly enough to read on a bright shader-pack picture, and it comes every time the shoes catch a real fall (six blocks or more), never for a hop.
+
 ## 1.6.2
 
 - Glyph Plates and ink are worked out once and kept on the graphics card instead of being rebuilt every frame, with the same look: rooms full of plate lamps and inked bases run up to half again as fast.

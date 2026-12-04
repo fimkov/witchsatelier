@@ -458,5 +458,5 @@
   "witchsatelier.configuration.effectStyle.classic": "Classic",
   "witchsatelier.configuration.effectStyle.drawn": "Storybook",
   "witchsatelier.configuration.impactFrames": "Ink Flashes",
-  "witchsatelier.configuration.impactFrames.tooltip": "In the Storybook style, the picture turns for an instant into a pen-and-ink drawing on paper at big moments, such as taking off on enchanted shoes from a fall. Turn this off if flashes bother you."
+  "witchsatelier.configuration.impactFrames.tooltip": "In the Storybook style, the picture turns for an instant into a pen-and-ink drawing on paper at big moments, such as switching on enchanted shoes to catch a fall of six blocks or more. Turn this off if flashes bother you."
 }
