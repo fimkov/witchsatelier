@@ -207,6 +207,15 @@ public final class ClientSetup {
             }, ModItems.CAPTURE_PENNANT.get());
             e.registerItem(armorModel(WitchModels.HAT), ModItems.WITCH_HAT.get(), ModItems.APPRENTICE_HAT.get());
             e.registerItem(armorModel(WitchModels.CAPELET), ModItems.WITCH_ROBE.get());
+            // an opened window's wall, hit from behind: vanilla asks its shape with no one in it (empty there) for the
+            // crack particles and fails on an empty shape, so the wall makes no cracks rather than crash the game
+            e.registerBlock(new net.neoforged.neoforge.client.extensions.common.IClientBlockExtensions() {
+                @Override
+                public boolean addHitEffects(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level,
+                                             net.minecraft.world.phys.HitResult target, net.minecraft.client.particle.ParticleEngine manager) {
+                    return target instanceof net.minecraft.world.phys.BlockHitResult hit && state.getShape(level, hit.getBlockPos()).isEmpty();
+                }
+            }, ModBlocks.WINDOWWAY_GAP.get());
             e.registerItem(armorModel(WitchModels.MANTLE), ModItems.WITCH_MANTLE.get(), ModItems.MIRROR_MANTLE.get(), ModItems.BRIMHAT_MANTLE.get(), ModItems.WINGCLOAK.get());
         });
         NeoForge.EVENT_BUS.addListener(SoaringClient::onClientTick);

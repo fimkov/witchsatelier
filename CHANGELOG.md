@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hitting an opened window's wall from behind no longer crashes the game.
 - The Light glyph's lantern is drawn like a manga lamp: a soft glowing orb in hand-inked rings, a faint magic circle and fine rays, with a calm twinkle now and then, instead of flat discs and a swarm of stars.
 - Windowways keep their roles and partners across restarts even when a newer version reads their ink a little differently.
 - Crossing a Windowway no longer pushes you aside on landing when the far window faces away from the near one, and the crossing frames no longer flash ink.
