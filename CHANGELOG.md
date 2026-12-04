@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Your own witch no longer sways from side to side in third person while soaring: the flight pose eases from frame to frame.
+
 ## 1.6.2
 
 - Glyph Plates and ink are worked out once and kept on the graphics card instead of being rebuilt every frame, with the same look: rooms full of plate lamps and inked bases run up to half again as fast.

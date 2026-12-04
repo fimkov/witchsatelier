@@ -37,8 +37,9 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         double right = -(dx * Math.cos(yaw) + dz * Math.sin(yaw));
         float turn = Mth.wrapDegrees(entity.yBodyRot - entity.yBodyRotO);
 
-        float trail = (float) Mth.clamp(forward * 1.6, -0.25, 0.7);
-        float lean = (float) Mth.clamp(right * 1.8 + turn * 0.025, -0.45, 0.45);
+        float[] eased = com.fimkov.witchsatelier.client.FlightLean.ease(entity, age,
+                (float) Mth.clamp(forward * 1.6, -0.25, 0.7), (float) Mth.clamp(right * 1.8 + turn * 0.025, -0.45, 0.45));
+        float trail = eased[0], lean = eased[1];
 
         float bob = (float) Math.sin(age * 0.22f);
         float tuck = 0.18f + trail + 0.08f * bob;
