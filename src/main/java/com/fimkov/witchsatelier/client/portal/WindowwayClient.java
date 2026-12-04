@@ -349,7 +349,19 @@ public final class WindowwayClient {
         PortalFrame partner = inPortalPass ? viewPartnerFrame : null;
         if (partner != null && Math.abs(partner.side(p)) < 0.2 && partner.inPlane(p) < 0.25) return true;
         for (Opened o : openedLast) if (Math.abs(o.frame().side(p)) < 0.2 && o.frame().inPlane(p) < 0.25) return true;
-        return false;
+        PortalFrame hole = hole();
+        return hole != null && Math.abs(hole.side(p)) < 0.2 && hole.inPlane(p) < 0.25;
+    }
+
+    /**
+     * The window whose hole the eye of the level's own view stands in, just come out of it; null when none. Its disc
+     * is not drawn then, but neither is the wall it opened: what is drawn on that wall inside the disc (the ink of its
+     * glyph, a spell's inner ring) would lie right before her eyes, seen from behind, the frames after a crossing.
+     */
+    private static PortalFrame hole() {
+        if (inPortalPass || tunnelWindow < 0) return null;
+        PortalFrame t = PORTALS.get(tunnelWindow);
+        return t != null && inTunnel(t, Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) ? t : null;
     }
 
     /**
@@ -414,6 +426,16 @@ public final class WindowwayClient {
                 if (Math.abs(p.side(q)) < 0.1 && p.inPlane(q) < r) return true;
             }
             return false;
+        }
+        PortalFrame hole = hole();
+        if (hole != null) {
+            double r = hole.discRadius() * 0.97;
+            boolean all = true;
+            for (int i = 0; i < n && all; i++) {
+                Vec3 p = plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0);
+                all = Math.abs(hole.side(p)) < 0.1 && hole.inPlane(p) < r;
+            }
+            if (all) return true;
         }
         if (openedLast.isEmpty()) return false;
         for (Opened o : openedLast) {

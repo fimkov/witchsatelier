@@ -2,7 +2,10 @@ package com.fimkov.witchsatelier.windowway;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.function.Supplier;
 
 /**
  * Which side of a block of wall opened by a window a point lies on. In front of the face toward the window it is the
@@ -47,5 +50,32 @@ public final class GapSide {
      */
     public static boolean setDownIn(PortalFrame f, Vec3 last, Vec3 eye) {
         return inHole(f, eye) && (last == null || last.distanceToSqr(eye) > 1);
+    }
+
+    /** A body tried at a place it does not stand ({@link ExitCheck}), and the middle it is tried with. */
+    private record Tried(Entity who, Vec3 center) {}
+
+    private static final ThreadLocal<Tried> TRIED = new ThreadLocal<>();
+
+    /**
+     * The middle a window's stand-in blocks judge {@code e} by: where it stands, or where {@link #triedAt} tries it.
+     * One about to come out of a far window is still at the near one; judged from there, she may be behind the far
+     * window's wall, which then shuts its own hole on her.
+     */
+    public static Vec3 centerOf(Entity e) {
+        Tried t = TRIED.get();
+        return t != null && t.who() == e ? t.center() : e.getBoundingBox().getCenter();
+    }
+
+    /** Runs {@code check} with the stand-in blocks judging {@code who} as if her middle were at {@code center}. */
+    public static <T> T triedAt(Entity who, Vec3 center, Supplier<T> check) {
+        Tried was = TRIED.get();
+        TRIED.set(new Tried(who, center));
+        try {
+            return check.get();
+        } finally {
+            if (was == null) TRIED.remove();
+            else TRIED.set(was);
+        }
     }
 }

@@ -93,20 +93,26 @@ public final class ExitCheck {
         return null;
     }
 
-    /** {@code feet}, lifted onto the floor under it when her feet would be inside it; null when that is more than a lift. */
+    /**
+     * {@code feet}, lifted onto the floor under it when her feet would be inside it; null when that is more than a lift.
+     * A window's opened blocks are judged by where she is tried, not by where she still stands ({@link GapSide#centerOf}).
+     */
     public static Vec3 onFloor(Level level, Entity who, Vec3 feet) {
         EntityDimensions d = who.getDimensions(who.getPose());
         AABB body = d.makeBoundingBox(feet);
         AABB around = body.expandTowards(0, MAX_LIFT, 0);
         List<AABB> boxes = new ArrayList<>();
-        for (VoxelShape s : level.getBlockCollisions(who, around)) boxes.addAll(s.toAabbs());
+        GapSide.triedAt(who, body.getCenter(), () -> {
+            for (VoxelShape s : level.getBlockCollisions(who, around)) boxes.addAll(s.toAabbs());
+            return null;
+        });
         double y = settle(boxes, body, MAX_LIFT);
         return Double.isNaN(y) ? null : new Vec3(feet.x, y, feet.z);
     }
 
     public static boolean free(Level level, Entity who, Vec3 feet) {
         AABB box = who.getDimensions(who.getPose()).makeBoundingBox(feet);
-        if (!level.noCollision(who, box) || level.containsAnyLiquid(box)) return false;
+        if (!GapSide.triedAt(who, box.getCenter(), () -> level.noCollision(who, box)) || level.containsAnyLiquid(box)) return false;
         return level.getBlockStates(box.deflate(1e-3)).noneMatch(ExitCheck::burns);
     }
 

@@ -68,7 +68,7 @@ public class WindowwayGapBlock extends BaseEntityBlock {
     }
 
     private static boolean behind(BlockState state, BlockPos pos, @Nullable Entity e) {
-        return e != null && GapSide.behind(state.getValue(FACING), pos, e.getBoundingBox().getCenter());
+        return e != null && GapSide.behind(state.getValue(FACING), pos, GapSide.centerOf(e));
     }
 
     private static @Nullable Entity entityOf(CollisionContext ctx) {
