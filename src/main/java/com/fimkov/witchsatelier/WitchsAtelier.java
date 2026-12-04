@@ -67,6 +67,8 @@ public final class WitchsAtelier {
         NeoForge.EVENT_BUS.addListener(Taboo::onDeath);
         NeoForge.EVENT_BUS.addListener(Taboo::onClone);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.entity.KnightBinding::onUseStart);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, com.fimkov.witchsatelier.entity.Forgetting::onDamage);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.entity.MemoryFog::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, com.fimkov.witchsatelier.entity.KnightMoralisEntity::capExperience);
         NeoForge.EVENT_BUS.addListener(Witnesses::onTick);
         NeoForge.EVENT_BUS.addListener(Witnesses::onDeath);

@@ -322,6 +322,12 @@ public final class PageService {
         HeldPages.Outcome outcome = HeldPages.outcome(kind, !needsSurface && GlyphPlateBlockEntity.fits(program));
         // waking by itself only ever brings back a spell the page holds: what goes off once needs its ring closed by hand
         if (resume && outcome != HeldPages.Outcome.HOLD) return;
+        if (com.fimkov.witchsatelier.entity.MemoryFog.forgets(player, program)) {
+            // the rite of forgetting: in the fog a forbidden glyph slips from memory and leaves a flower
+            com.fimkov.witchsatelier.entity.Forgetting.rubOut(single(player, hand, stack), page);
+            com.fimkov.witchsatelier.entity.MemoryFog.bloom(level, origin);
+            return;
+        }
         if (needsSurface) {
             BlockHitResult hit = level.clip(new ClipContext(player.getEyePosition(), player.getEyePosition().add(look.scale(8)),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
@@ -342,7 +348,7 @@ public final class PageService {
                 HeldPages.markClosed(stack, pg);
             } else spell.ticksLeft = Math.min(spell.ticksLeft, HELD_TICKS);
         }
-        if (program.form() == Form.PETRIFY) Taboo.add(player, 40);
+        if (Taboo.forbidden(program)) Taboo.add(player, 40);
         MagicTrigger.cast(player, program, "page");
         LOGGER.debug("[cast] {}", program.summary());
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.5f, 1.6f);
@@ -408,6 +414,11 @@ public final class PageService {
             GlyphService.fizzle(level, feet, ActiveSpell.wornFrame(right, fwd), 0.3);
             return;
         }
+        if (com.fimkov.witchsatelier.entity.MemoryFog.forgets(player, program)) {
+            com.fimkov.witchsatelier.entity.Forgetting.rubOut(boots, 0);
+            com.fimkov.witchsatelier.entity.MemoryFog.bloom(level, feet.add(0, 0.2, 0));
+            return;
+        }
         var spell = GlyphService.startSpell(level, null, program, player, true);
         spell.worn = true;
         spell.soleNeatness = com.fimkov.witchsatelier.spell.SoaringSpeed.neatness(r);
@@ -454,7 +465,7 @@ public final class PageService {
         return out;
     }
 
-    static void save(ItemStack stack, PageKind kind, GlyphPages gp) {
+    public static void save(ItemStack stack, PageKind kind, GlyphPages gp) {
         boolean any = gp.pages().stream().anyMatch(pg -> !pg.isEmpty());
         if (!any && (kind == PageKind.PAPER)) {
             stack.remove(ModComponents.GLYPH_PAGES.get());
@@ -484,13 +495,18 @@ public final class PageService {
             GlyphService.fizzle(level, at, plane, 0.35);
             return null;
         }
+        if (caster != null && level.getPlayerByUUID(caster) instanceof ServerPlayer fogged
+                && com.fimkov.witchsatelier.entity.MemoryFog.forgets(fogged, program)) {
+            com.fimkov.witchsatelier.entity.MemoryFog.bloom(level, at);
+            return null;
+        }
         var spell = GlyphService.startSpell(level, plane, program, caster, false);
         spell.windowMark = com.fimkov.witchsatelier.windowway.WindowMark.of(r);
         spell.fromPage = true;
         spell.bloodInk = inBlood(pg, r);
         spell.ticksLeft = Math.min(spell.ticksLeft, CARRIED_TICKS);
         spell.expiresAt = level.getGameTime() + (program.has(SpellProgram.TREAD) ? TREAD_WAIT_TICKS : CARRIED_TICKS) + CARRIED_TICKS;
-        if (program.form() == Form.PETRIFY && caster != null && level.getPlayerByUUID(caster) instanceof ServerPlayer sp) Taboo.add(sp, 40);
+        if (Taboo.forbidden(program) && caster != null && level.getPlayerByUUID(caster) instanceof ServerPlayer sp) Taboo.add(sp, 40);
         int color = ElementLook.color(program.element(), program.centerSign());
         level.sendParticles(new DustParticleOptions(new Vector3f(((color >> 16) & 255) / 255f,
                 ((color >> 8) & 255) / 255f, (color & 255) / 255f), 1.2f), at.x, at.y, at.z, 16, 0.25, 0.25, 0.25, 0.02);

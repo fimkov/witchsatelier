@@ -419,6 +419,15 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** The knights' rite of forgetting has taken this player: their screen is rubbed out to white and comes back. */
+    public record RiteFade() implements CustomPacketPayload {
+        public static final Type<RiteFade> TYPE = typeOf("rite_fade");
+        public static final StreamCodec<ByteBuf, RiteFade> CODEC = StreamCodec.unit(new RiteFade());
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record TracePin(boolean pinned, SurfacePlane plane, double u, double v, double turn, double scale) implements CustomPacketPayload {
         public static final Type<TracePin> TYPE = typeOf("trace_pin");
         public static final StreamCodec<ByteBuf, TracePin> CODEC = StreamCodec.of((buf, f) -> {

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Drawing over a place you just rubbed out on a page or plate shows at once instead of staying invisible until the page is opened again.
+- The Knights Moralis no longer kill the witch they hunt: once she is bound and worn down, or a knight's blow would kill her, they take her and rub out her memory. Every forbidden glyph she carries is wiped, the hunt and the debt are over and nearby witnesses forget, and for three hours of her time online a forbidden glyph she completes only leaves a flower. Sinsinger's Talons end the same way.
 - The Knights Moralis are far tougher and come two to four at a time, sized to the hunted witch's armour and weapon (weaker against a beginner, much stronger against netherite); their binding light now stops you eating or drinking, and they leave almost no experience.
 - Glyph Plates keep their spells going on moving Create contraptions (bearings, pistons, gantries, carts, trains, elevators): a lantern plate lights the way as it goes and leaves no light behind. Plates already on a contraption start working once it is set down and moved again.
 - Hitting an opened window's wall from behind no longer crashes the game.

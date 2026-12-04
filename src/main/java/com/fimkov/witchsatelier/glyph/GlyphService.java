@@ -797,6 +797,13 @@ public final class GlyphService {
             }
             return null;
         }
+        if (!quiet && com.fimkov.witchsatelier.entity.MemoryFog.forgets(player, program)) {
+            // the rite of forgetting: in the fog a forbidden glyph slips from memory and leaves a flower
+            if (running != null) stopSpell(level, running, false);
+            com.fimkov.witchsatelier.entity.MemoryFog.bloom(level, plane.toWorld(r.ring().center(), 0.3));
+            eraseStrokes(level, ids);
+            return null;
+        }
         if (running != null && (running.program.form() != program.form() || running.program.has(SpellProgram.TREAD) != program.has(SpellProgram.TREAD))) {
             // a window that only gained or lost its Tread is the same window read again, and keeps its place
             boolean stillWindow = running.program.form() == program.form()
@@ -836,7 +843,7 @@ public final class GlyphService {
                 if (!quiet) data.setKey(ids, spell.key);
             }
             setStates(level, ids, StrokeState.ACTIVE, litColor(program), program.has(SpellProgram.TREAD) ? 0 : spell.ticksLeft);
-            if (player != null && program.form() == SpellProgram.Form.PETRIFY && !quiet) Taboo.add(player, 40);
+            if (player != null && Taboo.forbidden(program) && !quiet) Taboo.add(player, 40);
             if (player != null && !quiet) MagicTrigger.cast(player, program, "surface");
             if (player != null && !quiet) com.fimkov.witchsatelier.advancement.Feats.surfaceCast(player, program, r, copy.reading() != null, f.strokes(), inked);
             wakeLinked(level, plane, spell, r, player);

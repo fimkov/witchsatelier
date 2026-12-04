@@ -113,6 +113,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
         PenPoses.clear();
         SpellFxClient.clear();
         PennantRibbons.clear();
+        com.fimkov.witchsatelier.client.fx.ForgettingFade.clear();
         BadAppleShow.clear();
         WindowwayClient.accept(List.of(), List.of());
         TraceGuide.reset();
@@ -172,6 +173,11 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     @Override
     public void pennantFx(Payloads.PennantFx p) {
         PennantRibbons.add(p);
+    }
+
+    @Override
+    public void riteFade(Payloads.RiteFade p) {
+        com.fimkov.witchsatelier.client.fx.ForgettingFade.start();
     }
 
     @Override

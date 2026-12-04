@@ -133,6 +133,7 @@ public final class ClientSetup {
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);
         game.addListener(com.fimkov.witchsatelier.client.fx.SpellFxClient::onClientTick);
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::registerLayer);
+        modBus.addListener(com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::registerShaders);
         game.addListener(ClientDrawing::onClientTick);
         game.addListener(ClientDrawing::onScroll);
