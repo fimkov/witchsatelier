@@ -19,14 +19,14 @@ import net.neoforged.neoforge.network.PacketDistributor;
  *     <li>a sharp turn: a sweeping wind curve.</li>
  * </ul>
  * The puffs are also sent to the server, which passes them to the witches watching ({@link Payloads.FlightPuff}).
- * Strokes are counted: a few a tick while flying, one puff per event, at most one every {@link #BURST_COOLDOWN} ticks.
+ * Strokes are counted: a streamline every few ticks while flying, one puff per event, at most one every {@link #BURST_COOLDOWN} ticks.
  */
 public final class TakeoffFx {
     private TakeoffFx() {}
 
     /** Accent for the ink flash: the wind's shade tone. */
     private static final int WIND_SHADE = 0x3FB98A;
-    /** Flight faster than this (blocks a tick) draws streamlines; at {@link #FAST} three a tick. */
+    /** Flight faster than this (blocks a tick) draws a streamline every fourth tick; at {@link #FAST} every other tick. */
     private static final double LINES_FROM = 0.3, FAST = 0.6;
     /** A hard landing: falling at least this fast, or flying at least {@link #HARD_FLAT} flat. */
     private static final double HARD_FALL = 0.28, HARD_FLAT = 0.35;
@@ -45,7 +45,7 @@ public final class TakeoffFx {
         var r = p.level().random;
         double x = p.getX(), y = p.getY(), z = p.getZ();
         if (t < TakeoffCurve.CATCH) {
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < (t % 2 == 0 ? 1 : 0); i++) { // sparse: the air is a hint, not a crowd
                 double a = r.nextDouble() * Math.PI * 2, d = 0.6 + r.nextDouble() * 0.8;
                 DrawnFx.spawn(Look.SPEED, x + Math.cos(a) * d, y + r.nextDouble() * 1.8, z + Math.sin(a) * d,
                         0, 0.5 + r.nextDouble() * 0.4, 0, -1, 0.9f);
@@ -53,8 +53,8 @@ public final class TakeoffFx {
         } else if (t == TakeoffCurve.CATCH) {
             ImpactFrame.trigger(WIND_SHADE);
             // air drawn in toward her feet on the wind-up
-            for (int i = 0; i < 7; i++) {
-                double a = (i + r.nextDouble() * 0.6) * Math.PI * 2 / 7;
+            for (int i = 0; i < 4; i++) {
+                double a = (i + r.nextDouble() * 0.6) * Math.PI * 2 / 4;
                 double ox = Math.cos(a) * 2.2, oz = Math.sin(a) * 2.2;
                 DrawnFx.spawn(Look.STREAK, x + ox, y + 0.1 + r.nextDouble() * 1.0, z + oz, -ox * 0.12, 0.01, -oz * 0.12, -1, 1.2f);
             }
@@ -89,7 +89,8 @@ public final class TakeoffFx {
         var r = p.level().random;
         double speed = v.length();
         if (speed > LINES_FROM) {
-            int count = speed >= FAST ? 3 : speed >= (LINES_FROM + FAST) / 2 ? 2 : 1;
+            // a line every other tick when fast, every fourth tick otherwise: a few strokes, never a cloud around her
+            int count = clock % (speed >= FAST ? 2 : 4) == 0 ? 1 : 0;
             double dx = v.x / speed, dy = v.y / speed, dz = v.z / speed;
             // two axes across the flight
             double ax = -dz, az = dx, al = Math.sqrt(ax * ax + az * az);
@@ -108,12 +109,12 @@ public final class TakeoffFx {
             // wind curls trailing off the feet, now one, now the other, and now and then off a hand
             double yaw = Math.toRadians(p.yBodyRot);
             double sx = Math.cos(yaw) * 0.2, sz = Math.sin(yaw) * 0.2;
-            if (clock % 3 == 0) {
-                double side = (clock / 3) % 2 == 0 ? 1 : -1;
+            if (clock % 6 == 0) {
+                double side = (clock / 6) % 2 == 0 ? 1 : -1;
                 DrawnFx.spawn(Look.TRAIL, p.getX() + sx * side, p.getY() + 0.1, p.getZ() + sz * side, v.x, v.y, v.z, -1, scale);
             }
-            if (clock % 7 == 0) {
-                double side = (clock / 7) % 2 == 0 ? 1.8 : -1.8;
+            if (clock % 14 == 0) {
+                double side = (clock / 14) % 2 == 0 ? 1.8 : -1.8;
                 DrawnFx.spawn(Look.TRAIL, p.getX() + sx * side, p.getY() + 1.0, p.getZ() + sz * side, v.x, v.y, v.z, -1, scale * 0.8f);
             }
         }
