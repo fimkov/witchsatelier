@@ -47,7 +47,7 @@
   "item.witchsatelier.witch_mantle": "Witch's Mantle",
   "item.witchsatelier.torn_page": "Crumpled Page",
   "item.witchsatelier.palm_quire.pages": "%s pages",
-  "item.witchsatelier.palm_quire.hint": "Use to open · draw with a pen carried anywhere; its pages cannot be rubbed out · T tears a page out · click paper or crumpled pages onto it to put them in",
+  "item.witchsatelier.palm_quire.hint": "Use to open · draw with a pen carried anywhere; a right-drag rubs out the ink under its round brush · T tears a page out · click paper or crumpled pages onto it to put them in",
   "item.witchsatelier.glyph_plate.hint": "Use to draw on it with a pen carried anywhere, right-drag to rub ink out · place it on any side of a block to keep its spell going · use it with an empty hand to switch it off and on",
   "item.witchsatelier.grimoire": "Old Grimoire",
   "item.witchsatelier.grimoire.desc": "Glyphs drawn long ago in lasting ink. They will not cast from the book; copy them.",
