@@ -52,6 +52,7 @@ public final class SoaringClient {
             if (TakeoffCurve.starts(p.onGround(), v.y)) {
                 takeoff = 0;
                 takeoffFrom = v.y;
+                TakeoffFx.started(p.fallDistance);
             }
         }
 
