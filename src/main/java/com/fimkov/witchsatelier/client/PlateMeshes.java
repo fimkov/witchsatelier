@@ -172,6 +172,13 @@ final class PlateMeshes {
         }
     }
 
+    /** Lets every kept mesh go, with the plates (and so the level) they hold: on leaving a world or changing level. */
+    static void clear() {
+        clearNoted();
+        for (Kept k : KEPT.values()) k.close();
+        KEPT.clear();
+    }
+
     private static void clearNoted() {
         for (int i = 0; i < notedCount; i++) {
             NOTED.get(i).kept = null;
