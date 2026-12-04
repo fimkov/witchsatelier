@@ -916,7 +916,10 @@ public final class ActiveSpell {
         if (p.has(SpellProgram.CAGE)) { waterCage(level); return; }
         if (p.has(SpellProgram.STEED)) { waterHorse(level); return; }
         Vec3 o = p.origin().add(p.normal().scale(0.4));
-        if (age % 2 == 0) level.sendParticles(ElementLook.particle(p.element()), o.x, o.y, o.z, 2, p.radius() * 0.2, 0.1, p.radius() * 0.2, 0.01);
+        // a Light lantern's look (its light and rare sparkles) is drawn by each client: no motes over the network
+        boolean lightLantern = p.element() == Sigil.LIGHT && lanternLight(p) > 0;
+        if (age % 2 == 0 && !lightLantern)
+            level.sendParticles(ElementLook.particle(p.element()), o.x, o.y, o.z, 2, p.radius() * 0.2, 0.1, p.radius() * 0.2, 0.01);
         if (handheld && lanternLight(p) > 0 && (age == 1 || age % 4 == 0)) carryLight(level, BlockPos.containing(o));
         else if (age == 1) {
             BlockPos front = BlockPos.containing(o);

@@ -46,6 +46,8 @@ public final class SpellFxClient {
     private static final class Fx {
         Payloads.SpellFx p;
         double born, seen, ended = -1;
+        /** A Light lantern's next sparkle (game time), 0 before the first is planned. */
+        long nextSparkle;
     }
 
     private static final Map<Long, Fx> FX = new HashMap<>();
@@ -122,16 +124,22 @@ public final class SpellFxClient {
     }
 
     /**
-     * The Drawn style's moving parts of lasting spells, each tick: a water jet's curling spiral lines running along it
-     * and the curls of its splash where it ends.
+     * The moving parts of lasting spells, each tick: a Light lantern's rare sparkle (both styles), and in the Drawn
+     * style a water jet's curling spiral lines running along it and the curls of its splash where it ends.
      */
     public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || FX.isEmpty() || mc.isPaused() || !DrawnFx.drawn()) return;
+        if (mc.level == null || FX.isEmpty() || mc.isPaused()) return;
+        boolean drawn = DrawnFx.drawn();
         long now = mc.level.getGameTime();
         for (Fx fx : FX.values()) {
             Payloads.SpellFx p = fx.p;
-            if (fx.ended >= 0 || p.length() <= 0 || (p.mods() & GlyphService.WORN_FX) != 0) continue;
+            if (fx.ended >= 0 || (p.mods() & GlyphService.WORN_FX) != 0) continue;
+            if (isLantern(p)) {
+                lanternSparkle(mc, fx, now, drawn);
+                continue;
+            }
+            if (!drawn || p.length() <= 0) continue;
             if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] != Form.BEAM) continue;
             if (((p.form() & 0xFF) >> 4) - 1 != Sigil.WATER.ordinal()) continue;
             double len = p.length();
@@ -146,6 +154,51 @@ public final class SpellFxClient {
                 DrawnFx.spawn(StrokeParticle.Look.SPLASH, p.ox() + p.dx() * len, p.oy() + p.dy() * len, p.oz() + p.dz() * len,
                         0, 0, 0, -1, 1.2f);
         }
+    }
+
+    /** Whether a spell is a Light lantern (Manifest with the Light sigil, no cage or steed): drawn by {@link #lantern}. */
+    private static boolean isLantern(Payloads.SpellFx p) {
+        return FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.MANIFEST
+                && ((p.form() & 0xFF) >> 4) - 1 == Sigil.LIGHT.ordinal()
+                && (p.mods() & (SpellProgram.CAGE | SpellProgram.STEED)) == 0;
+    }
+
+    /**
+     * A lantern's sparkle, one every 25 to 40 ticks, near its light and drifting up: a calm pen twinkle in the Drawn
+     * style, a soft mote in the Classic one. Client side only, so lanterns send no particles over the network.
+     */
+    private static void lanternSparkle(Minecraft mc, Fx fx, long now, boolean drawn) {
+        var r = mc.level.random;
+        if (fx.nextSparkle == 0) {
+            fx.nextSparkle = now + 8 + r.nextInt(25);
+            return;
+        }
+        if (now < fx.nextSparkle) return;
+        fx.nextSparkle = now + 25 + r.nextInt(16);
+        LocalPlayer me = mc.player;
+        if (me == null) return;
+        Payloads.SpellFx p = fx.p;
+        Vec3 o = new Vec3(p.ox(), p.oy(), p.oz()), n = new Vec3(p.nx(), p.ny(), p.nz());
+        if (p.handheld() && me.getUUID().equals(p.caster())) {
+            // where draw() puts the witch's own lantern
+            Vec3 look = me.getViewVector(1);
+            o = me.getEyePosition(1).add(look.scale(0.9)).subtract(0, 0.25, 0);
+            n = look;
+        } else if (!p.handheld()) {
+            var onShip = Ships.toWorld(mc.level, BlockPos.containing(o.subtract(n.scale(0.2))), 1);
+            if (onShip != null) {
+                Vec3 so = onShip.apply(o);
+                n = onShip.apply(o.add(n)).subtract(so).normalize();
+                o = so;
+            }
+        }
+        if (me.distanceToSqr(o) > 48 * 48) return;
+        double sc = lanternScale(p);
+        Vec3 at = o.add(n.scale(LANTERN_LIFT * sc));
+        double a = r.nextDouble() * Math.PI * 2, d = (0.22 + r.nextDouble() * 0.3) * sc;
+        double x = at.x + Math.cos(a) * d, y = at.y + (0.05 + r.nextDouble() * 0.25) * sc, z = at.z + Math.sin(a) * d;
+        if (drawn) DrawnFx.spawn(StrokeParticle.Look.TWINKLE, x, y, z, 0, 0.012, 0, LANTERN_HALO, 0.5f);
+        else mc.level.addParticle(com.fimkov.witchsatelier.spell.ElementLook.particle(Sigil.LIGHT), x, y, z, 0, 0.004, 0);
     }
 
     public static void clear() {
@@ -197,6 +250,8 @@ public final class SpellFxClient {
         VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.GLOW);
         LocalPlayer me = mc.player;
         List<Object[]> waterJets = new ArrayList<>(), rains = new ArrayList<>(), clouds = new ArrayList<>();
+        // the axes of the view's plane, for what faces the eye (a lantern's light)
+        Vec3 faceLeft = new Vec3(camera.getLeftVector()), faceUp = new Vec3(camera.getUpVector());
 
         for (Iterator<Fx> it = FX.values().iterator(); it.hasNext(); ) {
             Fx fx = it.next();
@@ -248,21 +303,24 @@ public final class SpellFxClient {
                 }
                 continue;
             }
+            Form form = FORMS[Math.floorMod(p.form() & 15, FORMS.length)];
+            int el = ((p.form() & 0xFF) >> 4) - 1;
+            boolean lamp = isLantern(p);
             if (OFF.contains("rings")) {  } else if (age < 18) {
                 double f = Math.min(1, Math.max(0, age / 18.0));
                 ring(vc, m, ringAt, ab, radius * (0.85 + 0.75 * f), radius * (0.08 + 0.12 * (1 - f)), color, (1 - f) * 0.95, 1, 0);
             }
             double spin = time * 0.02;
             if (!OFF.contains("rings")) {
-                ring(vc, m, ringAt, ab, radius, radius * 0.035, color, 0.55 * life * fade, 4, spin);
+                // under a lantern the plate's ring steps back, so its light is what is seen
+                ring(vc, m, ringAt, ab, radius, radius * 0.035, color, (lamp ? 0.3 : 0.55) * life * fade, 4, spin);
                 // over an open Windowway the inner ring would lie across the far side, as if on glass: it stays off
-                if (!com.fimkov.witchsatelier.client.portal.WindowwayClient.openedAt(o))
+                if (!lamp && !com.fimkov.witchsatelier.client.portal.WindowwayClient.openedAt(o))
                     ring(vc, m, ringAt, ab, radius * 0.82, radius * 0.025, color, 0.4 * life * fade, 6, -spin * 1.4);
             }
 
-            Form form = FORMS[Math.floorMod(p.form() & 15, FORMS.length)];
-            if (!OFF.contains("mods")) mods(vc, m, lo, n, ab, radius, p, color, life * fade, time, form);
-            int el = ((p.form() & 0xFF) >> 4) - 1;
+            if (!OFF.contains("mods")) mods(vc, m, lo, n, ab, radius, p, color, life * fade, time);
+            if (lamp && !OFF.contains("lantern")) lantern(vc, m, lo, n, faceLeft, faceUp, lanternScale(p), life * fade, time, p.id());
             boolean water = el == Sigil.WATER.ordinal();
             double flicker = 0.82 + 0.18 * Math.sin(time * 1.3 + p.id());
             switch (form) {
@@ -367,7 +425,7 @@ public final class SpellFxClient {
     }
 
     private static void mods(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3[] ab, double radius, Payloads.SpellFx p, int color,
-                             double alpha, double time, Form form) {
+                             double alpha, double time) {
         int mods = p.mods();
         double r = Math.max(2.5, radius * 2.2);
         if ((mods & SpellProgram.WARD) != 0) {
@@ -431,13 +489,103 @@ public final class SpellFxClient {
                 fan(vc, m, at.add(dir.scale(0.2)), at.add(dir.scale(0.5)), d, 0.02, 0.02, color, 0.7 * alpha, 0.7 * alpha);
             }
         }
-        if (form == Form.MANIFEST && ((p.form() & 0xFF) >> 4) - 1 == Sigil.LIGHT.ordinal()) {
-            Vec3 at = c.add(n.scale(0.9 + Math.sin(time * 0.06) * 0.08));
-            for (int k = 0; k < 3; k++) {
-                double rr = (0.18 + k * 0.16) * (1 + 0.05 * Math.sin(time * 0.3 + k));
-                Vec3[] b = basis(n.add(new Vec3(Math.sin(k), 0.3 * k, Math.cos(k))).normalize());
-                ring(vc, m, at, b, rr * 0.5, rr, k == 0 ? 0xFFFFFFFF : color, (0.5 - k * 0.12) * alpha, 1, 0);
+    }
+
+    // ------------------------------------------------------------------ the Light lantern
+
+    private static final double TAU = Math.PI * 2;
+    /** How far off its glyph, along the glyph's normal, a lantern's light floats. */
+    private static final double LANTERN_LIFT = 0.7;
+    /** The lantern's anime palette: near-white core, pale gold halo, warm cream pen lines and rays. */
+    private static final int LANTERN_CORE = 0xFFFFFBEA, LANTERN_HALO = 0xFFFFE9A8, LANTERN_INK = 0xFFFFF2C2, LANTERN_RAY = 0xFFFFF4D0;
+    /** The three hand-inked arcs round the light: radius, and where each starts (radians) so they overlap unevenly. */
+    private static final double[] INK_R = {0.33, 0.345, 0.355}, INK_FROM = {0, 2.2, 4.25};
+    /** The hatch rays' small, fixed turns off an even eighth, so they look drawn by hand. */
+    private static final double[] RAY_JIT = {0.05, -0.08, 0.03, 0.09, -0.04, 0.07, -0.06, 0.02};
+
+    /** A lantern held in the hand is drawn smaller than one standing on a glyph. */
+    private static double lanternScale(Payloads.SpellFx p) {
+        return p.handheld() ? 0.7 : 1;
+    }
+
+    /**
+     * A Light lantern, drawn like light in an ink illustration (both styles): a small soft orb facing the eye, bobbing
+     * and breathing slowly, ringed by three thin hand-inked arcs that turn, a larger dashed glyph circle with tick
+     * marks turning the other way, and eight fine hatch rays whose lengths breathe. All slow sines, nothing changes
+     * per tick, and only a little more than a hundred quads.
+     *
+     * @param c     the glyph's centre, from the eye
+     * @param left  the view's left axis
+     * @param up    the view's up axis
+     * @param sc    the size ({@link #lanternScale})
+     * @param alpha the spell's life and fade
+     */
+    private static void lantern(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3 left, Vec3 up, double sc, double alpha,
+                                double time, long seed) {
+        if (alpha <= 0.01) return;
+        double ph = Math.floorMod(seed, 97L) * 0.37;
+        Vec3 at = c.add(n.scale((LANTERN_LIFT + 0.05 * Math.sin(time * TAU / 100 + ph)) * sc));
+        double breath = Math.sin(time * TAU / 80 + ph);
+        double swell = 1 + 0.04 * breath, glow = alpha * (0.95 + 0.05 * breath);
+        Vec3[] face = {left, up};
+        puff(vc, m, at, n, face, 0.65 * sc * swell, LANTERN_HALO, 0.15 * glow);
+        puff(vc, m, at, n, face, 0.20 * sc * swell, LANTERN_CORE, 0.55 * glow);
+
+        // pen lines thinner than a pixel would shimmer: they keep about a pixel's width and dim to match instead
+        double px = pixel > 0 ? at.length() * pixel * 0.6 : 0;
+
+        // three broken inked arcs of about 100 degrees, one turn in 17 seconds
+        double turn = time * TAU / 340 + ph;
+        double inkW = Math.max(0.006 * sc, px), inkA = 0.5 * alpha * Math.min(1, 0.006 * sc / inkW);
+        for (int k = 0; k < 3; k++)
+            arc(vc, m, at, left, up, INK_R[k] * sc * swell, turn + INK_FROM[k], Math.toRadians(100 + 8 * k), inkW, LANTERN_INK, inkA, 8);
+
+        // the glyph circle: dashed, turning slowly the other way, with tick marks
+        double back = -time * TAU / 800 - ph;
+        double glyphR = 0.5 * sc;
+        double dashW = Math.max(0.004 * sc, px), dashA = 0.25 * alpha * Math.min(1, 0.004 * sc / dashW);
+        for (int k = 0; k < 12; k++) arc(vc, m, at, left, up, glyphR, back + k * TAU / 12, TAU / 12 * 0.62, dashW, LANTERN_INK, dashA, 2);
+        for (int k = 0; k < 6; k++) {
+            // in every other gap between dashes; every other one longer
+            double a = back + (k * 2 + 0.81) * TAU / 12;
+            Vec3 dir = left.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
+            Vec3 side = left.scale(-Math.sin(a)).add(up.scale(Math.cos(a)));
+            double reach = (k % 2 == 0 ? 0.045 : 0.025) * sc;
+            fan(vc, m, at.add(dir.scale(glyphR - reach)), at.add(dir.scale(glyphR + reach)), side, dashW, dashW * 0.4,
+                    LANTERN_INK, dashA * 1.2, dashA * 0.8);
+        }
+
+        // eight fine hatch rays, tapering out, each length breathing on its own slow sine
+        double rayW = Math.max(0.004 * sc, px), rayA = 0.25 * alpha * Math.min(1, 0.004 * sc / rayW);
+        for (int k = 0; k < 8; k++) {
+            double a = k * TAU / 8 + TAU / 16 + RAY_JIT[k];
+            Vec3 dir = left.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
+            Vec3 side = left.scale(-Math.sin(a)).add(up.scale(Math.cos(a)));
+            double reach = 0.55 + 0.15 * (0.5 + 0.5 * Math.sin(time * TAU / 120 + k * 1.7 + ph));
+            fan(vc, m, at.add(dir.scale(0.40 * sc * swell)), at.add(dir.scale(reach * sc)), side, rayW, 0, LANTERN_RAY, rayA, rayA * 0.15);
+        }
+    }
+
+    /**
+     * A pen arc of radius {@code r} round {@code c} in the plane of {@code (a, b)}, from angle {@code from} through
+     * {@code span}: {@code segs} soft-edged strokes, thin and faint at both ends as a pen lifts.
+     */
+    private static void arc(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 a, Vec3 b, double r, double from, double span, double w,
+                            int color, double alpha, int segs) {
+        Vec3 prev = null;
+        double prevW = 0, prevA = 0;
+        for (int i = 0; i <= segs; i++) {
+            double u = (double) i / segs, t = from + span * u, press = Math.sin(Math.PI * u);
+            Vec3 at = c.add(a.scale(Math.cos(t) * r)).add(b.scale(Math.sin(t) * r));
+            double wi = w * (0.3 + 0.7 * press), ai = alpha * (0.35 + 0.65 * press);
+            if (prev != null) {
+                double tm = from + span * (u - 0.5 / segs);
+                Vec3 side = a.scale(Math.cos(tm)).add(b.scale(Math.sin(tm)));
+                fan(vc, m, prev, at, side, prevW, wi, color, prevA, ai);
             }
+            prev = at;
+            prevW = wi;
+            prevA = ai;
         }
     }
 
