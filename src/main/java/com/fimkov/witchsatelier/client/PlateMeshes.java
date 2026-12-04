@@ -79,7 +79,10 @@ final class PlateMeshes {
     static boolean note(GlyphPlateBlockEntity be, Matrix4f pose, boolean lit, int glowArgb, int coreMix, double coreT) {
         if (broken || !InkCache.enabled || !inLevel || !plainMove(pose) || InkCache.shadowPass() || InkMesh.packDraws()) return false;
         Kept k = kept(be);
-        if (k.onShip == null) k.onShip = com.fimkov.witchsatelier.compat.Ships.onShip(be.getLevel(), be.getBlockPos());
+        // a plate riding a Create contraption is a block entity of the contraption's own render level, at its place on
+        // the contraption: never on a ship there
+        if (k.onShip == null) k.onShip = be.getLevel() == net.minecraft.client.Minecraft.getInstance().level
+                && com.fimkov.witchsatelier.compat.Ships.onShip(be.getLevel(), be.getBlockPos());
         if (k.onShip) return false;
         k.lastUsed = frame;
         if (notedCount == NOTED.size()) NOTED.add(new Noted());
@@ -151,7 +154,10 @@ final class PlateMeshes {
         inLevel = st != RenderLevelStageEvent.Stage.AFTER_LEVEL;
     }
 
-    /** Once a frame: noted plates nobody drew mean the stage events are not reached here; and old meshes are let go. */
+    /**
+     * Once a frame: noted plates nobody drew mean the stage events are not reached here; and old meshes are let go
+     * (a plate on a Create contraption is never marked removed: its meshes go once it has not been drawn for a while).
+     */
     static void endFrame() {
         inLevel = false;
         if (notedCount > 0) {

@@ -104,7 +104,7 @@ public final class WitchsAtelier {
         if (ModList.get().isLoaded("create")) {
             try {
                 com.fimkov.witchsatelier.compat.create.CreateCompat.init(modBus);
-                LOGGER.info("Create found: the Glyph Press is added");
+                LOGGER.info("Create found: the Glyph Press is added, and Glyph Plates work on contraptions");
             } catch (LinkageError t) {
                 LOGGER.warn("Create is installed but its API did not match; there will be no Glyph Press", t);
             }

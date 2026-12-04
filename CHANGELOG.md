@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Glyph Plates keep their spells going on moving Create contraptions (bearings, pistons, gantries, carts, trains, elevators): a lantern plate lights the way as it goes and leaves no light behind. Plates already on a contraption start working once it is set down and moved again.
 - Hitting an opened window's wall from behind no longer crashes the game.
 - The Light glyph's lantern is drawn like a manga lamp: a soft glowing orb in hand-inked rings, a faint magic circle and fine rays, with a calm twinkle now and then, instead of flat discs and a swarm of stars.
 - Windowways keep their roles and partners across restarts even when a newer version reads their ink a little differently.

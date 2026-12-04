@@ -32,6 +32,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.UUID;
@@ -141,14 +142,30 @@ public class GlyphPlateBlockEntity extends BlockEntity {
     }
 
     private void wake(ServerLevel sl, BlockState state) {
-        GlyphPlateBlock.Frame frame = GlyphPlateBlock.frame(state);
-        Vec3 face = GlyphPlateBlock.faceCenter(worldPosition, state);
-        GlyphReading r = PageService.readPlate(page);
-        if (r == null) {
+        Direction out = GlyphPlateBlock.outward(state);
+        ActiveSpell s = wakeSpell(sl, page, owner, woke, GlyphPlateBlock.frame(state), GlyphPlateBlock.faceCenter(worldPosition, state),
+                SurfacePlane.of(worldPosition.relative(out.getOpposite()), out));
+        if (s == null) {
             spent = true;
             sync();
             return;
         }
+        spell = s;
+        color = ElementLook.color(s.program.element(), s.program.centerSign()) & 0xFFFFFF;
+        woke = true;
+        sync();
+    }
+
+    /**
+     * Wakes a plate's glyph into a running spell: for a plate in place, and for one riding a Create contraption alike.
+     * {@code face} is the middle of the plate's drawn face and {@code frame} its axes, both as they are in the world now;
+     * a plate that has never shone before ({@code woke} false) may misfire, and its owner sees it. Returns null when the
+     * glyph cannot be read or does not fit on a plate (it fizzles then): the plate is spent.
+     */
+    public static ActiveSpell wakeSpell(ServerLevel sl, Page page, @Nullable UUID owner, boolean woke, GlyphPlateBlock.Frame frame,
+                                        Vec3 face, SurfacePlane plane) {
+        GlyphReading r = PageService.readPlate(page);
+        if (r == null) return null;
         Pt c = r.ring().center();
         Vec3 origin = face.add(frame.planeVector(c.x() * GlyphPlateBlock.DRAW_SCALE, c.y() * GlyphPlateBlock.DRAW_SCALE))
                 .add(frame.normal().scale(0.01));
@@ -157,29 +174,20 @@ public class GlyphPlateBlockEntity extends BlockEntity {
         if (ArcaneLensBlock.near(sl, origin)) program = program.amplified(ArcaneLensBlock.AMPLIFY);
         if (!fits(program)) {
             GlyphService.fizzle(sl, origin, frame, 0.3);
-            spent = true;
-            sync();
-            return;
+            return null;
         }
-        Direction out = GlyphPlateBlock.outward(state);
-        SurfacePlane plane = SurfacePlane.of(worldPosition.relative(out.getOpposite()), out);
         ActiveSpell s = GlyphService.startSpell(sl, plane, program, owner, false);
         s.frame = frame;
         s.onPlate = true;
         s.quiet = woke;
         s.bloodInk = PageService.inBlood(page, r);
         s.ringRadius = r.ring().radius() * PageKind.PLATE.scale;
-        spell = s;
-        color = ElementLook.color(program.element(), program.centerSign()) & 0xFFFFFF;
-        if (!woke) {
-            woke = true;
-            if (owner != null && sl.getPlayerByUUID(owner) instanceof ServerPlayer sp && sp.distanceToSqr(origin) < 64 * 64) {
-                Witnesses.saw(sp);
-                MagicTrigger.cast(sp, program, "plate");
-                if (lightOf(program) > 0) MagicTrigger.fire(sp, "lamplighter");
-            }
+        if (!woke && owner != null && sl.getPlayerByUUID(owner) instanceof ServerPlayer sp && sp.distanceToSqr(origin) < 64 * 64) {
+            Witnesses.saw(sp);
+            MagicTrigger.cast(sp, program, "plate");
+            if (lightOf(program) > 0) MagicTrigger.fire(sp, "lamplighter");
         }
-        sync();
+        return s;
     }
 
     /** Stops the plate's spell, if it has one running. */
@@ -229,12 +237,31 @@ public class GlyphPlateBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        page = tag.contains("page") ? Page.CODEC.parse(NbtOps.INSTANCE, tag.get("page")).result().orElse(Page.EMPTY) : Page.EMPTY;
-        owner = tag.hasUUID("owner") ? tag.getUUID("owner") : null;
-        on = !tag.contains("on") || tag.getBoolean("on");
-        spent = tag.getBoolean("spent");
-        woke = tag.getBoolean("woke");
+        Saved saved = Saved.read(tag);
+        page = saved.page();
+        owner = saved.owner();
+        on = saved.on();
+        spent = saved.spent();
+        woke = saved.woke();
         color = tag.getInt("color");
+    }
+
+    /**
+     * What a plate keeps of itself in its saved data, read without a block entity: a plate riding a Create contraption
+     * is only that data until it is set down again.
+     */
+    public record Saved(Page page, @Nullable UUID owner, boolean on, boolean spent, boolean woke) {
+        public static Saved read(CompoundTag tag) {
+            Page page = tag.contains("page") ? Page.CODEC.parse(NbtOps.INSTANCE, tag.get("page")).result().orElse(Page.EMPTY) : Page.EMPTY;
+            return new Saved(page, tag.hasUUID("owner") ? tag.getUUID("owner") : null, !tag.contains("on") || tag.getBoolean("on"),
+                    tag.getBoolean("spent"), tag.getBoolean("woke"));
+        }
+
+        /** Marks saved plate data spent (dark until switched again) or woken (it has shone once), as the block entity would save it. */
+        public static void mark(CompoundTag tag, boolean spent, boolean woke) {
+            if (spent) tag.putBoolean("spent", true);
+            if (woke) tag.putBoolean("woke", true);
+        }
     }
 
     @Override

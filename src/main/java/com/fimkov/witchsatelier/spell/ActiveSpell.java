@@ -198,6 +198,39 @@ public final class ActiveSpell {
     /** Set for glyphs cast from a page drawn mostly in blood ink; glyphs on a surface are judged by their own strokes. */
     public boolean bloodInk;
 
+    /** Set while a Glyph Plate riding a moving Create contraption keeps this spell going (see {@link #follow}). */
+    private boolean moving;
+    /** The middle of that plate's face when the spell last followed it. */
+    private Vec3 movedAnchor;
+    /** The cell a moving plate's Lantern lights, through {@link TimedBlocks} so none is left behind. */
+    private BlockPos movingLight;
+    /** How long a moving plate's Lantern light lasts without being renewed. */
+    private static final int MOVING_LIGHT_TICKS = 10;
+
+    /**
+     * Carries a plate spell along with the Create contraption its plate rides: its origin, facing and aim (and its
+     * layers') keep their places against the plate's face as that face goes from the old {@link #frame} and anchor to
+     * {@code to} and {@code anchor} (the middle of the face, in the world). While moving, the spell places no blocks
+     * (fire, water, earth and lights would be stranded behind it, and a light block where the contraption is set down
+     * again would break a block off it); a Lantern's light goes along instead. Only the Create compat's plate
+     * behaviour calls this, every tick it ticks the plate.
+     */
+    public void follow(GlyphFrame to, Vec3 anchor) {
+        GlyphFrame from = frame;
+        Vec3 was = movedAnchor;
+        moving = true;
+        frame = to;
+        movedAnchor = anchor;
+        if (was == null || (was.equals(anchor) && to.equals(from))) return;
+        Vec3 fr = from.planeVector(1, 0), fu = from.planeVector(0, 1), fn = from.normal();
+        Vec3 tr = to.planeVector(1, 0), tu = to.planeVector(0, 1), tn = to.normal();
+        java.util.function.UnaryOperator<Vec3> turn = v -> {
+            double a = v.dot(fr), b = v.dot(fu), c = v.dot(fn);
+            return new Vec3(tr.x * a + tu.x * b + tn.x * c, tr.y * a + tu.y * b + tn.y * c, tr.z * a + tu.z * b + tn.z * c);
+        };
+        program = program.moved(v -> anchor.add(turn.apply(v.subtract(was))), turn);
+    }
+
     /** Whether this glyph was drawn mostly in blood ink, the only ink that can undo forbidden magic. */
     public boolean drawnInBlood(ServerLevel level) {
         if (bloodInk) return true;
@@ -330,6 +363,7 @@ public final class ActiveSpell {
         }
         temps.clear();
         tempAt.clear();
+        dropMovingLight(level);
         age = 0;
         ticksLeft = program.duration();
     }
@@ -481,6 +515,7 @@ public final class ActiveSpell {
         }
         temps.clear();
         tempAt.clear();
+        dropMovingLight(level);
     }
 
     private void run(ServerLevel level) {
@@ -920,7 +955,9 @@ public final class ActiveSpell {
         boolean lightLantern = p.element() == Sigil.LIGHT && lanternLight(p) > 0;
         if (age % 2 == 0 && !lightLantern)
             level.sendParticles(ElementLook.particle(p.element()), o.x, o.y, o.z, 2, p.radius() * 0.2, 0.1, p.radius() * 0.2, 0.01);
-        if (handheld && lanternLight(p) > 0 && (age == 1 || age % 4 == 0)) carryLight(level, BlockPos.containing(o));
+        if (moving) {
+            if (lanternLight(p) > 0) lightAlong(level, BlockPos.containing(o));
+        } else if (handheld && lanternLight(p) > 0 && (age == 1 || age % 4 == 0)) carryLight(level, BlockPos.containing(o));
         else if (age == 1) {
             BlockPos front = BlockPos.containing(o);
             switch (p.element()) {
@@ -1590,7 +1627,7 @@ public final class ActiveSpell {
     }
 
     private void placeTemp(ServerLevel level, BlockPos pos, BlockState state) {
-        if (stopped) return;
+        if (stopped || moving) return;
         BlockState current = level.getBlockState(pos);
 
         if (!current.isAir() && !(current.canBeReplaced() && current.getFluidState().isEmpty())) return;
@@ -1695,6 +1732,25 @@ public final class ActiveSpell {
         if (!level.getBlockState(front).isAir()) return;
         placeTemp(level, front, light(lanternLight(program)));
         carriedLight = front.immutable();
+    }
+
+    /**
+     * A Lantern on a plate riding a Create contraption: its light keeps to the cell the plate is in, and is timed, so a
+     * contraption that stops ticking it (unloaded, broken, disabled) leaves no light behind for long.
+     */
+    private void lightAlong(ServerLevel level, BlockPos at) {
+        if (at.equals(movingLight)) {
+            if (age % 4 != 0 || TimedBlocks.extend(level, at, MOVING_LIGHT_TICKS)) return;
+        }
+        dropMovingLight(level);
+        if (!level.getBlockState(at).isAir()) return;
+        TimedBlocks.set(level, at, light(lanternLight(program)), MOVING_LIGHT_TICKS);
+        movingLight = at.immutable();
+    }
+
+    private void dropMovingLight(ServerLevel level) {
+        if (movingLight != null) TimedBlocks.clear(level, movingLight);
+        movingLight = null;
     }
 
     private void clearTemp(ServerLevel level, BlockPos pos) {
