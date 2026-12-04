@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Drawing over a place you just rubbed out on a page or plate shows at once instead of staying invisible until the page is opened again.
 - The Knights Moralis are far tougher and come two to four at a time, sized to the hunted witch's armour and weapon (weaker against a beginner, much stronger against netherite); their binding light now stops you eating or drinking, and they leave almost no experience.
 - Glyph Plates keep their spells going on moving Create contraptions (bearings, pistons, gantries, carts, trains, elevators): a lantern plate lights the way as it goes and leaves no light behind. Plates already on a contraption start working once it is set down and moved again.
 - Hitting an opened window's wall from behind no longer crashes the game.

@@ -232,6 +232,9 @@ public class PageScreen extends Screen {
         PageKind k = kind();
         if (k == null) { onClose(); return; }
         if (erasing && rubFresh > 0 && Util.getMillis() - lastRub > RUB_SEND_MS) sendRub();
+        // a rub or stroke on show lets go once the page has it, not only when the next answer comes: else a rub whose
+        // answer came before its page kept rubbing out, on screen, what was drawn over the same place afterwards
+        if (!rubs.isEmpty() || !pending.isEmpty()) settle(stack().get(ModComponents.GLYPH_PAGES.get()));
 
         float cx = width / 2f, cy = height / 2f, r = radius();
         if (k.book()) {
