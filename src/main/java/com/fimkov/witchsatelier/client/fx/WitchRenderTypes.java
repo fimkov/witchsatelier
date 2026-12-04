@@ -24,8 +24,12 @@ public final class WitchRenderTypes extends RenderType {
                     .setCullState(NO_CULL)
                     .createCompositeState(false));
 
+    /**
+     * Additive light that never writes depth: the sum is the same in any order, so its quads are not sorted by
+     * distance on upload (sorting thousands of ring and beam quads each frame cost more than drawing them).
+     */
     public static final RenderType GLOW = create("witchsatelier_glow", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
-            4096, false, true, CompositeState.builder()
+            4096, false, false, CompositeState.builder()
                     .setShaderState(POSITION_COLOR_SHADER)
                     .setTransparencyState(LIGHTNING_TRANSPARENCY)
                     .setWriteMaskState(COLOR_WRITE)

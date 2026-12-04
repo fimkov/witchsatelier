@@ -158,8 +158,26 @@ public final class SpellFxClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         PoseStack ps = e.getPoseStack();
-        draw(mc, e.getPartialTick().getGameTimeDeltaPartialTick(false), e.getCamera().getPosition(), ps.last().pose(),
-                mc.renderBuffers().bufferSource(), e.getCamera(), null);
+        frustum = e.getFrustum();
+        // the size of a pixel one block from the eye, for drawing round shapes with no more sides than can be seen
+        pixel = 2.0 / (Math.max(0.1f, e.getProjectionMatrix().m11()) * Math.max(1, mc.getWindow().getHeight()));
+        try {
+            draw(mc, e.getPartialTick().getGameTimeDeltaPartialTick(false), e.getCamera().getPosition(), ps.last().pose(),
+                    mc.renderBuffers().bufferSource(), e.getCamera(), null);
+        } finally {
+            frustum = null;
+            pixel = 0;
+        }
+    }
+
+    /** The level's view while drawing it (null through a window): spells wholly outside it are not drawn. */
+    private static net.minecraft.client.renderer.culling.Frustum frustum;
+    /** Blocks per pixel one block from the eye while drawing the level's view; 0 draws every shape at full detail. */
+    private static double pixel;
+
+    /** Whether a sphere round {@code c} (world space) may be seen in the level's view. */
+    private static boolean inView(Vec3 c, double r) {
+        return frustum == null || frustum.isVisible(new net.minecraft.world.phys.AABB(c.x - r, c.y - r, c.z - r, c.x + r, c.y + r, c.z + r));
     }
 
     /**
@@ -211,9 +229,12 @@ public final class SpellFxClient {
             }
             // through a window, only what lies round the far one; and not a window's own glyph, which would lie over the opening
             if (far != null && (!far.shows(o) || far.onWindow(o))) continue;
+            double radius = p.handheld() ? 0.32 : p.radius();
+            // wholly outside the view: a sphere holding all it draws (rings, mods, beams, columns, rain clouds)
+            if (!mine && (p.mods() & GlyphService.WORN_FX) == 0
+                    && !inView(o, 7 + radius * 5.4 + Math.max(radius, p.length()) * 1.6 + p.width() * 2)) continue;
             Vec3 lo = o.subtract(cam);
             Vec3[] ab = basis(n);
-            double radius = p.handheld() ? 0.32 : p.radius();
             Vec3 ringAt = lo.add(n.scale(0.012));
             double age = Math.max(0, time - fx.born);
 
@@ -302,6 +323,15 @@ public final class SpellFxClient {
             Vec3 vel = new Vec3(p.vx(), p.vy(), p.vz());
             Vec3 at = new Vec3(p.x(), p.y(), p.z()).add(vel.scale(Math.min(since, 2)));
             if (far != null && !far.shows(at)) continue;
+            if (frustum != null) {
+                // the bird and its whole trail
+                double x0 = at.x, y0 = at.y, z0 = at.z, x1 = at.x, y1 = at.y, z1 = at.z;
+                for (Vec3 q : b.trail) {
+                    x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); z0 = Math.min(z0, q.z);
+                    x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); z1 = Math.max(z1, q.z);
+                }
+                if (!frustum.isVisible(new net.minecraft.world.phys.AABB(x0 - 1, y0 - 1, z0 - 1, x1 + 1, y1 + 1, z1 + 1))) continue;
+            }
             bird(vc, m, at.subtract(cam), vel, p.color(), alpha, time + p.bird() * 7.3, p.age() + since);
 
             Vec3 prev = at;
@@ -597,19 +627,53 @@ public final class SpellFxClient {
     private static void ring(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3[] ab, double r, double thick, int color,
                              double alpha, int dashes, double rotate) {
         if (alpha <= 0.01) return;
-        int seg = 64;
         double r0 = Math.max(0, r - thick / 2), r1 = r + thick / 2;
+        int seg = sides(c, r1, dashes);
         int a = (int) (Math.min(1, alpha) * 255);
+        // the same sums as with vectors, without making any; each corner's angle is worked out once for both sides
+        double cx = c.x, cy = c.y, cz = c.z;
+        double ax = ab[0].x, ay = ab[0].y, az = ab[0].z, bx = ab[1].x, by = ab[1].y, bz = ab[1].z;
+        int next = -1;
+        double nc = 0, ns = 0;
         for (int i = 0; i < seg; i++) {
             if (dashes > 1 && (i * dashes * 2 / seg) % 2 == 1) continue;
-            double t0 = rotate + i * Math.PI * 2 / seg, t1 = rotate + (i + 1) * Math.PI * 2 / seg;
-            Vec3 d0 = ab[0].scale(Math.cos(t0)).add(ab[1].scale(Math.sin(t0)));
-            Vec3 d1 = ab[0].scale(Math.cos(t1)).add(ab[1].scale(Math.sin(t1)));
-            v(vc, m, c.add(d0.scale(r0)), color, a);
-            v(vc, m, c.add(d0.scale(r1)), color, a);
-            v(vc, m, c.add(d1.scale(r1)), color, a);
-            v(vc, m, c.add(d1.scale(r0)), color, a);
+            double c0, s0;
+            if (next == i) {
+                c0 = nc;
+                s0 = ns;
+            } else {
+                double t0 = rotate + i * Math.PI * 2 / seg;
+                c0 = Math.cos(t0);
+                s0 = Math.sin(t0);
+            }
+            double t1 = rotate + (i + 1) * Math.PI * 2 / seg;
+            double c1 = Math.cos(t1), s1 = Math.sin(t1);
+            next = i + 1;
+            nc = c1;
+            ns = s1;
+            double d0x = ax * c0 + bx * s0, d0y = ay * c0 + by * s0, d0z = az * c0 + bz * s0;
+            double d1x = ax * c1 + bx * s1, d1y = ay * c1 + by * s1, d1z = az * c1 + bz * s1;
+            v(vc, m, cx + d0x * r0, cy + d0y * r0, cz + d0z * r0, color, a);
+            v(vc, m, cx + d0x * r1, cy + d0y * r1, cz + d0z * r1, color, a);
+            v(vc, m, cx + d1x * r1, cy + d1y * r1, cz + d1z * r1, color, a);
+            v(vc, m, cx + d1x * r0, cy + d1y * r0, cz + d1z * r0, color, a);
         }
+    }
+
+    /**
+     * How many sides a ring of outer radius {@code r} at {@code c} (from the eye) is drawn with: 64, or 32 or 16 when it
+     * is so small on screen that the straight sides lie within a quarter of a pixel of the true circle. Dashed rings
+     * keep 64 unless their dashes fall on the same sides (four dashes do).
+     */
+    private static int sides(Vec3 c, double r, int dashes) {
+        if (pixel <= 0 || (dashes > 1 && dashes != 4)) return 64;
+        double px = c.length() * pixel;
+        if (px <= 0) return 64;
+        double onScreen = r / px;
+        // the gap between a side and the circle is r(1 - cos(pi / sides)): 0.0048 r for 32 sides, 0.0192 r for 16
+        if (onScreen * 0.0192 <= 0.25) return 16;
+        if (onScreen * 0.0048 <= 0.25) return 32;
+        return 64;
     }
 
     private static void beam(VertexConsumer vc, Matrix4f m, Vec3 from, Vec3 dir, double len, double width, int color, double alpha, double time) {
@@ -654,10 +718,11 @@ public final class SpellFxClient {
     private static void fan(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, Vec3 side, double wa, double wb, int color, double alphaA, double alphaB) {
         int aa = (int) (Math.min(1, alphaA) * 255), ab = (int) (Math.min(1, alphaB) * 255);
         for (int s = -1; s <= 1; s += 2) {
+            double kb = wb * s, ka = wa * s;
             v(vc, m, a, color, aa);
             v(vc, m, b, color, ab);
-            v(vc, m, b.add(side.scale(wb * s)), color, 0);
-            v(vc, m, a.add(side.scale(wa * s)), color, 0);
+            v(vc, m, b.x + side.x * kb, b.y + side.y * kb, b.z + side.z * kb, color, 0);
+            v(vc, m, a.x + side.x * ka, a.y + side.y * ka, a.z + side.z * ka, color, 0);
         }
     }
 
@@ -689,5 +754,9 @@ public final class SpellFxClient {
 
     private static void v(VertexConsumer vc, Matrix4f m, Vec3 p, int color, int alpha) {
         vc.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, alpha);
+    }
+
+    private static void v(VertexConsumer vc, Matrix4f m, double x, double y, double z, int color, int alpha) {
+        vc.addVertex(m, (float) x, (float) y, (float) z).setColor((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, alpha);
     }
 }
