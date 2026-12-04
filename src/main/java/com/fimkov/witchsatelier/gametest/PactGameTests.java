@@ -3,8 +3,10 @@ package com.fimkov.witchsatelier.gametest;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
+import com.fimkov.witchsatelier.entity.Forgetting;
 import com.fimkov.witchsatelier.entity.KnightBinding;
 import com.fimkov.witchsatelier.entity.KnightMoralisEntity;
+import com.fimkov.witchsatelier.entity.MemoryFog;
 import com.fimkov.witchsatelier.entity.Taboo;
 import com.fimkov.witchsatelier.entity.Witnesses;
 import com.fimkov.witchsatelier.glyph.GlyphService;
@@ -13,13 +15,16 @@ import com.fimkov.witchsatelier.glyph.model.Orientation;
 import com.fimkov.witchsatelier.glyph.model.Sigil;
 import com.fimkov.witchsatelier.glyph.model.SignType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
+import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.glyph.recognize.GlyphAnalyzer;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
+import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.registry.ModBlocks;
+import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
@@ -32,6 +37,7 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -46,10 +52,12 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BellBlockEntity;
@@ -57,6 +65,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -64,7 +74,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** The Pact: talebearers and the Seal of Obliviation, Sinsinger's Talons, and statues that only blood ink can wake. */
+/**
+ * The Pact: talebearers and the Seal of Obliviation, Sinsinger's Talons, the knights' rite of forgetting and its fog,
+ * and statues that only blood ink can wake.
+ */
 @GameTestHolder(WitchsAtelier.MODID)
 @PrefixGameTestTemplate(false)
 public final class PactGameTests {
@@ -281,8 +294,9 @@ public final class PactGameTests {
                 .thenWaitUntil(() -> { if (Taboo.huntOf(witch) != 0) h.fail("the talons should end the hunt"); })
                 .thenExecute(() -> {
                     if (!witch.isAlive()) h.fail("the witch should be taken alive");
-                    if (Taboo.of(witch) != Taboo.HUNTED / 2) h.fail("only part of the debt should remain, got " + Taboo.of(witch));
-                    if (!witch.hasEffect(MobEffects.DARKNESS) || !witch.hasEffect(MobEffects.CONFUSION)) h.fail("the erasure should leave the witch dazed");
+                    if (Taboo.of(witch) != 0) h.fail("the talons end in the rite of forgetting, which clears the debt, got " + Taboo.of(witch));
+                    if (!witch.hasEffect(MobEffects.WEAKNESS) || !witch.hasEffect(MobEffects.CONFUSION)) h.fail("the erasure should leave the witch dazed");
+                    if (!MemoryFog.active(witch)) h.fail("the erasure should leave the fog");
                     if (witch.getInventory().countItem(Items.DIAMOND) != 3) h.fail("nothing carried should be lost");
                     if (knight.getTarget() != null) h.fail("the knight should be done");
                 })
@@ -471,6 +485,235 @@ public final class PactGameTests {
                         h.fail("blood ink should give the body back");
                     h.assertBlockPresent(Blocks.OAK_PLANKS, PLANK);
                 })
+                .thenSucceed();
+    }
+
+    // ---- the rite of forgetting ----
+
+    /** A test player lies under spawn protection until it has ticked for three seconds, and test players never tick. */
+    private static void vulnerable(ServerPlayer p) {
+        try {
+            java.lang.reflect.Field f = ServerPlayer.class.getDeclaredField("spawnInvulnerableTime");
+            f.setAccessible(true);
+            f.setInt(p, 0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void hunted(ServerPlayer p) {
+        Taboo.add(p, 60);
+        p.getPersistentData().putLong(Taboo.HUNT, 7);
+    }
+
+    private static ItemStack pageWith(ItemStack stack, String... recipes) {
+        List<GlyphPages.Page> pages = new ArrayList<>();
+        for (String r : recipes) pages.add(r == null ? GlyphPages.Page.EMPTY
+                : GlyphLibrary.draw(GlyphLibrary.byName(r), RandomSource.create(11), false, InkType.LASTING));
+        stack.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.copyOf(pages), 0));
+        return stack;
+    }
+
+    private static GlyphPages.Page pageOf(ItemStack stack, int i) {
+        GlyphPages gp = stack.get(ModComponents.GLYPH_PAGES.get());
+        return gp == null ? GlyphPages.Page.EMPTY : gp.page(i);
+    }
+
+    private static int flowers(GameTestHelper h) {
+        AABB area = new AABB(h.absoluteVec(new Vec3(-1, -1, -1)), h.absoluteVec(new Vec3(12, 6, 12)));
+        return h.getLevel().getEntitiesOfClass(ItemEntity.class, area, e -> MemoryFog.isFlower(e.getItem()))
+                .stream().mapToInt(e -> e.getItem().getCount()).sum();
+    }
+
+    private static List<InkStroke> drawBy(GameTestHelper h, SurfacePlane plane, String recipe, double radius, ServerPlayer by) {
+        Pt c = centre(h, plane);
+        var page = GlyphLibrary.draw(GlyphLibrary.byName(recipe), RandomSource.create(11), false, InkType.CONJURING);
+        double k = radius / GlyphLibrary.OUTER_RADIUS;
+        List<double[]> strokes = new ArrayList<>();
+        for (var st : page.strokes()) {
+            float[] f = st.pts();
+            double[] d = new double[f.length];
+            for (int i = 0; i + 1 < f.length; i += 2) {
+                d[i] = c.x() + f[i] * k;
+                d[i + 1] = c.y() + f[i + 1] * k;
+            }
+            strokes.add(d);
+        }
+        return GlyphService.inscribe(h.getLevel(), plane, strokes, InkType.LASTING, by);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "pact_capture")
+    public static void aBoundWornDownWitchIsTakenNotKilled(GameTestHelper h) {
+        floor(h);
+        ServerPlayer bound = witchAt(h, 2.5, 5.5);
+        ServerPlayer struck = witchAt(h, 8.5, 5.5);
+        ServerPlayer free = witchAt(h, 5.5, 9.5);
+        KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 2));
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    for (ServerPlayer w : List.of(bound, struck, free)) {
+                        vulnerable(w);
+                        hunted(w);
+                    }
+                    float max = bound.getMaxHealth();
+
+                    bound.setHealth(max * 0.4f);
+                    KnightBinding.hold(bound, 100);
+                    bound.hurt(h.getLevel().damageSources().generic(), max * 0.2f);
+                    if (!bound.isAlive() || bound.getHealth() < max * 0.4f - 0.01f)
+                        h.fail("a blow that leaves a bound witch below a third should do no harm, health " + bound.getHealth());
+                    if (Taboo.huntOf(bound) != 0 || Taboo.of(bound) != 0) h.fail("taking the witch should end the hunt and the debt");
+                    if (!MemoryFog.active(bound)) h.fail("the rite should leave the fog");
+                    if (!bound.hasEffect(MobEffects.CONFUSION) || !bound.hasEffect(MobEffects.WEAKNESS)) h.fail("the rite should leave the witch dazed");
+                    if (KnightBinding.isBound(bound)) h.fail("the binding should be let go");
+
+                    struck.setHealth(4);
+                    struck.hurt(h.getLevel().damageSources().mobAttack(knight), 100);
+                    if (!struck.isAlive() || struck.getHealth() < 3.99f) h.fail("a knight's killing blow should take the witch instead, health " + struck.getHealth());
+                    if (Taboo.huntOf(struck) != 0 || !MemoryFog.active(struck)) h.fail("the struck witch should go through the rite");
+
+                    free.setHealth(max * 0.4f);
+                    free.hurt(h.getLevel().damageSources().generic(), max * 0.2f);
+                    if (free.getHealth() > max * 0.25f) h.fail("an unbound witch should just be hurt, health " + free.getHealth());
+                    if (Taboo.huntOf(free) == 0 || MemoryFog.active(free)) h.fail("an unbound witch hurt by something else is not taken");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "pact_rite_wipe")
+    public static void theRiteRubsOutForbiddenGlyphsAndKeepsTheRest(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 5.5, 5.5);
+        RandomSource rnd = RandomSource.create(4);
+        ItemStack torn = GlyphLibrary.forbiddenPageItem(rnd);
+        ItemStack paper = pageWith(new ItemStack(Items.PAPER), "petrification");
+        ItemStack lantern = pageWith(new ItemStack(Items.PAPER), "lantern");
+        String[] quirePages = new String[PageKind.PALM_QUIRE.pages];
+        quirePages[0] = "petrification";
+        quirePages[1] = "lantern";
+        ItemStack quire = pageWith(new ItemStack(ModItems.PALM_QUIRE.get()), quirePages);
+        ItemStack plate = pageWith(new ItemStack(ModItems.GLYPH_PLATE.get()), "petrification");
+        ItemStack primer = GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, rnd);
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(paper.copy(), lantern.copy())));
+        List<ItemStack> carried = List.of(torn, paper, lantern, quire, plate, primer, box);
+        for (int i = 0; i < carried.size(); i++) witch.getInventory().setItem(i, carried.get(i));
+        witch.getEnderChestInventory().setItem(0, paper.copy());
+
+        int wiped = Forgetting.rubOutForbidden(witch);
+
+        if (!pageOf(torn, 0).isEmpty()) h.fail("a crumpled forbidden page should be rubbed out");
+        if (!pageOf(paper, 0).isEmpty()) h.fail("a forbidden page should be rubbed out");
+        if (pageOf(lantern, 0).isEmpty()) h.fail("an ordinary page should be kept");
+        if (!pageOf(quire, 0).isEmpty()) h.fail("the quire's forbidden page should be rubbed out");
+        if (pageOf(quire, 1).isEmpty()) h.fail("the quire's ordinary page should be kept");
+        if (!pageOf(plate, 0).isEmpty()) h.fail("a forbidden Glyph Plate should be rubbed out");
+        List<String> names = primer.get(ModComponents.GRIMOIRE_ENTRIES.get());
+        int petrification = names.indexOf("petrification"), lamp = names.indexOf("lantern");
+        if (petrification >= 0) h.fail("the grimoire should forget which glyph stood on its forbidden page");
+        for (int i = 0; i < names.size(); i++) {
+            if (names.get(i).isEmpty() && !pageOf(primer, i).isEmpty()) h.fail("the grimoire's forbidden page should be rubbed out");
+        }
+        if (lamp < 0 || pageOf(primer, lamp).isEmpty()) h.fail("the grimoire's ordinary pages should be kept");
+        List<ItemStack> inBox = box.get(DataComponents.CONTAINER).stream().toList();
+        if (!pageOf(inBox.get(0), 0).isEmpty() || pageOf(inBox.get(1), 0).isEmpty())
+            h.fail("a carried box should lose its forbidden page and keep the other");
+        if (pageOf(witch.getEnderChestInventory().getItem(0), 0).isEmpty()) h.fail("the ender chest is not touched");
+        if (wiped != 6) h.fail("six forbidden glyphs were carried, rubbed out " + wiped);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "pact_fog_ground")
+    public static void inTheFogAForbiddenGlyphLeavesOneFlowerAndRubsItselfOut(GameTestHelper h) {
+        SurfacePlane plane = floor(h);
+        ServerPlayer witch = witchAt(h, 5.5, 1.5);
+        List<InkStroke> drawn = new ArrayList<>();
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    MemoryFog.start(witch);
+                    drawn.addAll(drawBy(h, plane, "petrification", 1.4, witch));
+                })
+                .thenWaitUntil(() -> {
+                    GlyphLevelData data = GlyphLevelData.get(h.getLevel());
+                    if (drawn.stream().anyMatch(st -> data.get(st.id()) != null)) h.fail("the forgotten glyph should rub itself out");
+                })
+                .thenExecuteAfter(5, () -> {
+                    if (flowers(h) != 1) h.fail("exactly one flower should drop, got " + flowers(h));
+                    ActiveSpell s = spellOn(h, plane);
+                    if (s != null && Taboo.forbidden(s.program)) h.fail("the forbidden glyph must not cast in the fog");
+                    if (Taboo.of(witch) != 0) h.fail("a glyph that never cast is not counted, debt " + Taboo.of(witch));
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "pact_fog_page")
+    public static void inTheFogAForbiddenPageRubsItselfOutAndOrdinaryMagicWorks(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 5.5, 5.5);
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    MemoryFog.start(witch);
+                    witch.setItemInHand(InteractionHand.MAIN_HAND, pageWith(new ItemStack(Items.PAPER), "petrification"));
+                    PageService.handleQuickClose(witch);
+                    if (!pageOf(witch.getMainHandItem(), 0).isEmpty()) h.fail("the forbidden page should rub itself out");
+                    if (flowers(h) != 1) h.fail("exactly one flower should drop, got " + flowers(h));
+                    if (GlyphService.activeSpells(h.getLevel()).stream().anyMatch(s -> witch.getUUID().equals(s.caster) && Taboo.forbidden(s.program)))
+                        h.fail("the forbidden page must not cast in the fog");
+
+                    witch.setItemInHand(InteractionHand.MAIN_HAND, pageWith(new ItemStack(Items.PAPER), "lantern"));
+                    PageService.handleQuickClose(witch);
+                    if (GlyphService.activeSpells(h.getLevel()).stream().noneMatch(s -> witch.getUUID().equals(s.caster) && !s.stopped()))
+                        h.fail("ordinary magic should work in the fog");
+                    if (pageOf(witch.getMainHandItem(), 0).isEmpty()) h.fail("an ordinary page keeps its glyph");
+                    if (flowers(h) != 1) h.fail("ordinary magic leaves no flower");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "pact_fog_time")
+    public static void theFogKeepsThroughRelogAndDeathAndCountsOnlyTimeOnline(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 5.5, 5.5);
+        MemoryFog.start(witch);
+        for (int i = 0; i < 5; i++) MemoryFog.onPlayerTick(new PlayerTickEvent.Post(witch));
+        int left = MemoryFog.left(witch);
+        if (left != MemoryFog.TICKS - 5) h.fail("each tick online should take one off, left " + left);
+        CompoundTag saved = witch.saveWithoutId(new CompoundTag());
+        saved.remove("UUID");
+        h.runAfterDelay(40, () -> {
+            ServerPlayer back = survivor(h);
+            back.load(saved);
+            if (MemoryFog.left(back) != left) h.fail("time away from the server must not count, left " + MemoryFog.left(back) + " vs " + left);
+            ServerPlayer reborn = survivor(h);
+            Taboo.onClone(new PlayerEvent.Clone(reborn, back, true));
+            if (MemoryFog.left(reborn) != left) h.fail("the fog should outlast death");
+            reborn.getPersistentData().putInt(MemoryFog.KEY, 1);
+            MemoryFog.onPlayerTick(new PlayerTickEvent.Post(reborn));
+            if (MemoryFog.active(reborn)) h.fail("the fog should lift when its time is up");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "pact_rite_hunt")
+    public static void theRiteEndsTheHuntAndTheWitnessesForget(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 5.5, 0.5);
+        Villager witness = h.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(5, 1, 5));
+        KnightMoralisEntity knight = h.spawn(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(9, 1, 9));
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    facing(witness, witch);
+                    if (Witnesses.saw(witch) != 1) h.fail("the villager should see it");
+                    hunted(witch);
+                    knight.hunt(witch, 7);
+                    Forgetting.rite(witch, null);
+                    if (Taboo.of(witch) != 0 || Taboo.huntOf(witch) != 0) h.fail("the hunt and the whole debt should be over");
+                    if (Witnesses.talebearerAbout(witness) != null) h.fail("the witness should forget the tale");
+                    if (witness.getBrain().hasMemoryValue(MemoryModuleType.HURT_BY_ENTITY)) h.fail("the witness should forget the fright");
+                    if (witness.getGossips().getReputation(witch.getUUID(), t -> true) < 0) h.fail("the bad word should be taken back");
+                    if (knight.huntId() != 0 || knight.getTarget() != null) h.fail("the knight should stop hunting");
+                })
+                .thenWaitUntil(() -> { if (!knight.isRemoved()) h.fail("the knights should leave"); })
                 .thenSucceed();
     }
 }

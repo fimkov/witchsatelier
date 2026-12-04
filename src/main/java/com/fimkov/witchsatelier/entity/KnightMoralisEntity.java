@@ -224,9 +224,21 @@ public class KnightMoralisEntity extends PathfinderMob {
         return quarry != null && quarry.equals(p.getUUID());
     }
 
+    /** How long a knight that is done walks off before it vanishes. */
+    public static final int LEAVE_TICKS = 80;
+
     public void leave() {
-        if (leaving > 0) return;
-        leaving = 80;
+        leave(LEAVE_TICKS);
+    }
+
+    /** Stops fighting and vanishes (with its arrival light) within {@code ticks}; a knight already going may go sooner. */
+    public void leave(int ticks) {
+        ticks = Math.max(1, ticks);
+        if (leaving > 0) {
+            leaving = Math.min(leaving, ticks);
+            return;
+        }
+        leaving = ticks;
         quarry = null;
         setTarget(null);
         setLastHurtByMob(null);
@@ -392,27 +404,16 @@ public class KnightMoralisEntity extends PathfinderMob {
     }
 
     /**
-     * Sinsinger's Talons: the seal on the black pennant takes hold of the head and erases. The hunt is over and most
-     * of the debt with it; the player wakes where they stood, blind for a moment, slowed and dizzy, with everything
-     * they carried.
+     * Sinsinger's Talons: the seal on the black pennant takes hold of the head and erases. The witch is not killed but
+     * put through the rite of forgetting ({@link Forgetting#rite}): the hunt and the whole debt are over, every
+     * forbidden glyph they carry is rubbed out, and a fog lies over their memory of forbidden magic for a while.
      */
     public static void takeAlive(ServerLevel sl, KnightMoralisEntity knight, ServerPlayer p) {
         Net.toNear(sl, knight.position(), 96, new Payloads.PennantFx(knight.getId(), p.getId(),
                 (float) p.getX(), (float) p.getEyeY(), (float) p.getZ(), 40));
-        Taboo.settle(p, Math.min(Taboo.of(p) / 4, Taboo.HUNTED / 2));
-        p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
-        p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 160, 0));
-        p.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 200, 0));
-        p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 200, 1));
         double eye = p.getEyeY();
         sl.sendParticles(ParticleTypes.SQUID_INK, p.getX(), eye, p.getZ(), 30, 0.3, 0.3, 0.3, 0.05);
-        for (int i = 0; i < 16; i++) {
-            double a = i * Math.PI / 8;
-            sl.sendParticles(ParticleTypes.END_ROD, p.getX() + Math.cos(a) * 0.6, eye, p.getZ() + Math.sin(a) * 0.6, 0,
-                    -Math.cos(a), 0, -Math.sin(a), 0.04);
-        }
-        sl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ILLUSIONER_PREPARE_BLINDNESS, SoundSource.HOSTILE, 1.2f, 0.6f);
-        sl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BELL_RESONATE, SoundSource.HOSTILE, 1f, 0.5f);
+        Forgetting.rite(p, knight);
     }
 
     static class TalonsGoal extends Goal {

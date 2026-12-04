@@ -19,6 +19,14 @@ public final class Taboo {
 
     private Taboo() {}
 
+    /**
+     * Whether a spell is forbidden magic, the kind the Pact counts against its caster (and the knights' rite of
+     * forgetting rubs out, see {@link Forgetting}): petrification.
+     */
+    public static boolean forbidden(com.fimkov.witchsatelier.spell.SpellProgram p) {
+        return p != null && p.form() == com.fimkov.witchsatelier.spell.SpellProgram.Form.PETRIFY;
+    }
+
     public static int of(Player p) {
         return p.getPersistentData().getInt(KEY);
     }
@@ -113,7 +121,7 @@ public final class Taboo {
     public static void onClone(net.neoforged.neoforge.event.entity.player.PlayerEvent.Clone e) {
         var from = e.getOriginal().getPersistentData();
         var to = e.getEntity().getPersistentData();
-        for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG}) {
+        for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG, MemoryFog.KEY}) {
             if (from.contains(k)) to.put(k, from.get(k).copy());
         }
     }
@@ -127,10 +135,15 @@ public final class Taboo {
 
     /** Ends the hunt for this player, leaves at most {@code keep} of the debt, and sends the knights away. */
     public static void settle(ServerPlayer p, int keep) {
+        settle(p, keep, KnightMoralisEntity.LEAVE_TICKS);
+    }
+
+    /** As {@link #settle(ServerPlayer, int)}, with the knights gone within {@code leaveTicks}. */
+    public static void settle(ServerPlayer p, int keep, int leaveTicks) {
         p.getPersistentData().putInt(KEY, Math.max(0, Math.min(of(p), keep)));
         endHunt(p);
         KnightBinding.release(p);
         for (KnightMoralisEntity k : p.serverLevel().getEntitiesOfClass(KnightMoralisEntity.class, new AABB(p.blockPosition()).inflate(96)))
-            if (k.isHunting(p) || k.getTarget() == p) k.leave();
+            if (k.isHunting(p) || k.getTarget() == p) k.leave(leaveTicks);
     }
 }

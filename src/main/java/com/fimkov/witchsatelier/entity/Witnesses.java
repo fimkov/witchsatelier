@@ -188,6 +188,36 @@ public final class Witnesses {
         return true;
     }
 
+    /**
+     * The knights' rite of forgetting reaches the witnesses too: every villager within reach of the witch forgets what
+     * it saw of her. A tale not yet told is dropped with the bad word it took, the fright is gone, and the witch's own
+     * last sighting is forgotten, so the next one counts afresh. Nothing is taken off the debt here: the rite clears
+     * it whole. Returns how many villagers forgot something.
+     */
+    public static int forgetAll(ServerLevel level, ServerPlayer p) {
+        p.getPersistentData().remove(SEEN_AT);
+        UUID by = p.getUUID();
+        int forgot = 0;
+        for (Villager v : level.getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(ACT_REACH))) {
+            boolean knew = false;
+            CompoundTag t = tale(v);
+            if (t != null && t.hasUUID(BY) && by.equals(t.getUUID(BY))) {
+                int gossiped = t.getInt(GOSSIPED);
+                if (gossiped > 0) v.getGossips().remove(by, GossipType.MINOR_NEGATIVE, gossiped);
+                v.getPersistentData().remove(TALE);
+                v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+                knew = true;
+            }
+            if (v.getBrain().getMemory(MemoryModuleType.HURT_BY_ENTITY).filter(e -> e == p).isPresent()) {
+                v.getBrain().eraseMemory(MemoryModuleType.HURT_BY);
+                v.getBrain().eraseMemory(MemoryModuleType.HURT_BY_ENTITY);
+                knew = true;
+            }
+            if (knew) forgot++;
+        }
+        return forgot;
+    }
+
     public static void onDeath(LivingDeathEvent e) {
         if (!(e.getEntity() instanceof Villager v) || !(e.getSource().getEntity() instanceof ServerPlayer p)) return;
         if (p.getUUID().equals(talebearerAbout(v))) Taboo.add(p, SILENCED);

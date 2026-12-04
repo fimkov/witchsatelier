@@ -142,6 +142,15 @@ public class GlyphPlateBlockEntity extends BlockEntity {
     }
 
     private void wake(ServerLevel sl, BlockState state) {
+        if (!woke && owner != null && sl.getServer().getPlayerList().getPlayer(owner) instanceof ServerPlayer sp
+                && com.fimkov.witchsatelier.entity.MemoryFog.active(sp) && com.fimkov.witchsatelier.entity.Forgetting.forbidden(page)) {
+            // the rite of forgetting: set down in the fog, a forbidden glyph slips from memory and leaves a flower
+            page = Page.EMPTY;
+            spent = true;
+            com.fimkov.witchsatelier.entity.MemoryFog.bloom(sl, GlyphPlateBlock.faceCenter(worldPosition, state));
+            sync();
+            return;
+        }
         Direction out = GlyphPlateBlock.outward(state);
         ActiveSpell s = wakeSpell(sl, page, owner, woke, GlyphPlateBlock.frame(state), GlyphPlateBlock.faceCenter(worldPosition, state),
                 SurfacePlane.of(worldPosition.relative(out.getOpposite()), out));

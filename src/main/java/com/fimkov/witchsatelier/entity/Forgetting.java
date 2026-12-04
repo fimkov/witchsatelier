@@ -1,0 +1,217 @@
+package com.fimkov.witchsatelier.entity;
+
+import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
+import com.fimkov.witchsatelier.glyph.page.GlyphPages;
+import com.fimkov.witchsatelier.glyph.page.GlyphPages.Page;
+import com.fimkov.witchsatelier.glyph.page.HeldPages;
+import com.fimkov.witchsatelier.glyph.page.PageKind;
+import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.glyph.recognize.GlyphAnalyzer;
+import com.fimkov.witchsatelier.glyph.recognize.GlyphReading;
+import com.fimkov.witchsatelier.glyph.recognize.Pt;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.registry.ModComponents;
+import com.fimkov.witchsatelier.spell.ActiveSpell;
+import com.fimkov.witchsatelier.spell.GlyphFrame;
+import com.fimkov.witchsatelier.spell.SpellCompiler;
+import com.fimkov.witchsatelier.spell.SpellProgram;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The Knights Moralis do not kill the witch they hunt: they take her and erase what she knows of forbidden magic.
+ * <p>
+ * Capture: while a hunt is on, a blow that would leave the hunted player below {@link #CAPTURE_HEALTH} of their health
+ * while the knights' binding light holds them ({@link KnightBinding}), or any knight's blow that would kill them, does
+ * no harm; the rite of forgetting runs instead. Sinsinger's Talons end in the same rite.
+ * <p>
+ * The rite ({@link #rite}): the player's screen is rubbed out to white like a page and comes back, they are left dizzy
+ * and weak for a minute, every forbidden glyph they carry is rubbed out (pages, crumpled pages, palm quires, Glyph
+ * Plates, grimoires and anything else holding glyph pages, and what such things hold in turn; not the ender chest, not
+ * plates already set down), a fog lies over their memory of forbidden magic ({@link MemoryFog}), the hunt and the whole
+ * debt are over, the knights go, and the villagers nearby forget what they saw ({@link Witnesses#forgetAll}).
+ */
+public final class Forgetting {
+    /** The share of their health below which a bound, hunted player is taken. */
+    public static final float CAPTURE_HEALTH = 0.3f;
+    /** How long the rite leaves the player dizzy and weak. */
+    public static final int DAZE_TICKS = 60 * 20;
+    /** The knights vanish about when the page is white. */
+    public static final int LEAVE_TICKS = 30;
+
+    private static final int NESTED = 2;
+
+    private Forgetting() {}
+
+    /** Whether this blow to a hunted player is the one at which the knights take them, given the health it would leave. */
+    public static boolean captures(ServerPlayer p, DamageSource source, float healthLeft) {
+        if (p.isCreative() || p.isSpectator() || !p.isAlive() || Taboo.huntOf(p) == 0) return false;
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return false;
+        if (KnightBinding.isBound(p) && healthLeft < p.getMaxHealth() * CAPTURE_HEALTH) return true;
+        return source.getEntity() instanceof KnightMoralisEntity && healthLeft <= 0;
+    }
+
+    /** Last word on a blow to a player (after armour and the like): a capturing blow does nothing and the rite runs. */
+    public static void onDamage(LivingDamageEvent.Pre e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || e.getNewDamage() <= 0) return;
+        // absorption is taken after this event, so only what gets past it reaches the health
+        float dealt = Math.max(0, e.getNewDamage() - p.getAbsorptionAmount());
+        if (dealt <= 0 || !captures(p, e.getSource(), p.getHealth() - dealt)) return;
+        e.setNewDamage(0);
+        rite(p, e.getSource().getEntity() instanceof KnightMoralisEntity k ? k : null);
+    }
+
+    /** The rite of forgetting on this player; {@code by} is the knight that took them, if any. */
+    public static void rite(ServerPlayer p, @Nullable KnightMoralisEntity by) {
+        ServerLevel sl = p.serverLevel();
+        for (ActiveSpell s : GlyphService.activeSpells(sl)) {
+            if (!s.stopped() && s.program.has(SpellProgram.BIND) && s.caster != null && sl.getEntity(s.caster) instanceof KnightMoralisEntity)
+                GlyphService.stop(sl, s);
+        }
+        Witnesses.forgetAll(sl, p);
+        Taboo.settle(p, 0, LEAVE_TICKS);
+        if (by != null) by.leave(LEAVE_TICKS);
+        rubOutForbidden(p);
+        MemoryFog.start(p);
+
+        p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        p.removeEffect(MobEffects.WEAKNESS);
+        p.addEffect(new MobEffectInstance(MobEffects.CONFUSION, DAZE_TICKS, 0));
+        p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, DAZE_TICKS, 0));
+
+        Net.toPlayer(p, new Payloads.RiteFade());
+        p.displayClientMessage(Component.translatable("message.witchsatelier.rite_of_forgetting"), true);
+        double eye = p.getEyeY();
+        for (int i = 0; i < 16; i++) {
+            double a = i * Math.PI / 8;
+            sl.sendParticles(ParticleTypes.END_ROD, p.getX() + Math.cos(a) * 0.6, eye, p.getZ() + Math.sin(a) * 0.6, 0,
+                    -Math.cos(a), 0, -Math.sin(a), 0.04);
+        }
+        sl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ILLUSIONER_PREPARE_BLINDNESS, SoundSource.HOSTILE, 0.8f, 0.6f);
+        sl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BELL_RESONATE, SoundSource.HOSTILE, 0.6f, 0.5f);
+    }
+
+    /**
+     * Rubs out every forbidden glyph the player carries: the inventory, the item held on the cursor and the crafting
+     * grid, and whatever a carried shulker box or bundle holds. Returns how many glyphs were rubbed out.
+     */
+    public static int rubOutForbidden(ServerPlayer p) {
+        int n = 0;
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) n += rubOutForbidden(inv.getItem(i), 0);
+        n += rubOutForbidden(p.containerMenu.getCarried(), 0);
+        var grid = p.inventoryMenu.getCraftSlots();
+        for (int i = 0; i < grid.getContainerSize(); i++) n += rubOutForbidden(grid.getItem(i), 0);
+        if (n > 0) {
+            inv.setChanged();
+            p.containerMenu.broadcastChanges();
+        }
+        return n;
+    }
+
+    /** Rubs out the forbidden glyphs on one stack (and in what it holds), in place; how many. */
+    public static int rubOutForbidden(ItemStack stack, int depth) {
+        if (stack.isEmpty()) return 0;
+        int n = 0;
+        GlyphPages gp = stack.get(ModComponents.GLYPH_PAGES.get());
+        if (gp != null) {
+            PageKind kind = PageKind.of(stack);
+            List<String> names = stack.get(ModComponents.GRIMOIRE_ENTRIES.get());
+            for (int i = 0; i < gp.pages().size(); i++) {
+                boolean named = names != null && i < names.size() && forbiddenRecipe(names.get(i));
+                if (named || forbidden(gp.page(i), kind)) {
+                    rubOut(stack, i);
+                    n++;
+                }
+            }
+        }
+        if (depth >= NESTED) return n;
+        ItemContainerContents box = stack.get(DataComponents.CONTAINER);
+        if (box != null && box != ItemContainerContents.EMPTY) {
+            NonNullList<ItemStack> items = NonNullList.withSize(Math.max(1, box.getSlots()), ItemStack.EMPTY);
+            box.copyInto(items);
+            int inside = 0;
+            for (ItemStack s : items) inside += rubOutForbidden(s, depth + 1);
+            if (inside > 0) stack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(items));
+            n += inside;
+        }
+        BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null && !bundle.isEmpty()) {
+            List<ItemStack> items = new ArrayList<>();
+            bundle.itemCopyStream().forEach(items::add);
+            int inside = 0;
+            for (ItemStack s : items) inside += rubOutForbidden(s, depth + 1);
+            if (inside > 0) stack.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(items));
+            n += inside;
+        }
+        return n;
+    }
+
+    /**
+     * Rubs page {@code i} of a stack clean, in place: the glyph is gone, a library grimoire no longer knows which recipe
+     * stood there (so it cannot draw it back), and a held spell from it stops as when its glyph is rubbed by hand.
+     */
+    public static void rubOut(ItemStack stack, int i) {
+        GlyphPages gp = stack.get(ModComponents.GLYPH_PAGES.get());
+        if (gp == null || i < 0 || i >= gp.pages().size()) return;
+        GlyphPages clean = gp.withPage(i, Page.EMPTY);
+        PageKind kind = PageKind.of(stack);
+        if (kind != null) PageService.save(stack, kind, clean);
+        else {
+            stack.set(ModComponents.GLYPH_PAGES.get(), clean);
+            HeldPages.prune(stack, clean);
+        }
+        List<String> names = stack.get(ModComponents.GRIMOIRE_ENTRIES.get());
+        if (names != null && i < names.size() && !names.get(i).isEmpty()) {
+            List<String> left = new ArrayList<>(names);
+            left.set(i, "");
+            stack.set(ModComponents.GRIMOIRE_ENTRIES.get(), List.copyOf(left));
+        }
+    }
+
+    /** Whether a library recipe of this name is a forbidden glyph. */
+    static boolean forbiddenRecipe(String name) {
+        if (name == null || name.isEmpty()) return false;
+        for (GlyphLibrary.Recipe r : GlyphLibrary.FORBIDDEN) if (r.name().equals(name)) return true;
+        return false;
+    }
+
+    /** Whether the glyph drawn on a page reads as forbidden magic (the Pact's own test, {@link Taboo#forbidden}). */
+    public static boolean forbidden(Page page, @Nullable PageKind kind) {
+        if (page == null || page.isEmpty()) return false;
+        try {
+            List<List<Pt>> pts = PageService.pointsOf(page);
+            GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS ? PageKind.joinSoles(pts) : pts, PageService.PAGE_INK);
+            if (r.ring() == null) return false;
+            return Taboo.forbidden(SpellCompiler.compile(r, GlyphFrame.facing(new Vec3(0, 1, 0)), Vec3.ZERO, 1, 1, 1, 0));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    public static boolean forbidden(Page page) {
+        return forbidden(page, null);
+    }
+}
