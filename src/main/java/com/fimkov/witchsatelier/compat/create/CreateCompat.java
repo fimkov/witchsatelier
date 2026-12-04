@@ -1,7 +1,9 @@
 package com.fimkov.witchsatelier.compat.create;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.registry.ModBlocks;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
 import com.simibubi.create.api.stress.BlockStressValues;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -50,9 +52,16 @@ public final class CreateCompat {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
-        modBus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(CreateCompat::registerStress));
+        modBus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(() -> {
+            registerStress();
+            // a Glyph Plate keeps its spell going while it rides a contraption
+            MovementBehaviour.REGISTRY.register(ModBlocks.GLYPH_PLATE.get(), new PlateMovement());
+        }));
         modBus.addListener(CreateCompat::fillTab);
-        modBus.addListener((RegisterGameTestsEvent e) -> e.register(GlyphPressGameTests.class));
+        modBus.addListener((RegisterGameTestsEvent e) -> {
+            e.register(GlyphPressGameTests.class);
+            e.register(PlateMovementGameTests.class);
+        });
         if (FMLEnvironment.dist == Dist.CLIENT) GlyphPressClient.init(modBus);
     }
 

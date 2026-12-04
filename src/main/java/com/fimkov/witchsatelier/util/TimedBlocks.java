@@ -48,6 +48,26 @@ public final class TimedBlocks {
         return false;
     }
 
+    /**
+     * Puts the block timed at {@code pos} back right away, as if its time were up; where its chunk is not loaded, as
+     * soon as it is.
+     */
+    public static void clear(ServerLevel level, BlockPos pos) {
+        List<Entry> list = ALL.get(level.dimension());
+        if (list == null) return;
+        for (int i = 0; i < list.size(); i++) {
+            Entry e = list.get(i);
+            if (!e.pos.equals(pos)) continue;
+            if (!level.isLoaded(pos)) {
+                list.set(i, new Entry(e.pos, e.placed, e.original, 0));
+                return;
+            }
+            if (level.getBlockState(pos) == e.placed) level.setBlock(pos, e.original, 3);
+            list.remove(i);
+            return;
+        }
+    }
+
     public static void tick(ServerLevel level) {
         List<Entry> list = ALL.get(level.dimension());
         if (list == null || list.isEmpty()) return;

@@ -121,6 +121,16 @@ public record SpellProgram(
                 focused, gentle, spread, vortex, bolts, misfire, hidden, birds, posed, cushion, mods);
     }
 
+    /**
+     * This program carried along rigidly: {@code place} maps its origin and {@code turn} its normal and direction, its
+     * layers' too (a Glyph Plate riding a Create contraption, see {@link ActiveSpell#follow}).
+     */
+    public SpellProgram moved(java.util.function.UnaryOperator<Vec3> place, java.util.function.UnaryOperator<Vec3> turn) {
+        List<SpellProgram> ml = layers.isEmpty() ? layers : layers.stream().map(l -> l.moved(place, turn)).toList();
+        return new SpellProgram(element, centerSign, form, inverted, place.apply(origin), turn.apply(normal), turn.apply(direction),
+                radius, power, duration, focused, gentle, spread, vortex, bolts, misfire, hidden, birds, ml, cushion, mods);
+    }
+
     public SpellProgram withForm(Form f) {
         return new SpellProgram(element, centerSign, f, inverted, origin, normal, direction, radius, power, duration,
                 focused, gentle, spread, vortex, bolts, misfire, hidden, birds, layers, cushion, mods);
