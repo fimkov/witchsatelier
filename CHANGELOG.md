@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Light glyph's lantern is drawn like a manga lamp: a soft glowing orb in hand-inked rings, a faint magic circle and fine rays, with a calm twinkle now and then, instead of flat discs and a swarm of stars.
+- Windowways keep their roles and partners across restarts even when a newer version reads their ink a little differently.
+- Crossing a Windowway no longer pushes you aside on landing when the far window faces away from the near one, and the crossing frames no longer flash ink.
+- A window seen through another window shows as its disc instead of a torn band.
+- Leaving a world lets go of Glyph Plate meshes at once.
 - The ink flash is held longer and drawn boldly enough to read on a bright shader-pack picture, and it comes every time the shoes catch a real fall (six blocks or more), never for a hop.
 - A page or palm quire page whose ring you closed wakes its spell again by itself when it comes back into your hand with its glyph unchanged (taken up again, the hotbar turned back, the hands swapped, the quire turned back to it, or after rejoining), with no need to press V; a rubbed or changed glyph still needs its ring closed anew, and volleys, bursts and broken stone still go off only once.
 - A palm quire's pages can be rubbed out with a right-drag, like paper.
