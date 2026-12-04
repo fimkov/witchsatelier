@@ -16,7 +16,7 @@ import org.joml.Matrix4f;
 
 /** Draws a plate's glyph on its face: ink while dark, glowing in its element's colour while its spell shines. */
 public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEntity> {
-    private static final int SPENT = 0xFF5A5A60;
+    static final int SPENT = 0xFF5A5A60;
 
     public GlyphPlateRenderer(BlockEntityRendererProvider.Context ctx) {}
 
@@ -34,20 +34,42 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
         float w = (float) (PageService.PAGE_INK * s);
 
         Matrix4f m = ps.last().pose();
+        int glowArgb = withAlpha(be.color(), (int) (40 + 40 * breath));
+        double coreT = 0.55 + 0.25 * breath;
+        // the glyph's lines are worked out once and kept: drawn from the graphics card after the pass's block entities,
+        // or (where that cannot be) copied into this buffer
+        if (PlateMeshes.note(be, m, lit, glowArgb, be.color(), coreT)) return;
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
+        if (InkCache.enabled) {
+            PlateMeshes.emit(be, vc, m, lit, glowArgb, be.color(), coreT);
+            return;
+        }
         for (PageStroke st : be.page().strokes()) {
             if (st.ink().invisible && !lit) continue;
             if (lit) {
-                line(vc, m, f, c, st.pts(), s, w * 2.8f, 0.004, withAlpha(be.color(), (int) (40 + 40 * breath)));
-                line(vc, m, f, c, st.pts(), s, w, 0.006, 0xFF000000 | mix(st.ink().color, be.color(), 0.55 + 0.25 * breath));
+                line(vc, m, f, c, st.pts(), s, w * 2.8f, 0.004, glowArgb);
+                line(vc, m, f, c, st.pts(), s, w, 0.006, 0xFF000000 | mix(st.ink().color, be.color(), coreT));
             } else {
                 line(vc, m, f, c, st.pts(), s, w, 0.004, be.spent() ? SPENT : st.ink().color | 0xFF000000);
             }
         }
     }
 
+    /** Where {@link #line} puts its corners (in block-local space). */
+    interface Sink {
+        void vertex(double x, double y, double z);
+    }
+
+    private static Sink sink(VertexConsumer vc, Matrix4f m, int argb) {
+        return (x, y, z) -> vc.addVertex(m, (float) x, (float) y, (float) z).setColor(argb);
+    }
+
     static void line(VertexConsumer vc, Matrix4f m, GlyphPlateBlock.Frame f, Vec3 c, float[] pts, float s, float w,
-                             double lift, int argb) {
+                     double lift, int argb) {
+        line(sink(vc, m, argb), f, c, pts, s, w, lift);
+    }
+
+    static void line(Sink out, GlyphPlateBlock.Frame f, Vec3 c, float[] pts, float s, float w, double lift) {
         int n = pts.length / 2;
         float hw = w / 2;
         Vec3 base = c.add(f.normal().scale(lift));
@@ -59,22 +81,23 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
             dy /= len;
             x0 -= dx * hw; y0 -= dy * hw; x1 += dx * hw; y1 += dy * hw;
             double nx = -dy * hw, ny = dx * hw;
-            vertex(vc, m, base.add(f.planeVector(x0 - nx, y0 - ny)), argb);
-            vertex(vc, m, base.add(f.planeVector(x0 + nx, y0 + ny)), argb);
-            vertex(vc, m, base.add(f.planeVector(x1 + nx, y1 + ny)), argb);
-            vertex(vc, m, base.add(f.planeVector(x1 - nx, y1 - ny)), argb);
+            corner(out, base, f, x0 - nx, y0 - ny);
+            corner(out, base, f, x0 + nx, y0 + ny);
+            corner(out, base, f, x1 + nx, y1 + ny);
+            corner(out, base, f, x1 - nx, y1 - ny);
         }
     }
 
-    private static void vertex(VertexConsumer vc, Matrix4f m, Vec3 p, int argb) {
-        vc.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(argb);
+    private static void corner(Sink out, Vec3 base, GlyphPlateBlock.Frame f, double u, double v) {
+        Vec3 p = base.add(f.planeVector(u, v));
+        out.vertex(p.x, p.y, p.z);
     }
 
     static int withAlpha(int rgb, int a) {
         return (Math.max(0, Math.min(255, a)) << 24) | (rgb & 0xFFFFFF);
     }
 
-    private static int mix(int a, int b, double t) {
+    static int mix(int a, int b, double t) {
         int r = (int) (((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
         int g = (int) (((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
         int bl = (int) ((a & 255) * (1 - t) + (b & 255) * t);

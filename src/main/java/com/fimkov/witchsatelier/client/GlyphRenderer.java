@@ -47,11 +47,16 @@ public final class GlyphRenderer {
         TraceGuide.render(vc, pose, cam, w);
         // the view is the eye's own (in a Windowway's view pass too, whose eye and view go together)
         view = cam.equals(e.getCamera().getPosition()) ? e.getFrustum() : null;
+        // in the eye's own view, kept ink is drawn from the graphics card (not in Iris's shadow map); elsewhere it is
+        // copied into the frame's buffer
+        card = view != null && !InkCache.shadowPass();
         try {
             glyphs(vc, pose, cam, time, w, me, null);
         } finally {
             view = null;
+            card = false;
         }
+        InkMeshes.draw(pose, cam);
 
         BadAppleShow.render(vc, pose, cam, w);
 
@@ -135,6 +140,7 @@ public final class GlyphRenderer {
     /** The glyphs written in the world; with {@code far}, only those round its far window. */
     private static void glyphs(VertexConsumer vc, Matrix4f pose, Vec3 cam, double time, float w, UUID me,
                                com.fimkov.witchsatelier.client.portal.FarLook far) {
+        InkMeshes.Out out = new InkMeshes.Out(vc, pose, cam, card && far == null);
         for (ClientGlyphs.Entry en : ClientGlyphs.INSTANCE.all()) {
             InkStroke s = en.stroke();
 
@@ -157,6 +163,9 @@ public final class GlyphRenderer {
                     : com.fimkov.witchsatelier.client.portal.WindowwayClient.hidesInk(plane, uv, s.size())) continue;
             byte[] worn = ClientGlyphs.INSTANCE.wear(s.id());
             if (worn != null && worn.length != s.size()) worn = null;
+            // ink not on a ship (whose ink moves with it) is kept worked out
+            if (InkCache.enabled && plane.toWorld(uv[0], uv[1], 0).distanceToSqr(at) <= 1e-8
+                    && keptInk(out, en, s, plane, uv, w, time, worn)) continue;
             switch (s.state()) {
                 case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, OFFSET, worn, s.id(), s.ink().color);
                 case SPENT -> drawInk(vc, pose, cam, plane, uv, s.size(), w, SPENT, OFFSET, worn, s.id(), SPENT);
@@ -189,6 +198,58 @@ public final class GlyphRenderer {
             }
         }
     }
+
+    /**
+     * Hands the stroke to {@link InkMeshes} where its look is a kept shape in one colour a layer (or, worn, in colours
+     * that only change as it wears); false leaves it to be drawn per frame. Colours are worked out as below.
+     */
+    private static boolean keptInk(InkMeshes.Out out, ClientGlyphs.Entry en, InkStroke s, SurfacePlane plane, double[] uv, float w, double time, byte[] worn) {
+        int n = s.size();
+        Vec3 origin = plane.toWorld(uv[0], uv[1], 0);
+        switch (s.state()) {
+            case IDLE, SPENT -> {
+                int col = s.state() == StrokeState.IDLE ? s.ink().color : SPENT;
+                if (worn == null || n < 2) {
+                    InkMeshes.layer(out, uv, origin, w, OFFSET, col, false, white(plane, uv, n, w, OFFSET));
+                } else {
+                    // built right here when the wear (or colour) changed
+                    long key = (long) java.util.Arrays.hashCode(worn) << 32 ^ (col & 0xFFFFFFFFL);
+                    InkMeshes.worn(out, uv, origin, key, (into, id, o) ->
+                            withFrame(plane, uv, n, () -> drawWorn(into, id, o, plane, uv, n, w, col, OFFSET, worn, s.id(), col)));
+                }
+                return true;
+            }
+            case ACTIVE -> {
+                if ((s.color() >>> 24 & 0xFF) == 1) {
+                    double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
+                    InkMeshes.layer(out, uv, origin, w * 2.6f, OFFSET * 0.6, withAlpha(s.color() & 0xFFFFFF, (int) (14 + 26 * breath)), true, white(plane, uv, n, w * 2.6f, OFFSET * 0.6));
+                    InkMeshes.layer(out, uv, origin, w, OFFSET * 1.4, withAlpha(mix(s.ink().color, s.color() & 0xFFFFFF, 0.15 + 0.15 * breath), 255), false, white(plane, uv, n, w, OFFSET * 1.4));
+                    return true;
+                }
+                if (worn != null) return false;
+                double since = time - (en.until() - en.duration());
+                double lit = en.duration() > 0 && since >= 0 ? Math.min(1, since / IGNITE) : 1;
+                if (lit < 1) return false;
+                double left = en.duration() > 0 ? Math.max(0, Math.min(1, (en.until() - time) / en.duration())) : 1;
+                double life = 0.25 + 0.75 * left;
+                if (left < 0.2) life *= 0.6 + 0.4 * Math.abs(Math.sin(time * 0.9));
+                double pulse = 0.75 + 0.25 * Math.sin(time * 0.25 + s.id());
+                int glow = withAlpha(s.color(), (int) (80 * pulse * life));
+                int core = withAlpha(mix(s.ink().color, brighten(s.color(), pulse), life), 255);
+                InkMeshes.layer(out, uv, origin, w * 3.5f, OFFSET * 0.6, glow, true, white(plane, uv, n, w * 3.5f, OFFSET * 0.6));
+                InkMeshes.layer(out, uv, origin, w, OFFSET * 1.4, core, false, white(plane, uv, n, w, OFFSET * 1.4));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A stroke's lines in white, for a kept layer drawn in its colour of the moment. */
+    private static InkMeshes.Build white(SurfacePlane plane, double[] uv, int n, float width, double offset) {
+        return (out, id, o) -> drawStrokeAt(out, id, o, plane, uv, n, width, 0xFFFFFFFF, offset);
+    }
+
+    private static boolean card;
 
     /** Strokes others are drawing right now; with {@code far}, only those round its far window. */
     private static void liveStrokes(VertexConsumer vc, Matrix4f pose, Vec3 cam, float w, com.fimkov.witchsatelier.client.portal.FarLook far) {
