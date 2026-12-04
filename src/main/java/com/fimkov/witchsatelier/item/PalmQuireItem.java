@@ -43,7 +43,9 @@ public class PalmQuireItem extends Item {
         GlyphPages.Page page = torn ? PageService.pages(other, PageKind.TORN_PAGE).page(0) : GlyphPages.Page.EMPTY;
         int at = pages.isEmpty() ? 0 : gp.current() + 1;
         pages.add(at, page);
+        boolean closed = torn && com.fimkov.witchsatelier.glyph.page.HeldPages.closed(other, page);
         self.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.copyOf(pages), at));
+        if (closed) com.fimkov.witchsatelier.glyph.page.HeldPages.markClosed(self, page);
         other.shrink(1);
         player.playSound(SoundEvents.BOOK_PAGE_TURN, 0.8f, 1.2f);
         return true;

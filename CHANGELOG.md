@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The ink flash is held longer and drawn boldly enough to read on a bright shader-pack picture, and it comes every time the shoes catch a real fall (six blocks or more), never for a hop.
+- A page or palm quire page whose ring you closed wakes its spell again by itself when it comes back into your hand with its glyph unchanged (taken up again, the hotbar turned back, the hands swapped, the quire turned back to it, or after rejoining), with no need to press V; a rubbed or changed glyph still needs its ring closed anew, and volleys, bursts and broken stone still go off only once.
 
 ## 1.6.2
 

@@ -81,6 +81,7 @@ public final class ServerEvents {
             TimedBlocks.restoreAll(level);
         }
         com.fimkov.witchsatelier.glyph.page.DroppedPages.clear();
+        com.fimkov.witchsatelier.glyph.page.PageWake.clear();
     }
 
     private static void onPiston(PistonEvent.Post e) {

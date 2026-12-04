@@ -107,7 +107,7 @@ public final class PageService {
         int p = Math.floorMod(page, gp.pages().size());
         gp = gp.withPage(p, gp.page(p).with(new PageStroke(pts, supply.ink))).withCurrent(p);
         save(stack, kind, gp);
-        evaluate(player, hand, stack, kind, p);
+        evaluate(player, hand, stack, kind, p, false);
     }
 
     /** The length of a stroke sent for a page, in page units, or -1 when a point is not a number or lies far off the page. */
@@ -199,11 +199,15 @@ public final class PageService {
         if (gp.pages().isEmpty()) return;
         int p = Math.floorMod(page, gp.pages().size());
         Page torn = gp.page(p);
+        boolean closed = HeldPages.closed(stack, torn);
         List<Page> left = new ArrayList<>(gp.pages());
         left.remove(p);
-        stack.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.copyOf(left), left.isEmpty() ? 0 : Math.min(p, left.size() - 1)));
+        GlyphPages kept = new GlyphPages(List.copyOf(left), left.isEmpty() ? 0 : Math.min(p, left.size() - 1));
+        stack.set(ModComponents.GLYPH_PAGES.get(), kept);
+        HeldPages.prune(stack, kept);
         ItemStack crumpled = new ItemStack(ModItems.TORN_PAGE.get());
         crumpled.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.of(torn), 0));
+        if (closed) HeldPages.markClosed(crumpled, torn); // the glyph goes with the page as it was: closed it stays
         player.drop(crumpled, false, true);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.PAGE_TEAR.get(), SoundSource.PLAYERS, 1f, 1f);
     }
@@ -242,7 +246,7 @@ public final class PageService {
                 save(stack, kind, gp);
             }
         }
-        evaluate(player, hand, stack, kind, p);
+        evaluate(player, hand, stack, kind, p, false);
     }
 
     private static boolean castable(ItemStack stack) {
@@ -250,7 +254,27 @@ public final class PageService {
         return k != null && !k.readOnly() && k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.WITCH_GRIMOIRE;
     }
 
-    private static void evaluate(ServerPlayer player, InteractionHand hand, ItemStack stack, PageKind kind, int page) {
+    /**
+     * Wakes the spell of the page shown in that hand by itself, as closing its ring again would, when the page comes back
+     * into the hand: only for a page (or a quire open at a page) whose ring was closed and held its spell, the glyph
+     * unchanged since, and only a spell that holds on a page. Nothing that goes off once is cast this way, and a spell
+     * already held from a page with that drawing is left alone. Whether it woke.
+     */
+    public static boolean resume(ServerPlayer player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        PageKind kind = PageKind.of(stack);
+        if (kind == null || !HeldPages.holding(kind) || !castable(stack)) return false;
+        Page shown = HeldPages.shownOf(stack);
+        if (shown == null || !HeldPages.closed(stack, shown)) return false;
+        if (HeldPages.running(player.serverLevel(), player.getUUID(), shown) != null) return false;
+        int p = kind == PageKind.PALM_QUIRE ? pages(stack, kind).current() : 0;
+        evaluate(player, hand, stack, kind, p, true);
+        if (HeldPages.running(player.serverLevel(), player.getUUID(), shown) == null) return false;
+        Witnesses.saw(player); // seen at it as when the ring is closed by hand
+        return true;
+    }
+
+    private static void evaluate(ServerPlayer player, InteractionHand hand, ItemStack stack, PageKind kind, int page, boolean resume) {
         if (kind == PageKind.WITCH_GRIMOIRE) return;
         GlyphPages gp = pages(stack, kind);
         Page pg = gp.page(page);
@@ -266,7 +290,7 @@ public final class PageService {
             return;
         }
         if (HeldPages.holding(kind) && HeldPages.running(player.serverLevel(), player.getUUID(), pg) != null) return;
-        DrawingDump.savePage(points(pg), PAGE_INK, r);
+        if (!resume) DrawingDump.savePage(points(pg), PAGE_INK, r);
         double len = 0, pot = 0, dur = 0, mis = 0;
         for (int i : r.usedStrokes()) {
             PageStroke s = pg.strokes().get(i);
@@ -286,6 +310,7 @@ public final class PageService {
         Vec3 origin = player.getEyePosition().add(look.scale(0.9)).subtract(0, 0.25, 0);
         SpellProgram program = SpellCompiler.compile(r, GlyphFrame.facing(look), origin, kind.scale, pot / len, dur / len, mis / len);
         if (program.form() == Form.FIZZLE) {
+            if (resume) return;
             GlyphService.fizzle(level, origin, GlyphFrame.facing(look), 0.35);
             LOGGER.debug("[page] {}", GlyphService.describeOpen(r));
             return;
@@ -295,6 +320,8 @@ public final class PageService {
                 || (program.form() == Form.PULL && program.has(SpellProgram.BEND));
         if (program.element() == Sigil.EARTH && program.form() == Form.BEAM) program = program.withForm(Form.BOLTS);
         HeldPages.Outcome outcome = HeldPages.outcome(kind, !needsSurface && GlyphPlateBlockEntity.fits(program));
+        // waking by itself only ever brings back a spell the page holds: what goes off once needs its ring closed by hand
+        if (resume && outcome != HeldPages.Outcome.HOLD) return;
         if (needsSurface) {
             BlockHitResult hit = level.clip(new ClipContext(player.getEyePosition(), player.getEyePosition().add(look.scale(8)),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
@@ -310,8 +337,10 @@ public final class PageService {
             spell.ticksLeft = Math.min(spell.ticksLeft, HELD_TICKS);
         } else {
             var spell = GlyphService.startSpell(level, null, program, player, true);
-            if (outcome == HeldPages.Outcome.HOLD) spell.heldPage = pg;
-            else spell.ticksLeft = Math.min(spell.ticksLeft, HELD_TICKS);
+            if (outcome == HeldPages.Outcome.HOLD) {
+                spell.heldPage = pg;
+                HeldPages.markClosed(stack, pg);
+            } else spell.ticksLeft = Math.min(spell.ticksLeft, HELD_TICKS);
         }
         if (program.form() == Form.PETRIFY) Taboo.add(player, 40);
         MagicTrigger.cast(player, program, "page");
@@ -429,10 +458,12 @@ public final class PageService {
         boolean any = gp.pages().stream().anyMatch(pg -> !pg.isEmpty());
         if (!any && (kind == PageKind.PAPER)) {
             stack.remove(ModComponents.GLYPH_PAGES.get());
+            stack.remove(ModComponents.CLOSED_GLYPHS.get());
             stack.remove(DataComponents.ENCHANTMENT_GLINT_OVERRIDE);
             return;
         }
         stack.set(ModComponents.GLYPH_PAGES.get(), gp);
+        HeldPages.prune(stack, gp);
         if (kind == PageKind.BOOTS && !any) com.fimkov.witchsatelier.item.attire.SoleWear.reset(stack);
         if (kind == PageKind.PAPER || kind == PageKind.BOOK || kind == PageKind.BOOTS || kind == PageKind.PLATE) {
             if (any) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
