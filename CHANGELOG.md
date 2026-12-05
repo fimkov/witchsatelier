@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.0
+## 1.8.0: Combat Update
 
 ### Attack spells (Notes on Self-Defence)
 - A new grimoire volume, Notes on Self-Defence, teaches a witch to defend herself with every element.
