@@ -41,8 +41,14 @@ final class FilmRecorder {
      */
     private static final boolean DRY = System.getProperty("witchsatelier.fxoff", "").contains("nofilm");
 
+    /** With {@code -Pfxoff=gpusync} as well, each frame waits for the card, so the logged frame times hold what the card spent too. */
+    private static final boolean SYNC = System.getProperty("witchsatelier.fxoff", "").contains("gpusync");
+
     void frame() {
-        if (DRY) return;
+        if (DRY) {
+            if (SYNC) org.lwjgl.opengl.GL11.glFinish();
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime();
         if (ffmpeg == null) start = now;

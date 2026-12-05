@@ -304,8 +304,9 @@ final class WaymarkShots {
         l.setBlock(FAR1200.offset(0, 1, 3), Blocks.OAK_LOG.defaultBlockState(), 3);
         l.setBlock(FAR1200.offset(0, 2, 3), Blocks.OAK_LEAVES.defaultBlockState(), 3);
         force(l, FAR1200, true);
-        window(l, FAR1200.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES);
-        later(10, () -> window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES));
+        // written once the forced chunk ticks: ink on a chunk that is only loaded is never read
+        later(5, () -> window(l, FAR1200.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES));
+        later(15, () -> window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES));
         later(30, () -> report(l, 0));
     }
 

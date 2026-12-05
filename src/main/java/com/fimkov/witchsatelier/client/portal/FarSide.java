@@ -358,7 +358,8 @@ final class FarSide {
                 WitchsAtelier.LOGGER.debug("stand-in entity {} failed", en, t);
             }
         }
-        if (any) buffers.endBatch();
+        // they stand where they are: a shader pack draws them with the level's own creatures, later in the frame
+        if (any && !IrisHook.packActive()) buffers.endBatch();
     }
 
     /** Whether the level renderer has built a section by now (with Sodium, whatever it keeps for that). */
