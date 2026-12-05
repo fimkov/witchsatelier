@@ -530,7 +530,11 @@ public final class WindowwayClient {
                 carry(p, f, to.frame(), feet);
                 FarSide.steppedThrough(f, to.frame());
             }
-            else if (open) startHold(mc, p, f, to);
+            // whatever keeps this client from stepping her through itself (a marked window that turned back toward
+            // where she came from a moment ago, no room to land, the far side not here), she is held at the disc until
+            // the server takes her or turns her away: left to walk on, her eye went through the opened wall for a tick
+            // and showed the street behind it before the server moved her
+            else if (to != null && !f.has(PortalFrame.SHUT)) startHold(mc, p, f, to);
             return;
         }
     }
