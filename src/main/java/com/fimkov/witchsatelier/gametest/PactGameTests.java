@@ -409,7 +409,7 @@ public final class PactGameTests {
     }
 
     @GameTest(template = "empty", batch = "pact_knight_xp")
-    public static void knightsAreNotWorthExperience(GameTestHelper h) {
+    public static void knightsGiveAFairButCappedReward(GameTestHelper h) {
         floor(h);
         ServerPlayer witch = witchAt(h, 5.5, 5.5);
         KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 3));
@@ -417,10 +417,27 @@ public final class PactGameTests {
         knight.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.CAPTURE_PENNANT.get()));
         for (int i = 0; i < 32; i++) {
             int xp = knight.getExperienceReward(h.getLevel(), witch);
-            if (xp > KnightMoralisEntity.MAX_XP) h.fail("a knight should leave almost no experience, got " + xp);
+            if (xp > KnightMoralisEntity.MAX_XP || xp < KnightMoralisEntity.MIN_XP) h.fail("a knight should leave a fair reward, got " + xp);
         }
         var drop = NeoForge.EVENT_BUS.post(new LivingExperienceDropEvent(knight, witch, 50));
         if (drop.getDroppedExperience() > KnightMoralisEntity.MAX_XP) h.fail("no other source should add experience to a knight, got " + drop.getDroppedExperience());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void aKnightDigsOutABurrowAndPutsTheStoneBack(GameTestHelper h) {
+        floor(h);
+        // a one-high burrow: stone all round the witch, lying in a crawl space
+        for (int x = 3; x <= 9; x++) for (int y = 1; y <= 3; y++) for (int z = 3; z <= 7; z++) h.setBlock(x, y, z, Blocks.STONE);
+        h.setBlock(8, 1, 5, Blocks.AIR);
+        ServerPlayer witch = witchAt(h, 8.5, 5.5);
+        KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(1, 1, 5));
+        BlockPos wall = new BlockPos(4, 1, 5);
+        knight.digTowards(witch);
+        if (!h.getBlockState(wall).isAir()) h.fail("the knight should break its way towards the burrow");
+        if (knight.brokenCount() == 0) h.fail("the knight should remember what it broke");
+        knight.discard();
+        if (!h.getBlockState(wall).is(Blocks.STONE)) h.fail("the stone should be put back when the knight is gone");
         h.succeed();
     }
 

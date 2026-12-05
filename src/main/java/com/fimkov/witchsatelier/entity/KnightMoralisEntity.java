@@ -154,13 +154,16 @@ public class KnightMoralisEntity extends PathfinderMob {
         a.addOrReplacePermanentModifier(new AttributeModifier(GEAR_FIT, delta, AttributeModifier.Operation.ADD_VALUE));
     }
 
-    /** The most experience a knight leaves: the order keeps the peace, it is not a mob to farm. */
-    public static final int MAX_XP = 1;
+    /**
+     * The experience a knight leaves: worth the fight, but no farm, since knights come only for forbidden magic and the
+     * rite of forgetting waits for whoever casts it.
+     */
+    public static final int MIN_XP = 15, MAX_XP = 25;
 
     @Override
     protected int getBaseExperienceReward() {
         // not Mob's, which adds 1 to 3 for each item the knight holds
-        return random.nextInt(MAX_XP + 1);
+        return MIN_XP + random.nextInt(MAX_XP - MIN_XP + 1);
     }
 
     /** Last word on a knight's experience, after enchantments and other mods have had theirs. */
@@ -201,7 +204,10 @@ public class KnightMoralisEntity extends PathfinderMob {
     @Override
     protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
         super.dropCustomDeathLoot(level, source, recentlyHit);
-        if (recentlyHit && random.nextFloat() < 0.06f) spawnAtLocation(new ItemStack(ModItems.CAPTURE_PENNANT.get()));
+        if (!recentlyHit) return;
+        if (random.nextFloat() < 0.22f) spawnAtLocation(new ItemStack(ModItems.CAPTURE_PENNANT.get()));
+        // a knight carries forbidden pages it has taken from witches: now and then one falls from its coat
+        if (random.nextFloat() < 0.05f) spawnAtLocation(com.fimkov.witchsatelier.glyph.page.GlyphLibrary.forbiddenPageItem(random));
     }
 
     @Override
@@ -253,6 +259,16 @@ public class KnightMoralisEntity extends PathfinderMob {
             tag.putLong("Hunt", huntId);
         }
         if (leaving > 0) tag.putInt("Leaving", leaving);
+        if (!broken.isEmpty()) {
+            net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
+            for (var b : broken) {
+                CompoundTag t = new CompoundTag();
+                t.put("Pos", net.minecraft.nbt.NbtUtils.writeBlockPos(b.pos()));
+                t.put("State", net.minecraft.nbt.NbtUtils.writeBlockState(b.state()));
+                list.add(t);
+            }
+            tag.put("Broken", list);
+        }
     }
 
     @Override
@@ -261,6 +277,14 @@ public class KnightMoralisEntity extends PathfinderMob {
         quarry = tag.hasUUID("Quarry") ? tag.getUUID("Quarry") : null;
         huntId = tag.getLong("Hunt");
         leaving = tag.getInt("Leaving");
+        broken.clear();
+        var list = tag.getList("Broken", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag t = list.getCompound(i);
+            var pos = net.minecraft.nbt.NbtUtils.readBlockPos(t, "Pos");
+            if (pos.isEmpty()) continue;
+            broken.add(new Broken(pos.get(), net.minecraft.nbt.NbtUtils.readBlockState(level().holderLookup(net.minecraft.core.registries.Registries.BLOCK), t.getCompound("State"))));
+        }
         blackPennant(false);
     }
 
@@ -269,6 +293,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         super.customServerAiStep();
         if (!(level() instanceof ServerLevel sl)) return;
         if (talonsCooldown > 0) talonsCooldown--;
+        if (flying > 0) fly(sl);
         if (leaving > 0) {
             setTarget(null);
             if (--leaving <= 0) vanish(sl);
@@ -298,8 +323,119 @@ public class KnightMoralisEntity extends PathfinderMob {
         if (stuck >= 100) {
             stuck = 0;
             lastGap = Double.MAX_VALUE;
-            stepTo(sl, p);
+            // can't walk there: step close by, else take off on the shoes, else break a way in
+            if (!stepTo(sl, p) && !takeOff(sl, p)) breakThrough(sl, p);
         }
+        // a quarry high on a pillar or out over a drop: the shoes carry the knight there
+        if (flying == 0 && p.getY() - getY() > 4 && gap < 24 && getNavigation().isDone()) takeOff(sl, p);
+    }
+
+    // ---- the shoes: canon knights fly on sylph shoes ----
+
+    /** Ticks of flight left; while flying the knight goes straight for its quarry through the air. */
+    private int flying;
+
+    private boolean takeOff(ServerLevel sl, Player p) {
+        if (flying > 0) return true;
+        // nowhere to land near the quarry (a burrow): flying will not help
+        if (!roomNear(sl, p)) return false;
+        flying = 100;
+        setNoGravity(true);
+        sl.playSound(null, getX(), getY(), getZ(), SoundEvents.BREEZE_JUMP, SoundSource.HOSTILE, 0.8f, 1.2f);
+        sl.sendParticles(com.fimkov.witchsatelier.fx.Drawn.cloud(ParticleTypes.CLOUD, 1f), getX(), getY(), getZ(), 8, 0.3, 0.05, 0.3, 0.02);
+        return true;
+    }
+
+    private void fly(ServerLevel sl) {
+        Player p = quarry == null ? null : sl.getPlayerByUUID(quarry);
+        Vec3 to = p == null ? null : p.position().add(0, 1.2, 0);
+        if (--flying <= 0 || to == null || (onGround() && flying < 90) || position().distanceTo(to) < 2.5) {
+            flying = 0;
+            setNoGravity(false);
+            return;
+        }
+        Vec3 v = to.subtract(position()).normalize().scale(0.38);
+        setDeltaMovement(getDeltaMovement().scale(0.5).add(v.scale(0.5)));
+        hurtMarked = true;
+        resetFallDistance();
+        getLookControl().setLookAt(p);
+        if (tickCount % 4 == 0) sl.sendParticles(com.fimkov.witchsatelier.fx.Drawn.cloud(ParticleTypes.CLOUD, 0.6f), getX(), getY(), getZ(), 1, 0.15, 0.02, 0.15, 0.01);
+    }
+
+    /** Whether there is anywhere a knight could stand within a few blocks of the quarry. */
+    private boolean roomNear(ServerLevel sl, Player p) {
+        BlockPos c = p.blockPosition();
+        for (int dx = -3; dx <= 3; dx++) for (int dy = -2; dy <= 2; dy++) for (int dz = -3; dz <= 3; dz++)
+            if (standable(sl, c.offset(dx, dy, dz))) return true;
+        return false;
+    }
+
+    // ---- Wall Breaker: a quarry gone to ground is dug out, and the stone is put back after ----
+
+    private record Broken(BlockPos pos, BlockState state) {}
+    private final java.util.List<Broken> broken = new java.util.ArrayList<>();
+    /** Blocks a knight breaks to reach a burrow at most; every one is put back when the knight is gone. */
+    static final int MAX_BROKEN = 24;
+    static final float MAX_HARDNESS = 3.5f;
+
+    /** Breaks a way in towards {@code p} now, as a stuck knight does (the stone is put back when the knight is gone). */
+    public void digTowards(Player p) {
+        if (level() instanceof ServerLevel sl) breakThrough(sl, p);
+    }
+
+    public int brokenCount() {
+        return broken.size();
+    }
+
+    private void breakThrough(ServerLevel sl, Player p) {
+        Vec3 from = getEyePosition(), to = p.getEyePosition();
+        Vec3 step = to.subtract(from);
+        double len = step.length();
+        if (len < 1e-3) return;
+        step = step.scale(0.25 / len);
+        Vec3 at = from;
+        int done = 0;
+        for (double d = 0; d < len && broken.size() < MAX_BROKEN; d += 0.25) {
+            at = at.add(step);
+            BlockPos pos = BlockPos.containing(at);
+            // a corridor two blocks high, so the knight can walk it
+            for (BlockPos b : new BlockPos[]{pos, pos.below()}) {
+                if (p.getBoundingBox().inflate(0.1).intersects(new net.minecraft.world.phys.AABB(b))) continue;
+                BlockState st = sl.getBlockState(b);
+                if (st.isAir() || st.getCollisionShape(sl, b).isEmpty()) continue;
+                float hard = st.getDestroySpeed(sl, b);
+                if (hard < 0 || hard > MAX_HARDNESS || st.hasBlockEntity() || !sl.getFluidState(b).isEmpty()) return;
+                if (!com.fimkov.witchsatelier.spell.Earthworks.mayChange(sl, b, getUUID(), true)) return;
+                broken.add(new Broken(b.immutable(), st));
+                sl.levelEvent(2001, b, net.minecraft.world.level.block.Block.getId(st));
+                sl.setBlock(b, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                done++;
+            }
+        }
+        if (done > 0) {
+            swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            sl.playSound(null, getX(), getY(), getZ(), SoundEvents.GRAVEL_BREAK, SoundSource.HOSTILE, 1.5f, 0.6f);
+            getNavigation().moveTo(p, 1.1);
+        }
+    }
+
+    /** Puts back every block this knight broke, where nothing has taken its place since. */
+    private void restoreBroken(ServerLevel sl) {
+        for (int i = broken.size() - 1; i >= 0; i--) {
+            Broken b = broken.get(i);
+            if (!sl.isLoaded(b.pos()) || !sl.getBlockState(b.pos()).canBeReplaced()) continue;
+            if (!sl.getEntities((net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(b.pos()), e -> e instanceof LivingEntity && e != this).isEmpty()) continue;
+            sl.setBlock(b.pos(), b.state(), 3);
+            sl.levelEvent(2001, b.pos(), net.minecraft.world.level.block.Block.getId(b.state()));
+        }
+        broken.clear();
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        // unloaded with its chunk, the knight keeps its list and puts the stone back when it is done later
+        if (level() instanceof ServerLevel sl && reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) restoreBroken(sl);
+        super.remove(reason);
     }
 
     private void vanish(ServerLevel sl) {
@@ -313,7 +449,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         sl.playSound(null, at.x, at.y, at.z, SoundEvents.ILLUSIONER_MIRROR_MOVE, SoundSource.HOSTILE, 0.8f, 0.8f);
     }
 
-    private void stepTo(ServerLevel sl, Player p) {
+    private boolean stepTo(ServerLevel sl, Player p) {
         for (int i = 0; i < 16; i++) {
             double a = random.nextDouble() * Math.PI * 2, d = 2 + random.nextDouble() * 2;
             BlockPos at = BlockPos.containing(p.getX() + Math.cos(a) * d, p.getY() + random.nextInt(3) - 1, p.getZ() + Math.sin(a) * d);
@@ -322,8 +458,9 @@ public class KnightMoralisEntity extends PathfinderMob {
             moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, getYRot(), getXRot());
             getNavigation().stop();
             arrive(sl, position());
-            return;
+            return true;
         }
+        return false;
     }
 
     static boolean standable(ServerLevel sl, BlockPos at) {
@@ -358,7 +495,7 @@ public class KnightMoralisEntity extends PathfinderMob {
 
         @Override
         public boolean canUse() {
-            return knight.getTarget() != null && --knight.bindCooldown <= 0 && knight.distanceTo(knight.getTarget()) < 16
+            return knight.getTarget() != null && --knight.bindCooldown <= 0 && knight.distanceTo(knight.getTarget()) < 24
                     && knight.getSensing().hasLineOfSight(knight.getTarget());
         }
 
