@@ -133,10 +133,41 @@ public final class ClientDrawing {
         LocalPlayer p = mc.player;
         if (p == null || plane != null) return null;
         if (!(p.getMainHandItem().getItem() instanceof RagItem || p.getOffhandItem().getItem() instanceof RagItem)) return null;
-        if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return null;
+        if (!(inkTarget(mc) instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return null;
         SurfacePlane pl = SurfacePlane.of(bh.getBlockPos(), bh.getDirection());
         planeOut[0] = pl;
         return pl.toUV(bh.getLocation());
+    }
+
+    /**
+     * The face a pen or rag works on. An open window turns the wall it is drawn on into gaps, which the look passes
+     * through from the front, so the ring and the signs lying on those blocks outside the opening could not be reached:
+     * the rag found the block behind the wall instead. There the wall's face is taken, where the look meets it.
+     */
+    static HitResult inkTarget(Minecraft mc) {
+        HitResult hit = mc.hitResult;
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return hit;
+        Vec3 eye = p.getEyePosition(1f), look = p.getViewVector(1f);
+        double reach = p.blockInteractionRange();
+        double best = hit != null && hit.getType() != HitResult.Type.MISS ? hit.getLocation().distanceTo(eye) : reach;
+        HitResult out = hit;
+        for (com.fimkov.witchsatelier.windowway.PortalFrame f : com.fimkov.witchsatelier.client.portal.WindowwayClient.frames(mc.level)) {
+            Vec3 n = f.n();
+            double facing = look.dot(n);
+            if (facing >= -1e-4 || f.side(eye) <= 0) continue;
+            Vec3 wall = f.center().add(n.scale(0.05));
+            double t = wall.subtract(eye).dot(n) / facing;
+            if (t <= 0 || t > best) continue;
+            Vec3 at = eye.add(look.scale(t));
+            double r = f.inPlane(at);
+            if (r <= f.discRadius() || r > f.radius() + 2) continue;
+            BlockPos pos = BlockPos.containing(at.subtract(n.scale(0.25)));
+            if (!(mc.level.getBlockState(pos).getBlock() instanceof com.fimkov.witchsatelier.windowway.WindowwayGapBlock)) continue;
+            best = t;
+            out = new BlockHitResult(at, net.minecraft.core.Direction.getNearest(n.x, n.y, n.z), pos, false);
+        }
+        return out;
     }
 
     static ItemStack heldPen(LocalPlayer p) {
@@ -199,7 +230,7 @@ public final class ClientDrawing {
             return;
         }
         if (plane == null) {
-            if (mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
+            if (inkTarget(mc) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
                 plane = SurfacePlane.of(bh.getBlockPos(), bh.getDirection());
                 planeBlock = bh.getBlockPos().immutable();
                 erasing = p.getUseItem().getItem() instanceof RagItem; // only a rag rubs out; a pen draws
