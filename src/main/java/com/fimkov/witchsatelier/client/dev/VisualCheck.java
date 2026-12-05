@@ -428,6 +428,7 @@ public final class VisualCheck {
         }
 
         particleShots();
+        pfxShots();
 
         // a Glyph Plate on and off: off, its ring's gate is slid out and the ring stands open
         SHOTS.add(new Shot("plate_gate", 40, l -> {
@@ -801,6 +802,64 @@ public final class VisualCheck {
                 });
             }));
         }
+    }
+
+    /**
+     * The drawn looks as the game spawns them, one film each ("pfx_" shots): single bursts repeated at a calm pace, a glyph
+     * ring at a real radius, flames and smoke at a spell's rate. For judging a look as players see it, not as a solid spray.
+     */
+    private static void pfxShots() {
+        Vec3 eye = new Vec3(0.5, 222.6, 0.5);
+        double ex = 0.5, ey = 222.4, ez = -3.0;
+        record Pfx(String name, java.util.function.IntConsumer tick) {}
+        java.util.Random rnd = new java.util.Random(7);
+        List<Pfx> all = List.of(
+                new Pfx("flame", t -> {
+                    if (t % 2 == 0) for (int i = 0; i < 3; i++)
+                        com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.FLAME,
+                                ex - 1.2 + i * 1.2 + rnd.nextGaussian() * 0.08, ey - 0.3, ez + rnd.nextGaussian() * 0.08,
+                                rnd.nextGaussian() * 0.01, 0.03, rnd.nextGaussian() * 0.01, -1, 1f);
+                }),
+                new Pfx("burst", t -> {
+                    if (t % 30 == 5) com.fimkov.witchsatelier.client.fx.DrawnFx.boltImpact(ex - 1.2, ey, ez);
+                    if (t % 30 == 15) com.fimkov.witchsatelier.client.fx.DrawnFx.boltImpact(ex, ey, ez);
+                    if (t % 30 == 25) com.fimkov.witchsatelier.client.fx.DrawnFx.boltImpact(ex + 1.2, ey, ez);
+                }),
+                new Pfx("splash", t -> {
+                    for (int i = 0; i < 3; i++) if (t % 24 == i * 8)
+                        com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.SPLASH,
+                                ex - 1.2 + i * 1.2, ey - 0.4, ez, 0, 0, 0, -1, 1f);
+                }),
+                new Pfx("drop", t -> {
+                    if (t % 3 == 0) com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.DROP,
+                            ex + (rnd.nextFloat() - 0.5) * 3, ey + 1.6, ez + (rnd.nextFloat() - 0.5) * 1.5, 0, -0.1, 0, -1, 1f);
+                }),
+                new Pfx("wisp", t -> {
+                    for (int i = 0; i < 3; i++) if (t % 9 == i * 3)
+                        com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.WISP,
+                                ex - 1.2 + i * 1.2, ey - 0.4, ez, rnd.nextGaussian() * 0.01, 0.03, rnd.nextGaussian() * 0.01,
+                                i == 1 ? com.fimkov.witchsatelier.fx.Drawn.CLOUD : com.fimkov.witchsatelier.fx.Drawn.SMOKE, 1f);
+                }),
+                new Pfx("star", t -> {
+                    if (t % 4 == 0) com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.STAR,
+                            ex + (rnd.nextFloat() - 0.5) * 3, ey + (rnd.nextFloat() - 0.3) * 0.9, ez, 0, 0.01, 0, -1, 0.85f);
+                }),
+                new Pfx("twinkle", t -> {
+                    for (int i = 0; i < 3; i++) if (t % 15 == i * 5)
+                        com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.TWINKLE,
+                                ex - 1.2 + i * 1.2, ey, ez, 0, 0.012, 0, com.fimkov.witchsatelier.fx.Drawn.SPARK, 0.5f);
+                }),
+                new Pfx("ring_trace", t -> {
+                    if (t % 60 == 2) com.fimkov.witchsatelier.client.fx.DrawnFx.glyphRing(ex, ey - 0.9, ez - 1.0, 0, 1, 0, 1.4, 0xFFFFC870);
+                }),
+                new Pfx("leaf", t -> {
+                    if (t % 3 == 0) com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.LEAF,
+                            ex - 1.8 + rnd.nextFloat() * 0.4, ey + (rnd.nextFloat() - 0.2) * 0.8, ez + (rnd.nextFloat() - 0.5),
+                            0.07, 0.01, 0, -1, 1.2f);
+                }));
+        for (Pfx p : all)
+            SHOTS.add(new Shot("pfx_" + p.name(), 40, VisualCheck::clearPlates, eye, 180, 8, true, 120,
+                    (l, t) -> Minecraft.getInstance().execute(() -> p.tick().accept(t))));
     }
 
     /** Takes away the plates (and their lantern's light) the plate shot leaves standing, so they don't light later shots. */
