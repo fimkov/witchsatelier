@@ -27,7 +27,8 @@ public final class Templates {
     /**
      * Template sets are versioned so that a change of shape never breaks a glyph already drawn: every page and stroke
      * remembers the version it was drawn under, and is read with that version's shapes. Version 1 is everything drawn
-     * before versions existed (saved data with no version reads as 1).
+     * before versions existed (saved data with no version reads as 1). A new drawing, or more ink on an old one, is
+     * read with the current shapes only.
      */
     public static final int CURRENT = 2;
     /** Shapes of older versions, by version; a version missing here reads with the current shapes. */
@@ -75,17 +76,21 @@ public final class Templates {
         v1(V1_SIGILS, V1_SIGNS);
         OLD_SIGILS.put(1, V1_SIGILS);
         OLD_SIGNS.put(1, V1_SIGNS);
-        // the current set: the canon shapes first (they are what the grimoire draws), then the old shapes as
-        // alternatives a witch may still draw
+        // the current set: the canon shapes only. A new drawing is read with them alone; the old shapes stay for
+        // glyphs drawn under version 1. A mark with no canon shape to read (Apple, Horse, Tread, and the drawn-only
+        // canon Float) keeps its old shape, which is then the only one there is.
         canon(SIGILS, SIGNS);
-        SIGILS.addAll(V1_SIGILS);
-        SIGNS.addAll(V1_SIGNS);
+        java.util.Set<Sigil> canonSigils = java.util.EnumSet.noneOf(Sigil.class);
+        for (Template t : SIGILS) canonSigils.add(t.sigil());
+        for (Template t : V1_SIGILS) if (!canonSigils.contains(t.sigil())) SIGILS.add(t);
+        java.util.Set<String> readable = new java.util.HashSet<>();
+        for (Template t : SIGNS) if (!DRAWN_ONLY.contains(t.sign())) readable.add(t.sign() + "/" + t.reversed());
+        int canonSigns = SIGNS.size();
+        for (Template t : V1_SIGNS) if (!readable.contains(t.sign() + "/" + t.reversed())) SIGNS.add(t);
         READ_SIGILS.addAll(SIGILS);
-        boolean[] firstOf = new boolean[SignType.values().length];
-        for (Template t : SIGNS) {
-            boolean canon = !firstOf[t.sign().ordinal()];
-            firstOf[t.sign().ordinal()] = true;
-            if (canon && DRAWN_ONLY.contains(t.sign())) continue;
+        for (int i = 0; i < SIGNS.size(); i++) {
+            Template t = SIGNS.get(i);
+            if (i < canonSigns && DRAWN_ONLY.contains(t.sign())) continue;
             READ_SIGNS.add(t);
         }
     }

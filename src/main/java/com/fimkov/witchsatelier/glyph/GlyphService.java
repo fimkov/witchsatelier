@@ -586,16 +586,16 @@ public final class GlyphService {
         if (best == null) return null;
         List<InkStroke> subset = new ArrayList<>();
         List<List<Pt>> subPts = new ArrayList<>();
-        int version = com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT;
+        int version = 1;
         for (int i = 0; i < snap.candidates().size(); i++) {
             InkStroke s = snap.candidates().get(i);
             if (best.strokes().contains(i) || s.centroid().dist(best.center()) < best.radius() * 1.02) {
                 subset.add(s);
                 subPts.add(snap.pts().get(i));
-                version = Math.min(version, snap.versions()[i]);
+                version = Math.max(version, snap.versions()[i]);
             }
         }
-        // a glyph with any stroke drawn under older shapes is read with those shapes
+        // a glyph read with older shapes only while all its strokes were drawn under them: new ink makes it a new drawing
         GlyphReading r = snap.flat() ? GlyphAnalyzer.analyzeFromAnySide(subPts, INK_WIDTH, snap.up(), version) : GlyphAnalyzer.analyze(subPts, INK_WIDTH, snap.up(), version);
         return new Found(r, subset);
     }
@@ -627,7 +627,7 @@ public final class GlyphService {
         if (best == null) return null;
         double k = 0.85 / best.radius(), rot = Math.PI / 2 - upAngle(plane, player), c = Math.cos(rot), sn = Math.sin(rot);
         List<GlyphPages.PageStroke> out = new ArrayList<>();
-        int version = com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT;
+        int version = 1;
         for (int i = 0; i < candidates.size(); i++) {
             InkStroke s = candidates.get(i);
             if (!best.strokes().contains(i) && s.centroid().dist(best.center()) >= best.radius() * 1.02) continue;
@@ -638,7 +638,7 @@ public final class GlyphService {
                 f[j * 2 + 1] = (float) (x * sn + y * c);
             }
             out.add(new GlyphPages.PageStroke(f, s.ink()));
-            version = Math.min(version, data.version(s.id()));
+            version = Math.max(version, data.version(s.id()));
         }
         return out.isEmpty() ? null : new GlyphPages.Page(List.copyOf(out), version);
     }
@@ -799,8 +799,8 @@ public final class GlyphService {
         if (r.ring().radius() < MIN_GLYPH_RADIUS) return null;
         if (!tooSmallToBurst) {
             GlyphLevelData glyphs = GlyphLevelData.get(level);
-            int version = com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT;
-            for (InkStroke s : f.strokes()) version = Math.min(version, glyphs.version(s.id()));
+            int version = 1;
+            for (InkStroke s : f.strokes()) version = Math.max(version, glyphs.version(s.id()));
             DrawingDump.save(f.strokes(), upAngle(plane, player), r, player, version);
         }
         if (program.form() == SpellProgram.Form.FIZZLE || tooSmallToBurst) {

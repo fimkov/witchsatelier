@@ -86,7 +86,7 @@ public record GlyphPages(List<Page> pages, int current) {
         public Page with(PageStroke s) {
             List<PageStroke> l = new ArrayList<>(strokes);
             l.add(s);
-            return new Page(List.copyOf(l), strokes.isEmpty() ? Templates.CURRENT : version);
+            return new Page(List.copyOf(l), Templates.CURRENT);
         }
     }
 

@@ -134,9 +134,50 @@ public final class SpellHitsGameTests {
         var saved = com.fimkov.witchsatelier.glyph.page.GlyphPages.Page.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, old).getOrThrow();
         var back = com.fimkov.witchsatelier.glyph.page.GlyphPages.Page.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, saved).getOrThrow();
         h.assertTrue(back.version() == 1, "an old page keeps version 1 when saved again");
-        h.assertTrue(old.with(stroke).version() == 1, "drawing more on an old page keeps its version");
+        h.assertTrue(old.with(stroke).version() == com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT,
+                "more ink on an old page makes it a new drawing, read with the current shapes");
         h.assertTrue(old.withStrokes(java.util.List.of()).version() == com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT,
                 "a page rubbed clean takes the current version");
+        h.succeed();
+    }
+
+    /** A glyph drawn with an old shape: the ring and the version 1 shape of {@code sigil}. */
+    private static java.util.List<java.util.List<com.fimkov.witchsatelier.glyph.recognize.Pt>> oldShapeGlyph(com.fimkov.witchsatelier.glyph.model.Sigil sigil) {
+        var sketch = com.fimkov.witchsatelier.glyph.recognize.Templates.readingAs(1, () ->
+                new GlyphSketch(new com.fimkov.witchsatelier.glyph.recognize.Pt(0, 0), 0.9).ring(0, 362).sigil(sigil, 0.9));
+        var out = new java.util.ArrayList<java.util.List<com.fimkov.witchsatelier.glyph.recognize.Pt>>();
+        for (double[] f : sketch.strokes) {
+            var pts = new java.util.ArrayList<com.fimkov.witchsatelier.glyph.recognize.Pt>();
+            for (int i = 0; i + 1 < f.length; i += 2) pts.add(new com.fimkov.witchsatelier.glyph.recognize.Pt(f[i], f[i + 1]));
+            out.add(pts);
+        }
+        return out;
+    }
+
+    @GameTest(template = "empty")
+    public static void oldShapesReadOnlyOnGlyphsSavedUnderThem(GameTestHelper h) {
+        double ink = com.fimkov.witchsatelier.glyph.page.PageService.PAGE_INK;
+        int oldRead = 0;
+        java.util.List<String> report = new java.util.ArrayList<>();
+        for (var sigil : java.util.List.of(com.fimkov.witchsatelier.glyph.model.Sigil.WIND, com.fimkov.witchsatelier.glyph.model.Sigil.EARTH,
+                com.fimkov.witchsatelier.glyph.model.Sigil.WATER)) {
+            // (the old Light and Fire are near enough the canon ones that the canon shapes read them too)
+            var strokes = oldShapeGlyph(sigil);
+            var saved = com.fimkov.witchsatelier.glyph.recognize.GlyphAnalyzer.analyze(strokes, ink, 1);
+            var fresh = com.fimkov.witchsatelier.glyph.recognize.GlyphAnalyzer.analyze(strokes, ink,
+                    com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT);
+            report.add(sigil + ": v1 " + saved.sigil() + ", now " + fresh.sigil());
+            if (saved.sigil() != sigil) continue;
+            oldRead++;
+            h.assertTrue(fresh.sigil() != sigil, "a new drawing with the old " + sigil + " should not be read: " + report);
+        }
+        h.assertTrue(oldRead >= 1, "glyphs saved under version 1 should still read with their old shapes: " + report);
+        // the current set holds no old shape of a mark that has a canon one
+        for (var sigil : com.fimkov.witchsatelier.glyph.model.Sigil.values()) {
+            if (sigil == com.fimkov.witchsatelier.glyph.model.Sigil.APPLE) continue;
+            long n = com.fimkov.witchsatelier.glyph.recognize.Templates.sigils().stream().filter(t -> t.sigil() == sigil).count();
+            h.assertTrue(n <= 1, "new drawings should have only the canon " + sigil + ", have " + n);
+        }
         h.succeed();
     }
 }

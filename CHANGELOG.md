@@ -47,6 +47,9 @@
 - Each page can be named on a paper slip under it: click the slip or press N, Enter keeps the name. A torn-out page keeps its name.
 - With a quire in hand, the middle mouse button (rebindable) opens its spell menu: the drawn pages on a ring round the crosshair, by name and glyph, twelve at a time (the wheel shows more). Point at one and let go, or click it, to turn to that page and close its ring. Pick-block waits while a quire is held.
 
+### Glyph shapes
+- New drawings are read only with the canon shapes; glyphs drawn before 1.7.0 keep working. More ink added to an old glyph makes it a new drawing. Marks with no canon shape (Apple, Horse, Tread, Float) keep the one they have.
+
 ### Glyph Plates
 - A plate switched off shows it the canon way: the gate of its ring, a short arc at the bottom, is slid out and raised, leaving the ring open; switched on, the ring is whole again.
 
