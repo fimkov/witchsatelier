@@ -50,6 +50,13 @@ public final class PointCloud {
         return translateToCentroid(scale(pts));
     }
 
+    /** Points in a fine cloud, for telling close candidates apart (distances are scaled back to {@link #N} points). */
+    public static final int FINE = 72;
+
+    public static Pt[] normalizeFine(List<List<Pt>> strokes) {
+        return translateToCentroid(scale(resample(expandDots(strokes), FINE)));
+    }
+
     public static Pt[] rotate(Pt[] cloud, double angle) {
         Pt[] out = new Pt[cloud.length];
         for (int i = 0; i < cloud.length; i++) out[i] = cloud[i].rotate(angle);

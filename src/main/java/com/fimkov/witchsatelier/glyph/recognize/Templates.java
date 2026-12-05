@@ -34,16 +34,22 @@ public final class Templates {
     private static final java.util.Map<Integer, List<Template>> OLD_SIGILS = new java.util.HashMap<>(), OLD_SIGNS = new java.util.HashMap<>();
     private static final ThreadLocal<Integer> READING = new ThreadLocal<>();
 
+    /** The template version being read now ({@link #CURRENT} outside {@link #readingAs}). */
+    public static int readingVersion() {
+        Integer v = READING.get();
+        return v == null ? CURRENT : v;
+    }
+
     /** The sigil templates for the version being read now. */
     public static List<Template> sigils() {
         Integer v = READING.get();
-        return v == null ? SIGILS : OLD_SIGILS.getOrDefault(v, SIGILS);
+        return v == null ? READ_SIGILS : OLD_SIGILS.getOrDefault(v, READ_SIGILS);
     }
 
     /** The sign templates for the version being read now. */
     public static List<Template> signs() {
         Integer v = READING.get();
-        return v == null ? SIGNS : OLD_SIGNS.getOrDefault(v, SIGNS);
+        return v == null ? READ_SIGNS : OLD_SIGNS.getOrDefault(v, READ_SIGNS);
     }
 
     /** Runs {@code work} reading with the shapes of {@code version}. */
@@ -58,16 +64,30 @@ public final class Templates {
     }
 
     private static final List<Template> V1_SIGILS = new ArrayList<>(), V1_SIGNS = new ArrayList<>();
+    /**
+     * The current templates the reader matches against: all of them, except canon shapes that are only drawn (the
+     * grimoire shows them) because they are near copies of an old shape and steal other marks when read.
+     */
+    private static final List<Template> READ_SIGILS = new ArrayList<>(), READ_SIGNS = new ArrayList<>();
+    private static final java.util.Set<SignType> DRAWN_ONLY = java.util.EnumSet.of(SignType.FLOAT);
 
     static {
         v1(V1_SIGILS, V1_SIGNS);
         OLD_SIGILS.put(1, V1_SIGILS);
         OLD_SIGNS.put(1, V1_SIGNS);
         // the current set: the canon shapes first (they are what the grimoire draws), then the old shapes as
-        // alternatives a witch may still draw, except the old Aeriforms, which was too close to Wind
+        // alternatives a witch may still draw
         canon(SIGILS, SIGNS);
-        for (Template t : V1_SIGILS) if (t.sigil() != Sigil.AERIFORMS) SIGILS.add(t);
+        SIGILS.addAll(V1_SIGILS);
         SIGNS.addAll(V1_SIGNS);
+        READ_SIGILS.addAll(SIGILS);
+        boolean[] firstOf = new boolean[SignType.values().length];
+        for (Template t : SIGNS) {
+            boolean canon = !firstOf[t.sign().ordinal()];
+            firstOf[t.sign().ordinal()] = true;
+            if (canon && DRAWN_ONLY.contains(t.sign())) continue;
+            READ_SIGNS.add(t);
+        }
     }
 
     /** Version 2: the canon shapes from the Witch Hat Atelier wiki (see delta-work/todo/wa-canon/shapes.md). */

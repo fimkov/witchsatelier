@@ -65,10 +65,88 @@ public final class SymbolRecognizer {
 
     private static Match classifyCenterNow(List<List<Pt>> strokes) {
         Pt[][] jittered = turns(PointCloud.normalize(strokes))[0];
-        Match[] per = perTemplate(CENTRE, (t, bound) -> matchTurned(jittered, t, Orientation.OUTWARD, bound));
+        Match[] per = perTemplate(centre(), (t, bound) -> matchTurned(jittered, t, Orientation.OUTWARD, bound));
         Match best = Match.NONE;
         for (Match m : per) best = better(best, m);
+        if (Templates.readingVersion() >= 2) best = dotsDecide(strokes, per, refine(strokes, per, best));
         return squareOrDiamond(strokes, per, best);
+    }
+
+    /**
+     * From version 2: Earth and Aeriforms carry dots that Fire and Wind lack, and a glyph read from any side can make
+     * an Earth drawn upside down look like Fire. When dots are drawn and the dotted symbol is a close second, it wins.
+     */
+    private static Match dotsDecide(List<List<Pt>> strokes, Match[] per, Match best) {
+        if (best.template() == null || best.template().sigil() == null) return best;
+        Sigil dotted = switch (best.template().sigil()) {
+            case FIRE -> Sigil.EARTH;
+            case WIND -> Sigil.AERIFORMS;
+            default -> null;
+        };
+        if (dotted == null || dots(strokes) < 2) return best;
+        Match alt = Match.NONE;
+        for (Match m : per) if (m != null && m.template() != null && m.template().sigil() == dotted) alt = better(alt, m);
+        return alt.template() != null && alt.distance() <= best.distance() * 1.35 ? alt : best;
+    }
+
+    /** Small separate marks (dots, or tiny loops drawn for dots) among a symbol's strokes. */
+    static int dots(List<List<Pt>> strokes) {
+        double minX = Double.POSITIVE_INFINITY, minY = minX, maxX = -minX, maxY = -minX;
+        for (List<Pt> st : strokes) for (Pt p : st) { minX = Math.min(minX, p.x()); maxX = Math.max(maxX, p.x()); minY = Math.min(minY, p.y()); maxY = Math.max(maxY, p.y()); }
+        double size = Math.max(maxX - minX, maxY - minY);
+        if (!(size > 0)) return 0;
+        int n = 0;
+        for (List<Pt> st : strokes) {
+            if (st.isEmpty()) continue;
+            double a = Double.POSITIVE_INFINITY, b = a, c = -a, d = -a;
+            for (Pt p : st) { a = Math.min(a, p.x()); c = Math.max(c, p.x()); b = Math.min(b, p.y()); d = Math.max(d, p.y()); }
+            if (Math.max(c - a, d - b) <= size * 0.16) n++;
+        }
+        return n;
+    }
+
+    /** How many of the coarse ranking's best symbols the fine look compares. */
+    private static final int FINE_CANDIDATES = 3;
+    private static final double[] FINE_JITTER = {0, Math.toRadians(-12), Math.toRadians(12)};
+    private static final Map<Template, Pt[]> FINE_CLOUDS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * From version 2: the 48-point look blurs small marks (drops, dots, spiral ends), so the best few symbols it finds
+     * are compared again at twice the detail, and the closest there wins. Only a handful of templates, so it stays cheap.
+     */
+    private static Match refine(List<List<Pt>> strokes, Match[] per, Match coarse) {
+        if (coarse.template() == null) return coarse;
+        List<Match> ranked = new ArrayList<>();
+        for (Match m : per) if (m != null && m.template() != null && Double.isFinite(m.distance())) ranked.add(m);
+        ranked.sort(Comparator.comparingDouble(Match::distance));
+        List<Match> pick = new ArrayList<>();
+        java.util.Set<Object> classes = new java.util.HashSet<>();
+        for (Match m : ranked) {
+            Object cls = m.template().sigil() != null ? m.template().sigil() : m.template().sign();
+            if (classes.add(cls)) pick.add(m);
+            if (pick.size() == FINE_CANDIDATES) break;
+        }
+        if (pick.size() < 2 || pick.get(1).distance() > coarse.distance() * 1.3) return coarse;
+        Pt[] fine = PointCloud.normalizeFine(strokes);
+        Match best = null, winner = coarse;
+        for (Match m : pick) {
+            Object cls = m.template().sigil() != null ? m.template().sigil() : m.template().sign();
+            // every template of that symbol (canon and old), at the fine detail
+            for (Template t : centre()) {
+                Object tc = t.sigil() != null ? t.sigil() : t.sign();
+                if (!tc.equals(cls)) continue;
+                Pt[] tf = FINE_CLOUDS.computeIfAbsent(t, x -> PointCloud.normalizeFine(x.strokes()));
+                double d = Double.POSITIVE_INFINITY;
+                for (double j : FINE_JITTER) d = Math.min(d, PointCloud.distance(PointCloud.rotate(fine, j), tf, d));
+                d *= (double) PointCloud.N / PointCloud.FINE;
+                if (best == null || d < best.distance()) {
+                    best = new Match(t, Orientation.OUTWARD, d, 0);
+                    winner = m;
+                }
+            }
+        }
+        // the fine look only picks between the candidates; the score stays the coarse one, on the scale every threshold uses
+        return winner;
     }
 
     private static Match squareOrDiamond(List<List<Pt>> strokes, Match[] per, Match best) {
@@ -132,7 +210,12 @@ public final class SymbolRecognizer {
         });
     }
 
-    private static final List<Template> CENTRE = centreTemplates();
+    /** The templates a ring's centre may hold, per template version (built once each). */
+    private static final Map<Integer, List<Template>> CENTRE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static List<Template> centre() {
+        return CENTRE.computeIfAbsent(Templates.readingVersion(), v -> centreTemplates());
+    }
 
     private static List<Template> centreTemplates() {
         List<Template> out = new ArrayList<>(Templates.sigils());
@@ -170,7 +253,7 @@ public final class SymbolRecognizer {
     private static Match exactCentre(List<List<Pt>> strokes, java.util.function.Predicate<Template> which) {
         Pt[][] jittered = turns(PointCloud.normalize(strokes))[0];
         Match best = Match.NONE;
-        for (Template t : CENTRE) if (which.test(t)) best = better(best, matchTurned(jittered, t, Orientation.OUTWARD, Double.POSITIVE_INFINITY));
+        for (Template t : centre()) if (which.test(t)) best = better(best, matchTurned(jittered, t, Orientation.OUTWARD, Double.POSITIVE_INFINITY));
         return best;
     }
 

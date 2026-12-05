@@ -39,6 +39,7 @@ public final class RingFinder {
 
         boolean[] used = new boolean[strokes.size()];
         List<Ring> rings = new ArrayList<>();
+        List<Ring> boxes = new ArrayList<>();
         for (Arc seed : arcs) {
             if (used[seed.index()]) continue;
             Circle c = seed.circle();
@@ -108,6 +109,7 @@ public final class RingFinder {
             if (cov[0] < MIN_RING_COVERAGE) continue;
             for (int m : members) used[m] = true;
             double roundness = Math.max(0, 1 - refit.rms() / refit.radius());
+            boolean box = Templates.readingVersion() >= 2 && boxy(all, refit);
 
             boolean joined = looseEnds(strokes, members, inkWidth, refit.radius()) == 0;
             if (!joined && members.size() > arcMembers) {
@@ -119,12 +121,65 @@ public final class RingFinder {
                     joined = true;
                 }
             }
-            boolean closed = cov[1] <= inkWidth * 1.6 && joined;
+            // from version 2 a hurried hand's small gap still closes a large ring: up to about 7 degrees of it
+            double closeGap = Templates.readingVersion() >= 2 ? Math.max(inkWidth * 1.6, 0.12 * refit.radius()) : inkWidth * 1.6;
+            boolean closed = cov[1] <= closeGap && joined;
             if (!joined) cov[1] = Math.max(cov[1], inkWidth * 2);
-            rings.add(new Ring(refit.center(), refit.radius(), roundness, cov[0], cov[1], closed, members));
+            Ring ring = new Ring(refit.center(), refit.radius(), roundness, cov[0], cov[1], closed, members);
+            rings.add(ring);
+            if (box) boxes.add(ring);
+        }
+        // from version 2: a square inside a larger ring (a window's frame, a box) is a sign, not an inner ring
+        for (Ring b : boxes) {
+            for (Ring o : rings) {
+                if (o != b && o.radius() > b.radius() * 1.3 && o.center().dist(b.center()) < o.radius()) {
+                    rings.remove(b);
+                    for (int m : b.strokes()) used[m] = false;
+                    break;
+                }
+            }
         }
         rings.sort(Comparator.comparingDouble(Ring::radius).reversed());
         return rings;
+    }
+
+    /**
+     * Whether points fitted by circle {@code c} are really a square: the distance from the centre swings with four
+     * peaks round the shape (corners far, sides near), which a hand-drawn circle does not do.
+     */
+    static boolean boxy(List<Pt> pts, Circle c) {
+        return squareness(pts, c.center(), c.radius()) > BOXY;
+    }
+
+    /** Above this a shape is a box, not a ring (hand circles in the world measure up to about 0.08, squares 0.2 and more). */
+    static final double BOXY = 0.085;
+
+    /**
+     * How strongly the distance from the centre swings with four peaks round the shape (corners far, sides near):
+     * the fourth harmonic of the radius profile, sampled evenly by angle so dense stretches of a stroke do not weigh more.
+     */
+    public static double squareness(List<Pt> pts, Pt center, double radius) {
+        int bins = 72;
+        double[] sum = new double[bins];
+        int[] cnt = new int[bins];
+        for (Pt p : pts) {
+            double ang = Math.atan2(p.y() - center.y(), p.x() - center.x());
+            int b = (int) Math.floor((ang + Math.PI) / (Math.PI * 2) * bins) % bins;
+            sum[b] += p.dist(center) / radius;
+            cnt[b]++;
+        }
+        double cs = 0, sn = 0;
+        int filled = 0;
+        for (int b = 0; b < bins; b++) {
+            if (cnt[b] == 0) continue;
+            double ang = -Math.PI + (b + 0.5) * Math.PI * 2 / bins;
+            double rho = sum[b] / cnt[b] - 1;
+            cs += rho * Math.cos(4 * ang);
+            sn += rho * Math.sin(4 * ang);
+            filled++;
+        }
+        if (filled < bins / 2) return 0;
+        return 2 * Math.hypot(cs, sn) / filled;
     }
 
     static boolean addsCoverage(List<List<Pt>> strokes, List<Integer> members, int i, Circle c, double inkWidth) {

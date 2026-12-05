@@ -52,15 +52,40 @@ public final class GlyphAnalyzer {
         GlyphReading best = analyze(strokes, inkWidth, upAngle);
         if (best.ring() == null) return best;
         double bestScore = sideScore(best) + 0.05;
+        List<GlyphReading> sides = new ArrayList<>();
+        sides.add(best);
 
         for (int k = 1; k < 8; k++) {
             GlyphReading r = analyze(strokes, inkWidth, upAngle + k * Math.PI / 4);
+            sides.add(r);
             if (sideScore(r) > bestScore) {
                 best = r;
                 bestScore = sideScore(r);
             }
         }
-        return best;
+        return Templates.readingVersion() >= 2 ? dottedSide(strokes, sides, best) : best;
+    }
+
+    /**
+     * From version 2: read from any side, an Earth turned round can look like Fire, and Aeriforms like Wind. Both carry
+     * dots the others lack, so when the centre has dots and some side reads the dotted sigil nearly as well, that wins.
+     */
+    private static GlyphReading dottedSide(List<List<Pt>> strokes, List<GlyphReading> sides, GlyphReading best) {
+        if (best.sigil() == null) return best;
+        Sigil dotted = switch (best.sigil()) {
+            case FIRE -> Sigil.EARTH;
+            case WIND -> Sigil.AERIFORMS;
+            default -> null;
+        };
+        if (dotted == null) return best;
+        java.util.Set<Integer> notCentre = new java.util.HashSet<>(best.ring().strokes());
+        for (GlyphReading.ReadSign s : best.signs()) notCentre.addAll(s.strokes());
+        List<List<Pt>> centre = new ArrayList<>();
+        for (int i = 0; i < strokes.size(); i++) if (!notCentre.contains(i)) centre.add(strokes.get(i));
+        if (SymbolRecognizer.dots(centre) < 2) return best;
+        GlyphReading alt = null;
+        for (GlyphReading r : sides) if (r.sigil() == dotted && (alt == null || r.centerScore() > alt.centerScore())) alt = r;
+        return alt != null && alt.centerScore() >= best.centerScore() - 0.2 && alt.centerScore() >= MIN_SCORE ? alt : best;
     }
 
     private static double sideScore(GlyphReading r) {
