@@ -692,54 +692,52 @@ final class FarSide {
         return k;
     }
 
-    /** The punch pass as a bare GL program, so nothing on the way can skip or replace it. */
     /**
-     * The depth punch: a core shader ({@code windowway_punch}) compiled with the game's own shaders at resource load.
-     * It was once compiled by hand the first time a window was drawn, in the middle of a frame, and AMD's OpenGL driver
-     * crashed the game inside {@code glShaderSource} there, every time, a few minutes into play.
+     * The depth punch: a bare GL program ({@code shaders/core/windowway_punch}), so no shader pack skips it, built
+     * while the game loads its own shaders ({@link RawShader}). It was once compiled the first time a window was drawn,
+     * in the middle of a frame, and AMD's OpenGL driver crashed the game inside {@code glShaderSource} there; as a
+     * {@code ShaderInstance} Iris skipped it, and every window showed its wall under the pack.
      */
     static final class PunchProgram {
-        private static net.minecraft.client.renderer.ShaderInstance shader;
+        private static RawShader shader;
         private static int vao, vbo;
 
+        /** Built while the game loads its shaders (see {@link RawShader}). */
         static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
-            try {
-                e.registerShader(new net.minecraft.client.renderer.ShaderInstance(e.getResourceProvider(),
-                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "windowway_punch"),
-                        com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR), s -> shader = s);
-            } catch (java.io.IOException ex) {
-                WitchsAtelier.LOGGER.warn("windowway punch shader failed to load; far sides stay closed", ex);
-            }
+            shader = RawShader.load(e.getResourceProvider(), shader, "windowway_punch", "Position", "Color");
         }
 
         static boolean ready() {
             if (shader == null) return false;
             if (vao == 0) {
                 vao = GL30.glGenVertexArrays();
-                vbo = org.lwjgl.opengl.GL15.glGenBuffers();
+                vbo = GL15.glGenBuffers();
             }
             return true;
         }
 
         static void draw(float[] verts, int count, Matrix4f proj, Matrix4f view, int[] vp, int depthTexture, float pixelSlack) {
             BufferUploader.invalidate();
-            shader.safeGetUniform("ProjMat").set(proj);
-            shader.safeGetUniform("ModelViewMat").set(view);
-            shader.safeGetUniform("ScreenSize").set((float) vp[2], (float) vp[3]);
-            shader.safeGetUniform("ScreenOrigin").set((float) vp[0], (float) vp[1]);
-            shader.safeGetUniform("PixelSlack").set(pixelSlack);
-            shader.setSampler("Depth", depthTexture);
-            shader.apply();
+            shader.use();
+            try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
+                org.lwjgl.opengl.GL20.glUniformMatrix4fv(shader.uniform("ProjMat"), false, proj.get(stack.mallocFloat(16)));
+                org.lwjgl.opengl.GL20.glUniformMatrix4fv(shader.uniform("ModelViewMat"), false, view.get(stack.mallocFloat(16)));
+            }
+            org.lwjgl.opengl.GL20.glUniform2f(shader.uniform("ScreenSize"), vp[2], vp[3]);
+            org.lwjgl.opengl.GL20.glUniform2f(shader.uniform("ScreenOrigin"), vp[0], vp[1]);
+            org.lwjgl.opengl.GL20.glUniform1i(shader.uniform("Depth"), 0);
+            org.lwjgl.opengl.GL20.glUniform1f(shader.uniform("PixelSlack"), pixelSlack);
+            GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+            GlStateManager._bindTexture(depthTexture);
             GL30.glBindVertexArray(vao);
-            GlStateManager._glBindBuffer(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, vbo);
-            org.lwjgl.opengl.GL15.glBufferData(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, verts, org.lwjgl.opengl.GL15.GL_STREAM_DRAW);
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, verts, GL15.GL_STREAM_DRAW);
             org.lwjgl.opengl.GL20.glEnableVertexAttribArray(0);
             org.lwjgl.opengl.GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 28, 0);
             org.lwjgl.opengl.GL20.glEnableVertexAttribArray(1);
             org.lwjgl.opengl.GL20.glVertexAttribPointer(1, 4, GL11.GL_FLOAT, false, 28, 12);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, count);
             GL30.glBindVertexArray(0);
-            shader.clear();
             GlStateManager._glUseProgram(0);
             BufferUploader.invalidate();
         }
