@@ -49,7 +49,11 @@ final class SnapshotLevel implements BlockAndTintGetter {
     final long window;
     long farFrame;
     int generation;
-    private final Long2ObjectOpenHashMap<Sec> sections = new Long2ObjectOpenHashMap<>();
+    /**
+     * Replaced whole, never changed in place, when parts come in: the far side is meshed from it on a thread of its own,
+     * which may be reading it the moment a part is added.
+     */
+    private volatile Long2ObjectOpenHashMap<Sec> sections = new Long2ObjectOpenHashMap<>();
     private int minY, height = 384;
     private boolean sky = true, flat;
     private final LevelLightEngine noLight;
@@ -93,15 +97,17 @@ final class SnapshotLevel implements BlockAndTintGetter {
         }
         long[] keys = new long[part.sections().size()];
         int k = 0;
+        Long2ObjectOpenHashMap<Sec> next = new Long2ObjectOpenHashMap<>(sections);
         for (FarSnapshotCodec.Section s : part.sections()) {
             BlockState[] palette = new BlockState[s.palette().length];
             for (int i = 0; i < palette.length; i++) palette[i] = Block.stateById(s.palette()[i]);
             @SuppressWarnings("unchecked")
             Holder<Biome>[] cells = new Holder[s.biomes().length];
             for (int i = 0; i < cells.length; i++) cells[i] = names.length == 0 ? null : names[s.biomes()[i]];
-            sections.put(s.key(), new Sec(palette, s.index(), s.light(), s.uniformLight(), cells));
+            next.put(s.key(), new Sec(palette, s.index(), s.light(), s.uniformLight(), cells));
             keys[k++] = s.key();
         }
+        sections = next;
         return keys;
     }
 

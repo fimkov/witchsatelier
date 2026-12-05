@@ -14,14 +14,17 @@ final class FarBudget {
     private FarBudget() {}
 
     static final int RADIUS = FarRegion.RADIUS;
-    /** At most this many faces a frame for one far side. */
-    static final int MAX_QUADS = 24_000;
+    /**
+     * At most this many faces a frame for one far side. The far side is drawn from the card a section at a time, and
+     * kept inside its disc by the card, so whole sections count, the faces turned away and those past the rim with them.
+     */
+    static final int MAX_QUADS = 160_000;
     /**
      * What all the far sides of one frame may draw together, shared out by how much of the screen each covers; none
      * gets less than {@link #MIN_QUADS}. One window alone keeps {@link #MAX_QUADS}; three side by side in a hall no longer
      * cost three times that.
      */
-    static final int FRAME_QUADS = 36_000, MIN_QUADS = 4_000;
+    static final int FRAME_QUADS = 240_000, MIN_QUADS = 24_000;
     /**
      * How deep a far side is drawn falls with the size of its disc on screen: one whose radius covers this much of half
      * the screen's height, or more, is drawn {@link #RADIUS} deep, a smaller one less, down to {@link #MIN_REACH} of it.

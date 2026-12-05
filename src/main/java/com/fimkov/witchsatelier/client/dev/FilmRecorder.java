@@ -35,7 +35,14 @@ final class FilmRecorder {
         return new FilmRecorder(file);
     }
 
+    /**
+     * With {@code -Pfxoff=nofilm} a film shot runs as it would, but nothing is recorded: its frames then cost what they
+     * cost in play, and the frame times it logs can be read as such.
+     */
+    private static final boolean DRY = System.getProperty("witchsatelier.fxoff", "").contains("nofilm");
+
     void frame() {
+        if (DRY) return;
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime();
         if (ffmpeg == null) start = now;

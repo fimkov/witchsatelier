@@ -516,7 +516,10 @@ public final class WindowwayClient {
             if (!crossed && feet == null) continue;
             PacketDistributor.sendToServer(new Payloads.PortalCross(f.id(), f.link(), feet != null, Optional.of(cur),
                     Optional.of(p.getDeltaMovement()), Optional.ofNullable(feet)));
-            if (feet != null) carry(p, f, to.frame(), feet);
+            if (feet != null) {
+                carry(p, f, to.frame(), feet);
+                FarSide.steppedThrough(f, to.frame());
+            }
             else if (open) startHold(mc, p, f, to);
             return;
         }
@@ -718,7 +721,13 @@ public final class WindowwayClient {
     /** Draws the landing, if there is one. */
     private static void land(RenderLevelStageEvent e) {
         Minecraft mc = Minecraft.getInstance();
+        try {
+            FarSide.drawStepped(e);
+        } catch (Throwable ex) {
+            WitchsAtelier.LOGGER.warn("windowway stand-in failed", ex);
+        }
         settleHold(mc);
+        if (hold != null && hold.snap() != null) FarSide.prepareLanding(hold.snap(), hold.far());
         if (landing == null) return;
         boolean more;
         try {
@@ -910,11 +919,14 @@ public final class WindowwayClient {
         Minecraft mc = Minecraft.getInstance();
         long time = mc.level == null ? 0 : mc.level.getGameTime();
         double t = time + e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Map<Long, Shown> open = inPortalPass ? Map.of() : opened(mc, cam, viewFrustum(e, cam), t, inline);
+        Frustum onScreen = inPortalPass ? null : viewFrustum(e, cam);
+        Map<Long, Shown> open = inPortalPass ? Map.of() : opened(mc, cam, onScreen, t, inline);
         List<Opened> drawnNow = new ArrayList<>();
 
         for (PortalFrame f : PORTALS.values()) {
             if (f.center().distanceTo(cam) > 128) continue;
+            // off screen: nothing of it shows, its lip and rim among it (a hall of windows behind her cost as much as in front)
+            if (onScreen != null && !onScreen.isVisible(new AABB(f.center(), f.center()).inflate(f.radius() + 0.5))) continue;
             boolean front = f.side(cam) > 0;
 
             if (inPortalPass && f.id() == viewPartner) continue;
@@ -1257,7 +1269,9 @@ public final class WindowwayClient {
         RenderSystem.disableCull();
         RenderSystem.disableBlend();
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-        for (int i = 0; i < seg; i++) {
+        if (!picture && rings == 1) {
+            plainDisc(b, f, c, r, face, pair, shut, time, lit, open, cam);
+        } else for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
             if (picture) {
                 Vec3 p0 = c.add(f.u().scale(Math.cos(a0) * r)).add(f.v().scale(Math.sin(a0) * r));
@@ -1302,6 +1316,56 @@ public final class WindowwayClient {
         }
         BufferUploader.drawWithShader(b.buildOrThrow());
         RenderSystem.enableCull();
+    }
+
+    private static final int DISC_SEG = 64;
+    private static final float[] DISC_COS = new float[DISC_SEG + 1], DISC_SIN = new float[DISC_SEG + 1];
+
+    static {
+        for (int i = 0; i <= DISC_SEG; i++) {
+            DISC_COS[i] = (float) Math.cos(i * Math.PI * 2 / DISC_SEG);
+            DISC_SIN[i] = (float) Math.sin(i * Math.PI * 2 / DISC_SEG);
+        }
+    }
+
+    /**
+     * The plain disc, one ring from a dark middle out to the rim's colour, and the lip of a turning iris: the colour of
+     * each piece of rim is worked out once (it changes round the rim, not across it), the corners from a table.
+     */
+    private static void plainDisc(BufferBuilder b, PortalFrame f, Vec3 c, double r, Face face, int pair, boolean shut, double time, double lit,
+                                  double open, Vec3 cam) {
+        float cx = (float) c.x, cy = (float) c.y, cz = (float) c.z;
+        float ux = (float) f.u().x, uy = (float) f.u().y, uz = (float) f.u().z, vx = (float) f.v().x, vy = (float) f.v().y, vz = (float) f.v().z;
+        float rr = (float) r;
+        int middle = shade(face, f, pair, shut, 0, 0, 0, time, lit);
+        boolean lip = open < 0.999;
+        int lipColour = scale(lerp(pair, 0xFFFFFF, 0.6), lit);
+        float l0 = (float) Math.max(0, r - Math.min(0.08, r * 0.5));
+        float lift = f.side(cam) > 0 ? 0.001f : -0.001f;
+        float nx = (float) f.n().x * lift, ny = (float) f.n().y * lift, nz = (float) f.n().z * lift;
+        for (int i = 0; i < DISC_SEG; i++) {
+            int edge = shade(face, f, pair, shut, i, 0, 1, time, lit);
+            float c0 = DISC_COS[i], s0 = DISC_SIN[i], c1 = DISC_COS[i + 1], s1 = DISC_SIN[i + 1];
+            float o0x = cx + (ux * c0 + vx * s0) * rr, o0y = cy + (uy * c0 + vy * s0) * rr, o0z = cz + (uz * c0 + vz * s0) * rr;
+            float o1x = cx + (ux * c1 + vx * s1) * rr, o1y = cy + (uy * c1 + vy * s1) * rr, o1z = cz + (uz * c1 + vz * s1) * rr;
+            colour(b.addVertex(o0x, o0y, o0z), edge);
+            colour(b.addVertex(o1x, o1y, o1z), edge);
+            colour(b.addVertex(cx, cy, cz), middle);
+            if (!lip) continue;
+            // the lip of the iris
+            float i0x = cx + nx + (ux * c0 + vx * s0) * l0, i0y = cy + ny + (uy * c0 + vy * s0) * l0, i0z = cz + nz + (uz * c0 + vz * s0) * l0;
+            float i1x = cx + nx + (ux * c1 + vx * s1) * l0, i1y = cy + ny + (uy * c1 + vy * s1) * l0, i1z = cz + nz + (uz * c1 + vz * s1) * l0;
+            colour(b.addVertex(o0x + nx, o0y + ny, o0z + nz), lipColour);
+            colour(b.addVertex(o1x + nx, o1y + ny, o1z + nz), lipColour);
+            colour(b.addVertex(i1x, i1y, i1z), lipColour);
+            colour(b.addVertex(o0x + nx, o0y + ny, o0z + nz), lipColour);
+            colour(b.addVertex(i1x, i1y, i1z), lipColour);
+            colour(b.addVertex(i0x, i0y, i0z), lipColour);
+        }
+    }
+
+    private static void colour(com.mojang.blaze3d.vertex.VertexConsumer v, int rgb) {
+        v.setColor((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
     }
 
     /** The colour of a disc at angle {@code a} and {@code q} of the way out from its centre. */

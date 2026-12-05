@@ -339,6 +339,8 @@ public final class VisualCheck {
                 LATER.add(new Later(l.getServer().getTickCount() + 5 * i, () -> hubWindow(l, k, side)));
             }
         }, new Vec3(5.5, 223.2, 0.5), 90, 3, false));
+        // the same hub walked past and looked round at, so the far sides are seen from a new eye every frame
+        SHOTS.add(new Shot("windowway_hub_move", 200, l -> {}, new Vec3(5.5, 223.2, 0.5), 90, 3, false));
 
         // the magic round a far window, seen through its pair: a lit glyph, its lamp and the motes round it
         SHOTS.add(new Shot("windowway_fx", 80, l -> {
@@ -992,6 +994,12 @@ public final class VisualCheck {
             ClientDrawing.debugImagine(floor, uv);
         }
         if (WaymarkShots.owns(now)) WaymarkShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (now.name().equals("windowway_hub_move") && mc.player != null) {
+            double a = timer * 0.09;
+            mc.player.setDeltaMovement(0, 0, Math.cos(a) * 0.25);
+            mc.player.setYRot(90 + (float) Math.sin(a * 0.7) * 25);
+            mc.player.setXRot(3 + (float) Math.sin(a * 1.3) * 6);
+        }
         if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
@@ -1039,8 +1047,9 @@ public final class VisualCheck {
         if (recorder != null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().startsWith("wha_stress"))
             SpellFilms.stressFrame(SHOTS.get(index).name(), filmTick, SHOTS.get(index).film(), dt);
         String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
-        if (recorder == null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().equals("windowway_hub") && timer > 0 && timer <= 60)
-            WitchsAtelier.LOGGER.info("[visualcheck] hub frame {} ms, far side: {}", String.format("%.2f", dt / 1e6), far);
+        if (recorder == null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().startsWith("windowway_hub") && timer > 0 && timer <= (SHOTS.get(index).name().endsWith("_move") ? 180 : 60))
+            WitchsAtelier.LOGGER.info("[visualcheck] {} frame {} ms, far side: {}", SHOTS.get(index).name().endsWith("_move") ? "hub_move" : "hub",
+                    String.format("%.2f", dt / 1e6), far);
         if (recorder == null || index < 0 || index >= SHOTS.size() || !SHOTS.get(index).name().startsWith("waymark_cross")) return;
         var p = Minecraft.getInstance().player;
         WitchsAtelier.LOGGER.info("[visualcheck] frame t={} {} ms, eye {}, far side: {}", filmTick, String.format("%.2f", dt / 1e6),

@@ -31,8 +31,8 @@ import java.util.Map;
  * The magic round the far window of a Windowway, drawn into its far side. Glyph glow, spell visuals and particles are
  * not blocks, so the far side's meshes do not hold them: whatever draws them where they are draws them a second time
  * here, for an eye carried out of the far window ({@link #eye()}, {@link #camera()}), into {@link #buffers()}. Those
- * turn what they are given round into the space behind the near disc and cut it to the opening, as the far side's own
- * faces are cut. Particles are drawn by the particle engine itself, each whole or not at all.
+ * turn what they are given round into the space behind the near disc; the card keeps it inside the opening, as it
+ * keeps the far side's own faces. Particles are drawn by the particle engine itself, each whole or not at all.
  */
 public final class FarLook {
     /** Something drawn round the far window as well as where it is. */
@@ -180,13 +180,23 @@ public final class FarLook {
      * turned back round on the way to the screen. Each one is drawn whole, if any of it shows through the opening; the
      * wall round the disc hides what sticks out past its rim.
      */
+    /** At most this many particles are drawn into one far side a frame. */
+    private static final int MAX_PARTICLES = 384;
+
     private static void particles(Minecraft mc, PortalFrame near, PortalFrame far, FarSide.Cone cone, Vec3 cam, Matrix3f rot, float pt) {
+        int[] left = {MAX_PARTICLES};
         Frustum through = new Frustum(new Matrix4f(), new Matrix4f()) {
             @Override
             public boolean isVisible(AABB box) {
+                if (left[0] <= 0) return false;
                 Vec3 c = box.getCenter();
                 if (!Double.isFinite(c.x) || !Double.isFinite(c.y) || !Double.isFinite(c.z) || !shows(far, c)) return false;
-                return cone.touches(FarSide.mapBox(far, near, box, cam));
+                // the ball round the particle, carried through: the card keeps what shows of it inside the disc
+                Vec3 m = PortalFrame.mapPoint(far, near, c);
+                float r = (float) Math.min(4, box.getSize() * 0.87 + 0.05);
+                if (!cone.touchesSphere((float) (m.x - cam.x), (float) (m.y - cam.y), (float) (m.z - cam.z), r)) return false;
+                left[0]--;
+                return true;
             }
         };
         var stack = RenderSystem.getModelViewStack();
@@ -204,7 +214,7 @@ public final class FarLook {
         }
     }
 
-    /** Buffers that turn quads round through the pair and cut them to the opening before handing them on. */
+    /** Buffers that turn quads round through the pair and hand them on; the card keeps them inside the opening. */
     private static final class Clipped extends MultiBufferSource.BufferSource {
         private MultiBufferSource.BufferSource real;
         private Matrix3f rot;
@@ -266,7 +276,7 @@ public final class FarLook {
 
     /**
      * Takes quads drawn on the far side relative to the far eye, turns them round into the near side (where they are then
-     * relative to the eye here) and hands on what of them lies inside the opening, cut at its rim.
+     * relative to the eye here) and hands on what of them lies inside the opening (the card cuts it at the rim).
      */
     static final class Clipper implements VertexConsumer {
         static final int S = FarSide.STRIDE;
@@ -276,7 +286,7 @@ public final class FarLook {
         final VertexConsumer out;
         private final Matrix3f rot;
         private final FarSide.Cone cone;
-        private final float[] quad = new float[4 * S], poly = new float[S * 64], scratch = new float[S * 64];
+        private final float[] quad = new float[4 * S];
         private final Vector3f v = new Vector3f();
         private int held, at, overlay = OverlayTexture.NO_OVERLAY;
 
@@ -340,27 +350,9 @@ public final class FarLook {
         private void quad() {
             held = 0;
             if (out == null) return;
-            int k = cone.classifyQuad(quad, 0, 0, 0, 0);
-            if (k < 0) return;
-            if (k > 0) {
-                for (int i = 0; i < 4; i++) emit(quad, i * S);
-                return;
-            }
-            System.arraycopy(quad, 0, poly, 0, 4 * S);
-            int n = cone.clip(poly, 4, scratch, 0, 0, 0);
-            if (n < 3) return;
-            if (!cone.cut) {
-                for (int i = 0; i < 4; i++) emit(quad, i * S);
-                return;
-            }
-            // what is left is convex: a fan of quads from its first corner, the last one folded if it is a triangle
-            for (int i = 1; i + 1 < n; i += 2) {
-                int j = Math.min(i + 2, n - 1);
-                emit(poly, 0);
-                emit(poly, i * S);
-                emit(poly, (i + 1) * S);
-                emit(poly, j * S);
-            }
+            // what lies wholly outside the opening is left out; the card keeps the rest inside the disc
+            if (cone.classifyQuad(quad, 0, 0, 0, 0) < 0) return;
+            for (int i = 0; i < 4; i++) emit(quad, i * S);
         }
 
         private void emit(float[] d, int i) {
