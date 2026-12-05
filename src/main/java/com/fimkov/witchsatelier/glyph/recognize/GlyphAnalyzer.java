@@ -30,6 +30,19 @@ public final class GlyphAnalyzer {
         return analyze(strokes, inkWidth, Math.PI / 2);
     }
 
+    /** Reads strokes drawn under template version {@code version} (see {@link Templates#CURRENT}). */
+    public static GlyphReading analyze(List<List<Pt>> strokes, double inkWidth, int version) {
+        return Templates.readingAs(version, () -> analyze(strokes, inkWidth));
+    }
+
+    public static GlyphReading analyze(List<List<Pt>> strokes, double inkWidth, double upAngle, int version) {
+        return Templates.readingAs(version, () -> analyze(strokes, inkWidth, upAngle));
+    }
+
+    public static GlyphReading analyzeFromAnySide(List<List<Pt>> strokes, double inkWidth, double upAngle, int version) {
+        return Templates.readingAs(version, () -> analyzeFromAnySide(strokes, inkWidth, upAngle));
+    }
+
     public static GlyphReading analyzeFromAnySide(List<List<Pt>> strokes, double inkWidth, double upAngle) {
         List<List<Pt>> thin = PointCloud.thin(strokes, inkWidth);
         return SymbolRecognizer.cached(() -> fromAnySide(thin, inkWidth, upAngle));

@@ -43,7 +43,7 @@ public final class GlyphStamp {
         for (Page p : gp.pages()) {
             List<PageStroke> strokes = new ArrayList<>(p.strokes().size());
             for (PageStroke s : p.strokes()) strokes.add(new PageStroke(s.pts().clone(), ink));
-            pages.add(new Page(List.copyOf(strokes)));
+            pages.add(new Page(List.copyOf(strokes), p.version()));
         }
         return new GlyphPages(List.copyOf(pages), gp.current());
     }

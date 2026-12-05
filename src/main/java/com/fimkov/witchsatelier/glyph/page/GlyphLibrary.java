@@ -228,10 +228,37 @@ public final class GlyphLibrary {
 
     private static void signs(List<PageStroke> out, Signs s, double at, RandomSource rnd, InkType ink) {
         List<List<Pt>> t = signTemplate(s.type());
+        double size = s.size() * canonSize(s.type());
         for (int k = 0; k < s.count(); k++) {
             double pos = Math.toRadians(s.startDeg() + k * 360.0 / s.count());
-            put(out, t, new Pt(Math.cos(pos) * at, Math.sin(pos) * at), s.size(), pos - Math.PI / 2, rnd, ink);
+            put(out, t, new Pt(Math.cos(pos) * at, Math.sin(pos) * at), size, pos - Math.PI / 2, rnd, ink);
         }
+    }
+
+    /**
+     * How large each sign is drawn next to the others, from the wiki's sign table (drawn at one scale, so a Column is
+     * a small mark and a Vision or a Rain sign fills its place), relative to a middling sign.
+     */
+    static double canonSize(SignType type) {
+        double longest = switch (type) {
+            case COLUMN, LEVITATION -> 60;
+            case DIRECTION, CONVERGENCE -> 72;
+            case COLLECTION -> 80;
+            case DISPERSION, FLOAT, DIAMOND -> 92;
+            case CRUSH, RADIAL -> 97;
+            case EYE -> 100;
+            case WINDOW -> 106;
+            case PULL, CROSSHAIR, BEND -> 110;
+            case REPETITION -> 116;
+            case BILLOWING -> 120;
+            case BOLT -> 130;
+            case WEAVE, ENLARGE -> 136;
+            case DANCING_PUPPET -> 140;
+            case RAIN, BIRD, VISION -> 145;
+            default -> 105;
+        };
+        // only ever smaller than the recipe asks: the big signs already fill their band
+        return Math.max(0.7, Math.min(1.0, longest / 120));
     }
 
     private static List<List<Pt>> sigilTemplate(Sigil sigil) {
@@ -344,7 +371,7 @@ public final class GlyphLibrary {
         int page = gp.current();
         Recipe r = recipeOf(book, page);
         if (r == null) return false;
-        var reading = GlyphAnalyzer.analyze(strokesOf(gp.page(page)), PageService.PAGE_INK);
+        var reading = GlyphAnalyzer.analyze(strokesOf(gp.page(page)), PageService.PAGE_INK, gp.page(page).version());
         if (readsAs(r, reading)) return false;
         book.set(ModComponents.GLYPH_PAGES.get(), gp.withPage(page, fresh(r)));
         return true;

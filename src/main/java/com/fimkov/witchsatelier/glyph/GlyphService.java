@@ -432,6 +432,7 @@ public final class GlyphService {
                 if ((i == s.size() || (i > 0 && rides[i] != rides[i - 1])) && !cur.isEmpty()) {
                     if (cur.size() >= 4 || s.size() == 1) {
                         InkStroke piece = InkStroke.of(data.newId(), toArray(cur), s.ink(), s.author(), st, 0);
+                        data.setVersion(piece.id(), data.version(s.id()));
                         pieces.computeIfAbsent(rides[i - 1] ? to : plane, k -> new ArrayList<>()).add(piece);
                     }
                     cur.clear();
@@ -504,6 +505,7 @@ public final class GlyphService {
                     if (cur.size() >= 4 || s.size() == 1) {
                         StrokeState st = s.state();
                         InkStroke piece = InkStroke.of(data.newId(), toArray(cur), s.ink(), s.author(), st, st == StrokeState.ACTIVE ? s.color() : 0);
+                        data.setVersion(piece.id(), data.version(s.id()));
                         pieces.computeIfAbsent(plane, k -> new ArrayList<>()).add(piece);
                         piecesOf.computeIfAbsent(s.id(), k -> new ArrayList<>()).add(piece.id());
                         if (worn != null && worn.length == s.size()) pieceWear.put(piece.id(), Arrays.copyOfRange(worn, from, i));
@@ -554,7 +556,7 @@ public final class GlyphService {
         }
     }
 
-    private record Snapshot(List<InkStroke> candidates, List<List<Pt>> pts, int focusIdx, Pt focusCentre, double up, boolean flat) {}
+    private record Snapshot(List<InkStroke> candidates, List<List<Pt>> pts, int focusIdx, Pt focusCentre, double up, boolean flat, int[] versions) {}
 
     private static Snapshot snapshot(ServerLevel level, SurfacePlane plane, InkStroke focus, ServerPlayer player) {
         GlyphLevelData data = GlyphLevelData.get(level);
@@ -570,7 +572,9 @@ public final class GlyphService {
             if (candidates.get(i).id() == focus.id()) focusIdx = i;
         }
         if (focusIdx < 0) return null;
-        return new Snapshot(List.copyOf(candidates), pts, focusIdx, focus.centroid(), upAngle(plane, player), Math.abs(plane.normal().y) >= 0.5);
+        int[] versions = new int[candidates.size()];
+        for (int i = 0; i < versions.length; i++) versions[i] = data.version(candidates.get(i).id());
+        return new Snapshot(List.copyOf(candidates), pts, focusIdx, focus.centroid(), upAngle(plane, player), Math.abs(plane.normal().y) >= 0.5, versions);
     }
 
     private static Found read(Snapshot snap) {
@@ -582,14 +586,17 @@ public final class GlyphService {
         if (best == null) return null;
         List<InkStroke> subset = new ArrayList<>();
         List<List<Pt>> subPts = new ArrayList<>();
+        int version = com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT;
         for (int i = 0; i < snap.candidates().size(); i++) {
             InkStroke s = snap.candidates().get(i);
             if (best.strokes().contains(i) || s.centroid().dist(best.center()) < best.radius() * 1.02) {
                 subset.add(s);
                 subPts.add(snap.pts().get(i));
+                version = Math.min(version, snap.versions()[i]);
             }
         }
-        GlyphReading r = snap.flat() ? GlyphAnalyzer.analyzeFromAnySide(subPts, INK_WIDTH, snap.up()) : GlyphAnalyzer.analyze(subPts, INK_WIDTH, snap.up());
+        // a glyph with any stroke drawn under older shapes is read with those shapes
+        GlyphReading r = snap.flat() ? GlyphAnalyzer.analyzeFromAnySide(subPts, INK_WIDTH, snap.up(), version) : GlyphAnalyzer.analyze(subPts, INK_WIDTH, snap.up(), version);
         return new Found(r, subset);
     }
 
@@ -620,6 +627,7 @@ public final class GlyphService {
         if (best == null) return null;
         double k = 0.85 / best.radius(), rot = Math.PI / 2 - upAngle(plane, player), c = Math.cos(rot), sn = Math.sin(rot);
         List<GlyphPages.PageStroke> out = new ArrayList<>();
+        int version = com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT;
         for (int i = 0; i < candidates.size(); i++) {
             InkStroke s = candidates.get(i);
             if (!best.strokes().contains(i) && s.centroid().dist(best.center()) >= best.radius() * 1.02) continue;
@@ -630,8 +638,9 @@ public final class GlyphService {
                 f[j * 2 + 1] = (float) (x * sn + y * c);
             }
             out.add(new GlyphPages.PageStroke(f, s.ink()));
+            version = Math.min(version, data.version(s.id()));
         }
-        return out.isEmpty() ? null : new GlyphPages.Page(List.copyOf(out));
+        return out.isEmpty() ? null : new GlyphPages.Page(List.copyOf(out), version);
     }
 
     static double upAngle(SurfacePlane plane, ServerPlayer player) {

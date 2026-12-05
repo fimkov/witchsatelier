@@ -125,7 +125,7 @@ public final class SymbolRecognizer {
 
     private static Match[] signMatches(List<List<Pt>> strokes, double outwardAngle) {
         Pt[][][] turns = turns(PointCloud.normalize(turn(strokes, Math.PI / 2 - outwardAngle)));
-        return perTemplate(Templates.SIGNS, (t, bound) -> {
+        return perTemplate(Templates.signs(), (t, bound) -> {
             Match best = Match.NONE;
             for (int o = 0; o < ORIENT.length; o++) best = better(best, matchTurned(turns[o], t, ORIENT[o], Math.min(best.distance(), bound)));
             return best;
@@ -135,8 +135,8 @@ public final class SymbolRecognizer {
     private static final List<Template> CENTRE = centreTemplates();
 
     private static List<Template> centreTemplates() {
-        List<Template> out = new ArrayList<>(Templates.SIGILS);
-        for (Template t : Templates.SIGNS) if (t.sign().centerCapable) out.add(t);
+        List<Template> out = new ArrayList<>(Templates.sigils());
+        for (Template t : Templates.signs()) if (t.sign().centerCapable) out.add(t);
         return List.copyOf(out);
     }
 
@@ -160,7 +160,7 @@ public final class SymbolRecognizer {
     public static Match exactSign(List<List<Pt>> strokes, double outwardAngle, SignType type) {
         Pt[][][] turns = turns(PointCloud.normalize(turn(strokes, Math.PI / 2 - outwardAngle)));
         Match best = Match.NONE;
-        for (Template t : Templates.SIGNS) {
+        for (Template t : Templates.signs()) {
             if (t.sign() != type) continue;
             for (int o = 0; o < ORIENT.length; o++) best = better(best, matchTurned(turns[o], t, ORIENT[o], Double.POSITIVE_INFINITY));
         }
@@ -189,8 +189,8 @@ public final class SymbolRecognizer {
     public static List<Match> rankCenter(List<List<Pt>> strokes) {
         Pt[] cloud = PointCloud.normalize(strokes);
         List<Match> out = new ArrayList<>();
-        for (Template t : Templates.SIGILS) out.add(matchJittered(cloud, 0, t, Orientation.OUTWARD));
-        for (Template t : Templates.SIGNS) if (t.sign().centerCapable) out.add(matchJittered(cloud, 0, t, Orientation.OUTWARD));
+        for (Template t : Templates.sigils()) out.add(matchJittered(cloud, 0, t, Orientation.OUTWARD));
+        for (Template t : Templates.signs()) if (t.sign().centerCapable) out.add(matchJittered(cloud, 0, t, Orientation.OUTWARD));
         out.sort(Comparator.comparingDouble(Match::distance));
         return out;
     }

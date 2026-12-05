@@ -203,7 +203,7 @@ public final class Forgetting {
         if (page == null || page.isEmpty()) return false;
         try {
             List<List<Pt>> pts = PageService.pointsOf(page);
-            GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS ? PageKind.joinSoles(pts) : pts, PageService.PAGE_INK);
+            GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS ? PageKind.joinSoles(pts) : pts, PageService.PAGE_INK, page.version());
             if (r.ring() == null) return false;
             return Taboo.forbidden(SpellCompiler.compile(r, GlyphFrame.facing(new Vec3(0, 1, 0)), Vec3.ZERO, 1, 1, 1, 0));
         } catch (RuntimeException e) {

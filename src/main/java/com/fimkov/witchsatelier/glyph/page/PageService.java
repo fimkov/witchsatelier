@@ -157,7 +157,7 @@ public final class PageService {
         }
         if (!touched) return null;
         // a page holds so many strokes at most: cut into more, the strokes the brush touched go whole instead
-        return new Page(List.copyOf(keep.size() > MAX_PAGE_STROKES && keep.size() > page.strokes().size() ? whole : keep));
+        return page.withStrokes(List.copyOf(keep.size() > MAX_PAGE_STROKES && keep.size() > page.strokes().size() ? whole : keep));
     }
 
     /** A rub along the path on a page in hand; whether it took any ink off. */
@@ -222,7 +222,7 @@ public final class PageService {
         GlyphPages gp = pages(stack, kind);
         int p = gp.current();
         List<List<Pt>> pts = points(gp.page(p));
-        GlyphReading r = GlyphAnalyzer.analyze(pts, PAGE_INK);
+        GlyphReading r = GlyphAnalyzer.analyze(pts, PAGE_INK, gp.page(p).version());
         if (r.ring() == null) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.no_ring"), true);
             return;
@@ -279,7 +279,7 @@ public final class PageService {
         GlyphPages gp = pages(stack, kind);
         Page pg = gp.page(page);
 
-        GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS ? PageKind.joinSoles(points(pg)) : points(pg), PAGE_INK);
+        GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS ? PageKind.joinSoles(points(pg)) : points(pg), PAGE_INK, pg.version());
         if (r.ring() == null) return;
         if (!r.closed()) {
             LOGGER.debug("[page] {}", GlyphService.describeOpen(r));
@@ -390,7 +390,7 @@ public final class PageService {
         ItemStack boots = player.getItemBySlot(EquipmentSlot.FEET);
         if (PageKind.of(boots) != PageKind.BOOTS || !boots.has(ModComponents.GLYPH_PAGES.get())) return;
         Page pg = pages(boots, PageKind.BOOTS).page(0);
-        GlyphReading r = GlyphAnalyzer.analyze(PageKind.joinSoles(points(pg)), PAGE_INK);
+        GlyphReading r = GlyphAnalyzer.analyze(PageKind.joinSoles(points(pg)), PAGE_INK, pg.version());
         if (r.ring() == null || !r.closed()) return;
         double len = 0, pot = 0, dur = 0, mis = 0;
         for (int i : r.usedStrokes()) {
@@ -487,7 +487,7 @@ public final class PageService {
     public static ActiveSpell castOnSurface(ServerLevel level, Page pg, SurfacePlane plane,
                                                                             Vec3 at, UUID caster) {
         if (pg == null || pg.isEmpty()) return null;
-        GlyphReading r = GlyphAnalyzer.analyze(points(pg), PAGE_INK);
+        GlyphReading r = GlyphAnalyzer.analyze(points(pg), PAGE_INK, pg.version());
         if (r.ring() == null) return null;
         double[] ink = inkOf(pg, r);
         SpellProgram program = SpellCompiler.compile(r, plane, at.add(plane.normal().scale(0.05)), PageKind.PAPER.scale, ink[0], ink[1], ink[2]);
@@ -531,7 +531,7 @@ public final class PageService {
     /** A plate's glyph read and compiled in the plate's frame, or null when it holds no closed ring. */
     public static GlyphReading readPlate(Page pg) {
         if (pg == null || pg.isEmpty()) return null;
-        GlyphReading r = GlyphAnalyzer.analyze(points(pg), PAGE_INK);
+        GlyphReading r = GlyphAnalyzer.analyze(points(pg), PAGE_INK, pg.version());
         return r.ring() == null || !r.closed() ? null : r;
     }
 

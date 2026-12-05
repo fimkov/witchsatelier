@@ -47,7 +47,7 @@ public final class SheetService {
     /** Reads a sheet's page the way a page in hand would be read, without casting anything. */
     public static Reading read(Page page) {
         if (page == null || page.isEmpty()) return Reading.NONE;
-        GlyphReading r = GlyphAnalyzer.analyze(PageService.points(page), PageService.PAGE_INK);
+        GlyphReading r = GlyphAnalyzer.analyze(PageService.points(page), PageService.PAGE_INK, page.version());
         if (r.ring() == null || !r.closed()) return Reading.NONE;
         double[] ink = PageService.inkOf(page, r);
         var frame = new GlyphPlateBlock.Frame(new Vec3(0, 1, 0), new Vec3(1, 0, 0), new Vec3(0, 0, -1));

@@ -19,7 +19,7 @@ import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** The shared rules every spell hit follows: merged volleys, the caster's credit, spared friends, shoves and falls. */
+/** Template versions and the shared rules every spell hit follows: merged volleys, the caster's credit, spared friends, shoves and falls. */
 @GameTestHolder(WitchsAtelier.MODID)
 @PrefixGameTestTemplate(false)
 public final class SpellHitsGameTests {
@@ -118,6 +118,25 @@ public final class SpellHitsGameTests {
         h.getLevel().addFreshEntity(it);
         SpellHits.ignite(it, null, 3);
         h.assertTrue(!it.isOnFire(), "a dropped item caught fire");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void pagesSavedBeforeVersionsReadAsVersionOne(GameTestHelper h) {
+        var stroke = new com.fimkov.witchsatelier.glyph.page.GlyphPages.PageStroke(new float[]{0, 0, 0.5f, 0.5f},
+                com.fimkov.witchsatelier.glyph.ink.InkType.CONJURING);
+        var legacy = com.fimkov.witchsatelier.glyph.page.GlyphPages.PageStroke.CODEC.listOf()
+                .encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, java.util.List.of(stroke)).getOrThrow();
+        var old = com.fimkov.witchsatelier.glyph.page.GlyphPages.Page.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, legacy).getOrThrow();
+        h.assertTrue(old.version() == 1 && old.strokes().size() == 1, "a page saved as a bare list should load as version 1");
+        var fresh = new com.fimkov.witchsatelier.glyph.page.GlyphPages.Page(java.util.List.of(stroke));
+        h.assertTrue(fresh.version() == com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT, "a new page takes the current version");
+        var saved = com.fimkov.witchsatelier.glyph.page.GlyphPages.Page.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, old).getOrThrow();
+        var back = com.fimkov.witchsatelier.glyph.page.GlyphPages.Page.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, saved).getOrThrow();
+        h.assertTrue(back.version() == 1, "an old page keeps version 1 when saved again");
+        h.assertTrue(old.with(stroke).version() == 1, "drawing more on an old page keeps its version");
+        h.assertTrue(old.withStrokes(java.util.List.of()).version() == com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT,
+                "a page rubbed clean takes the current version");
         h.succeed();
     }
 }

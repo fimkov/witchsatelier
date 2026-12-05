@@ -85,8 +85,13 @@ public final class BootsFlightGameTests {
         return new GlyphPages.Page(soles.stream().map(f -> new GlyphPages.PageStroke(f, InkType.CONJURING)).toList());
     }
 
+    private static final List<float[]> SLOPPY = SoleSketches.sloppy();
+
     private static ItemStack shoes(ItemStack boots, List<float[]> glyph) {
-        boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1).withPage(0, page(glyph)));
+        GlyphPages.Page page = page(glyph);
+        // the hurried sketch is an old pair of shoes, drawn under the version 1 shapes
+        if (glyph == SLOPPY) page = new GlyphPages.Page(page.strokes(), 1);
+        boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1).withPage(0, page));
         return boots;
     }
 
@@ -121,7 +126,7 @@ public final class BootsFlightGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
     public static void sloppyGlyphFliesAtTheBaseSpeed(GameTestHelper h) {
-        flyAndCheck(h, shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.sloppy()), s -> {
+        flyAndCheck(h, shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SLOPPY), s -> {
             if (s.soleNeatness > 0.05) h.fail("a hurried glyph was judged " + s.soleNeatness + " neat");
             expectSpeed(h, s, SoaringSpeed.BASE, "a hurried glyph on plain soles");
         });
@@ -142,7 +147,7 @@ public final class BootsFlightGameTests {
     public static void reinforcedSolesKeepTheShoesAndAddNothingByThemselves(GameTestHelper h) {
         floor(h);
         var reg = h.getLevel().registryAccess();
-        ItemStack boots = shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.sloppy());
+        ItemStack boots = shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SLOPPY);
         boots.enchant(reg.registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.FEATHER_FALLING), 3);
         boots.set(DataComponents.TRIM, new ArmorTrim(reg.registryOrThrow(Registries.TRIM_MATERIAL).getHolderOrThrow(TrimMaterials.GOLD),
                 reg.registryOrThrow(Registries.TRIM_PATTERN).getHolderOrThrow(TrimPatterns.COAST)));
@@ -186,7 +191,7 @@ public final class BootsFlightGameTests {
         var server = h.getLevel().getServer();
         ServerPlayer first = witch(h);
         GameProfile profile = first.getGameProfile();
-        first.setItemSlot(EquipmentSlot.FEET, shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.sloppy()));
+        first.setItemSlot(EquipmentSlot.FEET, shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SLOPPY));
         Vec3 sky = h.absoluteVec(new Vec3(1.5, 6, 1.5));
         ServerPlayer[] p = {first};
         double[] mark = new double[1];

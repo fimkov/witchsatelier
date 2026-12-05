@@ -68,7 +68,7 @@ public final class WindowMark {
             String known = PAGES.get(page);
             if (known != null) return known;
         }
-        String mark = of(GlyphAnalyzer.analyze(PageService.pointsOf(page), PageService.PAGE_INK));
+        String mark = of(GlyphAnalyzer.analyze(PageService.pointsOf(page), PageService.PAGE_INK, page.version()));
         synchronized (PAGES) {
             PAGES.put(page, mark);
         }

@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.glyph.page;
 
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
+import com.fimkov.witchsatelier.glyph.recognize.Templates;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -53,18 +54,39 @@ public record GlyphPages(List<Page> pages, int current) {
         }
     }
 
-    public record Page(List<PageStroke> strokes) {
+    /**
+     * One page's strokes and the template version they were drawn under ({@link Templates#CURRENT} for new drawing).
+     * Pages saved before versions existed load as version 1. A page keeps its version while it has ink; once wiped
+     * clean it takes the current one.
+     */
+    public record Page(List<PageStroke> strokes, int version) {
         public static final Page EMPTY = new Page(List.of());
-        public static final Codec<Page> CODEC = PageStroke.CODEC.listOf().xmap(Page::new, Page::strokes);
-        public static final StreamCodec<ByteBuf, Page> STREAM_CODEC =
-                PageStroke.STREAM_CODEC.apply(ByteBufCodecs.list(512)).map(Page::new, Page::strokes);
+        private static final Codec<Page> VERSIONED = RecordCodecBuilder.create(i -> i.group(
+                PageStroke.CODEC.listOf().fieldOf("strokes").forGetter(Page::strokes),
+                Codec.INT.fieldOf("v").forGetter(Page::version)
+        ).apply(i, Page::new));
+        private static final Codec<Page> LEGACY = PageStroke.CODEC.listOf().xmap(l -> new Page(l, 1), Page::strokes);
+        public static final Codec<Page> CODEC = Codec.withAlternative(VERSIONED, LEGACY);
+        public static final StreamCodec<ByteBuf, Page> STREAM_CODEC = StreamCodec.composite(
+                PageStroke.STREAM_CODEC.apply(ByteBufCodecs.list(512)), Page::strokes,
+                ByteBufCodecs.VAR_INT, Page::version, Page::new);
+
+        /** A new drawing, under the current shapes. */
+        public Page(List<PageStroke> strokes) {
+            this(strokes, Templates.CURRENT);
+        }
+
+        /** These strokes in place of this page's, keeping its version unless nothing is left. */
+        public Page withStrokes(List<PageStroke> next) {
+            return new Page(next, next.isEmpty() ? Templates.CURRENT : version);
+        }
 
         public boolean isEmpty() { return strokes.isEmpty(); }
 
         public Page with(PageStroke s) {
             List<PageStroke> l = new ArrayList<>(strokes);
             l.add(s);
-            return new Page(List.copyOf(l));
+            return new Page(List.copyOf(l), strokes.isEmpty() ? Templates.CURRENT : version);
         }
     }
 

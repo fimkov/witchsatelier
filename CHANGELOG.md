@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Canon shapes
+- The sigils are now drawn as in Witch Hat Atelier: Fire with its stem and side marks, Water with hooked ends, Earth as an open arrowhead, Wind and Aeriforms with spiral ends (Aeriforms with arrow fans and four dots), Light inside its square, Wind Underfoot as stacked spirals in open arcs, Crystal as a lattice.
+- Bend, Repetition, Rain and Bird signs take their canon shapes, and Dispersion, Pull, Collection, Billowing, Eye and Enlarge are corrected; Region is now a closed box on a stem.
+- The grimoire draws small signs (Column, Levitation, Direction) smaller than the large ones, as the canon does.
+- Nothing already drawn changes meaning: every page, plate, sole and wall glyph remembers the shapes it was drawn with and is read with them. New drawings accept both the canon and the old shapes, except the old Aeriforms, which was too close to Wind.
+
 ### Spells in a fight
 - Every spell hit now belongs to its caster: kills are credited to the witch, and with pvp off on a server spells no longer hurt or burn other players.
 - Spells spare the caster, the caster's tamed animals and villagers.

@@ -34,6 +34,11 @@ public final class SoleSketches {
      * It still reads as flight, but nothing about it is neat.
      */
     public static List<float[]> sloppy() {
+        // drawn before the canon shapes (template version 1): shoes like these are on players' feet already
+        return Templates.readingAs(1, SoleSketches::sloppyNow);
+    }
+
+    private static List<float[]> sloppyNow() {
         List<double[]> strokes = new ArrayList<>();
         strokes.add(eggRing(0.85, 0.09, 0.03));
         GlyphSketch mid = new GlyphSketch(new Pt(0, 0), 0.85).sigil(Sigil.WIND, 0.55);
@@ -72,7 +77,7 @@ public final class SoleSketches {
     }
 
     private static List<double[]> sign(SignType type, double deg, double dist, double size, Random shake) {
-        var t = Templates.SIGNS.stream().filter(x -> x.sign() == type && !x.reversed()).findFirst().orElseThrow();
+        var t = Templates.signs().stream().filter(x -> x.sign() == type && !x.reversed()).findFirst().orElseThrow();
         double pos = Math.toRadians(deg), rot = pos - Math.PI / 2;
         Pt at = new Pt(Math.cos(pos) * dist, Math.sin(pos) * dist);
         List<double[]> out = new ArrayList<>();

@@ -27,6 +27,17 @@ public final class GlyphLevelData extends SavedData {
     private long nextId = 1;
 
     private final Map<Long, byte[]> wear = new HashMap<>();
+    /** The template version each stroke was drawn under (see Templates.CURRENT); strokes saved before versions read as 1. */
+    private final Map<Long, Integer> versions = new HashMap<>();
+
+    public int version(long id) {
+        return versions.getOrDefault(id, com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT);
+    }
+
+    public void setVersion(long id, int version) {
+        versions.put(id, version);
+        setDirty();
+    }
 
     public static GlyphLevelData get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(GlyphLevelData::new, GlyphLevelData::load), NAME);
@@ -65,6 +76,7 @@ public final class GlyphLevelData extends SavedData {
         InkStroke s = m.remove(id);
         if (m.isEmpty()) cells.remove(c);
         wear.remove(id);
+        versions.remove(id);
         keys.remove(id);
         windowIds.remove(id);
         setDirty();
@@ -171,6 +183,7 @@ public final class GlyphLevelData extends SavedData {
             ListTag strokes = new ListTag();
             for (InkStroke s : e.getValue()) {
                 CompoundTag st = s.save();
+                st.putInt("v", version(s.id()));
                 byte[] w = wear.get(s.id());
                 if (w != null) st.putByteArray("wear", w);
                 java.util.UUID key = keys.get(s.id());
@@ -199,6 +212,7 @@ public final class GlyphLevelData extends SavedData {
                 InkStroke s = InkStroke.load(st);
                 if (s.size() == 0) continue;
                 d.add(plane, s);
+                d.versions.put(s.id(), st.contains("v") ? st.getInt("v") : 1);
                 byte[] w = st.getByteArray("wear");
                 if (w.length == s.size()) d.wear.put(s.id(), w);
                 if (st.hasUUID("key")) d.keys.put(s.id(), st.getUUID("key"));
