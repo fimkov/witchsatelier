@@ -774,12 +774,12 @@ public final class ActiveSpell {
         level.playSound(null, from.x, from.y, from.z, SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 0.6f, 1.4f);
     }
 
-    /** A flash on one creature: mobs lose their target for three seconds, players are blinded a moment, all take a little. */
+    /** A flash on one creature: mobs lose their target for five seconds, players are blinded for four (time to draw a glyph), all take a little. */
     private void flash(ServerLevel level, LivingEntity le) {
         LivingEntity by = casterEntity(level);
         if (SpellHits.spared(le, by)) return;
-        if (le instanceof net.minecraft.world.entity.Mob mob) SpellHits.daze(level, mob, by, 60);
-        if (le instanceof Player) le.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 30, 0));
+        if (le instanceof net.minecraft.world.entity.Mob mob) SpellHits.daze(level, mob, by, 100);
+        if (le instanceof Player) le.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 80, 0));
         SpellHits.magic(level, le, by, (float) (1 + program.power() * 0.05));
     }
 

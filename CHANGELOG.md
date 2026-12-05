@@ -13,7 +13,7 @@
 - Water Bolts soak what they hit: fire goes out and no spell sets it alight while it drips, and it slows a little.
 - A Convergence sign draws a volley together: half the shots, each half again as heavy and reaching farther. Stone Spear (Earth, three Bolts, a Convergence) pins a creature with a wall at its back.
 - Crystal has its own spells now: Crystal Needles go through three creatures, Crystal Shard breaks out of the ground under everything in its ring, Crystal Lance cuts everything along it.
-- Sunlit Spill flashes every few breaths: mobs lose their target for three seconds and other witches are dazzled a moment.
+- Sunlit Spill flashes every three seconds: mobs lose their target for five seconds and other witches are blinded for four.
 - Stone Breaker (Wall Breaker) strikes whatever stands before the wall and knocks it off its feet.
 
 ### For addons
