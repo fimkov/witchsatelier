@@ -60,6 +60,8 @@ final class SnapshotLevel implements BlockAndTintGetter {
     /** Client time the last part came in, and how many bytes have come for this generation. */
     long receivedAt;
     int bytes;
+    /** The dimension type of the place, as the server named it. */
+    String dimType;
 
     SnapshotLevel(long window, long farFrame, int generation) {
         this.window = window;
@@ -84,6 +86,7 @@ final class SnapshotLevel implements BlockAndTintGetter {
         height = part.height();
         sky = part.sky();
         flat = constantAmbient(part.dimType());
+        dimType = part.dimType();
         var mc = Minecraft.getInstance();
         var biomeRegistry = mc.level == null ? null : mc.level.registryAccess().registry(Registries.BIOME).orElse(null);
         @SuppressWarnings("unchecked")
@@ -199,6 +202,11 @@ final class SnapshotLevel implements BlockAndTintGetter {
     @Override
     public boolean canSeeSky(BlockPos pos) {
         return getBrightness(LightLayer.SKY, pos) >= 15;
+    }
+
+    /** The biome at a block of the place, if the snapshot holds it. */
+    Holder<Biome> biomeAt(BlockPos p) {
+        return biome(p.getX(), p.getY(), p.getZ());
     }
 
     private Holder<Biome> biome(int x, int y, int z) {

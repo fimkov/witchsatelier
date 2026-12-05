@@ -477,6 +477,16 @@ public final class WindowwayClient {
         return inPortalPass ? CAMERA.getPosition() : given.getPosition();
     }
 
+    /** With a shader pack the frame is finished only after its last pass: the far side's air goes on before the gui. */
+    public static void onGuiPre(net.neoforged.neoforge.client.event.RenderGuiEvent.Pre e) {
+        if (FarAtmosphere.afterPack()) FarAtmosphere.draw();
+    }
+
+    /** The same with the gui hidden, when nothing is drawn after the frame. */
+    public static void onFramePost(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
+        if (FarAtmosphere.afterPack()) FarAtmosphere.draw();
+    }
+
     public static void registerShaders(RegisterShadersEvent e) {
         try {
             e.registerShader(new ShaderInstance(e.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "portal_view"),
@@ -749,6 +759,7 @@ public final class WindowwayClient {
         // lips left over from a pass that stopped short would otherwise be drawn with the next pass' camera
         LIPS.clear();
         FarSide.endFrame();
+        FarAtmosphere.beginFrame();
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || PORTALS.isEmpty() || lastProjection == null || mc.noRender) return;
         if (System.getProperty("witchsatelier.fxoff", "").contains("portalpass") || inline()) return;
@@ -886,6 +897,11 @@ public final class WindowwayClient {
     }
 
     public static void onRenderLevel(RenderLevelStageEvent e) {
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            // without a shader pack the frame is finished here, before the hand
+            if (!inPortalPass && !FarAtmosphere.afterPack()) FarAtmosphere.draw();
+            return;
+        }
         boolean inline = inline();
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
             if (!FarSide.shadowPass() && !inPortalPass) {
@@ -1020,12 +1036,16 @@ public final class WindowwayClient {
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         var b = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lightning());
         int flash = lerp(pair, 0xFFFFFF, 0.55);
+        // stepping up to the disc its glow thins out: up close it would fill the view with a haze that is gone the
+        // frame she is through, a flash at every crossing
+        double k = Math.max(0, Math.min(1, (Math.abs(f.side(cam)) - 0.15) / 1.35));
+        k = k * k * (3 - 2 * k);
         for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
             double sw0 = Math.sin(time * 0.08 + i * 0.35) * 0.5 + 0.5, sw1 = Math.sin(time * 0.08 + (i + 1) * 0.35) * 0.5 + 0.5;
-            ring(b, c, f, a0, a1, r * inner, r * 1.0, lerp(pair, 0xFFFFFF, 0.25), (int) (base + swing * sw0), (int) (base + swing * sw1), 0);
-            ring(b, c, f, a0, a1, r * 1.0, r * 1.06, edge, (int) (150 + 100 * sw0), (int) (150 + 100 * sw1), 1);
-            if (marked) ring(b, c, f, a0, a1, r * 1.06, r * 1.16, pair, (int) (60 + 40 * sw0), (int) (60 + 40 * sw1), 1);
+            ring(b, c, f, a0, a1, r * inner, r * 1.0, lerp(pair, 0xFFFFFF, 0.25), (int) ((base + swing * sw0) * k), (int) ((base + swing * sw1) * k), 0);
+            ring(b, c, f, a0, a1, r * 1.0, r * 1.06, edge, (int) ((150 + 100 * sw0) * k), (int) ((150 + 100 * sw1) * k), 1);
+            if (marked) ring(b, c, f, a0, a1, r * 1.06, r * 1.16, pair, (int) ((60 + 40 * sw0) * k), (int) ((60 + 40 * sw1) * k), 1);
             if (dim > 0) {
                 // turning someone away, the window flashes pale from its edge inward, over the far side
                 band(b, c, f, a0, a1, 0, r * 0.45, flash, (int) (70 * dim), (int) (110 * dim));

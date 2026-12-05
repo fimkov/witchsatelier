@@ -210,14 +210,16 @@ final class FarSide {
             return true;
         }
 
-        float ox = (float) c.x, oy = (float) c.y, oz = (float) c.z;
-        float[] lights = view.level != null ? FarLights.around(level, near, e.getPartialTick().getGameTimeDeltaPartialTick(false)) : null;
+        // the meshes lie round a block corner near the far disc, not round the disc itself (see View#shift)
+        Vec3 m = c.add(view.shift.x, view.shift.y, view.shift.z);
+        float ox = (float) m.x, oy = (float) m.y, oz = (float) m.z;
+        float[] lights = view.level != null ? view.toMesh(FarLights.around(level, near, e.getPartialTick().getGameTimeDeltaPartialTick(false))) : null;
         List<Section> shown = view.visible(cone, ox, oy, oz, share, lights);
         // everything from here to the end of the opening is kept inside the disc by the card itself: the screen is cut
         // to the disc's box, and the rest of that box is made nearer than anything for as long as the far side draws
         hole.open(mc);
         try {
-            for (int l : OPAQUE) drawLayer(view, shown, l, c, null, lights, ox, oy, oz, buffers);
+            for (int l : OPAQUE) drawLayer(view, shown, l, m, null, lights, ox, oy, oz, buffers);
             nestedDiscs(view, cone, cam, ox, oy, oz, level.getGameTime() + e.getPartialTick().getGameTimeDeltaPartialTick(false));
             // a snapshot holds no creatures and no block entities: through it only the blocks are seen
             if (view.level != null) {
@@ -228,7 +230,7 @@ final class FarSide {
         } finally {
             hole.close(mc);
         }
-        LATER.add(new Later(view, cone, shown, c, ox, oy, oz, lights, cam, hole, size,
+        LATER.add(new Later(view, cone, shown, m, ox, oy, oz, lights, cam, hole, size,
                 new Quaternionf(e.getCamera().rotation()), e.getPartialTick().getGameTimeDeltaPartialTick(false)));
         if (TIMING) {
             statNanos += System.nanoTime() - started;
@@ -320,7 +322,7 @@ final class FarSide {
         view.build(level);
         // whatever is on the card already stands in: the rest comes in over the next frames
         Vec3 cam = e.getCamera().getPosition();
-        Vec3 c = view.far.center().subtract(cam);
+        Vec3 c = view.origin.subtract(cam);
         List<Section> shown = new ArrayList<>();
         boolean left = false;
         for (Section s : view.byDistance) {
@@ -444,6 +446,13 @@ final class FarSide {
             } finally {
                 if (hole != null) hole.close(mc);
             }
+            // a far side in another kind of dimension: its depth is kept for the destination's air over the finished frame
+            FarAtmosphere.Look look = hole == null ? null : FarAtmosphere.of(v.snap, v.far, IrisHook.packActive());
+            if (look != null) {
+                boolean packTarget = IrisHook.bindBlockTarget();
+                FarAtmosphere.capture(hole, look);
+                if (packTarget) mc.getMainRenderTarget().bindWrite(false);
+            }
         }
         LATER.clear();
         if (TIMING) statNanos += System.nanoTime() - started;
@@ -561,7 +570,8 @@ final class FarSide {
         // blocks off, is in front of it or not by chance
         var eye = blockEntities.camera;
         blockEntities.camera = THROUGH;
-        float ox = (float) (near.center().x - cam.x), oy = (float) (near.center().y - cam.y), oz = (float) (near.center().z - cam.z);
+        float ox = (float) (near.center().x - cam.x) + view.shift.x, oy = (float) (near.center().y - cam.y) + view.shift.y,
+                oz = (float) (near.center().z - cam.z) + view.shift.z;
         int left = MAX_BLOCK_ENTITIES;
         try {
             for (Section s : view.byDistance) {
@@ -1258,6 +1268,9 @@ final class FarSide {
         /** The faces of each layer, relative to the near disc, as last meshed; kept for a held light and for a shader pack switched on or off. */
         float[][] data;
         int[] counts;
+        /** For each face of each layer: the block state it was drawn for (fluids as their fluid state), and where that block lies. */
+        Object[][] blocks;
+        int[][] places;
         int quads;
         List<BlockPos> blockEntities;
         /** Where each block entity's middle lies, relative to the near disc. */
@@ -1316,7 +1329,8 @@ final class FarSide {
         t.setPriority(Thread.NORM_PRIORITY - 1);
         return t;
     });
-    private record Meshed(View view, Section section, int gen, float[][] data, int[] counts, List<BlockPos> blockEntities, long nanos, boolean failed) {}
+    private record Meshed(View view, Section section, int gen, float[][] data, int[] counts, Object[][] blocks, int[][] places, List<BlockPos> blockEntities,
+                          long nanos, boolean failed) {}
     private static final java.util.concurrent.ConcurrentLinkedQueue<Meshed> DONE = new java.util.concurrent.ConcurrentLinkedQueue<>();
     /** How many sections one far side may have out with the mesher at once; the nearest go first. */
     private static final int IN_FLIGHT = 8;
@@ -1356,6 +1370,13 @@ final class FarSide {
         final SnapshotLevel snap;
         final Matrix4f toNear;
         final Matrix3f normals;
+        /**
+         * The meshes lie round {@link #origin}, the block corner at or below the far disc's middle, turned into the
+         * near side: whole blocks then lie on whole coordinates, as a shader pack takes them to (the middle of the
+         * block each corner belongs to). {@code shift} is where that corner lies from the near disc's middle.
+         */
+        final Vec3 origin;
+        final Vector3f shift;
         final Map<Long, Section> sections = new HashMap<>();
         final Section[] byDistance;
         final long createdAt = frame;
@@ -1390,7 +1411,9 @@ final class FarSide {
                 sortY = (float) near.n().y * 2;
                 sortZ = (float) near.n().z * 2;
             }
-            toNear = new Matrix4f(normals).translate((float) -far.center().x, (float) -far.center().y, (float) -far.center().z);
+            origin = new Vec3(Math.floor(far.center().x), Math.floor(far.center().y), Math.floor(far.center().z));
+            shift = normals.transform(new Vector3f((float) (origin.x - far.center().x), (float) (origin.y - far.center().y), (float) (origin.z - far.center().z)));
+            toNear = new Matrix4f(normals).translate((float) -origin.x, (float) -origin.y, (float) -origin.z);
 
             List<FarRegion.Sec> region = FarRegion.sections(far);
             byDistance = new Section[region.size()];
@@ -1401,6 +1424,17 @@ final class FarSide {
                 sections.put(s.key, s);
             }
             unmeshed = byDistance.length;
+        }
+
+        /** Held lights given round the near disc's middle, made relative to the meshes' origin. */
+        float[] toMesh(float[] lights) {
+            if (lights == null) return null;
+            for (int i = 0; i + 3 < lights.length; i += 4) {
+                lights[i] -= shift.x;
+                lights[i + 1] -= shift.y;
+                lights[i + 2] -= shift.z;
+            }
+            return lights;
         }
 
         BlockAndTintGetter blocks() {
@@ -1502,7 +1536,7 @@ final class FarSide {
                 if (getter.isOutsideBuildHeight(sy * 16) && getter.isOutsideBuildHeight(sy * 16 + 15)) {
                     s.dirty = false;
                     s.refreshAt = Long.MAX_VALUE;
-                    install(s, new Meshed(this, s, s.gen, null, null, null, 0, false));
+                    install(s, new Meshed(this, s, s.gen, null, null, null, null, null, 0, false));
                     continue;
                 }
                 boolean ready = snap != null ? snap.has(sx, sy, sz) : level.getChunkSource().hasChunk(sx, sz);
@@ -1534,10 +1568,10 @@ final class FarSide {
             long started = System.nanoTime();
             try {
                 Sink sink = mesh(key, modelData);
-                return new Meshed(this, s, gen, sink.data, sink.counts, sink.blockEntities, System.nanoTime() - started, false);
+                return new Meshed(this, s, gen, sink.data, sink.counts, sink.blocks, sink.places, sink.blockEntities, System.nanoTime() - started, false);
             } catch (Throwable t) {
                 WitchsAtelier.LOGGER.debug("far side mesh of section {} failed", SectionPos.of(key), t);
-                return new Meshed(this, s, gen, null, null, null, System.nanoTime() - started, true);
+                return new Meshed(this, s, gen, null, null, null, null, null, System.nanoTime() - started, true);
             }
         }
 
@@ -1588,6 +1622,8 @@ final class FarSide {
             }
             s.data = data;
             s.counts = counts;
+            s.blocks = m.blocks();
+            s.places = m.places();
             s.quads = quads;
             s.minX = minX; s.minY = minY; s.minZ = minZ;
             s.maxX = maxX; s.maxY = maxY; s.maxZ = maxZ;
@@ -1632,8 +1668,17 @@ final class FarSide {
                 // every block drawn outside of terrain
                 BufferBuilder b = new BufferBuilder(scratch, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
                 float[] d = s.data[l];
+                // a shader pack tells blocks apart by the ids its block.properties gives them (snow on leaves, waving
+                // grass, glowing ores): each face is handed its block's, as the level's own sections are
+                IrisHook.Blocks tags = pack ? IrisHook.blocks(b) : null;
+                Object[] blocks = s.blocks == null ? null : s.blocks[l];
+                int[] places = s.places == null ? null : s.places[l];
                 for (int i = 0; i < n; i++) {
                     int o = i * STRIDE;
+                    if (tags != null && blocks != null && (i & 3) == 0) {
+                        if (i > 0) tags.end();
+                        tags.begin(blocks[i >> 2], places[i >> 2]);
+                    }
                     int color = Float.floatToRawIntBits(d[o + 3]);
                     b.addVertex(d[o], d[o + 1], d[o + 2])
                             .setColor((color >> 16) & 255, (color >> 8) & 255, color & 255, (color >>> 24) & 255)
@@ -1641,6 +1686,7 @@ final class FarSide {
                             .setLight(Float.floatToRawIntBits(d[o + 6]))
                             .setNormal(d[o + 7], d[o + 8], d[o + 9]);
                 }
+                if (tags != null && blocks != null && n > 0) tags.end();
                 MeshData mesh = b.build();
                 if (mesh == null) {
                     if (s.vbo[l] != null) s.vbo[l].close();
@@ -1699,7 +1745,9 @@ final class FarSide {
                     if (st == null) continue;
                 }
                 FluidState fluid = st.getFluidState();
+                sink.at(toNear, p);
                 if (!fluid.isEmpty()) {
+                    sink.block = fluid;
                     sink.layer = layer(ItemBlockRenderTypes.getRenderLayer(fluid));
                     blocks.renderLiquid(p, source, sink, st, fluid);
                 }
@@ -1712,6 +1760,7 @@ final class FarSide {
                 ModelData given = modelData == null ? null : modelData.get(p.asLong());
                 ModelData data = model.getModelData(source, p, st, given == null ? ModelData.EMPTY : given);
                 random.setSeed(st.getSeed(p));
+                sink.block = st;
                 for (RenderType type : model.getRenderTypes(st, random, data)) {
                     sink.layer = layer(type);
                     pose.pushPose();
@@ -1865,8 +1914,24 @@ final class FarSide {
         private final Matrix3f n;
         private final float[][] data = new float[LAYERS.length][];
         private final int[] counts = new int[LAYERS.length];
+        private final Object[][] blocks = new Object[LAYERS.length][];
+        private final int[][] places = new int[LAYERS.length][];
         List<BlockPos> blockEntities;
         int layer;
+        /** The block (or fluid) the faces now coming belong to, and where it lies among the meshes, packed. */
+        Object block;
+        private int place;
+        private final Vector3f middle = new Vector3f();
+
+        /** The faces now coming belong to the block at {@code p}: the corner of its cube among the meshes. */
+        void at(Matrix4f toNear, BlockPos p) {
+            toNear.transformPosition(p.getX() + 0.5f, p.getY() + 0.5f, p.getZ() + 0.5f, middle);
+            place = pack((int) Math.floor(middle.x), (int) Math.floor(middle.y), (int) Math.floor(middle.z));
+        }
+
+        static int pack(int x, int y, int z) {
+            return ((x + 512) & 1023) << 20 | ((y + 512) & 1023) << 10 | ((z + 512) & 1023);
+        }
         private float[] cur;
         private int at = -1;
         private final Vector3f v = new Vector3f();
@@ -1883,6 +1948,20 @@ final class FarSide {
             if (d == null) d = data[layer] = new float[STRIDE * 256];
             if ((c + 1) * STRIDE > d.length) d = data[layer] = Arrays.copyOf(d, d.length * 2);
             m.transformPosition(x, y, z, v);
+            if ((c & 3) == 0) {
+                int q = c >> 2;
+                Object[] bl = blocks[layer];
+                int[] pl = places[layer];
+                if (bl == null) {
+                    bl = blocks[layer] = new Object[64];
+                    pl = places[layer] = new int[64];
+                } else if (q >= bl.length) {
+                    bl = blocks[layer] = Arrays.copyOf(bl, bl.length * 2);
+                    pl = places[layer] = Arrays.copyOf(pl, pl.length * 2);
+                }
+                bl[q] = block;
+                pl[q] = place;
+            }
             at = c * STRIDE;
             d[at] = v.x; d[at + 1] = v.y; d[at + 2] = v.z;
             d[at + 3] = Float.intBitsToFloat(0xFFFFFFFF);
@@ -1929,6 +2008,69 @@ final class FarSide {
     /** Iris, reached by name so the mod neither needs it nor breaks without it. */
     private static final class IrisHook {
         private static final java.lang.invoke.MethodHandle SHADOW;
+        private static Class<?> sensitive;
+        private static java.lang.invoke.MethodHandle begin, end, ids;
+        private static boolean blocksLooked;
+
+        /** Hands block ids to a builder a shader pack has widened, as it is filled face by face. */
+        static final class Blocks {
+            private final Object builder;
+            private final it.unimi.dsi.fastutil.objects.Object2IntMap<?> map;
+
+            private Blocks(Object builder, it.unimi.dsi.fastutil.objects.Object2IntMap<?> map) {
+                this.builder = builder;
+                this.map = map;
+            }
+
+            /** The faces now coming are of {@code block} (a block or fluid state), whose cube's corner is the packed {@code place}. */
+            void begin(Object block, int place) {
+                BlockState st = block instanceof FluidState f ? f.createLegacyBlock() : (BlockState) block;
+                if (st == null) return;
+                int id = map.containsKey(st) ? map.getInt(st) : -1;
+                byte type = (byte) (block instanceof FluidState ? 1 : -1);
+                int x = ((place >> 20) & 1023) - 512, y = ((place >> 10) & 1023) - 512, z = (place & 1023) - 512;
+                try {
+                    begin.invokeExact(builder, id, type, (byte) st.getLightEmission(), x, y, z);
+                } catch (Throwable ignored) {
+                }
+            }
+
+            void end() {
+                try {
+                    end.invokeExact(builder);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        /** The block-id hand for {@code builder}, or null when no shader pack widens it (or Iris is not there). */
+        static Blocks blocks(Object builder) {
+            if (!blocksLooked) {
+                blocksLooked = true;
+                try {
+                    var lookup = java.lang.invoke.MethodHandles.publicLookup();
+                    sensitive = Class.forName("net.irisshaders.iris.vertices.BlockSensitiveBufferBuilder");
+                    begin = lookup.findVirtual(sensitive, "beginBlock", java.lang.invoke.MethodType.methodType(void.class, int.class, byte.class, byte.class,
+                            int.class, int.class, int.class)).asType(java.lang.invoke.MethodType.methodType(void.class, Object.class, int.class, byte.class,
+                            byte.class, int.class, int.class, int.class));
+                    end = lookup.findVirtual(sensitive, "endBlock", java.lang.invoke.MethodType.methodType(void.class))
+                            .asType(java.lang.invoke.MethodType.methodType(void.class, Object.class));
+                    Class<?> settings = Class.forName("net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings");
+                    Object instance = settings.getField("INSTANCE").get(null);
+                    ids = lookup.findVirtual(settings, "getBlockStateIds", java.lang.invoke.MethodType.methodType(it.unimi.dsi.fastutil.objects.Object2IntMap.class))
+                            .bindTo(instance);
+                } catch (Throwable t) {
+                    sensitive = null;
+                }
+            }
+            if (sensitive == null || !sensitive.isInstance(builder)) return null;
+            try {
+                Object map = ids.invoke();
+                return map instanceof it.unimi.dsi.fastutil.objects.Object2IntMap<?> m ? new Blocks(builder, m) : null;
+            } catch (Throwable t) {
+                return null;
+            }
+        }
 
         static {
             java.lang.invoke.MethodHandle h = null;
