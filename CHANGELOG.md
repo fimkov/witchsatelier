@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.1
+
+- A rag now reaches the ring of an open window, so a window can be rubbed out again.
+- The ink flash shows only after a long fall (16 blocks or more) caught by the shoes, and a lift-off from the ground throws you about three and a half blocks up instead of one.
+- Fixed a crash on AMD graphics cards when a window first came into view; windows also draw their far side under shader packs.
+
 ## 1.7.0
 
 ### Canon shapes
