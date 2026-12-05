@@ -1,12 +1,6 @@
 # Changelog
 
-## 1.7.0
-
-### Canon shapes
-- The sigils are now drawn as in Witch Hat Atelier: Fire with its stem and side marks, Water with hooked ends, Earth as an open arrowhead, Wind and Aeriforms with spiral ends (Aeriforms with arrow fans and four dots), Light inside its square, Wind Underfoot as stacked spirals in open arcs, Crystal as a lattice.
-- Bend, Repetition, Rain and Bird signs take their canon shapes, and Dispersion, Pull, Collection, Billowing, Eye and Enlarge are corrected; Region is now a closed box on a stem.
-- The grimoire draws small signs (Column, Levitation, Direction) smaller than the large ones, as the canon does.
-- Nothing already drawn changes meaning: every page, plate, sole and wall glyph remembers the shapes it was drawn with and is read with them. New drawings accept both the canon and the old shapes, except the old Aeriforms, which was too close to Wind.
+## 1.8.0
 
 ### Attack spells (Notes on Self-Defence)
 - A new grimoire volume, Notes on Self-Defence, teaches a witch to defend herself with every element.
@@ -34,6 +28,20 @@
 - The memory erasure is shown as in the manga: the knight holds its black oval seal before the witch's eyes and the white glyph lights before her memory is rubbed out; others see the seal held to her face.
 - A fallen knight's binding light goes out with it.
 - A fallen knight is worth the fight: 15 to 25 experience, the capture pennant more often, and now and then a forbidden page taken from another witch.
+
+## 1.7.1
+
+- A rag now reaches the ring of an open window, so a window can be rubbed out again.
+- The ink flash shows only after a long fall (16 blocks or more) caught by the shoes, and a lift-off from the ground throws you about three and a half blocks up instead of one.
+- Fixed a crash on AMD graphics cards when a window first came into view; windows also draw their far side under shader packs.
+
+## 1.7.0
+
+### Canon shapes
+- The sigils are now drawn as in Witch Hat Atelier: Fire with its stem and side marks, Water with hooked ends, Earth as an open arrowhead, Wind and Aeriforms with spiral ends (Aeriforms with arrow fans and four dots), Light inside its square, Wind Underfoot as stacked spirals in open arcs, Crystal as a lattice.
+- Bend, Repetition, Rain and Bird signs take their canon shapes, and Dispersion, Pull, Collection, Billowing, Eye and Enlarge are corrected; Region is now a closed box on a stem.
+- The grimoire draws small signs (Column, Levitation, Direction) smaller than the large ones, as the canon does.
+- Nothing already drawn changes meaning: every page, plate, sole and wall glyph remembers the shapes it was drawn with and is read with them. New drawings accept both the canon and the old shapes, except the old Aeriforms, which was too close to Wind.
 
 ### For addons
 - New `GlyphReadEvent` on the NeoForge bus: posted on the server each time a closed glyph is read, with the strokes, the reader's result and who drew it.
