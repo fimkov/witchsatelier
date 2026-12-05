@@ -44,13 +44,14 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
             PlateMeshes.emit(be, vc, m, lit, glowArgb, be.color(), coreT);
             return;
         }
-        for (PageStroke st : be.page().strokes()) {
+        for (PlateGate.Piece pc : PlateGate.pieces(be.page(), !be.on() && !lit)) {
+            PageStroke st = pc.stroke();
             if (st.ink().invisible && !lit) continue;
             if (lit) {
-                line(vc, m, f, c, st.pts(), s, w * 2.8f, 0.004, glowArgb);
-                line(vc, m, f, c, st.pts(), s, w, 0.006, 0xFF000000 | mix(st.ink().color, be.color(), coreT));
+                line(vc, m, f, c, pc.pts(), s, w * 2.8f, 0.004, glowArgb);
+                line(vc, m, f, c, pc.pts(), s, w, 0.006, 0xFF000000 | mix(st.ink().color, be.color(), coreT));
             } else {
-                line(vc, m, f, c, st.pts(), s, w, 0.004, be.spent() ? SPENT : st.ink().color | 0xFF000000);
+                line(vc, m, f, c, pc.pts(), s, w, pc.gate() ? 0.012 : 0.004, be.spent() ? SPENT : st.ink().color | 0xFF000000);
             }
         }
     }

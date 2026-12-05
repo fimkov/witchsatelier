@@ -24,6 +24,9 @@
 - Sand Cage (Earth with Weave signs): the ground holds whoever stands in it to the waist.
 - Binding spells no longer hold the caster's own animals or villagers.
 
+### Glyph Plates
+- A plate switched off shows it the canon way: the gate of its ring, a short arc at the bottom, is slid out and raised, leaving the ring open; switched on, the ring is whole again.
+
 ### Knights Moralis
 - Knights fly on sylph shoes: a witch on a pillar or across a drop is reached through the air.
 - A burrow no longer keeps them out: a knight that cannot reach its quarry breaks a way in (never through block entities or very hard stone) and puts every block back when it is gone.

@@ -44,7 +44,7 @@ final class PlateMeshes {
         BlockState state;
         Boolean onShip;
         InkMesh unlit;
-        boolean unlitSpent;
+        boolean unlitSpent, unlitOpen;
         InkMesh glow;
         int[] coreInk;
         InkMesh[] core;
@@ -232,15 +232,17 @@ final class PlateMeshes {
     }
 
     private static InkMesh unlit(Kept k, GlyphPlateBlockEntity be) {
-        boolean spent = be.spent();
-        if (k.unlit != null && k.unlitSpent == spent) return k.unlit;
+        boolean spent = be.spent(), open = !be.on();
+        if (k.unlit != null && k.unlitSpent == spent && k.unlitOpen == open) return k.unlit;
         if (k.unlit != null) k.unlit.close();
         k.unlitSpent = spent;
+        k.unlitOpen = open;
         Geo g = new Geo(be);
         InkMesh.Builder b = InkMesh.builder(0, 0, 0);
-        for (PageStroke st : be.page().strokes()) {
-            if (st.ink().invisible) continue;
-            g.line(b, st.pts(), g.w, 0.004, spent ? GlyphPlateRenderer.SPENT : st.ink().color | 0xFF000000);
+        // switched off, the ring's gate is slid out and raised, leaving the ring open
+        for (PlateGate.Piece pc : PlateGate.pieces(be.page(), open)) {
+            if (pc.stroke().ink().invisible) continue;
+            g.line(b, pc.pts(), g.w, pc.gate() ? 0.012 : 0.004, spent ? GlyphPlateRenderer.SPENT : pc.stroke().ink().color | 0xFF000000);
         }
         return k.unlit = b.finish();
     }

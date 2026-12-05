@@ -427,6 +427,21 @@ public final class VisualCheck {
             }, new Vec3(0.5, 222.6, 0.5), 180, 10, true));
         }
 
+        // a Glyph Plate on and off: off, its ring's gate is slid out and the ring stands open
+        SHOTS.add(new Shot("plate_gate", 40, l -> {
+            for (int i = 0; i < 2; i++) {
+                net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(i * 2, 221, -2);
+                l.setBlock(at.below(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+                l.setBlock(at, com.fimkov.witchsatelier.registry.ModBlocks.GLYPH_PLATE.get().defaultBlockState()
+                        .setValue(com.fimkov.witchsatelier.block.GlyphPlateBlock.FACE, net.minecraft.world.level.block.state.properties.AttachFace.FLOOR)
+                        .setValue(com.fimkov.witchsatelier.block.GlyphPlateBlock.FACING, net.minecraft.core.Direction.SOUTH), 3);
+                if (l.getBlockEntity(at) instanceof com.fimkov.witchsatelier.block.GlyphPlateBlockEntity be) {
+                    be.setPage(GlyphLibrary.draw(GlyphLibrary.byName("lantern"), RandomSource.create(5), false, com.fimkov.witchsatelier.glyph.ink.InkType.CONJURING));
+                    if (i == 1) be.toggle();
+                }
+            }
+        }, new Vec3(1.5, 222.9, -0.2), 180, 62, true));
+
         for (int pg = 0; pg < 2; pg++) {
             int open = pg;
             SHOTS.add(new Shot("witch_grimoire_" + pg, 30, l -> {

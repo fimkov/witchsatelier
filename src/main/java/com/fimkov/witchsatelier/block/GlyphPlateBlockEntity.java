@@ -93,6 +93,11 @@ public class GlyphPlateBlockEntity extends BlockEntity {
     }
 
     /** Flips the player's switch; switching back on also gives a spent glyph another try. */
+    /** Whether the plate is switched on (its ring closed); off, the ring's gate is drawn slid out. */
+    public boolean on() {
+        return on;
+    }
+
     public boolean toggle() {
         on = !on;
         spent = false;
