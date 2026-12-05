@@ -178,17 +178,11 @@ final class FarAtmosphere {
 
     /** The pass itself: a quad over the opening's box, inside the disc, over what lies behind the disc. */
     private static final class Program {
-        private static net.minecraft.client.renderer.ShaderInstance shader;
+        private static RawShader shader;
         private static int vao, vbo;
 
         static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
-            try {
-                e.registerShader(new net.minecraft.client.renderer.ShaderInstance(e.getResourceProvider(),
-                        ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "windowway_atmosphere"),
-                        com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION), sh -> shader = sh);
-            } catch (java.io.IOException ex) {
-                WitchsAtelier.LOGGER.warn("windowway atmosphere shader failed to load; far places keep this place's air", ex);
-            }
+            shader = RawShader.load(e.getResourceProvider(), shader, "windowway_atmosphere", "Position");
         }
 
         static boolean ready() {
@@ -216,21 +210,25 @@ final class FarAtmosphere {
             else RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
                     GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
             BufferUploader.invalidate();
-            shader.safeGetUniform("InvViewProj").set(o.invViewProj);
-            shader.safeGetUniform("ScreenSize").set(w, h);
-            shader.safeGetUniform("ScreenOrigin").set((float) vp[0], (float) vp[1]);
-            shader.safeGetUniform("Eye").set(o.eye.x, o.eye.y, o.eye.z);
-            shader.safeGetUniform("Center").set(o.center.x, o.center.y, o.center.z);
-            shader.safeGetUniform("Normal").set(o.normal.x, o.normal.y, o.normal.z);
-            shader.safeGetUniform("Radius").set(o.radius);
-            shader.safeGetUniform("Mode").set(mode);
-            shader.safeGetUniform("SkyTop").set(look.skyTop()[0], look.skyTop()[1], look.skyTop()[2]);
-            shader.safeGetUniform("SkyLow").set(look.skyLow()[0], look.skyLow()[1], look.skyLow()[2]);
-            shader.safeGetUniform("Fog").set(look.fog()[0], look.fog()[1], look.fog()[2]);
-            shader.safeGetUniform("FogRange").set(look.fogStart(), look.fogEnd(), look.fogMax());
-            shader.safeGetUniform("Grade").set(look.grade()[0], look.grade()[1], look.grade()[2]);
-            shader.setSampler("Depth", p.texture());
-            shader.apply();
+            shader.use();
+            try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
+                GL20.glUniformMatrix4fv(shader.uniform("InvViewProj"), false, o.invViewProj.get(stack.mallocFloat(16)));
+            }
+            GL20.glUniform2f(shader.uniform("ScreenSize"), w, h);
+            GL20.glUniform2f(shader.uniform("ScreenOrigin"), vp[0], vp[1]);
+            GL20.glUniform3f(shader.uniform("Eye"), o.eye.x, o.eye.y, o.eye.z);
+            GL20.glUniform3f(shader.uniform("Center"), o.center.x, o.center.y, o.center.z);
+            GL20.glUniform3f(shader.uniform("Normal"), o.normal.x, o.normal.y, o.normal.z);
+            GL20.glUniform1f(shader.uniform("Radius"), o.radius);
+            GL20.glUniform1i(shader.uniform("Mode"), mode);
+            GL20.glUniform3f(shader.uniform("SkyTop"), look.skyTop()[0], look.skyTop()[1], look.skyTop()[2]);
+            GL20.glUniform3f(shader.uniform("SkyLow"), look.skyLow()[0], look.skyLow()[1], look.skyLow()[2]);
+            GL20.glUniform3f(shader.uniform("Fog"), look.fog()[0], look.fog()[1], look.fog()[2]);
+            GL20.glUniform3f(shader.uniform("FogRange"), look.fogStart(), look.fogEnd(), look.fogMax());
+            GL20.glUniform3f(shader.uniform("Grade"), look.grade()[0], look.grade()[1], look.grade()[2]);
+            GL20.glUniform1i(shader.uniform("Depth"), 0);
+            GlStateManager._activeTexture(GL13.GL_TEXTURE0);
+            GlStateManager._bindTexture(p.texture());
             GL30.glBindVertexArray(vao);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
             GL15.glBufferData(GL15.GL_ARRAY_BUFFER, verts, GL15.GL_STREAM_DRAW);
@@ -238,7 +236,6 @@ final class FarAtmosphere {
             GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 12, 0);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
             GL30.glBindVertexArray(0);
-            shader.clear();
             GlStateManager._glUseProgram(0);
             BufferUploader.invalidate();
             RenderSystem.defaultBlendFunc();

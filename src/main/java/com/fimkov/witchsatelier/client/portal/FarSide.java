@@ -886,18 +886,12 @@ final class FarSide {
      * angle and as near as the eye may come.
      */
     static final class MaskProgram {
-        private static net.minecraft.client.renderer.ShaderInstance shader;
+        private static RawShader shader;
         private static int vao, vbo;
 
-        /** Loaded with the game's own shaders: compiled by hand mid-frame, a program of ours crashed AMD's driver. */
+        /** Built while the game loads its shaders (see {@link RawShader}). */
         static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
-            try {
-                e.registerShader(new net.minecraft.client.renderer.ShaderInstance(e.getResourceProvider(),
-                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "windowway_mask"),
-                        DefaultVertexFormat.POSITION), sh -> shader = sh);
-            } catch (java.io.IOException ex) {
-                WitchsAtelier.LOGGER.warn("windowway mask shader failed to load; far sides stay closed", ex);
-            }
+            shader = RawShader.load(e.getResourceProvider(), shader, "windowway_mask", "Position");
         }
 
         static boolean ready() {
@@ -921,16 +915,20 @@ final class FarSide {
             RenderSystem.disableCull();
             RenderSystem.colorMask(false, false, false, false);
             BufferUploader.invalidate();
-            shader.safeGetUniform("InvViewProj").set(o.invViewProj);
-            shader.safeGetUniform("ScreenSize").set(w, h);
-            shader.safeGetUniform("ScreenOrigin").set((float) vp[0], (float) vp[1]);
-            shader.safeGetUniform("Eye").set(o.eye.x, o.eye.y, o.eye.z);
-            shader.safeGetUniform("Center").set(o.center.x, o.center.y, o.center.z);
-            shader.safeGetUniform("Normal").set(o.normal.x, o.normal.y, o.normal.z);
-            shader.safeGetUniform("Radius").set(o.radius);
-            shader.safeGetUniform("Restore").set(restore ? 1 : 0);
-            shader.setSampler("Depth", depthCopy);
-            shader.apply();
+            shader.use();
+            try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
+                org.lwjgl.opengl.GL20.glUniformMatrix4fv(shader.uniform("InvViewProj"), false, o.invViewProj.get(stack.mallocFloat(16)));
+            }
+            org.lwjgl.opengl.GL20.glUniform2f(shader.uniform("ScreenSize"), w, h);
+            org.lwjgl.opengl.GL20.glUniform2f(shader.uniform("ScreenOrigin"), vp[0], vp[1]);
+            org.lwjgl.opengl.GL20.glUniform3f(shader.uniform("Eye"), o.eye.x, o.eye.y, o.eye.z);
+            org.lwjgl.opengl.GL20.glUniform3f(shader.uniform("Center"), o.center.x, o.center.y, o.center.z);
+            org.lwjgl.opengl.GL20.glUniform3f(shader.uniform("Normal"), o.normal.x, o.normal.y, o.normal.z);
+            org.lwjgl.opengl.GL20.glUniform1f(shader.uniform("Radius"), o.radius);
+            org.lwjgl.opengl.GL20.glUniform1i(shader.uniform("Restore"), restore ? 1 : 0);
+            org.lwjgl.opengl.GL20.glUniform1i(shader.uniform("Depth"), 0);
+            GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+            GlStateManager._bindTexture(depthCopy);
             GL30.glBindVertexArray(vao);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
             GL15.glBufferData(GL15.GL_ARRAY_BUFFER, verts, GL15.GL_STREAM_DRAW);
@@ -938,7 +936,6 @@ final class FarSide {
             org.lwjgl.opengl.GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 12, 0);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
             GL30.glBindVertexArray(0);
-            shader.clear();
             GlStateManager._glUseProgram(0);
             BufferUploader.invalidate();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
@@ -981,7 +978,6 @@ final class FarSide {
             }
             return true;
         }
-
 
         static void draw(float[] verts, int count, Matrix4f proj, Matrix4f view, int[] vp, int depthTexture, float pixelSlack) {
             BufferUploader.invalidate();
