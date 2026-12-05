@@ -7,7 +7,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -16,11 +18,15 @@ import org.lwjgl.glfw.GLFW;
 public final class ClientKeys {
     public static final KeyMapping CLOSE_RING = new KeyMapping("key.witchsatelier.close_ring",
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, "key.categories.witchsatelier");
+    /** Opens the palm quire's quick spell menu while a quire is held; middle mouse, where pick-block waits for it. */
+    public static final KeyMapping QUIRE_MENU = new KeyMapping("key.witchsatelier.quire_menu",
+            InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, "key.categories.witchsatelier");
 
     private ClientKeys() {}
 
     static void register(RegisterKeyMappingsEvent e) {
         e.register(CLOSE_RING);
+        e.register(QUIRE_MENU);
     }
 
     private static boolean jumpWasDown;
@@ -30,6 +36,11 @@ public final class ClientKeys {
         Minecraft mc = Minecraft.getInstance();
         while (CLOSE_RING.consumeClick()) {
             if (mc.player != null) PacketDistributor.sendToServer(new Payloads.QuickClose());
+        }
+
+        while (QUIRE_MENU.consumeClick()) {
+            InteractionHand quire = QuireMenuScreen.quireHand();
+            if (quire != null && mc.screen == null) mc.setScreen(new QuireMenuScreen(quire));
         }
 
         boolean down = mc.screen == null && mc.options.keyJump.isDown();
@@ -43,6 +54,14 @@ public final class ClientKeys {
             }
         }
         jumpWasDown = down;
+    }
+
+    /** With a palm quire in hand, the quire menu's key is the quire's: pick-block on the same key waits. */
+    static void onInteract(InputEvent.InteractionKeyMappingTriggered e) {
+        if (!e.isPickBlock() || QuireMenuScreen.quireHand() == null) return;
+        if (!QUIRE_MENU.getKey().equals(Minecraft.getInstance().options.keyPickItem.getKey())) return;
+        e.setCanceled(true);
+        e.setSwingHand(false);
     }
 
     private static boolean hasBootsGlyph(LocalPlayer p) {

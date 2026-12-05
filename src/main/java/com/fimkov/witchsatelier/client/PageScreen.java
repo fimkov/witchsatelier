@@ -244,6 +244,7 @@ public class PageScreen extends Screen {
             renderExplanation(g, width / 2f - r, cy, r);
         }
 
+        if (k == PageKind.PALM_QUIRE && pageCount() > 0) renderNameSlip(g, cx, cy, r);
         String tex = k == PageKind.PLATE ? "page_plate" : k.round ? "page_round" : k == PageKind.BOOK || k.book() ? "page_book" : "page_square";
         int size = Math.round(r * 2);
         RenderSystem.enableBlend();
@@ -788,6 +789,14 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        if (kind() == PageKind.PALM_QUIRE && pageCount() > 0) {
+            boolean onSlip = x >= slipRect[0] && x < slipRect[2] && y >= slipRect[1] && y < slipRect[3];
+            if (button == 0 && onSlip) {
+                if (naming == null) startNaming();
+                return true;
+            }
+            if (naming != null) keepName();
+        }
         if (kind() == PageKind.WITCH_GRIMOIRE && !contents && titleBox != null) {
             if (titleBox.isMouseOver(x, y) || notesBox.isMouseOver(x, y)) return super.mouseClicked(x, y, button);
             setFocused(null);
@@ -873,12 +882,23 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double sx, double sy) {
+        if (naming != null) keepName();
         if (sy != 0) turn(sy > 0 ? -1 : 1);
         return true;
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (naming != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) naming = null;
+            else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) keepName();
+            else if (key == GLFW.GLFW_KEY_BACKSPACE && !naming.isEmpty()) naming = naming.substring(0, naming.length() - 1);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_N && kind() == PageKind.PALM_QUIRE && pageCount() > 0) {
+            startNaming();
+            return true;
+        }
         if (writing()) {
             if (key == GLFW.GLFW_KEY_ESCAPE) {
                 setFocused(null);
@@ -900,7 +920,57 @@ public class PageScreen extends Screen {
     }
 
     @Override
+    public boolean charTyped(char c, int mods) {
+        if (naming == null) return super.charTyped(c, mods);
+        if (c >= ' ' && c != 127 && naming.length() < PageService.QUIRE_NAME_MAX) naming += c;
+        return true;
+    }
+
+    // ---- a palm quire page's name, on a paper slip tucked under the page ----
+
+    /** The name being written on the slip, or null when not writing. */
+    private String naming;
+    private final int[] slipRect = new int[4];
+
+    private void startNaming() {
+        naming = PageService.quireName(stack(), page);
+    }
+
+    private void keepName() {
+        String name = naming == null ? "" : naming.strip();
+        naming = null;
+        if (name.equals(PageService.quireName(stack(), page))) return;
+        PacketDistributor.sendToServer(new Payloads.PageNote(hand, page, name, ""));
+    }
+
+    private void renderNameSlip(GuiGraphics g, float cx, float cy, float r) {
+        float top = cy + r * 0.84f, bottom = cy + r * 1.17f, half = r * 0.47f, inset = r * 0.03f;
+        slipRect[0] = Math.round(cx - half);
+        slipRect[1] = Math.round(cy + r * 0.98f);
+        slipRect[2] = Math.round(cx + half);
+        slipRect[3] = Math.round(bottom);
+        Matrix4f m = g.pose().last().pose();
+        VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
+        quad(vc, m, cx - half - 1, top - 1, cx - half + inset - 1, bottom + 1, cx + half - inset + 1, bottom + 1, cx + half + 1, top - 1, 0xFF8A5A32);
+        quad(vc, m, cx - half, top, cx - half + inset, bottom, cx + half - inset, bottom, cx + half, top, 0xFFECDFBD);
+        g.flush();
+        String name = naming != null ? naming : PageService.quireName(stack(), page);
+        boolean caret = naming != null && (Util.getMillis() / 500) % 2 == 0;
+        float ty = cy + r * 1.03f + (bottom - cy - r * 1.03f - font.lineHeight) / 2f;
+        String shown = name + (caret ? "|" : naming != null ? " " : "");
+        if (name.isEmpty() && naming == null) {
+            Component hint = Component.translatable("screen.witchsatelier.quire.name_hint");
+            g.drawString(font, hint, Math.round(cx - font.width(hint) / 2f), Math.round(ty), 0x606A4A30, false);
+        } else {
+            int w = font.width(name);
+            g.drawString(font, shown, Math.round(cx - w / 2f), Math.round(ty), 0xFF3B2A1E, false);
+        }
+        if (naming != null) g.fill(Math.round(cx - half * 0.75f), Math.round(ty + font.lineHeight + 1), Math.round(cx + half * 0.75f), Math.round(ty + font.lineHeight + 2), 0x803B2A1E);
+    }
+
+    @Override
     public void removed() {
+        if (naming != null) keepName();
         if (drawing) send();
         if (erasing) sendRub();
         erasing = false;
@@ -1080,6 +1150,7 @@ public class PageScreen extends Screen {
      * and kept on the item); the spread is the screen's own and starts at the first one on reopening.
      */
     private void turn(int d) {
+        if (naming != null) keepName();
         if (Math.abs(d) != 1) {
             jump(Math.floorMod(page + d, Math.max(1, pageCount())));
             return;
@@ -1559,7 +1630,7 @@ public class PageScreen extends Screen {
         }
     }
 
-    private static void line(VertexConsumer vc, Matrix4f m, float[] pts, int n, float cx, float cy, float r, float w, int argb) {
+    static void line(VertexConsumer vc, Matrix4f m, float[] pts, int n, float cx, float cy, float r, float w, int argb) {
         float hw = Math.max(1f, w / 2);
 
         for (int i = 0; i < n; i++) disc(vc, m, cx + pts[i * 2] * r, cy - pts[i * 2 + 1] * r, hw, argb, 10);
@@ -1581,7 +1652,7 @@ public class PageScreen extends Screen {
         disc(vc, m, cx, cy, r, argb, 64);
     }
 
-    private static void disc(VertexConsumer vc, Matrix4f m, float cx, float cy, float r, int argb, int seg) {
+    static void disc(VertexConsumer vc, Matrix4f m, float cx, float cy, float r, int argb, int seg) {
         for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
             quad(vc, m, cx, cy, cx + (float) Math.cos(a1) * r, cy + (float) Math.sin(a1) * r,
@@ -1603,7 +1674,7 @@ public class PageScreen extends Screen {
         quad(vc, m, x0, y0, x0, y1, x1, y1, x1, y0, argb);
     }
 
-    private static void quad(VertexConsumer vc, Matrix4f m, float ax, float ay, float bx, float by, float cx, float cy,
+    static void quad(VertexConsumer vc, Matrix4f m, float ax, float ay, float bx, float by, float cx, float cy,
                              float dx, float dy, int argb) {
         vc.addVertex(m, ax, ay, 0).setColor(argb);
         vc.addVertex(m, bx, by, 0).setColor(argb);

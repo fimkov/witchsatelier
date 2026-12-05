@@ -502,6 +502,25 @@ public final class VisualCheck {
                 p.getInventory().setItem(20, pen);
             }, new Vec3(0.5, 222.62, 0.5), 180, 10, false));
         }
+        // the palm quire's quick spell menu, and a page's name on its slip
+        for (String what : new String[]{"menu", "name"}) {
+            SHOTS.add(new Shot("quire_" + what, 40, l -> {
+                clear(l, BASE, 18);
+                platform(l, BASE, 10);
+                ServerPlayer p = player(l.getServer());
+                if (p == null) return;
+                String[][] book = {{"fire_bolts", "Firewall"}, {"water_jet", "Watershot"}, {"gathering_wind", ""}, {"lantern", "Light Beam"},
+                        {"earthen_wall", "Spike Ring"}, {"crystal_ward", "Mirror Ward"}, {"hurling_gale", "Gale Slash"}, {"water_bolts", ""},
+                        {"lantern", "Lantern"}, {"pillar_of_flame", "Firestorm"}, {"rising_earth", "Updraft"}, {"tidal_ring", "Rime"}};
+                List<GlyphPages.Page> pages = new java.util.ArrayList<>();
+                for (int i = 0; i < 40; i++) pages.add(GlyphLibrary.draw(GlyphLibrary.byName(book[i % book.length][0]), RandomSource.create(i + 3), false, InkType.CONJURING));
+                ItemStack quire = new ItemStack(ModItems.PALM_QUIRE.get());
+                quire.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.copyOf(pages), what.equals("name") ? 0 : 3));
+                for (int i = 0; i < book.length; i++) com.fimkov.witchsatelier.glyph.page.PageService.nameQuirePage(quire, i, book[i][1]);
+                p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                p.setItemSlot(EquipmentSlot.OFFHAND, quire);
+            }, new Vec3(0.5, 222.62, 0.5), 180, 0, true));
+        }
         SHOTS.addAll(SpellFilms.shots());
         SHOTS.addAll(SpellFilms.styleShots());
         SHOTS.addAll(WaymarkShots.shots());
@@ -926,6 +945,15 @@ public final class VisualCheck {
             com.fimkov.witchsatelier.client.PenPoses.debugLocal(InteractionHand.OFF_HAND, now.name().endsWith("stroking"));
         }
         if (timer == 20 && now.name().startsWith("canvas_") && !(mc.screen instanceof PageScreen)) {
+            mc.setScreen(new PageScreen(InteractionHand.OFF_HAND));
+        }
+        if (mc.screen instanceof com.fimkov.witchsatelier.client.QuireMenuScreen && !now.name().equals("quire_menu")) mc.setScreen(null);
+        if (timer == 20 && now.name().equals("quire_menu") && !(mc.screen instanceof com.fimkov.witchsatelier.client.QuireMenuScreen)) {
+            com.fimkov.witchsatelier.client.QuireMenuScreen.debugHover = 3;
+            mc.setScreen(new com.fimkov.witchsatelier.client.QuireMenuScreen(InteractionHand.OFF_HAND));
+        }
+        if (timer == 20 && now.name().equals("quire_name") && !(mc.screen instanceof PageScreen)) {
+            com.fimkov.witchsatelier.client.QuireMenuScreen.debugHover = -1;
             mc.setScreen(new PageScreen(InteractionHand.OFF_HAND));
         }
         if (timer == 20 && now.name().startsWith("wiki_icons_")) mc.setScreen(new IconSheetScreen(now.name().endsWith("black") ? 0xFF000000 : 0xFFFFFFFF));

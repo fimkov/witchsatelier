@@ -128,6 +128,7 @@ public final class ClientSetup {
         com.fimkov.witchsatelier.block.DrawingSheetBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new PageScreen(pos));
         IEventBus game = NeoForge.EVENT_BUS;
         game.addListener(ClientDrawing::onInteract);
+        game.addListener(ClientKeys::onInteract);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
         game.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::onClientTick);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);

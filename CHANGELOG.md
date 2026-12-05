@@ -30,7 +30,8 @@
 - Light Beam (Light with Columns): a beam that burns and dazzles other witches.
 
 ### Lune reactions
-- Two elements in one glyph, the second in lunes, react: Fire with Wind makes a Firestorm, Water with Wind Rime (freezes, lays ice on water), Water with Earth Mud (bogs down), Earth with Wind a Sandstorm (blinds, dazes, scours), Light with Crystal a Prism (the beam splits into three).
+- A lune that reacts is used up in the reaction and casts no spell of its own: Mud and Sandstorm build no walls.
+- Two elements in one glyph, the second in lunes, react: Fire with Wind makes a Firestorm, Water with Wind Rime (freezes, lays ice on water), Water with Earth Mud (bogs down), Earth with Wind a Sandstorm (a turning cloud of sand that hides what is in it, blinds, dazes and scours), Light with Crystal a Prism (the beam splits into three).
 
 ### Older spells hit harder
 - Water Jet is now Watershot: it soaks and hurts. Wall of Wind hurts what it throws back. Gathering Wind from the hand is Grasping Wind: it pulls the creature under the aim to the witch, reversed the witch to it. A Bird of Light lures monsters after it. Crystal Ward is a Mirror Ward: arrows and fireballs fly back harder, as the witch's own.
@@ -40,6 +41,11 @@
 - A curse is two Eyes beside the sign of what it does. From the hand it falls on the creature under the aim, from a surface on everyone in the ring. None fits on a Glyph Plate.
 - Every curse adds Taboo by its weight: a Spike most, then Scalewolf and Time Reversal, then Blight and Marionette, the rest least. The heavier a witch's Taboo, the better armed the Knights Moralis who come for her.
 - A Skin Glyph inks the glyph from the other hand into the witch's arm: with no page in hand, the quick-close key casts it, once in thirty seconds. The knights' rite of forgetting takes it off.
+
+### Palm Quire
+- A palm quire takes up to 64 pages (a new one still has 16).
+- Each page can be named on a paper slip under it: click the slip or press N, Enter keeps the name. A torn-out page keeps its name.
+- With a quire in hand, the middle mouse button (rebindable) opens its spell menu: the drawn pages on a ring round the crosshair, by name and glyph, twelve at a time (the wheel shows more). Point at one and let go, or click it, to turn to that page and close its ring. Pick-block waits while a quire is held.
 
 ### Glyph Plates
 - A plate switched off shows it the canon way: the gate of its ring, a short arc at the bottom, is slid out and raised, leaving the ring open; switched on, the ring is whole again.
