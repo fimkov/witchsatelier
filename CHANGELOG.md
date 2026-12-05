@@ -8,6 +8,9 @@
 - The grimoire draws small signs (Column, Levitation, Direction) smaller than the large ones, as the canon does.
 - Nothing already drawn changes meaning: every page, plate, sole and wall glyph remembers the shapes it was drawn with and is read with them. New drawings accept both the canon and the old shapes, except the old Aeriforms, which was too close to Wind.
 
+### For addons
+- New `GlyphReadEvent` on the NeoForge bus: posted on the server each time a closed glyph is read, with the strokes, the reader's result and who drew it.
+
 ### Spells in a fight
 - Every spell hit now belongs to its caster: kills are credited to the witch, and with pvp off on a server spells no longer hurt or burn other players.
 - Spells spare the caster, the caster's tamed animals and villagers.
