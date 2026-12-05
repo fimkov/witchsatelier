@@ -1,0 +1,124 @@
+package com.fimkov.witchsatelier.spell;
+
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.Tags;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
+/**
+ * Every hurt, burn and shove a spell gives a creature goes through here, so that spells treat everyone the same way:
+ * <ul>
+ *     <li>the damage is the caster's (kill credit, and the server's pvp rule holds for spells as for swords);</li>
+ *     <li>the caster, the caster's tamed animals and villagers are spared, and other players too while pvp is off;</li>
+ *     <li>hits that land while the target is still flinching from the last one are merged rather than lost, up to
+ *     {@link #MERGE_CAP} times the first hit of that window, so a volley counts but cannot pile up without end;</li>
+ *     <li>shoves respect knockback resistance, and bosses are never lifted or thrown;</li>
+ *     <li>only friends are caught from a fall: wind does not save an enemy from the ground.</li>
+ * </ul>
+ */
+public final class SpellHits {
+    private SpellHits() {}
+
+    /** The hits on one target within one flinch window add up to at most this many times the window's first hit. */
+    public static final float MERGE_CAP = 2.5f;
+    /** Ticks a merge window lasts: the vanilla flinch time a hurt sets. */
+    private static final int WINDOW = 10;
+
+    private record Window(long start, float first, float dealt) {}
+    private static final Map<Entity, Window> WINDOWS = new WeakHashMap<>();
+
+    /** True when the spell must leave {@code target} alone. {@code caster} may be null (an unowned glyph). */
+    public static boolean spared(Entity target, Entity caster) {
+        if (caster == null) return false;
+        if (target == caster || target.getUUID().equals(caster.getUUID())) return true;
+        if (target instanceof OwnableEntity own && caster.getUUID().equals(own.getOwnerUUID())) return true;
+        if (target instanceof AbstractVillager) return true;
+        if (target instanceof Player && caster instanceof Player && target.level() instanceof ServerLevel sl
+                && !sl.getServer().isPvpAllowed()) return true;
+        return false;
+    }
+
+    /** Spared, by the caster's UUID when the caster is not loaded. */
+    public static boolean spared(Entity target, UUID caster, ServerLevel level) {
+        if (caster == null) return false;
+        if (target.getUUID().equals(caster)) return true;
+        Entity who = level.getPlayerByUUID(caster);
+        if (who == null) who = level.getEntity(caster);
+        if (who != null) return spared(target, who);
+        return target instanceof OwnableEntity own && caster.equals(own.getOwnerUUID());
+    }
+
+    /** A magic hurt from the caster. */
+    public static boolean magic(ServerLevel level, Entity target, Entity caster, float amount) {
+        return hurt(level, target, caster, caster == null ? level.damageSources().magic() : level.damageSources().indirectMagic(caster, caster), amount);
+    }
+
+    /** A hurt of the given vanilla kind, owned by the caster. */
+    public static boolean hurt(ServerLevel level, Entity target, Entity caster, ResourceKey<DamageType> kind, float amount) {
+        return hurt(level, target, caster, level.damageSources().source(kind, caster), amount);
+    }
+
+    /** Burning damage from the caster. */
+    public static boolean burn(ServerLevel level, Entity target, Entity caster, float amount) {
+        return hurt(level, target, caster, DamageTypes.ON_FIRE, amount);
+    }
+
+    public static boolean hurt(ServerLevel level, Entity target, Entity caster, DamageSource source, float amount) {
+        if (amount <= 0 || !target.isAlive() || spared(target, caster)) return false;
+        if (!(target instanceof LivingEntity le)) return target.hurt(source, amount);
+        long now = level.getGameTime();
+        Window w = WINDOWS.get(target);
+        if (w == null || now - w.start >= WINDOW || le.invulnerableTime <= 0) w = new Window(now, amount, 0);
+        float room = w.first * MERGE_CAP - w.dealt;
+        float dealt = Math.min(amount, room);
+        if (dealt <= 0) return false;
+        // a hit inside the flinch window would be thrown away (or cut to its excess): it lands whole instead
+        boolean inWindow = w.dealt > 0;
+        if (inWindow) le.invulnerableTime = 0;
+        boolean hit = le.hurt(source, dealt);
+        WINDOWS.put(target, new Window(w.start, w.first, w.dealt + (hit ? dealt : 0)));
+        return hit;
+    }
+
+    /** Sets a creature alight unless it is spared. Dropped items never burn. */
+    public static void ignite(Entity target, Entity caster, float seconds) {
+        if (target instanceof ItemEntity || spared(target, caster)) return;
+        target.igniteForSeconds(seconds);
+    }
+
+    /** Bosses and the like: never lifted, thrown or shoved by a spell. */
+    public static boolean immovable(Entity e) {
+        return e.getType().is(Tags.EntityTypes.BOSSES);
+    }
+
+    /** {@code v} scaled for {@code e}: zero for bosses, reduced by knockback resistance for creatures. */
+    public static Vec3 shove(Entity e, Vec3 v) {
+        if (immovable(e)) return Vec3.ZERO;
+        if (e instanceof LivingEntity le) {
+            double k = 1 - le.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
+            return k <= 0 ? Vec3.ZERO : v.scale(Math.min(1, k));
+        }
+        return v;
+    }
+
+    /** Catches a fall only for friends of the caster (the caster, their animals; with no caster, everyone as before). */
+    public static void catchFall(Entity e, Entity caster, UUID casterId) {
+        if (casterId == null || e.getUUID().equals(casterId)
+                || (caster != null && spared(e, caster))
+                || (e instanceof OwnableEntity own && casterId.equals(own.getOwnerUUID()))) e.resetFallDistance();
+    }
+}

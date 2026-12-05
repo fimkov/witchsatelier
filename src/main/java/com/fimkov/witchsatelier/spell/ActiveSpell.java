@@ -570,8 +570,8 @@ public final class ActiveSpell {
             switch (p.element()) {
                 case FIRE -> {
                     if (!p.gentle()) {
-                        e.igniteForSeconds(4);
-                        if (age % 10 == 0) e.hurt(level.damageSources().onFire(), (float) (1 + p.power() * 0.05));
+                        SpellHits.ignite(e, casterEntity(level), 4);
+                        if (age % 10 == 0) SpellHits.burn(level, e, casterEntity(level), (float) (1 + p.power() * 0.05));
                     }
                 }
                 case WATER -> {
@@ -580,14 +580,14 @@ public final class ActiveSpell {
                 }
                 case WIND, WIND_UNDERFOOT -> {
                     push(e, dir.scale(strength * 2));
-                    e.resetFallDistance();
+                    SpellHits.catchFall(e, casterEntity(level), caster);
                 }
                 case LIGHT, CRYSTAL -> {
                     if (e instanceof LivingEntity le) {
                         le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
                         if (le.isInvertedHealAndHarm()) {
-                            le.igniteForSeconds(3);
-                            if (age % 10 == 0) le.hurt(level.damageSources().magic(), (float) (1 + p.power() * 0.05));
+                            SpellHits.ignite(le, casterEntity(level), 3);
+                            if (age % 10 == 0) SpellHits.magic(level, le, casterEntity(level), (float) (1 + p.power() * 0.05));
                         }
                     }
                 }
@@ -669,7 +669,7 @@ public final class ActiveSpell {
         for (Entity e : level.getEntities((Entity) null, box, Entity::isAlive)) {
             if (e.position().distanceTo(o) > r || !allowed(e.position())) continue;
             switch (p.element()) {
-                case FIRE -> { if (!p.gentle()) e.igniteForSeconds(3); }
+                case FIRE -> { if (!p.gentle()) SpellHits.ignite(e, casterEntity(level), 3); }
                 case WATER -> e.clearFire();
                 case WIND, WIND_UNDERFOOT -> push(e, e.position().subtract(o).normalize().scale(0.6));
                 case EARTH -> {
@@ -685,8 +685,8 @@ public final class ActiveSpell {
         if ((p.element() == Sigil.LIGHT || p.element() == Sigil.CRYSTAL) && age % 20 == 0) {
             for (LivingEntity le : level.getEntitiesOfClass(LivingEntity.class, new AABB(o, o).inflate(r))) {
                 if (le.isInvertedHealAndHarm() && le.position().distanceTo(o) <= r) {
-                    le.hurt(level.damageSources().magic(), (float) (2 + p.power() * 0.08));
-                    le.igniteForSeconds(2);
+                    SpellHits.magic(level, le, casterEntity(level), (float) (2 + p.power() * 0.08));
+                    SpellHits.ignite(le, casterEntity(level), 2);
                 }
             }
         }
@@ -775,12 +775,12 @@ public final class ActiveSpell {
         }
         if (target != null) {
             LivingEntity by = casterEntity(level);
-            target.hurt(by == null ? level.damageSources().magic() : level.damageSources().indirectMagic(by, by), damage);
+            SpellHits.magic(level, target, by, damage);
             push(target, dir.scale(0.5));
             if (program.element() == Sigil.WATER) target.clearFire();
             if (program.element() == Sigil.LIGHT && target instanceof LivingEntity le) {
                 le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0));
-                if (le.isInvertedHealAndHarm()) { le.hurt(level.damageSources().magic(), damage); le.igniteForSeconds(3); }
+                if (le.isInvertedHealAndHarm()) { SpellHits.magic(level, le, by, damage); SpellHits.ignite(le, by, 3); }
             }
             if (program.element() == Sigil.EARTH && target instanceof LivingEntity le) le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
         }
@@ -818,11 +818,11 @@ public final class ActiveSpell {
             Vec3 v = e.getDeltaMovement();
             double target = p.inverted() ? -0.6 : soft ? -0.08 : 0.25 + Math.min(p.power() * 0.01, 0.4);
             double cur = v.dot(n);
-            if (p.inverted() ? cur > target : cur < target) {
-                e.setDeltaMovement(v.add(n.scale((target - cur) * (soft ? 0.5 : 0.35))));
+            if ((p.inverted() ? cur > target : cur < target) && !SpellHits.immovable(e)) {
+                e.setDeltaMovement(v.add(SpellHits.shove(e, n.scale((target - cur) * (soft ? 0.5 : 0.35)))));
                 e.hurtMarked = true;
             }
-            if (!p.inverted()) e.resetFallDistance();
+            if (!p.inverted()) SpellHits.catchFall(e, casterEntity(level), caster);
             if (e instanceof ServerPlayer sp) Airborne.hold(sp);
             if (p.vortex() != 0) swirl(e, o, n, p.vortex() * 0.15);
         }
@@ -851,7 +851,7 @@ public final class ActiveSpell {
             Vec3 f = to.normalize().scale(p.inverted() ? -accel * 1.5 : accel);
             push(e, f);
             if (p.vortex() != 0) swirl(e, o, p.normal(), p.vortex() * accel * 2);
-            if (p.element() == Sigil.FIRE && !p.gentle() && d < 1.5 && age % 10 == 0) e.igniteForSeconds(2);
+            if (p.element() == Sigil.FIRE && !p.gentle() && d < 1.5 && age % 10 == 0) SpellHits.ignite(e, casterEntity(level), 2);
             if (p.element() == Sigil.WATER) e.clearFire();
             if (p.element() == Sigil.EARTH && e instanceof LivingEntity le && e.onGround()) {
                 le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, p.inverted() ? 0 : 2));
@@ -916,15 +916,15 @@ public final class ActiveSpell {
             if (!allowed(e.position())) continue;
             switch (p.element()) {
                 case WATER -> e.clearFire();
-                case FIRE -> { if (!p.gentle()) e.igniteForSeconds(2); }
+                case FIRE -> { if (!p.gentle()) SpellHits.ignite(e, casterEntity(level), 2); }
                 case LIGHT, CRYSTAL -> {
                     if (e instanceof LivingEntity le) {
                         le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0));
-                        if (le.isInvertedHealAndHarm()) le.hurt(level.damageSources().magic(), 1.5f);
+                        if (le.isInvertedHealAndHarm()) SpellHits.magic(level, le, casterEntity(level), 1.5f);
                     }
                 }
                 case EARTH -> {
-                    if (e instanceof LivingEntity le && !(le instanceof Player pl && pl.getUUID().equals(caster))) le.hurt(level.damageSources().fallingBlock(e), 1f);
+                    if (e instanceof LivingEntity le) SpellHits.hurt(level, le, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.FALLING_BLOCK, 1f);
                 }
                 default -> {}
             }
@@ -1340,7 +1340,7 @@ public final class ActiveSpell {
         if (age % 15 == 0) level.playSound(null, p.origin().x, p.origin().y, p.origin().z, SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.6f, 0.7f);
         if (age % 10 == 0) {
             for (Entity e : entitiesAlong(level, p.origin(), dir, len, Math.max(1.2, p.radius()))) {
-                if (e instanceof LivingEntity le && !le.fireImmune()) le.hurt(level.damageSources().hotFloor(), (float) (1 + p.power() * 0.04));
+                if (e instanceof LivingEntity le && !le.fireImmune()) SpellHits.hurt(level, le, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.HOT_FLOOR, (float) (1 + p.power() * 0.04));
                 e.clearFire();
             }
         }
@@ -1389,7 +1389,7 @@ public final class ActiveSpell {
         for (Entity e : entitiesAlong(level, from, dir, len, width + 0.3)) {
             push(e, dir.scale(strength).add(0, strength * 0.15, 0));
             e.clearFire();
-            if (e instanceof LivingEntity le && le.isSensitiveToWater() && age % 10 == 0) le.hurt(level.damageSources().drown(), (float) (1 + p.power() * 0.06));
+            if (e instanceof LivingEntity le && le.isSensitiveToWater() && age % 10 == 0) SpellHits.hurt(level, le, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.DROWN, (float) (1 + p.power() * 0.06));
             if (age % 4 == 0) level.sendParticles(Drawn.splash(ParticleTypes.SPLASH), e.getX(), e.getY() + e.getBbHeight() * 0.6, e.getZ(), 6, 0.3, 0.3, 0.3, 0.1);
         }
     }
@@ -1467,7 +1467,7 @@ public final class ActiveSpell {
                     double force = 0.3 + Math.min(p.power() * 0.01, 0.4);
                     push(e, new Vec3(rel.x / d * force, 0.18, rel.z / d * force));
                     e.clearFire();
-                    if (e instanceof LivingEntity le && le.isSensitiveToWater()) le.hurt(level.damageSources().drown(), (float) (1 + p.power() * 0.05));
+                    if (e instanceof LivingEntity le && le.isSensitiveToWater()) SpellHits.hurt(level, le, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.DROWN, (float) (1 + p.power() * 0.05));
                 }
             }
         }
@@ -1535,7 +1535,7 @@ public final class ActiveSpell {
                             back.y - 0.3, back.z + level.random.nextGaussian() * 0.1, 0.4);
                 }
                 if (p.element() == Sigil.FIRE && !p.gentle()) {
-                    for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(feet, feet.add(back.scale(3))).inflate(0.6), e -> e != w)) e.igniteForSeconds(3);
+                    for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(feet, feet.add(back.scale(3))).inflate(0.6), e -> e != w)) SpellHits.ignite(e, w, 3);
                 }
                 if (age % 6 == 0) level.playSound(null, feet.x, feet.y, feet.z, p.element() == Sigil.FIRE ? SoundEvents.FIRECHARGE_USE : SoundEvents.BREEZE_WIND_CHARGE_BURST.value(),
                         SoundSource.PLAYERS, 0.25f, 1.4f);
@@ -1587,7 +1587,7 @@ public final class ActiveSpell {
             level.sendParticles(ElementLook.trail(p.element()), b.pos.x, b.pos.y, b.pos.z, 1, 0.08, 0.08, 0.08, 0.01);
             if (b.age % 3 == 0) level.sendParticles(ElementLook.particle(p.element()), b.pos.x, b.pos.y, b.pos.z, 1, 0.15, 0.15, 0.15, 0.0);
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(b.pos, b.pos).inflate(0.8))) {
-                if (p.element() == Sigil.FIRE) e.igniteForSeconds(3);
+                if (p.element() == Sigil.FIRE) SpellHits.ignite(e, casterEntity(level), 3);
                 else if (p.element() == Sigil.LIGHT || p.element() == Sigil.CRYSTAL) e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0));
                 else if (p.element() == Sigil.WATER) e.clearFire();
             }
@@ -1613,6 +1613,8 @@ public final class ActiveSpell {
     }
 
     private static void push(Entity e, Vec3 v) {
+        v = SpellHits.shove(e, v);
+        if (v == Vec3.ZERO) return;
         e.setDeltaMovement(e.getDeltaMovement().add(v));
         e.hurtMarked = true;
     }
@@ -1827,7 +1829,7 @@ public final class ActiveSpell {
         if (!p.gentle()) {
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(ball, ball).inflate(size), LivingEntity::isAlive)) {
                 if (caster != null && e.getUUID().equals(caster)) continue;
-                e.igniteForSeconds(3);
+                SpellHits.ignite(e, casterEntity(level), 3);
             }
         }
     }
@@ -1889,7 +1891,7 @@ public final class ActiveSpell {
             double lift = along < top - 0.6 ? 0.32 : 0.08;
             e.setDeltaMovement(v.x * 0.8, Math.max(v.y, lift), v.z * 0.8);
             e.hurtMarked = true;
-            e.resetFallDistance();
+            SpellHits.catchFall(e, casterEntity(level), caster);
             e.clearFire();
         }
         if (age % 10 == 0 && !handheld) {
@@ -2043,9 +2045,9 @@ public final class ActiveSpell {
         if (target instanceof net.minecraft.world.entity.Mob m) m.getNavigation().stop();
         if (!target.canBreatheUnderwater()) {
             target.setAirSupply(Math.max(-20, target.getAirSupply() - 5));
-            if (target.getAirSupply() <= -20 && age % 20 == 0) target.hurt(level.damageSources().drown(), 2f);
+            if (target.getAirSupply() <= -20 && age % 20 == 0) SpellHits.hurt(level, target, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.DROWN, 2f);
         }
-        if (target.isSensitiveToWater() && age % 10 == 0) target.hurt(level.damageSources().drown(), 1f);
+        if (target.isSensitiveToWater() && age % 10 == 0) SpellHits.hurt(level, target, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.DROWN, 1f);
         if (age % 20 == 0) com.fimkov.witchsatelier.glyph.GlyphService.washArea(level, mid, size + 0.5, strokes);
     }
 

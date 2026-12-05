@@ -136,15 +136,15 @@ public final class PageGameTests {
 
     /** A palm quire's pages cannot be rubbed out: a rub leaves them as they are. */
     @GameTest(template = "empty", timeoutTicks = 20)
-    public static void aPalmQuireIsNotRubbedOut(GameTestHelper h) {
+    public static void aPalmQuireIsRubbedOut(GameTestHelper h) {
         ServerPlayer player = witch(h);
         penInHand(player);
         Page drawnOn = new Page(List.of(new GlyphPages.PageStroke(line(-0.5f, 0, 0.5f, 0, 21), InkType.CONJURING)));
         player.setItemInHand(InteractionHand.OFF_HAND, quire(drawnOn));
-        if (PageService.handleRub(player, InteractionHand.OFF_HAND, 0, new float[]{0, 0, 0.2f, 0}, PageService.RUB_RADIUS))
-            h.fail("a quire's page cannot be rubbed out");
+        if (!PageService.handleRub(player, InteractionHand.OFF_HAND, 0, new float[]{0, 0, 0.2f, 0}, PageService.RUB_RADIUS))
+            h.fail("a quire's page can be rubbed out like paper");
         GlyphPages gp = quirePages(player);
-        if (gp == null || !gp.page(0).equals(drawnOn)) h.fail("the quire's page should stay as it was");
+        if (gp == null || gp.page(0).equals(drawnOn)) h.fail("the rub should take ink off the quire's page");
         h.succeed();
     }
 

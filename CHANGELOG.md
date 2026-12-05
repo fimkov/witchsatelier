@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Spells in a fight
+- Every spell hit now belongs to its caster: kills are credited to the witch, and with pvp off on a server spells no longer hurt or burn other players.
+- Spells spare the caster, the caster's tamed animals and villagers.
+- Hits that land while a creature is still flinching are merged instead of lost, up to 2.5 times the first hit, so a volley of bolts counts.
+- Shoves and lifts respect knockback resistance, and bosses are never lifted or thrown.
+- Wind and lifts catch only the caster and their animals from a fall; enemies take their fall damage.
+- Spell fire no longer burns dropped items.
+
 - Drawing over a place you just rubbed out on a page or plate shows at once instead of staying invisible until the page is opened again.
 - The Knights Moralis no longer kill the witch they hunt: once she is bound and worn down, or a knight's blow would kill her, they take her and rub out her memory. Every forbidden glyph she carries is wiped, the hunt and the debt are over and nearby witnesses forget, and for three hours of her time online a forbidden glyph she completes only leaves a flower. Sinsinger's Talons end the same way.
 - The Knights Moralis are far tougher and come two to four at a time, sized to the hunted witch's armour and weapon (weaker against a beginner, much stronger against netherite); their binding light now stops you eating or drinking, and they leave almost no experience.
