@@ -16,10 +16,20 @@
 - Sunlit Spill flashes every three seconds: mobs lose their target for five seconds and other witches are blinded for four.
 - Stone Breaker (Wall Breaker) strikes whatever stands before the wall and knocks it off its feet.
 
+### More attack spells
+- Flare Shot (Fire, three Bolts and a Convergence): one flare that sets its target alight and scorches what stands close by.
+- Hurling Gale (Wind, three Bolts and a Convergence): a gust that throws what it hits; flung into a wall, it is hurt by the wall.
+- Ember Rain (Fire with Rain signs): embers burn whatever stands under them.
+- Stifling Air (Aeriforms with Dispersions): friends in the ring breathe as under water, foes find no air and drown.
+- Sand Cage (Earth with Weave signs): the ground holds whoever stands in it to the waist.
+- Binding spells no longer hold the caster's own animals or villagers.
+
 ### Knights Moralis
 - Knights fly on sylph shoes: a witch on a pillar or across a drop is reached through the air.
 - A burrow no longer keeps them out: a knight that cannot reach its quarry breaks a way in (never through block entities or very hard stone) and puts every block back when it is gone.
 - They throw the binding pennant from farther off.
+- The memory erasure is shown as in the manga: the knight holds its black oval seal before the witch's eyes and the white glyph lights before her memory is rubbed out; others see the seal held to her face.
+- A fallen knight's binding light goes out with it.
 - A fallen knight is worth the fight: 15 to 25 experience, the capture pennant more often, and now and then a forbidden page taken from another witch.
 
 ### For addons

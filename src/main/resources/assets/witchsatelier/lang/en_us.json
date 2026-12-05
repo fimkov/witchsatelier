@@ -472,5 +472,15 @@
   "glyph.witchsatelier.crystal_shard": "Crystal Shard",
   "glyph.witchsatelier.crystal_shard.desc": "Crystal with four Dispersions. Shards break out of the ground under everything in the ring, on casting and every few breaths after, cutting it and throwing it up a little. Drawn on the floor behind you, it keeps a doorway.",
   "glyph.witchsatelier.crystal_lance": "Crystal Lance",
-  "glyph.witchsatelier.crystal_lance.desc": "Crystal with four Columns. A lance of crystal held out from the page: everything along it is cut again and again while the page is held."
+  "glyph.witchsatelier.crystal_lance.desc": "Crystal with four Columns. A lance of crystal held out from the page: everything along it is cut again and again while the page is held.",
+  "glyph.witchsatelier.flare_shot": "Flare Shot",
+  "glyph.witchsatelier.flare_shot.desc": "Fire with three Bolts and a Convergence. The volley is drawn together into one flare that strikes at once: whatever it hits catches fire, and the flame scorches whatever stands close by.",
+  "glyph.witchsatelier.hurling_gale": "Hurling Gale",
+  "glyph.witchsatelier.hurling_gale.desc": "Wind with three Bolts and a Convergence. A single gust that throws what it hits up and away. Flung against a wall, a creature is hurt by the wall; flung off a cliff, by the ground.",
+  "glyph.witchsatelier.ember_rain": "Ember Rain",
+  "glyph.witchsatelier.ember_rain.desc": "Fire with four Rain signs. Embers fall over the ring for a while and burn whatever stands under them.",
+  "glyph.witchsatelier.stifling_air": "Stifling Air",
+  "glyph.witchsatelier.stifling_air.desc": "Aeriforms with four Dispersions. In the ring the air is held: you and your own breathe as if under water, but whoever means you harm finds no breath at all and drowns where it stands. The dead and the creatures of the sea do not care.",
+  "glyph.witchsatelier.sand_cage": "Sand Cage",
+  "glyph.witchsatelier.sand_cage.desc": "Earth with four Weave signs. The ground in the ring turns to sand and takes whoever stands in it to the waist: they can hardly move, cannot jump out, and the sand presses on them."
 }

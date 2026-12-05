@@ -37,6 +37,7 @@ public final class ModNetwork {
         void pennantFx(Payloads.PennantFx p);
         void knightBound(Payloads.KnightBound p);
         void riteFade(Payloads.RiteFade p);
+        void memorySeal(Payloads.MemorySeal p);
         void windowways(Payloads.WindowwaySync p);
         void windowwayLink(Payloads.WindowwayLink p);
         void windowwayRefuse(Payloads.WindowwayRefuse p);
@@ -126,6 +127,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.PennantFx.TYPE, Payloads.PennantFx.CODEC, (p, ctx) -> { if (client != null) client.pennantFx(p); });
         r.playToClient(Payloads.KnightBound.TYPE, Payloads.KnightBound.CODEC, (p, ctx) -> { if (client != null) client.knightBound(p); });
         r.playToClient(Payloads.RiteFade.TYPE, Payloads.RiteFade.CODEC, (p, ctx) -> { if (client != null) client.riteFade(p); });
+        r.playToClient(Payloads.MemorySeal.TYPE, Payloads.MemorySeal.CODEC, (p, ctx) -> { if (client != null) client.memorySeal(p); });
         r.playToClient(Payloads.BadApple.TYPE, Payloads.BadApple.CODEC, (p, ctx) -> { if (client != null) client.badApple(p); });
         r.playToClient(Payloads.BadAppleStop.TYPE, Payloads.BadAppleStop.CODEC, (p, ctx) -> { if (client != null) client.badAppleStop(p); });
         r.playToClient(Payloads.StrokeAck.TYPE, Payloads.StrokeAck.CODEC, (p, ctx) -> { if (client != null) client.strokeAck(p); });

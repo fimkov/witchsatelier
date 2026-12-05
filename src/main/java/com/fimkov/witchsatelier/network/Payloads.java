@@ -420,6 +420,16 @@ public final class Payloads {
     }
 
     /** The knights' rite of forgetting has taken this player: their screen is rubbed out to white and comes back. */
+    /** A knight holds the memory erasure seal up to {@code target}'s face (drawn for the onlookers). */
+    public record MemorySeal(int knight, int target) implements CustomPacketPayload {
+        public static final Type<MemorySeal> TYPE = typeOf("memory_seal");
+        public static final StreamCodec<ByteBuf, MemorySeal> CODEC = StreamCodec.of((buf, f) -> { buf.writeInt(f.knight); buf.writeInt(f.target); },
+                buf -> new MemorySeal(buf.readInt(), buf.readInt()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record RiteFade() implements CustomPacketPayload {
         public static final Type<RiteFade> TYPE = typeOf("rite_fade");
         public static final StreamCodec<ByteBuf, RiteFade> CODEC = StreamCodec.unit(new RiteFade());

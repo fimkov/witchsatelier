@@ -136,6 +136,45 @@ public final class SpellHits {
         else if (e.getNewAboutToBeSetTarget() != null) e.setCanceled(true);
     }
 
+    private record Hurled(Entity by, long until) {}
+    private static final Map<Entity, Hurled> HURLED = new WeakHashMap<>();
+    private static final Map<Entity, Vec3> LAST_SPEED = new WeakHashMap<>();
+
+    /** Throws {@code target} along {@code v} (knockback resistance and bosses as with any shove); a wall it hits soon after hurts it. */
+    public static void hurl(ServerLevel level, Entity target, Entity caster, Vec3 v) {
+        if (spared(target, caster)) return;
+        Vec3 push = shove(target, v);
+        if (push.lengthSqr() < 1e-4) return;
+        target.setDeltaMovement(target.getDeltaMovement().add(push));
+        target.hurtMarked = true;
+        HURLED.put(target, new Hurled(caster, level.getGameTime() + 30));
+        LAST_SPEED.put(target, target.getDeltaMovement());
+    }
+
+    /** Each server tick: a hurled creature that has struck a wall at speed takes the blow (as from flying into a wall). */
+    public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post e) {
+        if (!(e.getLevel() instanceof ServerLevel level) || HURLED.isEmpty()) return;
+        long now = level.getGameTime();
+        var it = HURLED.entrySet().iterator();
+        while (it.hasNext()) {
+            var en = it.next();
+            Entity t = en.getKey();
+            if (t.level() != level) continue;
+            if (!t.isAlive() || now > en.getValue().until()) { it.remove(); LAST_SPEED.remove(t); continue; }
+            Vec3 before = LAST_SPEED.getOrDefault(t, Vec3.ZERO);
+            double flat = Math.hypot(before.x, before.z);
+            if (t.horizontalCollision && flat > 0.35) {
+                float dmg = (float) Math.min(10, 10 * flat - 3);
+                if (dmg > 0) hurt(level, t, en.getValue().by(), DamageTypes.FLY_INTO_WALL, dmg);
+                level.playSound(null, t.getX(), t.getY(), t.getZ(), net.minecraft.sounds.SoundEvents.PLAYER_SMALL_FALL, net.minecraft.sounds.SoundSource.PLAYERS, 1f, 0.6f);
+                it.remove();
+                LAST_SPEED.remove(t);
+                continue;
+            }
+            LAST_SPEED.put(t, t.getDeltaMovement());
+        }
+    }
+
     /** Bosses and the like: never lifted, thrown or shoved by a spell. */
     public static boolean immovable(Entity e) {
         return e.getType().is(Tags.EntityTypes.BOSSES);

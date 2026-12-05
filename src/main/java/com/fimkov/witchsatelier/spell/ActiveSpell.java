@@ -690,7 +690,8 @@ public final class ActiveSpell {
                 }
                 // Crystal Shard: shards break out of the ground under everything in the ring, on casting and every three seconds
                 case CRYSTAL -> { if (e instanceof LivingEntity le && age % 60 == 10) shard(level, le, o); }
-                case AERIFORMS -> { if (e instanceof LivingEntity le) le.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 100, 0)); }
+                // Stifling Air: friends in the ring breathe as under water, foes find no air at all
+                case AERIFORMS -> { if (e instanceof LivingEntity le) stifle(level, le); }
             }
         }
         if (p.element() == Sigil.LIGHT && age % 60 == 10) {
@@ -749,6 +750,17 @@ public final class ActiveSpell {
         double speed = 0.8 + Math.min(p.power() * 0.03, 1.2);
         // a Convergence sign draws the volley together: fewer, heavier shots that reach farther
         double heavy = p.focused() ? 1.5 : 1;
+        // Flare Shot and Hurling Gale: a drawn-together volley of fire or wind is a single heavy shot that strikes at once
+        if (p.focused() && p.element() == Sigil.FIRE) {
+            hitscan(level, from, dir, 30, (float) (4 + p.power() * 0.18) * 1.5f, 1);
+            level.playSound(null, from.x, from.y, from.z, SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.8f, 0.9f);
+            return;
+        }
+        if (p.focused() && (p.element() == Sigil.WIND || p.element() == Sigil.WIND_UNDERFOOT || p.element() == Sigil.AERIFORMS)) {
+            hitscan(level, from, dir, 20, 1.5f, 1);
+            level.playSound(null, from.x, from.y, from.z, SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), SoundSource.PLAYERS, 0.9f, 0.8f);
+            return;
+        }
         switch (p.element()) {
             case FIRE -> {
                 SmallFireball fb = new SmallFireball(level, from.x, from.y, from.z, dir.scale(speed));
@@ -772,6 +784,21 @@ public final class ActiveSpell {
             default -> hitscan(level, from, dir, 24 * heavy, (float) ((3 + p.power() * 0.15) * heavy), 1);
         }
         level.playSound(null, from.x, from.y, from.z, SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 0.6f, 1.4f);
+    }
+
+    /** Stifling Air on one creature: a friend breathes as under water; a foe's breath runs out, then it drowns where it stands. */
+    private void stifle(ServerLevel level, LivingEntity le) {
+        LivingEntity by = casterEntity(level);
+        if (SpellHits.spared(le, by)) {
+            le.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 100, 0));
+            return;
+        }
+        if (le.canBreatheUnderwater() || le.isInvertedHealAndHarm()) return;
+        // the ring is passed every 10 ticks, and a creature on land gets 40 air back in that time
+        int air = le.getAirSupply() - 80;
+        le.setAirSupply(Math.max(-20, air));
+        if (air <= 0 && age % 20 == 0) SpellHits.hurt(level, le, by, net.minecraft.world.damagesource.DamageTypes.DROWN, 2f);
+        level.sendParticles(ParticleTypes.BUBBLE_POP, le.getX(), le.getEyeY(), le.getZ(), 3, 0.2, 0.1, 0.2, 0.01);
     }
 
     /** A flash on one creature: mobs lose their target for five seconds, players are blinded for four (time to draw a glyph), all take a little. */
@@ -824,6 +851,17 @@ public final class ActiveSpell {
             switch (program.element()) {
                 // water bolts soak: fire goes out and stays out, and the creature slows a little
                 case WATER -> SpellHits.soak(level, target, by, 120);
+                // a flare sets alight what it hits and scorches whatever stands close by
+                case FIRE -> {
+                    SpellHits.ignite(target, by, 5);
+                    for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, target.getBoundingBox().inflate(1.5), x -> x != target)) {
+                        SpellHits.burn(level, near, by, damage * 0.4f);
+                        SpellHits.ignite(near, by, 3);
+                    }
+                    level.sendParticles(Drawn.smoke(ParticleTypes.SMOKE, 1f), target.getX(), target.getY() + 1, target.getZ(), 8, 0.4, 0.4, 0.4, 0.02);
+                }
+                // a gust throws what it hits; flung into a wall it is hurt by the wall
+                case WIND, WIND_UNDERFOOT, AERIFORMS -> SpellHits.hurl(level, target, by, dir.scale(1.0 + program.power() * 0.02).add(0, 0.45, 0));
                 case LIGHT -> {
                     if (target instanceof LivingEntity le) {
                         le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0));
@@ -990,7 +1028,13 @@ public final class ActiveSpell {
             if (!allowed(e.position())) continue;
             switch (p.element()) {
                 case WATER -> e.clearFire();
-                case FIRE -> { if (!p.gentle()) SpellHits.ignite(e, casterEntity(level), 2); }
+                case FIRE -> {
+                    if (!p.gentle()) {
+                        SpellHits.ignite(e, casterEntity(level), 2);
+                        // Ember Rain: the embers burn as they land
+                        if (age % 20 == 0 && e instanceof LivingEntity le) SpellHits.burn(level, le, casterEntity(level), (float) (1 + p.power() * 0.03));
+                    }
+                }
                 case LIGHT, CRYSTAL -> {
                     if (e instanceof LivingEntity le) {
                         le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0));
@@ -1307,6 +1351,15 @@ public final class ActiveSpell {
             LivingEntity by = casterEntity(level);
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, area)) {
                 if (caster != null && e.getUUID().equals(caster)) continue;
+                if (SpellHits.spared(e, by)) continue;
+                // Sand Cage: the ground takes it to the waist; it can hardly move, and the sand presses
+                if (p.element() == Sigil.EARTH) {
+                    e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 6, false, false));
+                    if (e.getDeltaMovement().y > 0) e.setDeltaMovement(e.getDeltaMovement().multiply(1, 0, 1));
+                    if (age % 20 == 0) SpellHits.hurt(level, e, by, net.minecraft.world.damagesource.DamageTypes.IN_WALL, 1f);
+                    level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, Blocks.SAND.defaultBlockState()),
+                            e.getX(), e.getY() + 0.1, e.getZ(), 6, 0.3, 0.05, 0.3, 0.02);
+                }
                 if (by instanceof Mob && e.getType() == by.getType()) continue;
                 e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 4, false, false));
                 e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 30, 1, false, false));

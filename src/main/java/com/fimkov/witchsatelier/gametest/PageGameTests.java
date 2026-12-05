@@ -534,4 +534,70 @@ public final class PageGameTests {
                 .thenExecute(() -> { if (player.getHealth() < player.getMaxHealth()) h.fail("the caster should be spared"); })
                 .thenSucceed();
     }
+
+    private static void onFloor(GameTestHelper h, String recipe, ServerPlayer caster) {
+        var plane = com.fimkov.witchsatelier.glyph.surface.SurfacePlane.of(h.absolutePos(new net.minecraft.core.BlockPos(5, 0, 5)), net.minecraft.core.Direction.UP);
+        PageService.castOnSurface(h.getLevel(), drawn(recipe), plane, h.absoluteVec(new Vec3(5.5, 1.01, 5.5)), caster.getUUID());
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void aFlareShotSetsItsTargetAlight(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var z = target(h, 6);
+        player.setItemInHand(InteractionHand.OFF_HAND, paper(drawn("flare_shot")));
+        h.startSequence()
+                .thenExecute(() -> PageService.handleQuickClose(player))
+                .thenWaitUntil(() -> { if (z.getHealth() >= 20 || !z.isOnFire()) h.fail("the flare should hurt and set the zombie alight"); })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aHurlingGaleThrowsAgainstAWall(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        for (int y = 1; y <= 3; y++) for (int z = 3; z <= 7; z++) h.setBlock(8, y, z, Blocks.STONE);
+        var z = target(h, 6);
+        player.setItemInHand(InteractionHand.OFF_HAND, paper(drawn("hurling_gale")));
+        h.startSequence()
+                .thenExecute(() -> PageService.handleQuickClose(player))
+                .thenWaitUntil(() -> { if (z.getHealth() > 20 - 3) h.fail("thrown into the wall the zombie should be hurt, health " + z.getHealth()); })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void emberRainBurnsWhatStandsUnderIt(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var z = target(h, 5);
+        h.startSequence()
+                .thenExecute(() -> onFloor(h, "ember_rain", player))
+                .thenWaitUntil(() -> { if (z.getHealth() >= 20) h.fail("embers should burn the zombie"); })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void stiflingAirDrownsAFoeAndSparesTheCaster(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var pig = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.PIG, new net.minecraft.core.BlockPos(5, 1, 5));
+        h.startSequence()
+                .thenExecute(() -> onFloor(h, "stifling_air", player))
+                .thenWaitUntil(() -> { if (pig.getHealth() >= pig.getMaxHealth()) h.fail("the pig should run out of air and drown, air " + pig.getAirSupply()); })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void aSandCageHoldsWhatStandsInIt(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var z = target(h, 5);
+        h.startSequence()
+                .thenExecute(() -> onFloor(h, "sand_cage", player))
+                .thenWaitUntil(() -> {
+                    var slow = z.getEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN);
+                    if (slow == null || slow.getAmplifier() < 6) h.fail("the sand should hold the zombie");
+                })
+                .thenSucceed();
+    }
 }

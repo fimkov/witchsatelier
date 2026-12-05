@@ -432,6 +432,16 @@ public class KnightMoralisEntity extends PathfinderMob {
     }
 
     @Override
+    public void die(DamageSource source) {
+        super.die(source);
+        // its binding light goes out with it: a witch held by a fallen knight is not left for the next to take
+        if (level() instanceof ServerLevel sl) {
+            for (var spell : com.fimkov.witchsatelier.glyph.GlyphService.activeSpells(sl))
+                if (!spell.stopped() && getUUID().equals(spell.caster)) com.fimkov.witchsatelier.glyph.GlyphService.stop(sl, spell);
+        }
+    }
+
+    @Override
     public void remove(RemovalReason reason) {
         // unloaded with its chunk, the knight keeps its list and puts the stone back when it is done later
         if (level() instanceof ServerLevel sl && reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) restoreBroken(sl);
@@ -550,6 +560,8 @@ public class KnightMoralisEntity extends PathfinderMob {
                 (float) p.getX(), (float) p.getEyeY(), (float) p.getZ(), 40));
         double eye = p.getEyeY();
         sl.sendParticles(ParticleTypes.SQUID_INK, p.getX(), eye, p.getZ(), 30, 0.3, 0.3, 0.3, 0.05);
+        // as in the manga: the knight holds the small black seal of memory erasure up to the witch's face
+        Net.toNear(sl, p.position(), 96, new Payloads.MemorySeal(knight.getId(), p.getId()));
         Forgetting.rite(p, knight);
     }
 
@@ -597,7 +609,7 @@ public class KnightMoralisEntity extends PathfinderMob {
                 sl.sendParticles(ParticleTypes.SQUID_INK, hand.x, hand.y, hand.z, 3, 0.1, 0.25, 0.1, 0.01);
             }
             if (--windUp > 0) return;
-            if (knight.mayTakeAlive(quarry) && knight.distanceTo(quarry) <= LUNGE && knight.getSensing().hasLineOfSight(quarry)) {
+            if (knight.isAlive() && knight.mayTakeAlive(quarry) && knight.distanceTo(quarry) <= LUNGE && knight.getSensing().hasLineOfSight(quarry)) {
                 takeAlive(sl, knight, quarry);
             } else {
                 knight.talonsCooldown = COOLDOWN;
@@ -606,7 +618,7 @@ public class KnightMoralisEntity extends PathfinderMob {
 
         @Override
         public boolean canContinueToUse() {
-            return windUp > 0 && quarry != null && quarry.isAlive() && knight.leaving == 0;
+            return windUp > 0 && quarry != null && quarry.isAlive() && knight.isAlive() && knight.leaving == 0;
         }
 
         @Override
