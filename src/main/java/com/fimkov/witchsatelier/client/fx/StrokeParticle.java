@@ -73,6 +73,8 @@ public class StrokeParticle extends Particle {
     private boolean glows;
     /** DROP: its one stroke follows the flight, head at the particle. */
     private boolean follow;
+    /** A tinted drop: an ember of fire rain when it is warm, which lights a small flame where it lands. */
+    private int tint = -1;
     private final float texU, texV;
     private AABB box;
     /** TWINKLE: the colour (alpha included) of the soft round light under it, 0 for none, and its radius. */
@@ -276,7 +278,9 @@ public class StrokeParticle extends Particle {
             case DROP -> {
                 // a bead with a hairline tail along its fall
                 follow = true;
-                stroke(0, 0, 0, 0, -1, 0, 0.12f * sc, 0.022f * sc, 0, 0, 0, 24 + r.nextInt(16), 0.05f, 0.92f, InkMath.HEAD, 3, WATER_INK, WATER_FILL);
+                tint = argb;
+                int dropInk = argb == -1 ? WATER_INK : InkMath.darken(argb, 0.5f), dropFill = argb == -1 ? WATER_FILL : argb;
+                stroke(0, 0, 0, 0, -1, 0, 0.12f * sc, 0.022f * sc, 0, 0, 0, 24 + r.nextInt(16), 0.05f, 0.92f, InkMath.HEAD, 3, dropInk, dropFill);
                 gravity = 0.9f;
                 friction = 0.98f;
                 hasPhysics = true;
@@ -612,7 +616,8 @@ public class StrokeParticle extends Particle {
             case DROP -> {
                 if (onGround) {
                     if (DrawnFx.drawn())
-                        level.addParticle(Drawn.only(ModParticles.CEL_SPLASH, -1, 0.5f), x, y + 0.05, z, 0, 0, 0);
+                        level.addParticle(tint == -1 ? Drawn.only(ModParticles.CEL_SPLASH, -1, 0.5f) : Drawn.only(ModParticles.CEL_FLAME, -1, 0.45f),
+                                x, y + 0.05, z, 0, 0, 0);
                     remove();
                     return;
                 }

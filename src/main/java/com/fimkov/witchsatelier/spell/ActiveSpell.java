@@ -1025,7 +1025,7 @@ public final class ActiveSpell {
         Vec3 top = o.add(p.normal().scale(4 + p.radius()));
         ParticleOptions drop = switch (p.element()) {
             case WATER -> ElementLook.droplet();
-            case FIRE -> Drawn.flame(ParticleTypes.FALLING_LAVA, 0.7f);
+            case FIRE -> Drawn.ember(ParticleTypes.FALLING_LAVA, 1.6f);
             case LIGHT, CRYSTAL -> Drawn.star(ParticleTypes.END_ROD, p.element(), 0.9f);
             case EARTH -> ParticleTypes.ASH;
             default -> Drawn.drop(ParticleTypes.FALLING_WATER);
@@ -2419,15 +2419,25 @@ public final class ActiveSpell {
             }
             return;
         }
-        if (beat != 0) return;
         double reach = Math.min(8, 4 + p.radius() * 1.2);
-        for (int k = -6; k <= 6; k++) {
-            double a = k * Math.PI / 18;
-            Vec3 v = dir.scale(Math.cos(a)).add(side.scale(Math.sin(a)));
-            Vec3 at = from.add(v.scale(reach * 0.6));
-            Vec3 sweep = side.scale(-0.25);
-            level.sendParticles(Drawn.sickle(ParticleTypes.CLOUD, 1.4f), at.x, at.y, at.z, 0, sweep.x, sweep.y, sweep.z, 1);
+        // one crescent of wind leaves the hand and flies out across the cone in five ticks, a dense pale arc that
+        // reads as a single cut; it hits when it has flown half its way
+        if (beat <= 4) {
+            double d = reach * (0.18 + 0.2 * beat);
+            int n = 9 + beat * 3;
+            for (int k = 0; k <= n; k++) {
+                double a = (k / (double) n - 0.5) * Math.toRadians(100);
+                Vec3 v = dir.scale(Math.cos(a)).add(side.scale(Math.sin(a)));
+                double bulge = Math.cos(a * 1.6) * 0.35 * reach / 8;
+                Vec3 at = from.add(v.scale(d + bulge));
+                // drawn along the arc, so the strokes join into one crescent; the arc itself moves out tick by tick
+                Vec3 along = side.scale(Math.cos(a)).subtract(dir.scale(Math.sin(a)));
+                Vec3 fly = along.scale(0.12).add(v.scale(0.04));
+                level.sendParticles(Drawn.streak(ParticleTypes.CLOUD, 1.3f), at.x, at.y, at.z, 0, fly.x, fly.y, fly.z, 1);
+                if (k % 4 == 0) level.sendParticles(Drawn.sickle(ParticleTypes.CLOUD, 1.1f), at.x, at.y, at.z, 0, fly.x, fly.y, fly.z, 1);
+            }
         }
+        if (beat != 2) return;
         level.playSound(null, from.x, from.y, from.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1f, 0.8f);
         if (p.gentle()) return;
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(from, from).inflate(reach), LivingEntity::isAlive)) {

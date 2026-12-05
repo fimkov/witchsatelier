@@ -219,7 +219,10 @@ public final class CombatGameTests {
         h.startSequence()
                 .thenExecute(() -> fromHand(player, "gale_slash"))
                 .thenWaitUntil(() -> { if (z.getHealth() > 20 - 5) h.fail("the crescent should cut, health " + z.getHealth()); })
-                .thenExecute(() -> { if (behind.getHealth() < 20) h.fail("the crescent cuts only before the witch"); })
+                .thenExecute(() -> {
+                    // (a zombie may burn in the sun meanwhile: only the witch's own cut counts)
+                    if (behind.getLastHurtByMob() == player) h.fail("the crescent cuts only before the witch, " + behind.getLastDamageSource());
+                })
                 .thenSucceed();
     }
 

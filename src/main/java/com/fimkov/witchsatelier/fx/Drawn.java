@@ -40,6 +40,9 @@ public final class Drawn {
     public static ParticleOptions cloud(ParticleOptions classic, float scale) { return of(ModParticles.CEL_PUFF, classic, CLOUD, scale); }
     public static ParticleOptions splash(ParticleOptions classic) { return of(ModParticles.CEL_SPLASH, classic, -1, 1f); }
     public static ParticleOptions drop(ParticleOptions classic) { return of(ModParticles.CEL_DROP, classic, -1, 1f); }
+    /** An ember of fire rain: a falling drop in a fire pen that lights a small flame where it lands. */
+    public static final int EMBER = 0xFFFFB066;
+    public static ParticleOptions ember(ParticleOptions classic, float scale) { return of(ModParticles.CEL_DROP, classic, EMBER, scale); }
     public static ParticleOptions sickle(ParticleOptions classic, float scale) { return of(ModParticles.CEL_SICKLE, classic, -1, scale); }
     public static ParticleOptions streak(ParticleOptions classic, float scale) { return of(ModParticles.CEL_STREAK, classic, -1, scale); }
     public static ParticleOptions star(ParticleOptions classic, int argb, float scale) { return of(ModParticles.CEL_STAR, classic, argb, scale); }
