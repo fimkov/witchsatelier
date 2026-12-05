@@ -199,14 +199,17 @@ public final class PageService {
         if (gp.pages().isEmpty()) return;
         int p = Math.floorMod(page, gp.pages().size());
         Page torn = gp.page(p);
+        String tornName = quireName(stack, p);
         boolean closed = HeldPages.closed(stack, torn);
         List<Page> left = new ArrayList<>(gp.pages());
         left.remove(p);
         GlyphPages kept = new GlyphPages(List.copyOf(left), left.isEmpty() ? 0 : Math.min(p, left.size() - 1));
         stack.set(ModComponents.GLYPH_PAGES.get(), kept);
         HeldPages.prune(stack, kept);
+        shiftQuireNames(stack, p, null, true);
         ItemStack crumpled = new ItemStack(ModItems.TORN_PAGE.get());
         crumpled.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.of(torn), 0));
+        if (!tornName.isEmpty()) crumpled.set(ModComponents.PAGE_TITLES.get(), List.of(tornName)); // the name goes with the page
         if (closed) HeldPages.markClosed(crumpled, torn); // the glyph goes with the page as it was: closed it stays
         player.drop(crumpled, false, true);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.PAGE_TEAR.get(), SoundSource.PLAYERS, 1f, 1f);
@@ -220,6 +223,29 @@ public final class PageService {
             if (com.fimkov.witchsatelier.spell.Curses.castSkin(player)) Witnesses.saw(player);
             return;
         }
+        quickClose(player, hand);
+    }
+
+    /**
+     * The palm quire's quick spell menu: turns the held quire (the off hand's first) to that page and closes its ring,
+     * as V does. Empty pages are not turned to.
+     */
+    public static void handleQuireCast(ServerPlayer player, int page) {
+        InteractionHand hand = PageKind.of(player.getOffhandItem()) == PageKind.PALM_QUIRE ? InteractionHand.OFF_HAND
+                : PageKind.of(player.getMainHandItem()) == PageKind.PALM_QUIRE ? InteractionHand.MAIN_HAND : null;
+        if (hand == null) return;
+        ItemStack stack = player.getItemInHand(hand);
+        GlyphPages gp = pages(stack, PageKind.PALM_QUIRE);
+        if (page < 0 || page >= gp.pages().size() || gp.page(page).isEmpty()) return;
+        if (gp.current() != page) {
+            stack = single(player, hand, stack);
+            save(stack, PageKind.PALM_QUIRE, gp.withCurrent(page));
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.6f, 1.2f);
+        }
+        quickClose(player, hand);
+    }
+
+    private static void quickClose(ServerPlayer player, InteractionHand hand) {
         Witnesses.saw(player);
         ItemStack stack = player.getItemInHand(hand);
         PageKind kind = PageKind.of(stack);
@@ -606,12 +632,60 @@ public final class PageService {
 
     public static void handleNote(ServerPlayer player, InteractionHand hand, int page, String title, String notes) {
         ItemStack book = player.getItemInHand(hand);
+        if (PageKind.of(book) == PageKind.PALM_QUIRE) {
+            GlyphPages gp = pages(book, PageKind.PALM_QUIRE);
+            if (gp.pages().isEmpty()) return;
+            book = single(player, hand, book);
+            nameQuirePage(book, Math.floorMod(page, gp.pages().size()), clean(title, QUIRE_NAME_MAX).replace("\n", " ").strip());
+            return;
+        }
         if (PageKind.of(book) != PageKind.WITCH_GRIMOIRE) return;
         book = single(player, hand, book);
         GlyphPages gp = pages(book, PageKind.WITCH_GRIMOIRE);
         if (!book.has(ModComponents.GLYPH_PAGES.get())) save(book, PageKind.WITCH_GRIMOIRE, gp);
         setNote(book, Math.floorMod(page, gp.pages().size()), clean(title, TITLE_MAX), clean(notes, NOTES_MAX));
         claim(book, player);
+    }
+
+    /** The longest name a palm quire's page takes. */
+    public static final int QUIRE_NAME_MAX = 24;
+
+    /** The names of a palm quire's pages, one per page ("" for none), as long as its pages. */
+    public static List<String> quireNames(ItemStack quire) {
+        int n = pages(quire, PageKind.PALM_QUIRE).pages().size();
+        List<String> names = new ArrayList<>(quire.getOrDefault(ModComponents.PAGE_TITLES.get(), List.of()));
+        while (names.size() < n) names.add("");
+        while (names.size() > n) names.remove(names.size() - 1);
+        return names;
+    }
+
+    public static String quireName(ItemStack quire, int page) {
+        List<String> names = quire.getOrDefault(ModComponents.PAGE_TITLES.get(), List.of());
+        return page >= 0 && page < names.size() ? names.get(page) : "";
+    }
+
+    public static void nameQuirePage(ItemStack quire, int page, String name) {
+        List<String> names = quireNames(quire);
+        if (page < 0 || page >= names.size()) return;
+        names.set(page, name == null ? "" : name);
+        setQuireNames(quire, names);
+    }
+
+    /** Keeps the names in step when a page is put in at that place (its name, or "") or taken out (name null). */
+    public static void shiftQuireNames(ItemStack quire, int page, String inserted, boolean removed) {
+        List<String> names = new ArrayList<>(quire.getOrDefault(ModComponents.PAGE_TITLES.get(), List.of()));
+        if (removed) {
+            if (page < names.size()) names.remove(page);
+        } else {
+            while (names.size() < page) names.add("");
+            names.add(page, inserted == null ? "" : inserted);
+        }
+        setQuireNames(quire, names);
+    }
+
+    private static void setQuireNames(ItemStack quire, List<String> names) {
+        if (names.stream().allMatch(String::isEmpty)) quire.remove(ModComponents.PAGE_TITLES.get());
+        else quire.set(ModComponents.PAGE_TITLES.get(), List.copyOf(names));
     }
 
     private static String clean(String s, int max) {

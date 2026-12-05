@@ -14,7 +14,7 @@ public enum PageKind {
     PAPER(1, 1, 0.9, false, true),
     BOOK(8, 8, 1.0, false, true),
 
-    PALM_QUIRE(16, 32, 0.8, true, true),
+    PALM_QUIRE(16, 64, 0.8, true, true),
 
     TORN_PAGE(1, 1, 0.8, true, false),
 

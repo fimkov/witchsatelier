@@ -294,6 +294,15 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** The quire's quick spell menu: turn the held palm quire to this page and close its ring. */
+    public record QuireCast(int page) implements CustomPacketPayload {
+        public static final Type<QuireCast> TYPE = typeOf("quire_cast");
+        public static final StreamCodec<ByteBuf, QuireCast> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, QuireCast::page, QuireCast::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record QuickClose() implements CustomPacketPayload {
         public static final Type<QuickClose> TYPE = typeOf("quick_close");
         public static final StreamCodec<ByteBuf, QuickClose> CODEC = StreamCodec.unit(new QuickClose());

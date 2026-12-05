@@ -113,6 +113,9 @@ public final class ModNetwork {
             boolean took = SheetService.handleRub(sp, p.pos(), p.path(), p.radius());
             Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.path()), took ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
         });
+        r.playToServer(Payloads.QuireCast.TYPE, Payloads.QuireCast.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuireCast(sp, p.page());
+        });
         r.playToServer(Payloads.QuickClose.TYPE, Payloads.QuickClose.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuickClose(sp);
         });
