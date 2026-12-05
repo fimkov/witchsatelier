@@ -435,4 +435,103 @@ public final class PageGameTests {
         if (!HeldPages.closed(loaded, HeldPages.pageOf(loaded))) h.fail("a page loaded again should still know its ring was closed");
         h.succeed();
     }
+
+    // ---- attacks (Notes on Self-Defence) ----
+
+    private static net.minecraft.world.entity.monster.Zombie target(GameTestHelper h, int x) {
+        var z = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, new net.minecraft.core.BlockPos(x, 1, 5));
+        z.setHealth(20);
+        return z;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void crystalNeedlesGoThroughThreeInALine(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var a = target(h, 5);
+        var b = target(h, 7);
+        var c = target(h, 9);
+        player.setItemInHand(InteractionHand.OFF_HAND, paper(drawn("crystal_needles")));
+        h.startSequence()
+                .thenExecute(() -> PageService.handleQuickClose(player))
+                .thenWaitUntil(() -> {
+                    if (a.getHealth() >= 20 || b.getHealth() >= 20 || c.getHealth() >= 20)
+                        h.fail("needles should hurt all three: " + a.getHealth() + " " + b.getHealth() + " " + c.getHealth());
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void waterBoltsSoakWhatTheyHit(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var z = target(h, 6);
+        z.igniteForSeconds(10);
+        player.setItemInHand(InteractionHand.OFF_HAND, paper(drawn("water_bolts")));
+        h.startSequence()
+                .thenExecute(() -> PageService.handleQuickClose(player))
+                .thenWaitUntil(() -> {
+                    if (z.getHealth() >= 20 || !com.fimkov.witchsatelier.spell.SpellHits.soaked(z)) h.fail("the zombie should be hit and soaked");
+                })
+                .thenExecute(() -> {
+                    if (z.isOnFire()) h.fail("a soaked creature should not burn");
+                    com.fimkov.witchsatelier.spell.SpellHits.ignite(z, player, 5);
+                    if (z.isOnFire()) h.fail("spell fire should not catch on a soaked creature");
+                    if (!z.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN)) h.fail("soaked should slow");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80)
+    public static void aStoneSpearIsFewerHeavierShots(GameTestHelper h) {
+        floor(h);
+        var spear = com.fimkov.witchsatelier.glyph.recognize.GlyphAnalyzer.analyze(PageService.pointsOf(drawn("stone_spear")), PageService.PAGE_INK);
+        var program = com.fimkov.witchsatelier.spell.SpellCompiler.compile(spear,
+                com.fimkov.witchsatelier.spell.GlyphFrame.facing(new Vec3(1, 0, 0)), Vec3.ZERO, 1, 1, 1, 0);
+        if (!program.focused() || program.form() != com.fimkov.witchsatelier.spell.SpellProgram.Form.BOLTS)
+            h.fail("a Stone Spear should be a drawn-together volley: " + program.summary());
+        ServerPlayer player = witch(h);
+        for (int x = 4; x <= 6; x++) h.setBlock(x + 4, 1, 5, Blocks.STONE);
+        for (int x = 4; x <= 6; x++) h.setBlock(x + 4, 2, 5, Blocks.STONE);
+        var z = target(h, 7);
+        player.setItemInHand(InteractionHand.OFF_HAND, paper(drawn("stone_spear")));
+        h.startSequence()
+                .thenExecute(() -> PageService.handleQuickClose(player))
+                .thenWaitUntil(() -> {
+                    if (z.getHealth() > 20 - 8) h.fail("a pinned zombie should take a heavy hit, health " + z.getHealth());
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void aFlashMakesMobsLoseTheirTarget(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var z = target(h, 5);
+        z.setTarget(player);
+        var plane = com.fimkov.witchsatelier.glyph.surface.SurfacePlane.of(h.absolutePos(new net.minecraft.core.BlockPos(5, 0, 5)), net.minecraft.core.Direction.UP);
+        Vec3 at = h.absoluteVec(new Vec3(5.5, 1.01, 5.5));
+        h.startSequence()
+                .thenExecute(() -> PageService.castOnSurface(h.getLevel(), drawn("sunlit_spill"), plane, at, player.getUUID()))
+                .thenWaitUntil(() -> { if (z.getTarget() != null) h.fail("the flash should take the zombie's target"); })
+                .thenExecute(() -> {
+                    z.setTarget(player);
+                    if (z.getTarget() != null) h.fail("a dazed zombie should not take a new target");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void crystalShardCutsWhatStandsInTheRing(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var z = target(h, 5);
+        var plane = com.fimkov.witchsatelier.glyph.surface.SurfacePlane.of(h.absolutePos(new net.minecraft.core.BlockPos(5, 0, 5)), net.minecraft.core.Direction.UP);
+        Vec3 at = h.absoluteVec(new Vec3(5.5, 1.01, 5.5));
+        h.startSequence()
+                .thenExecute(() -> PageService.castOnSurface(h.getLevel(), drawn("crystal_shard"), plane, at, player.getUUID()))
+                .thenWaitUntil(() -> { if (z.getHealth() >= 20) h.fail("shards should cut the zombie in the ring"); })
+                .thenExecute(() -> { if (player.getHealth() < player.getMaxHealth()) h.fail("the caster should be spared"); })
+                .thenSucceed();
+    }
 }

@@ -126,6 +126,8 @@ public final class SpellCompiler {
         }
 
         int bolts = (int) Math.max(1, Math.round(r.count(SignType.BOLT) * (1 + power / 20)));
+        // Convergence draws a volley together: half the shots, each heavier and farther (see ActiveSpell#bolts)
+        if (form == Form.BOLTS && r.has(SignType.CONVERGENCE)) bolts = Math.max(1, bolts / 2);
         int duration = duration(form, center, r, quality, radius, inkDuration, bolts);
         boolean gentle = r.has(SignType.RADIAL);
         boolean hidden = r.has(SignType.EYE) || r.has(SignType.BEND);

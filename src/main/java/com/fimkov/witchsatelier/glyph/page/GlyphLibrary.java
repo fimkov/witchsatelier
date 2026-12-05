@@ -117,7 +117,12 @@ public final class GlyphLibrary {
             new Recipe("wall_of_wind", Sigil.WIND, null, 0.5, List.of(new Signs(SignType.COLUMN, 2, 90, 0.26), new Signs(SignType.CONVERGENCE, 2, 0, 0.26)), null),
             new Recipe("ring_of_fire", Sigil.FIRE, null, 0.5, List.of(new Signs(SignType.DISPERSION, 4, 45, 0.24), new Signs(SignType.REGION, 4, 0, 0.24)), null),
             new Recipe("water_horse", Sigil.WATER, null, 0.5, List.of(new Signs(SignType.HORSE, 1, 90, 0.32)), null),
-            new Recipe("wall_bend", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.PULL, 2, 0, 0.26), new Signs(SignType.DIRECTION, 1, 270, 0.26)), null));
+            new Recipe("wall_bend", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.PULL, 2, 0, 0.26), new Signs(SignType.DIRECTION, 1, 270, 0.26)), null),
+            new Recipe("water_bolts", Sigil.WATER, 0.55, List.of(new Signs(SignType.BOLT, 4, 45, 0.28))),
+            new Recipe("stone_spear", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.BOLT, 3, 90, 0.26), new Signs(SignType.CONVERGENCE, 1, 270, 0.26)), null),
+            new Recipe("crystal_needles", Sigil.CRYSTAL, 0.55, List.of(new Signs(SignType.BOLT, 4, 0, 0.28))),
+            new Recipe("crystal_shard", Sigil.CRYSTAL, 0.55, List.of(new Signs(SignType.DISPERSION, 4, 45, 0.28))),
+            new Recipe("crystal_lance", Sigil.CRYSTAL, 0.55, List.of(new Signs(SignType.COLUMN, 4, 45, 0.28))));
 
     public static final List<Recipe> FORBIDDEN = List.of(
             new Recipe("petrification", Sigil.EARTH, 0.4, List.of(new Signs(SignType.EYE, 4, 0, 0.26)))
@@ -425,6 +430,7 @@ public final class GlyphLibrary {
             new Volume("wind", List.of("wind_underfoot", "swift_soles", "gathering_wind", "gathering_breeze", "feather_fall", "sylph_step", "floating_drops", "wall_of_wind")),
             new Volume("light", List.of("great_lantern", "rain_of_light", "sunlit_spill", "lance_of_light", "beacon_of_birds", "floatglow_lamp")),
             new Volume("rings_within_rings", List.of("everburning_pillar", "sentinel_bolts", "pillar_and_volley", "crystal_ward", "binding_threads")),
+            new Volume("self_defence", List.of("notes_on_self_defence", "water_bolts", "stone_spear", "crystal_needles", "crystal_shard", "crystal_lance", "sunlit_spill", "stone_breaker", "gathering_wind", "wind_underfoot")),
             new Volume("odd_signs", List.of("windowway", "waymark_window", "page_held_up", "night_eye", "veil_of_unseeing", "puppet_dance")));
 
     public static ItemStack volumeBook(Volume v, RandomSource rnd) {

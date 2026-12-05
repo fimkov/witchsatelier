@@ -96,8 +96,44 @@ public final class SpellHits {
 
     /** Sets a creature alight unless it is spared. Dropped items never burn. */
     public static void ignite(Entity target, Entity caster, float seconds) {
-        if (target instanceof ItemEntity || spared(target, caster)) return;
+        if (target instanceof ItemEntity || spared(target, caster) || soaked(target)) return;
         target.igniteForSeconds(seconds);
+    }
+
+    private static final Map<Entity, Long> SOAKED = new WeakHashMap<>(), DAZED = new WeakHashMap<>();
+
+    /**
+     * Soaked by a water spell for {@code ticks}: fire goes out and no spell sets it alight while it lasts, and it moves a
+     * little slower (vanilla Slowness I). A few drips fall where it was hit.
+     */
+    public static void soak(ServerLevel level, Entity target, Entity caster, int ticks) {
+        if (spared(target, caster) || !(target instanceof LivingEntity le)) return;
+        le.clearFire();
+        SOAKED.put(target, level.getGameTime() + ticks);
+        le.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, ticks, 0));
+        level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.drop(net.minecraft.core.particles.ParticleTypes.DRIPPING_WATER),
+                target.getX(), target.getY() + target.getBbHeight() * 0.7, target.getZ(), 4, 0.25, 0.25, 0.25, 0);
+    }
+
+    public static boolean soaked(Entity e) {
+        Long until = SOAKED.get(e);
+        return until != null && e.level().getGameTime() < until;
+    }
+
+    /** Dazed by a flash: a mob drops its target and takes no new one for {@code ticks}. */
+    public static void daze(ServerLevel level, net.minecraft.world.entity.Mob mob, Entity caster, int ticks) {
+        if (spared(mob, caster) || immovable(mob)) return;
+        mob.setTarget(null);
+        mob.getNavigation().stop();
+        DAZED.put(mob, level.getGameTime() + ticks);
+    }
+
+    /** Keeps a dazed mob from choosing a new target until the daze wears off. */
+    public static void onChangeTarget(net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent e) {
+        Long until = DAZED.get(e.getEntity());
+        if (until == null) return;
+        if (e.getEntity().level().getGameTime() >= until) DAZED.remove(e.getEntity());
+        else if (e.getNewAboutToBeSetTarget() != null) e.setCanceled(true);
     }
 
     /** Bosses and the like: never lifted, thrown or shoved by a spell. */

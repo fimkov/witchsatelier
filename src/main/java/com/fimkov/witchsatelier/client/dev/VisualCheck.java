@@ -415,7 +415,7 @@ public final class VisualCheck {
         imaginedShot();
         appleShots();
 
-        for (String[] v : new String[][]{{"forbidden", "0"}, {"forbidden", "1"}, {"forbidden", "2"}, {"forbidden", "3"}, {"forbidden", "4"}, {"forbidden", "5"}, {"wind", "5"}, {"waters", "4"}, {"earth", "6"}, {"flame", "1"}, {"imagined_ring", "0"}, {"primer", "0"}}) {
+        for (String[] v : new String[][]{{"forbidden", "0"}, {"forbidden", "1"}, {"forbidden", "2"}, {"forbidden", "3"}, {"forbidden", "4"}, {"forbidden", "5"}, {"wind", "5"}, {"waters", "4"}, {"earth", "6"}, {"flame", "1"}, {"imagined_ring", "0"}, {"primer", "0"}, {"primer", "1"}, {"primer", "2"}, {"primer", "3"}, {"self_defence", "0"}, {"self_defence", "1"}, {"self_defence", "2"}, {"self_defence", "3"}, {"self_defence", "4"}, {"self_defence", "5"}, {"self_defence", "7"}}) {
             SHOTS.add(new Shot("volume_" + v[0] + "_" + v[1], 30, l -> {
                 ServerPlayer p = player(l.getServer());
                 if (p == null) return;

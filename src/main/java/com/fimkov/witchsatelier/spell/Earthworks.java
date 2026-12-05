@@ -89,6 +89,19 @@ public final class Earthworks {
         }
         Vec3 o = p.origin();
         level.playSound(null, o.x, o.y, o.z, SoundEvents.GRAVEL_BREAK, SoundSource.BLOCKS, 1.5f, 0.6f);
+        // Wall Breaker: the stone bursts outward, and whatever stands before the wall is struck and knocked off its feet
+        net.minecraft.world.entity.Entity by = spell.caster == null ? null
+                : level.getPlayerByUUID(spell.caster) != null ? level.getPlayerByUUID(spell.caster) : level.getEntity(spell.caster);
+        Vec3 out = p.normal();
+        net.minecraft.world.phys.AABB front = new net.minecraft.world.phys.AABB(o, o.add(out.scale(3))).inflate(r + 0.5);
+        for (net.minecraft.world.entity.LivingEntity le : level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, front)) {
+            if (SpellHits.spared(le, by)) continue;
+            SpellHits.magic(level, le, by, (float) (6 + p.power() * 0.15));
+            Vec3 push = SpellHits.shove(le, out.scale(0.6).add(0, -0.3, 0));
+            le.setDeltaMovement(le.getDeltaMovement().add(push));
+            le.hurtMarked = true;
+            le.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 20, 2));
+        }
         LogUtils.getLogger().debug("[earth] crush at {} r={} depth={}: {} blocks", p.origin(), r, depth, removed.size());
         GlyphService.onBlocksRemoved(level, removed);
     }

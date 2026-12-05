@@ -576,13 +576,16 @@ public final class ActiveSpell {
                 }
                 case WATER -> {
                     push(e, dir.scale(strength));
-                    e.clearFire();
+                    if (age % 10 == 0) SpellHits.soak(level, e, casterEntity(level), 80);
+                    else e.clearFire();
                 }
                 case WIND, WIND_UNDERFOOT -> {
                     push(e, dir.scale(strength * 2));
                     SpellHits.catchFall(e, casterEntity(level), caster);
                 }
-                case LIGHT, CRYSTAL -> {
+                // a crystal beam is a lance of crystal: it cuts everything on its line
+                case CRYSTAL -> { if (e instanceof LivingEntity le && age % 10 == 0) SpellHits.magic(level, le, casterEntity(level), (float) (1.5 + p.power() * 0.1)); }
+                case LIGHT -> {
                     if (e instanceof LivingEntity le) {
                         le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
                         if (le.isInvertedHealAndHarm()) {
@@ -670,7 +673,7 @@ public final class ActiveSpell {
             if (e.position().distanceTo(o) > r || !allowed(e.position())) continue;
             switch (p.element()) {
                 case FIRE -> { if (!p.gentle()) SpellHits.ignite(e, casterEntity(level), 3); }
-                case WATER -> e.clearFire();
+                case WATER -> SpellHits.soak(level, e, casterEntity(level), 80);
                 case WIND, WIND_UNDERFOOT -> push(e, e.position().subtract(o).normalize().scale(0.6));
                 case EARTH -> {
                     if (e instanceof LivingEntity le && e.onGround()) {
@@ -678,11 +681,23 @@ public final class ActiveSpell {
                         push(e, new Vec3(0, 0.25, 0));
                     }
                 }
-                case LIGHT, CRYSTAL -> { if (e instanceof LivingEntity le) le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0)); }
+                case LIGHT -> {
+                    if (e instanceof LivingEntity le) {
+                        le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
+                        // Flash: a burst of light on casting and every three seconds after
+                        if (age % 60 == 10) flash(level, le);
+                    }
+                }
+                // Crystal Shard: shards break out of the ground under everything in the ring, on casting and every three seconds
+                case CRYSTAL -> { if (e instanceof LivingEntity le && age % 60 == 10) shard(level, le, o); }
                 case AERIFORMS -> { if (e instanceof LivingEntity le) le.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 100, 0)); }
             }
         }
-        if ((p.element() == Sigil.LIGHT || p.element() == Sigil.CRYSTAL) && age % 20 == 0) {
+        if (p.element() == Sigil.LIGHT && age % 60 == 10) {
+            level.sendParticles(ElementLook.particle(Sigil.LIGHT), o.x, o.y + 0.3, o.z, 24, r * 0.5, 0.4, r * 0.5, 0.15);
+            level.playSound(null, o.x, o.y, o.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.2f, 1.6f);
+        }
+        if (p.element() == Sigil.LIGHT && age % 20 == 0) {
             for (LivingEntity le : level.getEntitiesOfClass(LivingEntity.class, new AABB(o, o).inflate(r))) {
                 if (le.isInvertedHealAndHarm() && le.position().distanceTo(o) <= r) {
                     SpellHits.magic(level, le, casterEntity(level), (float) (2 + p.power() * 0.08));
@@ -732,6 +747,8 @@ public final class ActiveSpell {
         if (p.spread()) dir = dir.add(ring(p, level.random.nextDouble() * Math.PI * 2).scale(0.35)).normalize();
         Vec3 from = p.origin().add(dir.scale(0.6));
         double speed = 0.8 + Math.min(p.power() * 0.03, 1.2);
+        // a Convergence sign draws the volley together: fewer, heavier shots that reach farther
+        double heavy = p.focused() ? 1.5 : 1;
         switch (p.element()) {
             case FIRE -> {
                 SmallFireball fb = new SmallFireball(level, from.x, from.y, from.z, dir.scale(speed));
@@ -741,49 +758,106 @@ public final class ActiveSpell {
                 level.addFreshEntity(fb);
             }
             case WIND, WIND_UNDERFOOT, AERIFORMS -> {
-                WindCharge wc = new WindCharge(level, from.x, from.y, from.z, dir.scale(speed));
+                WindCharge wc = new WindCharge(level, from.x, from.y, from.z, dir.scale(speed * (p.focused() ? 1.3 : 1)));
                 wc.setOwner(casterEntity(level));
                 level.addFreshEntity(wc);
             }
             case EARTH -> {
-                hitscan(level, from, dir, 18, (float) (5 + p.power() * 0.2));
+                hitscan(level, from, dir, 18 * heavy, (float) ((5 + p.power() * 0.2) * heavy), 1);
                 level.playSound(null, from.x, from.y, from.z, SoundEvents.STONE_BREAK, SoundSource.PLAYERS, 0.8f, 0.7f);
                 return;
             }
-            default -> hitscan(level, from, dir, 24, (float) (3 + p.power() * 0.15));
+            // crystal needles go through: up to three creatures on the line
+            case CRYSTAL -> hitscan(level, from, dir, 24 * heavy, (float) ((2.5 + p.power() * 0.12) * heavy), 3);
+            default -> hitscan(level, from, dir, 24 * heavy, (float) ((3 + p.power() * 0.15) * heavy), 1);
         }
         level.playSound(null, from.x, from.y, from.z, SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 0.6f, 1.4f);
     }
 
-    private void hitscan(ServerLevel level, Vec3 from, Vec3 dir, double range, float damage) {
+    /** A flash on one creature: mobs lose their target for three seconds, players are blinded a moment, all take a little. */
+    private void flash(ServerLevel level, LivingEntity le) {
+        LivingEntity by = casterEntity(level);
+        if (SpellHits.spared(le, by)) return;
+        if (le instanceof net.minecraft.world.entity.Mob mob) SpellHits.daze(level, mob, by, 60);
+        if (le instanceof Player) le.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 30, 0));
+        SpellHits.magic(level, le, by, (float) (1 + program.power() * 0.05));
+    }
+
+    /** A crystal shard breaking out under one creature: it is cut and thrown up a little. */
+    private void shard(ServerLevel level, LivingEntity le, Vec3 o) {
+        LivingEntity by = casterEntity(level);
+        if (SpellHits.spared(le, by)) return;
+        SpellHits.magic(level, le, by, (float) (2 + program.power() * 0.15));
+        push(le, new Vec3(0, 0.4, 0));
+        level.sendParticles(ElementLook.particle(Sigil.CRYSTAL), le.getX(), le.getY() + 0.1, le.getZ(), 6, 0.2, 0.1, 0.2, 0.08);
+        level.playSound(null, le.getX(), le.getY(), le.getZ(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 0.8f, 1.1f);
+    }
+
+    /** A shot along {@code dir}: hits the first creature in its way, or the first {@code pierce} when it goes through. */
+    private void hitscan(ServerLevel level, Vec3 from, Vec3 dir, double range, float damage, int pierce) {
         Vec3 to = from.add(dir.scale(range));
         BlockHitResult bh = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
         if (bh.getType() == HitResult.Type.BLOCK) to = bh.getLocation();
         double len = to.distanceTo(from);
-        Entity target = null;
-        double best = len;
+        List<Entity> hit = new ArrayList<>();
+        List<Double> at = new ArrayList<>();
+        LivingEntity by = casterEntity(level);
         for (Entity e : level.getEntities((Entity) null, new AABB(from, to).inflate(1), en -> en instanceof LivingEntity && en.isAlive())) {
+            if (SpellHits.spared(e, by)) continue;
             var clip = e.getBoundingBox().inflate(0.3).clip(from, to);
-            if (clip.isPresent()) {
-                double d = clip.get().distanceTo(from);
-                if (d < best) { best = d; target = e; }
-            }
+            if (clip.isEmpty()) continue;
+            double d = clip.get().distanceTo(from);
+            int k = 0;
+            while (k < at.size() && at.get(k) < d) k++;
+            at.add(k, d);
+            hit.add(k, e);
         }
-        for (double d = 0; d < best; d += 0.4) {
-            Vec3 at = from.add(dir.scale(d));
-            level.sendParticles(ElementLook.trail(program.element()), at.x, at.y, at.z, 1, 0.02, 0.02, 0.02, 0);
+        while (hit.size() > pierce) { hit.remove(hit.size() - 1); at.remove(at.size() - 1); }
+        double reach = pierce > 1 || hit.isEmpty() ? len : at.get(0);
+        for (double d = 0; d < reach; d += 0.4) {
+            Vec3 p = from.add(dir.scale(d));
+            level.sendParticles(ElementLook.trail(program.element()), p.x, p.y, p.z, 1, 0.02, 0.02, 0.02, 0);
         }
-        if (target != null) {
-            LivingEntity by = casterEntity(level);
+        for (Entity target : hit) {
             SpellHits.magic(level, target, by, damage);
             push(target, dir.scale(0.5));
-            if (program.element() == Sigil.WATER) target.clearFire();
-            if (program.element() == Sigil.LIGHT && target instanceof LivingEntity le) {
-                le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0));
-                if (le.isInvertedHealAndHarm()) { SpellHits.magic(level, le, by, damage); SpellHits.ignite(le, by, 3); }
+            switch (program.element()) {
+                // water bolts soak: fire goes out and stays out, and the creature slows a little
+                case WATER -> SpellHits.soak(level, target, by, 120);
+                case LIGHT -> {
+                    if (target instanceof LivingEntity le) {
+                        le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0));
+                        if (le.isInvertedHealAndHarm()) { SpellHits.magic(level, le, by, damage); SpellHits.ignite(le, by, 3); }
+                    }
+                }
+                case EARTH -> {
+                    if (target instanceof LivingEntity le) {
+                        le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
+                        // a heavy stone shard pins a creature that has a wall at its back
+                        if (program.focused() && pinned(level, target, dir)) {
+                            SpellHits.hurt(level, le, by, net.minecraft.world.damagesource.DamageTypes.FLY_INTO_WALL, 3f);
+                            le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 3));
+                            level.playSound(null, le.getX(), le.getY(), le.getZ(), SoundEvents.STONE_HIT, SoundSource.PLAYERS, 1f, 0.6f);
+                        }
+                    }
+                }
+                default -> {}
             }
-            if (program.element() == Sigil.EARTH && target instanceof LivingEntity le) le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
         }
+    }
+
+    /** Whether a solid block stands right behind {@code e} along {@code dir} (within about a block and a half). */
+    private static boolean pinned(ServerLevel level, Entity e, Vec3 dir) {
+        Vec3 c = e.getBoundingBox().getCenter();
+        Vec3 flat = new Vec3(dir.x, 0, dir.z);
+        if (flat.lengthSqr() < 1e-4) return false;
+        flat = flat.normalize();
+        double half = e.getBbWidth() / 2;
+        for (double d = half + 0.2; d <= half + 1.5; d += 0.4) {
+            BlockPos at = BlockPos.containing(c.add(flat.scale(d)));
+            if (level.getBlockState(at).isCollisionShapeFullBlock(level, at)) return true;
+        }
+        return false;
     }
 
     private void lift(ServerLevel level) {

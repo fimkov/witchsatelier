@@ -60,6 +60,7 @@ public final class WitchsAtelier {
         modBus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(PageDispensing::register));
         modBus.addListener(ModEntities::spawnPlacements);
         NeoForge.EVENT_BUS.addListener(Taboo::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.SpellHits::onChangeTarget);
         NeoForge.EVENT_BUS.addListener(Airborne::onPlayerTick);
 
         if (System.getProperty("witchsatelier.smoke") != null && FMLEnvironment.dist.isDedicatedServer())
