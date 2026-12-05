@@ -158,6 +158,7 @@ public final class ModItems {
                 for (var v : GlyphLibrary.VOLUMES) out.accept(GlyphLibrary.volumeBook(v, rnd));
                 out.accept(GlyphLibrary.volumeBook(GlyphLibrary.RING_NOTES, rnd));
                 out.accept(GlyphLibrary.volumeBook(GlyphLibrary.FORBIDDEN_BOOK, rnd));
+                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.BRIMHAT_NOTEBOOK, rnd));
                 out.accept(WITCH_GRIMOIRE.get());
                 out.accept(GLYPH_ARROW.get());
                 out.accept(RAG.get());

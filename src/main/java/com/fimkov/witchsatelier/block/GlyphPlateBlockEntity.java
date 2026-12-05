@@ -110,7 +110,7 @@ public class GlyphPlateBlockEntity extends BlockEntity {
     /** Whether a spell fits on a plate: only spells that last while their glyph is whole, and no forbidden magic. */
     public static boolean fits(SpellProgram p) {
         if (p.duration() < SpellCompiler.WHILE_WHOLE) return false;
-        if (p.form() == Form.PETRIFY || p.form() == Form.OBLIVION) return false;
+        if (p.form() == Form.PETRIFY || p.form() == Form.OBLIVION || p.form() == Form.CURSE) return false;
         return !(p.form() == Form.CENTER_SIGN && p.centerSign() == SignType.WINDOW);
     }
 

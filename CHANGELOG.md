@@ -18,6 +18,29 @@
 - Sand Cage (Earth with Weave signs): the ground holds whoever stands in it to the waist.
 - Binding spells no longer hold the caster's own animals or villagers.
 
+### Notes on Self-Defence, Second Volume
+- A second volume of sixteen pages: one page of notes on lune reactions, then fifteen more attack spells.
+- Firewall (Fire with reversed Columns): a ring of fire around the glyph or the witch that burns whoever crosses it.
+- Firestorm (Fire with Pulls and Wind lunes): the pull's middle becomes a burning whirlwind that spins, lifts and burns.
+- Rising Wave (Water with Radial signs) and Spike Ring (Earth with Radial signs): a ring runs out along the ground again and again; the wave soaks and throws back, the spikes stab and toss up.
+- Water Whip (Water, Bend and Direction): two lashes a second that soak, the second drags the creature in. Gale Slash (Wind, the same signs): a crescent that cuts everything before the witch and knocks a raised shield aside.
+- Whirlpool (Water with Pulls): swimmers are dragged down and round and lose their breath.
+- Updraft (Wind with Levitation signs, from the hand): the creature under the aim is lifted high and held; reversed, Downdraft drives it into the ground.
+- Stoop (Wind Underfoot with Bolts, from the hand): the witch dives along her aim; what she strikes takes more the farther she fell, and she lands softly.
+- Light Beam (Light with Columns): a beam that burns and dazzles other witches.
+
+### Lune reactions
+- Two elements in one glyph, the second in lunes, react: Fire with Wind makes a Firestorm, Water with Wind Rime (freezes, lays ice on water), Water with Earth Mud (bogs down), Earth with Wind a Sandstorm (blinds, dazes, scours), Light with Crystal a Prism (the beam splits into three).
+
+### Older spells hit harder
+- Water Jet is now Watershot: it soaks and hurts. Wall of Wind hurts what it throws back. Gathering Wind from the hand is Grasping Wind: it pulls the creature under the aim to the witch, reversed the witch to it. A Bird of Light lures monsters after it. Crystal Ward is a Mirror Ward: arrows and fireballs fly back harder, as the witch's own.
+
+### The forbidden library
+- A Brimmed Cap's Notebook, dropped now and then by Brimhats, holds twelve forbidden curses drawn in blood ink: Spike, Scalewolf Curse, Creeping Blight, Stolen Breath, Marionette, Dread, Illusory Labyrinth, Time Reversal, Skin Glyph, Twin Bottle, Brittle Flesh and Leech.
+- A curse is two Eyes beside the sign of what it does. From the hand it falls on the creature under the aim, from a surface on everyone in the ring. None fits on a Glyph Plate.
+- Every curse adds Taboo by its weight: a Spike most, then Scalewolf and Time Reversal, then Blight and Marionette, the rest least. The heavier a witch's Taboo, the better armed the Knights Moralis who come for her.
+- A Skin Glyph inks the glyph from the other hand into the witch's arm: with no page in hand, the quick-close key casts it, once in thirty seconds. The knights' rite of forgetting takes it off.
+
 ### Glyph Plates
 - A plate switched off shows it the canon way: the gate of its ring, a short arc at the bottom, is slid out and raised, leaving the ring open; switched on, the ring is whole again.
 

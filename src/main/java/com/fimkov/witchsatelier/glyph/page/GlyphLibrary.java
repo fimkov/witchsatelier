@@ -25,7 +25,12 @@ import java.util.Map;
 public final class GlyphLibrary {
     private GlyphLibrary() {}
 
-    public record Signs(SignType type, int count, double startDeg, double size) {}
+    /** Signs drawn round the ring; {@code inverted} turns each one to face the middle (a reversed sign). */
+    public record Signs(SignType type, int count, double startDeg, double size, boolean inverted) {
+        public Signs(SignType type, int count, double startDeg, double size) {
+            this(type, count, startDeg, size, false);
+        }
+    }
 
     public record Band(Sigil sigil, List<Signs> signs) {}
 
@@ -127,11 +132,45 @@ public final class GlyphLibrary {
             new Recipe("hurling_gale", Sigil.WIND, null, 0.5, List.of(new Signs(SignType.BOLT, 3, 90, 0.26), new Signs(SignType.CONVERGENCE, 1, 270, 0.26)), null),
             new Recipe("ember_rain", Sigil.FIRE, 0.55, List.of(new Signs(SignType.RAIN, 4, 45, 0.28))),
             new Recipe("stifling_air", Sigil.AERIFORMS, 0.55, List.of(new Signs(SignType.DISPERSION, 4, 45, 0.28))),
-            new Recipe("sand_cage", Sigil.EARTH, 0.55, List.of(new Signs(SignType.WEAVE, 4, 45, 0.28))));
+            new Recipe("sand_cage", Sigil.EARTH, 0.55, List.of(new Signs(SignType.WEAVE, 4, 45, 0.28))),
+            new Recipe("firewall", Sigil.FIRE, 0.55, List.of(new Signs(SignType.COLUMN, 4, 45, 0.28, true))),
+            new Recipe("firestorm", Sigil.FIRE, 0.38, List.of(new Signs(SignType.PULL, 2, 0, 0.24))).framedCentre().withLunes(Sigil.WIND, 90, 270),
+            new Recipe("rising_wave", Sigil.WATER, 0.55, List.of(new Signs(SignType.RADIAL, 4, 45, 0.28))),
+            new Recipe("water_whip", Sigil.WATER, null, 0.5, List.of(new Signs(SignType.BEND, 2, 0, 0.26), new Signs(SignType.DIRECTION, 1, 270, 0.26)), null),
+            new Recipe("whirlpool", Sigil.WATER, 0.55, List.of(new Signs(SignType.PULL, 4, 45, 0.28))),
+            new Recipe("rime", Sigil.WATER, 0.38, List.of(new Signs(SignType.DISPERSION, 2, 0, 0.24))).framedCentre().withLunes(Sigil.WIND, 90, 270),
+            new Recipe("mud", Sigil.WATER, 0.38, List.of(new Signs(SignType.DISPERSION, 2, 0, 0.24))).framedCentre().withLunes(Sigil.EARTH, 90, 270),
+            new Recipe("spike_ring", Sigil.EARTH, 0.55, List.of(new Signs(SignType.RADIAL, 4, 45, 0.28))),
+            new Recipe("pitfall", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.CRUSH, 3, 90, 0.26), new Signs(SignType.TREAD, 1, 270, 0.26)), null),
+            new Recipe("sandstorm", Sigil.EARTH, 0.38, List.of(new Signs(SignType.DISPERSION, 2, 0, 0.24))).framedCentre().withLunes(Sigil.WIND, 90, 270),
+            new Recipe("updraft", Sigil.WIND, 0.55, List.of(new Signs(SignType.LEVITATION, 3, 90, 0.28))),
+            new Recipe("gale_slash", Sigil.WIND, null, 0.5, List.of(new Signs(SignType.BEND, 2, 0, 0.26), new Signs(SignType.DIRECTION, 1, 270, 0.26)), null),
+            new Recipe("stoop", Sigil.WIND_UNDERFOOT, 0.55, List.of(new Signs(SignType.BOLT, 2, 0, 0.28))),
+            new Recipe("light_beam", Sigil.LIGHT, 0.55, List.of(new Signs(SignType.COLUMN, 4, 45, 0.28))),
+            new Recipe("prism", Sigil.LIGHT, 0.38, List.of(new Signs(SignType.COLUMN, 2, 0, 0.24))).framedCentre().withLunes(Sigil.CRYSTAL, 90, 270));
 
     public static final List<Recipe> FORBIDDEN = List.of(
             new Recipe("petrification", Sigil.EARTH, 0.4, List.of(new Signs(SignType.EYE, 4, 0, 0.26)))
-                    .framedCentre().withLunes(Sigil.EARTH, 45, 135, 225, 315));
+                    .framedCentre().withLunes(Sigil.EARTH, 45, 135, 225, 315),
+            curse("spike", Sigil.EARTH, null, SignType.BOLT),
+            curse("scalewolf_curse", Sigil.EARTH, null, SignType.HORSE),
+            curse("creeping_blight", Sigil.FIRE, null, SignType.DISPERSION),
+            curse("stolen_breath", Sigil.AERIFORMS, null, SignType.PULL),
+            curse("marionette", null, SignType.DANCING_PUPPET, SignType.PULL),
+            curse("dread", Sigil.LIGHT, null, SignType.DISPERSION),
+            curse("illusory_labyrinth", Sigil.LIGHT, null, SignType.REGION),
+            // Repetition is a band sign: the time it turns back runs round the ring
+            new Recipe("time_reversal", Sigil.WIND, null, 0.4, List.of(new Signs(SignType.EYE, 2, 0, 0.26)),
+                    new Band(null, List.of(new Signs(SignType.REPETITION, 4, 0, 0.14)))).framedCentre(),
+            curse("skin_glyph", Sigil.EARTH, null, SignType.WEAVE),
+            curse("twin_bottle", Sigil.WATER, null, SignType.COLLECTION),
+            curse("brittle_flesh", Sigil.CRYSTAL, null, SignType.CRUSH),
+            curse("leech", Sigil.WATER, null, SignType.PULL));
+
+    /** A glyph of the forbidden library: a sealed middle watched by two Eyes, with two signs that name what is done (see SpellCompiler#curseOf). */
+    private static Recipe curse(String name, Sigil sigil, SignType centre, SignType what) {
+        return new Recipe(name, sigil, centre, 0.4, List.of(new Signs(SignType.EYE, 2, 0, 0.26), new Signs(what, 2, 90, 0.26)), null).framedCentre();
+    }
 
     public static Recipe byName(String name) {
         for (Recipe r : ALL) if (r.name().equals(name)) return r;
@@ -163,7 +202,7 @@ public final class GlyphLibrary {
             double inner = r * bandRatio(recipe);
             out.add(new PageStroke(ring(inner, 0, 360, rnd), ink));
             double mid = (r + inner) / 2, width = (r - inner) / (OUTER_RADIUS * 0.4);
-            for (Signs s : band.signs()) signs(out, new Signs(s.type(), s.count(), s.startDeg(), s.size() * width), mid, rnd, ink);
+            for (Signs s : band.signs()) signs(out, new Signs(s.type(), s.count(), s.startDeg(), s.size() * width, s.inverted()), mid, rnd, ink);
             if (band.sigil() != null) put(out, sigilTemplate(band.sigil()), new Pt(0, mid), 0.2 * width, 0, rnd, ink);
             r = inner;
         }
@@ -190,7 +229,7 @@ public final class GlyphLibrary {
         }
         LuneShape shape = luneShape(recipe);
         if (recipe.framed()) out.add(new PageStroke(circle(new Pt(0, 0), radius * shape.frame(), rnd), ink));
-        for (Signs s : recipe.signs()) signs(out, new Signs(s.type(), s.count(), s.startDeg(), s.size() * scale), radius * 0.62, rnd, ink);
+        for (Signs s : recipe.signs()) signs(out, new Signs(s.type(), s.count(), s.startDeg(), s.size() * scale, s.inverted()), radius * 0.62, rnd, ink);
         for (Lune l : recipe.lunes()) {
             double a = Math.toRadians(l.angleDeg());
             Pt dir = new Pt(Math.cos(a), Math.sin(a));
@@ -241,7 +280,7 @@ public final class GlyphLibrary {
         double size = s.size() * canonSize(s.type());
         for (int k = 0; k < s.count(); k++) {
             double pos = Math.toRadians(s.startDeg() + k * 360.0 / s.count());
-            put(out, t, new Pt(Math.cos(pos) * at, Math.sin(pos) * at), size, pos - Math.PI / 2, rnd, ink);
+            put(out, t, new Pt(Math.cos(pos) * at, Math.sin(pos) * at), size, pos - Math.PI / 2 + (s.inverted() ? Math.PI : 0), rnd, ink);
         }
     }
 
@@ -428,6 +467,11 @@ public final class GlyphLibrary {
 
     public static final Volume FORBIDDEN_BOOK = new Volume("forbidden", List.of("forbidden_magic", "the_pact", "blood_ink", "petrification", "brimhats", "knights_moralis", "seal_of_obliviation"));
 
+    /** The other black-bound book: a Brimmed Cap's own notes, the forbidden library past Petrification. Never in a library, only taken from Brimhats. */
+    public static final Volume BRIMHAT_NOTEBOOK = new Volume("brimhat_notebook", List.of("brimhat_notebook", "spike", "scalewolf_curse",
+            "creeping_blight", "stolen_breath", "marionette", "dread", "illusory_labyrinth", "time_reversal", "skin_glyph", "twin_bottle",
+            "brittle_flesh", "leech"));
+
     public static final List<Volume> VOLUMES = List.of(
             new Volume("flame", List.of("fan_of_flame", "fire_bolts", "warming_hearth", "snare_of_flame", "steam_pillar", "pyreball", "ring_of_fire")),
             new Volume("waters", List.of("spilling_water", "water_jet", "tidal_ring", "breath_of_the_deep", "rainflinger", "rising_water", "water_cage", "water_horse")),
@@ -436,6 +480,8 @@ public final class GlyphLibrary {
             new Volume("light", List.of("great_lantern", "rain_of_light", "sunlit_spill", "lance_of_light", "beacon_of_birds", "floatglow_lamp")),
             new Volume("rings_within_rings", List.of("everburning_pillar", "sentinel_bolts", "pillar_and_volley", "crystal_ward", "binding_threads")),
             new Volume("self_defence", List.of("notes_on_self_defence", "water_bolts", "stone_spear", "crystal_needles", "crystal_shard", "crystal_lance", "sunlit_spill", "stone_breaker", "gathering_wind", "wind_underfoot", "flare_shot", "hurling_gale", "ember_rain", "stifling_air", "sand_cage")),
+            new Volume("self_defence_ii", List.of("notes_on_reactions", "firewall", "firestorm", "rising_wave", "water_whip", "whirlpool", "rime", "mud",
+                    "spike_ring", "pitfall", "sandstorm", "updraft", "gale_slash", "stoop", "light_beam", "prism")),
             new Volume("odd_signs", List.of("windowway", "waymark_window", "page_held_up", "night_eye", "veil_of_unseeing", "puppet_dance")));
 
     public static ItemStack volumeBook(Volume v, RandomSource rnd) {

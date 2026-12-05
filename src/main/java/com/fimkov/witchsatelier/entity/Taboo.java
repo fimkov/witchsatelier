@@ -21,10 +21,28 @@ public final class Taboo {
 
     /**
      * Whether a spell is forbidden magic, the kind the Pact counts against its caster (and the knights' rite of
-     * forgetting rubs out, see {@link Forgetting}): petrification.
+     * forgetting rubs out, see {@link Forgetting}): petrification and the curses of the forbidden library.
      */
     public static boolean forbidden(com.fimkov.witchsatelier.spell.SpellProgram p) {
-        return p != null && p.form() == com.fimkov.witchsatelier.spell.SpellProgram.Form.PETRIFY;
+        return p != null && (p.form() == com.fimkov.witchsatelier.spell.SpellProgram.Form.PETRIFY
+                || p.form() == com.fimkov.witchsatelier.spell.SpellProgram.Form.CURSE);
+    }
+
+    /** How much debt casting {@code p} adds: none for allowed magic, more for the spells the Pact fears most. */
+    public static int weight(com.fimkov.witchsatelier.spell.SpellProgram p) {
+        if (!forbidden(p)) return 0;
+        if (p.curse() == null) return 40;
+        return switch (p.curse()) {
+            case SPIKE -> 70;
+            case SCALEWOLF, TIME_REVERSAL -> 60;
+            case BLIGHT, MARIONETTE -> 50;
+            default -> 40;
+        };
+    }
+
+    /** How much harder the knights come for a deep debt: from the hunted mark up to a fifth more on the gear score at the Taboo cap. */
+    public static double edge(int taboo) {
+        return Math.max(0, Math.min(0.2, (taboo - HUNTED) / (double) ((MAX - HUNTED) * 5)));
     }
 
     public static int of(Player p) {
@@ -108,7 +126,7 @@ public final class Taboo {
                 KnightMoralisEntity kn = ModEntities.KNIGHT_MORALIS.get().spawn(level, spot, MobSpawnType.EVENT);
                 if (kn != null) {
                     kn.hunt(p, hunt);
-                    kn.fitTo(p);
+                    kn.fitTo(Math.min(1, KnightMoralisEntity.gearScore(p) + edge(of(p))));
                     KnightMoralisEntity.arrive(level, kn.position());
                     sent++;
                     break;

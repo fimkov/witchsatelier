@@ -62,6 +62,16 @@ public final class WitchsAtelier {
         NeoForge.EVENT_BUS.addListener(Taboo::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.SpellHits::onChangeTarget);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.SpellHits::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.Curses::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.Curses::onHeal);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.Curses::onUseFinish);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.Curses::onChangeTarget);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.Curses::onBreak);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.Curses::onLeave);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem e) -> com.fimkov.witchsatelier.spell.Curses.onInteract(e));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> com.fimkov.witchsatelier.spell.Curses.onInteract(e));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock e) -> com.fimkov.witchsatelier.spell.Curses.onInteract(e));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract e) -> com.fimkov.witchsatelier.spell.Curses.onInteract(e));
         NeoForge.EVENT_BUS.addListener(Airborne::onPlayerTick);
 
         if (System.getProperty("witchsatelier.smoke") != null && FMLEnvironment.dist.isDedicatedServer())

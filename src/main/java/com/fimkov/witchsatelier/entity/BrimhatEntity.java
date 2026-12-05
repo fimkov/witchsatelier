@@ -210,6 +210,9 @@ public class BrimhatEntity extends Monster {
         if (random.nextFloat() < 0.15f) spawnAtLocation(GlyphLibrary.forbiddenPageItem(random));
         if (recentlyHit && random.nextFloat() < 0.03f)
             spawnAtLocation(GlyphLibrary.volumeBook(GlyphLibrary.FORBIDDEN_BOOK, random));
+        // a Brimmed Cap's own notebook, the forbidden library past Petrification: only ever taken from a Brimhat
+        if (recentlyHit && random.nextFloat() < 0.02f)
+            spawnAtLocation(GlyphLibrary.volumeBook(GlyphLibrary.BRIMHAT_NOTEBOOK, random));
     }
 
     @Override

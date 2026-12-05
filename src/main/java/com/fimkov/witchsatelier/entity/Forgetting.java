@@ -94,6 +94,7 @@ public final class Forgetting {
         Taboo.settle(p, 0, LEAVE_TICKS);
         if (by != null) by.leave(LEAVE_TICKS);
         rubOutForbidden(p);
+        com.fimkov.witchsatelier.spell.Curses.clearSkin(p);
         MemoryFog.start(p);
 
         p.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);

@@ -27,7 +27,8 @@ public record SpellProgram(
         int birds,
         List<SpellProgram> layers,
         boolean cushion,
-        int mods
+        int mods,
+        Curse curse
 ) {
     public static final int AIM = 1;
 
@@ -57,6 +58,24 @@ public record SpellProgram(
 
     public static final int STEED = 8192;
 
+    /** Fire with a Wind lune: the pull becomes a burning whirlwind (Firestorm). */
+    public static final int FIRESTORM = 1 << 14;
+
+    /** Water with a Wind lune: what it touches freezes (Rime). */
+    public static final int RIME = 1 << 15;
+
+    /** Water with an Earth lune: what it touches is mired (Mud). */
+    public static final int MUD = 1 << 16;
+
+    /** Earth with a Wind lune: a cloud of grit that blinds and grinds (Sandstorm). */
+    public static final int SANDSTORM = 1 << 17;
+
+    /** Light with a Crystal lune: the beam splits in three (Prism). */
+    public static final int PRISM = 1 << 18;
+
+    /** A Bend with a Direction: the beam lashes (Water Whip) or cuts a crescent (Gale Slash). */
+    public static final int LASH = 1 << 19;
+
     public static final int REGION_IN = 1 << 22, REGION_OUT = 1 << 23, REGION_SIDE = 1 << 24, REGION_OCTANT = 25, TREAD_INVERTED = 1 << 28;
 
     public boolean has(int mod) {
@@ -67,19 +86,19 @@ public record SpellProgram(
                         double radius, double power, int duration, boolean focused, boolean gentle, boolean spread, double vortex,
                         int bolts, double misfire, boolean hidden, int birds, List<SpellProgram> layers, boolean cushion) {
         this(element, centerSign, form, inverted, origin, normal, direction, radius, power, duration, focused, gentle, spread,
-                vortex, bolts, misfire, hidden, birds, layers, cushion, 0);
+                vortex, bolts, misfire, hidden, birds, layers, cushion, 0, null);
     }
 
     public SpellProgram withMods(int mods) {
         return new SpellProgram(element, centerSign, form, inverted, origin, normal, direction, radius, power, duration,
-                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, layers, cushion, mods);
+                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, layers, cushion, mods, curse);
     }
 
     public SpellProgram(Sigil element, SignType centerSign, Form form, boolean inverted, Vec3 origin, Vec3 normal, Vec3 direction,
                         double radius, double power, int duration, boolean focused, boolean gentle, boolean spread, double vortex,
                         int bolts, double misfire, boolean hidden, int birds) {
         this(element, centerSign, form, inverted, origin, normal, direction, radius, power, duration, focused, gentle, spread,
-                vortex, bolts, misfire, hidden, birds, List.of(), false, 0);
+                vortex, bolts, misfire, hidden, birds, List.of(), false, 0, null);
     }
 
     public enum Form {
@@ -111,14 +130,22 @@ public record SpellProgram(
 
         PETRIFY,
 
-        OBLIVION
+        OBLIVION,
+
+        /** Forbidden magic on bodies, time and space; which one is {@link #curse()}. */
+        CURSE
+    }
+
+    /** The forbidden spells (see {@link Curses}); each is cast once and leaves its mark on what it took. */
+    public enum Curse {
+        SPIKE, SCALEWOLF, BLIGHT, STOLEN_BREATH, MARIONETTE, DREAD, LABYRINTH, TIME_REVERSAL, SKIN_GLYPH, TWIN_BOTTLE, BRITTLE, LEECH
     }
 
     public SpellProgram withPose(Vec3 origin, Vec3 normal, Vec3 direction) {
         List<SpellProgram> posed = layers.isEmpty() ? layers
                 : layers.stream().map(l -> l.withPose(origin, normal, direction)).toList();
         return new SpellProgram(element, centerSign, form, inverted, origin, normal, direction, radius, power, duration,
-                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, posed, cushion, mods);
+                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, posed, cushion, mods, curse);
     }
 
     /**
@@ -128,31 +155,43 @@ public record SpellProgram(
     public SpellProgram moved(java.util.function.UnaryOperator<Vec3> place, java.util.function.UnaryOperator<Vec3> turn) {
         List<SpellProgram> ml = layers.isEmpty() ? layers : layers.stream().map(l -> l.moved(place, turn)).toList();
         return new SpellProgram(element, centerSign, form, inverted, place.apply(origin), turn.apply(normal), turn.apply(direction),
-                radius, power, duration, focused, gentle, spread, vortex, bolts, misfire, hidden, birds, ml, cushion, mods);
+                radius, power, duration, focused, gentle, spread, vortex, bolts, misfire, hidden, birds, ml, cushion, mods, curse);
+    }
+
+    public SpellProgram withCurse(Curse c) {
+        return new SpellProgram(element, centerSign, c == null ? form : Form.CURSE, inverted, origin, normal, direction, radius, power, duration,
+                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, layers, cushion, mods, c);
+    }
+
+    /** A curse that lasts so many ticks (a banded glyph's core gives its own duration otherwise). */
+    public SpellProgram withCurse(Curse c, int ticks) {
+        return new SpellProgram(element, centerSign, c == null ? form : Form.CURSE, inverted, origin, normal, direction, radius, power, ticks,
+                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, List.of(), cushion, mods, c);
     }
 
     public SpellProgram withForm(Form f) {
         return new SpellProgram(element, centerSign, f, inverted, origin, normal, direction, radius, power, duration,
-                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, layers, cushion, mods);
+                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, layers, cushion, mods, curse);
     }
 
     public SpellProgram amplified(double factor) {
         List<SpellProgram> amp = layers.stream().map(l -> l.amplified(factor)).toList();
         return new SpellProgram(element, centerSign, form, inverted, origin, normal, direction, radius, power * factor,
                 (int) (duration * (1 + (factor - 1) * 0.4)), focused, gentle, spread, vortex,
-                form == Form.BOLTS ? (int) Math.ceil(bolts * factor) : bolts, misfire, hidden, (int) Math.ceil(birds * factor), amp, cushion, mods);
+                form == Form.BOLTS ? (int) Math.ceil(bolts * factor) : bolts, misfire, hidden, (int) Math.ceil(birds * factor), amp, cushion, mods, curse);
     }
 
     public SpellProgram layered(Sigil element, double radius, double power, int duration, boolean focused, int birds, int bolts,
                                 List<SpellProgram> layers, boolean cushion) {
         return new SpellProgram(element, centerSign, form, inverted, origin, normal, direction, radius, power, duration,
-                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, layers, cushion, mods);
+                focused, gentle, spread, vortex, bolts, misfire, hidden, birds, layers, cushion, mods, curse);
     }
 
     public String summary() {
         StringBuilder sb = new StringBuilder();
         if (form == Form.BURST) return "empty ring";
         if (form == Form.FIZZLE) return "the ring closes, but nothing answers";
+        if (form == Form.CURSE && curse != null) return "forbidden: " + pretty(curse.name()) + String.format(" · power %.1f", power);
         sb.append(element != null ? pretty(element.name()) : centerSign != null ? pretty(centerSign.name()) : "?");
         sb.append(" · ").append(pretty(form.name()));
         if (inverted) sb.append(" (reversed)");
