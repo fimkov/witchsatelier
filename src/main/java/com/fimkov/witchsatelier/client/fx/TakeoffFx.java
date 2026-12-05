@@ -30,8 +30,8 @@ public final class TakeoffFx {
     private static final double LINES_FROM = 0.3, FAST = 0.6;
     /** A hard landing: falling at least this fast, or flying at least {@link #HARD_FLAT} flat. */
     private static final double HARD_FALL = 0.28, HARD_FLAT = 0.35;
-    /** The ink flash comes only when the shoes catch a real fall: at least this many blocks. */
-    private static final float FLASH_FALLEN = 6;
+    /** The ink flash comes only when the shoes catch a long, hard fall: at least this many blocks. */
+    private static final float FLASH_FALLEN = 16;
     /** A sharp turn: the heading swings this far (radians) within {@link #TURN_WINDOW} ticks while flying fast. */
     private static final double TURN_ANGLE = Math.toRadians(55);
     private static final int TURN_WINDOW = 4, BURST_COOLDOWN = 12;

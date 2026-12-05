@@ -28,12 +28,15 @@ public final class SoaringClient {
     private static Vec3 lastFlight = Vec3.ZERO;
     /** Jump held last tick: pressing it near the ground is a lift-off. */
     private static boolean rising;
+    /** The takeoff under way is a lift-off from the ground: a gust straight away, stronger than the cruise climb. */
+    private static boolean liftOff;
 
     private static void reset() {
         airborne = 0;
         rise = 0;
         wasSoaring = false;
         takeoff = -1;
+        liftOff = false;
         lastFlight = Vec3.ZERO;
         rising = false;
     }
@@ -51,6 +54,7 @@ public final class SoaringClient {
             wasSoaring = true;
             if (TakeoffCurve.starts(p.onGround(), v.y)) {
                 takeoff = 0;
+                liftOff = false;
                 takeoffFrom = v.y;
                 TakeoffFx.started(p.fallDistance);
             }
@@ -64,7 +68,13 @@ public final class SoaringClient {
         }
         if (!p.onGround()) airborne++;
         // on the shoes she hovers rather than stands (onGround stays false): rising from just above the ground is a lift-off
-        if (vertical > 0 && !rising && takeoff < 0 && !p.level().noCollision(p, p.getBoundingBox().move(0, -0.6, 0))) TakeoffFx.lifted(p);
+        if (vertical > 0 && !rising && takeoff < 0 && !p.level().noCollision(p, p.getBoundingBox().move(0, -0.6, 0))) {
+            // a tap of jump throws her a few blocks up rather than one: the gust of a takeoff, without its catch
+            TakeoffFx.lifted(p);
+            takeoff = TakeoffCurve.GUST_AT;
+            takeoffFrom = 0;
+            liftOff = true;
+        }
         rising = vertical > 0;
         double yaw = Math.toRadians(p.getYRot());
         Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)), leftward = new Vec3(Math.cos(yaw), 0, Math.sin(yaw));
@@ -80,8 +90,9 @@ public final class SoaringClient {
 
         double nx = v.x + (want.x - v.x) * 0.3, nz = v.z + (want.z - v.z) * 0.3;
         if (takeoff >= 0) {
-            rise = TakeoffCurve.rise(takeoff, takeoffFrom, TakeoffCurve.peak(speed * 0.75), want.y);
-            TakeoffFx.tick(p, takeoff);
+            double peak = liftOff ? Math.max(LIFT_PEAK, TakeoffCurve.peak(speed * 0.75)) : TakeoffCurve.peak(speed * 0.75);
+            rise = TakeoffCurve.rise(takeoff, takeoffFrom, peak, want.y);
+            if (!liftOff) TakeoffFx.tick(p, takeoff);
             if (++takeoff >= TakeoffCurve.LENGTH) takeoff = -1;
         } else {
             rise += (want.y - rise) * 0.3;
@@ -92,6 +103,9 @@ public final class SoaringClient {
         lastFlight = new Vec3(nx, rise, nz);
         TakeoffFx.flying(p, lastFlight, takingOff);
     }
+
+    /** The climb (blocks a tick) a lift-off from the ground starts with: a tap of jump carries her about three and a half blocks up. */
+    private static final double LIFT_PEAK = com.fimkov.witchsatelier.spell.SoaringSpeed.CAP;
 
     /** How far the local witch is crouched for a takeoff's wind-up, 0 to 1 (third-person pose). */
     public static float crouch(net.minecraft.world.entity.Entity e) {
