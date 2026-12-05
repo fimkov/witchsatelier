@@ -29,6 +29,10 @@ public final class Drawn {
     /** Sparks with no element of their own (vanilla end rods): pale gold. */
     public static final int SPARK = 0xFFFFF2C0;
 
+    /** Sand and dust (a Sandstorm): pale sand strokes in a brown pen. */
+    public static final int SAND = 0xFFB8904E;
+    public static ParticleOptions sandStreak(ParticleOptions classic, float scale) { return of(ModParticles.CEL_STREAK, classic, SAND, scale); }
+    public static ParticleOptions sandCurl(ParticleOptions classic, float scale) { return of(ModParticles.CEL_PUFF, classic, SAND, scale); }
     public static ParticleOptions flame(ParticleOptions classic) { return of(ModParticles.CEL_FLAME, classic, -1, 1f); }
     public static ParticleOptions flame(ParticleOptions classic, float scale) { return of(ModParticles.CEL_FLAME, classic, -1, scale); }
     public static ParticleOptions burst(ParticleOptions classic, float scale) { return of(ModParticles.CEL_BURST, classic, -1, scale); }

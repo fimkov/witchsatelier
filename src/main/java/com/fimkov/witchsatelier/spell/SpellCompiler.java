@@ -160,6 +160,7 @@ public final class SpellCompiler {
 
         for (Sigil side : new LinkedHashSet<>(r.sides())) {
             if (element == null || side == element || side == Sigil.APPLE || !SHAPEABLE.contains(form)) continue;
+            if (reacts(element, side)) continue; // a lune that reacts is used up in the reaction: no spell of its own
             layers.add(new SpellProgram(side, null, form, inverted, origin, normal, dir, radius, power * 0.6, duration,
                     focused, gentle, spread, vortex, bolts, misfire, hidden, 0));
         }
@@ -168,6 +169,12 @@ public final class SpellCompiler {
         if (layers.isEmpty()) return main.withMods(mods(r) | sideMods);
         return main.layered(element, radius, power * 0.85, duration, focused, birds, bolts, List.copyOf(layers), false)
                 .withMods(mods(r) | sideMods);
+    }
+
+    /** Whether a lune of that sigil beside that middle makes one of the reactions (Firestorm, Rime, Mud, Sandstorm, Prism). */
+    static boolean reacts(Sigil middle, Sigil side) {
+        return (middle == Sigil.FIRE && side == Sigil.WIND) || (middle == Sigil.WATER && (side == Sigil.WIND || side == Sigil.EARTH))
+                || (middle == Sigil.EARTH && side == Sigil.WIND) || (middle == Sigil.LIGHT && side == Sigil.CRYSTAL);
     }
 
     static int regionMods(GlyphReading r) {

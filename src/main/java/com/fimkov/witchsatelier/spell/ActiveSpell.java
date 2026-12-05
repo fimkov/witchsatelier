@@ -652,6 +652,7 @@ public final class ActiveSpell {
 
     private void spill(ServerLevel level) {
         SpellProgram p = program;
+        if (p.has(SpellProgram.SANDSTORM)) { sandstorm(level); return; }
         if (p.element() == Sigil.WATER) { waterWave(level); return; }
         double r = 1.5 + p.radius() * 1.2 + p.power() * 0.05;
         fxLength = (float) r;
@@ -2467,11 +2468,6 @@ public final class ActiveSpell {
                 if (le.position().distanceTo(o) <= r + 0.5 && allowed(le.position())) hit.add(le);
         }
         double r = p.form() == Form.BEAM ? Math.max(1, fxWidth) : Math.max(2.5, fxLength);
-        if (p.has(SpellProgram.SANDSTORM)) {
-            BlockParticleOption sand = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.SAND.defaultBlockState());
-            level.sendParticles(sand, o.x, o.y + 1, o.z, 16, r * 0.5, 0.8, r * 0.5, 0.05);
-            if (age % 20 == 0) level.playSound(null, o.x, o.y, o.z, SoundEvents.SAND_BREAK, SoundSource.PLAYERS, 0.8f, 0.6f);
-        }
         if (p.has(SpellProgram.RIME)) level.sendParticles(ParticleTypes.SNOWFLAKE, o.x, o.y + 0.5, o.z, 8, r * 0.4, 0.4, r * 0.4, 0.02);
         if (p.gentle()) return;
         for (LivingEntity le : hit) {
@@ -2516,6 +2512,61 @@ public final class ActiveSpell {
                     if (!level.getBlockState(bp).isAir() && fl.isEmpty()) break;
                 }
             }
+        }
+    }
+
+    /**
+     * Sandstorm (Earth with Wind lunes): no wall but a whirlwind of sand drawn in pen strokes, a funnel narrow at the
+     * ground and wide above that sways as it turns, with curls of dust round its foot out to the edge of its reach. It
+     * drags whoever stands in it round; blinding and grinding are in {@link #reactions}.
+     */
+    private void sandstorm(ServerLevel level) {
+        SpellProgram p = program;
+        LivingEntity by = casterEntity(level);
+        Vec3 o = handheld && by != null ? by.position() : p.origin();
+        Vec3 n = handheld ? new Vec3(0, 1, 0) : p.normal();
+        double r = Math.min(9, 2.5 + p.radius() * 1.2 + p.power() * 0.05), height = Math.min(7, 4 + p.radius() * 0.6);
+        double top = Math.min(r * 0.7, 2.2 + p.radius() * 0.4), foot = 0.45;
+        fxLength = (float) r;
+        fxWidth = 0;
+        Vec3[] b = basis(n);
+        BlockParticleOption sand = new BlockParticleOption(ParticleTypes.FALLING_DUST, Blocks.SAND.defaultBlockState());
+        double spin = age * 0.45;
+        // the funnel: strokes laid along its turning wall, each flying round it
+        for (int k = 0; k < 28; k++) {
+            double t = level.random.nextDouble();
+            double h = t * height, rad = foot + (top - foot) * Math.pow(t, 1.3);
+            double sway = Math.sin(age * 0.06 + t * 2.2) * 0.35 * t;
+            double a = spin + level.random.nextDouble() * Math.PI * 2;
+            Vec3 centre = o.add(n.scale(h)).add(b[0].scale(sway)).add(b[1].scale(Math.cos(age * 0.05 + t * 1.7) * 0.3 * t));
+            Vec3 out = b[0].scale(Math.cos(a)).add(b[1].scale(Math.sin(a)));
+            Vec3 tangent = b[0].scale(-Math.sin(a)).add(b[1].scale(Math.cos(a)));
+            Vec3 at = centre.add(out.scale(rad));
+            if (!allowed(at)) continue;
+            // slow, so each stroke stays on the wall it was laid on: the funnel is drawn by many of them at once
+            Vec3 v = tangent.scale(0.07 + 0.06 * t).add(n.scale(0.02));
+            level.sendParticles(Drawn.sandStreak(sand, (float) (0.6 + 0.6 * t)), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+        }
+        // its foot: dust curling up off the ground, out to the edge of its reach
+        if (age % 2 == 0) {
+            for (int k = 0; k < 3; k++) {
+                double a = level.random.nextDouble() * Math.PI * 2, d = foot + (r - foot) * Math.sqrt(level.random.nextDouble());
+                Vec3 out = b[0].scale(Math.cos(a)).add(b[1].scale(Math.sin(a)));
+                Vec3 tangent = b[0].scale(-Math.sin(a)).add(b[1].scale(Math.cos(a)));
+                Vec3 at = o.add(out.scale(d)).add(n.scale(0.2));
+                if (!allowed(at)) continue;
+                Vec3 v = tangent.scale(0.12).add(out.scale(-0.03));
+                if (k == 0) level.sendParticles(Drawn.sandCurl(sand, 1.1f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+                else level.sendParticles(Drawn.sandStreak(sand, 0.6f), at.x, at.y + 0.3, at.z, 0, tangent.x * 0.08, 0.01, tangent.z * 0.08, 1);
+            }
+        }
+        if (age % 30 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.BREEZE_IDLE_AIR, SoundSource.PLAYERS, 0.8f, 0.5f);
+        if (age % 20 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.SAND_BREAK, SoundSource.PLAYERS, 0.6f, 0.6f);
+        if (p.gentle()) return;
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(o, o).inflate(r, height, r), LivingEntity::isAlive)) {
+            if (SpellHits.spared(e, by) || (by != null && carries(e, by)) || SpellHits.immovable(e)) continue;
+            if (e.position().distanceTo(o) > r || !allowed(e.position())) continue;
+            swirl(e, o, n, 0.06);
         }
     }
 
