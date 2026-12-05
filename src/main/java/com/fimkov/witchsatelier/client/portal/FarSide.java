@@ -885,82 +885,35 @@ final class FarSide {
      * made). Whether a pixel is inside the disc is worked out from the ray through it, so the disc is exact at any
      * angle and as near as the eye may come.
      */
-    private static final class MaskProgram {
-        private static int program = -2, vao, vbo, uScreen, uOrigin, uDepth, uInv, uEye, uCenter, uNormal, uRadius, uRestore;
+    static final class MaskProgram {
+        private static net.minecraft.client.renderer.ShaderInstance shader;
+        private static int vao, vbo;
 
-        private static final String VERTEX = """
-                #version 150
-                in vec2 Position;
-                void main() {
-                    gl_Position = vec4(Position, 0.0, 1.0);
-                }
-                """;
-
-        private static final String FRAGMENT = """
-                #version 150
-                uniform sampler2D Depth;
-                uniform vec2 ScreenSize;
-                uniform vec2 ScreenOrigin;
-                uniform mat4 InvViewProj;
-                uniform vec3 Eye;
-                uniform vec3 Center;
-                uniform vec3 Normal;
-                uniform float Radius;
-                uniform int Restore;
-                out vec4 fragColor;
-                void main() {
-                    vec2 uv = (gl_FragCoord.xy - ScreenOrigin) / ScreenSize;
-                    vec4 far = InvViewProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
-                    vec3 d = far.xyz / far.w - Eye;
-                    float dn = dot(d, Normal);
-                    if (abs(dn) > 1e-9) {
-                        float t = dot(Center - Eye, Normal) / dn;
-                        if (t > 0.0 && length(Eye + d * t - Center) < Radius) discard;
-                    }
-                    gl_FragDepth = Restore == 1 ? texture(Depth, uv).r : 0.0;
-                    fragColor = vec4(0.0);
-                }
-                """;
+        /** Loaded with the game's own shaders: compiled by hand mid-frame, a program of ours crashed AMD's driver. */
+        static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+            try {
+                e.registerShader(new net.minecraft.client.renderer.ShaderInstance(e.getResourceProvider(),
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "windowway_mask"),
+                        DefaultVertexFormat.POSITION), sh -> shader = sh);
+            } catch (java.io.IOException ex) {
+                WitchsAtelier.LOGGER.warn("windowway mask shader failed to load; far sides stay closed", ex);
+            }
+        }
 
         static boolean ready() {
-            if (program == -2) {
-                program = -1;
-                try {
-                    int vs = PunchProgram.compile(org.lwjgl.opengl.GL20.GL_VERTEX_SHADER, VERTEX), fs = PunchProgram.compile(org.lwjgl.opengl.GL20.GL_FRAGMENT_SHADER, FRAGMENT);
-                    int p = org.lwjgl.opengl.GL20.glCreateProgram();
-                    org.lwjgl.opengl.GL20.glAttachShader(p, vs);
-                    org.lwjgl.opengl.GL20.glAttachShader(p, fs);
-                    org.lwjgl.opengl.GL20.glBindAttribLocation(p, 0, "Position");
-                    GL30.glBindFragDataLocation(p, 0, "fragColor");
-                    org.lwjgl.opengl.GL20.glLinkProgram(p);
-                    if (org.lwjgl.opengl.GL20.glGetProgrami(p, org.lwjgl.opengl.GL20.GL_LINK_STATUS) == 0)
-                        throw new IllegalStateException(org.lwjgl.opengl.GL20.glGetProgramInfoLog(p));
-                    org.lwjgl.opengl.GL20.glDeleteShader(vs);
-                    org.lwjgl.opengl.GL20.glDeleteShader(fs);
-                    uScreen = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "ScreenSize");
-                    uOrigin = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "ScreenOrigin");
-                    uDepth = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "Depth");
-                    uInv = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "InvViewProj");
-                    uEye = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "Eye");
-                    uCenter = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "Center");
-                    uNormal = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "Normal");
-                    uRadius = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "Radius");
-                    uRestore = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "Restore");
-                    vao = GL30.glGenVertexArrays();
-                    vbo = org.lwjgl.opengl.GL15.glGenBuffers();
-                    program = p;
-                } catch (Throwable t) {
-                    WitchsAtelier.LOGGER.warn("windowway mask program failed; far sides stay closed", t);
-                }
+            if (shader == null) return false;
+            if (vao == 0) {
+                vao = GL30.glGenVertexArrays();
+                vbo = GL15.glGenBuffers();
             }
-            return program > 0;
+            return true;
         }
 
         static void draw(Opening o, boolean restore) {
             int[] vp = o.vp;
             float w = vp[2], h = vp[3];
             float ax = o.x0 / w * 2 - 1, bx = o.x1 / w * 2 - 1, ay = o.y0 / h * 2 - 1, by = o.y1 / h * 2 - 1;
-            float[] verts = {ax, ay, bx, ay, bx, by, ax, ay, bx, by, ax, by};
+            float[] verts = {ax, ay, 0, bx, ay, 0, bx, by, 0, ax, ay, 0, bx, by, 0, ax, by, 0};
             RenderSystem.enableDepthTest();
             RenderSystem.depthFunc(GL11.GL_ALWAYS);
             RenderSystem.depthMask(true);
@@ -968,27 +921,24 @@ final class FarSide {
             RenderSystem.disableCull();
             RenderSystem.colorMask(false, false, false, false);
             BufferUploader.invalidate();
-            GlStateManager._glUseProgram(program);
-            try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
-                org.lwjgl.opengl.GL20.glUniformMatrix4fv(uInv, false, o.invViewProj.get(stack.mallocFloat(16)));
-            }
-            org.lwjgl.opengl.GL20.glUniform2f(uScreen, w, h);
-            org.lwjgl.opengl.GL20.glUniform2f(uOrigin, vp[0], vp[1]);
-            org.lwjgl.opengl.GL20.glUniform3f(uEye, o.eye.x, o.eye.y, o.eye.z);
-            org.lwjgl.opengl.GL20.glUniform3f(uCenter, o.center.x, o.center.y, o.center.z);
-            org.lwjgl.opengl.GL20.glUniform3f(uNormal, o.normal.x, o.normal.y, o.normal.z);
-            org.lwjgl.opengl.GL20.glUniform1f(uRadius, o.radius);
-            org.lwjgl.opengl.GL20.glUniform1i(uRestore, restore ? 1 : 0);
-            org.lwjgl.opengl.GL20.glUniform1i(uDepth, 0);
-            GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
-            GlStateManager._bindTexture(depthCopy);
+            shader.safeGetUniform("InvViewProj").set(o.invViewProj);
+            shader.safeGetUniform("ScreenSize").set(w, h);
+            shader.safeGetUniform("ScreenOrigin").set((float) vp[0], (float) vp[1]);
+            shader.safeGetUniform("Eye").set(o.eye.x, o.eye.y, o.eye.z);
+            shader.safeGetUniform("Center").set(o.center.x, o.center.y, o.center.z);
+            shader.safeGetUniform("Normal").set(o.normal.x, o.normal.y, o.normal.z);
+            shader.safeGetUniform("Radius").set(o.radius);
+            shader.safeGetUniform("Restore").set(restore ? 1 : 0);
+            shader.setSampler("Depth", depthCopy);
+            shader.apply();
             GL30.glBindVertexArray(vao);
-            GlStateManager._glBindBuffer(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, vbo);
-            org.lwjgl.opengl.GL15.glBufferData(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, verts, org.lwjgl.opengl.GL15.GL_STREAM_DRAW);
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, verts, GL15.GL_STREAM_DRAW);
             org.lwjgl.opengl.GL20.glEnableVertexAttribArray(0);
-            org.lwjgl.opengl.GL20.glVertexAttribPointer(0, 2, GL11.GL_FLOAT, false, 8, 0);
+            org.lwjgl.opengl.GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 12, 0);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
             GL30.glBindVertexArray(0);
+            shader.clear();
             GlStateManager._glUseProgram(0);
             BufferUploader.invalidate();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
@@ -1032,14 +982,6 @@ final class FarSide {
             return true;
         }
 
-        static int compile(int type, String src) {
-            int s = org.lwjgl.opengl.GL20.glCreateShader(type);
-            org.lwjgl.opengl.GL20.glShaderSource(s, src);
-            org.lwjgl.opengl.GL20.glCompileShader(s);
-            if (org.lwjgl.opengl.GL20.glGetShaderi(s, org.lwjgl.opengl.GL20.GL_COMPILE_STATUS) == 0)
-                throw new IllegalStateException(org.lwjgl.opengl.GL20.glGetShaderInfoLog(s));
-            return s;
-        }
 
         static void draw(float[] verts, int count, Matrix4f proj, Matrix4f view, int[] vp, int depthTexture, float pixelSlack) {
             BufferUploader.invalidate();

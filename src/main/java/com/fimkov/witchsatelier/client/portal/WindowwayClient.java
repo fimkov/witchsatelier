@@ -495,6 +495,8 @@ public final class WindowwayClient {
             throw new RuntimeException(ex);
         }
         FarSide.PunchProgram.register(e);
+        FarSide.MaskProgram.register(e);
+        FarAtmosphere.register(e);
     }
 
     /** How near the eye may come to a wall window's disc before she is stepped through: past the camera's near plane. */

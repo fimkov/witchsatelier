@@ -171,116 +171,33 @@ final class FarAtmosphere {
         return FarSide.packActive();
     }
 
+    /** Loaded with the game's own shaders: compiled by hand mid-frame, a program of ours crashed AMD's driver. */
+    static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+        Program.register(e);
+    }
+
     /** The pass itself: a quad over the opening's box, inside the disc, over what lies behind the disc. */
     private static final class Program {
-        private static int program = -2, vao, vbo, uScreen, uOrigin, uDepth, uInv, uEye, uCenter, uNormal, uRadius,
-                uMode, uSkyTop, uSkyLow, uFog, uFogRange, uGrade;
+        private static net.minecraft.client.renderer.ShaderInstance shader;
+        private static int vao, vbo;
 
-        private static final String VERTEX = """
-                #version 150
-                in vec2 Position;
-                void main() {
-                    gl_Position = vec4(Position, 0.0, 1.0);
-                }
-                """;
-
-        // Mode 0 multiplies the destination's tone into the far side (not its sky); mode 1 lays its fog over the far
-        // side by distance, and its sky where the far side shows nothing
-        private static final String FRAGMENT = """
-                #version 150
-                uniform sampler2D Depth;
-                uniform vec2 ScreenSize;
-                uniform vec2 ScreenOrigin;
-                uniform mat4 InvViewProj;
-                uniform vec3 Eye;
-                uniform vec3 Center;
-                uniform vec3 Normal;
-                uniform float Radius;
-                uniform int Mode;
-                uniform vec3 SkyTop;
-                uniform vec3 SkyLow;
-                uniform vec3 Fog;
-                uniform vec3 FogRange;
-                uniform vec3 Grade;
-                out vec4 fragColor;
-                void main() {
-                    vec2 uv = (gl_FragCoord.xy - ScreenOrigin) / ScreenSize;
-                    float depth = texture(Depth, uv).r;
-                    vec4 farPoint = InvViewProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
-                    vec3 dir = farPoint.xyz / farPoint.w - Eye;
-                    float dn = dot(dir, Normal);
-                    if (abs(dn) < 1e-9) discard;
-                    float t = dot(Center - Eye, Normal) / dn;
-                    if (t <= 0.0 || length(Eye + dir * t - Center) > Radius) discard;
-                    float facing = sign(dot(Eye - Center, Normal));
-                    bool sky = depth >= 0.999999;
-                    vec3 p = vec3(0.0);
-                    if (!sky) {
-                        vec4 q = InvViewProj * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-                        p = q.xyz / q.w;
-                        // in front of the disc: whatever stands there (the hand among it) is this place's own
-                        if (dot(p - Center, Normal) * facing > -0.01) discard;
-                    }
-                    if (Mode == 0) {
-                        if (sky) discard;
-                        fragColor = vec4(Grade, 1.0);
-                        return;
-                    }
-                    if (sky) {
-                        float up = clamp(normalize(dir).y * 2.2 + 0.15, 0.0, 1.0);
-                        fragColor = vec4(mix(SkyLow, SkyTop, up), 1.0);
-                        return;
-                    }
-                    float f = clamp((length(p - Eye) - FogRange.x) / max(1e-3, FogRange.y - FogRange.x), 0.0, 1.0) * FogRange.z;
-                    if (f <= 0.0) discard;
-                    fragColor = vec4(Fog, f);
-                }
-                """;
-
-        static boolean ready() {
-            if (program == -2) {
-                program = -1;
-                try {
-                    int vs = compile(GL20.GL_VERTEX_SHADER, VERTEX), fs = compile(GL20.GL_FRAGMENT_SHADER, FRAGMENT);
-                    int p = GL20.glCreateProgram();
-                    GL20.glAttachShader(p, vs);
-                    GL20.glAttachShader(p, fs);
-                    GL20.glBindAttribLocation(p, 0, "Position");
-                    GL30.glBindFragDataLocation(p, 0, "fragColor");
-                    GL20.glLinkProgram(p);
-                    if (GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) == 0) throw new IllegalStateException(GL20.glGetProgramInfoLog(p));
-                    GL20.glDeleteShader(vs);
-                    GL20.glDeleteShader(fs);
-                    uScreen = GL20.glGetUniformLocation(p, "ScreenSize");
-                    uOrigin = GL20.glGetUniformLocation(p, "ScreenOrigin");
-                    uDepth = GL20.glGetUniformLocation(p, "Depth");
-                    uInv = GL20.glGetUniformLocation(p, "InvViewProj");
-                    uEye = GL20.glGetUniformLocation(p, "Eye");
-                    uCenter = GL20.glGetUniformLocation(p, "Center");
-                    uNormal = GL20.glGetUniformLocation(p, "Normal");
-                    uRadius = GL20.glGetUniformLocation(p, "Radius");
-                    uMode = GL20.glGetUniformLocation(p, "Mode");
-                    uSkyTop = GL20.glGetUniformLocation(p, "SkyTop");
-                    uSkyLow = GL20.glGetUniformLocation(p, "SkyLow");
-                    uFog = GL20.glGetUniformLocation(p, "Fog");
-                    uFogRange = GL20.glGetUniformLocation(p, "FogRange");
-                    uGrade = GL20.glGetUniformLocation(p, "Grade");
-                    vao = GL30.glGenVertexArrays();
-                    vbo = GL15.glGenBuffers();
-                    program = p;
-                } catch (Throwable t) {
-                    WitchsAtelier.LOGGER.warn("windowway atmosphere program failed; far places keep this place's air", t);
-                }
+        static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+            try {
+                e.registerShader(new net.minecraft.client.renderer.ShaderInstance(e.getResourceProvider(),
+                        ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "windowway_atmosphere"),
+                        com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION), sh -> shader = sh);
+            } catch (java.io.IOException ex) {
+                WitchsAtelier.LOGGER.warn("windowway atmosphere shader failed to load; far places keep this place's air", ex);
             }
-            return program > 0;
         }
 
-        private static int compile(int type, String src) {
-            int s = GL20.glCreateShader(type);
-            GL20.glShaderSource(s, src);
-            GL20.glCompileShader(s);
-            if (GL20.glGetShaderi(s, GL20.GL_COMPILE_STATUS) == 0) throw new IllegalStateException(GL20.glGetShaderInfoLog(s));
-            return s;
+        static boolean ready() {
+            if (shader == null) return false;
+            if (vao == 0) {
+                vao = GL30.glGenVertexArrays();
+                vbo = GL15.glGenBuffers();
+            }
+            return true;
         }
 
         static void draw(Pending p, int mode) {
@@ -289,7 +206,7 @@ final class FarAtmosphere {
             int[] vp = o.vp;
             float w = vp[2], h = vp[3];
             float ax = o.x0 / w * 2 - 1, bx = o.x1 / w * 2 - 1, ay = o.y0 / h * 2 - 1, by = o.y1 / h * 2 - 1;
-            float[] verts = {ax, ay, bx, ay, bx, by, ax, ay, bx, by, ax, by};
+            float[] verts = {ax, ay, 0, bx, ay, 0, bx, by, 0, ax, ay, 0, bx, by, 0, ax, by, 0};
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
             RenderSystem.disableCull();
@@ -299,32 +216,29 @@ final class FarAtmosphere {
             else RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
                     GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
             BufferUploader.invalidate();
-            GlStateManager._glUseProgram(program);
-            try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
-                GL20.glUniformMatrix4fv(uInv, false, o.invViewProj.get(stack.mallocFloat(16)));
-            }
-            GL20.glUniform2f(uScreen, w, h);
-            GL20.glUniform2f(uOrigin, vp[0], vp[1]);
-            GL20.glUniform3f(uEye, o.eye.x, o.eye.y, o.eye.z);
-            GL20.glUniform3f(uCenter, o.center.x, o.center.y, o.center.z);
-            GL20.glUniform3f(uNormal, o.normal.x, o.normal.y, o.normal.z);
-            GL20.glUniform1f(uRadius, o.radius);
-            GL20.glUniform1i(uMode, mode);
-            GL20.glUniform3f(uSkyTop, look.skyTop()[0], look.skyTop()[1], look.skyTop()[2]);
-            GL20.glUniform3f(uSkyLow, look.skyLow()[0], look.skyLow()[1], look.skyLow()[2]);
-            GL20.glUniform3f(uFog, look.fog()[0], look.fog()[1], look.fog()[2]);
-            GL20.glUniform3f(uFogRange, look.fogStart(), look.fogEnd(), look.fogMax());
-            GL20.glUniform3f(uGrade, look.grade()[0], look.grade()[1], look.grade()[2]);
-            GL20.glUniform1i(uDepth, 0);
-            GlStateManager._activeTexture(GL13.GL_TEXTURE0);
-            GlStateManager._bindTexture(p.texture());
+            shader.safeGetUniform("InvViewProj").set(o.invViewProj);
+            shader.safeGetUniform("ScreenSize").set(w, h);
+            shader.safeGetUniform("ScreenOrigin").set((float) vp[0], (float) vp[1]);
+            shader.safeGetUniform("Eye").set(o.eye.x, o.eye.y, o.eye.z);
+            shader.safeGetUniform("Center").set(o.center.x, o.center.y, o.center.z);
+            shader.safeGetUniform("Normal").set(o.normal.x, o.normal.y, o.normal.z);
+            shader.safeGetUniform("Radius").set(o.radius);
+            shader.safeGetUniform("Mode").set(mode);
+            shader.safeGetUniform("SkyTop").set(look.skyTop()[0], look.skyTop()[1], look.skyTop()[2]);
+            shader.safeGetUniform("SkyLow").set(look.skyLow()[0], look.skyLow()[1], look.skyLow()[2]);
+            shader.safeGetUniform("Fog").set(look.fog()[0], look.fog()[1], look.fog()[2]);
+            shader.safeGetUniform("FogRange").set(look.fogStart(), look.fogEnd(), look.fogMax());
+            shader.safeGetUniform("Grade").set(look.grade()[0], look.grade()[1], look.grade()[2]);
+            shader.setSampler("Depth", p.texture());
+            shader.apply();
             GL30.glBindVertexArray(vao);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
             GL15.glBufferData(GL15.GL_ARRAY_BUFFER, verts, GL15.GL_STREAM_DRAW);
             GL20.glEnableVertexAttribArray(0);
-            GL20.glVertexAttribPointer(0, 2, GL11.GL_FLOAT, false, 8, 0);
+            GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 12, 0);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
             GL30.glBindVertexArray(0);
+            shader.clear();
             GlStateManager._glUseProgram(0);
             BufferUploader.invalidate();
             RenderSystem.defaultBlendFunc();
