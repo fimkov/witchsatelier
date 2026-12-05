@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0
 
 ### Canon shapes
 - The sigils are now drawn as in Witch Hat Atelier: Fire with its stem and side marks, Water with hooked ends, Earth as an open arrowhead, Wind and Aeriforms with spiral ends (Aeriforms with arrow fans and four dots), Light inside its square, Wind Underfoot as stacked spirals in open arcs, Crystal as a lattice.
