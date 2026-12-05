@@ -2525,40 +2525,38 @@ public final class ActiveSpell {
         LivingEntity by = casterEntity(level);
         Vec3 o = handheld && by != null ? by.position() : p.origin();
         Vec3 n = handheld ? new Vec3(0, 1, 0) : p.normal();
-        double r = Math.min(9, 2.5 + p.radius() * 1.2 + p.power() * 0.05), height = Math.min(7, 4 + p.radius() * 0.6);
-        double top = Math.min(r * 0.7, 2.2 + p.radius() * 0.4), foot = 0.45;
+        double r = Math.min(9, 2.5 + p.radius() * 1.2 + p.power() * 0.05), height = Math.min(10, 6 + p.radius() * 0.8);
+        double top = Math.min(r, 3.5 + p.radius() * 0.5), foot = 0.9;
         fxLength = (float) r;
         fxWidth = 0;
         Vec3[] b = basis(n);
         BlockParticleOption sand = new BlockParticleOption(ParticleTypes.FALLING_DUST, Blocks.SAND.defaultBlockState());
         double spin = age * 0.45;
-        // the funnel: strokes laid along its turning wall, each flying round it
-        for (int k = 0; k < 28; k++) {
+        // the funnel's body: big curls of dust turning on its wall, thick enough to hide what is behind them
+        for (int k = 0; k < 10; k++) {
             double t = level.random.nextDouble();
-            double h = t * height, rad = foot + (top - foot) * Math.pow(t, 1.3);
-            double sway = Math.sin(age * 0.06 + t * 2.2) * 0.35 * t;
-            double a = spin + level.random.nextDouble() * Math.PI * 2;
-            Vec3 centre = o.add(n.scale(h)).add(b[0].scale(sway)).add(b[1].scale(Math.cos(age * 0.05 + t * 1.7) * 0.3 * t));
+            Vec3[] at = funnelPoint(level, o, n, b, t, height, foot, top, spin + level.random.nextDouble() * Math.PI * 2);
+            if (!allowed(at[0])) continue;
+            Vec3 v = at[1].scale(0.05 + 0.04 * t).add(n.scale(0.03));
+            level.sendParticles(Drawn.sandCurl(sand, (float) (1.8 + 1.6 * t)), at[0].x, at[0].y, at[0].z, 0, v.x, v.y, v.z, 1);
+        }
+        // the wind in it: long strokes laid along the wall, flying round
+        for (int k = 0; k < 30; k++) {
+            double t = level.random.nextDouble();
+            Vec3[] at = funnelPoint(level, o, n, b, t, height, foot, top * 1.08, spin + level.random.nextDouble() * Math.PI * 2);
+            if (!allowed(at[0])) continue;
+            Vec3 v = at[1].scale(0.1 + 0.08 * t).add(n.scale(0.03));
+            level.sendParticles(Drawn.sandStreak(sand, (float) (1.3 + 1.2 * t)), at[0].x, at[0].y, at[0].z, 0, v.x, v.y, v.z, 1);
+        }
+        // its foot: a skirt of dust rolling out along the ground to the edge of its reach
+        for (int k = 0; k < 4; k++) {
+            double a = level.random.nextDouble() * Math.PI * 2, d = foot + (r - foot) * Math.sqrt(level.random.nextDouble());
             Vec3 out = b[0].scale(Math.cos(a)).add(b[1].scale(Math.sin(a)));
             Vec3 tangent = b[0].scale(-Math.sin(a)).add(b[1].scale(Math.cos(a)));
-            Vec3 at = centre.add(out.scale(rad));
+            Vec3 at = o.add(out.scale(d)).add(n.scale(0.3 + level.random.nextDouble() * 0.8));
             if (!allowed(at)) continue;
-            // slow, so each stroke stays on the wall it was laid on: the funnel is drawn by many of them at once
-            Vec3 v = tangent.scale(0.07 + 0.06 * t).add(n.scale(0.02));
-            level.sendParticles(Drawn.sandStreak(sand, (float) (0.6 + 0.6 * t)), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
-        }
-        // its foot: dust curling up off the ground, out to the edge of its reach
-        if (age % 2 == 0) {
-            for (int k = 0; k < 3; k++) {
-                double a = level.random.nextDouble() * Math.PI * 2, d = foot + (r - foot) * Math.sqrt(level.random.nextDouble());
-                Vec3 out = b[0].scale(Math.cos(a)).add(b[1].scale(Math.sin(a)));
-                Vec3 tangent = b[0].scale(-Math.sin(a)).add(b[1].scale(Math.cos(a)));
-                Vec3 at = o.add(out.scale(d)).add(n.scale(0.2));
-                if (!allowed(at)) continue;
-                Vec3 v = tangent.scale(0.12).add(out.scale(-0.03));
-                if (k == 0) level.sendParticles(Drawn.sandCurl(sand, 1.1f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
-                else level.sendParticles(Drawn.sandStreak(sand, 0.6f), at.x, at.y + 0.3, at.z, 0, tangent.x * 0.08, 0.01, tangent.z * 0.08, 1);
-            }
+            Vec3 v = tangent.scale(0.1).add(out.scale(0.02));
+            level.sendParticles(k % 2 == 0 ? Drawn.sandCurl(sand, 2.4f) : Drawn.sandStreak(sand, 1.4f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
         }
         if (age % 30 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.BREEZE_IDLE_AIR, SoundSource.PLAYERS, 0.8f, 0.5f);
         if (age % 20 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.SAND_BREAK, SoundSource.PLAYERS, 0.6f, 0.6f);
@@ -2568,6 +2566,17 @@ public final class ActiveSpell {
             if (e.position().distanceTo(o) > r || !allowed(e.position())) continue;
             swirl(e, o, n, 0.06);
         }
+    }
+
+    /** A point on a Sandstorm's funnel at height share t and angle a, swaying with time, and the way round there. */
+    private Vec3[] funnelPoint(ServerLevel level, Vec3 o, Vec3 n, Vec3[] b, double t, double height, double foot, double top, double a) {
+        double h = t * height, rad = foot + (top - foot) * Math.pow(t, 1.2);
+        Vec3 centre = o.add(n.scale(h)).add(b[0].scale(Math.sin(age * 0.06 + t * 2.2) * 0.5 * t))
+                .add(b[1].scale(Math.cos(age * 0.05 + t * 1.7) * 0.4 * t));
+        Vec3 out = b[0].scale(Math.cos(a)).add(b[1].scale(Math.sin(a)));
+        Vec3 tangent = b[0].scale(-Math.sin(a)).add(b[1].scale(Math.cos(a)));
+        double jitter = (level.random.nextDouble() - 0.5) * 0.5;
+        return new Vec3[]{centre.add(out.scale(rad + jitter)), tangent};
     }
 
     private final Set<Integer> stoopHit = new HashSet<>();
