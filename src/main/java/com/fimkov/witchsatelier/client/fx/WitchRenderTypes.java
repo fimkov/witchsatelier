@@ -122,6 +122,30 @@ public final class WitchRenderTypes extends RenderType {
         }
     };
 
+    /**
+     * A wash of haze ({@link HazeParticle}): plain alpha blending, depth tested but never written, so a wash never
+     * hides the strokes behind it; drawn with the translucent particles.
+     */
+    public static final ParticleRenderType HAZE_PARTICLES = new ParticleRenderType() {
+        @Override
+        public BufferBuilder begin(Tesselator t, TextureManager tm) {
+            FxGlState.depthTested(false);
+            FxGlState.translucent();
+            RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+            return t.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+
+        @Override
+        public boolean isTranslucent() {
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return "witchsatelier:haze";
+        }
+    };
+
     private WitchRenderTypes(String name, VertexFormat fmt, VertexFormat.Mode mode, int size, boolean crumbling, boolean sort,
                              Runnable setup, Runnable clear) {
         super(name, fmt, mode, size, crumbling, sort, setup, clear);

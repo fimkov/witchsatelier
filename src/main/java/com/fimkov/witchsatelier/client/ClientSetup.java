@@ -192,6 +192,7 @@ public final class ClientSetup {
         modBus.addListener((RegisterParticleProvidersEvent e) -> {
             e.registerSpriteSet(ModParticles.DROPLET.get(), s -> new WaterParticle.Provider(s, WaterParticle.Kind.DROPLET));
             e.registerSpriteSet(ModParticles.MIST.get(), s -> new WaterParticle.Provider(s, WaterParticle.Kind.MIST));
+            e.registerSpriteSet(ModParticles.HAZE.get(), com.fimkov.witchsatelier.client.fx.HazeParticle.Provider::new);
             e.registerSpriteSet(ModParticles.MOTE.get(), s -> new GlowParticle.Provider(s, GlowParticle.Kind.MOTE));
             e.registerSpriteSet(ModParticles.SPARK.get(), s -> new GlowParticle.Provider(s, GlowParticle.Kind.SPARK));
             e.registerSpriteSet(ModParticles.RUNE.get(), s -> new GlowParticle.Provider(s, GlowParticle.Kind.RUNE));

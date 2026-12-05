@@ -21,6 +21,8 @@ public final class ModParticles {
     public static final DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> DROPLET = colored("droplet");
 
     public static final DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> MIST = colored("mist");
+    /** A large soft wash of haze in a colour (a Sandstorm's dust). */
+    public static final DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> HAZE = colored("haze");
 
     // The Drawn effect style's ink-stroke gestures (the ids are older than the look). Each carries the particle the Classic style shows instead.
     public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_FLAME = styled("cel_flame");

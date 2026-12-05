@@ -17,6 +17,8 @@ import com.fimkov.witchsatelier.windowway.WindowwayService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ColorParticleOption;
+import com.fimkov.witchsatelier.registry.ModParticles;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import com.fimkov.witchsatelier.fx.Drawn;
@@ -2539,6 +2541,20 @@ public final class ActiveSpell {
             if (!allowed(at[0])) continue;
             Vec3 v = at[1].scale(0.05 + 0.04 * t).add(n.scale(0.03));
             level.sendParticles(Drawn.sandCurl(sand, (float) (1.8 + 1.6 * t)), at[0].x, at[0].y, at[0].z, 0, v.x, v.y, v.z, 1);
+        }
+        // the haze: a wash of dust over the whole storm, thickest round the funnel, that hides what stands in it
+        for (int k = 0; k < 4; k++) {
+            double t = level.random.nextDouble();
+            Vec3 at;
+            if (k < 3) at = funnelPoint(level, o, n, b, t, height, foot, top * (0.5 + 0.6 * level.random.nextDouble()), level.random.nextDouble() * Math.PI * 2)[0];
+            else {
+                double a = level.random.nextDouble() * Math.PI * 2, d = r * Math.sqrt(level.random.nextDouble());
+                at = o.add(b[0].scale(Math.cos(a) * d)).add(b[1].scale(Math.sin(a) * d)).add(n.scale(0.4 + level.random.nextDouble() * 1.2));
+            }
+            if (!allowed(at)) continue;
+            Vec3 rel = at.subtract(o);
+            Vec3 v = n.cross(rel).normalize().scale(0.06);
+            level.sendParticles(ColorParticleOption.create(ModParticles.HAZE.get(), k < 3 ? 0x48C9A66B : 0x30C9A66B), at.x, at.y, at.z, 0, v.x, 0.01, v.z, 1);
         }
         // the wind in it: long strokes laid along the wall, flying round
         for (int k = 0; k < 30; k++) {
