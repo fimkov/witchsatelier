@@ -61,7 +61,8 @@ public final class PlateMovementGameTests {
     /** The plate set down again, wherever the bearing left it. */
     private static GlyphPlateBlockEntity placedPlate(GameTestHelper h) {
         for (int x = 3; x <= 7; x++) for (int z = 3; z <= 7; z++)
-            if (h.getBlockEntity(new BlockPos(x, 3, z)) instanceof GlyphPlateBlockEntity be) return be;
+            // the level, not the helper: the helper throws on an empty cell instead of letting the search go on
+            if (h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(x, 3, z))) instanceof GlyphPlateBlockEntity be) return be;
         return null;
     }
 
