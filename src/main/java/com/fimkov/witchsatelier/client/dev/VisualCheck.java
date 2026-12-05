@@ -427,6 +427,8 @@ public final class VisualCheck {
             }, new Vec3(0.5, 222.6, 0.5), 180, 10, true));
         }
 
+        particleShots();
+
         // a Glyph Plate on and off: off, its ring's gate is slid out and the ring stands open
         SHOTS.add(new Shot("plate_gate", 40, l -> {
             for (int i = 0; i < 2; i++) {
@@ -757,6 +759,58 @@ public final class VisualCheck {
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
     }
 
+    /**
+     * One shot per particle the mod has, each spawned steadily in front of the camera on a clear sky, for judging them one
+     * by one: the colour particles in every element's colour, the storybook (cel) ones, and the client's drawn strokes.
+     */
+    private static void particleShots() {
+        Vec3 eye = new Vec3(0.5, 222.6, 0.5);
+        double ex = 0.5, ey = 222.4, ez = -3.0;
+        int[] elements = {0xFFFF7A1F, 0xFF39B6FF, 0xFFD8A24E, 0xFF9CF5BC, 0xFFCFF3FF, 0xFFFFF0A0, 0xFFD48CFF};
+        java.util.LinkedHashMap<String, java.util.function.IntFunction<net.minecraft.core.particles.ParticleOptions>> server = new java.util.LinkedHashMap<>();
+        server.put("mote", i -> com.fimkov.witchsatelier.registry.ModParticles.mote(elements[i % elements.length]));
+        server.put("spark", i -> com.fimkov.witchsatelier.registry.ModParticles.spark(elements[i % elements.length]));
+        server.put("rune", i -> com.fimkov.witchsatelier.registry.ModParticles.rune(elements[i % elements.length]));
+        server.put("droplet", i -> com.fimkov.witchsatelier.spell.ElementLook.droplet());
+        server.put("spray", i -> com.fimkov.witchsatelier.spell.ElementLook.spray());
+        server.put("steam", i -> com.fimkov.witchsatelier.spell.ElementLook.steam());
+        server.put("cel_flame", i -> com.fimkov.witchsatelier.fx.Drawn.flame(net.minecraft.core.particles.ParticleTypes.FLAME));
+        server.put("cel_burst", i -> com.fimkov.witchsatelier.fx.Drawn.burst(net.minecraft.core.particles.ParticleTypes.FLAME, 1f));
+        server.put("cel_smoke", i -> com.fimkov.witchsatelier.fx.Drawn.smoke(net.minecraft.core.particles.ParticleTypes.SMOKE, 1f));
+        server.put("cel_cloud", i -> com.fimkov.witchsatelier.fx.Drawn.cloud(net.minecraft.core.particles.ParticleTypes.CLOUD, 1f));
+        server.put("cel_splash", i -> com.fimkov.witchsatelier.fx.Drawn.splash(net.minecraft.core.particles.ParticleTypes.SPLASH));
+        server.put("cel_drop", i -> com.fimkov.witchsatelier.fx.Drawn.drop(net.minecraft.core.particles.ParticleTypes.FALLING_WATER));
+        server.put("cel_sickle", i -> com.fimkov.witchsatelier.fx.Drawn.sickle(net.minecraft.core.particles.ParticleTypes.SWEEP_ATTACK, 1f));
+        server.put("cel_streak", i -> com.fimkov.witchsatelier.fx.Drawn.streak(net.minecraft.core.particles.ParticleTypes.CRIT, 1f));
+        server.put("cel_star", i -> com.fimkov.witchsatelier.fx.Drawn.star(net.minecraft.core.particles.ParticleTypes.END_ROD));
+        server.put("cel_bolt", i -> com.fimkov.witchsatelier.fx.Drawn.only(com.fimkov.witchsatelier.registry.ModParticles.CEL_BOLT, -1, 1f));
+        for (var en : server.entrySet()) {
+            var make = en.getValue();
+            SHOTS.add(new Shot("particle_" + en.getKey(), 40, VisualCheck::clearPlates, eye, 180, 8, true, 120, (l, t) -> {
+                if (t % 2 != 0) return;
+                for (int i = 0; i < 7; i++)
+                    l.sendParticles(make.apply(i), ex - 1.8 + i * 0.6, ey, ez, 1, 0.08, 0.25, 0.08, 0.01);
+            }));
+        }
+        for (var look : com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.values()) {
+            SHOTS.add(new Shot("particle_drawn_" + look.name().toLowerCase(java.util.Locale.ROOT), 40, VisualCheck::clearPlates, eye, 180, 8, true, 120, (l, t) -> {
+                if (t % 3 != 0) return;
+                Minecraft.getInstance().execute(() -> {
+                    for (int i = 0; i < 3; i++)
+                        com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(look, ex - 1.2 + i * 1.2, ey, ez, 0, 0.02, 0, -1, 1f);
+                });
+            }));
+        }
+    }
+
+    /** Takes away the plates (and their lantern's light) the plate shot leaves standing, so they don't light later shots. */
+    private static void clearPlates(ServerLevel l) {
+        for (int i = 0; i < 2; i++) {
+            net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(i * 2, 221, -2);
+            for (int dy = 0; dy <= 3; dy++) l.setBlock(at.above(dy), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        }
+    }
+
     private static void tick(ClientTickEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
 
@@ -854,6 +908,11 @@ public final class VisualCheck {
         if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
+        // particle shots keep their particles coming every tick, not only while a film records
+        if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {
+            int t = timer;
+            server.execute(() -> now.during().accept(server.overworld(), t));
+        }
         if (recorder != null) {
             int t = ++filmTick;
             if (now.during() != null) server.execute(() -> now.during().accept(server.overworld(), t));
