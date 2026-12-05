@@ -797,7 +797,12 @@ public final class GlyphService {
 
         boolean tooSmallToBurst = program.form() == SpellProgram.Form.BURST && r.ring().radius() < MIN_BURST_RADIUS;
         if (r.ring().radius() < MIN_GLYPH_RADIUS) return null;
-        if (!tooSmallToBurst) DrawingDump.save(f.strokes(), upAngle(plane, player), r);
+        if (!tooSmallToBurst) {
+            GlyphLevelData glyphs = GlyphLevelData.get(level);
+            int version = com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT;
+            for (InkStroke s : f.strokes()) version = Math.min(version, glyphs.version(s.id()));
+            DrawingDump.save(f.strokes(), upAngle(plane, player), r, player == null ? null : player.getUUID(), version);
+        }
         if (program.form() == SpellProgram.Form.FIZZLE || tooSmallToBurst) {
             if (running != null) stopSpell(level, running, false);
             if (!tooSmallToBurst) fizzle(level, plane.toWorld(r.ring().center(), 0.05), plane, r.ring().radius());

@@ -290,7 +290,7 @@ public final class PageService {
             return;
         }
         if (HeldPages.holding(kind) && HeldPages.running(player.serverLevel(), player.getUUID(), pg) != null) return;
-        if (!resume) DrawingDump.savePage(points(pg), PAGE_INK, r);
+        if (!resume) DrawingDump.savePage(points(pg), PAGE_INK, r, player.getUUID(), pg.version());
         double len = 0, pot = 0, dur = 0, mis = 0;
         for (int i : r.usedStrokes()) {
             PageStroke s = pg.strokes().get(i);
