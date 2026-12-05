@@ -693,107 +693,43 @@ final class FarSide {
     }
 
     /** The punch pass as a bare GL program, so nothing on the way can skip or replace it. */
-    private static final class PunchProgram {
-        private static int program = -2, vao, vbo, uProj, uView, uScreen, uOrigin, uDepth, uSlack;
+    /**
+     * The depth punch: a core shader ({@code windowway_punch}) compiled with the game's own shaders at resource load.
+     * It was once compiled by hand the first time a window was drawn, in the middle of a frame, and AMD's OpenGL driver
+     * crashed the game inside {@code glShaderSource} there, every time, a few minutes into play.
+     */
+    static final class PunchProgram {
+        private static net.minecraft.client.renderer.ShaderInstance shader;
+        private static int vao, vbo;
 
-        private static final String VERTEX = """
-                #version 150
-                in vec3 Position;
-                in vec4 Color;
-                uniform mat4 ProjMat;
-                uniform mat4 ModelViewMat;
-                out vec4 tint;
-                void main() {
-                    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
-                    tint = Color;
-                }
-                """;
-
-        // Wherever the disc is the nearest thing on screen, the depth goes back to the far plane and the colour to
-        // the sky, so the far side can be drawn into the hole. Anything standing in front keeps its place. Depths are
-        // compared as distances from the eye: what stands more than a little in front of the disc is kept, however far
-        // off the disc is. The slack is a centimetre, a few steps of the depth buffer, and what the disc's own depth
-        // changes over PixelSlack pixels: the stand-in blocks of the wall lie just behind the disc, in its plane, and
-        // a shader pack that jitters its frames by part of a pixel draws them a little off from where the disc is.
-        private static final String FRAGMENT = """
-                #version 150
-                uniform sampler2D Depth;
-                uniform vec2 ScreenSize;
-                uniform vec2 ScreenOrigin;
-                uniform mat4 ProjMat;
-                uniform float PixelSlack;
-                in vec4 tint;
-                out vec4 fragColor;
-                float eyeDistance(float depth) {
-                    // the game multiplies the hurt tilt, view bobbing and the nausea warp into this matrix: its depth
-                    // row is the perspective's times the tilt, and the tilt's own share is undone by the w row
-                    float a = -ProjMat[2][2] / ProjMat[2][3];
-                    return ProjMat[3][2] / (depth * 2.0 - 1.0 + a);
-                }
-                void main() {
-                    float stored = texture(Depth, (gl_FragCoord.xy - ScreenOrigin) / ScreenSize).r;
-                    float disc = eyeDistance(gl_FragCoord.z);
-                    float slack = 0.01 + PixelSlack * fwidth(disc) + 8.0 * disc * disc / abs(ProjMat[3][2]) / 16777216.0;
-                    if (stored < gl_FragCoord.z && eyeDistance(stored) < disc - slack) discard;
-                    fragColor = vec4(tint.rgb, 1.0);
-                    gl_FragDepth = 1.0;
-                }
-                """;
-
-        static boolean ready() {
-            if (program == -2) {
-                program = -1;
-                try {
-                    int vs = compile(org.lwjgl.opengl.GL20.GL_VERTEX_SHADER, VERTEX), fs = compile(org.lwjgl.opengl.GL20.GL_FRAGMENT_SHADER, FRAGMENT);
-                    int p = org.lwjgl.opengl.GL20.glCreateProgram();
-                    org.lwjgl.opengl.GL20.glAttachShader(p, vs);
-                    org.lwjgl.opengl.GL20.glAttachShader(p, fs);
-                    org.lwjgl.opengl.GL20.glBindAttribLocation(p, 0, "Position");
-                    org.lwjgl.opengl.GL20.glBindAttribLocation(p, 1, "Color");
-                    GL30.glBindFragDataLocation(p, 0, "fragColor");
-                    org.lwjgl.opengl.GL20.glLinkProgram(p);
-                    if (org.lwjgl.opengl.GL20.glGetProgrami(p, org.lwjgl.opengl.GL20.GL_LINK_STATUS) == 0)
-                        throw new IllegalStateException(org.lwjgl.opengl.GL20.glGetProgramInfoLog(p));
-                    org.lwjgl.opengl.GL20.glDeleteShader(vs);
-                    org.lwjgl.opengl.GL20.glDeleteShader(fs);
-                    uProj = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "ProjMat");
-                    uView = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "ModelViewMat");
-                    uScreen = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "ScreenSize");
-                    uOrigin = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "ScreenOrigin");
-                    uDepth = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "Depth");
-                    uSlack = org.lwjgl.opengl.GL20.glGetUniformLocation(p, "PixelSlack");
-                    vao = GL30.glGenVertexArrays();
-                    vbo = org.lwjgl.opengl.GL15.glGenBuffers();
-                    program = p;
-                } catch (Throwable t) {
-                    WitchsAtelier.LOGGER.warn("windowway punch program failed; far sides stay closed", t);
-                }
+        static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+            try {
+                e.registerShader(new net.minecraft.client.renderer.ShaderInstance(e.getResourceProvider(),
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "windowway_punch"),
+                        com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR), s -> shader = s);
+            } catch (java.io.IOException ex) {
+                WitchsAtelier.LOGGER.warn("windowway punch shader failed to load; far sides stay closed", ex);
             }
-            return program > 0;
         }
 
-        private static int compile(int type, String src) {
-            int s = org.lwjgl.opengl.GL20.glCreateShader(type);
-            org.lwjgl.opengl.GL20.glShaderSource(s, src);
-            org.lwjgl.opengl.GL20.glCompileShader(s);
-            if (org.lwjgl.opengl.GL20.glGetShaderi(s, org.lwjgl.opengl.GL20.GL_COMPILE_STATUS) == 0)
-                throw new IllegalStateException(org.lwjgl.opengl.GL20.glGetShaderInfoLog(s));
-            return s;
+        static boolean ready() {
+            if (shader == null) return false;
+            if (vao == 0) {
+                vao = GL30.glGenVertexArrays();
+                vbo = org.lwjgl.opengl.GL15.glGenBuffers();
+            }
+            return true;
         }
 
         static void draw(float[] verts, int count, Matrix4f proj, Matrix4f view, int[] vp, int depthTexture, float pixelSlack) {
             BufferUploader.invalidate();
-            GlStateManager._glUseProgram(program);
-            try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
-                org.lwjgl.opengl.GL20.glUniformMatrix4fv(uProj, false, proj.get(stack.mallocFloat(16)));
-                org.lwjgl.opengl.GL20.glUniformMatrix4fv(uView, false, view.get(stack.mallocFloat(16)));
-            }
-            org.lwjgl.opengl.GL20.glUniform2f(uScreen, vp[2], vp[3]);
-            org.lwjgl.opengl.GL20.glUniform2f(uOrigin, vp[0], vp[1]);
-            org.lwjgl.opengl.GL20.glUniform1i(uDepth, 0);
-            org.lwjgl.opengl.GL20.glUniform1f(uSlack, pixelSlack);
-            GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
-            GlStateManager._bindTexture(depthTexture);
+            shader.safeGetUniform("ProjMat").set(proj);
+            shader.safeGetUniform("ModelViewMat").set(view);
+            shader.safeGetUniform("ScreenSize").set((float) vp[2], (float) vp[3]);
+            shader.safeGetUniform("ScreenOrigin").set((float) vp[0], (float) vp[1]);
+            shader.safeGetUniform("PixelSlack").set(pixelSlack);
+            shader.setSampler("Depth", depthTexture);
+            shader.apply();
             GL30.glBindVertexArray(vao);
             GlStateManager._glBindBuffer(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, vbo);
             org.lwjgl.opengl.GL15.glBufferData(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, verts, org.lwjgl.opengl.GL15.GL_STREAM_DRAW);
@@ -803,6 +739,7 @@ final class FarSide {
             org.lwjgl.opengl.GL20.glVertexAttribPointer(1, 4, GL11.GL_FLOAT, false, 28, 12);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, count);
             GL30.glBindVertexArray(0);
+            shader.clear();
             GlStateManager._glUseProgram(0);
             BufferUploader.invalidate();
         }
