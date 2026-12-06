@@ -644,14 +644,10 @@ public final class GlyphAnalyzer {
                 Match cm = center(pick(strokes, outerGroups.get(k)), turn);
                 boolean inSeal = sealed.containsAll(outerGroups.get(k));
                 if (!inSeal && Templates.readingVersion() >= 2) {
-                    // from version 2: most of the mark inside a seal is enough, and the seal's sigil may face any way
+                    // from version 2: most of the mark inside a seal is enough
                     int in = 0;
                     for (int i : outerGroups.get(k)) if (sealed.contains(i)) in++;
-                    if (in * 2 >= outerGroups.get(k).size() && in > 0) {
-                        inSeal = true;
-                        Match any = sealedSigilMatch(strokes, outerGroups.get(k), turn);
-                        if (any.score() > cm.score()) cm = any;
-                    }
+                    if (in * 2 >= outerGroups.get(k).size() && in > 0) inSeal = true;
                 }
                 if (cm.template() == null || cm.template().sigil() == null || cm.template().sigil() == Sigil.APPLE
                         || cm.score() < (inSeal ? MIN_SCORE : SIDE_SIGIL_SCORE)) continue;
