@@ -7,10 +7,17 @@
 - Every knight casts Water Bolts, and a gust of Hurling Gale throws back a witch who comes too close. Against a stronger witch they add the Stone Spear, and against the strongest Crystal Needles that go through.
 - What a knight casts, how many bolts and how often still follow the witch's gear and her Taboo, as their health and armour do.
 - Their spells keep the old rule: nothing of theirs leaves a witch below half a heart. Knights cast through each other's lines and never hit one another.
+- Armour softens a knight's spells, as it does a mob's arrow.
+- Nothing a knight throws a witch into kills her either: water, lava, fire, a wall or the void within half a minute of its blow leaves her at half a heart and puts her back where the blow found her, with her breath.
 - The binding light and Sinsinger's Talons are unchanged: a bound and worn-down witch is closed in on and taken alive.
 
 ### Pyreball
 - In the Drawn style the Pyreball is one inked ball of flame wrapped round the food it cooks, as Coco's yams sit in the fire, instead of a spray of loose flame tongues. Its glyph shows a flat warm spot instead of a glowing dome. The Classic style keeps its flames.
+
+### Windowways
+- A window seen through another window's far side shows its own far side, so two windows facing each other open an endless corridor.
+- Stepping through a window no longer blinks: the far place is already drawn when you arrive.
+- Sounds from the far side are heard through an open window.
 
 ### Drawing
 - After rubbing out ink on a Glyph Plate, page, notebook or Drawing Sheet, new ink drawn round the spot where the rub ended no longer stays hidden until the screen is opened again.
