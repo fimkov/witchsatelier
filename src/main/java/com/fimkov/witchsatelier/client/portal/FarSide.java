@@ -678,6 +678,8 @@ final class FarSide {
     private static final double NESTED_DEPTH_SHARE = 0.6;
     private static final int NESTED_QUADS = 40_000;
     private static int nestedThisFrame;
+    /** For the dev checks: {@code -Pfxoff=nonested} keeps the plain discs, to measure what the nested views cost. */
+    private static final boolean NO_NESTED = System.getProperty("witchsatelier.fxoff", "").contains("nonested");
 
     /**
      * The windows in {@code view}'s far side that show their own far side there, the nearest to the far window first:
@@ -686,7 +688,7 @@ final class FarSide {
     private static List<PortalFrame> nestedWindows(View view, Vec3 cam) {
         PortalFrame near = view.near, far = view.far;
         Minecraft mc = Minecraft.getInstance();
-        if (near == null || mc.level == null || nestedThisFrame >= MAX_NESTED) return List.of();
+        if (near == null || mc.level == null || nestedThisFrame >= MAX_NESTED || NO_NESTED) return List.of();
         Vec3 eye = PortalFrame.mapPoint(near, far, cam);
         List<PortalFrame> out = new ArrayList<>();
         for (PortalFrame g : WindowwayClient.frames(mc.level)) {
