@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.8.2
+
+### Knights Moralis
+- The knights carry no swords and never fight in melee. They hold a palm quire and draw attack glyphs from Notes on Self-Defence in the air: their hand comes up, ink traces the ring, and the spell flies.
+- Every knight casts Water Bolts, and a gust of Hurling Gale throws back a witch who comes too close. Against a stronger witch they add the Stone Spear, and against the strongest Crystal Needles that go through.
+- What a knight casts, how many bolts and how often still follow the witch's gear and her Taboo, as their health and armour do.
+- Their spells keep the old rule: nothing of theirs leaves a witch below half a heart. Knights cast through each other's lines and never hit one another.
+- The binding light and Sinsinger's Talons are unchanged: a bound and worn-down witch is closed in on and taken alive.
+
+### Pyreball
+- In the Drawn style the Pyreball is one inked ball of flame wrapped round the food it cooks, as Coco's yams sit in the fire, instead of a spray of loose flame tongues. Its glyph shows a flat warm spot instead of a glowing dome. The Classic style keeps its flames.
+
+### Drawing
+- After rubbing out ink on a Glyph Plate, page, notebook or Drawing Sheet, new ink drawn round the spot where the rub ended no longer stays hidden until the screen is opened again.
+
 ## 1.8.1: Steady Hand
 
 ### Knights Moralis
