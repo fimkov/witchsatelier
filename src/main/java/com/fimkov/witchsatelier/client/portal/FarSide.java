@@ -1238,9 +1238,16 @@ final class FarSide {
         static void draw(float[] verts, int count, Matrix4f proj, Matrix4f view, int[] vp, int depthTexture, float pixelSlack) {
             BufferUploader.invalidate();
             shader.use();
+            Minecraft mc = Minecraft.getInstance();
+            Vec3 sky = mc.level == null ? Vec3.ZERO : mc.level.getSkyColor(mc.gameRenderer.getMainCamera().getPosition(), 1f);
+            float[] fog = RenderSystem.getShaderFogColor();
+            org.lwjgl.opengl.GL20.glUniform3f(shader.uniform("SkyTop"), (float) sky.x, (float) sky.y, (float) sky.z);
+            org.lwjgl.opengl.GL20.glUniform3f(shader.uniform("SkyLow"), fog[0], fog[1], fog[2]);
             try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
                 org.lwjgl.opengl.GL20.glUniformMatrix4fv(shader.uniform("ProjMat"), false, proj.get(stack.mallocFloat(16)));
                 org.lwjgl.opengl.GL20.glUniformMatrix4fv(shader.uniform("ModelViewMat"), false, view.get(stack.mallocFloat(16)));
+                org.lwjgl.opengl.GL20.glUniformMatrix4fv(shader.uniform("InvViewProj"), false,
+                        new Matrix4f(proj).mul(view).invert().get(stack.mallocFloat(16)));
             }
             org.lwjgl.opengl.GL20.glUniform2f(shader.uniform("ScreenSize"), vp[2], vp[3]);
             org.lwjgl.opengl.GL20.glUniform2f(shader.uniform("ScreenOrigin"), vp[0], vp[1]);

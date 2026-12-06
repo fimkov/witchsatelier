@@ -1051,9 +1051,9 @@ public final class WindowwayClient {
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         var b = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lightning());
         int flash = lerp(pair, 0xFFFFFF, 0.55);
-        // stepping up to the disc its glow thins out: up close it would fill the view with a haze that is gone the
-        // frame she is through, a flash at every crossing
-        double k = Math.max(0, Math.min(1, (Math.abs(f.side(cam)) - 0.15) / 1.35));
+        // stepping up to the disc (from two and a half blocks) its glow thins out: up close it would fill the view
+        // with a haze that is gone the frame she is through, a flash at every crossing
+        double k = Math.max(0, Math.min(1, (Math.abs(f.side(cam)) - 0.3) / 2.2));
         k = k * k * (3 - 2 * k);
         for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
