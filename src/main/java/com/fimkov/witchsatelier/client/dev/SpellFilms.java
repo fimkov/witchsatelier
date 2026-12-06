@@ -85,6 +85,7 @@ final class SpellFilms {
         out.add(forgettingFilm(true));
         out.add(forgettingFilm(false));
         out.add(guidanceOrbFilm());
+        out.add(knightsFilm());
 
         VisualCheck.Shot apple = sketchFilm("apple", 1.5, g -> g.sigil(Sigil.APPLE, 1.0), 500, false);
         out.add(new VisualCheck.Shot(apple.name(), apple.delay(), apple.setup(), new Vec3(0.5, 224.6, 3.4), 180, 52, false, apple.film(), apple.during()));
@@ -452,6 +453,91 @@ final class SpellFilms {
             }
         };
         return new VisualCheck.Shot("film_doorknob_doors", 10, setup, new Vec3(0.5, 223.4, 2.6), 180, 12, false, 240, during);
+    }
+
+    /**
+     * Knights Moralis come for the filming player (in the skin of {@code -Pskin}): they fight with spells only, bind
+     * them, and take them alive; the rite is seen through the player's eyes, then from behind as the knights leave.
+     * Over the shoulder while they fight, first person from the rite, over the shoulder again once the picture is back.
+     */
+    private static VisualCheck.Shot knightsFilm() {
+        Vec3 stand = new Vec3(B.getX() + 0.5, B.getY() + 1, B.getZ() + 3.5);
+        long[] taken = {-1};
+        java.util.List<com.fimkov.witchsatelier.entity.KnightMoralisEntity> knights = new java.util.ArrayList<>();
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            knights.clear();
+            taken[0] = -1;
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = filmer(l);
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) {
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                p.teleportTo(l, stand.x, stand.y, stand.z, 180, 5);
+                p.setHealth(p.getMaxHealth());
+                p.getFoodData().setFoodLevel(20);
+                p.removeAllEffects();
+                com.fimkov.witchsatelier.entity.Taboo.add(p, 70);
+                p.getPersistentData().putLong(com.fimkov.witchsatelier.entity.Taboo.HUNT, 4242);
+                mc.execute(() -> {
+                    FilmSkin.apply(mc);
+                    mc.options.hideGui = true;
+                    mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                });
+            }
+            if (t == 20) {
+                for (int k = 0; k < 3; k++) {
+                    double a = Math.PI + (k - 1) * 0.55;
+                    Vec3 at = stand.add(Math.sin(a) * 8, 0, Math.cos(a) * 8);
+                    var kn = com.fimkov.witchsatelier.registry.ModEntities.KNIGHT_MORALIS.get().spawn(l, BlockPos.containing(at), MobSpawnType.EVENT);
+                    if (kn == null) continue;
+                    kn.hunt(p, 4242);
+                    kn.fitTo(0.9);
+                    com.fimkov.witchsatelier.entity.KnightMoralisEntity.arrive(l, kn.position());
+                    knights.add(kn);
+                }
+            }
+            if (t > 1 && taken[0] < 0 && p.isAlive()) {
+                // the witch stands her ground, facing the knights' middle
+                Vec3 mid = Vec3.ZERO;
+                int n = 0;
+                for (var kn : knights) if (kn.isAlive()) { mid = mid.add(kn.position()); n++; }
+                if (n > 0) {
+                    mid = mid.scale(1.0 / n);
+                    float yaw = (float) Math.toDegrees(Math.atan2(-(mid.x - p.getX()), mid.z - p.getZ()));
+                    float pitch = 8;
+                    p.setYRot(yaw);
+                    p.setYHeadRot(yaw);
+                    mc.execute(() -> { if (mc.player != null) { mc.player.setYRot(yaw); mc.player.setXRot(pitch); mc.player.setYHeadRot(yaw); } });
+                }
+            }
+            // taken: the hunt is over (the rite clears it); seen from her own eyes, facing the knight that took her
+            if (t > 20 && taken[0] < 0 && com.fimkov.witchsatelier.entity.Taboo.huntOf(p) == 0) {
+                taken[0] = t;
+                com.fimkov.witchsatelier.entity.KnightMoralisEntity near = null;
+                for (var kn : knights) if (kn.isAlive() && (near == null || kn.distanceTo(p) < near.distanceTo(p))) near = kn;
+                Vec3 face = near == null ? p.getEyePosition().add(0, 0, -1) : near.getEyePosition();
+                Vec3 to = face.subtract(p.getEyePosition());
+                float yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
+                float pitch = (float) -Math.toDegrees(Math.atan2(to.y, Math.hypot(to.x, to.z)));
+                mc.execute(() -> {
+                    mc.options.setCameraType(CameraType.FIRST_PERSON);
+                    if (mc.player != null) { mc.player.setYRot(yaw); mc.player.setXRot(pitch); mc.player.setYHeadRot(yaw); }
+                });
+            }
+            if (taken[0] > 0 && t == taken[0] + 110) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            // should the knights not have taken her by now, they bind her once more so the film reaches the rite
+            if (taken[0] < 0 && t == 520) {
+                p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 200, 4));
+                p.setHealth(Math.min(p.getHealth(), p.getMaxHealth() * 0.4f));
+            }
+            if (t == 899) mc.execute(() -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+        };
+        return new VisualCheck.Shot("film_knights_fimkov", 10, setup, stand.add(0, 1.62, 0), 180, 5, false, 900, during);
     }
 
     /** A knight standing still at {@code at}, looking towards {@code look}, in its gear. */

@@ -490,6 +490,15 @@ public final class VisualCheck {
                 p.setItemSlot(EquipmentSlot.OFFHAND, held);
             }, new Vec3(0.5, 222.62, 0.5), 180, 0, true));
         }
+        // a plate drawn on, rubbed, then drawn on again across where the rub ended: the second line must show whole
+        SHOTS.add(new Shot("canvas_plate_rub", 130, l -> {
+            ServerPlayer p = player(l.getServer());
+            if (p == null) return;
+            ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
+            InkPenItem.setLoaded(pen, InkType.CONJURING, InkPenItem.NIB_CAPACITY);
+            p.setItemSlot(EquipmentSlot.MAINHAND, pen);
+            p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.GLYPH_PLATE.get()));
+        }, new Vec3(0.5, 222.62, 0.5), 180, 0, true));
         for (String what : new String[]{"open", "stroking"}) {
             // a quire in the off hand, the pen only carried: the pen shows in the drawing hand, the arms write
             SHOTS.add(new Shot("penpose_" + what, 40, l -> {
@@ -944,6 +953,7 @@ public final class VisualCheck {
             mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
             com.fimkov.witchsatelier.client.PenPoses.debugLocal(InteractionHand.OFF_HAND, now.name().endsWith("stroking"));
         }
+        if (now.name().equals("canvas_plate_rub")) plateRub(mc);
         if (timer == 20 && now.name().startsWith("canvas_") && !(mc.screen instanceof PageScreen)) {
             mc.setScreen(new PageScreen(InteractionHand.OFF_HAND));
         }
@@ -1103,6 +1113,25 @@ public final class VisualCheck {
             sceneReady = true;
         });
         timer = s.delay() + 50;
+    }
+
+    /** canvas_plate_rub: draws a line, rubs its middle, then draws across the rub's end, through the screen as a hand would. */
+    private static void plateRub(Minecraft mc) {
+        if (timer == 160 && !(mc.screen instanceof PageScreen)) mc.setScreen(new PageScreen(InteractionHand.OFF_HAND));
+        if (!(mc.screen instanceof PageScreen ps)) return;
+        double cx = ps.width / 2.0, cy = ps.height / 2.0, u = Math.min(ps.width, ps.height) * 0.18;
+        if (timer == 140) stroke(ps, 0, cx - u, cy, cx + u, cy);
+        if (timer == 120) stroke(ps, 1, cx - u * 0.3, cy, cx + u * 0.05, cy);
+        if (timer == 100) stroke(ps, 0, cx + u * 0.05, cy - u, cx + u * 0.05, cy + u);
+    }
+
+    private static void stroke(PageScreen ps, int button, double x0, double y0, double x1, double y1) {
+        ps.mouseClicked(x0, y0, button);
+        for (int i = 1; i <= 24; i++) {
+            double t = i / 24.0;
+            ps.mouseDragged(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, button, (x1 - x0) / 24, (y1 - y0) / 24);
+        }
+        ps.mouseReleased(x1, y1, button);
     }
 
     static ServerPlayer player(MinecraftServer server) {
