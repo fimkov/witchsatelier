@@ -874,6 +874,9 @@ public class PageScreen extends Screen {
             addRubPoint(x, y);
             sendRub();
             erasing = false;
+            // the rag is lifted: nothing is left to carry on from (see LiveRub)
+            rubCount = 0;
+            rubVersion++;
             setCursorHidden(!pen().isEmpty());
         }
         if (!drawing) super.mouseReleased(x, y, button);
@@ -974,6 +977,7 @@ public class PageScreen extends Screen {
         if (drawing) send();
         if (erasing) sendRub();
         erasing = false;
+        rubCount = 0;
         pose(DrawingPoses.NONE);
         flushNotes();
         setCursorHidden(false);
@@ -1466,6 +1470,7 @@ public class PageScreen extends Screen {
     private int rubVersion;
     private GlyphPages.Page shownFrom, shown;
     private int shownVersion = -1, shownOn = -1;
+    private boolean shownLive;
     private static final long RUB_SEND_MS = 50;
     /** How far off the page's middle a rub still counts, in page radii; the server takes points this far out. */
     private static final double RUB_REACH = 1.5;
@@ -1473,21 +1478,23 @@ public class PageScreen extends Screen {
     /** The open page as it is shown: the server's page, with the rubs not yet come back from it already done. */
     private GlyphPages.Page shownPage(GlyphPages gp) {
         GlyphPages.Page base = gp == null ? GlyphPages.Page.EMPTY : gp.page(page);
-        boolean any = rubCount > 0 && rubPage == page;
+        boolean live = LiveRub.shown(erasing, rubCount, rubPage, page);
+        boolean any = live;
         for (Rub r : rubs) any |= r.page == page;
         if (!any || base.isEmpty()) return base;
-        if (base == shownFrom && shownVersion == rubVersion && shownOn == page) return shown;
+        if (base == shownFrom && shownVersion == rubVersion && shownOn == page && shownLive == live) return shown;
         GlyphPages.Page out = base;
         for (Rub r : rubs) {
             if (r.page != page) continue;
             GlyphPages.Page next = PageService.rubbed(out, r.path, r.radius);
             if (next != null) out = next;
         }
-        if (rubCount > 0 && rubPage == page) {
+        if (live) {
             GlyphPages.Page next = PageService.rubbed(out, Arrays.copyOf(rubPath, rubCount * 2), PageService.RUB_RADIUS);
             if (next != null) out = next;
         }
         shownFrom = base;
+        shownLive = live;
         shownVersion = rubVersion;
         shownOn = page;
         shown = out;
@@ -1502,7 +1509,7 @@ public class PageScreen extends Screen {
             GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left, r.path, r.radius);
             if (next != null) left = next;
         }
-        if (rubCount > 0 && rubPage == p.page) {
+        if (LiveRub.shown(erasing, rubCount, rubPage, p.page)) {
             GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left,
                     Arrays.copyOf(rubPath, rubCount * 2), PageService.RUB_RADIUS);
             if (next != null) left = next;
