@@ -641,7 +641,10 @@ public final class GlyphAnalyzer {
             List<Integer> with = new ArrayList<>(content);
             with.add(i);
             Match framed = asSymbol(strokes, with, at, c, r, turn), bare = asSymbol(strokes, content, at, c, r, turn);
-            if (inLune || bare.template() != null && bare.score() >= MIN_SCORE && (bare.score() >= framed.score() - FRAME_GIVE || bare.score() >= FRAME_SURE)) {
+            // from version 2: a sign that has a circle of its own (Repetition) reads better with it, so its circle stays
+            boolean ownCircle = Templates.readingVersion() >= 2 && !inLune && framed.template() != null
+                    && framed.template().sign() == SignType.REPETITION && framed.score() >= MIN_SCORE && framed.score() >= bare.score() - FRAME_GIVE;
+            if (!ownCircle && (inLune || bare.template() != null && bare.score() >= MIN_SCORE && (bare.score() >= framed.score() - FRAME_GIVE || bare.score() >= FRAME_SURE))) {
                 inside.remove(Integer.valueOf(i));
                 if (at.dist(c) >= 0.2 * r) sealed.add(content);
             }
@@ -895,7 +898,9 @@ public final class GlyphAnalyzer {
                 sxx += ex * ex; syy += ey * ey; sxy += ex * ey;
                 pts++;
             }
-            if (pts == 0 || lo < 0.12 * chord || hi > 0.88 * chord) continue;
+            // from version 2 the strike need only just clear the sign: the canon Column's top bar is nearly as wide as a strike
+            double clear = Templates.readingVersion() >= 2 ? 0.03 : 0.12;
+            if (pts == 0 || lo < clear * chord || hi > (1 - clear) * chord) continue;
             double tr = sxx + syy, det = sxx * syy - sxy * sxy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
             double big = tr / 2 + disc, small = Math.max(1e-12, tr / 2 - disc);
             if (big / small > 1.7) {

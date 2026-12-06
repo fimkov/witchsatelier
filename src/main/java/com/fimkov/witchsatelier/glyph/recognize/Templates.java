@@ -71,14 +71,19 @@ public final class Templates {
      */
     private static final List<Template> READ_SIGILS = new ArrayList<>(), READ_SIGNS = new ArrayList<>();
     private static final java.util.Set<SignType> DRAWN_ONLY = java.util.EnumSet.of(SignType.FLOAT);
+    /** Signs whose shape the canon pass (version 2) replaced, as the 1.7.0 notes list them. */
+    private static final java.util.Set<SignType> REPLACED = java.util.EnumSet.of(SignType.BEND, SignType.REPETITION, SignType.RAIN,
+            SignType.BIRD, SignType.DISPERSION, SignType.PULL, SignType.COLLECTION, SignType.BILLOWING, SignType.EYE, SignType.ENLARGE,
+            SignType.REGION);
 
     static {
         v1(V1_SIGILS, V1_SIGNS);
         OLD_SIGILS.put(1, V1_SIGILS);
         OLD_SIGNS.put(1, V1_SIGNS);
-        // the current set: the canon shapes only. A new drawing is read with them alone; the old shapes stay for
-        // glyphs drawn under version 1. A mark with no canon shape to read (Apple, Horse, Tread, and the drawn-only
-        // canon Float) keeps its old shape, which is then the only one there is.
+        // the current set: the canon shapes, and of the old ones only those of marks the canon pass left as they were
+        // (their several hand-drawn variants are still the same mark). A shape the canon replaced (every sigil, and the
+        // signs in REPLACED) is read only on glyphs drawn under version 1. A mark with no canon shape to read (Apple,
+        // and the drawn-only canon Float) keeps its old shape.
         canon(SIGILS, SIGNS);
         java.util.Set<Sigil> canonSigils = java.util.EnumSet.noneOf(Sigil.class);
         for (Template t : SIGILS) canonSigils.add(t.sigil());
@@ -86,7 +91,8 @@ public final class Templates {
         java.util.Set<String> readable = new java.util.HashSet<>();
         for (Template t : SIGNS) if (!DRAWN_ONLY.contains(t.sign())) readable.add(t.sign() + "/" + t.reversed());
         int canonSigns = SIGNS.size();
-        for (Template t : V1_SIGNS) if (!readable.contains(t.sign() + "/" + t.reversed())) SIGNS.add(t);
+        for (Template t : V1_SIGNS)
+            if (!REPLACED.contains(t.sign()) || !readable.contains(t.sign() + "/" + t.reversed())) SIGNS.add(t);
         READ_SIGILS.addAll(SIGILS);
         for (int i = 0; i < SIGNS.size(); i++) {
             Template t = SIGNS.get(i);

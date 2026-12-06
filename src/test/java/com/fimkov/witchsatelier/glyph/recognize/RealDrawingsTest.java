@@ -11,7 +11,14 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * Glyphs players drew in November 2026, before the canon shapes (template version 2). Those drawn with a shape the
+ * canon replaced (the old Fire and Earth) are read as in game, under version 1 ({@link #DRAWN_UNDER}); the rest must
+ * also read today.
+ */
 class RealDrawingsTest {
+    static final int DRAWN_UNDER = 1;
+
     private static List<List<Pt>> load(String resource) throws Exception {
         List<List<Pt>> strokes = new ArrayList<>();
         for (String line : Files.readAllLines(Path.of(RealDrawingsTest.class.getResource("/drawings/" + resource).toURI()))) {
@@ -26,7 +33,7 @@ class RealDrawingsTest {
 
     @Test
     void columnBarsNextToTheRingDoNotOpenIt() throws Exception {
-        GlyphReading r = GlyphAnalyzer.analyze(load("quire_fire_columns.txt"), 0.035);
+        GlyphReading r = GlyphAnalyzer.analyze(load("quire_fire_columns.txt"), 0.035, DRAWN_UNDER);
         assertTrue(r.closed(), r.describe());
         assertEquals(Sigil.FIRE, r.sigil(), r.describe());
         assertEquals(4, r.count(SignType.COLUMN), r.describe());
@@ -43,7 +50,7 @@ class RealDrawingsTest {
     void spiralRingJoinedAcrossClosesAndReadsFromAnySide() throws Exception {
         var strokes = load("floor_spiral_fire_columns.txt");
 
-        GlyphReading r = GlyphAnalyzer.analyzeFromAnySide(strokes, 1.0 / 16, Math.PI / 2);
+        GlyphReading r = GlyphAnalyzer.analyzeFromAnySide(strokes, 1.0 / 16, Math.PI / 2, DRAWN_UNDER);
         assertTrue(r.closed(), r.describe());
         assertEquals(Sigil.FIRE, r.sigil(), r.describe());
         assertEquals(4, r.count(SignType.COLUMN), r.describe());
@@ -71,7 +78,7 @@ class RealDrawingsTest {
     @Test
     void floatingPupilsAndSigilDotsAreNotSignsOfTheirOwn() throws Exception {
         var strokes = load("floor_earth_four_round_pupils.txt");
-        GlyphReading r = GlyphAnalyzer.analyzeFromAnySide(strokes, 1.0 / 16, 0.3);
+        GlyphReading r = GlyphAnalyzer.analyzeFromAnySide(strokes, 1.0 / 16, 0.3, DRAWN_UNDER);
         assertTrue(r.closed(), r.describe());
         assertEquals(Sigil.EARTH, r.sigil(), r.describe());
         assertEquals(4, r.signs().size(), r.describe());
@@ -82,7 +89,7 @@ class RealDrawingsTest {
     @Test
     void aSetOfColumnsKeepsItsOddOneAndRingTouchUpsAreNoSigns() throws Exception {
         var strokes = load("quire_fire_columns_crossed_bar.txt");
-        GlyphReading r = GlyphAnalyzer.analyze(strokes, 0.035);
+        GlyphReading r = GlyphAnalyzer.analyze(strokes, 0.035, DRAWN_UNDER);
         assertTrue(r.closed(), r.describe());
         assertEquals(Sigil.FIRE, r.sigil(), r.describe());
         assertEquals(4, r.signs().size(), r.describe());

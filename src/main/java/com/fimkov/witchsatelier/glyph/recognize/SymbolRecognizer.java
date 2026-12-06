@@ -69,7 +69,53 @@ public final class SymbolRecognizer {
         Match best = Match.NONE;
         for (Match m : per) best = better(best, m);
         if (Templates.readingVersion() >= 2) best = dotsDecide(strokes, per, refine(strokes, per, best));
+        if (Templates.readingVersion() >= 2) best = boxOrRays(strokes, faintPicture(per, best));
         return squareOrDiamond(strokes, per, best);
+    }
+
+    /**
+     * From version 2: a picture (a puppet, a horse) in the middle must be drawn as surely as one in the ring; a faint
+     * one gives way to the closest symbol that is not a picture.
+     */
+    private static Match faintPicture(Match[] per, Match best) {
+        if (best.template() == null || !GlyphAnalyzer.PICTURES.contains(best.template().sign()) || best.score() >= GlyphAnalyzer.PICTURE_SCORE) return best;
+        Match alt = Match.NONE;
+        for (Match m : per) if (m != null && m.template() != null && !GlyphAnalyzer.PICTURES.contains(m.template().sign())) alt = better(alt, m);
+        return alt.template() != null ? alt : best;
+    }
+
+    /**
+     * From version 2: Vision is only straight rays, a Window is a box round a cross. When a Vision has a closed loop
+     * drawn in it and the Window is a close second, it is a Window. An Earth drawn with no dots and a box in it (a
+     * Window read upside down) gives way the same, with a little more room.
+     */
+    private static Match boxOrRays(List<List<Pt>> strokes, Match best) {
+        if (best.template() == null) return best;
+        double room;
+        if (best.template().sign() == SignType.VISION) room = 0.15;
+        else if (best.template().sigil() == Sigil.EARTH && dots(strokes) == 0) room = 0.2;
+        else return best;
+        if (!hasLoop(strokes)) return best;
+        Match window = exactCentre(strokes, t -> t.sign() == SignType.WINDOW);
+        return window.template() != null && window.score() >= best.score() - room ? window : best;
+    }
+
+    /** Whether some stroke closes on itself: its ends come near and it walls in an area (a ray drawn out and back does not). */
+    static boolean hasLoop(List<List<Pt>> strokes) {
+        double minX = Double.POSITIVE_INFINITY, minY = minX, maxX = -minX, maxY = -minX;
+        for (List<Pt> st : strokes) for (Pt p : st) { minX = Math.min(minX, p.x()); maxX = Math.max(maxX, p.x()); minY = Math.min(minY, p.y()); maxY = Math.max(maxY, p.y()); }
+        double size = Math.max(maxX - minX, maxY - minY);
+        if (!(size > 0)) return false;
+        for (List<Pt> st : strokes) {
+            if (st.size() < 4) continue;
+            double len = PointCloud.pathLength(st), area = 0;
+            for (int i = 0; i < st.size(); i++) {
+                Pt a = st.get(i), b = st.get((i + 1) % st.size());
+                area += a.x() * b.y() - b.x() * a.y();
+            }
+            if (len > size * 1.2 && st.get(0).dist(st.get(st.size() - 1)) < size * 0.35 && Math.abs(area) / 2 > size * size * 0.1) return true;
+        }
+        return false;
     }
 
     /**
@@ -100,7 +146,7 @@ public final class SymbolRecognizer {
             if (st.isEmpty()) continue;
             double a = Double.POSITIVE_INFINITY, b = a, c = -a, d = -a;
             for (Pt p : st) { a = Math.min(a, p.x()); c = Math.max(c, p.x()); b = Math.min(b, p.y()); d = Math.max(d, p.y()); }
-            if (Math.max(c - a, d - b) <= size * 0.16) n++;
+            if (Math.max(c - a, d - b) <= size * 0.1) n++; // the canon Wind's side ticks are a seventh of it: not dots
         }
         return n;
     }
