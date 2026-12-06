@@ -39,7 +39,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
@@ -47,7 +46,6 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
@@ -105,8 +103,10 @@ public class KnightMoralisEntity extends PathfinderMob {
      *   g = 1           BASE_* + BONUS_*.
      *
      * The difference from the base is one permanent ADD_VALUE modifier per attribute under GEAR_FIT, so sending the
-     * knights again replaces it instead of stacking. The iron sword in the knight's hand adds its own +5 on top of
-     * ATTACK_DAMAGE, as it always did.
+     * knights again replaces it instead of stacking.
+     *
+     * Knights carry no sword (1.8.2): they fight with spells only, and the same score, with the Taboo edge the hunt
+     * adds to it, is the knight's might (see {@link #might()}), which picks its spells and their power.
      */
     public static final ResourceLocation GEAR_FIT = ResourceLocation.fromNamespaceAndPath(com.fimkov.witchsatelier.WitchsAtelier.MODID, "knight_gear_fit");
     public static final double GEAR_PIVOT = 0.5;
@@ -141,6 +141,7 @@ public class KnightMoralisEntity extends PathfinderMob {
 
     /** Fits this knight to a gear score from 0 to 1, and heals it to its new full health. */
     public void fitTo(double g) {
+        might = Mth.clamp(g, 0, 1);
         fit(Attributes.MAX_HEALTH, statFor(g, FLOOR_HEALTH, BASE_HEALTH, BONUS_HEALTH) - BASE_HEALTH);
         fit(Attributes.ARMOR, statFor(g, FLOOR_ARMOR, BASE_ARMOR, BONUS_ARMOR) - BASE_ARMOR);
         fit(Attributes.ARMOR_TOUGHNESS, statFor(g, FLOOR_TOUGHNESS, BASE_TOUGHNESS, BONUS_TOUGHNESS) - BASE_TOUGHNESS);
@@ -176,7 +177,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, new TalonsGoal(this));
         goalSelector.addGoal(1, new BindGoal(this));
-        goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, true));
+        goalSelector.addGoal(2, new SpellGoal(this));
         goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.7));
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 10));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
@@ -193,8 +194,9 @@ public class KnightMoralisEntity extends PathfinderMob {
 
     @Override
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType type, SpawnGroupData data) {
-        setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
-        setDropChance(EquipmentSlot.MAINHAND, 0.02f);
+        // no sword: the palm quire their spells are carried in (the manga's memory erasure is one too)
+        setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.PALM_QUIRE.get()));
+        setDropChance(EquipmentSlot.MAINHAND, 0f);
 
         setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.CAPTURE_PENNANT.get()));
         setDropChance(EquipmentSlot.OFFHAND, 0f);
@@ -259,6 +261,7 @@ public class KnightMoralisEntity extends PathfinderMob {
             tag.putLong("Hunt", huntId);
         }
         if (leaving > 0) tag.putInt("Leaving", leaving);
+        tag.putDouble("Might", might);
         if (!broken.isEmpty()) {
             net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
             for (var b : broken) {
@@ -277,6 +280,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         quarry = tag.hasUUID("Quarry") ? tag.getUUID("Quarry") : null;
         huntId = tag.getLong("Hunt");
         leaving = tag.getInt("Leaving");
+        might = tag.contains("Might") ? Mth.clamp(tag.getDouble("Might"), 0, 1) : GEAR_PIVOT;
         broken.clear();
         var list = tag.getList("Broken", net.minecraft.nbt.Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
@@ -293,6 +297,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         super.customServerAiStep();
         if (!(level() instanceof ServerLevel sl)) return;
         if (talonsCooldown > 0) talonsCooldown--;
+        if (castCooldown > 0) castCooldown--;
         if (flying > 0) fly(sl);
         if (leaving > 0) {
             setTarget(null);
@@ -454,7 +459,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         discard();
     }
 
-    static void arrive(ServerLevel sl, Vec3 at) {
+    public static void arrive(ServerLevel sl, Vec3 at) {
         sl.sendParticles(ParticleTypes.END_ROD, at.x, at.y + 1, at.z, 30, 0.3, 0.8, 0.3, 0.05);
         sl.playSound(null, at.x, at.y, at.z, SoundEvents.ILLUSIONER_MIRROR_MOVE, SoundSource.HOSTILE, 0.8f, 0.8f);
     }
@@ -483,9 +488,15 @@ public class KnightMoralisEntity extends PathfinderMob {
 
     public int bindPose;
 
+    /** Sent when a knight starts drawing an attack glyph in the air: its casting hand comes up for {@link #CAST_POSE} ticks. */
+    public static final byte CAST_EVENT = 61;
+
+    public int castPose;
+
     @Override
     public void handleEntityEvent(byte id) {
         if (id == BIND_EVENT) bindPose = 24;
+        else if (id == CAST_EVENT) castPose = CAST_POSE;
         else super.handleEntityEvent(id);
     }
 
@@ -493,6 +504,7 @@ public class KnightMoralisEntity extends PathfinderMob {
     public void aiStep() {
         super.aiStep();
         if (level().isClientSide && bindPose > 0) bindPose--;
+        if (level().isClientSide && castPose > 0) castPose--;
     }
 
     static class BindGoal extends Goal {
@@ -528,6 +540,195 @@ public class KnightMoralisEntity extends PathfinderMob {
         @Override
         public boolean canContinueToUse() {
             return false;
+        }
+    }
+
+    /*
+     * Spells, not swords (1.8.2). A knight fights only with attack glyphs from Notes on Self-Defence, drawn in the air
+     * from its palm quire, besides the binding light (BindGoal) and Sinsinger's Talons (TalonsGoal). Every hurt is
+     * still the knight's, so Forgetting keeps the quarry at half a heart, bound or not: knights never kill.
+     *
+     * The knight's might m (0 to 1) is the score it was fitted to: the quarry's gear plus the Taboo edge of the hunt.
+     *
+     *   Water Bolts      always        2 + round(2m) bolts that soak
+     *   Hurling Gale     always        one gust, cast when the quarry comes closer than NEAR to throw them back
+     *   Stone Spear      m >= 0.35     one heavy spear
+     *   Crystal Needles  m >= 0.65     2 + round(2m) needles that go through up to three creatures
+     *
+     * The spells' power is 10m, and a knight draws one every castEvery(m) ticks: 70 at m = 0, 40 at m = 1.
+     */
+    public static final double STONE_MIGHT = 0.35, CRYSTAL_MIGHT = 0.65;
+    public static final int CAST_POSE = 22;
+
+    public enum KnightSpell { WATER_BOLTS, HURLING_GALE, STONE_SPEAR, CRYSTAL_NEEDLES }
+
+    private double might = GEAR_PIVOT;
+    private int castCooldown = 30;
+
+    /** The score this knight was fitted to, 0 to 1: its spells and their power. */
+    public double might() {
+        return might;
+    }
+
+    /** The spells a knight of this might casts at range (Hurling Gale aside, which it keeps for a quarry too close). */
+    public static java.util.List<KnightSpell> repertoire(double might) {
+        java.util.List<KnightSpell> l = new java.util.ArrayList<>(java.util.List.of(KnightSpell.WATER_BOLTS));
+        if (might >= STONE_MIGHT) l.add(KnightSpell.STONE_SPEAR);
+        if (might >= CRYSTAL_MIGHT) l.add(KnightSpell.CRYSTAL_NEEDLES);
+        return l;
+    }
+
+    public static int volley(double might) {
+        return 2 + (int) Math.round(2 * Mth.clamp(might, 0, 1));
+    }
+
+    public static int castEvery(double might) {
+        return (int) Math.round(Mth.lerp(Mth.clamp(might, 0, 1), 70, 40));
+    }
+
+    public static double spellPower(double might) {
+        return 10 * Mth.clamp(might, 0, 1);
+    }
+
+    /** The program of one of a knight's spells, cast from the hand toward {@code look}. */
+    public static SpellProgram program(KnightSpell spell, double might, Vec3 origin, Vec3 look) {
+        double power = spellPower(might);
+        int n = volley(might);
+        return switch (spell) {
+            case WATER_BOLTS -> new SpellProgram(Sigil.WATER, null, Form.BOLTS, false, origin, look, look,
+                    0.5, power, n * 4, false, false, false, 0, n, 0, false, 0);
+            case HURLING_GALE -> new SpellProgram(Sigil.WIND, null, Form.BOLTS, false, origin, look, look,
+                    0.5, power, 4, true, false, false, 0, 1, 0, false, 0);
+            case STONE_SPEAR -> new SpellProgram(Sigil.EARTH, null, Form.BOLTS, false, origin, look, look,
+                    0.5, power, 4, true, false, false, 0, 1, 0, false, 0);
+            case CRYSTAL_NEEDLES -> new SpellProgram(Sigil.CRYSTAL, null, Form.BOLTS, false, origin, look, look,
+                    0.5, power, n * 4, false, false, false, 0, n, 0, false, 0);
+        };
+    }
+
+    /** Casts the spell from this knight's hand at its target; the spell follows the hand and aims at the target. */
+    public void cast(ServerLevel sl, KnightSpell spell) {
+        LivingEntity t = getTarget();
+        Vec3 look = t != null ? t.getBoundingBox().getCenter().subtract(getEyePosition()).normalize() : getLookAngle();
+        Vec3 origin = getEyePosition().add(look.scale(0.9)).subtract(0, 0.25, 0);
+        GlyphService.startSpell(sl, null, program(spell, might, origin, look), getUUID(), true);
+        lastSpell = spell;
+        casts++;
+    }
+
+    private KnightSpell lastSpell;
+    private int casts;
+
+    /** The spell this knight cast last, and how many it has cast (for tests). */
+    public KnightSpell lastSpell() {
+        return lastSpell;
+    }
+
+    public int casts() {
+        return casts;
+    }
+
+    /** Whether this knight would fight in melee (it never does since 1.8.2: for tests). */
+    public boolean fightsInMelee() {
+        return goalSelector.getAvailableGoals().stream()
+                .anyMatch(w -> w.getGoal() instanceof net.minecraft.world.entity.ai.goal.MeleeAttackGoal);
+    }
+
+    /**
+     * The fight at range: the knight keeps between NEAR and FAR of its target, draws a glyph in the air for WIND_UP
+     * ticks (its hand up, ink tracing the ring) and casts it. A quarry worn down and bound is closed in on instead, for
+     * the Talons.
+     */
+    static class SpellGoal extends Goal {
+        static final int WIND_UP = 14;
+        static final double NEAR = 4.5, FAR = 11, RANGE = 22;
+
+        private final KnightMoralisEntity knight;
+        private int windUp;
+        private KnightSpell drawing;
+        private int repath;
+
+        SpellGoal(KnightMoralisEntity knight) {
+            this.knight = knight;
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            LivingEntity t = knight.getTarget();
+            return t != null && t.isAlive() && knight.leaving == 0;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void start() {
+            repath = 0;
+            knight.setAggressive(true);
+        }
+
+        @Override
+        public void stop() {
+            windUp = 0;
+            drawing = null;
+            knight.setAggressive(false);
+            knight.getNavigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            LivingEntity t = knight.getTarget();
+            if (t == null || !(knight.level() instanceof ServerLevel sl)) return;
+            knight.getLookControl().setLookAt(t, 30, 30);
+            double gap = knight.distanceTo(t);
+            boolean see = knight.getSensing().hasLineOfSight(t);
+            boolean take = t instanceof Player p && knight.mayTakeAlive(p);
+
+            if (--repath <= 0) {
+                repath = 10;
+                if (take || !see || gap > FAR) {
+                    knight.getNavigation().moveTo(t, take ? 1.15 : 1.0);
+                } else if (gap < NEAR - 1.5) {
+                    Vec3 away = DefaultRandomPos.getPosAway(knight, 8, 4, t.position());
+                    if (away != null) knight.getNavigation().moveTo(away.x, away.y, away.z, 1.0);
+                } else {
+                    knight.getNavigation().stop();
+                }
+            }
+
+            if (windUp > 0) {
+                Vec3 look = t.getBoundingBox().getCenter().subtract(knight.getEyePosition()).normalize();
+                Vec3 side = look.cross(new Vec3(0, 1, 0));
+                side = side.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : side.normalize();
+                Vec3 up = side.cross(look).normalize();
+                Vec3 hand = knight.getEyePosition().add(look.scale(0.8)).subtract(0, 0.2, 0);
+                double a = Math.PI * 2 * (WIND_UP - windUp) / WIND_UP;
+                for (int k = 0; k < 2; k++) {
+                    double b = a + k * Math.PI / WIND_UP;
+                    Vec3 ink = hand.add(side.scale(Math.cos(b) * 0.4)).add(up.scale(Math.sin(b) * 0.4));
+                    sl.sendParticles(ParticleTypes.SQUID_INK, ink.x, ink.y, ink.z, 1, 0, 0, 0, 0);
+                }
+                if (--windUp > 0) return;
+                if (see && !take && gap < RANGE) knight.cast(sl, drawing);
+                drawing = null;
+                knight.castCooldown = castEvery(knight.might) + knight.random.nextInt(15);
+                return;
+            }
+            if (knight.castCooldown > 0 || take || !see || gap > RANGE) return;
+            java.util.List<KnightSpell> spells = repertoire(knight.might);
+            drawing = gap < NEAR ? KnightSpell.HURLING_GALE : spells.get(knight.random.nextInt(spells.size()));
+            windUp = WIND_UP;
+            sl.broadcastEntityEvent(knight, CAST_EVENT);
+            knight.playSound(ModSounds.CLOTH_RUSTLE.get(), 0.8f, 1.2f);
+            knight.playSound(SoundEvents.BOOK_PAGE_TURN, 1f, 0.8f);
         }
     }
 

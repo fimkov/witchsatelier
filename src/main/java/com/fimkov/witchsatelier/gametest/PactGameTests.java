@@ -413,7 +413,7 @@ public final class PactGameTests {
         floor(h);
         ServerPlayer witch = witchAt(h, 5.5, 5.5);
         KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 3));
-        knight.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        knight.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.PALM_QUIRE.get()));
         knight.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.CAPTURE_PENNANT.get()));
         for (int i = 0; i < 32; i++) {
             int xp = knight.getExperienceReward(h.getLevel(), witch);
@@ -610,7 +610,7 @@ public final class PactGameTests {
                     vulnerable(bystander);
                     hunted(witch);
                     var src = h.getLevel().damageSources();
-                    // the blade, a thrown pennant, the binding light (a spell of theirs), each at full strength
+                    // a blow, a thrown pennant, an attack glyph or the binding light (spells of theirs), each at full strength
                     var pennant = new net.minecraft.world.entity.projectile.Snowball(h.getLevel(), knight);
                     for (var source : List.of(src.mobAttack(knight), src.thrown(pennant, knight), src.indirectMagic(knight, knight))) {
                         witch.setHealth(3);
@@ -633,6 +633,83 @@ public final class PactGameTests {
                     bystander.setHealth(2);
                     bystander.hurt(src.mobAttack(knight), 100);
                     if (!bystander.isAlive()) h.fail("a knight should not kill anyone");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "pact_knight_no_sword")
+    public static void knightsCarryNoSwordAndNeverFightInMelee(GameTestHelper h) {
+        floor(h);
+        KnightMoralisEntity knight = ModEntities.KNIGHT_MORALIS.get().spawn(h.getLevel(), h.absolutePos(new BlockPos(5, 1, 3)),
+                net.minecraft.world.entity.MobSpawnType.EVENT);
+        if (knight == null) { h.fail("the knight should spawn"); return; }
+        ItemStack hand = knight.getMainHandItem();
+        if (hand.is(net.minecraft.tags.ItemTags.SWORDS) || hand.getItem() instanceof net.minecraft.world.item.TieredItem)
+            h.fail("a knight should carry no blade, got " + hand);
+        if (!hand.is(ModItems.PALM_QUIRE.get())) h.fail("a knight should carry its spells in a palm quire, got " + hand);
+        if (!knight.getOffhandItem().is(ModItems.CAPTURE_PENNANT.get())) h.fail("the capture pennant should stay in the other hand");
+        if (knight.fightsInMelee()) h.fail("a knight should have no melee attack");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "pact_knight_might")
+    public static void aKnightsSpellsGrowWithItsMight(GameTestHelper h) {
+        var weak = KnightMoralisEntity.repertoire(0);
+        if (!weak.equals(List.of(KnightMoralisEntity.KnightSpell.WATER_BOLTS))) h.fail("against a beginner only water bolts, got " + weak);
+        var middling = KnightMoralisEntity.repertoire(KnightMoralisEntity.GEAR_PIVOT);
+        if (!middling.contains(KnightMoralisEntity.KnightSpell.STONE_SPEAR) || middling.contains(KnightMoralisEntity.KnightSpell.CRYSTAL_NEEDLES))
+            h.fail("middling might adds the stone spear only, got " + middling);
+        var strong = KnightMoralisEntity.repertoire(1);
+        if (!strong.containsAll(List.of(KnightMoralisEntity.KnightSpell.WATER_BOLTS, KnightMoralisEntity.KnightSpell.STONE_SPEAR,
+                KnightMoralisEntity.KnightSpell.CRYSTAL_NEEDLES))) h.fail("the strongest knight knows every attack, got " + strong);
+        if (KnightMoralisEntity.volley(0) != 2 || KnightMoralisEntity.volley(1) != 4) h.fail("volleys should run from 2 to 4 bolts");
+        if (!(KnightMoralisEntity.castEvery(1) < KnightMoralisEntity.castEvery(0))) h.fail("a mightier knight should cast more often");
+        if (!(KnightMoralisEntity.spellPower(1) > KnightMoralisEntity.spellPower(0))) h.fail("a mightier knight should cast stronger");
+        for (var spell : KnightMoralisEntity.KnightSpell.values()) {
+            SpellProgram p = KnightMoralisEntity.program(spell, 0.5, Vec3.ZERO, new Vec3(1, 0, 0));
+            if (p.form() != SpellProgram.Form.BOLTS) h.fail(spell + " should be an attack glyph's bolts, got " + p.form());
+            if (p.has(SpellProgram.BIND)) h.fail(spell + " is no binding");
+        }
+        floor(h);
+        KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 3));
+        knight.fitTo(0.9);
+        if (Math.abs(knight.might() - 0.9) > 1e-6) h.fail("the knight's might should be the score it was fitted to");
+        CompoundTag tag = new CompoundTag();
+        knight.addAdditionalSaveData(tag);
+        KnightMoralisEntity copy = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(7, 1, 3));
+        copy.readAdditionalSaveData(tag);
+        if (Math.abs(copy.might() - 0.9) > 1e-6) h.fail("the might should be saved");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "pact_knight_spells")
+    public static void aKnightFightsWithSpellsAndNeverKills(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 1.5, 5.5);
+        KnightMoralisEntity knight = h.spawn(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(9, 1, 5));
+        knight.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.PALM_QUIRE.get()));
+        float[] lowest = {20};
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    vulnerable(witch);
+                    hunted(witch);
+                    knight.hunt(witch, 7);
+                    knight.fitTo(1);
+                    witch.setHealth(6);
+                })
+                .thenWaitUntil(() -> {
+                    if (!witch.isAlive()) h.fail("the knights' spells should never kill");
+                    lowest[0] = Math.min(lowest[0], witch.getHealth());
+                    // kept unbound, so the knight goes on casting instead of closing in for the Talons
+                    witch.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                    witch.getPersistentData().remove(KnightBinding.UNTIL);
+                    witch.invulnerableTime = 0;
+                    if (knight.casts() < 3) h.fail("the knight should keep casting, cast " + knight.casts());
+                })
+                .thenExecute(() -> {
+                    if (!(lowest[0] < 6)) h.fail("the knight's spells should hurt, lowest health " + lowest[0]);
+                    if (lowest[0] < Forgetting.KEEP_HEALTH - 0.01f) h.fail("the spells should leave half a heart, got " + lowest[0]);
+                    if (knight.lastSpell() == null) h.fail("the knight should remember its last spell");
                 })
                 .thenSucceed();
     }

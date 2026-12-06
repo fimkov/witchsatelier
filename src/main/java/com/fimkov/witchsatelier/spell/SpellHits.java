@@ -47,6 +47,8 @@ public final class SpellHits {
         if (target == caster || target.getUUID().equals(caster.getUUID())) return true;
         if (target instanceof OwnableEntity own && caster.getUUID().equals(own.getOwnerUUID())) return true;
         if (target instanceof AbstractVillager) return true;
+        // knights of the order cast through each other's lines, never at each other
+        if (target instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity && caster instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity) return true;
         if (target instanceof Player && caster instanceof Player && target.level() instanceof ServerLevel sl
                 && !sl.getServer().isPvpAllowed()) return true;
         return false;

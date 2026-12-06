@@ -90,6 +90,15 @@ public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEnti
                 rightArm.xRot = Mth.lerp(t, rightArm.xRot, -0.3f);
                 body.xRot = 0.08f * t;
             }
+            // drawing an attack glyph in the air: the quire hand comes up and points at the quarry (no sword swing)
+            if (e.castPose > 0) {
+                float drawn = KnightMoralisEntity.CAST_POSE - e.castPose;
+                float t = Math.min(1, Math.min(drawn / 4f, e.castPose / 6f));
+                rightArm.xRot = Mth.lerp(t, rightArm.xRot, -1.45f + head.xRot);
+                rightArm.yRot = Mth.lerp(t, rightArm.yRot, -0.1f + head.yRot);
+                rightArm.zRot = Mth.lerp(t, rightArm.zRot, 0f);
+                body.yRot = Mth.lerp(t, body.yRot, -0.12f);
+            }
             // the black seal of memory erasure held out before the witch's eyes in the left hand
             float seal = com.fimkov.witchsatelier.client.fx.MemorySeals.raised(e.getId(),
                     net.minecraft.client.Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false));
