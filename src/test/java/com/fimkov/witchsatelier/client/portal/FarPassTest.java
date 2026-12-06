@@ -169,20 +169,27 @@ class FarPassTest {
     }
 
     @Test
-    void magicAcrossTheRimIsCutAtIt() {
+    void magicAcrossTheRimIsHandedOnWholeForTheCardToCut() {
+        // The opening is kept by the card since the far side went to vertex buffers: the screen is cut to the disc's box
+        // and the rest of the box made nearer than anything while the far side and its magic draw (FarSide.Opening).
+        // The clipper only turns quads round through the pair and leaves out those wholly outside the cone; one across
+        // the rim goes on whole, as the far side's own faces do, and is cut there by the card.
         Out out = new Out();
         FarLook.Clipper c = clipper(out);
         // a wide sheet just out of the far window: larger than the opening, so only its middle shows
         square(c, FAR.center().add(0.5, 0, 0), 4);
         c.flush();
-        assertTrue(out.v.size() >= 4 && out.v.size() % 4 == 0, "cut into quads: " + out.v.size());
+        assertEquals(4, out.v.size(), "handed on whole: " + out.v.size());
         Vec3 c0 = NEAR.center();
+        double furthest = 0;
         for (float[] q : out.v) {
             Vec3 world = new Vec3(q[0], q[1], q[2]).add(EYE);
-            double off = Math.hypot(world.x - c0.x, world.y - c0.y);
-            // half a block behind the near disc, the cone through its rim is a little wider than the disc
-            assertTrue(off < NEAR.discRadius() * 1.25, "inside the opening: " + off);
+            // carried behind the near disc, half a block back, as the far window's front is
+            assertEquals(c0.z - 0.5, world.z, 0.15);
+            furthest = Math.max(furthest, Math.hypot(world.x - c0.x, world.y - c0.y));
         }
+        // its corners lie well past the rim: nothing of it was cut here
+        assertTrue(furthest > NEAR.discRadius() * 1.25, "uncut: " + furthest);
     }
 
     @Test
