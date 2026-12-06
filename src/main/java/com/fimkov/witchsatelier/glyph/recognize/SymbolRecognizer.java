@@ -60,17 +60,36 @@ public final class SymbolRecognizer {
     }
 
     public static Match classifyCenter(List<List<Pt>> strokes) {
-        return memo('c', strokes, 0, () -> classifyCenterNow(strokes));
+        return memo(IN_CORE.get() ? 'k' : 'c', strokes, 0, () -> classifyCenterNow(strokes));
     }
+
+    /** Set while a framed core is read: an Apple is drawn alone in a plain ring, never inside a frame. */
+    static final ThreadLocal<Boolean> IN_CORE = ThreadLocal.withInitial(() -> false);
 
     private static Match classifyCenterNow(List<List<Pt>> strokes) {
         Pt[][] jittered = turns(PointCloud.normalize(strokes))[0];
         Match[] per = perTemplate(centre(), (t, bound) -> matchTurned(jittered, t, Orientation.OUTWARD, bound));
         Match best = Match.NONE;
+        if (IN_CORE.get() && Templates.readingVersion() >= 2) {
+            for (int i = 0; i < per.length; i++)
+                if (per[i].template() != null && per[i].template().sigil() == Sigil.APPLE) per[i] = new Match(per[i].template(), per[i].orientation(), Double.POSITIVE_INFINITY, 0);
+        }
         for (Match m : per) best = better(best, m);
         if (Templates.readingVersion() >= 2) best = dotsDecide(strokes, per, refine(strokes, per, best));
-        if (Templates.readingVersion() >= 2) best = boxOrRays(strokes, faintPicture(per, best));
+        if (Templates.readingVersion() >= 2) best = boxOrRays(strokes, faintPicture(per, loopless(strokes, per, best)));
         return squareOrDiamond(strokes, per, best);
+    }
+
+    /**
+     * From version 2: the canon Repetition is a circle with a wave through it. Drawn large in a ring's middle, its circle
+     * closes; a middle with no closed loop in it is no Repetition and gives way to the closest other symbol. (Small
+     * Repetitions in a band are left alone: a quick small circle often does not close.)
+     */
+    private static Match loopless(List<List<Pt>> strokes, Match[] per, Match best) {
+        if (best.template() == null || best.template().sign() != SignType.REPETITION || hasLoop(strokes)) return best;
+        Match alt = Match.NONE;
+        for (Match m : per) if (m != null && m.template() != null && m.template().sign() != SignType.REPETITION) alt = better(alt, m);
+        return alt.template() != null ? alt : best;
     }
 
     /**
@@ -146,9 +165,19 @@ public final class SymbolRecognizer {
             if (st.isEmpty()) continue;
             double a = Double.POSITIVE_INFINITY, b = a, c = -a, d = -a;
             for (Pt p : st) { a = Math.min(a, p.x()); c = Math.max(c, p.x()); b = Math.min(b, p.y()); d = Math.max(d, p.y()); }
-            if (Math.max(c - a, d - b) <= size * 0.1) n++; // the canon Wind's side ticks are a seventh of it: not dots
+            // the canon Wind's side ticks are a seventh of it: not dots; nor is a piece of a line cut where two soles meet
+            if (Math.max(c - a, d - b) <= size * 0.1 && apart(st, strokes, size * 0.04)) n++;
         }
         return n;
+    }
+
+    /** Whether no point of {@code st} comes within {@code gap} of another stroke: a dot stands apart. */
+    private static boolean apart(List<Pt> st, List<List<Pt>> strokes, double gap) {
+        for (List<Pt> o : strokes) {
+            if (o == st) continue;
+            for (Pt p : st) for (Pt q : o) if (p.dist(q) < gap) return false;
+        }
+        return true;
     }
 
     /** How many of the coarse ranking's best symbols the fine look compares. */
@@ -312,7 +341,22 @@ public final class SymbolRecognizer {
         for (Match m : signMatches(strokes, outwardAngle)) per.merge(m.template().sign(), m, (a, b) -> a.distance() <= b.distance() ? a : b);
         List<Match> out = new ArrayList<>(per.values());
         out.sort(Comparator.comparingDouble(Match::distance));
+        if (Templates.readingVersion() >= 2) boxedRegion(strokes, out);
         return out;
+    }
+
+    /**
+     * From version 2: a Region is a stem under a closed box, a Dispersion a stem over an open bowl. A hurried box can
+     * score as the bowl; when a closed loop is drawn and the Region is a close second, it is the Region.
+     */
+    private static void boxedRegion(List<List<Pt>> strokes, List<Match> rank) {
+        if (rank.size() < 2 || rank.get(0).template().sign() != SignType.DISPERSION || !hasLoop(strokes)) return;
+        for (int i = 1; i < rank.size(); i++) {
+            Match m = rank.get(i);
+            if (m.template().sign() != SignType.REGION) continue;
+            if (m.score() >= rank.get(0).score() - 0.15 && m.score() >= GlyphAnalyzer.MIN_SCORE) rank.add(0, rank.remove(i));
+            return;
+        }
     }
 
     public static List<Match> rankCenter(List<List<Pt>> strokes) {

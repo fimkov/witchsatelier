@@ -14,6 +14,12 @@
 - The canon Wind's short side strokes no longer count as the dots of Aeriforms.
 - A strike drawn through a canon Column, whose top bar is nearly as wide, leaves the Column out as it should.
 - A puppet in the middle of a ring must be drawn as surely as one in the ring; a faint one gives way to the symbol it is closest to.
+- Signs that look the same turned end over end (Bolt, Crosshair, Eye, Bend, Diamond, Float) are never read as reversed, so a hand-drawn Bolt no longer flips its spell at random.
+- On a small ring, signs crowded into the sigil come out again: a Levitation's dash, a caret over a dash, an arrow with one arm.
+- A ring of two kinds of signs (Dispersions between Regions) no longer pulls the odd ones into the more common kind.
+- A Convergence's triangle among other Convergences is not taken for a Fire side sigil; a small smudge among full-sized signs is no sign.
+- A lune's seal drawn roughly still reads as its side sigil, not as a sign; an Apple is never read inside a framed core.
+- A Wind sigil cut where two boot soles meet reads as Wind, not Aeriforms.
 
 ### README
 - The README describes the 1.8 spells, the Palm Quire, the forbidden library and the canon-only rule, and lists the mods Witch's Atelier works with.

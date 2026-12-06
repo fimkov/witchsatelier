@@ -200,6 +200,9 @@ sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 
 tasks.named('test', Test).configure {
     useJUnitPlatform()
+    // the recognizer tests draw and read thousands of glyphs: room to breathe, and a few JVMs side by side
+    maxHeapSize = '2g'
+    maxParallelForks = Math.max(1, Math.min(3, Runtime.runtime.availableProcessors().intdiv(2)))
     if (project.hasProperty('drawings')) systemProperty 'witchsatelier.drawings', project.property('drawings')
     if (project.hasProperty('ranks')) systemProperty 'witchsatelier.ranks', 'true'
     testLogging {
