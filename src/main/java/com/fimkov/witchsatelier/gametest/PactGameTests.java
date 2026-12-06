@@ -586,13 +586,53 @@ public final class PactGameTests {
 
                     struck.setHealth(4);
                     struck.hurt(h.getLevel().damageSources().mobAttack(knight), 100);
-                    if (!struck.isAlive() || struck.getHealth() < 3.99f) h.fail("a knight's killing blow should take the witch instead, health " + struck.getHealth());
-                    if (Taboo.huntOf(struck) != 0 || !MemoryFog.active(struck)) h.fail("the struck witch should go through the rite");
+                    if (!struck.isAlive() || Math.abs(struck.getHealth() - Forgetting.KEEP_HEALTH) > 0.01f)
+                        h.fail("a knight's killing blow should leave an unbound witch half a heart, health " + struck.getHealth());
+                    if (Taboo.huntOf(struck) == 0 || MemoryFog.active(struck)) h.fail("an unbound witch is not taken: only a bound one is");
 
                     free.setHealth(max * 0.4f);
                     free.hurt(h.getLevel().damageSources().generic(), max * 0.2f);
                     if (free.getHealth() > max * 0.25f) h.fail("an unbound witch should just be hurt, health " + free.getHealth());
                     if (Taboo.huntOf(free) == 0 || MemoryFog.active(free)) h.fail("an unbound witch hurt by something else is not taken");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "pact_never_kill")
+    public static void theKnightsNeverKillAWitch(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 2.5, 5.5);
+        ServerPlayer bystander = witchAt(h, 8.5, 5.5);
+        KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 2));
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    vulnerable(witch);
+                    vulnerable(bystander);
+                    hunted(witch);
+                    var src = h.getLevel().damageSources();
+                    // the blade, a thrown pennant, the binding light (a spell of theirs), each at full strength
+                    var pennant = new net.minecraft.world.entity.projectile.Snowball(h.getLevel(), knight);
+                    for (var source : List.of(src.mobAttack(knight), src.thrown(pennant, knight), src.indirectMagic(knight, knight))) {
+                        witch.setHealth(3);
+                        vulnerable(witch);
+                        witch.invulnerableTime = 0;
+                        witch.hurt(source, 100);
+                        if (witch.getHealth() > 2.99f) h.fail("the " + source.getMsgId() + " should still hurt, health " + witch.getHealth());
+                        if (!witch.isAlive() || witch.getHealth() < Forgetting.KEEP_HEALTH - 0.01f)
+                            h.fail("a knight's " + source.getMsgId() + " should leave half a heart, health " + witch.getHealth());
+                    }
+                    // a fall right after a knight's blow throws her
+                    witch.setHealth(3);
+                    witch.setLastHurtByMob(knight);
+                    vulnerable(witch);
+                    witch.invulnerableTime = 0;
+                    witch.hurt(src.fall(), 100);
+                    if (!witch.isAlive() || witch.getHealth() < Forgetting.KEEP_HEALTH - 0.01f) h.fail("a fall after a knight's blow should not kill, health " + witch.getHealth());
+                    if (Taboo.huntOf(witch) == 0 || MemoryFog.active(witch)) h.fail("an unbound witch is never taken, only hurt");
+                    // someone the knights are not hunting is not killed by them either
+                    bystander.setHealth(2);
+                    bystander.hurt(src.mobAttack(knight), 100);
+                    if (!bystander.isAlive()) h.fail("a knight should not kill anyone");
                 })
                 .thenSucceed();
     }

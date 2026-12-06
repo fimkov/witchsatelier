@@ -44,8 +44,9 @@ import java.util.List;
  * The Knights Moralis do not kill the witch they hunt: they take her and erase what she knows of forbidden magic.
  * <p>
  * Capture: while a hunt is on, a blow that would leave the hunted player below {@link #CAPTURE_HEALTH} of their health
- * while the knights' binding light holds them ({@link KnightBinding}), or any knight's blow that would kill them, does
- * no harm; the rite of forgetting runs instead. Sinsinger's Talons end in the same rite.
+ * while the knights' binding light holds them ({@link KnightBinding}) does no harm; the rite of forgetting runs instead.
+ * Sinsinger's Talons, which take only a witch held by the pennant, end in the same rite. The knights never kill: nothing
+ * of theirs ({@link #byKnight}) leaves a player with less than half a heart, bound or not.
  * <p>
  * The rite ({@link #rite}): the player's screen is rubbed out to white like a page and comes back, they are left dizzy
  * and weak for a minute, every forbidden glyph they carry is rubbed out (pages, crumpled pages, palm quires, Glyph
@@ -54,6 +55,8 @@ import java.util.List;
  * debt are over, the knights go, and the villagers nearby forget what they saw ({@link Witnesses#forgetAll}).
  */
 public final class Forgetting {
+    /** What a knight's harm always leaves a player: half a heart. */
+    public static final float KEEP_HEALTH = 1f;
     /** The share of their health below which a bound, hunted player is taken. */
     public static final float CAPTURE_HEALTH = 0.3f;
     /** How long the rite leaves the player dizzy and weak. */
@@ -69,8 +72,21 @@ public final class Forgetting {
     public static boolean captures(ServerPlayer p, DamageSource source, float healthLeft) {
         if (p.isCreative() || p.isSpectator() || !p.isAlive() || Taboo.huntOf(p) == 0) return false;
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return false;
-        if (KnightBinding.isBound(p) && healthLeft < p.getMaxHealth() * CAPTURE_HEALTH) return true;
-        return source.getEntity() instanceof KnightMoralisEntity && healthLeft <= 0;
+        return KnightBinding.isBound(p) && healthLeft < p.getMaxHealth() * CAPTURE_HEALTH;
+    }
+
+    /** How long after a knight's blow a fall still counts as the knight's doing. */
+    static final int KNOCK_FALL_TICKS = 100;
+
+    /**
+     * Whether this harm comes from a knight: its blade, its thrown pennant, its binding light or any spell it cast, or
+     * a fall soon after a knight struck or threw the player.
+     */
+    public static boolean byKnight(ServerPlayer p, DamageSource source) {
+        if (source.getEntity() instanceof KnightMoralisEntity || source.getDirectEntity() instanceof KnightMoralisEntity) return true;
+        if (source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile pr && pr.getOwner() instanceof KnightMoralisEntity) return true;
+        return source.is(DamageTypeTags.IS_FALL) && p.getLastHurtByMob() instanceof KnightMoralisEntity
+                && p.tickCount - p.getLastHurtByMobTimestamp() < KNOCK_FALL_TICKS;
     }
 
     /** Last word on a blow to a player (after armour and the like): a capturing blow does nothing and the rite runs. */
@@ -78,9 +94,15 @@ public final class Forgetting {
         if (!(e.getEntity() instanceof ServerPlayer p) || e.getNewDamage() <= 0) return;
         // absorption is taken after this event, so only what gets past it reaches the health
         float dealt = Math.max(0, e.getNewDamage() - p.getAbsorptionAmount());
-        if (dealt <= 0 || !captures(p, e.getSource(), p.getHealth() - dealt)) return;
-        e.setNewDamage(0);
-        rite(p, e.getSource().getEntity() instanceof KnightMoralisEntity k ? k : null);
+        if (dealt <= 0) return;
+        if (captures(p, e.getSource(), p.getHealth() - dealt)) {
+            e.setNewDamage(0);
+            rite(p, e.getSource().getEntity() instanceof KnightMoralisEntity k ? k : null);
+            return;
+        }
+        // the knights take a witch alive and only ever erase: nothing of theirs leaves her with less than half a heart
+        if (p.getHealth() - dealt < KEEP_HEALTH && byKnight(p, e.getSource()) && !e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY))
+            e.setNewDamage(p.getAbsorptionAmount() + Math.max(0, p.getHealth() - KEEP_HEALTH));
     }
 
     /** The rite of forgetting on this player; {@code by} is the knight that took them, if any. */

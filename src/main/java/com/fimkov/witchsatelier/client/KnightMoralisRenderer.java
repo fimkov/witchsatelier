@@ -90,6 +90,14 @@ public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEnti
                 rightArm.xRot = Mth.lerp(t, rightArm.xRot, -0.3f);
                 body.xRot = 0.08f * t;
             }
+            // the black seal of memory erasure held out before the witch's eyes in the left hand
+            float seal = com.fimkov.witchsatelier.client.fx.MemorySeals.raised(e.getId(),
+                    net.minecraft.client.Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false));
+            if (seal > 0) {
+                leftArm.xRot = Mth.lerp(seal, leftArm.xRot, -1.55f + head.xRot * 0.5f);
+                leftArm.yRot = Mth.lerp(seal, leftArm.yRot, 0.25f);
+                leftArm.zRot = Mth.lerp(seal, leftArm.zRot, 0f);
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -39,6 +40,24 @@ public final class MemorySeals {
         var mc = Minecraft.getInstance();
         if (mc.level == null) return;
         SEALS.add(new Seal(p.knight(), p.target(), mc.level.getGameTime()));
+    }
+
+    /**
+     * How far the knight {@code knight} has its arm raised with the seal, from 0 (down) to 1 (held out): up over the
+     * first few ticks, down again at the end.
+     */
+    public static float raised(int knight, float partialTick) {
+        var mc = Minecraft.getInstance();
+        if (mc.level == null || SEALS.isEmpty()) return 0;
+        double now = mc.level.getGameTime() + partialTick;
+        float best = 0;
+        for (Seal s : SEALS) {
+            if (s.knight() != knight) continue;
+            double age = now - s.start();
+            if (age < 0 || age > HOLD) continue;
+            best = Math.max(best, (float) Math.min(1, Math.min(age / 5, (HOLD - age) / 5)));
+        }
+        return best;
     }
 
     public static void onRenderLevel(RenderLevelStageEvent e) {
@@ -73,8 +92,11 @@ public final class MemorySeals {
         toward = new Vec3(toward.x, 0, toward.z);
         if (toward.lengthSqr() < 1e-4) toward = target.getViewVector(pt);
         toward = toward.normalize();
-        // brought up to the face over the first few ticks, then pressed close
-        double reach = age < 8 ? 0.7 - 0.45 * (age / 8) : 0.25;
+        // held out at the end of the knight's raised arm and brought up before her eyes over the first few ticks:
+        // as close to her face as the knight's reach allows, never pressed into it
+        double apart = knight != null ? Math.sqrt(Math.pow(knight.getX() - target.getX(), 2) + Math.pow(knight.getZ() - target.getZ(), 2)) : 1;
+        double held = Mth.clamp(apart - 0.8, 0.32, 0.6);
+        double reach = age < 8 ? held + 0.35 * (1 - age / 8) : held;
         Vec3 c = face.add(toward.scale(reach)).add(0, -TALL * 0.32, 0);
         Vec3 right = new Vec3(-toward.z, 0, toward.x).scale(WIDE / 2);
         Vec3 up = new Vec3(0, TALL / 2, 0);
