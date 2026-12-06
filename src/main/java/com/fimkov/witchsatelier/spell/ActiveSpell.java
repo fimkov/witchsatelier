@@ -87,6 +87,8 @@ public final class ActiveSpell {
     public final boolean handheld;
 
     public boolean worn;
+    /** A Pyreball: its fx carries GlyphService.PYRE_FX, so a Drawn client draws the ball itself. */
+    public boolean pyre;
 
     public double toughness = 1;
 
@@ -1973,8 +1975,11 @@ public final class ActiveSpell {
         double size = Math.min(0.8, 0.3 + p.radius() * 0.15);
         fxLength = 0;
         fxWidth = (float) size;
-        level.sendParticles(Drawn.flame(ParticleTypes.FLAME, 1.3f), ball.x, ball.y, ball.z, 2, size * 0.4, size * 0.4, size * 0.4, 0.004);
-        if (age % 4 == 0) level.sendParticles(Drawn.flame(ParticleTypes.SMALL_FLAME, 0.8f), ball.x, ball.y + size * 0.4, ball.z, 2, size * 0.3, 0.1, size * 0.3, 0.01);
+        pyre = true;
+        // the Classic style keeps its vanilla flames; the Drawn style draws one inked ball of flame round the food instead
+        // (SpellFxClient#pyreball), as Coco's yams sit in the fire (ch. 8), not a spray of loose tongues
+        level.sendParticles(Drawn.classicOnly(ParticleTypes.FLAME), ball.x, ball.y, ball.z, 2, size * 0.4, size * 0.4, size * 0.4, 0.004);
+        if (age % 4 == 0) level.sendParticles(Drawn.classicOnly(ParticleTypes.SMALL_FLAME), ball.x, ball.y + size * 0.4, ball.z, 2, size * 0.3, 0.1, size * 0.3, 0.01);
         if (age % 30 == 1) level.playSound(null, ball.x, ball.y, ball.z, SoundEvents.FIRE_AMBIENT, SoundSource.BLOCKS, 0.6f, 0.9f + level.random.nextFloat() * 0.2f);
         if (!handheld && (age == 1 || age % 40 == 0)) {
             BlockPos at = BlockPos.containing(ball);

@@ -95,6 +95,8 @@ public final class GlyphService {
     public static final int WORN_FX = 1 << 20;
 
     public static final int WORN_SINKING = 1 << 21;
+    /** On a spell's fx: it is a Pyreball, whose ball the client draws (in the Drawn style) round what it cooks. */
+    public static final int PYRE_FX = 1 << 29;
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Map<ResourceKey<Level>, Map<Long, ActiveSpell>> ACTIVE = new HashMap<>();
@@ -1302,7 +1304,7 @@ public final class GlyphService {
         Vec3 o = p.origin(), n = p.normal(), d = p.direction();
 
         Vec3 near = s.handheld ? o : Ships.seen(level, o.subtract(n.scale(0.2)));
-        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0);
+        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0) | (s.pyre ? PYRE_FX : 0);
         Net.toNear(level, near, 96, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),
                 s.handheld && !s.worn, s.caster == null ? InkStroke.NOBODY : s.caster, o.x, o.y, o.z, (float) n.x, (float) n.y, (float) n.z,
                 (float) d.x, (float) d.y, (float) d.z, (float) p.radius(), s.fxLength, s.fxWidth, ticksLeft, p.duration(), mods));

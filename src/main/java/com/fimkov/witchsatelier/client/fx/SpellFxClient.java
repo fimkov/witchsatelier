@@ -249,7 +249,7 @@ public final class SpellFxClient {
         double time = mc.level.getGameTime() + pt;
         VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.GLOW);
         LocalPlayer me = mc.player;
-        List<Object[]> waterJets = new ArrayList<>(), rains = new ArrayList<>(), clouds = new ArrayList<>();
+        List<Object[]> waterJets = new ArrayList<>(), rains = new ArrayList<>(), clouds = new ArrayList<>(), pyres = new ArrayList<>();
         // the axes of the view's plane, for what faces the eye (a lantern's light)
         Vec3 faceLeft = new Vec3(camera.getLeftVector()), faceUp = new Vec3(camera.getUpVector());
 
@@ -331,6 +331,12 @@ public final class SpellFxClient {
                     }
                 }
                 case LIFT -> {
+                    if ((p.mods() & GlyphService.PYRE_FX) != 0) {
+                        // a Pyreball: no lift column or dome, a flat warm spot on the glyph and the inked ball round the food
+                        pyres.add(new Object[]{ringAt, n, radius, pyreBall(mc, p, o, n, d, pt).subtract(cam), (double) p.width(),
+                                life * fade, (double) p.id()});
+                        break;
+                    }
                     if (!OFF.contains("column")) column(vc, m, lo, n, p.width(), p.length(), color, 0.22 * life * fade);
                     if (!OFF.contains("cloud")) clouds.add(new Object[]{lo.add(n.scale(0.05)), Math.min(0.9, Math.max(0.4, radius * 0.45)), color, life * fade, (double) p.id()});
                 }
@@ -415,6 +421,17 @@ public final class SpellFxClient {
                 for (Object[] c : clouds) liftCloud(cv, m, (Vec3) c[0], up, left, (double) c[1], (int) c[2], (double) c[3], (double) c[4], time);
                 buffers.endBatch(WitchRenderTypes.CLOUD);
             }
+        }
+        if (!pyres.isEmpty()) {
+            VertexConsumer veil = buffers.getBuffer(WitchRenderTypes.VEIL);
+            for (Object[] q : pyres) {
+                Vec3 spotAt = (Vec3) q[0], sn = (Vec3) q[1];
+                double alpha = (double) q[5];
+                warmSpot(veil, m, spotAt.add(sn.scale(0.01)), basis(sn), (double) q[2] * 0.75, alpha);
+                if (DrawnFx.drawn() && !OFF.contains("pyreball"))
+                    pyreball(veil, m, (Vec3) q[3], (double) q[4], alpha, time, (double) q[6]);
+            }
+            buffers.endBatch(WitchRenderTypes.VEIL);
         }
         if (!waterJets.isEmpty() || !rains.isEmpty()) {
             VertexConsumer veil = buffers.getBuffer(WitchRenderTypes.VEIL);
@@ -897,6 +914,127 @@ public final class SpellFxClient {
             v(vc, m, p1, color, a);
             v(vc, m, p1.add(n.scale(h)), color, 0);
             v(vc, m, p0.add(n.scale(h)), color, 0);
+        }
+    }
+
+    /** A Pyreball's ball, in world space: as ActiveSpell#pyreball places it (above the glyph, or beside the caster's head). */
+    private static Vec3 pyreBall(Minecraft mc, Payloads.SpellFx p, Vec3 o, Vec3 n, Vec3 d, float pt) {
+        if (p.handheld()) {
+            var c = mc.level.getPlayerByUUID(p.caster());
+            if (c == null) return o;
+            Vec3 look = c.getViewVector(pt);
+            Vec3 right = look.cross(new Vec3(0, 1, 0));
+            right = right.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : right.normalize();
+            return c.getEyePosition(pt).add(right.scale(0.7)).add(0, 0.35, 0);
+        }
+        Vec3 lean = d.subtract(n.scale(d.dot(n)));
+        double height = 1.2 + p.radius() * 0.3;
+        Vec3 from = o.add(n.scale(0.3)), to = o.add(n.scale(height));
+        var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(from, to, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+        if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) to = hit.getLocation().subtract(n.scale(0.8));
+        if (to.distanceTo(o) < 0.6) to = o.add(n.scale(0.6));
+        return to.add(lean.scale(0.8));
+    }
+
+    static final int PYRE_FILL = 0xFFB347, PYRE_CORE = 0xFFF1D8, PYRE_PEN = 0x8A2C10, PYRE_PEN_HOT = 0xC2491A, PYRE_SPOT = 0xD6AA78;
+
+    /** The flat warm light a Pyreball casts on its glyph: one tone, no dome. */
+    private static void warmSpot(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3[] ab, double r, double alpha) {
+        int a = (int) (Math.min(1, alpha) * 0.42 * 255), seg = 24;
+        for (int i = 0; i < seg; i++) {
+            double t0 = i * Math.PI * 2 / seg, t1 = (i + 1) * Math.PI * 2 / seg;
+            v(vc, m, c, PYRE_SPOT, a);
+            v(vc, m, c, PYRE_SPOT, a);
+            v(vc, m, c.add(ab[0].scale(Math.cos(t1) * r)).add(ab[1].scale(Math.sin(t1) * r)), PYRE_SPOT, a);
+            v(vc, m, c.add(ab[0].scale(Math.cos(t0) * r)).add(ab[1].scale(Math.sin(t0) * r)), PYRE_SPOT, a);
+        }
+    }
+
+    /** The edge of the Pyreball's flame at angle {@code a} from the top: round below, two or three tips flickering above. */
+    static double pyreEdge(double a, double r, double f, int tips, double amp) {
+        double up = Math.cos(a);
+        if (up <= 0.1) return r;
+        double wave = Math.pow(Math.abs(Math.sin(a * tips + f * 0.9)), 3);
+        return r + r * (0.15 + amp * wave) * up * up;
+    }
+
+    /**
+     * The Pyreball in the Drawn style (approved mock D, 2026-12-06): one ball of flame wrapped round the food it cooks,
+     * flat warm fill, a warm pen line, a paper-pale middle where the food shows, and three thin flame lines drawn over
+     * the food. It faces the eye; the fill lies behind the ball's middle and the lines before it, so the food (an item
+     * entity, drawn first with depth) sits inside the fire.
+     */
+    private static void pyreball(VertexConsumer vc, Matrix4f m, Vec3 c, double size, double alpha, double time, double seed) {
+        if (alpha <= 0.01 || c.lengthSqr() < 0.04) return;
+        Vec3 away = c.normalize();
+        Vec3 right = away.cross(new Vec3(0, 1, 0));
+        right = right.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : right.normalize();
+        Vec3 up = right.cross(away).normalize();
+        double r = Math.max(0.3, size * 0.85);
+        double f = time / 3 + Math.floorMod((long) seed, 31L);
+        int a = (int) (Math.min(1, alpha) * 235);
+        int seg = 48;
+        // the outer flame, behind the food
+        Vec3 back = c.add(away.scale(0.34));
+        Vec3[] rim = new Vec3[seg];
+        for (int i = 0; i < seg; i++) {
+            double t = i * Math.PI * 2 / seg, rr = pyreEdge(t, r, f, 3, 0.8);
+            rim[i] = back.add(right.scale(Math.sin(t) * rr * 0.95)).add(up.scale(Math.cos(t) * rr));
+        }
+        for (int i = 0; i < seg; i++) {
+            v(vc, m, back, PYRE_FILL, a);
+            v(vc, m, back, PYRE_FILL, a);
+            v(vc, m, rim[(i + 1) % seg], PYRE_FILL, a);
+            v(vc, m, rim[i], PYRE_FILL, a);
+        }
+        // the pen line round it, a little nearer the eye than the fill
+        Vec3 nearer = away.scale(-0.02);
+        double pen = r * 0.045;
+        for (int i = 0; i < seg; i++) {
+            Vec3 p0 = rim[i].add(nearer), p1 = rim[(i + 1) % seg].add(nearer);
+            Vec3 side = p1.subtract(p0).cross(away);
+            side = side.lengthSqr() < 1e-9 ? up : side.normalize();
+            Vec3 o0 = side.scale(pen * 0.5);
+            v(vc, m, p0.subtract(o0), PYRE_PEN, a);
+            v(vc, m, p1.subtract(o0), PYRE_PEN, a);
+            v(vc, m, p1.add(o0), PYRE_PEN, a);
+            v(vc, m, p0.add(o0), PYRE_PEN, a);
+        }
+        // the paper-pale middle the food shows in
+        Vec3 core = c.add(away.scale(0.30)).add(up.scale(-r * 0.12));
+        double cr = r * 0.66;
+        Vec3 prev = null;
+        for (int i = 0; i <= seg; i++) {
+            double t = i * Math.PI * 2 / seg, rr = pyreEdge(t, cr, f + 2, 2, 0.4);
+            Vec3 q = core.add(right.scale(Math.sin(t) * rr * 0.95)).add(up.scale(Math.cos(t) * rr));
+            if (prev != null) {
+                v(vc, m, core, PYRE_CORE, a);
+                v(vc, m, core, PYRE_CORE, a);
+                v(vc, m, q, PYRE_CORE, a);
+                v(vc, m, prev, PYRE_CORE, a);
+            }
+            prev = q;
+        }
+        // three thin flame lines licking up over the food, before it
+        Vec3 front = c.add(away.scale(-0.34));
+        double lw = r * 0.022;
+        for (int k = -1; k <= 1; k++) {
+            Vec3 last = null;
+            for (int j = 0; j <= 8; j++) {
+                double u = j / 8.0;
+                double x = k * r * 0.28 + Math.sin(f * 0.9 + u * 3 + k) * r * 0.06;
+                Vec3 q = front.add(right.scale(x)).add(up.scale(r * (0.3 - 0.75 * u)).scale(-1));
+                if (last != null) {
+                    Vec3 o0 = right.scale(lw * (1 - u * 0.7));
+                    int la = (int) (a * (1 - u * 0.5));
+                    v(vc, m, last.subtract(o0), PYRE_PEN_HOT, la);
+                    v(vc, m, q.subtract(o0), PYRE_PEN_HOT, la);
+                    v(vc, m, q.add(o0), PYRE_PEN_HOT, la);
+                    v(vc, m, last.add(o0), PYRE_PEN_HOT, la);
+                }
+                last = q;
+            }
         }
     }
 
