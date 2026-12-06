@@ -9,14 +9,16 @@ Minecraft 1.21.1 · NeoForge · [Wiki](https://fimkov.github.io/witchsatelier-wi
 **Drawing magic**
 - Draw glyphs by hand on any block face (floors, walls, ceilings, across several blocks), on paper, in a Palm Quire, on boots and on artifacts.
 - The spell wakes the moment the ring closes, and stops when the ring is broken, rubbed out or the block under it is gone.
-- 8 sigils (Fire, Water, Earth, Wind, Light, Crystal, Wind Underfoot, Aeriforms) and 25 signs; reversed signs give the opposite effect.
+- 8 sigils (Fire, Water, Earth, Wind, Light, Crystal, Wind Underfoot, Aeriforms) and 27 signs, drawn in their canon shapes; reversed signs give the opposite effect. New drawings are read only with the canon shapes; glyphs drawn before 1.7.0 keep working.
 - How it is drawn matters: a bigger ring makes a bigger, stronger spell, a lopsided layout bends it, a careless hand misfires.
-- 51 grimoire spells, from Pillar of Flame and Wall Breaker to Windowway portals, Birds of Light, a Water Horse, a Wall of Wind and a floating Pyreball that cooks your supper.
+- Grimoire spells from Pillar of Flame and Wall Breaker to Windowway portals, Birds of Light, a Water Horse, a Wall of Wind and a floating Pyreball that cooks your supper.
+- Notes on Self-Defence, two volumes of attack spells: bolts of every element, Firewall, Rising Wave, Water Whip, Gale Slash, Light Beam, Updraft, Stoop and more.
 - A quick-close key for prepared pages and an imagined-ring technique.
+- A Palm Quire of up to 64 named pages, with a spell menu on the middle mouse button: point at a page and let go to cast it.
 
 **Spellbuilding**
 - Rings inside rings, as deep as you like: every band adds its own layer to the spell at the heart.
-- Sigils beside the middle one mix their elements in: Floating Drops, Rainflinger, Beast Repellent. Like the old books draw them, they sit in small circles in lunes cut from the rim, and the middle sigil can have a ring of its own.
+- Sigils beside the middle one mix their elements in: Floating Drops, Rainflinger, Beast Repellent, and in a fight they react: Firestorm, Rime, Mud, Sandstorm, Prism. Like the old books draw them, they sit in small circles in lunes cut from the rim, and the middle sigil can have a ring of its own.
 - Big signs make a strong spell, small ones a weak one; a longer sign on one side pulls the spell that way.
 - Region signs say where a spell may happen: inside the ring, outside it, on its line, or to one side.
 - A straight line struck through a sign switches it off; Columns turned inward lay the element flat.
@@ -47,7 +49,8 @@ Minecraft 1.21.1 · NeoForge · [Wiki](https://fimkov.github.io/witchsatelier-wi
 **The Pact**
 - Brimhats cast real glyphs; the Stranger trades inks, pens and Silverwood.
 - Forbidden magic, and magic made where villagers can see it, draw the Knights Moralis, who keep hunting until the debt is paid.
-- A villager who sees magic made runs for the village bell; a Seal of Obliviation takes the sighting back. Knights try to take a witch alive and erase instead of kill.
+- The forbidden library: a Brimmed Cap's Notebook of twelve curses (Spike, Marionette, Time Reversal, Skin Glyph and others), each weighing on the debt.
+- A villager who sees magic made runs for the village bell; a Seal of Obliviation takes the sighting back. The knights never kill: they bind a witch and erase her memory of forbidden magic.
 - What forbidden magic does, only forbidden ink undoes: a petrified creature wakes fully only to a restoring glyph in blood ink.
 
 **The world**
@@ -55,7 +58,12 @@ Minecraft 1.21.1 · NeoForge · [Wiki](https://fimkov.github.io/witchsatelier-wi
 - Advancements for the things a witch learns the hard way.
 
 **Compatibility**
-- Create Aeronautics: a levitation glyph on a ship's underside flies the ship.
+- Create: Glyph Plates keep their spells going on moving contraptions, and the Glyph Press stamps a plate's glyph onto blank plates on a belt or depot.
+- Create Aeronautics (Sable): a levitation glyph on a ship's underside flies the ship.
+- Iris and shader packs: windows draw their far side into the world, where the pack lights it; spell effects stay readable under a pack.
+- Sodium and Embeddium: windows draw their far side without a second level pass, so the renderer's own section lists are kept.
+- Dynamic lights (LambDynamicLights and the like): a light held before a window shines on its far side.
+- WATUT: the drawing pose holds over WATUT's screen pose.
 - EMI and JEI: recipes, info pages and an Awakening category with each artifact's glyph.
 
 ## Waymarked Windowways

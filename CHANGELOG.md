@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.8.1
+
+### Knights Moralis
+- The knights never kill. Their blows, thrown pennants, binding light, spells and the fall after their knockback leave a witch at half a heart at least.
+- The rite of forgetting only takes a witch who is bound, by the pennant or by binding light. Until then the knights wear her down, and no blow of theirs leads to the rite.
+- In the rite the knight raises its arm and holds the seal before the witch's face.
+
+### Glyph shapes
+- The 1.8.0 change read some unchanged signs worse: the other drawn shapes of signs the canon pass did not change (Column, Levitation and others) are read again. Only the old shapes of signs the canon replaced are left out for new drawings.
+- A Repetition keeps its own circle: it is no longer taken for a frame and read as a Bolt.
+- A box round a cross reads as a Window, not as Vision, and not as an Earth when seen upside down.
+- The canon Wind's short side strokes no longer count as the dots of Aeriforms.
+- A strike drawn through a canon Column, whose top bar is nearly as wide, leaves the Column out as it should.
+- A puppet in the middle of a ring must be drawn as surely as one in the ring; a faint one gives way to the symbol it is closest to.
+
+### README
+- The README describes the 1.8 spells, the Palm Quire, the forbidden library and the canon-only rule, and lists the mods Witch's Atelier works with.
+
 ## 1.8.0: Combat Update
 
 ### Attack spells (Notes on Self-Defence)
@@ -48,7 +66,7 @@
 - With a quire in hand, the middle mouse button (rebindable) opens its spell menu: the drawn pages on a ring round the crosshair, by name and glyph, twelve at a time (the wheel shows more). Point at one and let go, or click it, to turn to that page and close its ring. Pick-block waits while a quire is held.
 
 ### Glyph shapes
-- New drawings are read only with the canon shapes; glyphs drawn before 1.7.0 keep working. More ink added to an old glyph makes it a new drawing. Marks with no canon shape (Apple, Horse, Tread, Float) keep the one they have.
+- New drawings are read only with the canon shapes; glyphs drawn before 1.7.0 keep working. More ink added to an old glyph makes it a new drawing. Only the old shapes of signs the canon replaced are left out (see 1.8.1).
 
 ### Glyph Plates
 - A plate switched off shows it the canon way: the gate of its ring, a short arc at the bottom, is slid out and raised, leaving the ring open; switched on, the ring is whole again.
