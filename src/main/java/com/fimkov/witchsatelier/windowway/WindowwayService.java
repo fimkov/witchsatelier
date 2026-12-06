@@ -488,6 +488,34 @@ public final class WindowwayService {
         o.gaps.clear();
     }
 
+    /**
+     * Every open window that looks out at {@code pos} in {@code level}: its far window there is joined back to it, not
+     * shut, and neither end drawn in blood (a private window keeps its sounds too), with {@code pos} in front of that
+     * far window and within {@code reach} of it. Hands on the window and the far window it looks out of.
+     */
+    /** What {@link #lookingAt} hands on: the near window, the level it stands in, and the far window it looks out of. */
+    interface Looking {
+        void accept(ServerLevel nearLevel, PortalFrame near, PortalFrame far);
+    }
+
+    static void lookingAt(ServerLevel level, Vec3 pos, double reach, Looking each) {
+        MinecraftServer server = level.getServer();
+        for (Map<Long, Open> m : OPEN.values()) {
+            for (Open o : m.values()) {
+                PortalFrame f = o.frame;
+                if (f == null || f.link() < 0 || f.has(PortalFrame.SHUT)) continue;
+                Dest d = dest(server, f.link());
+                if (d == null || d.level() != level || !d.live()) continue;
+                PortalFrame far = d.frame();
+                if (far.has(PortalFrame.SHUT) || far.side(pos) <= 0 || far.center().distanceToSqr(pos) > reach * reach) continue;
+                if (d.station() != null && d.station().blood()) continue;
+                Station mine = WindowwayNetwork.get(server).byFrame(f.id());
+                if (mine != null && mine.blood()) continue;
+                each.accept(o.level, f, far);
+            }
+        }
+    }
+
     /** Where a link leads, or null when nothing is there any more. */
     public static Dest dest(MinecraftServer server, long frameId) {
         if (frameId < 0) return null;

@@ -83,7 +83,34 @@ final class FarSide {
     private static final RenderType[] LAYERS = {RenderType.solid(), RenderType.cutoutMipped(), RenderType.cutout(), RenderType.translucent(), RenderType.tripwire()};
 
     private static final Map<Long, View> VIEWS = new HashMap<>();
-    private static int depthCopy = -1, depthW, depthH;
+    /** What the depth was in an opening's box before it was punched: of a far side, and of a window seen inside one. */
+    private static final DepthCopy MAIN_DEPTH = new DepthCopy(), NESTED_DEPTH = new DepthCopy();
+
+    /** A copy of part of the depth buffer: the whole of it is allocated, only the box asked for is copied. */
+    static final class DepthCopy {
+        int id = -1;
+        private int w, h;
+
+        /** Copies the box {@code x0..x1, y0..y1} of the viewport {@code vp} from the target bound for drawing. */
+        void take(int[] vp, int x0, int y0, int x1, int y1) {
+            if (id < 0) id = GlStateManager._genTexture();
+            GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+            GlStateManager._bindTexture(id);
+            int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+            if (read != draw) GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, draw);
+            if (vp[2] != w || vp[3] != h) {
+                GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+                GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+                GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE);
+                GL11.glCopyTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_DEPTH_COMPONENT32F, vp[0], vp[1], vp[2], vp[3], 0);
+                w = vp[2];
+                h = vp[3];
+            } else if (x1 > x0 && y1 > y0) {
+                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, x0, y0, vp[0] + x0, vp[1] + y0, x1 - x0, y1 - y0);
+            }
+            if (read != draw) GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+        }
+    }
     private static long frame;
 
     /** A block changed on the client; any far side that shows it re-meshes the sections around it. */
@@ -147,6 +174,11 @@ final class FarSide {
     /** Iris draws its shadow map with the level's own stage events; the far side stays out of it. */
     static boolean shadowPass() {
         return IrisHook.shadowPass();
+    }
+
+    /** With a shader pack, binds the target it draws blocks into and returns true; otherwise leaves the main one bound. */
+    static boolean bindLevelTarget() {
+        return IrisHook.bindBlockTarget();
     }
 
     /** Whether a shader pack is drawing the level right now. */
@@ -217,21 +249,32 @@ final class FarSide {
         List<Section> shown = view.visible(cone, ox, oy, oz, share, lights);
         // everything from here to the end of the opening is kept inside the disc by the card itself: the screen is cut
         // to the disc's box, and the rest of that box is made nearer than anything for as long as the far side draws
+        double time = level.getGameTime() + e.getPartialTick().getGameTimeDeltaPartialTick(false);
+        // windows inside the far side that show their own far side (one level deep), the rest a plain disc
+        List<PortalFrame> through = view.level != null && c.length() < NESTED_REACH ? nestedWindows(view, cam) : List.of();
+        List<Later> inner = new ArrayList<>();
         hole.open(mc);
         try {
             for (int l : OPAQUE) drawLayer(view, shown, l, m, null, lights, ox, oy, oz, buffers);
-            nestedDiscs(view, cone, cam, ox, oy, oz, level.getGameTime() + e.getPartialTick().getGameTimeDeltaPartialTick(false));
+            nestedDiscs(view, cone, cam, ox, oy, oz, time, through);
             // a snapshot holds no creatures and no block entities: through it only the blocks are seen
             if (view.level != null) {
                 long thingsStarted = System.nanoTime();
                 things(view, cone, cam, e, mc, buffers, share.reach());
                 if (TIMING) statThingsNanos += System.nanoTime() - thingsStarted;
             }
+            if (!through.isEmpty()) {
+                long nestedStarted = System.nanoTime();
+                drawNested(view, hole, through, cam, mc, buffers, inner, time, cone, ox, oy, oz);
+                if (TIMING) statNestedNanos += System.nanoTime() - nestedStarted;
+            }
         } finally {
             hole.close(mc);
         }
-        LATER.add(new Later(view, cone, shown, m, ox, oy, oz, lights, cam, hole, size,
-                new Quaternionf(e.getCamera().rotation()), e.getPartialTick().getGameTimeDeltaPartialTick(false)));
+        Later later = new Later(view, cone, shown, m, ox, oy, oz, lights, cam, hole, size,
+                new Quaternionf(e.getCamera().rotation()), e.getPartialTick().getGameTimeDeltaPartialTick(false));
+        later.inner().addAll(inner);
+        LATER.add(later);
         if (TIMING) {
             statNanos += System.nanoTime() - started;
             spent += System.nanoTime() - started;
@@ -382,15 +425,15 @@ final class FarSide {
     private static final boolean TIMING = System.getProperty("witchsatelier.visualcheck") != null;
     private static long spent, timed;
     /** What the far sides cost in the frames since the dev checks last asked: sections and faces looked at and drawn. */
-    private static long statNanos, statMeshNanos, statPunchNanos, statFxNanos, statThingsNanos, statUploadNanos, statCreatureNanos, statFlushNanos, statFirstFlushNanos;
+    private static long statNanos, statMeshNanos, statPunchNanos, statFxNanos, statThingsNanos, statUploadNanos, statNestedNanos, statCreatureNanos, statFlushNanos, statFirstFlushNanos;
     private static int statSections, statSectionsDrawn, statQuads, statCalls, statDrawn, statMeshed, statUploaded;
 
     /** The counters since the last call, as one line for the dev checks' log; they start again from nothing. */
     static String stats() {
-        String out = String.format("draw %.2f ms (flush %.2f, punch %.2f, things %.2f [creatures %.2f, flush %.2f], magic %.2f: " + FarLook.stats() + ", upload %d in %.2f), mesh %d in %.2f ms off the frame, sections %d/%d, faces %d in %d calls",
-                statNanos / 1e6, statFirstFlushNanos / 1e6, statPunchNanos / 1e6, statThingsNanos / 1e6, statCreatureNanos / 1e6, statFlushNanos / 1e6, statFxNanos / 1e6, statUploaded, statUploadNanos / 1e6,
+        String out = String.format("draw %.2f ms (flush %.2f, punch %.2f, nested %.2f, things %.2f [creatures %.2f, flush %.2f], magic %.2f: " + FarLook.stats() + ", upload %d in %.2f), mesh %d in %.2f ms off the frame, sections %d/%d, faces %d in %d calls",
+                statNanos / 1e6, statFirstFlushNanos / 1e6, statPunchNanos / 1e6, statNestedNanos / 1e6, statThingsNanos / 1e6, statCreatureNanos / 1e6, statFlushNanos / 1e6, statFxNanos / 1e6, statUploaded, statUploadNanos / 1e6,
                 statMeshed, statMeshNanos / 1e6, statSectionsDrawn, statSections, statDrawn, statCalls);
-        statNanos = statMeshNanos = statPunchNanos = statFxNanos = statThingsNanos = statUploadNanos = statCreatureNanos = statFlushNanos = statFirstFlushNanos = 0;
+        statNanos = statMeshNanos = statPunchNanos = statFxNanos = statThingsNanos = statNestedNanos = statUploadNanos = statCreatureNanos = statFlushNanos = statFirstFlushNanos = 0;
         statSections = statSectionsDrawn = statQuads = statCalls = statDrawn = statMeshed = statUploaded = 0;
         return out;
     }
@@ -404,10 +447,15 @@ final class FarSide {
      * side is kept inside, null where it is drawn in place.
      */
     private record Later(View view, Cone cone, List<Section> shown, Vec3 c, float ox, float oy, float oz, float[] lights,
-                         Vec3 cam, Opening hole, double size, Quaternionf look, float pt, Matrix3f turn) {
+                         Vec3 cam, Opening hole, double size, Quaternionf look, float pt, Matrix3f turn, List<Later> inner) {
         Later(View view, Cone cone, List<Section> shown, Vec3 c, float ox, float oy, float oz, float[] lights, Vec3 cam, Opening hole,
               double size, Quaternionf look, float pt) {
-            this(view, cone, shown, c, ox, oy, oz, lights, cam, hole, size, look, pt, null);
+            this(view, cone, shown, c, ox, oy, oz, lights, cam, hole, size, look, pt, null, new ArrayList<>());
+        }
+
+        Later(View view, Cone cone, List<Section> shown, Vec3 c, float ox, float oy, float oz, float[] lights, Vec3 cam, Opening hole,
+              double size, Quaternionf look, float pt, Matrix3f turn) {
+            this(view, cone, shown, c, ox, oy, oz, lights, cam, hole, size, look, pt, turn, new ArrayList<>());
         }
     }
 
@@ -442,6 +490,16 @@ final class FarSide {
                         WitchsAtelier.LOGGER.debug("far side magic failed", t);
                     }
                     if (TIMING) statFxNanos += System.nanoTime() - fxStarted;
+                }
+                // the windows seen inside this far side, each inside its own opening within this one
+                for (Later in : l.inner()) {
+                    if (in.view().retired) continue;
+                    in.hole().reopen(mc);
+                    try {
+                        for (int layer : SEE_THROUGH) drawLayer(in.view(), in.shown(), layer, in.c(), in.turn(), null, 0, 0, 0, buffers);
+                    } finally {
+                        in.hole().close(mc);
+                    }
                 }
             } finally {
                 if (hole != null) hole.close(mc);
@@ -610,6 +668,205 @@ final class FarSide {
         if (TIMING) statFlushNanos += System.nanoTime() - flushStarted;
     }
 
+    // ---- windows inside a far side ----------------------------------------------------------------------------------
+
+    /** At most this many windows a frame show their own far side inside a far side; the rest show the plain disc. */
+    private static final int MAX_NESTED = 2;
+    /** Only while the eye is this near the window it looks through: further off the window inside is a few pixels. */
+    private static final double NESTED_REACH = 16;
+    /** How deep a far side seen inside a far side is drawn, of {@link #RADIUS}, and how many faces it may take. */
+    private static final double NESTED_DEPTH_SHARE = 0.6;
+    private static final int NESTED_QUADS = 40_000;
+    private static int nestedThisFrame;
+
+    /**
+     * The windows in {@code view}'s far side that show their own far side there, the nearest to the far window first:
+     * joined, open, leading somewhere this client has, and facing the eye carried through.
+     */
+    private static List<PortalFrame> nestedWindows(View view, Vec3 cam) {
+        PortalFrame near = view.near, far = view.far;
+        Minecraft mc = Minecraft.getInstance();
+        if (near == null || mc.level == null || nestedThisFrame >= MAX_NESTED) return List.of();
+        Vec3 eye = PortalFrame.mapPoint(near, far, cam);
+        List<PortalFrame> out = new ArrayList<>();
+        for (PortalFrame g : WindowwayClient.frames(mc.level)) {
+            if (g.id() == far.id() || far.side(g.center()) < 0.2 || g.center().distanceTo(far.center()) > RADIUS * NESTED_DEPTH_SHARE
+                    || g.side(eye) <= 0.01 || g.has(PortalFrame.SHUT)) continue;
+            WindowwayClient.Dest d = WindowwayClient.dest(g);
+            if (d == null || !d.here()) continue;
+            Vec3 to = d.frame().center();
+            if (!mc.level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(to.x), SectionPos.blockToSectionCoord(to.z))) continue;
+            out.add(g);
+        }
+        out.sort(java.util.Comparator.comparingDouble(g -> g.center().distanceToSqr(far.center())));
+        return out.size() > MAX_NESTED ? out.subList(0, MAX_NESTED) : out;
+    }
+
+    /**
+     * Draws the far sides of the windows {@code through} inside {@code view}'s, each in an opening of its own within
+     * {@code hole}: the window's own view (as if she stood before it), carried twice, through that window and through
+     * the one she looks through. Inside those, the windows there show the picture last seen through {@code hole}
+     * (the endless corridor of two windows facing each other), or the plain disc.
+     */
+    private static void drawNested(View view, Opening hole, List<PortalFrame> through, Vec3 cam, Minecraft mc, MultiBufferSource.BufferSource buffers,
+                                   List<Later> inner, double time, Cone cone, float ox, float oy, float oz) {
+        PortalFrame near = view.near, far = view.far;
+        ClientLevel level = mc.level;
+        for (PortalFrame g : through) {
+            if (nestedThisFrame >= MAX_NESTED) break;
+            WindowwayClient.Dest d = WindowwayClient.dest(g);
+            if (d == null) continue;
+            PortalFrame to = d.frame();
+            View gv = VIEWS.get(g.id());
+            if (gv == null || gv.near == null || !gv.near.samePlace(g) || !gv.far.samePlace(to) || gv.snap != null || gv.level != level) {
+                View old = VIEWS.put(g.id(), gv = new View(g, to, level, null));
+                if (old != null) old.retire();
+            }
+            gv.usedAt = frame;
+            gv.build(level);
+            // the disc of g, carried into the near side
+            Vec3 gc = PortalFrame.mapPoint(far, near, g.center().add(g.n().scale(0.004))).subtract(cam);
+            Vec3 gn = PortalFrame.mapDir(far, near, g.n()), gu = PortalFrame.mapDir(far, near, g.u()), gw = PortalFrame.mapDir(far, near, g.v());
+            Opening in = gv.anyBuilt ? nestedPunch(hole, gc, gn, gu, gw, g.discRadius(), mc) : null;
+            if (in == null) {
+                // nothing of it to show yet, or none of it on screen: the plain disc, as before
+                nestedDiscs(view, cone, cam, ox, oy, oz, time, others(level, g));
+                continue;
+            }
+            nestedThisFrame++;
+            Matrix3f turn = view.normals;
+            Vector3f rel = turn.transform(new Vector3f((float) (g.center().x + gv.shift.x - far.center().x),
+                    (float) (g.center().y + gv.shift.y - far.center().y), (float) (g.center().z + gv.shift.z - far.center().z)));
+            Vec3 o = near.center().subtract(cam).add(rel.x, rel.y, rel.z);
+            List<Section> shown = gv.nestedShown();
+            in.open(mc);
+            try {
+                for (int l : OPAQUE) drawLayer(gv, shown, l, o, turn, null, 0, 0, 0, buffers);
+                innerDiscs(view, gv, cam, time, hole);
+            } finally {
+                in.close(mc);
+            }
+            inner.add(new Later(gv, null, shown, o, 0, 0, 0, null, cam, in, 0, new Quaternionf(), 0, turn));
+        }
+    }
+
+    /** Every window of the level but {@code keep}: so {@link #nestedDiscs} draws the plain disc of that one alone. */
+    private static List<PortalFrame> others(ClientLevel level, PortalFrame keep) {
+        List<PortalFrame> out = new ArrayList<>(WindowwayClient.frames(level));
+        out.removeIf(f -> f.id() == keep.id());
+        return out;
+    }
+
+    /**
+     * Opens a window seen inside a far side: its disc ({@code c}, {@code n}, {@code u}, {@code v}, relative to the eye)
+     * punched where it is the nearest thing, within {@code parent}. Null when none of it is on screen inside the parent.
+     */
+    private static Opening nestedPunch(Opening parent, Vec3 c, Vec3 n, Vec3 u, Vec3 v, double r, Minecraft mc) {
+        int[] vp = parent.vp;
+        int w = vp[2], h = vp[3];
+        Matrix4f mv = new Matrix4f(RenderSystem.getModelViewMatrix());
+        Matrix4f viewProj = new Matrix4f(RenderSystem.getProjectionMatrix()).mul(mv);
+        int seg = 48;
+        float x0 = Float.POSITIVE_INFINITY, y0 = Float.POSITIVE_INFINITY, x1 = Float.NEGATIVE_INFINITY, y1 = Float.NEGATIVE_INFINITY;
+        boolean behind = false;
+        org.joml.Vector4f q = new org.joml.Vector4f();
+        for (int i = 0; i < seg; i++) {
+            double a = i * Math.PI * 2 / seg;
+            Vec3 p = c.add(u.scale(Math.cos(a) * r)).add(v.scale(Math.sin(a) * r));
+            viewProj.transform(q.set((float) p.x, (float) p.y, (float) p.z, 1f));
+            if (q.w <= 1e-4f) {
+                behind = true;
+                continue;
+            }
+            x0 = Math.min(x0, q.x / q.w); x1 = Math.max(x1, q.x / q.w);
+            y0 = Math.min(y0, q.y / q.w); y1 = Math.max(y1, q.y / q.w);
+        }
+        int bx0, by0, bx1, by1;
+        if (behind) {
+            bx0 = parent.x0; by0 = parent.y0; bx1 = parent.x1; by1 = parent.y1;
+        } else {
+            bx0 = Math.max(parent.x0, (int) Math.floor((x0 * 0.5 + 0.5) * w) - 2);
+            bx1 = Math.min(parent.x1, (int) Math.ceil((x1 * 0.5 + 0.5) * w) + 2);
+            by0 = Math.max(parent.y0, (int) Math.floor((y0 * 0.5 + 0.5) * h) - 2);
+            by1 = Math.min(parent.y1, (int) Math.ceil((y1 * 0.5 + 0.5) * h) + 2);
+        }
+        if (bx1 <= bx0 || by1 <= by0) return null;
+        boolean packTarget = IrisHook.bindBlockTarget();
+        NESTED_DEPTH.take(vp, bx0, by0, bx1, by1);
+        Vec3 sky = mc.level.getSkyColor(mc.gameRenderer.getMainCamera().getPosition(), 1f);
+        float[] fog = RenderSystem.getShaderFogColor();
+        float[] verts = new float[seg * 3 * 7];
+        int k = 0;
+        for (int i = 0; i < seg; i++) {
+            double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
+            k = skyVertex(verts, k, c, sky, fog);
+            k = skyVertex(verts, k, c.add(u.scale(Math.cos(a0) * r)).add(v.scale(Math.sin(a0) * r)), sky, fog);
+            k = skyVertex(verts, k, c.add(u.scale(Math.cos(a1) * r)).add(v.scale(Math.sin(a1) * r)), sky, fog);
+        }
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthFunc(GL11.GL_ALWAYS);
+        RenderSystem.depthMask(true);
+        RenderSystem.disableBlend();
+        RenderSystem.disableCull();
+        try {
+            PunchProgram.draw(verts, seg * 3, RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(), vp, NESTED_DEPTH.id,
+                    IrisHook.packActive() ? 1.5f : 0.5f);
+        } finally {
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.enableCull();
+        }
+        if (packTarget) mc.getMainRenderTarget().bindWrite(false);
+        Matrix4f inv = new Matrix4f(viewProj).invert();
+        Vector3f eye = new Matrix4f(mv).invert().transformPosition(new Vector3f());
+        return new Opening(vp, bx0, by0, bx1, by1, inv, eye, c, n, (float) (r / Math.cos(Math.PI / seg)) + 0.002f, NESTED_DEPTH, parent);
+    }
+
+    /**
+     * The windows inside a far side seen inside a far side ({@code gv}, through {@code outer}'s window). Two windows that
+     * face each other show each other there, and so on without end: those show the picture last seen through
+     * {@code top} (the opening she looks through), fitted into their disc and a little darker each time, so the
+     * corridor goes on as far as the eye can tell. Any other window there shows the plain disc.
+     */
+    private static void innerDiscs(View outer, View gv, Vec3 cam, double time, Opening top) {
+        PortalFrame near = outer.near, far = outer.far, g = gv.near, to = gv.far;
+        Minecraft mc = Minecraft.getInstance();
+        Vec3 eye = PortalFrame.mapPoint(g, to, PortalFrame.mapPoint(near, far, cam));
+        int seg = 48;
+        for (PortalFrame f : WindowwayClient.frames(mc.level)) {
+            if (f.id() == to.id() || to.side(f.center()) < 0.2 || f.center().distanceTo(to.center()) > RADIUS * NESTED_DEPTH_SHARE
+                    || f.side(eye) <= 0.01) continue;
+            double r = f.discRadius();
+            Vec3[] rim = new Vec3[seg];
+            for (int i = 0; i < seg; i++) {
+                double a = i * Math.PI * 2 / seg;
+                Vec3 p = f.center().add(f.n().scale(0.004)).add(f.u().scale(Math.cos(a) * r)).add(f.v().scale(Math.sin(a) * r));
+                rim[i] = PortalFrame.mapPoint(far, near, PortalFrame.mapPoint(to, g, p)).subtract(cam);
+            }
+            Vec3 c = PortalFrame.mapPoint(far, near, PortalFrame.mapPoint(to, g, f.center().add(f.n().scale(0.004)))).subtract(cam);
+            // the corridor: a window of the same pair seen again, or the one she looks through
+            boolean again = f.id() == g.id() || f.id() == near.id() || f.id() == far.id() || f.id() == to.id();
+            if (again && FarTunnel.draw(c, rim, top)) continue;
+            BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+            for (int i = 0; i < seg; i++) {
+                int j = (i + 1) % seg;
+                int edge = WindowwayClient.plainEdge(f, i, i * Math.PI * 2 / seg, time);
+                b.addVertex((float) rim[i].x, (float) rim[i].y, (float) rim[i].z).setColor((edge >> 16) & 255, (edge >> 8) & 255, edge & 255, 255);
+                b.addVertex((float) rim[j].x, (float) rim[j].y, (float) rim[j].z).setColor((edge >> 16) & 255, (edge >> 8) & 255, edge & 255, 255);
+                int dark = WindowwayClient.DARK;
+                b.addVertex((float) c.x, (float) c.y, (float) c.z).setColor((dark >> 16) & 255, (dark >> 8) & 255, dark & 255, 255);
+            }
+            var mesh = b.build();
+            if (mesh == null) continue;
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthMask(true);
+            RenderSystem.disableCull();
+            RenderSystem.disableBlend();
+            RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionColorShader);
+            BufferUploader.drawWithShader(mesh);
+            RenderSystem.enableCull();
+        }
+    }
+
     /**
      * The windows standing in a far side. Their own far sides are not drawn there: each is drawn as the plain disc a
      * window shows where nothing is seen through it (as a picture seen through a window draws them), over the hole it
@@ -617,7 +874,7 @@ final class FarSide {
      * of a place cut off at its edges, as if torn. Only windows of this level are known here, so a far side elsewhere
      * keeps its walls shut ({@link #wallFor}).
      */
-    private static void nestedDiscs(View view, Cone cone, Vec3 cam, float ox, float oy, float oz, double time) {
+    private static void nestedDiscs(View view, Cone cone, Vec3 cam, float ox, float oy, float oz, double time, List<PortalFrame> through) {
         PortalFrame near = view.near, far = view.far;
         Minecraft mc = Minecraft.getInstance();
         PortalFrame known = WindowwayClient.frame(far.id());
@@ -631,7 +888,7 @@ final class FarSide {
         for (PortalFrame g : WindowwayClient.frames(mc.level)) {
             // the far window itself, a window on its wall (cut away with it), one too far off, or one seen from behind
             if (g.id() == far.id() || far.side(g.center()) < 0.2 || g.center().distanceTo(far.center()) > RADIUS + g.radius()
-                    || g.side(eye) <= 0.01) continue;
+                    || g.side(eye) <= 0.01 || through.contains(g)) continue;
             double r = g.discRadius();
             Vec3 c = PortalFrame.mapPoint(far, near, g.center().add(g.n().scale(0.004))).subtract(cam);
             for (int i = 0; i < seg; i++) {
@@ -763,22 +1020,7 @@ final class FarSide {
         int w = vp[2], h = vp[3];
         int x0 = Math.max(0, (int) Math.floor((seen.x0() * 0.5 + 0.5) * w) - 2), x1 = Math.min(w, (int) Math.ceil((seen.x1() * 0.5 + 0.5) * w) + 2);
         int y0 = Math.max(0, (int) Math.floor((seen.y0() * 0.5 + 0.5) * h) - 2), y1 = Math.min(h, (int) Math.ceil((seen.y1() * 0.5 + 0.5) * h) + 2);
-        if (depthCopy < 0) depthCopy = GlStateManager._genTexture();
-        GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
-        GlStateManager._bindTexture(depthCopy);
-        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        if (read != draw) GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, draw);
-        if (w != depthW || h != depthH) {
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE);
-            GL11.glCopyTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_DEPTH_COMPONENT32F, vp[0], vp[1], w, h, 0);
-            depthW = w;
-            depthH = h;
-        } else if (x1 > x0 && y1 > y0) {
-            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, x0, y0, vp[0] + x0, vp[1] + y0, x1 - x0, y1 - y0);
-        }
-        if (read != draw) GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+        MAIN_DEPTH.take(vp, x0, y0, x1, y1);
 
         Vec3 sky = mc.level.getSkyColor(cam, 1f);
         float[] fog = RenderSystem.getShaderFogColor();
@@ -804,7 +1046,7 @@ final class FarSide {
         boolean ask = view.startQuery();
         try {
             // a pack's frames are jittered by up to half a pixel each way; the plain renderer's are not
-            PunchProgram.draw(verts, seg * 3, RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(), vp, depthCopy, IrisHook.packActive() ? 1.5f : 0.5f);
+            PunchProgram.draw(verts, seg * 3, RenderSystem.getProjectionMatrix(), RenderSystem.getModelViewMatrix(), vp, MAIN_DEPTH.id, IrisHook.packActive() ? 1.5f : 0.5f);
         } finally {
             if (ask) view.endQuery();
             // ALWAYS left behind would let every later draw this frame show through walls
@@ -821,7 +1063,7 @@ final class FarSide {
         Matrix4f inv = new Matrix4f(RenderSystem.getProjectionMatrix()).mul(mv).invert();
         Vector3f eye = new Matrix4f(mv).invert().transformPosition(new Vector3f());
         // the disc as the punch drew it: a polygon inside the circle; the mask keeps the circle round that polygon open
-        return new Opening(vp, x0, y0, x1, y1, inv, eye, c, f.n(), (float) (r / Math.cos(Math.PI / seg)) + 0.002f);
+        return new Opening(vp, x0, y0, x1, y1, inv, eye, c, f.n(), (float) (r / Math.cos(Math.PI / seg)) + 0.002f, MAIN_DEPTH, null);
     }
 
     /**
@@ -835,9 +1077,16 @@ final class FarSide {
         final Matrix4f invViewProj;
         final Vector3f eye, center, normal;
         final float radius;
+        /** The depth as it was before the punch, put back outside the disc on {@link #close}. */
+        final DepthCopy depth;
+        /** The opening this one is seen through (a window inside a far side), or null: the screen stays cut to both. */
+        final Opening parent;
         private boolean packTarget;
 
-        Opening(int[] vp, int x0, int y0, int x1, int y1, Matrix4f invViewProj, Vector3f eye, Vec3 center, Vec3 normal, float radius) {
+        Opening(int[] vp, int x0, int y0, int x1, int y1, Matrix4f invViewProj, Vector3f eye, Vec3 center, Vec3 normal, float radius,
+                DepthCopy depth, Opening parent) {
+            this.depth = depth;
+            this.parent = parent;
             this.vp = vp;
             this.x0 = x0; this.y0 = y0; this.x1 = x1; this.y1 = y1;
             this.invViewProj = invViewProj;
@@ -859,17 +1108,20 @@ final class FarSide {
 
         private void mask(Minecraft mc, boolean copy) {
             packTarget = IrisHook.bindBlockTarget();
-            if (copy && depthCopy >= 0) {
-                GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
-                GlStateManager._bindTexture(depthCopy);
-                int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-                if (read != draw) GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, draw);
-                if (vp[2] == depthW && vp[3] == depthH) GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, x0, y0, vp[0] + x0, vp[1] + y0, x1 - x0, y1 - y0);
-                if (read != draw) GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-            }
+            if (copy) depth.take(vp, x0, y0, x1, y1);
             MaskProgram.draw(this, false);
             if (packTarget) mc.getMainRenderTarget().bindWrite(false);
-            RenderSystem.enableScissor(vp[0] + x0, vp[1] + y0, x1 - x0, y1 - y0);
+            scissor();
+        }
+
+        /** Cuts the screen to this box, and to the boxes of the openings it is seen through. */
+        private void scissor() {
+            int ax = x0, ay = y0, bx = x1, by = y1;
+            for (Opening p = parent; p != null; p = p.parent) {
+                ax = Math.max(ax, p.x0); ay = Math.max(ay, p.y0);
+                bx = Math.min(bx, p.x1); by = Math.min(by, p.y1);
+            }
+            RenderSystem.enableScissor(vp[0] + ax, vp[1] + ay, Math.max(0, bx - ax), Math.max(0, by - ay));
         }
 
         void close(Minecraft mc) {
@@ -877,6 +1129,8 @@ final class FarSide {
             packTarget = IrisHook.bindBlockTarget();
             MaskProgram.draw(this, true);
             if (packTarget) mc.getMainRenderTarget().bindWrite(false);
+            // back inside the opening this one was seen through
+            if (parent != null) parent.scissor();
         }
     }
 
@@ -928,7 +1182,7 @@ final class FarSide {
             org.lwjgl.opengl.GL20.glUniform1i(shader.uniform("Restore"), restore ? 1 : 0);
             org.lwjgl.opengl.GL20.glUniform1i(shader.uniform("Depth"), 0);
             GlStateManager._activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
-            GlStateManager._bindTexture(depthCopy);
+            GlStateManager._bindTexture(o.depth.id);
             GL30.glBindVertexArray(vao);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
             GL15.glBufferData(GL15.GL_ARRAY_BUFFER, verts, GL15.GL_STREAM_DRAW);
@@ -1009,6 +1263,7 @@ final class FarSide {
     /** Forget views that have not been drawn for a while. */
     static void endFrame() {
         frame++;
+        nestedThisFrame = 0;
         LATER.clear();
         SIZES_LAST.clear();
         SIZES_LAST.putAll(SIZES_NOW);
@@ -1401,6 +1656,20 @@ final class FarSide {
                     statSectionsDrawn++;
                     statDrawn += s.quads;
                 }
+                budget -= s.quads;
+                if (budget <= 0) break;
+            }
+            return out;
+        }
+
+        /** The sections of this far side seen inside another one: on the card, near enough, nearest first, a few of them. */
+        List<Section> nestedShown() {
+            List<Section> out = new ArrayList<>();
+            int budget = NESTED_QUADS;
+            for (Section s : byDistance) {
+                if (!s.uploaded || s.quads == 0) continue;
+                if (s.order > RADIUS * NESTED_DEPTH_SHARE + 14) continue;
+                out.add(s);
                 budget -= s.quads;
                 if (budget <= 0) break;
             }

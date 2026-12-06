@@ -479,12 +479,17 @@ public final class WindowwayClient {
 
     /** With a shader pack the frame is finished only after its last pass: the far side's air goes on before the gui. */
     public static void onGuiPre(net.neoforged.neoforge.client.event.RenderGuiEvent.Pre e) {
-        if (FarAtmosphere.afterPack()) FarAtmosphere.draw();
+        if (!FarAtmosphere.afterPack()) return;
+        FarAtmosphere.draw();
+        FarTunnel.capture();
     }
 
     /** The same with the gui hidden, when nothing is drawn after the frame. */
     public static void onFramePost(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
-        if (FarAtmosphere.afterPack()) FarAtmosphere.draw();
+        if (!FarAtmosphere.afterPack()) return;
+        FarAtmosphere.draw();
+        // with the gui shown the picture was taken before it; taken now it would hold the gui
+        if (Minecraft.getInstance().options.hideGui) FarTunnel.capture();
     }
 
     public static void registerShaders(RegisterShadersEvent e) {
@@ -497,6 +502,7 @@ public final class WindowwayClient {
         FarSide.PunchProgram.register(e);
         FarSide.MaskProgram.register(e);
         FarAtmosphere.register(e);
+        FarTunnel.register(e);
     }
 
     /** How near the eye may come to a wall window's disc before she is stepped through: past the camera's near plane. */
@@ -905,7 +911,10 @@ public final class WindowwayClient {
     public static void onRenderLevel(RenderLevelStageEvent e) {
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             // without a shader pack the frame is finished here, before the hand
-            if (!inPortalPass && !FarAtmosphere.afterPack()) FarAtmosphere.draw();
+            if (!inPortalPass && !FarAtmosphere.afterPack()) {
+                FarAtmosphere.draw();
+                FarTunnel.capture();
+            }
             return;
         }
         boolean inline = inline();
