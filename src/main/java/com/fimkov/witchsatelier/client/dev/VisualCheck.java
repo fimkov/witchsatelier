@@ -259,6 +259,8 @@ public final class VisualCheck {
         }, new Vec3(-2.5, 223.2, 0.5), 90, 5, false));
         // the same, walked toward and looked round at, so the corridor is seen from a new eye every frame
         SHOTS.add(new Shot("windowway_mirror_move", 160, l -> {}, new Vec3(-1.5, 223.2, 0.5), 90, 5, false));
+        // the same filmed, for a look at the corridor in motion
+        SHOTS.add(new Shot("windowway_mirror_film", 40, l -> {}, new Vec3(-1.5, 223.2, 0.5), 90, 5, false, 200, null));
 
         // the wall a window opened, from behind: it should stand whole, drawn like the bricks round it
         SHOTS.add(new Shot("wwsides_behind", 40, VisualCheck::namedPair, new Vec3(-9.5, 223.2, 0.5), -90, 5, false));
@@ -1014,8 +1016,8 @@ public final class VisualCheck {
             ClientDrawing.debugImagine(floor, uv);
         }
         if (WaymarkShots.owns(now)) WaymarkShots.clientTick(mc, now, recorder != null ? filmTick : -1);
-        if (now.name().equals("windowway_mirror_move") && mc.player != null) {
-            double a = timer * 0.09;
+        if ((now.name().equals("windowway_mirror_move") || now.name().equals("windowway_mirror_film")) && mc.player != null && mc.level != null) {
+            double a = mc.level.getGameTime() * 0.09;
             mc.player.setDeltaMovement(Math.cos(a * 0.5) * 0.08, 0, Math.cos(a) * 0.15);
             mc.player.setYRot(90 + (float) Math.sin(a * 0.7) * 20);
             mc.player.setXRot(5 + (float) Math.sin(a * 1.3) * 5);
