@@ -20,7 +20,7 @@ import java.util.Map;
  * <p>Both halves matter. Compiled by hand mid-frame, such a program crashed AMD's driver inside
  * {@code glShaderSource}: it is compiled here at the same moment the game compiles its own. And a shader pack skips
  * every {@code ShaderInstance} it does not know (Iris with {@code allowUnknownShaders=false}, as the pack ships it): as
- * one, the punch never ran under the pack, and every window showed its wall.</p>
+ * one, the punch and the mask never ran under the pack, and every window showed its wall.</p>
  */
 final class RawShader {
     final int program;

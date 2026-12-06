@@ -240,6 +240,28 @@ public final class VisualCheck {
             GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
         }, new Vec3(-1.5, 223.2, 0.5), 90, 5, false));
 
+        // two windows of one pair on facing walls, looked into from a few blocks: inside the first, the second's far side
+        // shows the first again, and inside that the corridor goes on (windows inside far sides, FarTunnel)
+        SHOTS.add(new Shot("windowway_mirror", 80, l -> {
+            clear(l, BASE, 18);
+            platform(l, BASE, 16);
+            for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) {
+                l.setBlock(BASE.offset(-6, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+                l.setBlock(BASE.offset(6, y, z), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+            }
+            l.setBlock(BASE.offset(0, 1, 2), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+            l.setBlock(BASE.offset(0, 1, -2), Blocks.RED_WOOL.defaultBlockState(), 3);
+            BlockPos a = BASE.offset(-6, 2, 0), b = BASE.offset(6, 2, 0);
+            SurfacePlane pa = SurfacePlane.of(a, Direction.EAST), pb = SurfacePlane.of(b, Direction.WEST);
+            Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0.5, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(-0.5, 0.5, 0));
+            GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+            GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+        }, new Vec3(-2.5, 223.2, 0.5), 90, 5, false));
+        // the same, walked toward and looked round at, so the corridor is seen from a new eye every frame
+        SHOTS.add(new Shot("windowway_mirror_move", 160, l -> {}, new Vec3(-1.5, 223.2, 0.5), 90, 5, false));
+        // the same filmed, for a look at the corridor in motion
+        SHOTS.add(new Shot("windowway_mirror_film", 40, l -> {}, new Vec3(-1.5, 223.2, 0.5), 90, 5, false, 200, null));
+
         // the wall a window opened, from behind: it should stand whole, drawn like the bricks round it
         SHOTS.add(new Shot("wwsides_behind", 40, VisualCheck::namedPair, new Vec3(-9.5, 223.2, 0.5), -90, 5, false));
         // a name tag over a creature seen through the window, as over the one beside it on this side (name tags need the gui)
@@ -339,6 +361,8 @@ public final class VisualCheck {
                 LATER.add(new Later(l.getServer().getTickCount() + 5 * i, () -> hubWindow(l, k, side)));
             }
         }, new Vec3(5.5, 223.2, 0.5), 90, 3, false));
+        // the same hub walked past and looked round at, so the far sides are seen from a new eye every frame
+        SHOTS.add(new Shot("windowway_hub_move", 200, l -> {}, new Vec3(5.5, 223.2, 0.5), 90, 3, false));
 
         // the magic round a far window, seen through its pair: a lit glyph, its lamp and the motes round it
         SHOTS.add(new Shot("windowway_fx", 80, l -> {
@@ -1002,6 +1026,18 @@ public final class VisualCheck {
             ClientDrawing.debugImagine(floor, uv);
         }
         if (WaymarkShots.owns(now)) WaymarkShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if ((now.name().equals("windowway_mirror_move") || now.name().equals("windowway_mirror_film")) && mc.player != null && mc.level != null) {
+            double a = mc.level.getGameTime() * 0.09;
+            mc.player.setDeltaMovement(Math.cos(a * 0.5) * 0.08, 0, Math.cos(a) * 0.15);
+            mc.player.setYRot(90 + (float) Math.sin(a * 0.7) * 20);
+            mc.player.setXRot(5 + (float) Math.sin(a * 1.3) * 5);
+        }
+        if (now.name().equals("windowway_hub_move") && mc.player != null) {
+            double a = timer * 0.09;
+            mc.player.setDeltaMovement(0, 0, Math.cos(a) * 0.25);
+            mc.player.setYRot(90 + (float) Math.sin(a * 0.7) * 25);
+            mc.player.setXRot(3 + (float) Math.sin(a * 1.3) * 6);
+        }
         if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
@@ -1049,8 +1085,10 @@ public final class VisualCheck {
         if (recorder != null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().startsWith("wha_stress"))
             SpellFilms.stressFrame(SHOTS.get(index).name(), filmTick, SHOTS.get(index).film(), dt);
         String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
-        if (recorder == null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().equals("windowway_hub") && timer > 0 && timer <= 60)
-            WitchsAtelier.LOGGER.info("[visualcheck] hub frame {} ms, far side: {}", String.format("%.2f", dt / 1e6), far);
+        if (recorder == null && index >= 0 && index < SHOTS.size() && (SHOTS.get(index).name().startsWith("windowway_hub") || SHOTS.get(index).name().startsWith("windowway_mirror")) && timer > 0
+                && timer <= (SHOTS.get(index).name().endsWith("_move") ? 150 : 60))
+            WitchsAtelier.LOGGER.info("[visualcheck] {} frame {} ms, far side: {}", SHOTS.get(index).name().replace("windowway_", ""),
+                    String.format("%.2f", dt / 1e6), far);
         if (recorder == null || index < 0 || index >= SHOTS.size() || !SHOTS.get(index).name().startsWith("waymark_cross")) return;
         var p = Minecraft.getInstance().player;
         WitchsAtelier.LOGGER.info("[visualcheck] frame t={} {} ms, eye {}, far side: {}", filmTick, String.format("%.2f", dt / 1e6),

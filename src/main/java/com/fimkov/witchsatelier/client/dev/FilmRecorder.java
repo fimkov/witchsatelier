@@ -35,7 +35,20 @@ final class FilmRecorder {
         return new FilmRecorder(file);
     }
 
+    /**
+     * With {@code -Pfxoff=nofilm} a film shot runs as it would, but nothing is recorded: its frames then cost what they
+     * cost in play, and the frame times it logs can be read as such.
+     */
+    private static final boolean DRY = System.getProperty("witchsatelier.fxoff", "").contains("nofilm");
+
+    /** With {@code -Pfxoff=gpusync} as well, each frame waits for the card, so the logged frame times hold what the card spent too. */
+    private static final boolean SYNC = System.getProperty("witchsatelier.fxoff", "").contains("gpusync");
+
     void frame() {
+        if (DRY) {
+            if (SYNC) org.lwjgl.opengl.GL11.glFinish();
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         long now = System.nanoTime();
         if (ffmpeg == null) start = now;
