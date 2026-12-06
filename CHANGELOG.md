@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.1
+## 1.8.1: Steady Hand
 
 ### Knights Moralis
 - The knights never kill. Their blows, thrown pennants, binding light, spells and the fall after their knockback leave a witch at half a heart at least.
