@@ -66,6 +66,10 @@ public final class SpellHits {
 
     /** A magic hurt from the caster. */
     public static boolean magic(ServerLevel level, Entity target, Entity caster, float amount) {
+        // a knight's spells are fitted to the witch's armour (KnightMoralisEntity#might), so her armour takes them as
+        // it took the old sword: magic that went through it shredded an armoured witch faster than a bare one
+        if (caster instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity knight)
+            return hurt(level, target, caster, level.damageSources().mobProjectile(knight, knight), amount);
         return hurt(level, target, caster, caster == null ? level.damageSources().magic() : level.damageSources().indirectMagic(caster, caster), amount);
     }
 

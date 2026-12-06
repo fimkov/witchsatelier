@@ -682,6 +682,34 @@ public final class PactGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty", batch = "pact_knight_armour")
+    public static void armourTakesAKnightsSpells(GameTestHelper h) {
+        floor(h);
+        ServerPlayer bare = witchAt(h, 2.5, 5.5);
+        ServerPlayer armoured = witchAt(h, 8.5, 5.5);
+        KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 2));
+        armoured.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        armoured.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        armoured.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
+        armoured.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
+        // a test player is not ticked, so worn armour never reaches its attribute: full iron's 15 armour is set directly
+        armoured.getAttribute(Attributes.ARMOR).addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "test_iron"), 15,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    vulnerable(bare);
+                    vulnerable(armoured);
+                    com.fimkov.witchsatelier.spell.SpellHits.magic(h.getLevel(), bare, knight, 6);
+                    com.fimkov.witchsatelier.spell.SpellHits.magic(h.getLevel(), armoured, knight, 6);
+                    float lostBare = 20 - bare.getHealth(), lostArmoured = 20 - armoured.getHealth();
+                    if (!(lostBare > 5.9f)) h.fail("a bare witch should take the whole spell, lost " + lostBare);
+                    if (!(lostArmoured > 0 && lostArmoured < lostBare * 0.7f))
+                        h.fail("armour should take much of a knight's spell, lost " + lostArmoured + " against " + lostBare);
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 400, batch = "pact_knight_spells")
     public static void aKnightFightsWithSpellsAndNeverKills(GameTestHelper h) {
         floor(h);
