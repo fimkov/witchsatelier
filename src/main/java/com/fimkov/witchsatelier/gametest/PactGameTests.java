@@ -637,6 +637,47 @@ public final class PactGameTests {
                 .thenSucceed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "pact_never_kill_world")
+    public static void whatAKnightThrowsAWitchIntoNeverKillsHer(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 2.5, 5.5);
+        KnightMoralisEntity knight = h.spawnWithNoFreeWill(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 2));
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    vulnerable(witch);
+                    hunted(witch);
+                    var src = h.getLevel().damageSources();
+                    witch.setOnGround(true);
+                    Vec3 stood = witch.position();
+                    witch.setHealth(20);
+                    witch.hurt(src.mobAttack(knight), 2);
+                    if (!witch.getPersistentData().contains(Forgetting.KNOCKED_FROM)) h.fail("a knight's blow should mark where it found her");
+                    var zombie = new net.minecraft.world.entity.monster.Zombie(h.getLevel());
+                    record Harm(String what, net.minecraft.world.damagesource.DamageSource source, double y) {}
+                    double below = h.getLevel().getMinBuildHeight() - 70;
+                    for (Harm harm : List.of(new Harm("water", src.drown(), stood.y), new Harm("lava", src.lava(), stood.y),
+                            new Harm("fire", src.onFire(), stood.y), new Harm("a wall", src.inWall(), stood.y),
+                            new Harm("the void", src.fellOutOfWorld(), below))) {
+                        witch.teleportTo(stood.x + 6, harm.y(), stood.z + 3);
+                        witch.setHealth(1.5f);
+                        witch.setAirSupply(-20);
+                        witch.invulnerableTime = 0;
+                        witch.hurt(harm.source(), 100);
+                        if (!witch.isAlive() || witch.getHealth() < Forgetting.KEEP_HEALTH - 0.01f)
+                            h.fail(harm.what() + " after a knight's blow should not kill, health " + witch.getHealth());
+                        if (witch.position().distanceTo(stood) > 0.01)
+                            h.fail(harm.what() + " after a knight's blow should put her back where it found her, she is at " + witch.position());
+                        if (witch.getAirSupply() < witch.getMaxAirSupply()) h.fail("put back after " + harm.what() + ", she should have her breath");
+                    }
+                    // someone else's harm is theirs, knight or no knight
+                    witch.setHealth(1.5f);
+                    witch.invulnerableTime = 0;
+                    witch.hurt(src.mobAttack(zombie), 100);
+                    if (witch.isAlive()) h.fail("a zombie's blow is not the knights' to soften");
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", batch = "pact_knight_no_sword")
     public static void knightsCarryNoSwordAndNeverFightInMelee(GameTestHelper h) {
         floor(h);

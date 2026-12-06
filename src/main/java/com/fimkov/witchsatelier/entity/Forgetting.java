@@ -75,34 +75,75 @@ public final class Forgetting {
         return KnightBinding.isBound(p) && healthLeft < p.getMaxHealth() * CAPTURE_HEALTH;
     }
 
-    /** How long after a knight's blow a fall still counts as the knight's doing. */
-    static final int KNOCK_FALL_TICKS = 100;
+    /** How long after a knight's blow the harm the world does her still counts as the knight's doing. */
+    static final int KNOCK_FALL_TICKS = 600;
+    /** Where a knight's blow found her, so that harm it threw her into can put her back: x, y, z and the dimension. */
+    public static final String KNOCKED_FROM = "witchsatelier:knocked_from";
+
+    /** Whether the knight itself dealt this harm: its blade, its thrown pennant, its binding light or a spell it cast. */
+    static boolean fromKnight(DamageSource source) {
+        if (source.getEntity() instanceof KnightMoralisEntity || source.getDirectEntity() instanceof KnightMoralisEntity) return true;
+        return source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile pr && pr.getOwner() instanceof KnightMoralisEntity;
+    }
 
     /**
-     * Whether this harm comes from a knight: its blade, its thrown pennant, its binding light or any spell it cast, or
-     * a fall soon after a knight struck or threw the player.
+     * Whether this harm comes from a knight: dealt by the knight itself, or done by the world (a fall, water, lava,
+     * fire, the void, a wall) soon after a knight struck or threw the player. Harm another mob or player deals is theirs.
      */
     public static boolean byKnight(ServerPlayer p, DamageSource source) {
-        if (source.getEntity() instanceof KnightMoralisEntity || source.getDirectEntity() instanceof KnightMoralisEntity) return true;
-        if (source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile pr && pr.getOwner() instanceof KnightMoralisEntity) return true;
-        return source.is(DamageTypeTags.IS_FALL) && p.getLastHurtByMob() instanceof KnightMoralisEntity
+        if (fromKnight(source)) return true;
+        return source.getEntity() == null && p.getLastHurtByMob() instanceof KnightMoralisEntity
                 && p.tickCount - p.getLastHurtByMobTimestamp() < KNOCK_FALL_TICKS;
     }
 
     /** Last word on a blow to a player (after armour and the like): a capturing blow does nothing and the rite runs. */
     public static void onDamage(LivingDamageEvent.Pre e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || e.getNewDamage() <= 0) return;
+        DamageSource source = e.getSource();
+        // where she stood when the knight's harm found her, before its knockback throws her
+        if (fromKnight(source) && p.onGround() && !p.isInLiquid()) {
+            var at = new net.minecraft.nbt.CompoundTag();
+            at.putDouble("x", p.getX());
+            at.putDouble("y", p.getY());
+            at.putDouble("z", p.getZ());
+            at.putString("dim", p.level().dimension().location().toString());
+            p.getPersistentData().put(KNOCKED_FROM, at);
+        }
         // absorption is taken after this event, so only what gets past it reaches the health
         float dealt = Math.max(0, e.getNewDamage() - p.getAbsorptionAmount());
         if (dealt <= 0) return;
-        if (captures(p, e.getSource(), p.getHealth() - dealt)) {
+        if (captures(p, source, p.getHealth() - dealt)) {
             e.setNewDamage(0);
-            rite(p, e.getSource().getEntity() instanceof KnightMoralisEntity k ? k : null);
+            rite(p, source.getEntity() instanceof KnightMoralisEntity k ? k : null);
             return;
         }
-        // the knights take a witch alive and only ever erase: nothing of theirs leaves her with less than half a heart
-        if (p.getHealth() - dealt < KEEP_HEALTH && byKnight(p, e.getSource()) && !e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY))
+        // the knights take a witch alive and only ever erase: nothing of theirs, nor anything they threw her into,
+        // leaves her with less than half a heart; the void is the one unblockable harm they can still answer for
+        boolean intoVoid = source.is(net.minecraft.world.damagesource.DamageTypes.FELL_OUT_OF_WORLD);
+        if (p.getHealth() - dealt < KEEP_HEALTH && byKnight(p, source) && (intoVoid || !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY))) {
             e.setNewDamage(p.getAbsorptionAmount() + Math.max(0, p.getHealth() - KEEP_HEALTH));
+            // what the world does to her goes on (water, lava, the void): she is put back where the knight found her
+            if (!fromKnight(source)) putBack(p);
+        }
+    }
+
+    /** Puts her back where a knight's blow last found her, out of the water, fire or void it threw her into. */
+    static void putBack(ServerPlayer p) {
+        ServerLevel sl = p.serverLevel();
+        var at = p.getPersistentData().getCompound(KNOCKED_FROM);
+        Vec3 to;
+        if (at.contains("x") && at.getString("dim").equals(sl.dimension().location().toString())) {
+            to = new Vec3(at.getDouble("x"), at.getDouble("y"), at.getDouble("z"));
+        } else {
+            var spawn = sl.getSharedSpawnPos();
+            to = Vec3.atBottomCenterOf(sl.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawn));
+        }
+        p.teleportTo(sl, to.x, to.y, to.z, p.getYRot(), p.getXRot());
+        p.setDeltaMovement(Vec3.ZERO);
+        p.hurtMarked = true;
+        p.fallDistance = 0;
+        p.clearFire();
+        p.setAirSupply(p.getMaxAirSupply());
     }
 
     /** The rite of forgetting on this player; {@code by} is the knight that took them, if any. */
