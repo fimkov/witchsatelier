@@ -460,6 +460,9 @@ final class SpellFilms {
      * them, and take them alive; the rite is seen through the player's eyes, then from behind as the knights leave.
      * Over the shoulder while they fight, first person from the rite, over the shoulder again once the picture is back.
      */
+    private static final net.minecraft.resources.ResourceLocation FILM_IRON =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("witchsatelier", "film_iron");
+
     private static VisualCheck.Shot knightsFilm() {
         Vec3 stand = new Vec3(B.getX() + 0.5, B.getY() + 1, B.getZ() + 3.5);
         long[] taken = {-1};
@@ -468,6 +471,14 @@ final class SpellFilms {
             stage(l, false);
             knights.clear();
             taken[0] = -1;
+            // the test world keeps the last run's end: should she have died then, she comes back first
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (mc.player != null && mc.player.isDeadOrDying()) {
+                    mc.player.respawn();
+                    mc.setScreen(null);
+                }
+            });
         };
         BiConsumer<ServerLevel, Integer> during = (l, t) -> {
             var p = filmer(l);
@@ -481,6 +492,14 @@ final class SpellFilms {
                 p.setHealth(p.getMaxHealth());
                 p.getFoodData().setFoodLevel(20);
                 p.removeAllEffects();
+                // iron's worth of armour without the armour pieces, so the fight lasts and her own skin shows; her
+                // feet stay put, so no gust throws her off the platform
+                var armor = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+                var steady = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE);
+                if (armor != null && !armor.hasModifier(FILM_IRON)) armor.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                        FILM_IRON, 15, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+                if (steady != null && !steady.hasModifier(FILM_IRON)) steady.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                        FILM_IRON, 1, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
                 com.fimkov.witchsatelier.entity.Taboo.add(p, 70);
                 p.getPersistentData().putLong(com.fimkov.witchsatelier.entity.Taboo.HUNT, 4242);
                 mc.execute(() -> {
@@ -496,7 +515,7 @@ final class SpellFilms {
                     var kn = com.fimkov.witchsatelier.registry.ModEntities.KNIGHT_MORALIS.get().spawn(l, BlockPos.containing(at), MobSpawnType.EVENT);
                     if (kn == null) continue;
                     kn.hunt(p, 4242);
-                    kn.fitTo(0.9);
+                    kn.fitTo(Math.min(1, com.fimkov.witchsatelier.entity.KnightMoralisEntity.gearScore(p) + 0.1));
                     com.fimkov.witchsatelier.entity.KnightMoralisEntity.arrive(l, kn.position());
                     knights.add(kn);
                 }
@@ -514,6 +533,12 @@ final class SpellFilms {
                     p.setYHeadRot(yaw);
                     mc.execute(() -> { if (mc.player != null) { mc.player.setYRot(yaw); mc.player.setXRot(pitch); mc.player.setYHeadRot(yaw); } });
                 }
+            }
+            // never off the platform: a push that carries her too far puts her back where she stood
+            if (t > 1 && t < 880 && (p.getY() < stand.y - 0.6 || Math.hypot(p.getX() - stand.x, p.getZ() - stand.z) > 3.5)) {
+                p.teleportTo(l, stand.x, stand.y, stand.z, p.getYRot(), p.getXRot());
+                p.setDeltaMovement(Vec3.ZERO);
+                p.fallDistance = 0;
             }
             // taken: the hunt is over (the rite clears it); seen from her own eyes, facing the knight that took her
             if (t > 20 && taken[0] < 0 && com.fimkov.witchsatelier.entity.Taboo.huntOf(p) == 0) {
@@ -535,7 +560,13 @@ final class SpellFilms {
                 p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 200, 4));
                 p.setHealth(Math.min(p.getHealth(), p.getMaxHealth() * 0.4f));
             }
-            if (t == 899) mc.execute(() -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+            if (t == 899) {
+                mc.execute(() -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+                var armor = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+                var steady = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE);
+                if (armor != null) armor.removeModifier(FILM_IRON);
+                if (steady != null) steady.removeModifier(FILM_IRON);
+            }
         };
         return new VisualCheck.Shot("film_knights_fimkov", 10, setup, stand.add(0, 1.62, 0), 180, 5, false, 900, during);
     }
