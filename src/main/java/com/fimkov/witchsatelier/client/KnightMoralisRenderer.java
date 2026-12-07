@@ -22,48 +22,27 @@ import net.minecraft.util.Mth;
 
 public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEntity, HumanoidModel<KnightMoralisEntity>> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "knight_moralis"), "main");
-    private static final ResourceLocation SKIN = BrimhatRenderer.tex("knight_moralis");
-
-    public static final ModelLayerLocation GEAR = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "knight_moralis"), "gear");
-    private static final ResourceLocation GEAR_TEX = BrimhatRenderer.tex("knight_moralis_gear");
-
-    public static LayerDefinition gear() {
-        var mesh = HumanoidModel.createMesh(CubeDeformation.NONE, 0);
-        var root = mesh.getRoot();
-        root.getChild("head").addOrReplaceChild("crest", CubeListBuilder.create().texOffs(0, 0)
-                .addBox(-0.5f, -12.5f, -4.5f, 1, 5, 10), PartPose.ZERO);
-        root.getChild("right_arm").addOrReplaceChild("pauldron", CubeListBuilder.create().texOffs(0, 16)
-                .addBox(-4.2f, -2.6f, -3, 5, 4, 6), PartPose.rotation(0, 0, 0.15f));
-        root.getChild("left_arm").addOrReplaceChild("pauldron", CubeListBuilder.create().texOffs(0, 16).mirror()
-                .addBox(-0.8f, -2.6f, -3, 5, 4, 6), PartPose.rotation(0, 0, -0.15f));
-        return LayerDefinition.create(mesh, 64, 64);
-    }
-
     public static LayerDefinition layer() {
         return LayerDefinition.create(HumanoidModel.createMesh(new CubeDeformation(0.0f), 0), 64, 64);
     }
 
     public KnightMoralisRenderer(EntityRendererProvider.Context ctx) {
         super(ctx, new Model(ctx.bakeLayer(LAYER)), 0.5f);
-        addLayer(new AttireLayer<>(this, WitchModels.CAPELET, BrimhatRenderer.tex("knight_moralis_capelet")));
-        HumanoidModel<KnightMoralisEntity> gear = new HumanoidModel<>(ctx.bakeLayer(GEAR));
+        // the anime's attire over the posed body: helmet, beak, wings, hood, hair, robe, collar, pauldrons and cape
         addLayer(new RenderLayer<>(this) {
             @Override
             public void render(PoseStack pose, MultiBufferSource buffers, int light, KnightMoralisEntity e,
                                float ls, float la, float pt, float age, float yaw, float pitch) {
-                getParentModel().copyPropertiesTo(gear);
-                gear.setAllVisible(true);
-                gear.body.visible = false;
-                gear.rightLeg.visible = gear.leftLeg.visible = false;
-                gear.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(GEAR_TEX)), light,
-                        LivingEntityRenderer.getOverlayCoords(e, 0));
+                if (e.isInvisible()) return;
+                KnightUniform.draw(pose, buffers, light, LivingEntityRenderer.getOverlayCoords(e, 0), getParentModel(),
+                        age / 20f, com.fimkov.witchsatelier.client.fx.RiteScene.drag(e));
             }
         });
     }
 
     @Override
     public ResourceLocation getTextureLocation(KnightMoralisEntity e) {
-        return SKIN;
+        return KnightUniform.skin();
     }
 
     @Override
@@ -107,6 +86,7 @@ public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEnti
                 leftArm.yRot = Mth.lerp(seal, leftArm.yRot, 0.25f);
                 leftArm.zRot = Mth.lerp(seal, leftArm.zRot, 0f);
             }
+            PoseOverride.apply(e, this);
         }
     }
 }

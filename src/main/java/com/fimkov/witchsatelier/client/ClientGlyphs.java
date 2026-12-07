@@ -181,6 +181,11 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void riteScene(Payloads.RiteScene p) {
+        com.fimkov.witchsatelier.client.fx.RiteScene.play(p);
+    }
+
+    @Override
     public void riteFade(Payloads.RiteFade p) {
         com.fimkov.witchsatelier.client.fx.ForgettingFade.start();
     }

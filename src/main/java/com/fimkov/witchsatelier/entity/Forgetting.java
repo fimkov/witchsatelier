@@ -114,7 +114,7 @@ public final class Forgetting {
         if (dealt <= 0) return;
         if (captures(p, source, p.getHealth() - dealt)) {
             e.setNewDamage(0);
-            rite(p, source.getEntity() instanceof KnightMoralisEntity k ? k : null);
+            RiteSession.begin(p, source.getEntity() instanceof KnightMoralisEntity k ? k : null);
             return;
         }
         // the knights take a witch alive and only ever erase: nothing of theirs, nor anything they threw her into,
@@ -148,6 +148,14 @@ public final class Forgetting {
 
     /** The rite of forgetting on this player; {@code by} is the knight that took them, if any. */
     public static void rite(ServerPlayer p, @Nullable KnightMoralisEntity by) {
+        rite(p, by, false);
+    }
+
+    /**
+     * The rite of forgetting on this player. {@code scene}: it ends a {@link RiteSession} scene, whose client already
+     * shows the picture going out, so the page fade is not sent.
+     */
+    public static void rite(ServerPlayer p, @Nullable KnightMoralisEntity by, boolean scene) {
         ServerLevel sl = p.serverLevel();
         for (ActiveSpell s : GlyphService.activeSpells(sl)) {
             if (!s.stopped() && s.program.has(SpellProgram.BIND) && s.caster != null && sl.getEntity(s.caster) instanceof KnightMoralisEntity)
@@ -165,7 +173,7 @@ public final class Forgetting {
         p.addEffect(new MobEffectInstance(MobEffects.CONFUSION, DAZE_TICKS, 0));
         p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, DAZE_TICKS, 0));
 
-        Net.toPlayer(p, new Payloads.RiteFade());
+        if (!scene) Net.toPlayer(p, new Payloads.RiteFade());
         p.displayClientMessage(Component.translatable("message.witchsatelier.rite_of_forgetting"), true);
         double eye = p.getEyeY();
         for (int i = 0; i < 16; i++) {

@@ -10,6 +10,10 @@
 - Armour softens a knight's spells, as it does a mob's arrow.
 - Nothing a knight throws a witch into kills her either: water, lava, fire, a wall or the void within half a minute of its blow leaves her at half a heart and puts her back where the blow found her, with her breath.
 - The binding light and Sinsinger's Talons are unchanged: a bound and worn-down witch is closed in on and taken alive.
+- The knights wear a new uniform: a beaked helmet with wings, a hood and long hair, a robe with a high collar, pauldrons and a cape that trails behind them as they move.
+- The rite of forgetting is now a scene. The knights rise into the air with the taken witch, as high as the sky over her allows; two more of them throw their pennants round her and hold her with ribbons. The knight of the rite raises the oval seal of memory erasure before her face, its eye draws out, and threads of light run from it into her eyes.
+- The taken witch watches the rite as a cutscene: she cannot move or act, and the camera is the scene's. Then her sight goes out like an old television switched off, stays dark, and slowly comes back with the knights gone.
+- Witches nearby see the rite from where they stand. Nothing harms the witch or the knights while it plays, and a witch who leaves the game during it goes through the rite at once.
 
 ### Pyreball
 - In the Drawn style the Pyreball is one inked ball of flame wrapped round the food it cooks, as Coco's yams sit in the fire, instead of a spray of loose flame tongues. Its glyph shows a flat warm spot instead of a glowing dome. The Classic style keeps its flames.

@@ -86,6 +86,8 @@ final class SpellFilms {
         out.add(forgettingFilm(false));
         out.add(guidanceOrbFilm());
         out.add(knightsFilm());
+        out.add(riteBaseFilm());
+        out.add(riteSideFilm());
 
         VisualCheck.Shot apple = sketchFilm("apple", 1.5, g -> g.sigil(Sigil.APPLE, 1.0), 500, false);
         out.add(new VisualCheck.Shot(apple.name(), apple.delay(), apple.setup(), new Vec3(0.5, 224.6, 3.4), 180, 52, false, apple.film(), apple.during()));
@@ -569,6 +571,108 @@ final class SpellFilms {
             }
         };
         return new VisualCheck.Shot("film_knights_fimkov", 10, setup, stand.add(0, 1.62, 0), 180, 5, false, 900, during);
+    }
+
+    /**
+     * Stills for the rite cutscene mock: the witch (in the film skin) from behind her shoulder, a knight before her
+     * that raises its palm quire at tick 40; from tick 80 the camera looks down from higher.
+     */
+    private static VisualCheck.Shot riteBaseFilm() {
+        Vec3 stand = new Vec3(B.getX() + 0.5, B.getY() + 1, B.getZ() + 3.5);
+        int[] id = {-1};
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (mc.player != null && mc.player.isDeadOrDying()) {
+                    mc.player.respawn();
+                    mc.setScreen(null);
+                }
+            });
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = filmer(l);
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) {
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                p.setItemSlot(EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
+                p.teleportTo(l, stand.x, stand.y, stand.z, 180, 0);
+                p.removeAllEffects();
+                var k = stillKnight(l, stand.add(-1.0, 0, -1.3), stand.add(0, 0, 0));
+                id[0] = k.getId();
+                mc.execute(() -> {
+                    FilmSkin.apply(mc);
+                    mc.options.hideGui = true;
+                    mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                    mc.options.fov().set(40);
+                });
+            }
+            if (t >= 40 && t % 8 == 0 && id[0] >= 0 && l.getEntity(id[0]) != null)
+                l.broadcastEntityEvent(l.getEntity(id[0]), com.fimkov.witchsatelier.entity.KnightMoralisEntity.CAST_EVENT);
+            float pitch = t >= 80 ? 24 : 8;
+            float yaw = 160;
+            p.teleportTo(l, stand.x, stand.y, stand.z, yaw, pitch);
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                mc.player.setYRot(yaw); mc.player.yRotO = yaw; mc.player.setXRot(pitch); mc.player.xRotO = pitch;
+                mc.player.setYHeadRot(yaw); mc.player.yBodyRot = yaw;
+                if (t == 119) mc.options.fov().set(70);
+            });
+        };
+        return new VisualCheck.Shot("film_rite_base", 10, setup, stand.add(0, 1.62, 0), 180, 4, false, 120, during);
+    }
+
+    /**
+     * The rite of forgetting as the taken witch sees it, shot frame by frame: she stands on the platform with the knight
+     * of the rite before her; the server takes her into the rite ({@link com.fimkov.witchsatelier.entity.RiteSession}),
+     * the scene plays as her cutscene (the pennant knights are the scene's stand-ins), her sight goes out like an old
+     * television's and comes back with the knights gone. The scene and the server's rite both run by the film's clock.
+     */
+    private static VisualCheck.Shot riteSideFilm() {
+        Vec3 stand = new Vec3(B.getX() + 0.5, B.getY() + 1, B.getZ() + 3.5);
+        boolean[] begun = {false};
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            begun[0] = false;
+            var p = filmer(l);
+            if (p != null) {
+                p.removeAllEffects();
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.setHealth(p.getMaxHealth());
+                p.teleportTo(l, stand.x, stand.y, stand.z, 180, 0);
+            }
+            // a knight with its wits about it, so that it goes when the rite is done
+            stillKnight(l, stand.add(0, 0, -2.6), stand).setNoAi(false);
+            com.fimkov.witchsatelier.client.fx.RiteScene.filmClock = FilmRecorder::clock;
+            com.fimkov.witchsatelier.entity.RiteSession.filmTicks = () -> com.fimkov.witchsatelier.client.fx.RiteScene.running()
+                    || com.fimkov.witchsatelier.client.fx.TvOff.active()
+                    ? (int) (com.fimkov.witchsatelier.client.fx.RiteScene.clock() * 20) : 0;
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (mc.player != null && mc.player.isDeadOrDying()) {
+                    mc.player.respawn();
+                    mc.setScreen(null);
+                }
+                FilmSkin.apply(mc);
+                mc.options.hideGui = true;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                float total = com.fimkov.witchsatelier.client.fx.RiteScene.ERASE + com.fimkov.witchsatelier.client.fx.TvOff.OFF
+                        + com.fimkov.witchsatelier.client.fx.TvOff.DARK + com.fimkov.witchsatelier.client.fx.TvOff.BACK + 0.3f;
+                FilmRecorder.fixedFrames = (int) (total * FilmRecorder.FPS);
+            });
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = filmer(l);
+            if (p == null || begun[0]) return;
+            begun[0] = true;
+            var knight = l.getEntitiesOfClass(com.fimkov.witchsatelier.entity.KnightMoralisEntity.class, p.getBoundingBox().inflate(6))
+                    .stream().findFirst().orElse(null);
+            com.fimkov.witchsatelier.entity.RiteSession.begin(p, knight);
+        };
+        return new VisualCheck.Shot("film_rite_side", 10, setup, stand.add(0, 1.62, 0), 180, 0, true, 2400, during);
     }
 
     /** A knight standing still at {@code at}, looking towards {@code look}, in its gear. */

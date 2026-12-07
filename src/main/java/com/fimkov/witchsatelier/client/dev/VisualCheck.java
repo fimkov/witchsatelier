@@ -1049,7 +1049,7 @@ public final class VisualCheck {
         if (recorder != null) {
             int t = ++filmTick;
             if (now.during() != null) server.execute(() -> now.during().accept(server.overworld(), t));
-            if (t >= now.film()) {
+            if (t >= now.film() || recorder.done()) {
                 recorder.close();
                 recorder = null;
                 next(mc, server);

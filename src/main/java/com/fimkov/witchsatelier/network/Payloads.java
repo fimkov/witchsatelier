@@ -439,6 +439,24 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /**
+     * The rite of forgetting plays as a scene: {@code victim} and the knights ({@code knight} with the seal, the pennant
+     * knights {@code pennantL} and {@code pennantR}, 0 where there is none to hand) rise {@code rise} blocks over
+     * (x, y, z), the knight on the side {@code yaw} faces from her. Each client plays it from when this arrives.
+     */
+    public record RiteScene(int victim, int knight, int pennantL, int pennantR, float x, float y, float z, float yaw, float rise)
+            implements CustomPacketPayload {
+        public static final Type<RiteScene> TYPE = typeOf("rite_scene");
+        public static final StreamCodec<ByteBuf, RiteScene> CODEC = StreamCodec.of((buf, f) -> {
+            buf.writeInt(f.victim); buf.writeInt(f.knight); buf.writeInt(f.pennantL); buf.writeInt(f.pennantR);
+            buf.writeFloat(f.x); buf.writeFloat(f.y); buf.writeFloat(f.z); buf.writeFloat(f.yaw); buf.writeFloat(f.rise);
+        }, buf -> new RiteScene(buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record RiteFade() implements CustomPacketPayload {
         public static final Type<RiteFade> TYPE = typeOf("rite_fade");
         public static final StreamCodec<ByteBuf, RiteFade> CODEC = StreamCodec.unit(new RiteFade());

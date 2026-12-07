@@ -6,6 +6,7 @@ import com.fimkov.witchsatelier.block.StatueBlock;
 import com.fimkov.witchsatelier.entity.Forgetting;
 import com.fimkov.witchsatelier.entity.KnightBinding;
 import com.fimkov.witchsatelier.entity.KnightMoralisEntity;
+import com.fimkov.witchsatelier.entity.RiteSession;
 import com.fimkov.witchsatelier.entity.MemoryFog;
 import com.fimkov.witchsatelier.entity.Taboo;
 import com.fimkov.witchsatelier.entity.Witnesses;
@@ -273,7 +274,7 @@ public final class PactGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "pact_talons")
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "pact_talons")
     public static void sinsingersTalonsTakeTheWitchAlive(GameTestHelper h) {
         floor(h);
         ServerPlayer witch = witchAt(h, 5.5, 5.5);
@@ -291,6 +292,7 @@ public final class PactGameTests {
                 .thenWaitUntil(() -> {
                     if (!knight.getOffhandItem().has(DataComponents.DYED_COLOR)) h.fail("the pennant should turn black before the lunge");
                 })
+                .thenWaitUntil(() -> { if (!RiteSession.inRite(witch)) h.fail("the talons should take her into the rite"); })
                 .thenWaitUntil(() -> { if (Taboo.huntOf(witch) != 0) h.fail("the talons should end the hunt"); })
                 .thenExecute(() -> {
                     if (!witch.isAlive()) h.fail("the witch should be taken alive");
@@ -559,6 +561,45 @@ public final class PactGameTests {
         return GlyphService.inscribe(h.getLevel(), plane, strokes, InkType.LASTING, by);
     }
 
+    /**
+     * The rite as a scene: a bound witch's capturing blow from a knight hunting her takes her into it. While it plays she
+     * and the knight are held and unharmed; at the scene's moment the rite runs and the knight is let go to leave; she
+     * is let go once she is down again.
+     */
+    @GameTest(template = "empty", timeoutTicks = 700, batch = "pact_rite_scene")
+    public static void theRiteIsASceneThatHoldsThenErases(GameTestHelper h) {
+        floor(h);
+        ServerPlayer witch = witchAt(h, 5.5, 5.5);
+        KnightMoralisEntity knight = h.spawn(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(5, 1, 3));
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    vulnerable(witch);
+                    hunted(witch);
+                    knight.hunt(witch, Taboo.huntOf(witch));
+                    witch.setHealth(9);
+                    KnightBinding.hold(witch, 600);
+                    witch.hurt(h.getLevel().damageSources().mobAttack(knight), 5);
+                    if (!RiteSession.inRite(witch)) h.fail("a capturing blow from her hunter should begin the scene");
+                    if (!RiteSession.inRite(knight) || !knight.isNoAi()) h.fail("the knight of the rite should be held in it");
+                    if (Math.abs(witch.getHealth() - 9) > 0.01f) h.fail("the capturing blow should do no harm, health " + witch.getHealth());
+                    witch.hurt(h.getLevel().damageSources().generic(), 100);
+                    if (Math.abs(witch.getHealth() - 9) > 0.01f) h.fail("nothing should harm her in the scene, health " + witch.getHealth());
+                    if (Taboo.huntOf(witch) == 0) h.fail("the hunt should go on until the rite itself");
+                })
+                .thenExecuteAfter(RiteSession.ERASE_TICKS + 3, () -> {
+                    if (Taboo.huntOf(witch) != 0 || Taboo.of(witch) != 0) h.fail("the rite should end the hunt and the debt");
+                    if (!MemoryFog.active(witch)) h.fail("the rite should leave the fog");
+                    if (RiteSession.inRite(knight) || (knight.isAlive() && knight.isNoAi()))
+                        h.fail("the knight should be let go to leave once the rite is done");
+                    if (!RiteSession.inRite(witch)) h.fail("she should be held until she is down again");
+                })
+                .thenExecuteAfter(RiteSession.FREE_TICKS - RiteSession.ERASE_TICKS + 3, () -> {
+                    if (RiteSession.inRite(witch)) h.fail("she should be let go after the scene");
+                    if (!witch.isAlive()) h.fail("she should be alive");
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 60, batch = "pact_capture")
     public static void aBoundWornDownWitchIsTakenNotKilled(GameTestHelper h) {
         floor(h);
@@ -773,6 +814,9 @@ public final class PactGameTests {
                     witch.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
                     witch.getPersistentData().remove(KnightBinding.UNTIL);
                     witch.invulnerableTime = 0;
+                    // a binding light can still land and the Talons take her between two of these checks; the rite
+                    // scene would hold the knight still, so it is let go here and the fight goes on
+                    if (RiteSession.inRite(witch)) RiteSession.clear();
                     if (knight.casts() < 3) h.fail("the knight should keep casting, cast " + knight.casts());
                 })
                 .thenExecute(() -> {

@@ -761,9 +761,8 @@ public class KnightMoralisEntity extends PathfinderMob {
                 (float) p.getX(), (float) p.getEyeY(), (float) p.getZ(), 40));
         double eye = p.getEyeY();
         sl.sendParticles(ParticleTypes.SQUID_INK, p.getX(), eye, p.getZ(), 30, 0.3, 0.3, 0.3, 0.05);
-        // as in the manga: the knight holds the small black seal of memory erasure up to the witch's face
-        Net.toNear(sl, p.position(), 96, new Payloads.MemorySeal(knight.getId(), p.getId()));
-        Forgetting.rite(p, knight);
+        // the knights take her up into the air and the knight holds the seal of memory erasure before her face
+        RiteSession.begin(p, knight);
     }
 
     static class TalonsGoal extends Goal {

@@ -34,6 +34,7 @@ public class AttireLayer<T extends LivingEntity, M extends HumanoidModel<T>> ext
         model.setAllVisible(true);
         float flare = e instanceof BrimhatEntity b ? Math.min(1, b.casting() / 18f) : 0;
         ClothMotion.apply(model, e, limbSwing, limbSwingAmount, ageInTicks, flare);
+        PoseOverride.apply(e, model);
         model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
     }
 }

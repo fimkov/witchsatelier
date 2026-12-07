@@ -67,4 +67,10 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             rightArm.xRot = Mth.lerp(c, rightArm.xRot, -0.7f);
         }
     }
+
+    /** A pose set from outside the model (the harness's cutscenes), over everything else. */
+    @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
+    private void witchsatelier$override(T entity, float limbSwing, float amount, float age, float headYaw, float headPitch, CallbackInfo ci) {
+        com.fimkov.witchsatelier.client.PoseOverride.apply(entity, (HumanoidModel<?>) (Object) this);
+    }
 }
