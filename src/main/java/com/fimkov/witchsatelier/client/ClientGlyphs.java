@@ -176,11 +176,6 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
-    public void memorySeal(Payloads.MemorySeal p) {
-        com.fimkov.witchsatelier.client.fx.MemorySeals.add(p);
-    }
-
-    @Override
     public void riteScene(Payloads.RiteScene p) {
         com.fimkov.witchsatelier.client.fx.RiteScene.play(p);
     }

@@ -82,8 +82,6 @@ final class SpellFilms {
         out.add(passageStarsFilm());
         out.add(doorknobFilm());
         out.add(fluttergramFilm());
-        out.add(forgettingFilm(true));
-        out.add(forgettingFilm(false));
         out.add(guidanceOrbFilm());
         out.add(knightsFilm());
         out.add(riteBaseFilm());
@@ -686,46 +684,6 @@ final class SpellFilms {
         k.setYBodyRot(yaw);
         l.addFreshEntity(k);
         return k;
-    }
-
-    /**
-     * The knights' rite of forgetting: seen by the witch it is done to (the seal brought up before her eyes, its glyph
-     * lighting, then the picture rubbed out to white), or from the side (the knight holds the black seal to her face).
-     */
-    private static VisualCheck.Shot forgettingFilm(boolean firstPerson) {
-        Vec3 face = new Vec3(B.getX() + 0.5, B.getY() + 1, B.getZ() + 2.5);
-        int[] ids = new int[2];
-        Consumer<ServerLevel> setup = l -> {
-            stage(l, false);
-            if (firstPerson) {
-                ids[0] = stillKnight(l, face.add(0, 0, -1.3), face).getId();
-            } else {
-                var witch = net.minecraft.world.entity.EntityType.WITCH.create(l);
-                witch.moveTo(face.x, face.y, face.z, 180, 0);
-                witch.setNoAi(true);
-                witch.setYHeadRot(180);
-                witch.setYBodyRot(180);
-                l.addFreshEntity(witch);
-                ids[1] = witch.getId();
-                ids[0] = stillKnight(l, face.add(0, 0, -1.4), face).getId();
-            }
-        };
-        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
-            if (t != 30) return;
-            var mc = net.minecraft.client.Minecraft.getInstance();
-            mc.execute(() -> {
-                if (mc.player == null) return;
-                int target = firstPerson ? mc.player.getId() : ids[1];
-                com.fimkov.witchsatelier.client.fx.MemorySeals.add(new com.fimkov.witchsatelier.network.Payloads.MemorySeal(ids[0], target));
-                if (firstPerson) {
-                    com.fimkov.witchsatelier.client.fx.ForgettingFade.start();
-                    mc.gui.setOverlayMessage(net.minecraft.network.chat.Component.translatable("message.witchsatelier.rite_of_forgetting"), false);
-                }
-            });
-        };
-        if (firstPerson)
-            return new VisualCheck.Shot("film_forgetting_witch", 10, setup, new Vec3(face.x, face.y + 1.62, face.z), 180, 4, true, 160, during);
-        return new VisualCheck.Shot("film_forgetting_side", 10, setup, new Vec3(face.x + 1.3, face.y + 1.5, face.z - 1.0), 60, 4, false, 110, during);
     }
 
     private static VisualCheck.Shot fluttergramFilm() {

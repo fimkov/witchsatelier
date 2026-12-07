@@ -143,7 +143,6 @@ public final class ClientSetup {
         game.addListener(PlateMeshes::onRenderLevel);
         game.addListener((net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });
         game.addListener(PennantRibbons::onRenderLevel);
-        game.addListener(com.fimkov.witchsatelier.client.fx.MemorySeals::onRenderLevel);
         game.addListener(SpellFxClient::render);
         // what is drawn round a window's far end is drawn again into its far side, seen through the window
         com.fimkov.witchsatelier.client.portal.FarLook.add(GlyphRenderer::drawFar);
