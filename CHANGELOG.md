@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.2
+## 1.8.2: Rite of Forgetting
 
 ### Knights Moralis
 - The knights carry no swords and never fight in melee. They hold a palm quire and draw attack glyphs from Notes on Self-Defence in the air: their hand comes up, ink traces the ring, and the spell flies.
