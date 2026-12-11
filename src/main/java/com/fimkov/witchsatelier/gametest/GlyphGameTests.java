@@ -1482,6 +1482,43 @@ public final class GlyphGameTests {
         h.succeed();
     }
 
+    /** A stand-in claim mod for tests: refuses place events inside {@link #CLAIMED} (null: no claim). */
+    private static volatile net.minecraft.world.phys.AABB CLAIMED;
+    private static final java.util.concurrent.atomic.AtomicBoolean CLAIM_MOD = new java.util.concurrent.atomic.AtomicBoolean();
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void tentStaffAsksClaimMods(GameTestHelper h) {
+        if (CLAIM_MOD.compareAndSet(false, true)) {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent e) -> {
+                var box = CLAIMED;
+                if (box != null && box.contains(Vec3.atCenterOf(e.getPos()))) e.setCanceled(true);
+            });
+        }
+        floor(h);
+        for (int x = 0; x <= 10; x++) for (int z = 0; z <= 10; z++) h.setBlock(x, 0, z, Blocks.DIRT);
+        ServerPlayer player = mockPlayer(h);
+        var staff = new ItemStack(ModItems.TENT_STAFF.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, staff);
+        BlockPos g = h.absolutePos(new BlockPos(5, 0, 5));
+        // the east half of the tent lies in someone else's claim
+        CLAIMED = new net.minecraft.world.phys.AABB(g.getX() + 1, g.getY() + 1, g.getZ() - 4, g.getX() + 5, g.getY() + 5, g.getZ() + 5);
+        try {
+            staff.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(g).add(0, 0.5, 0), Direction.UP, g, false)));
+        } finally {
+            CLAIMED = null;
+        }
+        int west = 0, east = 0;
+        for (BlockPos p : BlockPos.betweenClosed(g.offset(-4, 1, -4), g.offset(4, 4, 4))) {
+            if (!h.getLevel().getBlockState(p).is(Blocks.DIRT)) continue;
+            if (p.getX() > g.getX()) east++;
+            else west++;
+        }
+        if (east != 0) h.fail("no earth should rise in the claim, got " + east + " blocks");
+        if (west < 12) h.fail("the rest of the tent should still rise, got " + west + " blocks");
+        h.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void twoKindsOfShapingSignsWorkTogether(GameTestHelper h) {
         floor(h);

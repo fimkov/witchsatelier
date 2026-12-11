@@ -25,4 +25,15 @@ public final class Claims {
         BlockSnapshot snap = BlockSnapshot.create(level.dimension(), level, pos);
         return !NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(snap, state, player)).isCanceled();
     }
+
+    /**
+     * Whether a player may have a block raised at {@code pos} for her (an artifact's dome, not one she places by hand,
+     * so no event is posted for it otherwise): asked of claim mods as a place event, placed against the block below.
+     */
+    public static boolean mayRaise(ServerPlayer player, ServerLevel level, BlockPos pos) {
+        if (!player.mayBuild() || !level.mayInteract(player, pos)) return false;
+        if (!level.isLoaded(pos)) return false;
+        BlockSnapshot snap = BlockSnapshot.create(level.dimension(), level, pos);
+        return !NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(snap, level.getBlockState(pos.below()), player)).isCanceled();
+    }
 }
