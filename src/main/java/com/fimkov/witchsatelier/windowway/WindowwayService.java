@@ -642,7 +642,11 @@ public final class WindowwayService {
         if (to == null) return;
         PortalFrame f = o.frame;
         AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2);
-        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box.inflate(FAST), p -> p.isAlive() && !p.isPassenger() && !p.isSpectator())) {
+        // one search of the box for players and everything else (two before)
+        List<Entity> around = level.getEntities((Entity) null, box.inflate(FAST), Entity::isAlive);
+        if (around.isEmpty()) return;
+        for (Entity en : around) {
+            if (!(en instanceof ServerPlayer p) || !p.isAlive() || p.isPassenger() || p.isSpectator()) continue;
             Vec3 cur = p.position().add(0, p.getBbHeight() / 2, 0);
             Vec3 prev = stepped(p, cur, now);
             Vec3 was = awaited(f, p, cur, now);
@@ -654,7 +658,8 @@ public final class WindowwayService {
             if (prev == null || (cd != null && now - cd < 6) || prev.distanceTo(cur) > FAST || !crossed(f, prev, cur)) continue;
             if (!await(f, p, prev, now)) crossBare(level, p, o, to, prev);
         }
-        for (Entity e : level.getEntities((Entity) null, box.inflate(FAST), e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger() && near(e, box))) {
+        for (Entity e : around) {
+            if (e instanceof Player || !e.isAlive() || e.isPassenger() || !near(e, box)) continue;
             Long cd = COOLDOWN.get(e.getUUID());
             if (cd != null && now - cd < 4) continue;
             Vec3 prev = new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo);
@@ -671,7 +676,11 @@ public final class WindowwayService {
         AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2);
         // wide enough to have seen, the tick before, whoever comes in falling or flying as fast as anyone can
         AABB wide = box.inflate(FAST);
-        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, wide, p -> p.isAlive() && !p.isPassenger() && !p.isSpectator())) {
+        // one search of the box for players, their mounts and everything else (three before)
+        List<Entity> around = level.getEntities((Entity) null, wide, Entity::isAlive);
+        if (around.isEmpty()) return;
+        for (Entity en : around) {
+            if (!(en instanceof ServerPlayer p) || !p.isAlive() || p.isPassenger() || p.isSpectator()) continue;
             Vec3 cur = p.position().add(0, p.getBbHeight() / 2, 0);
             Vec3 prev = stepped(p, cur, now);
             Vec3 was = awaited(f, p, cur, now);
@@ -696,8 +705,8 @@ public final class WindowwayService {
             else if (back != null && crossedBack(f, back, prev.add(lead), cur.add(lead)) && !takes(level, o, p, now)) refusedBehind(level, o, p, back, prev);
         }
         // a mount carries no one across, so one that bears someone the window turns away is turned away with her
-        for (Entity v : level.getEntities((Entity) null, wide, e -> e.isAlive() && e.isVehicle() && !e.isPassenger()
-                && e.getPassengersAndSelf().anyMatch(r -> r instanceof ServerPlayer))) {
+        for (Entity v : around) {
+            if (!v.isAlive() || !v.isVehicle() || v.isPassenger() || v.getPassengersAndSelf().noneMatch(r -> r instanceof ServerPlayer)) continue;
             Vec3 cur = v.position().add(0, v.getBbHeight() / 2, 0);
             Vec3 prev = stepped(v, cur, now);
             Vec3 lead = f.n().normalize().scale(clear(f, v) - (CLEAR - 0.3));
@@ -724,7 +733,8 @@ public final class WindowwayService {
         }
         Station from = o.wid == null ? null : WindowwayNetwork.get(level.getServer()).station(o.wid);
         boolean shut = from != null && from.blood();
-        for (Entity e : level.getEntities((Entity) null, wide, e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger() && !e.isVehicle() && near(e, box))) {
+        for (Entity e : around) {
+            if (e instanceof Player || !e.isAlive() || e.isPassenger() || e.isVehicle() || !near(e, box)) continue;
             Long cd = COOLDOWN.get(e.getUUID());
             if (cd != null && now - cd < 4) continue;
             Vec3 prev = new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo);
