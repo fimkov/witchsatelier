@@ -234,4 +234,44 @@ public final class RegressionGameTests {
                 .thenExecuteAfter(40, () -> h.assertBlockPresent(Blocks.AIR, new BlockPos(5, 2, 1)))
                 .thenSucceed();
     }
+
+    /** Earth raised by a spell or the Tent Staff drops nothing when mined (the owner's rule, 1.9.0). */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void conjuredEarthDropsNothing(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos rel = new BlockPos(2, 2, 2), at = h.absolutePos(rel), plain = h.absolutePos(new BlockPos(4, 2, 2));
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, at, Blocks.CLAY.defaultBlockState(), 400);
+        level.setBlock(plain, Blocks.CLAY.defaultBlockState(), 3);
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.gameMode.destroyBlock(at);
+        player.gameMode.destroyBlock(plain);
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    h.assertBlockPresent(Blocks.AIR, rel);
+                    var near = new net.minecraft.world.phys.AABB(at).inflate(0.9);
+                    h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, near).isEmpty(),
+                            "conjured clay dropped items");
+                    h.assertTrue(!level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                            new net.minecraft.world.phys.AABB(plain).inflate(0.9)).isEmpty(), "ordinary clay should still drop");
+                })
+                .thenSucceed();
+    }
+
+    /** An explosion builds its own loot, past BlockDropsEvent: conjured blocks blown up still drop nothing. */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void conjuredEarthBlownUpDropsNothing(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos rel = new BlockPos(2, 2, 2), at = h.absolutePos(rel);
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, at, Blocks.CLAY.defaultBlockState(), 400);
+        level.explode(null, at.getX() + 0.5, at.getY() + 1.2, at.getZ() + 0.5, 1.5f, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    h.assertBlockPresent(Blocks.AIR, rel);
+                    h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(at).inflate(3)).stream()
+                            .noneMatch(it -> it.getItem().is(net.minecraft.world.item.Items.CLAY_BALL) || it.getItem().is(net.minecraft.world.item.Items.CLAY)),
+                            "blown-up conjured clay dropped items");
+                })
+                .thenSucceed();
+    }
 }

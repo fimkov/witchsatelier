@@ -33,6 +33,7 @@ public final class ServerEvents {
         bus.addListener(ServerEvents::onExplosion);
         bus.addListener(ServerEvents::onPiston);
         bus.addListener(ServerEvents::onLevelUnload);
+        bus.addListener(ServerEvents::onDrops);
         bus.addListener((LevelEvent.Load e) -> { if (e.getLevel() instanceof ServerLevel level) TimedBlocks.onLoad(level); });
         bus.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Load e) -> {
             if (e.getLevel() instanceof ServerLevel level) TimedBlocks.onChunkLoad(level, e.getChunk().getPos());
@@ -69,6 +70,17 @@ public final class ServerEvents {
         if (!e.isCanceled() && e.getLevel() instanceof ServerLevel level) GlyphService.onBlocksRemoved(level, List.of(e.getPos().immutable()));
     }
 
+    /**
+     * Blocks a spell or an artifact raised for a while (earth walls, earth rise, pillars, Tent Staff domes, any copy of
+     * the ground) drop nothing when broken: no loot, no silk-touch copy, no experience. They are conjured, not mined.
+     */
+    private static void onDrops(net.neoforged.neoforge.event.level.BlockDropsEvent e) {
+        if (!TimedBlocks.isTemporary(e.getLevel(), e.getPos(), e.getState())) return;
+        e.getDrops().clear();
+        e.setDroppedExperience(0);
+        e.setCanceled(true);
+    }
+
     private static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         GlyphService.forgetPlayer(e.getEntity().getUUID());
         if (e.getEntity() instanceof ServerPlayer p) LiveRelay.end(p);
@@ -95,7 +107,15 @@ public final class ServerEvents {
     private static void onExplosion(ExplosionEvent.Detonate e) {
         var how = e.getExplosion().getBlockInteraction();
         if (how == net.minecraft.world.level.Explosion.BlockInteraction.KEEP || how == net.minecraft.world.level.Explosion.BlockInteraction.TRIGGER_BLOCK) return;
-        if (e.getLevel() instanceof ServerLevel level) GlyphService.onBlocksRemoved(level, List.copyOf(e.getAffectedBlocks()));
+        if (!(e.getLevel() instanceof ServerLevel level)) return;
+        GlyphService.onBlocksRemoved(level, List.copyOf(e.getAffectedBlocks()));
+        // an explosion builds its own loot without a BlockDropsEvent: conjured blocks are taken out of it and simply
+        // vanish, so they drop nothing here either (see onDrops)
+        e.getAffectedBlocks().removeIf(pos -> {
+            if (!TimedBlocks.isTemporary(level, pos, level.getBlockState(pos))) return false;
+            level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            return true;
+        });
     }
 
     private static void onLevelUnload(LevelEvent.Unload e) {
