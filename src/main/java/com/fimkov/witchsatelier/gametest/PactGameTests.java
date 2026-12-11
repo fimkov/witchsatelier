@@ -795,8 +795,16 @@ public final class PactGameTests {
     @GameTest(template = "empty", timeoutTicks = 400, batch = "pact_knight_spells")
     public static void aKnightFightsWithSpellsAndNeverKills(GameTestHelper h) {
         floor(h);
-        ServerPlayer witch = witchAt(h, 1.5, 5.5);
-        KnightMoralisEntity knight = h.spawn(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(9, 1, 5));
+        // walled in: the knight dashes and flies at its quarry, and off this small floor it would stand below the
+        // edge out of sight of the witch for the rest of the test
+        for (int y = 1; y <= 4; y++) for (int i = 0; i <= 10; i++) {
+            h.setBlock(i, y, 0, net.minecraft.world.level.block.Blocks.BARRIER);
+            h.setBlock(i, y, 10, net.minecraft.world.level.block.Blocks.BARRIER);
+            h.setBlock(0, y, i, net.minecraft.world.level.block.Blocks.BARRIER);
+            h.setBlock(10, y, i, net.minecraft.world.level.block.Blocks.BARRIER);
+        }
+        ServerPlayer witch = witchAt(h, 2.5, 5.5);
+        KnightMoralisEntity knight = h.spawn(ModEntities.KNIGHT_MORALIS.get(), new BlockPos(8, 1, 5));
         knight.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.PALM_QUIRE.get()));
         float[] lowest = {20};
         h.startSequence()

@@ -268,7 +268,9 @@ public final class PageGameTests {
                     player.setDeltaMovement(Vec3.ZERO);
                 })
                 .thenExecuteAfter(20, () -> {
-                    if (player.getDeltaMovement().length() > 0.01) h.fail("the pull should not drag its own witch: " + player.getDeltaMovement());
+                    // the pig drawn in may bump her back a little; a pull that took her would carry her forward, toward it
+                    Vec3 forward = pig.position().subtract(player.position()).multiply(1, 0, 1).normalize();
+                    if (player.getDeltaMovement().dot(forward) > 0.01) h.fail("the pull should not drag its own witch: " + player.getDeltaMovement());
                     if (pig.distanceTo(player) > start[0] - 0.5) h.fail("the pull should draw the pig in: " + start[0] + " -> " + pig.distanceTo(player));
                 })
                 .thenSucceed();
