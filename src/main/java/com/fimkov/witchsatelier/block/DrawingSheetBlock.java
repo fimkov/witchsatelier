@@ -129,6 +129,9 @@ public class DrawingSheetBlock extends HorizontalDirectionalBlock implements Ent
     public static void pickUp(ServerPlayer player, BlockPos pos) {
         Level level = player.level();
         if (!(level.getBlockEntity(pos) instanceof DrawingSheetBlockEntity be) || !player.mayBuild()) return;
+        // picking it up takes the block away: claim mods answer as for any block broken
+        if (net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
+                level, pos, level.getBlockState(pos), player)).isCanceled()) return;
         ItemStack item = new ItemStack(ModItems.DRAWING_SHEET.get());
         item.applyComponents(be.collectComponents());
         level.removeBlock(pos, false);

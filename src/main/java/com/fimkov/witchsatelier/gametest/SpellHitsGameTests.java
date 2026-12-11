@@ -84,6 +84,67 @@ public final class SpellHitsGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void anAbsentCastersGlyphStillSparesFriendsAndPlayers(GameTestHelper h) {
+        // the glyph's author is offline (or in another dimension): no entity, only the UUID the spell carries
+        var server = h.getLevel().getServer();
+        boolean was = server.isPvpAllowed();
+        server.setPvpAllowed(false);
+        try {
+            java.util.UUID author = java.util.UUID.randomUUID();
+            ServerPlayer b = h.makeMockServerPlayerInLevel();
+            Wolf wolf = h.spawnWithNoFreeWill(EntityType.WOLF, new BlockPos(1, 2, 1));
+            wolf.setTame(true, false);
+            wolf.setOwnerUUID(author);
+            Villager villager = h.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(2, 2, 2));
+            Zombie z = zombie(h);
+            float w = wolf.getHealth(), v = villager.getHealth();
+            SpellHits.runFor(author, () -> {
+                SpellHits.magic(h.getLevel(), b, null, 6);
+                SpellHits.ignite(b, null, 3);
+                SpellHits.magic(h.getLevel(), wolf, null, 6);
+                SpellHits.magic(h.getLevel(), villager, null, 6);
+                SpellHits.magic(h.getLevel(), z, null, 6);
+                return null;
+            });
+            h.assertTrue(b.getHealth() == b.getMaxHealth() && !b.isOnFire(), "pvp is off, yet an offline witch's glyph hurt a player");
+            h.assertTrue(wolf.getHealth() == w, "an offline witch's glyph hurt her own wolf");
+            h.assertTrue(villager.getHealth() == v, "an offline witch's glyph hurt a villager");
+            h.assertTrue(z.getHealth() < 20, "an offline witch's glyph should still hurt a zombie");
+            // an unowned glyph (no author at all) hurts everyone, as before
+            SpellHits.magic(h.getLevel(), villager, null, 2);
+            h.assertTrue(villager.getHealth() < v, "an unowned glyph should still hurt a villager");
+        } finally {
+            server.setPvpAllowed(was);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anAbsentCasterChangesNoBlocks(GameTestHelper h) {
+        // claim mods answer through events for a loaded player only: an offline author's glyph must not break or place
+        var level = h.getLevel();
+        BlockPos at = h.absolutePos(new BlockPos(1, 2, 1));
+        h.assertFalse(com.fimkov.witchsatelier.spell.Earthworks.mayChange(level, at, java.util.UUID.randomUUID(), true),
+                "an offline caster's spell may break a block");
+        h.assertFalse(com.fimkov.witchsatelier.spell.Earthworks.mayChange(level, at, java.util.UUID.randomUUID(), false),
+                "an offline caster's spell may place a block");
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        h.assertTrue(com.fimkov.witchsatelier.spell.Earthworks.mayChange(level, at, p.getUUID(), true), "a caster who is here may break a block");
+        var rules = level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
+        boolean was = rules.get();
+        try {
+            rules.set(false, level.getServer());
+            h.assertFalse(com.fimkov.witchsatelier.spell.Earthworks.mayChange(level, at, null, true), "an unowned glyph ignores mobGriefing");
+            rules.set(true, level.getServer());
+            h.assertTrue(com.fimkov.witchsatelier.spell.Earthworks.mayChange(level, at, null, true), "an unowned glyph follows mobGriefing");
+        } finally {
+            rules.set(was, level.getServer());
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void shovesRespectKnockbackResistanceAndBosses(GameTestHelper h) {
         Zombie z = zombie(h);
         z.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0);

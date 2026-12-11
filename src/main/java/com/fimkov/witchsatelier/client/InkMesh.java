@@ -135,12 +135,26 @@ final class InkMesh implements AutoCloseable {
         }
     }
 
+    /**
+     * The shader applied by the first {@link #draw} since {@link #begin} (null: none yet), and the projection it was
+     * applied with. Later meshes set only the two uniforms that differ between them, the model-view matrix and the
+     * colour, instead of applying the whole shader again (program, samplers, every uniform) for each mesh.
+     */
+    private static net.minecraft.client.renderer.ShaderInstance applied;
+    private static final Matrix4f APPLIED_PROJECTION = new Matrix4f();
+    /** Whether the light way is safe: a shader pack's programs keep uniforms of their own, so they are applied whole. */
+    private static boolean light;
+
     /** Sets up the debug-quad render state; draw any number of meshes, then {@link #end}. */
     static void begin() {
         TYPE.setupRenderState();
+        applied = null;
+        light = !packDraws();
     }
 
     static void end() {
+        if (applied != null) applied.clear();
+        applied = null;
         RenderSystem.setShaderColor(1, 1, 1, 1);
         VertexBuffer.unbind();
         TYPE.clearRenderState();
@@ -156,9 +170,28 @@ final class InkMesh implements AutoCloseable {
         var shader = RenderSystem.getShader();
         if (shader == null) return;
         if (vbo == null) upload();
-        RenderSystem.setShaderColor(((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f, (argb & 0xFF) / 255f, (argb >>> 24) / 255f);
+        float r = ((argb >> 16) & 0xFF) / 255f, g = ((argb >> 8) & 0xFF) / 255f, b = (argb & 0xFF) / 255f, a = (argb >>> 24) / 255f;
+        RenderSystem.setShaderColor(r, g, b, a);
+        MV.set(modelView).translate(dx, dy, dz);
         vbo.bind();
-        vbo.drawWithShader(MV.set(modelView).translate(dx, dy, dz), projection, shader);
+        if (!light || shader.MODEL_VIEW_MATRIX == null || shader.COLOR_MODULATOR == null) {
+            vbo.drawWithShader(MV, projection, shader);
+            return;
+        }
+        if (applied != shader || !APPLIED_PROJECTION.equals(projection)) {
+            // what drawWithShader does, once: every uniform from the render state, then the program
+            if (applied != null) applied.clear();
+            shader.setDefaultUniforms(VertexFormat.Mode.QUADS, MV, projection, net.minecraft.client.Minecraft.getInstance().getWindow());
+            shader.apply();
+            applied = shader;
+            APPLIED_PROJECTION.set(projection);
+        } else {
+            shader.MODEL_VIEW_MATRIX.set(MV);
+            shader.MODEL_VIEW_MATRIX.upload();
+            shader.COLOR_MODULATOR.set(r, g, b, a);
+            shader.COLOR_MODULATOR.upload();
+        }
+        vbo.draw();
     }
 
     private void upload() {

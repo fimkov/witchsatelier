@@ -76,6 +76,8 @@ public final class FarView {
         boolean started, complete;
         long changedFirst = -1, changedLast = -1;
         int bytes, parts, sent;
+        /** Parts handed to the encoder and not yet sent. */
+        int inFlight;
         ChunkPos ticket;
 
         Watch(long window, ServerLevel there, PortalFrame far, int generation) {
@@ -107,8 +109,24 @@ public final class FarView {
         return out;
     }
 
+    /**
+     * Whether parts are encoded (blocks masked, palettes built, deflated) on {@link #ENCODER} rather than the server
+     * thread. The server thread only copies the sections' raw data.
+     */
+    public static boolean encodeOffThread = !Boolean.getBoolean("witchsatelier.syncReading");
+    private static final java.util.concurrent.ExecutorService ENCODER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Witch's Atelier far view encoder");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** A part encoded off the server thread, waiting to be sent from it. Null data: encoding failed. */
+    private record Done(UUID player, Watch watch, int sections, boolean first, byte[] data) {}
+    private static final java.util.concurrent.ConcurrentLinkedQueue<Done> DONE = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
     public static void tick(MinecraftServer server) {
         long now = server.getTickCount();
+        drain(server);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             boolean can = p.connection != null && (p.connection.hasChannel(Payloads.FarViewData.TYPE) || includeMockPlayers);
             if (!can) continue;
@@ -184,31 +202,60 @@ public final class FarView {
             if (w.complete && w.changedFirst >= 0 && now - w.changedLast < DEBOUNCE && now - w.changedFirst < MAX_WAIT) continue;
             ServerLevel there = server.getLevel(w.dim);
             if (there == null) continue;
-            List<FarSnapshotCodec.Section> part = new ArrayList<>();
+            List<Raw> part = new ArrayList<>();
             List<String> biomes = new ArrayList<>();
             Map<Holder<Biome>, Integer> biomeIds = new HashMap<>();
             for (Iterator<Long> it = w.todo.iterator(); it.hasNext() && part.size() < budget; ) {
                 long key = it.next();
-                FarSnapshotCodec.Section s = capture(there, w.far, SectionPos.x(key), SectionPos.y(key), SectionPos.z(key), biomes, biomeIds);
-                if (s == null) continue;
-                part.add(s);
+                Raw r = grab(there, w.far, SectionPos.x(key), SectionPos.y(key), SectionPos.z(key), biomes, biomeIds);
+                if (r == null) continue;
+                part.add(r);
                 it.remove();
             }
             if (part.isEmpty()) continue;
             budget -= part.size();
-            byte[] data = FarSnapshotCodec.encode(new FarSnapshotCodec.Snapshot(there.getMinBuildHeight(), there.getHeight(),
-                    there.dimensionType().hasSkyLight(), there.dimensionTypeRegistration().unwrapKey().map(k -> k.location().toString()).orElse(""),
-                    biomes, part));
-            if (data.length > Payloads.FarViewData.MAX_BYTES) {
-                WitchsAtelier.LOGGER.warn("[windowway] far view part of {} bytes dropped", data.length);
+            boolean first = !w.started;
+            w.started = true;
+            w.inFlight++;
+            int minY = there.getMinBuildHeight(), height = there.getHeight();
+            boolean sky = there.dimensionType().hasSkyLight();
+            String type = there.dimensionTypeRegistration().unwrapKey().map(k -> k.location().toString()).orElse("");
+            UUID who = p.getUUID();
+            Runnable job = () -> {
+                byte[] data = null;
+                try {
+                    List<FarSnapshotCodec.Section> built = new ArrayList<>(part.size());
+                    for (Raw r : part) built.add(r.build());
+                    data = FarSnapshotCodec.encode(new FarSnapshotCodec.Snapshot(minY, height, sky, type, biomes, built));
+                } catch (RuntimeException e) {
+                    WitchsAtelier.LOGGER.error("[windowway] encoding a far view part failed", e);
+                }
+                DONE.add(new Done(who, w, part.size(), first, data));
+            };
+            if (encodeOffThread) ENCODER.execute(job);
+            else job.run();
+        }
+        if (!encodeOffThread) drain(server);
+    }
+
+    /** Sends the parts the encoder has finished, from the server thread, to players still watching those windows. */
+    private static void drain(MinecraftServer server) {
+        for (Done d; (d = DONE.poll()) != null; ) {
+            Watch w = d.watch();
+            w.inFlight--;
+            Map<Long, Watch> m = WATCHES.get(d.player());
+            ServerPlayer p = server.getPlayerList().getPlayer(d.player());
+            // dropped meanwhile (walked off, the window turned): the client was told to forget it
+            if (p == null || m == null || m.get(w.window) != w || d.data() == null) continue;
+            if (d.data().length > Payloads.FarViewData.MAX_BYTES) {
+                WitchsAtelier.LOGGER.warn("[windowway] far view part of {} bytes dropped", d.data().length);
                 continue;
             }
-            Net.toPlayer(p, new Payloads.FarViewData(w.window, w.farFrame, w.generation, !w.started, data));
-            w.started = true;
-            w.bytes += data.length;
+            Net.toPlayer(p, new Payloads.FarViewData(w.window, w.farFrame, w.generation, d.first(), d.data()));
+            w.bytes += d.data().length;
             w.parts++;
-            w.sent += part.size();
-            if (w.todo.isEmpty()) {
+            w.sent += d.sections();
+            if (w.todo.isEmpty() && w.inFlight == 0) {
                 w.complete = true;
                 w.changedFirst = w.changedLast = -1;
             }
@@ -260,10 +307,39 @@ public final class FarView {
     }
 
     /**
+     * The raw data of one section, copied on the server thread: its blocks (a copy of the section's palette
+     * container), its light and its biome cells. {@link #build} masks and lays it out off the thread.
+     */
+    record Raw(PortalFrame far, int sx, int sy, int sz, net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> blocks,
+               boolean sky, DataLayer skyL, int[] column, DataLayer blockL, int[] cells) {
+        /** The section as a snapshot holds it. Blocks outside what the far side draws are left out as air. */
+        FarSnapshotCodec.Section build() {
+            int[] states = new int[FarSnapshotCodec.BLOCKS];
+            byte[] light = new byte[FarSnapshotCodec.BLOCKS];
+            int air = Block.getId(Blocks.AIR.defaultBlockState());
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                int i = FarSnapshotCodec.Section.at(x, y, z);
+                int wx = sx * 16 + x, wy = sy * 16 + y, wz = sz * 16 + z;
+                states[i] = blocks == null || !FarRegion.kept(far, wx, wy, wz) ? air : Block.getId(blocks.get(x, y, z));
+                int s = !sky ? 0 : skyL != null ? skyL.get(x, y, z) : column[z * 16 + x];
+                int b = blockL != null ? blockL.get(x, y, z) : 0;
+                light[i] = (byte) ((s << 4) | b);
+            }
+            return FarSnapshotCodec.section(sx, sy, sz, states, light, cells);
+        }
+    }
+
+    /**
      * One section of a snapshot, or null while its chunk is not loaded. Blocks outside what the far side draws are left
      * out as air; the light is kept everywhere, since faces at the edge are lit by it.
      */
     static FarSnapshotCodec.Section capture(ServerLevel level, PortalFrame far, int sx, int sy, int sz, List<String> biomes, Map<Holder<Biome>, Integer> biomeIds) {
+        Raw r = grab(level, far, sx, sy, sz, biomes, biomeIds);
+        return r == null ? null : r.build();
+    }
+
+    /** The raw data of one section (see {@link Raw}), or null while its chunk is not loaded. Server thread. */
+    static Raw grab(ServerLevel level, PortalFrame far, int sx, int sy, int sz, List<String> biomes, Map<Holder<Biome>, Integer> biomeIds) {
         LevelChunk chunk = level.getChunkSource().getChunkNow(sx, sz);
         if (chunk == null) return null;
         int idx = level.getSectionIndexFromSectionY(sy);
@@ -273,10 +349,6 @@ public final class FarView {
         boolean sky = level.dimensionType().hasSkyLight();
         DataLayer skyL = sky ? level.getLightEngine().getLayerListener(LightLayer.SKY).getDataLayerData(sp) : null;
         DataLayer blockL = level.getLightEngine().getLayerListener(LightLayer.BLOCK).getDataLayerData(sp);
-        int[] states = new int[FarSnapshotCodec.BLOCKS];
-        byte[] light = new byte[FarSnapshotCodec.BLOCKS];
-        int air = Block.getId(Blocks.AIR.defaultBlockState());
-        boolean empty = sec.hasOnlyAir();
         // a section with no sky light of its own is lit, column by column, as the bottom of the one above it
         int[] column = null;
         if (sky && skyL == null) {
@@ -284,14 +356,6 @@ public final class FarView {
             BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
                 column[z * 16 + x] = level.getBrightness(LightLayer.SKY, q.set(sx * 16 + x, sy * 16, sz * 16 + z));
-        }
-        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            int i = FarSnapshotCodec.Section.at(x, y, z);
-            int wx = sx * 16 + x, wy = sy * 16 + y, wz = sz * 16 + z;
-            states[i] = empty || !FarRegion.kept(far, wx, wy, wz) ? air : Block.getId(sec.getBlockState(x, y, z));
-            int s = !sky ? 0 : skyL != null ? skyL.get(x, y, z) : column[z * 16 + x];
-            int b = blockL != null ? blockL.get(x, y, z) : 0;
-            light[i] = (byte) ((s << 4) | b);
         }
         int[] cells = new int[FarSnapshotCodec.CELLS];
         for (int qy = 0; qy < 4; qy++) for (int qz = 0; qz < 4; qz++) for (int qx = 0; qx < 4; qx++) {
@@ -304,6 +368,7 @@ public final class FarView {
             }
             cells[(qy << 4) | (qz << 2) | qx] = id;
         }
-        return FarSnapshotCodec.section(sx, sy, sz, states, light, cells);
+        return new Raw(far, sx, sy, sz, sec.hasOnlyAir() ? null : sec.getStates().copy(), sky,
+                skyL == null ? null : skyL.copy(), column, blockL == null ? null : blockL.copy(), cells);
     }
 }

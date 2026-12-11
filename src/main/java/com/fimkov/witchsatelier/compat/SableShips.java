@@ -26,6 +26,15 @@ final class SableShips {
         return p == null ? null : p::transformPosition;
     }
 
+    static UnaryOperator<Vec3> toWorldDirection(Level level, BlockPos pos, float partialTick) {
+        Pose3dc p = pose(level, pos, partialTick);
+        if (p == null) return null;
+        return v -> {
+            Vector3d d = p.transformNormal(new Vector3d(v.x, v.y, v.z), new Vector3d());
+            return new Vec3(d.x, d.y, d.z);
+        };
+    }
+
     static UnaryOperator<Vec3> toPlot(Level level, BlockPos pos, float partialTick, boolean direction) {
         Pose3dc p = pose(level, pos, partialTick);
         if (p == null) return null;

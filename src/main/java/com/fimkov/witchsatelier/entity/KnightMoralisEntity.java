@@ -424,12 +424,24 @@ public class KnightMoralisEntity extends PathfinderMob {
         }
     }
 
-    /** Puts back every block this knight broke, where nothing has taken its place since. */
+    /**
+     * Puts back every block this knight broke, where nothing has taken its place since. A block in a chunk that is not
+     * loaded, or with a creature standing in it, is handed to {@link com.fimkov.witchsatelier.util.TimedBlocks} to put
+     * back later: the knight is going and cannot come back for it.
+     */
     private void restoreBroken(ServerLevel sl) {
         for (int i = broken.size() - 1; i >= 0; i--) {
             Broken b = broken.get(i);
-            if (!sl.isLoaded(b.pos()) || !sl.getBlockState(b.pos()).canBeReplaced()) continue;
-            if (!sl.getEntities((net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(b.pos()), e -> e instanceof LivingEntity && e != this).isEmpty()) continue;
+            if (!sl.isLoaded(b.pos())) {
+                com.fimkov.witchsatelier.util.TimedBlocks.restoreLater(sl, b.pos(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), b.state());
+                continue;
+            }
+            BlockState now = sl.getBlockState(b.pos());
+            if (!now.canBeReplaced()) continue;
+            if (!sl.getEntities((net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(b.pos()), e -> e instanceof LivingEntity && e != this).isEmpty()) {
+                com.fimkov.witchsatelier.util.TimedBlocks.restoreLater(sl, b.pos(), now, b.state());
+                continue;
+            }
             sl.setBlock(b.pos(), b.state(), 3);
             sl.levelEvent(2001, b.pos(), net.minecraft.world.level.block.Block.getId(b.state()));
         }

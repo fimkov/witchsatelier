@@ -25,6 +25,11 @@ public final class Ships {
         return SABLE ? SableShips.toWorld(level, pos, partialTick) : null;
     }
 
+    /** Turns a direction kept on the ship (plot space) at {@code pos} into the world; null when not on a ship. */
+    public static UnaryOperator<Vec3> toWorldDirection(Level level, BlockPos pos, float partialTick) {
+        return SABLE ? SableShips.toWorldDirection(level, pos, partialTick) : null;
+    }
+
     public static UnaryOperator<Vec3> toPlot(Level level, BlockPos pos, float partialTick, boolean direction) {
         return SABLE ? SableShips.toPlot(level, pos, partialTick, direction) : null;
     }
