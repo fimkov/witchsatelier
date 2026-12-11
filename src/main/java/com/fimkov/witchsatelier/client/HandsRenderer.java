@@ -61,10 +61,16 @@ public final class HandsRenderer {
         LocalPlayer player = mc.player;
         if (player == null || player.isInvisible()) return;
         ItemStack main = player.getMainHandItem();
-        if (!(main.getItem() instanceof InkPenItem)) return;
         ItemStack stack = e.getItemStack();
         boolean right = (e.getHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
         HumanoidArm arm = right ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
+        if (e.getHand() == InteractionHand.OFF_HAND && stack.getItem() instanceof InkPenItem) {
+            // a pen carried in the off hand is held in a hand too, the way the drawing hand holds it, not left floating
+            e.setCanceled(true);
+            renderArmWithItem(e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), player, arm, stack, e.getEquipProgress());
+            return;
+        }
+        if (!(main.getItem() instanceof InkPenItem)) return;
         float pt = e.getPartialTick();
         float t = player.tickCount + pt;
         PoseStack ps = e.getPoseStack();
