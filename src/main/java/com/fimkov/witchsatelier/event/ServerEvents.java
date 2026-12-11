@@ -33,6 +33,10 @@ public final class ServerEvents {
         bus.addListener(ServerEvents::onExplosion);
         bus.addListener(ServerEvents::onPiston);
         bus.addListener(ServerEvents::onLevelUnload);
+        bus.addListener((LevelEvent.Load e) -> { if (e.getLevel() instanceof ServerLevel level) TimedBlocks.onLoad(level); });
+        bus.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Load e) -> {
+            if (e.getLevel() instanceof ServerLevel level) TimedBlocks.onChunkLoad(level, e.getChunk().getPos());
+        });
         com.fimkov.witchsatelier.glyph.page.DrawingPoses.register(bus);
         // on both sides: a client's own arrows fly on into a window too
         bus.addListener(com.fimkov.witchsatelier.windowway.ThrownThrough::onImpact);
@@ -97,7 +101,7 @@ public final class ServerEvents {
     private static void onLevelUnload(LevelEvent.Unload e) {
         if (e.getLevel() instanceof ServerLevel level) {
             WindowwayService.closeAll(level);
-            TimedBlocks.restoreAll(level);
+            TimedBlocks.onUnload(level);
             GlyphService.clearLevel(level);
             com.fimkov.witchsatelier.spell.Earthworks.clearLevel(level.dimension());
             com.fimkov.witchsatelier.block.sealed.BeastWardingTowerBlock.clearLevel(level.dimension());

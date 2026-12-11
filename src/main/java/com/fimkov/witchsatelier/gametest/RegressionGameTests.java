@@ -210,4 +210,28 @@ public final class RegressionGameTests {
                 .thenExecute(() -> GlyphService.readOffThread = false)
                 .thenSucceed();
     }
+
+    /** Temporary blocks are saved: after a crash (no clean stop) the next load puts them back. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "timed_blocks")
+    public static void temporaryBlocksGoBackAfterACrash(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos timed = h.absolutePos(new BlockPos(1, 2, 1)), held = h.absolutePos(new BlockPos(3, 2, 1)),
+                kept = h.absolutePos(new BlockPos(5, 2, 1));
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, timed, Blocks.STONE.defaultBlockState(), 5);
+        level.setBlock(held, Blocks.GLASS.defaultBlockState(), 3);
+        com.fimkov.witchsatelier.util.TimedBlocks.hold(level, held, Blocks.GLASS.defaultBlockState(), Blocks.AIR.defaultBlockState());
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, kept, Blocks.DIRT.defaultBlockState(), 40);
+        h.assertTrue(com.fimkov.witchsatelier.util.TimedBlocks.isTemporary(level, kept, Blocks.DIRT.defaultBlockState()), "a timed block should count as temporary");
+        com.fimkov.witchsatelier.util.TimedBlocks.reloadAsAfterCrash(level);
+        h.startSequence()
+                .thenExecuteAfter(10, () -> {
+                    h.assertBlockPresent(Blocks.AIR, new BlockPos(1, 2, 1));
+                    h.assertBlockPresent(Blocks.AIR, new BlockPos(3, 2, 1));
+                    // a timed block keeps the rest of its time across the restart
+                    h.assertBlockPresent(Blocks.DIRT, new BlockPos(5, 2, 1));
+                    h.assertTrue(com.fimkov.witchsatelier.util.TimedBlocks.extend(level, kept, 5), "a timed block should still be extendable");
+                })
+                .thenExecuteAfter(40, () -> h.assertBlockPresent(Blocks.AIR, new BlockPos(5, 2, 1)))
+                .thenSucceed();
+    }
 }

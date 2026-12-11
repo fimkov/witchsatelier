@@ -373,6 +373,7 @@ public final class ActiveSpell {
         WindowwayService.close(level, id, WindowwayService.Reason.PAUSED);
         for (TempBlock t : temps) {
             if (level.getBlockState(t.pos()) == t.placed()) level.setBlock(t.pos(), Blocks.AIR.defaultBlockState(), 3);
+            TimedBlocks.release(level, t.pos());
         }
         temps.clear();
         tempAt.clear();
@@ -525,6 +526,7 @@ public final class ActiveSpell {
         }
         for (TempBlock t : temps) {
             if (level.getBlockState(t.pos()) == t.placed()) level.setBlock(t.pos(), Blocks.AIR.defaultBlockState(), 3);
+            TimedBlocks.release(level, t.pos());
         }
         temps.clear();
         tempAt.clear();
@@ -1826,10 +1828,14 @@ public final class ActiveSpell {
             level.setBlock(pos, state, 3);
             temps.removeIf(t -> t.pos().equals(pos));
             temps.add(new TempBlock(pos.immutable(), state));
+            TimedBlocks.release(level, pos);
+            TimedBlocks.hold(level, pos, state, Blocks.AIR.defaultBlockState());
             return;
         }
         level.setBlock(pos, state, 3);
         temps.add(new TempBlock(pos.immutable(), state));
+        // saved with the level, so a crash does not leave it standing (stop() takes it away as air too)
+        TimedBlocks.hold(level, pos, state, Blocks.AIR.defaultBlockState());
     }
 
     private void earthWall(ServerLevel level, Vec3 o, double r, int step) {
@@ -1951,6 +1957,7 @@ public final class ActiveSpell {
             if (level.getBlockState(pos) == t.placed()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             it.remove();
         }
+        TimedBlocks.release(level, pos);
         tempAt.remove(pos);
     }
 
