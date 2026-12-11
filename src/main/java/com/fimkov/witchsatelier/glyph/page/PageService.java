@@ -411,6 +411,16 @@ public final class PageService {
         MagicTrigger.fire(player, "awaken");
     }
 
+    /** A stable fingerprint of a sole page: its strokes' ink and points, rounded so a save and reload keep it. */
+    static int soleFingerprint(Page pg) {
+        int h = pg.version();
+        for (PageStroke s : pg.strokes()) {
+            h = h * 31 + s.ink().id.hashCode();
+            for (float f : s.pts()) h = h * 31 + Math.round(f * 1000);
+        }
+        return h;
+    }
+
     public static void handleBootsJoin(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         var running = GlyphService.wornSpell(level, player.getUUID());
@@ -452,6 +462,11 @@ public final class PageService {
             return;
         }
         var spell = GlyphService.startSpell(level, null, program, player, true);
+        int print = soleFingerprint(pg);
+        Integer proven = boots.get(ModComponents.SOLES_PROVEN.get());
+        // the misfire roll belongs to a glyph's first lighting, as on plates and pages: not to every click of the heels
+        spell.quiet = proven != null && proven == print;
+        if (!spell.quiet) boots.set(ModComponents.SOLES_PROVEN.get(), print);
         spell.worn = true;
         spell.soleNeatness = com.fimkov.witchsatelier.spell.SoaringSpeed.neatness(r);
         spell.soleRing = com.fimkov.witchsatelier.spell.SoaringSpeed.ringShare(r);

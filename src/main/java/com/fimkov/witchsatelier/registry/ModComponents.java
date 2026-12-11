@@ -63,6 +63,14 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> REINFORCED_SOLES =
             COMPONENTS.registerComponentType("reinforced_soles", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
 
+    /**
+     * A fingerprint of the sole glyph that has already lifted its wearer once: that glyph has proved itself, so later
+     * clicks of the heels light it quietly, without the misfire roll a fresh glyph makes. Redrawing the soles changes the
+     * fingerprint and the next lift may misfire again.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOLES_PROVEN =
+            COMPONENTS.registerComponentType("soles_proven", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.INT));
+
     /** Minutes of soaring the glyph on these soles has worn ({@link com.fimkov.witchsatelier.item.attire.SoleWear}). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOLE_WEAR =
             COMPONENTS.registerComponentType("sole_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
