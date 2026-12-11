@@ -575,23 +575,58 @@ public final class ActiveSpell {
         }
         frame = GlyphFrame.facing(look);
         Vec3 origin = p.getEyePosition().add(look.scale(0.9)).subtract(0, 0.25, 0);
-        program = program.withPose(origin, look, aim(level, p, origin, look));
+        program = program.withPose(origin, look, aimsAtAll() ? aim(level, p, origin, look) : look);
         return true;
     }
 
-    private static Vec3 aim(ServerLevel level, LivingEntity p, Vec3 origin, Vec3 look) {
-        double range = 40, cone = Math.cos(Math.toRadians(8));
+    private static final double AIM_RANGE = 40, AIM_CONE = Math.cos(Math.toRadians(8));
+    /** The creature a spell in the hand aims at, found every {@link #AIM_EVERY} ticks and followed in between. */
+    private LivingEntity aimTarget;
+    private int aimTick;
+    private static final int AIM_EVERY = 4;
+
+    /**
+     * Whether anything of this spell uses its aim (the direction): not a lantern or another sign that only stands
+     * where it is cast, with no layer, birds or reactions that throw something.
+     */
+    private boolean aimsAtAll() {
+        SpellProgram p = program;
+        if (p.form() != Form.MANIFEST || p.birds() > 0 || (p.mods() & (SpellProgram.RIME | SpellProgram.MUD | SpellProgram.SANDSTORM)) != 0) return true;
+        for (SpellProgram l : p.layers()) if (l.form() != Form.MANIFEST) return true;
+        return false;
+    }
+
+    /**
+     * Where a spell in the hand points: at the creature nearest the middle of an 8-degree cone round the look, within
+     * 40 blocks and in sight, else along the look. The search through every creature in that box runs every
+     * {@link #AIM_EVERY} ticks; in between the spell keeps pointing at the one it found while it stays in the cone
+     * and in sight.
+     */
+    private Vec3 aim(ServerLevel level, LivingEntity p, Vec3 origin, Vec3 look) {
+        if (aimTick++ % AIM_EVERY == 0) aimTarget = findAim(level, p, origin, look);
+        else if (aimTarget != null && !aimable(aimTarget, p, origin, look)) aimTarget = null;
+        return aimTarget == null ? look : aimTarget.getBoundingBox().getCenter().subtract(origin).normalize();
+    }
+
+    private static boolean aimable(LivingEntity e, LivingEntity p, Vec3 origin, Vec3 look) {
+        if (e.isRemoved() || !e.isAlive() || e.isSpectator() || e.level() != p.level()) return false;
+        Vec3 to = e.getBoundingBox().getCenter().subtract(origin);
+        double d = to.length();
+        return d <= AIM_RANGE && d >= 0.5 && to.dot(look) / d > AIM_CONE && p.hasLineOfSight(e);
+    }
+
+    private static LivingEntity findAim(ServerLevel level, LivingEntity p, Vec3 origin, Vec3 look) {
         LivingEntity best = null;
-        double bestDot = cone;
-        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().expandTowards(look.scale(range)).inflate(4),
+        double bestDot = AIM_CONE;
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().expandTowards(look.scale(AIM_RANGE)).inflate(4),
                 e -> e != p && e.isAlive() && !e.isSpectator())) {
             Vec3 to = e.getBoundingBox().getCenter().subtract(origin);
             double d = to.length();
-            if (d > range || d < 0.5) continue;
-            double dot = to.normalize().dot(look);
+            if (d > AIM_RANGE || d < 0.5) continue;
+            double dot = to.dot(look) / d;
             if (dot > bestDot && p.hasLineOfSight(e)) { bestDot = dot; best = e; }
         }
-        return best == null ? look : best.getBoundingBox().getCenter().subtract(origin).normalize();
+        return best;
     }
 
     /**
