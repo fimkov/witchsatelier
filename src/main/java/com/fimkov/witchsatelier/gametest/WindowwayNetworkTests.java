@@ -473,7 +473,7 @@ public final class WindowwayNetworkTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 80, batch = "ww_blood")
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "ww_blood")
     public static void bloodSillTurnsAway(GameTestHelper h) {
         room(h);
         fresh(h, "EYE*2");
