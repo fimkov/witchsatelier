@@ -106,6 +106,7 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.advancement.Feats.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(DormantEvents::onUseItem);
         NeoForge.EVENT_BUS.addListener(Starfall::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(Starfall::onToss);
         NeoForge.EVENT_BUS.addListener(PageService::washBoots);
         NeoForge.EVENT_BUS.addListener(DroppedPages::onTick);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.block.DrawingSheetBlock::onRightClickBlock);

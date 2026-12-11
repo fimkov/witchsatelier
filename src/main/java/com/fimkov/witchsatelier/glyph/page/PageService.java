@@ -89,7 +89,9 @@ public final class PageService {
         double len = strokeLength(pts);
         if (len < 0) return;
         GlyphPages before = pages(stack, kind);
-        if (!before.pages().isEmpty() && pageFull(before.page(Math.floorMod(page, before.pages().size())), pts.length / 2)) {
+        // a quire with every page torn out takes no ink
+        if (before.pages().isEmpty()) return;
+        if (pageFull(before.page(Math.floorMod(page, before.pages().size())), pts.length / 2)) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.page_full"), true);
             return;
         }

@@ -62,9 +62,16 @@ public final class SheetService {
         return player.serverLevel().getBlockEntity(pos) instanceof DrawingSheetBlockEntity be ? be : null;
     }
 
+    /** The sheet at that place when the player can reach it and write on it, else null. */
+    private static DrawingSheetBlockEntity writable(ServerPlayer player, BlockPos pos) {
+        DrawingSheetBlockEntity be = reachable(player, pos);
+        // a sheet inside someone else's claim is theirs to write on (claim mods answer through a place event)
+        return be != null && com.fimkov.witchsatelier.util.Claims.mayMark(player, player.serverLevel(), pos) ? be : null;
+    }
+
     /** A stroke drawn on the sheet at that place from its page screen; whether the sheet kept it. */
     public static boolean handleStroke(ServerPlayer player, BlockPos pos, float[] pts) {
-        DrawingSheetBlockEntity sheet = reachable(player, pos);
+        DrawingSheetBlockEntity sheet = writable(player, pos);
         InkSupply supply = InkSupply.forPage(player);
         if (sheet == null || supply == null || pts.length < 2 || pts.length % 2 != 0) return false;
         double len = PageService.strokeLength(pts);
@@ -88,7 +95,7 @@ public final class SheetService {
 
     /** A rub along the path on the sheet at that place, as on a page in hand; whether it took any ink off. */
     public static boolean handleRub(ServerPlayer player, BlockPos pos, float[] path, float radius) {
-        DrawingSheetBlockEntity sheet = reachable(player, pos);
+        DrawingSheetBlockEntity sheet = writable(player, pos);
         if (sheet == null || InkSupply.forPage(player) == null) return false;
         Page left = PageService.rubbed(sheet.page(), path, radius);
         if (left == null) return false;
