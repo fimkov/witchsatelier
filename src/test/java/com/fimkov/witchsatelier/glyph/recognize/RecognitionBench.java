@@ -222,9 +222,9 @@ class RecognitionBench {
                 .forEach(e -> rep.append(String.format(Locale.ROOT, "%4d  %s%n", e.getValue(), e.getKey())));
 
         rep.append("\n## negatives (false readings; lower is better)\n");
-        rep.append(String.format(Locale.ROOT, "%-10s %12s %14s %14s %12s %12s%n", "hand", "scrawl-sigil", "scrawl-signs/g", "scrawl-sign-g", "unfinished", "ringless"));
+        rep.append(String.format(Locale.ROOT, "%-10s %12s %14s %14s %16s %12s %12s%n", "hand", "scrawl-sigil", "scrawl-signs/g", "scrawl-sign-g", "sign-g/closed", "unfinished", "ringless"));
         for (Scribe.Hand hand : Scribe.HANDS) {
-            int sigilFp = 0, signFp = 0, signFpGlyphs = 0, openFp = 0, ringlessFp = 0;
+            int sigilFp = 0, signFp = 0, signFpGlyphs = 0, signClosed = 0, openFp = 0, ringlessFp = 0;
             for (int i = 0; i < NEGATIVES; i++) {
                 long seed = 9_000_011L * i + hand.name().hashCode();
                 // a scrawl where the sigil goes
@@ -244,6 +244,7 @@ class RecognitionBench {
                 }
                 GlyphReading rb = read(b, ((seed + 1) & 1) == 1);
                 if (rb.closed()) {
+                    signClosed++;
                     signFp += rb.signs().size();
                     if (!rb.signs().isEmpty()) { signFpGlyphs++; dump(hand.name() + "_neg_scrawlsigns_" + i, b, rb, ((seed + 1) & 1) == 1); }
                 }
@@ -263,8 +264,8 @@ class RecognitionBench {
                 d.scrawl(new Pt(0, 0), d.radius, 4 + d.rnd.nextInt(5));
                 if (read(d, ((seed + 3) & 1) == 1).closed()) ringlessFp++;
             }
-            rep.append(String.format(Locale.ROOT, "%-10s %12.3f %14.3f %14.3f %12.3f %12.3f%n", hand.name(), sigilFp / (double) NEGATIVES,
-                    signFp / (double) NEGATIVES, signFpGlyphs / (double) NEGATIVES, openFp / (double) NEGATIVES, ringlessFp / (double) NEGATIVES));
+            rep.append(String.format(Locale.ROOT, "%-10s %12.3f %14.3f %14.3f %16.3f %12.3f %12.3f%n", hand.name(), sigilFp / (double) NEGATIVES,
+                    signFp / (double) NEGATIVES, signFpGlyphs / (double) NEGATIVES, signFpGlyphs / (double) Math.max(1, signClosed), openFp / (double) NEGATIVES, ringlessFp / (double) NEGATIVES));
         }
         rep.append(String.format(Locale.ROOT, "%n(%d s)%n", (System.currentTimeMillis() - t0) / 1000));
         Files.writeString(Path.of(out), rep.toString());
