@@ -221,6 +221,54 @@ public final class TimedBlocks {
         d.setDirty();
     }
 
+    /** Moving blocks already followed, so a second piston firing in the same tick does not move an entry twice. */
+    private static final java.util.Set<net.minecraft.world.level.block.piston.PistonMovingBlockEntity> FOLLOWED =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /**
+     * A piston at {@code piston} has just moved blocks (they are moving blocks for the next two ticks): entries of the
+     * blocks it took along go with them, keeping their time and still counting as conjured where they land, so they
+     * still drop nothing and still go when their time is up. There they go to air (to what a timed entry already
+     * there would have put back, such as the water of a Raincleaver pocket the block was pushed into), not to what was
+     * under them where they were first raised: that place is left to whatever is put there next. Blocks a piston
+     * breaks instead of pushing drop nothing either (see the drops listener) and their entries lapse.
+     *
+     * @return for each held block that moved, its old and new place, so the spell keeping it can follow it
+     */
+    public static List<BlockPos[]> onPistonMoved(ServerLevel level, BlockPos piston) {
+        Data d = LOADED.get(level.dimension());
+        if (d == null || d.entries.isEmpty()) return List.of();
+        List<Entry> from = new ArrayList<>();
+        List<BlockPos> to = new ArrayList<>();
+        ChunkPos c = new ChunkPos(piston);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            if (!level.hasChunk(c.x + dx, c.z + dz)) continue;
+            for (var be : level.getChunk(c.x + dx, c.z + dz).getBlockEntities().values()) {
+                if (!(be instanceof net.minecraft.world.level.block.piston.PistonMovingBlockEntity m) || m.isSourcePiston()
+                        || m.getProgress(1) != 0 || !FOLLOWED.add(m)) continue;
+                BlockPos at = m.getBlockPos();
+                Entry e = d.entries.get(at.relative(m.getMovementDirection().getOpposite()).asLong());
+                if (e == null || e.placed != m.getMovedState()) continue;
+                from.add(e);
+                to.add(at.immutable());
+            }
+        }
+        if (from.isEmpty()) return List.of();
+        // all taken up first, then all set down: in a row of pushed blocks each lands where the next one stood
+        for (Entry e : from) d.entries.remove(e.pos);
+        List<BlockPos[]> held = new ArrayList<>();
+        for (int i = 0; i < from.size(); i++) {
+            Entry e = from.get(i);
+            long key = to.get(i).asLong();
+            Entry there = d.entries.remove(key);
+            BlockState back = there != null ? there.original : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+            d.put(new Entry(key, e.placed, back, e.until));
+            if (e.until == HELD) held.add(new BlockPos[]{BlockPos.of(e.pos), to.get(i)});
+        }
+        d.setDirty();
+        return held;
+    }
+
     /** A chunk was loaded: entries waiting in it are put back on the next tick. */
     public static void onChunkLoad(ServerLevel level, ChunkPos chunk) {
         if (!level.getServer().isSameThread()) return; // the periodic look in tick() finds it
@@ -259,6 +307,12 @@ public final class TimedBlocks {
             at.set(e.pos);
             if (!level.isLoaded(at)) {
                 d.waiting.computeIfAbsent(ChunkPos.asLong(at), k -> new LongArrayList()).add(e.pos);
+                continue;
+            }
+            // still being moved by a piston: it lands in a tick or two
+            if (level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.MOVING_PISTON)) {
+                e.until = now + 3;
+                d.queue.add(new Due(e.until, e.pos));
                 continue;
             }
             if (e.whenClear && level.getBlockState(at) == e.placed

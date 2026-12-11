@@ -2033,6 +2033,16 @@ public final class ActiveSpell {
         movingLight = null;
     }
 
+    /** A block this spell keeps up was pushed by a piston from {@code from} to {@code to}: it is kept there now. */
+    public void tempMoved(BlockPos from, BlockPos to) {
+        if (!tempAt.remove(from)) return;
+        for (var it = temps.listIterator(); it.hasNext(); ) {
+            TempBlock t = it.next();
+            if (t.pos().equals(from)) it.set(new TempBlock(to.immutable(), t.placed()));
+        }
+        tempAt.add(to.immutable());
+    }
+
     private void clearTemp(ServerLevel level, BlockPos at) {
         if (at == null) return;
         BlockPos pos = plotPos(at);

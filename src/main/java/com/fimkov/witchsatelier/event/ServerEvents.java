@@ -102,7 +102,12 @@ public final class ServerEvents {
     }
 
     private static void onPiston(PistonEvent.Post e) {
-        if (e.getLevel() instanceof ServerLevel level) GlyphService.onPistonMoved(level, e.getPos());
+        if (!(e.getLevel() instanceof ServerLevel level)) return;
+        // conjured blocks stay conjured where they are pushed; a spell keeping one up follows it
+        for (net.minecraft.core.BlockPos[] m : TimedBlocks.onPistonMoved(level, e.getPos())) {
+            for (var sp : GlyphService.activeSpells(level)) sp.tempMoved(m[0], m[1]);
+        }
+        GlyphService.onPistonMoved(level, e.getPos());
     }
 
     private static void onExplosion(ExplosionEvent.Detonate e) {

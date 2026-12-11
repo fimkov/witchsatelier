@@ -274,4 +274,38 @@ public final class RegressionGameTests {
                 })
                 .thenSucceed();
     }
+
+    /**
+     * A conjured block pushed by a piston is still conjured where it lands (it drops nothing, and goes when its time is
+     * up), and the place it left keeps no entry that would later undo whatever is put there.
+     */
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void pushedConjuredEarthStaysConjured(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos power = new BlockPos(1, 2, 2), piston = new BlockPos(2, 2, 2), from = new BlockPos(3, 2, 2), to = new BlockPos(4, 2, 2);
+        h.setBlock(piston, Blocks.PISTON.defaultBlockState().setValue(net.minecraft.world.level.block.piston.PistonBaseBlock.FACING, net.minecraft.core.Direction.EAST));
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, h.absolutePos(from), Blocks.CLAY.defaultBlockState(), 60);
+        h.setBlock(power, Blocks.REDSTONE_BLOCK);
+        h.startSequence()
+                .thenExecuteAfter(6, () -> {
+                    h.assertBlockPresent(Blocks.CLAY, to);
+                    h.assertTrue(com.fimkov.witchsatelier.util.TimedBlocks.isTemporary(level, h.absolutePos(to), Blocks.CLAY.defaultBlockState()),
+                            "the pushed clay should still be conjured where it landed");
+                    h.setBlock(power, Blocks.AIR);
+                })
+                .thenExecuteAfter(6, () -> {
+                    h.assertBlockPresent(Blocks.AIR, from);
+                    // the same block, put there by hand: it is a block of the world now and must stay
+                    h.setBlock(from, Blocks.CLAY);
+                    h.assertFalse(com.fimkov.witchsatelier.util.TimedBlocks.isTemporary(level, h.absolutePos(from), Blocks.CLAY.defaultBlockState()),
+                            "the place the clay left should keep no entry");
+                })
+                .thenExecuteAfter(60, () -> {
+                    h.assertBlockPresent(Blocks.AIR, to);
+                    h.assertBlockPresent(Blocks.CLAY, from);
+                    h.assertFalse(com.fimkov.witchsatelier.util.TimedBlocks.isTemporary(level, h.absolutePos(to), Blocks.AIR.defaultBlockState()),
+                            "the moved entry should be gone when its time is up");
+                })
+                .thenSucceed();
+    }
 }
