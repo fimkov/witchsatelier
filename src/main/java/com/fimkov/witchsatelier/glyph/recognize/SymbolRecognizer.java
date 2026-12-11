@@ -76,6 +76,7 @@ public final class SymbolRecognizer {
         }
         for (Match m : per) best = better(best, m);
         if (Templates.readingVersion() >= 2) best = dotsDecide(strokes, per, refine(strokes, per, best));
+        if (Templates.readingVersion() >= 3) best = dotless(strokes, per, best);
         if (Templates.readingVersion() >= 2) best = boxOrRays(strokes, faintPicture(per, loopless(strokes, per, best)));
         return squareOrDiamond(strokes, per, best);
     }
@@ -152,6 +153,41 @@ public final class SymbolRecognizer {
         Match alt = Match.NONE;
         for (Match m : per) if (m != null && m.template() != null && m.template().sigil() == dotted) alt = better(alt, m);
         return alt.template() != null && alt.distance() <= best.distance() * 1.35 ? alt : best;
+    }
+
+    /**
+     * From version 3: the other way round. Aeriforms is Wind with arrow fans and four dots; a hurried Wind's side ticks
+     * fan out enough to look like Aeriforms, but it has no dots. An Aeriforms read with at most one dot-like mark
+     * ({@link #blobs}), with Wind a close second, is the Wind.
+     */
+    private static Match dotless(List<List<Pt>> strokes, Match[] per, Match best) {
+        if (best.template() == null || best.template().sigil() != Sigil.AERIFORMS || blobs(strokes) >= 2) return best;
+        Match alt = Match.NONE;
+        for (Match m : per) if (m != null && m.template() != null && m.template().sigil() == Sigil.WIND) alt = better(alt, m);
+        return alt.template() != null && alt.distance() <= best.distance() * 1.35 ? alt : best;
+    }
+
+    /**
+     * Marks drawn as dots, counted by their shape rather than only their size: a tap, or a small mark that curls round on
+     * itself (its ends close together for its length). A short straight piece, a tick or a line broken by a lifted pen,
+     * is no dot however small; a dot drawn a little large on a small symbol still is.
+     */
+    static int blobs(List<List<Pt>> strokes) {
+        double minX = Double.POSITIVE_INFINITY, minY = minX, maxX = -minX, maxY = -minX;
+        for (List<Pt> st : strokes) for (Pt p : st) { minX = Math.min(minX, p.x()); maxX = Math.max(maxX, p.x()); minY = Math.min(minY, p.y()); maxY = Math.max(maxY, p.y()); }
+        double size = Math.max(maxX - minX, maxY - minY);
+        if (!(size > 0)) return 0;
+        int n = 0;
+        for (List<Pt> st : strokes) {
+            if (st.isEmpty()) continue;
+            double a = Double.POSITIVE_INFINITY, b = a, c = -a, d = -a;
+            for (Pt p : st) { a = Math.min(a, p.x()); c = Math.max(c, p.x()); b = Math.min(b, p.y()); d = Math.max(d, p.y()); }
+            double extent = Math.max(c - a, d - b);
+            if (extent > size * 0.2 || !apart(st, strokes, size * 0.02)) continue;
+            double path = PointCloud.pathLength(st), chord = st.get(0).dist(st.get(st.size() - 1));
+            if (extent <= size * 0.04 || chord <= 0.2 * path) n++;
+        }
+        return n;
     }
 
     /** Small separate marks (dots, or tiny loops drawn for dots) among a symbol's strokes. */
