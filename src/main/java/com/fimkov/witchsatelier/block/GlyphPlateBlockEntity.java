@@ -47,8 +47,8 @@ public class GlyphPlateBlockEntity extends BlockEntity {
 
     private Page page = Page.EMPTY;
     private UUID owner;
-    /** The player's switch. */
-    private boolean on = true;
+    /** The player's switch. A plate set down starts switched off, so it lights only when its owner closes the ring. */
+    private boolean on = false;
     /** The glyph fizzled or misfired: dark until switched again. */
     private boolean spent;
     /** It has shone once, so later wakings (a restart, a reloaded chunk) are quiet and cannot misfire. */
