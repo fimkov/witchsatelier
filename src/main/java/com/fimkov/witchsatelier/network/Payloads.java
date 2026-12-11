@@ -373,7 +373,7 @@ public final class Payloads {
 
     public record SpellFx(long id, int color, byte form, boolean handheld, UUID caster,
                           double ox, double oy, double oz, float nx, float ny, float nz, float dx, float dy, float dz,
-                          float radius, float length, float width, int ticksLeft, int duration, int mods) implements CustomPacketPayload {
+                          float radius, float length, float width, int ticksLeft, int duration, int mods, byte stream) implements CustomPacketPayload {
         public static final Type<SpellFx> TYPE = typeOf("spell_fx");
         public static final StreamCodec<ByteBuf, SpellFx> CODEC = StreamCodec.of((buf, f) -> {
             buf.writeLong(f.id); buf.writeInt(f.color); buf.writeByte(f.form); buf.writeBoolean(f.handheld);
@@ -382,11 +382,11 @@ public final class Payloads {
             buf.writeFloat(f.nx); buf.writeFloat(f.ny); buf.writeFloat(f.nz);
             buf.writeFloat(f.dx); buf.writeFloat(f.dy); buf.writeFloat(f.dz);
             buf.writeFloat(f.radius); buf.writeFloat(f.length); buf.writeFloat(f.width);
-            buf.writeInt(f.ticksLeft); buf.writeInt(f.duration); buf.writeInt(f.mods);
+            buf.writeInt(f.ticksLeft); buf.writeInt(f.duration); buf.writeInt(f.mods); buf.writeByte(f.stream);
         }, buf -> new SpellFx(buf.readLong(), buf.readInt(), buf.readByte(), buf.readBoolean(), new UUID(buf.readLong(), buf.readLong()),
                 buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                buf.readInt(), buf.readInt(), buf.readInt()));
+                buf.readInt(), buf.readInt(), buf.readInt(), buf.readByte()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

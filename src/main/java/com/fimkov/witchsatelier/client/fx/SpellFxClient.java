@@ -135,6 +135,7 @@ public final class SpellFxClient {
         for (Fx fx : FX.values()) {
             Payloads.SpellFx p = fx.p;
             if (fx.ended >= 0 || (p.mods() & GlyphService.WORN_FX) != 0) continue;
+            if ((p.stream() & GlyphService.STREAM_BEAM) != 0 && now - fx.seen <= 40) beamParticles(mc, fx, now);
             if (isLantern(p)) {
                 lanternSparkle(mc, fx, now, drawn);
                 continue;
@@ -153,6 +154,117 @@ public final class SpellFxClient {
             if (k % 4 == 0)
                 DrawnFx.spawn(StrokeParticle.Look.SPLASH, p.ox() + p.dx() * len, p.oy() + p.dy() * len, p.oz() + p.dz() * len,
                         0, 0, 0, -1, 1.2f);
+        }
+    }
+
+    /**
+     * A lasting beam's particles, each tick, as the server sent them before 1.9.0 (ActiveSpell.beam and flourish): the
+     * same kinds, counts, spread and speeds, spawned through the same path a particle packet takes on arrival
+     * ({@link #emit}), so the 32-block limit and the particle setting apply as before. Only the network stream is gone.
+     */
+    private static void beamParticles(Minecraft mc, Fx fx, long now) {
+        Payloads.SpellFx p = fx.p;
+        double len = p.length(), width = p.width();
+        if (len <= 0) return;
+        var level = mc.level;
+        var rnd = level.random;
+        Vec3 from = new Vec3(p.ox(), p.oy(), p.oz()), n = new Vec3(p.nx(), p.ny(), p.nz()), dir = new Vec3(p.dx(), p.dy(), p.dz());
+        if (!p.handheld()) {
+            var onShip = Ships.toWorld(level, BlockPos.containing(from.subtract(n.scale(0.2))), 1);
+            if (onShip != null) {
+                Vec3 so = onShip.apply(from);
+                n = onShip.apply(from.add(n)).subtract(so).normalize();
+                dir = onShip.apply(from.add(dir)).subtract(so).normalize();
+                from = so;
+            }
+        }
+        // nothing of it within the particle range: skip the work (emit() would drop every one anyway)
+        Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
+        Vec3 rel = eye.subtract(from);
+        double along = Math.max(0, Math.min(len, rel.dot(dir)));
+        if (rel.subtract(dir.scale(along)).lengthSqr() > 40 * 40) return;
+
+        int el = ((p.form() & 0xFF) >> 4) - 1;
+        Sigil element = el >= 0 && el < Sigil.values().length ? Sigil.values()[el] : null;
+        if (element == null) return;
+        long age = (long) Math.max(0, now - fx.born);
+        boolean gentle = (p.stream() & GlyphService.STREAM_GENTLE) != 0, hit = (p.stream() & GlyphService.STREAM_HIT) != 0;
+        switch (element) {
+            case FIRE -> {
+                int flames = (int) Math.min(24, 4 + len * 0.8 + width * 4);
+                for (int i = 0; i < flames; i++) {
+                    double sp = 0.25 + rnd.nextDouble() * 0.5;
+                    Vec3 v = dir.scale(sp).add(rnd.nextGaussian() * 0.03 * width, rnd.nextGaussian() * 0.03 * width + 0.01, rnd.nextGaussian() * 0.03 * width);
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * Math.min(len, 3)));
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.flame(gentle ? net.minecraft.core.particles.ParticleTypes.SMALL_FLAME
+                                    : (i % 3 == 0 ? net.minecraft.core.particles.ParticleTypes.SMALL_FLAME : net.minecraft.core.particles.ParticleTypes.FLAME),
+                            i % 3 == 0 ? 1f : 1.4f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+                }
+                if (age % 3 == 0) {
+                    Vec3 end = from.add(dir.scale(len));
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.smoke(net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE, 1.6f), end.x, end.y, end.z, 1, width * 0.3, width * 0.3, width * 0.3, 0.02);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.burst(net.minecraft.core.particles.ParticleTypes.LAVA, 0.6f), end.x, end.y, end.z, rnd.nextInt(3) == 0 ? 1 : 0, 0.1, 0.1, 0.1, 0);
+                }
+            }
+            case WIND, WIND_UNDERFOOT, AERIFORMS -> {
+                if (age % 2 == 0) {
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.sickle(net.minecraft.core.particles.ParticleTypes.SMALL_GUST, 1.3f), at.x, at.y, at.z, 1, width * 0.3, width * 0.3, width * 0.3, 0);
+                }
+                for (int i = 0; i < 3; i++) {
+                    Vec3 v = dir.scale(0.6 + rnd.nextDouble() * 0.6);
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len * 0.3)).add(rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.3);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.streak(net.minecraft.core.particles.ParticleTypes.CLOUD, 1.2f), at.x, at.y, at.z, 0, v.x * 0.5, v.y * 0.5, v.z * 0.5, 1);
+                }
+            }
+            case EARTH -> {
+                var mat = p.handheld() ? net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()
+                        : level.getBlockState(BlockPos.containing(from.subtract(n.scale(0.5))));
+                if (mat.isAir()) mat = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+                var grit = new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, mat);
+                Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
+                emit(mc, grit, at.x, at.y, at.z, 3, width * 0.3, width * 0.3, width * 0.3, 0.1);
+                if (hit && age % 4 == 0) {
+                    Vec3 h = from.add(dir.scale(len));
+                    emit(mc, grit, h.x, h.y, h.z, 8, 0.3, 0.3, 0.3, 0.15);
+                }
+            }
+            case LIGHT, CRYSTAL -> {
+                if (age % 3 == 0) {
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.star(net.minecraft.core.particles.ParticleTypes.END_ROD, element, 0.9f), at.x, at.y, at.z, 1, width * 0.25, width * 0.25, width * 0.25, 0.01);
+                }
+            }
+            default -> {}
+        }
+        var part = com.fimkov.witchsatelier.spell.ElementLook.particle(element);
+        int count = (int) Math.ceil(len * 0.8);
+        double s = width * 0.35;
+        for (int i = 0; i < count; i++) {
+            Vec3 at = from.add(dir.scale(len * rnd.nextDouble()));
+            emit(mc, part, at.x, at.y, at.z, 1, s, s, s, element == Sigil.WIND ? 0.05 : 0.01);
+        }
+    }
+
+    /**
+     * Spawns particles as a {@code ServerLevel.sendParticles} packet does when it arrives (ClientPacketListener
+     * .handleParticleEvent): with {@code count} 0 one particle at the point moving at {@code (dx, dy, dz) * speed};
+     * else {@code count} particles spread by a gaussian of {@code (dx, dy, dz)}, each moving at a gaussian of
+     * {@code speed}. The packet carries the spread and speed as floats, so they are rounded the same way.
+     */
+    static void emit(Minecraft mc, net.minecraft.core.particles.ParticleOptions part, double x, double y, double z, int count,
+                     double dx, double dy, double dz, double speed) {
+        var level = mc.level;
+        var rnd = level.random;
+        float fx = (float) dx, fy = (float) dy, fz = (float) dz, sp = (float) speed;
+        if (count == 0) {
+            level.addParticle(part, false, x, y, z, sp * fx, sp * fy, sp * fz);
+            return;
+        }
+        for (int i = 0; i < count; i++) {
+            double ox = rnd.nextGaussian() * fx, oy = rnd.nextGaussian() * fy, oz = rnd.nextGaussian() * fz;
+            double vx = rnd.nextGaussian() * sp, vy = rnd.nextGaussian() * sp, vz = rnd.nextGaussian() * sp;
+            level.addParticle(part, false, x + ox, y + oy, z + oz, vx, vy, vz);
         }
     }
 

@@ -123,6 +123,13 @@ public final class ActiveSpell {
     public List<Bird> birds() { return birds; }
 
     public float[] layerFx = new float[0];
+    /**
+     * What clients spawn on their own for this spell and each layer this tick, from its fx message
+     * ({@link GlyphService#STREAM_BEAM} and the like): the particles of lasting effects, which would otherwise go out
+     * as a stream of particle packets every tick.
+     */
+    public int stream;
+    public int[] layerStream = new int[0];
 
     private void cushion(ServerLevel level) {
         Vec3 o = program.origin();
@@ -363,16 +370,21 @@ public final class ActiveSpell {
         if (age == 0) start(level);
         age++;
         if (program.has(SpellProgram.AIM) && !handheld) aim(level);
+        stream = 0;
         run(level);
         if (program.mods() != 0) mods(level);
 
         SpellProgram main = program;
         float mainLength = fxLength, mainWidth = fxWidth;
+        int mainStream = stream;
         List<SpellProgram> layers = main.layers();
         if (layerFx.length != layers.size() * 2) layerFx = new float[layers.size() * 2];
+        if (layerStream.length != layers.size()) layerStream = new int[layers.size()];
         for (int k = 0; k < layers.size(); k++) {
+            layerStream[k] = 0;
             if (age > layers.get(k).duration() && layers.get(k).form() == Form.BOLTS) continue;
             program = layers.get(k);
+            stream = 0;
             try {
                 run(level);
             } finally {
@@ -380,9 +392,11 @@ public final class ActiveSpell {
             }
             layerFx[k * 2] = fxLength;
             layerFx[k * 2 + 1] = fxWidth;
+            layerStream[k] = stream;
         }
         fxLength = mainLength;
         fxWidth = mainWidth;
+        stream = mainStream;
         if (main.cushion()) cushion(level);
         boolean fire = main.element() == Sigil.FIRE, water = main.element() == Sigil.WATER;
         for (SpellProgram l : layers) { fire |= l.element() == Sigil.FIRE; water |= l.element() == Sigil.WATER; }
@@ -646,14 +660,11 @@ public final class ActiveSpell {
 
         fxLength = (float) len;
         fxWidth = (float) width;
-        flourish(level, from, dir, len, width, hit.getType() == HitResult.Type.BLOCK ? hit : null);
-        ParticleOptions part = ElementLook.particle(p.element());
-        int n = (int) Math.ceil(len * 0.8);
-        for (int i = 0; i < n; i++) {
-            Vec3 at = from.add(dir.scale(len * level.random.nextDouble()));
-            double s = width * 0.35;
-            level.sendParticles(part, at.x, at.y, at.z, 1, s, s, s, p.element() == Sigil.WIND ? 0.05 : 0.01);
-        }
+        // the beam's particles (its body and its element's flourish) are spawned by each client near it from the
+        // spell's fx message (SpellFxClient.beamParticles), not sent as particle packets every tick
+        stream |= GlyphService.STREAM_BEAM | (hit.getType() == HitResult.Type.BLOCK ? GlyphService.STREAM_HIT : 0)
+                | (p.gentle() ? GlyphService.STREAM_GENTLE : 0);
+        flourish(level, from);
 
         double strength = Math.min(0.08 + p.power() * 0.006, 0.6);
         for (Entity e : entitiesAlong(level, from, dir, len, width)) {
@@ -1523,55 +1534,22 @@ public final class ActiveSpell {
         }
     }
 
-    private void flourish(ServerLevel level, Vec3 from, Vec3 dir, double len, double width, BlockHitResult hit) {
+    /** A lasting beam's sounds. Its particles are the clients' (see {@link #beam}). */
+    private void flourish(ServerLevel level, Vec3 from) {
         SpellProgram p = program;
         var rnd = level.random;
         switch (p.element()) {
             case FIRE -> {
-                int flames = (int) Math.min(24, 4 + len * 0.8 + width * 4);
-                for (int i = 0; i < flames; i++) {
-                    double sp = 0.25 + rnd.nextDouble() * 0.5;
-                    Vec3 v = dir.scale(sp).add(rnd.nextGaussian() * 0.03 * width, rnd.nextGaussian() * 0.03 * width + 0.01, rnd.nextGaussian() * 0.03 * width);
-                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * Math.min(len, 3)));
-                    level.sendParticles(Drawn.flame(p.gentle() ? ParticleTypes.SMALL_FLAME : (i % 3 == 0 ? ParticleTypes.SMALL_FLAME : ParticleTypes.FLAME), i % 3 == 0 ? 1f : 1.4f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
-                }
-                if (age % 3 == 0) {
-                    Vec3 end = from.add(dir.scale(len));
-                    level.sendParticles(Drawn.smoke(ParticleTypes.LARGE_SMOKE, 1.6f), end.x, end.y, end.z, 1, width * 0.3, width * 0.3, width * 0.3, 0.02);
-                    level.sendParticles(Drawn.burst(ParticleTypes.LAVA, 0.6f), end.x, end.y, end.z, rnd.nextInt(3) == 0 ? 1 : 0, 0.1, 0.1, 0.1, 0);
-                }
                 if (age % 25 == 1) level.playSound(null, from.x, from.y, from.z, SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.5f, 0.6f);
                 if (age % 12 == 0) level.playSound(null, from.x, from.y, from.z, SoundEvents.FIRE_AMBIENT, SoundSource.PLAYERS, 0.9f, 0.8f + rnd.nextFloat() * 0.3f);
             }
             case WIND, WIND_UNDERFOOT, AERIFORMS -> {
-                if (age % 2 == 0) {
-                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
-                    level.sendParticles(Drawn.sickle(ParticleTypes.SMALL_GUST, 1.3f), at.x, at.y, at.z, 1, width * 0.3, width * 0.3, width * 0.3, 0);
-                }
-                for (int i = 0; i < 3; i++) {
-                    Vec3 v = dir.scale(0.6 + rnd.nextDouble() * 0.6);
-                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len * 0.3)).add(rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.3);
-                    level.sendParticles(Drawn.streak(ParticleTypes.CLOUD, 1.2f), at.x, at.y, at.z, 0, v.x * 0.5, v.y * 0.5, v.z * 0.5, 1);
-                }
                 if (age % 20 == 1) level.playSound(null, from.x, from.y, from.z, SoundEvents.BREEZE_IDLE_AIR, SoundSource.PLAYERS, 0.8f, 1.2f);
             }
             case EARTH -> {
-                BlockState mat = plane == null ? Blocks.STONE.defaultBlockState() : level.getBlockState(BlockPos.containing(p.origin().subtract(p.normal().scale(0.5))));
-                if (mat.isAir()) mat = Blocks.STONE.defaultBlockState();
-                var grit = new BlockParticleOption(ParticleTypes.BLOCK, mat);
-                Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
-                level.sendParticles(grit, at.x, at.y, at.z, 3, width * 0.3, width * 0.3, width * 0.3, 0.1);
-                if (hit != null && age % 4 == 0) {
-                    Vec3 h = hit.getLocation();
-                    level.sendParticles(grit, h.x, h.y, h.z, 8, 0.3, 0.3, 0.3, 0.15);
-                }
                 if (age % 15 == 1) level.playSound(null, from.x, from.y, from.z, SoundEvents.GRAVEL_BREAK, SoundSource.BLOCKS, 0.7f, 0.6f);
             }
             case LIGHT, CRYSTAL -> {
-                if (age % 3 == 0) {
-                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
-                    level.sendParticles(Drawn.star(ParticleTypes.END_ROD, p.element(), 0.9f), at.x, at.y, at.z, 1, width * 0.25, width * 0.25, width * 0.25, 0.01);
-                }
                 if (age % 30 == 1) level.playSound(null, from.x, from.y, from.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.6f, 1.5f);
             }
             default -> {}
