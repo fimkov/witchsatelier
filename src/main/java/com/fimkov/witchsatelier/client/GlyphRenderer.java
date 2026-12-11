@@ -144,7 +144,8 @@ public final class GlyphRenderer {
         for (ClientGlyphs.Entry en : ClientGlyphs.INSTANCE.all()) {
             InkStroke s = en.stroke();
 
-            if (s.ink().invisible && s.state() != StrokeState.ACTIVE && !s.author().equals(me)) continue;
+            // only its author ever sees invisible ink, lit or not; the spell it casts shows as usual
+            if (s.ink().invisible && !s.author().equals(me)) continue;
             SurfacePlane plane = en.plane();
             double[] uv = en.abs();
             if (far != null) {
