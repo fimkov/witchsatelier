@@ -468,6 +468,7 @@ public final class WindowwayService {
             if (!f.opens(Vec3.atCenterOf(p).add(f.n().scale(0.5)))) continue;
             BlockState st = level.getBlockState(p);
             if (st.isAir() || st.is(ModBlocks.WINDOWWAY_GAP.get()) || st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0) continue;
+            if (!gapAllowed(level, p, o.spell.caster)) continue;
             BlockPos at = p.immutable();
             level.setBlock(at, WindowwayGapBlock.facing(f.n()), 2 | 16);
             if (level.getBlockEntity(at) instanceof WindowwayGapBlockEntity be) {
@@ -476,6 +477,18 @@ public final class WindowwayService {
             }
             o.gaps.add(at);
         }
+    }
+
+    /**
+     * Whether a window of {@code caster} may hollow the wall block at {@code pos}. With the author here, claim mods are
+     * asked through a place event (the gap is set in the wall's place). Not a break event: this mod's own break
+     * listener would take that for a real break and wipe the window's ink on that block. An author who is away is let through: the gap only lies under the window's own
+     * ink, which the claim mods were asked about when it was drawn (see {@link GlyphService#handleDraw}), and it puts
+     * the wall back by itself. Refusing would shut every station window whose author is offline.
+     */
+    private static boolean gapAllowed(ServerLevel level, BlockPos pos, UUID caster) {
+        if (caster == null || level.getPlayerByUUID(caster) == null) return true;
+        return com.fimkov.witchsatelier.spell.Earthworks.mayChange(level, pos, caster, false);
     }
 
     private static void closeGaps(ServerLevel level, Open o) {

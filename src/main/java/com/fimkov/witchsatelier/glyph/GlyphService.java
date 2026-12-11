@@ -200,7 +200,7 @@ public final class GlyphService {
             double u = uv[i], v = uv[i + 1];
             if (!Double.isFinite(u) || !Double.isFinite(v)) continue;
             boolean ok = plane.toWorld(u, v, 0).distanceTo(eye) <= REACH && isDrawable(level, plane, u, v)
-                    && allowed.computeIfAbsent(plane.blockAt(u, v), pos -> level.mayInteract(player, pos));
+                    && allowed.computeIfAbsent(plane.blockAt(u, v), pos -> com.fimkov.witchsatelier.util.Claims.mayMark(player, level, pos));
             double seg = 0;
             if (ok && !cur.isEmpty()) {
                 int n = cur.size();
@@ -320,7 +320,7 @@ public final class GlyphService {
                 || player.getOffhandItem().getItem() instanceof RagItem;
         // only a rag rubs ink out of the world; a pen draws (pages are rubbed with a right-drag, see PageService.rubbed)
         if (!Double.isFinite(u) || !Double.isFinite(v) || !player.mayBuild() || !rag) return;
-        if (plane.toWorld(u, v, 0).distanceTo(eyeFor(level, plane, u, v, player)) > REACH || !level.mayInteract(player, plane.blockAt(u, v))) return;
+        if (plane.toWorld(u, v, 0).distanceTo(eyeFor(level, plane, u, v, player)) > REACH || !com.fimkov.witchsatelier.util.Claims.mayMark(player, level, plane.blockAt(u, v))) return;
         double r = rag ? Math.max(RAG_MIN, Math.min(RAG_MAX, wanted)) : PEN_ERASE_RADIUS;
         AppleShows.wiped(level, plane, u, v, r);
         GlyphLevelData data = GlyphLevelData.get(level);
