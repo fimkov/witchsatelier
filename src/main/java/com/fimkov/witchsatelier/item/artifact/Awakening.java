@@ -32,7 +32,6 @@ public final class Awakening {
             new Entry(ModItems.WASHING_BARREL, glyph("washing_barrel", Sigil.WATER, SignType.REPETITION, 4)),
             new Entry(ModItems.GLOWSTONE_PATH, glyph("glowstone_path", Sigil.LIGHT, SignType.FLOAT, 4)),
             new Entry(ModItems.VOID_BASIN, centre("void_basin", SignType.WINDOW, SignType.PULL, 4)),
-            new Entry(ModItems.DRAGON_TEACUP, glyph("dragon_teacup", Sigil.WATER, SignType.COLUMN, 4)),
             new Entry(ModItems.SEALCHAIR, glyph("sealchair", Sigil.WIND, SignType.FLOAT, 4)),
             new Entry(ModItems.BEAST_WARDING_TOWER, centre("beast_warding_tower", SignType.DIAMOND, SignType.COLUMN, 4)),
             new Entry(ModItems.ARCANE_LENS, glyph("arcane_lens", Sigil.LIGHT, SignType.CONVERGENCE, 4)),

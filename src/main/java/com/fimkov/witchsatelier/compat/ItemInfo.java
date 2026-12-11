@@ -53,7 +53,6 @@ public final class ItemInfo {
                 of(ModItems.WASHING_BARREL, "item.witchsatelier.washing_barrel.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.VOID_BASIN, "item.witchsatelier.void_basin.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.ARCANE_LENS, "item.witchsatelier.arcane_lens.desc", "jei.witchsatelier.info.awakening"),
-                of(ModItems.DRAGON_TEACUP, "item.witchsatelier.dragon_teacup.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.BEAST_WARDING_TOWER, "item.witchsatelier.beast_warding_tower.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.LIGHT_TRACER_BANGLE, "glyph.witchsatelier.light_tracer_bangle.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.BLACKENED_TWIG, "jei.witchsatelier.info.blackened_silverwood_twig"),

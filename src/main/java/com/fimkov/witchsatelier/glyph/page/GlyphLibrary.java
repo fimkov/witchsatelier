@@ -503,7 +503,7 @@ public final class GlyphLibrary {
     }
 
     public static final List<String> CONTRAPTIONS = List.of("contraptions", "beast_warding_tower", "washing_barrel", "light_tracer_bangle",
-            "raincleaver", "mirror_mantle", "arcane_lens", "drawing_tools", "glowstone_path", "dragon_teacup", "wingcloak", "tent_staff", "capture_pennant", "linked_glyphs", "forbidden_magic");
+            "raincleaver", "mirror_mantle", "arcane_lens", "drawing_tools", "glowstone_path", "wingcloak", "tent_staff", "capture_pennant", "linked_glyphs", "forbidden_magic");
 
     public static ItemStack contraptionsBook() {
         List<Page> pages = new ArrayList<>();

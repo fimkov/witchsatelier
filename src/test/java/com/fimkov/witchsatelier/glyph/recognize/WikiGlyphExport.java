@@ -14,7 +14,7 @@ import java.util.Locale;
 import java.util.Set;
 
 class WikiGlyphExport {
-    private static final String[] ARTIFACTS = {"washing_barrel", "glowstone_path", "void_basin", "dragon_teacup", "sealchair",
+    private static final String[] ARTIFACTS = {"washing_barrel", "glowstone_path", "void_basin", "sealchair",
             "beast_warding_tower", "arcane_lens", "snugstone", "raincleaver", "mirror_mantle", "wingcloak", "tent_staff",
             "capture_pennant", "light_tracer_bangle", "vapor_bubble", "doorknob", "guidance_orb", "fluttergram"};
 

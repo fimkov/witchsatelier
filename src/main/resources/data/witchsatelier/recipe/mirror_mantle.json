@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
     {
-      "item": "witchsatelier:witch_mantle"
+      "item": "minecraft:leather_chestplate"
     },
     {
       "item": "minecraft:glass_pane"

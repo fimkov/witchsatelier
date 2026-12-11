@@ -1,7 +1,6 @@
 package com.fimkov.witchsatelier.gametest;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
-import com.fimkov.witchsatelier.block.DragonTeacupBlock;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
 import com.fimkov.witchsatelier.block.PlantedRaincleaverBlock;
@@ -1396,14 +1395,11 @@ public final class GlyphGameTests {
         floor(h);
         h.setBlock(3, 1, 3, ModBlocks.GLOWSTONE_PATH.get());
         var pig = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
-        h.setBlock(6, 1, 6, ModBlocks.DRAGON_TEACUP.get());
         ServerPlayer player = mockPlayer(h);
-        h.useBlock(new BlockPos(6, 1, 6), player);
         h.setBlock(8, 1, 3, ModBlocks.SEALCHAIR.get().defaultBlockState());
         h.startSequence()
                 .thenExecuteAfter(10, () -> {
                     if (!h.getBlockState(new BlockPos(3, 1, 3)).getValue(GlowstonePathBlock.LIT)) h.fail("the path should glow under a step");
-                    if (!h.getBlockState(new BlockPos(6, 1, 6)).getValue(DragonTeacupBlock.DANCING)) h.fail("the tea dragon should rise");
 
                     h.useBlock(new BlockPos(8, 1, 3), player);
                     if (!(player.getVehicle() instanceof SealchairEntity chair) || chair.getControllingPassenger() != player)

@@ -2,7 +2,6 @@ package com.fimkov.witchsatelier.client.dev;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.ArcaneLensBlock;
-import com.fimkov.witchsatelier.block.DragonTeacupBlock;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.SealchairBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
@@ -209,7 +208,6 @@ public final class VisualCheck {
             l.setBlock(BASE.offset(4, 1, 0), ModBlocks.INKWELL.get().defaultBlockState(), 3);
             l.setBlock(BASE.offset(-1, 1, 2), ModBlocks.GLOWSTONE_PATH.get().defaultBlockState().setValue(GlowstonePathBlock.LIT, true), 3);
             l.setBlock(BASE.offset(1, 1, 2), ModBlocks.GLOWSTONE_PATH.get().defaultBlockState(), 3);
-            l.setBlock(BASE.offset(3, 1, 2), ModBlocks.DRAGON_TEACUP.get().defaultBlockState().setValue(DragonTeacupBlock.DANCING, true), 3);
         }, new Vec3(0.5, 224, 6.5), 180, 28, false));
 
         SHOTS.add(new Shot("glyph_press", 66, l -> {
@@ -401,11 +399,11 @@ public final class VisualCheck {
             clear(l, BASE, 18);
             platform(l, BASE, 12);
             Item[][] sets = {
-                    {ModItems.WITCH_HAT.get(), ModItems.WITCH_ROBE.get(), null, ModItems.WITCH_BOOTS.get()},
+                    {ModItems.WITCH_HAT.get(), null, null, ModItems.WITCH_BOOTS.get()},
                     {ModItems.APPRENTICE_HAT.get(), ModItems.WINGCLOAK.get(), null, null},
                     {ModItems.BRIMHAT_MASK.get(), ModItems.BRIMHAT_MANTLE.get(), null, null},
                     {null, ModItems.MIRROR_MANTLE.get(), null, null},
-                    {ModItems.WITCH_HAT.get(), ModItems.WITCH_MANTLE.get(), null, null}};
+                    {ModItems.WITCH_HAT.get(), ModItems.MIRROR_MANTLE.get(), null, null}};
             EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
             for (int i = 0; i < sets.length; i++) {
                 var stand = EntityType.ARMOR_STAND.create(l);

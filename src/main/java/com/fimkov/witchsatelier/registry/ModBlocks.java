@@ -2,7 +2,6 @@ package com.fimkov.witchsatelier.registry;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.ArcaneLensBlock;
-import com.fimkov.witchsatelier.block.DragonTeacupBlock;
 import com.fimkov.witchsatelier.block.DrawingSheetBlock;
 import com.fimkov.witchsatelier.block.DrawingSheetBlockEntity;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
@@ -91,8 +90,6 @@ public final class ModBlocks {
 
                     .noOcclusion()
                     .lightLevel(st -> st.getValue(GlowstonePathBlock.LIT) ? 12 : 0));
-    public static final DeferredBlock<DragonTeacupBlock> DRAGON_TEACUP = BLOCKS.registerBlock("dragon_teacup",
-            DragonTeacupBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.FLOWER_POT).sound(SoundType.GLASS));
 
     public static final DeferredBlock<StatueBlock> STATUE = BLOCKS.registerBlock("statue",
             StatueBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).noOcclusion().strength(1.5f, 6f));
