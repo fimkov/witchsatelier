@@ -1339,7 +1339,9 @@ public final class GlyphService {
         // a beam's particles reach 32 blocks round every point of it: the message goes as far
         double reach = Math.max(96, s.fxLength + 32);
         int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0) | (s.pyre ? PYRE_FX : 0);
-        Net.toNear(level, near, reach, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),
+        // a spell in the hand or worn moves with its caster: its message goes every tick
+        boolean moves = s.handheld || s.worn;
+        fxTo(level, s, near, reach, moves, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),
                 s.handheld && !s.worn, s.caster == null ? InkStroke.NOBODY : s.caster, o.x, o.y, o.z, (float) n.x, (float) n.y, (float) n.z,
                 (float) d.x, (float) d.y, (float) d.z, (float) p.radius(), s.fxLength, s.fxWidth, ticksLeft, p.duration(), mods,
                 (byte) s.stream));
@@ -1348,11 +1350,65 @@ public final class GlyphService {
             SpellProgram l = p.layers().get(k);
             float len = k * 2 < s.layerFx.length ? s.layerFx[k * 2] : 0, wid = k * 2 + 1 < s.layerFx.length ? s.layerFx[k * 2 + 1] : 0;
             Vec3 ld = l.direction();
-            Net.toNear(level, near, Math.max(96, len + 32), new Payloads.SpellFx(-(s.id * 8 + k + 1), ElementLook.color(l.element(), l.centerSign()), fxForm(l),
+            fxTo(level, s, near, Math.max(96, len + 32), moves, new Payloads.SpellFx(-(s.id * 8 + k + 1), ElementLook.color(l.element(), l.centerSign()), fxForm(l),
                     s.handheld && !s.worn, s.caster == null ? InkStroke.NOBODY : s.caster, o.x, o.y, o.z, (float) n.x, (float) n.y, (float) n.z,
                     (float) ld.x, (float) ld.y, (float) ld.z, (float) l.radius(), len, wid, ticksLeft, p.duration(), 0,
                     (byte) (k < s.layerStream.length ? s.layerStream[k] : 0)));
         }
+    }
+
+    /** Ticks between two sends of an unchanged spell's fx (the client lets one go after 40 ticks unheard). */
+    static final int FX_KEEP_ALIVE = 10;
+
+    /** What a spell's fx (or one layer's) last went out as, and to whom. */
+    public static final class SentFx {
+        Payloads.SpellFx last;
+        long at;
+        final Set<UUID> to = new HashSet<>();
+    }
+
+    /**
+     * Sends one fx message of a spell to the players within {@code reach} of {@code near}. A placed spell's look
+     * hardly ever changes, and the client moves its countdown on by itself, so the message goes to everyone in range
+     * only when something drawn changed, the countdown jumped, the spell ended, or as a keep-alive every
+     * {@link #FX_KEEP_ALIVE} ticks; a player who comes into range in between gets it at once. A spell that moves
+     * ({@code every}) goes out every tick.
+     */
+    private static void fxTo(ServerLevel level, ActiveSpell s, Vec3 near, double reach, boolean every, Payloads.SpellFx fx) {
+        SentFx m = s.sentFx.computeIfAbsent(fx.id(), k -> new SentFx());
+        long now = level.getGameTime();
+        double r2 = reach * reach;
+        boolean all = every || m.last == null || fx.ticksLeft() == 0 || now - m.at >= FX_KEEP_ALIVE || now < m.at
+                || fxChanged(m.last, now - m.at, fx);
+        if (all) {
+            m.to.clear();
+            for (ServerPlayer p : level.players()) {
+                if (p.position().distanceToSqr(near) > r2) continue;
+                Net.toPlayer(p, fx);
+                m.to.add(p.getUUID());
+            }
+            m.last = fx;
+            m.at = now;
+            return;
+        }
+        for (ServerPlayer p : level.players()) {
+            if (p.position().distanceToSqr(near) > r2 || m.to.contains(p.getUUID())) continue;
+            Net.toPlayer(p, fx);
+            m.to.add(p.getUUID());
+        }
+    }
+
+    /** Whether {@code b} draws differently from {@code a}, sent {@code ago} ticks before it. */
+    static boolean fxChanged(Payloads.SpellFx a, long ago, Payloads.SpellFx b) {
+        if (a.color() != b.color() || a.form() != b.form() || a.handheld() != b.handheld() || a.mods() != b.mods()
+                || a.stream() != b.stream() || a.duration() != b.duration() || !a.caster().equals(b.caster())) return true;
+        // the client counts down by itself: only a jump (a rearm, a renewal) needs telling
+        if (Math.abs(b.ticksLeft() - (a.ticksLeft() - ago)) > 2) return true;
+        double dx = a.ox() - b.ox(), dy = a.oy() - b.oy(), dz = a.oz() - b.oz();
+        if (dx * dx + dy * dy + dz * dz > 1e-6) return true;
+        if (Math.abs(a.nx() - b.nx()) > 1e-3 || Math.abs(a.ny() - b.ny()) > 1e-3 || Math.abs(a.nz() - b.nz()) > 1e-3) return true;
+        if (Math.abs(a.dx() - b.dx()) > 1e-3 || Math.abs(a.dy() - b.dy()) > 1e-3 || Math.abs(a.dz() - b.dz()) > 1e-3) return true;
+        return Math.abs(a.radius() - b.radius()) > 0.02 || Math.abs(a.length() - b.length()) > 0.02 || Math.abs(a.width() - b.width()) > 0.02;
     }
 
     private static void stopSpell(ServerLevel level, ActiveSpell spell, boolean spent) {

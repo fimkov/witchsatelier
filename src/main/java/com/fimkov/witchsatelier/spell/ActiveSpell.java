@@ -129,6 +129,8 @@ public final class ActiveSpell {
      * as a stream of particle packets every tick.
      */
     public int stream;
+    /** What this spell's fx messages last went out as (see GlyphService#fxTo). */
+    public final java.util.Map<Long, GlyphService.SentFx> sentFx = new java.util.HashMap<>();
     public int[] layerStream = new int[0];
 
     private void cushion(ServerLevel level) {
