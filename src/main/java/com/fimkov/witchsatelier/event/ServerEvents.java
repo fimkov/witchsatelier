@@ -95,6 +95,7 @@ public final class ServerEvents {
             GlyphService.shutdown(level);
             WindowwayService.closeAll(level);
             TimedBlocks.restoreAll(level);
+            com.fimkov.witchsatelier.glyph.storage.GlyphLevelData.get(level).flushWear();
         }
         com.fimkov.witchsatelier.glyph.page.DroppedPages.clear();
         com.fimkov.witchsatelier.glyph.page.PageWake.clear();

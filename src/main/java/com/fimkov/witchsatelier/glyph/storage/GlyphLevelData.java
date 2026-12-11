@@ -39,8 +39,10 @@ public final class GlyphLevelData extends SavedData {
         setDirty();
     }
 
+    private static final SavedData.Factory<GlyphLevelData> FACTORY = new SavedData.Factory<>(GlyphLevelData::new, GlyphLevelData::load);
+
     public static GlyphLevelData get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(GlyphLevelData::new, GlyphLevelData::load), NAME);
+        return level.getDataStorage().computeIfAbsent(FACTORY, NAME);
     }
 
     public long newId() {
@@ -122,6 +124,42 @@ public final class GlyphLevelData extends SavedData {
         if (w == null) wear.remove(id);
         else if (index.containsKey(id)) wear.put(id, w);
         setDirty();
+    }
+
+    /** Game time when wear alone last asked for a save (see {@link #noteWear}). */
+    private long wearSavedAt = Long.MIN_VALUE / 2;
+    /** Wear alone asks for a save at most this often: half an hour of play. */
+    static final long WEAR_SAVE_TICKS = 20 * 60 * 30;
+
+    /**
+     * Wear from rain and feet, a little at a time. It is kept at once, but asks for the whole file to be written at
+     * most every {@link #WEAR_SAVE_TICKS} (rain on one glyph would otherwise make every autosave write every stroke of
+     * the dimension). Wear is only a look until it cuts the ink, and a cut changes the strokes, which saves them. A
+     * crash loses at most that half hour of wear; any other change saves it with the rest.
+     */
+    public void noteWear(long id, byte[] w, long now) {
+        if (w == null) wear.remove(id);
+        else if (index.containsKey(id)) wear.put(id, w);
+        if (now - wearSavedAt >= WEAR_SAVE_TICKS || now < wearSavedAt) {
+            wearSavedAt = now;
+            setDirty();
+        } else {
+            wearPending = true;
+        }
+    }
+
+    private boolean wearPending;
+
+    /** On a clean stop, before the world is saved: wear not yet asked for is saved too. */
+    public void flushWear() {
+        if (wearPending) setDirty();
+        wearPending = false;
+    }
+
+    @Override
+    public void setDirty() {
+        super.setDirty();
+        wearPending = false;
     }
 
     public Map<Long, byte[]> allWear() {

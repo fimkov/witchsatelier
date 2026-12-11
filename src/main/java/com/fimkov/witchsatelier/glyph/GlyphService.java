@@ -1146,7 +1146,7 @@ public final class GlyphService {
 
         Map<Long, boolean[]> cuts = new HashMap<>();
         for (Map.Entry<Long, byte[]> e : worn.entrySet()) {
-            data.setWear(e.getKey(), e.getValue());
+            data.noteWear(e.getKey(), e.getValue(), time);
             byte[] w = e.getValue();
             for (int i = 0; i < w.length; i++) {
                 if (InkWear.amount(w[i]) >= InkWear.CUT) cuts.computeIfAbsent(e.getKey(), k -> new boolean[w.length])[i] = true;
