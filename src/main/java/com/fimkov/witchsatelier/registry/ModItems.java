@@ -69,7 +69,6 @@ public final class ModItems {
 
     public static final DeferredItem<WitchAttireItem> APPRENTICE_HAT = attire("apprentice_hat", WitchAttireItem.Style.APPRENTICE_HAT);
     public static final DeferredItem<WitchAttireItem> WITCH_HAT = attire("witch_hat", WitchAttireItem.Style.WITCH_HAT);
-    public static final DeferredItem<WitchAttireItem> WITCH_BOOTS = attire("witch_boots", WitchAttireItem.Style.BOOTS);
 
     private static DeferredItem<WitchAttireItem> attire(String name, WitchAttireItem.Style style) {
         return ITEMS.registerItem(name, p -> new WitchAttireItem(style, p));
@@ -185,7 +184,6 @@ public final class ModItems {
                 out.accept(INKWELL.get());
                 out.accept(APPRENTICE_HAT.get());
                 out.accept(WITCH_HAT.get());
-                out.accept(WITCH_BOOTS.get());
                 out.accept(SILVERWOOD_SAPLING.get());
                 out.accept(SILVERWOOD_LOG.get());
                 out.accept(SILVERWOOD_LEAVES.get());

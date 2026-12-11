@@ -99,12 +99,22 @@ public final class ClientSetup {
         };
     }
 
-    /** On shoes that carry a flight glyph, and on Witch's Shoes, how far the habit of the wind has come. */
+    /** On any shoes: whether their soles are reinforced, and how worn the flight glyph on them is. */
+    private static void soleLines(ItemStack stack, java.util.List<Component> lines) {
+        if (com.fimkov.witchsatelier.glyph.page.PageKind.of(stack) != com.fimkov.witchsatelier.glyph.page.PageKind.BOOTS) return;
+        if (com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(stack))
+            lines.add(Component.translatable("item.witchsatelier.witch_boots.reinforced").withStyle(ChatFormatting.GRAY));
+        if (com.fimkov.witchsatelier.item.attire.SoleWear.of(stack) > 0)
+            lines.add(Component.translatable("tooltip.witchsatelier.sole_wear",
+                    Math.round(100 * com.fimkov.witchsatelier.item.attire.SoleWear.fade(stack))).withStyle(ChatFormatting.GRAY));
+    }
+
+    /** On shoes that carry a flight glyph, how far the habit of the wind has come. */
     private static void windHabitLine(ItemStack stack, java.util.List<Component> lines) {
         if (SoaringClient.windHabit <= 0 || com.fimkov.witchsatelier.glyph.page.PageKind.of(stack) != com.fimkov.witchsatelier.glyph.page.PageKind.BOOTS) return;
         var pages = stack.get(ModComponents.GLYPH_PAGES.get());
         boolean glyph = pages != null && !pages.pages().isEmpty() && !pages.page(0).isEmpty();
-        if (!glyph && !stack.is(ModItems.WITCH_BOOTS.get())) return;
+        if (!glyph) return;
         Component line = SoaringClient.windHabit >= com.fimkov.witchsatelier.spell.SoaringSpeed.HABIT_FULL
                 ? Component.translatable("tooltip.witchsatelier.wind_habit.whole")
                 : Component.translatable("tooltip.witchsatelier.wind_habit",
@@ -186,10 +196,6 @@ public final class ClientSetup {
             return nibTint(stack.getItem() instanceof SearneedleItem ? InkType.SEARED : nib.type());
         }, ModItems.INK_PEN.get(), ModItems.WOODCRUOR_WAND.get(), ModItems.SEARNEEDLE.get()));
         modBus.addListener(ClientKeys::register);
-        modBus.addListener((net.neoforged.fml.event.lifecycle.FMLClientSetupEvent e) -> e.enqueueWork(() ->
-                net.minecraft.client.renderer.item.ItemProperties.register(ModItems.WITCH_BOOTS.get(),
-                        ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "reinforced"),
-                        (stack, level, entity, seed) -> com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(stack) ? 1 : 0)));
         modBus.addListener((RegisterParticleProvidersEvent e) -> {
             e.registerSpriteSet(ModParticles.DROPLET.get(), s -> new WaterParticle.Provider(s, WaterParticle.Kind.DROPLET));
             e.registerSpriteSet(ModParticles.MIST.get(), s -> new WaterParticle.Provider(s, WaterParticle.Kind.MIST));
@@ -230,6 +236,7 @@ public final class ClientSetup {
                     && I18n.exists(desc))
                 e.getToolTip().add(Component.translatable(desc).withStyle(ChatFormatting.GRAY));
             windHabitLine(e.getItemStack(), e.getToolTip());
+            soleLines(e.getItemStack(), e.getToolTip());
             if (Awakening.dormant(e.getItemStack()))
                 e.getToolTip().add(Math.min(1, e.getToolTip().size()), Component.translatable("tooltip.witchsatelier.dormant")
                         .withStyle(ChatFormatting.GOLD, ChatFormatting.ITALIC));

@@ -399,7 +399,7 @@ public final class VisualCheck {
             clear(l, BASE, 18);
             platform(l, BASE, 12);
             Item[][] sets = {
-                    {ModItems.WITCH_HAT.get(), null, null, ModItems.WITCH_BOOTS.get()},
+                    {ModItems.WITCH_HAT.get(), null, null, net.minecraft.world.item.Items.LEATHER_BOOTS},
                     {ModItems.APPRENTICE_HAT.get(), ModItems.WINGCLOAK.get(), null, null},
                     {ModItems.BRIMHAT_MASK.get(), ModItems.BRIMHAT_MANTLE.get(), null, null},
                     {null, ModItems.MIRROR_MANTLE.get(), null, null},
@@ -506,7 +506,7 @@ public final class VisualCheck {
                 ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
                 InkPenItem.setLoaded(pen, InkType.CONJURING, InkPenItem.NIB_CAPACITY);
                 p.setItemSlot(EquipmentSlot.MAINHAND, pen);
-                ItemStack held = what.endsWith("boots") ? new ItemStack(ModItems.WITCH_BOOTS.get()) : new ItemStack(ModItems.RAINCLEAVER.get());
+                ItemStack held = what.endsWith("boots") ? new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS) : new ItemStack(ModItems.RAINCLEAVER.get());
                 if (!what.endsWith("boots")) held.set(ModComponents.DORMANT.get(), true);
                 if (what.equals("reinforced_boots")) held.set(ModComponents.REINFORCED_SOLES.get(), true);
                 p.setItemSlot(EquipmentSlot.OFFHAND, held);

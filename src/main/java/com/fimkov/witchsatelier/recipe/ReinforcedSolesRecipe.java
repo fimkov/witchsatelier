@@ -13,7 +13,7 @@ import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.level.Level;
 
 /**
- * Reinforces the soles of Witch's Shoes: a shaped recipe like any other in the book and in JEI or EMI, but the shoes
+ * Reinforces the soles of any shoes: a shaped recipe like any other in the book and in JEI or EMI, but the shoes
  * come out of it as they went in, glyph, enchantments, trim, dye and wear and all, only with reinforced soles.
  * Shoes already reinforced do not take it again.
  */
@@ -39,7 +39,7 @@ public class ReinforcedSolesRecipe extends ShapedRecipe {
         ItemStack found = ItemStack.EMPTY;
         for (int i = 0; i < input.size(); i++) {
             ItemStack st = input.getItem(i);
-            if (!st.is(ModItems.WITCH_BOOTS.get())) continue;
+            if (st.isEmpty() || com.fimkov.witchsatelier.glyph.page.PageKind.of(st) != com.fimkov.witchsatelier.glyph.page.PageKind.BOOTS) continue;
             if (!found.isEmpty()) return ItemStack.EMPTY;
             found = st;
         }

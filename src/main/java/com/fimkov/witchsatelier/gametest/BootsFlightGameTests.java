@@ -126,7 +126,7 @@ public final class BootsFlightGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
     public static void sloppyGlyphFliesAtTheBaseSpeed(GameTestHelper h) {
-        flyAndCheck(h, shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SLOPPY), s -> {
+        flyAndCheck(h, shoes(new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS), SLOPPY), s -> {
             if (s.soleNeatness > 0.05) h.fail("a hurried glyph was judged " + s.soleNeatness + " neat");
             expectSpeed(h, s, SoaringSpeed.BASE, "a hurried glyph on plain soles");
         });
@@ -147,7 +147,7 @@ public final class BootsFlightGameTests {
     public static void reinforcedSolesKeepTheShoesAndAddNothingByThemselves(GameTestHelper h) {
         floor(h);
         var reg = h.getLevel().registryAccess();
-        ItemStack boots = shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SLOPPY);
+        ItemStack boots = shoes(new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS), SLOPPY);
         boots.enchant(reg.registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.FEATHER_FALLING), 3);
         boots.set(DataComponents.TRIM, new ArmorTrim(reg.registryOrThrow(Registries.TRIM_MATERIAL).getHolderOrThrow(TrimMaterials.GOLD),
                 reg.registryOrThrow(Registries.TRIM_PATTERN).getHolderOrThrow(TrimPatterns.COAST)));
@@ -162,7 +162,7 @@ public final class BootsFlightGameTests {
         ItemStack out = found.get().value().assemble(grid, reg);
 
         if (!ReinforcedSoles.on(out)) h.fail("the soles came out plain");
-        if (!out.is(ModItems.WITCH_BOOTS.get()) || out.getCount() != 1) h.fail("crafted " + out);
+        if (!out.is(net.minecraft.world.item.Items.LEATHER_BOOTS) || out.getCount() != 1) h.fail("crafted " + out);
         for (var type : List.of(ModComponents.GLYPH_PAGES.get(), DataComponents.ENCHANTMENTS, DataComponents.TRIM, DataComponents.DYED_COLOR,
                 DataComponents.CUSTOM_NAME, DataComponents.DAMAGE, DataComponents.ENCHANTMENT_GLINT_OVERRIDE)) {
             if (!java.util.Objects.equals(boots.get(type), out.get(type))) h.fail("reinforcing lost " + type + ": " + boots.get(type) + " became " + out.get(type));
@@ -170,9 +170,12 @@ public final class BootsFlightGameTests {
         var again = CraftingInput.of(3, 2, List.of(f, out, f.copy(), m, m.copy(), m.copy()));
         if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, again, h.getLevel()).isPresent())
             h.fail("reinforced soles should not take the recipe twice");
-        var leather = CraftingInput.of(3, 2, List.of(f, new ItemStack(Items.LEATHER_BOOTS), f.copy(), m, m.copy(), m.copy()));
-        if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, leather, h.getLevel()).isPresent())
-            h.fail("only Witch's Shoes take reinforced soles");
+        var iron = CraftingInput.of(3, 2, List.of(f, new ItemStack(Items.IRON_BOOTS), f.copy(), m, m.copy(), m.copy()));
+        if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, iron, h.getLevel()).isEmpty())
+            h.fail("any shoes take reinforced soles");
+        var hat = CraftingInput.of(3, 2, List.of(f, new ItemStack(Items.LEATHER_HELMET), f.copy(), m, m.copy(), m.copy()));
+        if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, hat, h.getLevel()).isPresent())
+            h.fail("only shoes take reinforced soles");
 
         ServerPlayer p = witch(h);
         p.setItemSlot(EquipmentSlot.FEET, out);
@@ -191,7 +194,7 @@ public final class BootsFlightGameTests {
         var server = h.getLevel().getServer();
         ServerPlayer first = witch(h);
         GameProfile profile = first.getGameProfile();
-        first.setItemSlot(EquipmentSlot.FEET, shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SLOPPY));
+        first.setItemSlot(EquipmentSlot.FEET, shoes(new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS), SLOPPY));
         Vec3 sky = h.absoluteVec(new Vec3(1.5, 6, 1.5));
         ServerPlayer[] p = {first};
         double[] mark = new double[1];
@@ -256,7 +259,7 @@ public final class BootsFlightGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 40, batch = "boots_flight")
     public static void flightWearsTheGlyphNotTheShoes(GameTestHelper h) {
-        ItemStack boots = shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.neat());
+        ItemStack boots = shoes(new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS), SoleSketches.neat());
         int damage = boots.getDamageValue();
         for (int i = 1; i < com.fimkov.witchsatelier.item.attire.SoleWear.MAX; i++) {
             com.fimkov.witchsatelier.item.attire.SoleWear.wear(boots);

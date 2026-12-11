@@ -148,7 +148,7 @@ final class CheckShots {
     // ---- sole wear -------------------------------------------------------------------------------------------
 
     private static ItemStack sole(int wear) {
-        ItemStack boots = new ItemStack(ModItems.WITCH_BOOTS.get());
+        ItemStack boots = new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS);
         var strokes = SoleSketches.neat().stream().map(f -> new GlyphPages.PageStroke(f, InkType.CONJURING)).toList();
         boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1).withPage(0, new GlyphPages.Page(strokes)));
         for (int i = 0; i < wear; i++) SoleWear.wear(boots);

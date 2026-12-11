@@ -10,14 +10,14 @@
       "item": "minecraft:feather"
     },
     "B": {
-      "item": "witchsatelier:witch_boots"
+      "tag": "minecraft:enchantable/foot_armor"
     },
     "M": {
       "item": "minecraft:phantom_membrane"
     }
   },
   "result": {
-    "id": "witchsatelier:witch_boots",
+    "id": "minecraft:leather_boots",
     "count": 1,
     "components": {
       "witchsatelier:reinforced_soles": true

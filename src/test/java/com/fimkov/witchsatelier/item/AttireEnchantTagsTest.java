@@ -40,6 +40,6 @@ class AttireEnchantTagsTest {
         Set<String> armor = read("armor");
         assertEquals(armor, read("durability"));
         assertEquals(armor, read("equippable"));
-        assertTrue(armor.contains("witch_boots") && armor.contains("brimhat_mask") && armor.contains("wingcloak"));
+        assertTrue(armor.contains("brimhat_mask") && armor.contains("wingcloak"));
     }
 }
