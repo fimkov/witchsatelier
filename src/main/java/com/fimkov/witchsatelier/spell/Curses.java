@@ -305,6 +305,8 @@ public final class Curses {
     }
 
     private static void pour(ServerLevel level, ActiveSpell from, ActiveSpell to) {
+        // a ring on a ship ticks in world space (ActiveSpell#tickOnShip): its mouth is not on the ship's blocks
+        if (from.onShipNow() || to.onShipNow()) return;
         BlockPos a = mouth(from), b = mouth(to);
         FluidState f = level.getFluidState(a);
         if (f.isEmpty() || !f.isSource() || !level.getBlockState(b).canBeReplaced() || !level.getFluidState(b).isEmpty()) return;

@@ -266,7 +266,75 @@ public final class ActiveSpell {
     }
 
     public boolean tick(ServerLevel level) {
-        return SpellHits.runFor(caster, () -> tickAs(level));
+        return SpellHits.runFor(caster, () -> tickOnShip(level));
+    }
+
+    /** Set while a glyph on a Sable ship ticks in world space: maps a world point back onto the ship (plot space). */
+    private java.util.function.UnaryOperator<Vec3> shipToPlot;
+    /** The spell as kept (plot space) while it ticks in world space on a ship. */
+    private SpellProgram shipPlot;
+
+    /**
+     * A glyph drawn on a Sable ship is kept where the ship's blocks are stored (plot space), far from where the ship is
+     * seen. Creatures and particles are in the world, so the spell ticks with its origin, facing and frame mapped to
+     * where the ship is now; blocks it places are mapped back onto the ship ({@link #plotPos}), and other block changes
+     * are refused there ({@link #mayChange}). Off a ship (and without Sable) this is the plain tick.
+     */
+    private boolean tickOnShip(ServerLevel level) {
+        if (handheld || worn || plane == null) return tickAs(level);
+        BlockPos anchor = BlockPos.containing(program.origin().subtract(program.normal().scale(0.2)));
+        var place = com.fimkov.witchsatelier.compat.Ships.toWorld(level, anchor, 1f);
+        if (place == null) return tickAs(level);
+        var turn = com.fimkov.witchsatelier.compat.Ships.toWorldDirection(level, anchor, 1f);
+        var back = com.fimkov.witchsatelier.compat.Ships.toPlot(level, anchor, 1f, false);
+        var backTurn = com.fimkov.witchsatelier.compat.Ships.toPlot(level, anchor, 1f, true);
+        if (turn == null || back == null || backTurn == null) return tickAs(level);
+        SpellProgram plot = program;
+        GlyphFrame plotFrame = frame;
+        SpellProgram world = plot.moved(place, turn);
+        program = world;
+        frame = new GlyphFrame() {
+            @Override public Vec3 normal() { return turn.apply(plotFrame.normal()); }
+            @Override public Vec3 planeVector(double du, double dv) { return turn.apply(plotFrame.planeVector(du, dv)); }
+        };
+        shipToPlot = back;
+        shipPlot = plot;
+        try {
+            return tickAs(level);
+        } finally {
+            // keep what the tick changed (an aim), back in plot space
+            program = program == world ? plot : program.moved(back, backTurn);
+            frame = plotFrame;
+            shipToPlot = null;
+            shipPlot = null;
+        }
+    }
+
+    /** Runs {@code r} with the spell as kept on its ship (plot space), for code that works on the ship's blocks. */
+    private void onShipBlocks(Runnable r) {
+        if (shipPlot == null) { r.run(); return; }
+        SpellProgram world = program;
+        program = shipPlot;
+        try {
+            r.run();
+        } finally {
+            program = world;
+        }
+    }
+
+    /** A block position of this spell on its ship: a world position mapped back onto the ship's blocks. */
+    private BlockPos plotPos(BlockPos pos) {
+        return pos == null || shipToPlot == null ? pos : BlockPos.containing(shipToPlot.apply(Vec3.atCenterOf(pos)));
+    }
+
+    /** Whether the spell may change the block at {@code pos}; never while it ticks in world space on a ship. */
+    private boolean mayChange(ServerLevel level, BlockPos pos, boolean breaking) {
+        return shipToPlot == null && Earthworks.mayChange(level, pos, caster, breaking);
+    }
+
+    /** Whether the spell is ticking in world space on a Sable ship. */
+    boolean onShipNow() {
+        return shipToPlot != null;
     }
 
     private boolean tickAs(ServerLevel level) {
@@ -276,7 +344,7 @@ public final class ActiveSpell {
             if (releaseAt <= 0 || level.getGameTime() < releaseAt) return true;
             held = false;
             releaseAt = 0;
-            GlyphService.released(level, this);
+            onShipBlocks(() -> GlyphService.released(level, this));
         }
         if (program.has(SpellProgram.TREAD) && !handheld) {
             boolean pressed = pressed(level);
@@ -284,7 +352,7 @@ public final class ActiveSpell {
                 if (!pressed) { armed++; return true; }
                 sprung = true;
                 unpressed = 0;
-                GlyphService.sprung(level, this);
+                onShipBlocks(() -> GlyphService.sprung(level, this));
             } else if (pressed) {
                 unpressed = 0;
             } else if (++unpressed > 40) {
@@ -366,7 +434,7 @@ public final class ActiveSpell {
         unpressed = 0;
         lastPressed = false;
         pause(level);
-        GlyphService.rearmed(level, this);
+        onShipBlocks(() -> GlyphService.rearmed(level, this));
     }
 
     public void pause(ServerLevel level) {
@@ -431,10 +499,10 @@ public final class ActiveSpell {
             level.explode(null, o.x, o.y, o.z, strength, Level.ExplosionInteraction.NONE);
             ticksLeft = 1;
         } else if (program.form() == Form.CRUSH) {
-            Earthworks.crush(level, this);
+            onShipBlocks(() -> Earthworks.crush(level, this));
             ticksLeft = 1;
         } else if (program.form() == Form.RESTORE) {
-            Earthworks.restore(level, program.origin(), program.radius() * 2 + 4 + program.power() * 0.1);
+            onShipBlocks(() -> Earthworks.restore(level, program.origin(), program.radius() * 2 + 4 + program.power() * 0.1));
 
             PetrifiedBlock.restore(level, program.origin(), program.radius() * 3 + 10);
             if (!drawnInBlood(level)) StatueBlock.stir(level, program.origin(), program.radius() * 3 + 10);
@@ -642,7 +710,7 @@ public final class ActiveSpell {
             switch (p.element()) {
                 case FIRE -> {
                     if (p.gentle()) melt(level, hp);
-                    else if (!onPlate && level.isEmptyBlock(front) && BaseFireBlock.canBePlacedAt(level, front, hit.getDirection()) && Earthworks.mayChange(level, front, caster, false)) {
+                    else if (!onPlate && level.isEmptyBlock(front) && BaseFireBlock.canBePlacedAt(level, front, hit.getDirection()) && mayChange(level, front, false)) {
                         level.setBlock(front, BaseFireBlock.getState(level, front), 11);
                     }
                 }
@@ -756,7 +824,7 @@ public final class ActiveSpell {
                 if (bp.distToCenterSqr(o) > r * r || !allowed(Vec3.atCenterOf(bp))) continue;
                 if (regional() && Math.sqrt(bp.distToCenterSqr(o)) > p.radius() + 1.0) continue;
                 if (p.gentle()) melt(level, bp);
-                else if (!onPlate && (level.random.nextInt(12) == 0 || (regional() && level.random.nextInt(4) == 0)) && level.isEmptyBlock(bp) && BaseFireBlock.canBePlacedAt(level, bp, Direction.UP) && Earthworks.mayChange(level, bp, caster, false)) {
+                else if (!onPlate && (level.random.nextInt(12) == 0 || (regional() && level.random.nextInt(4) == 0)) && level.isEmptyBlock(bp) && BaseFireBlock.canBePlacedAt(level, bp, Direction.UP) && mayChange(level, bp, false)) {
                     level.setBlock(bp.immutable(), BaseFireBlock.getState(level, bp), 11);
                 }
             }
@@ -1197,7 +1265,7 @@ public final class ActiveSpell {
     private void centerSign(ServerLevel level) {
         SpellProgram p = program;
         if (p.centerSign() == SignType.WINDOW) {
-            if (age == 1) WindowwayService.open(level, this);
+            if (age == 1) onShipBlocks(() -> WindowwayService.open(level, this));
             return;
         }
         Vec3 o = p.origin().add(p.normal().scale(0.5));
@@ -1292,7 +1360,7 @@ public final class ActiveSpell {
             }
             AABB cell = new AABB(pos);
             if (level.getBlockState(pos).isAir() && living.stream().anyMatch(cell::intersects)) continue;
-            if (!level.getBlockState(pos).isAir() && !Earthworks.mayChange(level, pos, caster, false)) continue;
+            if (!level.getBlockState(pos).isAir() && !mayChange(level, pos, false)) continue;
             if (PetrifiedBlock.petrify(level, pos) && taken++ % 7 == 0)
                 level.sendParticles(Drawn.star(ParticleTypes.END_ROD), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 1, 0.4, 0.4, 0.4, 0.02);
         }
@@ -1818,8 +1886,9 @@ public final class ActiveSpell {
         return frame.planeVector(Math.cos(a), Math.sin(a));
     }
 
-    private void placeTemp(ServerLevel level, BlockPos pos, BlockState state) {
+    private void placeTemp(ServerLevel level, BlockPos at, BlockState state) {
         if (stopped || moving) return;
+        BlockPos pos = plotPos(at);
         BlockState current = level.getBlockState(pos);
 
         if (!current.isAir() && !(current.canBeReplaced() && current.getFluidState().isEmpty())) return;
@@ -1851,7 +1920,7 @@ public final class ActiveSpell {
             BlockPos col = BlockPos.containing(o.x + Math.cos(a) * wr, o.y + 0.5, o.z + Math.sin(a) * wr);
             if (!done.add(col) || !allowed(Vec3.atCenterOf(col))) continue;
             BlockPos at = col.above(height - 1);
-            if (level.getBlockState(at.below()).isAir() && height > 1 && !temps.isEmpty() && temps.stream().noneMatch(t -> t.pos().equals(at.below()))) continue;
+            if (level.getBlockState(at.below()).isAir() && height > 1 && !temps.isEmpty() && temps.stream().noneMatch(t -> t.pos().equals(plotPos(at.below())))) continue;
             placeTemp(level, at, mat);
             if (height == 1) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, mat), at.getX() + 0.5, at.getY() + 0.2, at.getZ() + 0.5, 4, 0.3, 0.1, 0.3, 0.05);
         }
@@ -1949,8 +2018,9 @@ public final class ActiveSpell {
         movingLight = null;
     }
 
-    private void clearTemp(ServerLevel level, BlockPos pos) {
-        if (pos == null) return;
+    private void clearTemp(ServerLevel level, BlockPos at) {
+        if (at == null) return;
+        BlockPos pos = plotPos(at);
         for (var it = temps.iterator(); it.hasNext(); ) {
             TempBlock t = it.next();
             if (!t.pos().equals(pos)) continue;
@@ -2170,7 +2240,7 @@ public final class ActiveSpell {
         boolean any = false;
         for (int j = 0; j < height; j++) {
             BlockPos at = BlockPos.containing(base.add(n.scale(j + 0.5)));
-            if (!level.getBlockState(at).canBeReplaced() || !Earthworks.mayChange(level, at, caster, false)) continue;
+            if (!level.getBlockState(at).canBeReplaced() || !mayChange(level, at, false)) continue;
             if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(at)).isEmpty()) continue;
             placeTemp(level, at, mat);
             any = true;
@@ -2379,7 +2449,7 @@ public final class ActiveSpell {
                 if (phase % 3 == 0 && k % 3 == 0 && !handheld) {
                     BlockPos cell = BlockPos.containing(at.add(n.scale(0.3)));
                     if (level.getBlockState(cell).isAir() && level.getBlockState(cell.below()).isFaceSturdy(level, cell.below(), Direction.UP)
-                            && level.getEntitiesOfClass(LivingEntity.class, new AABB(cell)).isEmpty() && Earthworks.mayChange(level, cell, caster, false))
+                            && level.getEntitiesOfClass(LivingEntity.class, new AABB(cell)).isEmpty() && mayChange(level, cell, false))
                         TimedBlocks.set(level, cell, Blocks.POINTED_DRIPSTONE.defaultBlockState(), 10);
                 }
             }
@@ -2531,7 +2601,7 @@ public final class ActiveSpell {
                     var fl = level.getFluidState(bp);
                     if (!fl.isEmpty() && !fl.is(FluidTags.WATER)) break;
                     if (fl.is(FluidTags.WATER) && fl.isSource() && level.getBlockState(bp).is(Blocks.WATER) && level.getBlockState(bp.above()).isAir()
-                            && Earthworks.mayChange(level, bp, caster, false)) {
+                            && mayChange(level, bp, false)) {
                         level.setBlock(bp, Blocks.FROSTED_ICE.defaultBlockState(), 3);
                         level.scheduleTick(bp, Blocks.FROSTED_ICE, 60 + level.random.nextInt(60));
                         laid++;
