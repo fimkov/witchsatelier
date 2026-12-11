@@ -206,6 +206,15 @@ tasks.named('test', Test).configure {
     maxParallelForks = Math.max(1, Math.min(3, Runtime.runtime.availableProcessors().intdiv(2)))
     if (project.hasProperty('drawings')) systemProperty 'witchsatelier.drawings', project.property('drawings')
     if (project.hasProperty('ranks')) systemProperty 'witchsatelier.ranks', 'true'
+    // the recognition benchmark and the corpus pass (RecognitionBench): measurements, run only when asked for
+    if (project.hasProperty('bench')) systemProperty 'witchsatelier.bench', project.property('bench')
+    if (project.hasProperty('benchDump')) systemProperty 'witchsatelier.bench.dump', project.property('benchDump')
+    if (project.hasProperty('benchSamples')) systemProperty 'witchsatelier.bench.samples', project.property('benchSamples')
+    if (project.hasProperty('corpus')) systemProperty 'witchsatelier.corpus', project.property('corpus')
+    if (project.hasProperty('corpusOut')) systemProperty 'witchsatelier.corpusOut', project.property('corpusOut')
+    if (project.hasProperty('corpusForce')) systemProperty 'witchsatelier.corpusForce', project.property('corpusForce')
+    if (project.hasProperty('corpusVersion')) systemProperty 'witchsatelier.corpusVersion', project.property('corpusVersion')
+    if (project.hasProperty('bench') || project.hasProperty('corpus')) outputs.upToDateWhen { false }
     testLogging {
         events 'failed'
         showStandardStreams = true

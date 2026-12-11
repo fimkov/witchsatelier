@@ -29,8 +29,12 @@ public final class Templates {
      * remembers the version it was drawn under, and is read with that version's shapes. Version 1 is everything drawn
      * before versions existed (saved data with no version reads as 1). A new drawing, or more ink on an old one, is
      * read with the current shapes only.
+     * <p>
+     * A version may also change only how the shapes are read: version 3 (1.9.0) has the shapes of version 2, read with a
+     * more forgiving eye for rings drawn in pieces and for a Wind with no dots. A glyph drawn under version 2 keeps the
+     * reading it had.
      */
-    public static final int CURRENT = 2;
+    public static final int CURRENT = 3;
     /** Shapes of older versions, by version; a version missing here reads with the current shapes. */
     private static final java.util.Map<Integer, List<Template>> OLD_SIGILS = new java.util.HashMap<>(), OLD_SIGNS = new java.util.HashMap<>();
     private static final ThreadLocal<Integer> READING = new ThreadLocal<>();
