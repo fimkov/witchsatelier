@@ -124,6 +124,8 @@ public final class GlyphService {
 
     private static final Map<ResourceKey<Level>, ArrayDeque<Long>> RELIGHT = new HashMap<>();
     private static final Set<ResourceKey<Level>> RELIGHT_SCANNED = new HashSet<>();
+    /** Lit strokes waiting to be read again until their chunk ticks, by chunk. */
+    private static final Map<ResourceKey<Level>, it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<it.unimi.dsi.fastutil.longs.LongArrayList>> RELIGHT_WAITING = new HashMap<>();
     /** Relight reads in flight, per dimension (at most two at a time). Dropped with the level. */
     private static final Map<ResourceKey<Level>, int[]> RELIGHT_READING = new HashMap<>();
 
@@ -1430,6 +1432,14 @@ public final class GlyphService {
         spell.stop(level, reason);
     }
 
+    private static Set<Long> strokesInSpells(ServerLevel level) {
+        Map<Long, ActiveSpell> spells = ACTIVE.get(level.dimension());
+        if (spells == null || spells.isEmpty()) return Set.of();
+        Set<Long> out = new HashSet<>();
+        for (ActiveSpell sp : spells.values()) out.addAll(sp.strokes);
+        return out;
+    }
+
     private static ActiveSpell spellUsing(ServerLevel level, Collection<Long> ids) {
         Map<Long, ActiveSpell> spells = ACTIVE.get(level.dimension());
         if (spells == null) return null;
@@ -1530,6 +1540,7 @@ public final class GlyphService {
         REREAD.remove(dim);
         RELIGHT.remove(dim);
         RELIGHT_SCANNED.remove(dim);
+        RELIGHT_WAITING.remove(dim);
         READ_DONE.remove(dim);
         RELIGHT_READING.remove(dim);
         WASH_CURSOR.remove(dim);
@@ -1545,6 +1556,7 @@ public final class GlyphService {
     public static void rescanLitGlyphs(ServerLevel level) {
         RELIGHT_SCANNED.remove(level.dimension());
         RELIGHT.remove(level.dimension());
+        RELIGHT_WAITING.remove(level.dimension());
     }
 
     private static void relight(ServerLevel level) {
@@ -1558,16 +1570,33 @@ public final class GlyphService {
             }
             if (!q.isEmpty()) RELIGHT.put(dim, q);
         }
+        var waiting = RELIGHT_WAITING.get(dim);
+        // strokes in chunks that did not tick wait by chunk; every second the chunks that tick now go back in line
+        if (waiting != null && !waiting.isEmpty() && level.getGameTime() % 20 == 0) {
+            for (var it = waiting.long2ObjectEntrySet().fastIterator(); it.hasNext(); ) {
+                var en = it.next();
+                if (!level.shouldTickBlocksAt(en.getLongKey())) continue;
+                ArrayDeque<Long> back = RELIGHT.computeIfAbsent(dim, k -> new ArrayDeque<>());
+                for (long id : en.getValue()) back.add(id);
+                it.remove();
+            }
+        }
         ArrayDeque<Long> q = RELIGHT.get(dim);
         if (q == null || q.isEmpty()) return;
         int[] reading = RELIGHT_READING.computeIfAbsent(dim, k -> new int[1]);
+        // the strokes of every running spell, once for this tick's batch (not a walk of all spells per stroke)
+        Set<Long> used = null;
         for (int n = Math.min(q.size(), 256); n > 0 && reading[0] < 2; n--) {
             long id = q.poll();
             InkStroke s = data.get(id);
             SurfacePlane plane = data.planeOf(id);
-            if (s == null || plane == null || s.size() == 0 || s.state() != StrokeState.ACTIVE || spellUsing(level, List.of(id)) != null) continue;
-            if (!level.shouldTickBlocksAt(plane.blockAt(s.u(0), s.v(0)))) {
-                q.add(id);
+            if (s == null || plane == null || s.size() == 0 || s.state() != StrokeState.ACTIVE) continue;
+            if (used == null) used = strokesInSpells(level);
+            if (used.contains(id)) continue;
+            BlockPos at = plane.blockAt(s.u(0), s.v(0));
+            if (!level.shouldTickBlocksAt(at)) {
+                if (waiting == null) RELIGHT_WAITING.put(dim, waiting = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>());
+                waiting.computeIfAbsent(net.minecraft.world.level.ChunkPos.asLong(at), k -> new it.unimi.dsi.fastutil.longs.LongArrayList()).add(id);
                 continue;
             }
             reading[0]++;
@@ -1587,6 +1616,8 @@ public final class GlyphService {
                     reading[0] = Math.max(0, reading[0] - 1);
                 }
             }, 0);
+            // a reading done at once may have lit a spell holding strokes further down the line
+            used = null;
         }
     }
 
