@@ -117,7 +117,8 @@ public final class GlyphService {
 
     private static final Map<ResourceKey<Level>, ArrayDeque<Long>> RELIGHT = new HashMap<>();
     private static final Set<ResourceKey<Level>> RELIGHT_SCANNED = new HashSet<>();
-    private static int relightReading;
+    /** Relight reads in flight, per dimension (at most two at a time). Dropped with the level. */
+    private static final Map<ResourceKey<Level>, int[]> RELIGHT_READING = new HashMap<>();
 
     private static final Map<UUID, long[]> DRAW_BUDGET = new HashMap<>();
 
@@ -668,7 +669,14 @@ public final class GlyphService {
         }
         if (!readOffThread) {
             Found f = read(snap);
-            ActiveSpell r = apply(level, plane, focus, player, f, quiet);
+            ActiveSpell r;
+            try {
+                r = apply(level, plane, focus, player, f, quiet);
+            } catch (RuntimeException e) {
+                // the caller still hears back (a relight counts its reads in flight)
+                failed(then);
+                throw e;
+            }
             if (then != null) then.accept(r);
             return;
         }
@@ -692,11 +700,28 @@ public final class GlyphService {
                     else if (then != null) then.accept(null);
                     return;
                 }
-                ActiveSpell r = apply(lv, plane, focus, p, done, quiet);
+                ActiveSpell r;
+                try {
+                    r = apply(lv, plane, focus, p, done, quiet);
+                } catch (RuntimeException e) {
+                    // the caller still hears back (a relight counts its reads in flight)
+                    failed(then);
+                    throw e;
+                }
                 if (then != null) then.accept(r);
             });
             READS_PENDING.decrementAndGet();
         });
+    }
+
+    /** A reading's callback that tells a failed reading (it threw) from one that found no spell. */
+    private interface Reading extends java.util.function.Consumer<ActiveSpell> {
+        void failed();
+    }
+
+    private static void failed(java.util.function.Consumer<ActiveSpell> then) {
+        if (then instanceof Reading r) r.failed();
+        else if (then != null) then.accept(null);
     }
 
     private static void drainReads(ServerLevel level) {
@@ -1439,6 +1464,7 @@ public final class GlyphService {
         RELIGHT.remove(dim);
         RELIGHT_SCANNED.remove(dim);
         READ_DONE.remove(dim);
+        RELIGHT_READING.remove(dim);
         WASH_CURSOR.remove(dim);
     }
 
@@ -1467,7 +1493,8 @@ public final class GlyphService {
         }
         ArrayDeque<Long> q = RELIGHT.get(dim);
         if (q == null || q.isEmpty()) return;
-        for (int n = Math.min(q.size(), 256); n > 0 && relightReading < 2; n--) {
+        int[] reading = RELIGHT_READING.computeIfAbsent(dim, k -> new int[1]);
+        for (int n = Math.min(q.size(), 256); n > 0 && reading[0] < 2; n--) {
             long id = q.poll();
             InkStroke s = data.get(id);
             SurfacePlane plane = data.planeOf(id);
@@ -1476,12 +1503,21 @@ public final class GlyphService {
                 q.add(id);
                 continue;
             }
-            relightReading++;
-            evaluate(level, plane, s, null, true, lit -> {
-                relightReading--;
-                InkStroke still = GlyphLevelData.get(level).get(id);
-                if (lit == null && still != null && still.state() == StrokeState.ACTIVE && spellUsing(level, List.of(id)) == null) {
-                    setStates(level, List.of(id), StrokeState.IDLE, 0);
+            reading[0]++;
+            evaluate(level, plane, s, null, true, new Reading() {
+                @Override
+                public void accept(ActiveSpell lit) {
+                    reading[0] = Math.max(0, reading[0] - 1);
+                    InkStroke still = GlyphLevelData.get(level).get(id);
+                    if (lit == null && still != null && still.state() == StrokeState.ACTIVE && spellUsing(level, List.of(id)) == null) {
+                        setStates(level, List.of(id), StrokeState.IDLE, 0);
+                    }
+                }
+
+                @Override
+                public void failed() {
+                    // the reading threw: free the slot, and leave the ink lit for the next load to try again
+                    reading[0] = Math.max(0, reading[0] - 1);
                 }
             }, 0);
         }
