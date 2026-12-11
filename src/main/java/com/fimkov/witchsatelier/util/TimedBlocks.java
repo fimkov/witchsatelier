@@ -44,6 +44,8 @@ public final class TimedBlocks {
         final long pos;
         final BlockState placed, original;
         long until;
+        /** Put back only while no creature stands in the block (else wait a second and look again). */
+        boolean whenClear;
 
         Entry(long pos, BlockState placed, BlockState original, long until) {
             this.pos = pos;
@@ -79,6 +81,7 @@ public final class TimedBlocks {
                 t.put("placed", NbtUtils.writeBlockState(e.placed));
                 t.put("original", NbtUtils.writeBlockState(e.original));
                 t.putLong("until", e.until);
+                if (e.whenClear) t.putBoolean("clear", true);
                 list.add(t);
             }
             tag.put("entries", list);
@@ -93,8 +96,10 @@ public final class TimedBlocks {
                 long until = t.getLong("until");
                 // a held block outlived its spell (the server stopped without stopping it): put it back now
                 if (until == HELD) until = 0;
-                d.put(new Entry(t.getLong("pos"), NbtUtils.readBlockState(blocks, t.getCompound("placed")),
-                        NbtUtils.readBlockState(blocks, t.getCompound("original")), until));
+                Entry e = new Entry(t.getLong("pos"), NbtUtils.readBlockState(blocks, t.getCompound("placed")),
+                        NbtUtils.readBlockState(blocks, t.getCompound("original")), until);
+                e.whenClear = t.getBoolean("clear");
+                d.put(e);
             }
             return d;
         }
@@ -128,6 +133,20 @@ public final class TimedBlocks {
         BlockState original = old != null ? old.original : level.getBlockState(pos);
         level.setBlock(pos, state, 2);
         d.put(new Entry(key, state, original, level.getGameTime() + ticks));
+    }
+
+    /**
+     * Puts {@code state} back at {@code pos} soon, where the block is still {@code now} (the air something left) and
+     * no creature stands in it; in a chunk that is not loaded, when it loads. For blocks whose breaker is gone before
+     * it could put them back itself (a knight's corridor).
+     */
+    public static void restoreLater(ServerLevel level, BlockPos pos, BlockState now, BlockState state) {
+        Data d = data(level);
+        long key = pos.asLong();
+        if (d.entries.containsKey(key)) return;
+        Entry e = new Entry(key, now, state, level.getGameTime() + 20);
+        e.whenClear = true;
+        d.put(e);
     }
 
     public static boolean extend(ServerLevel level, BlockPos pos, int ticks) {
@@ -240,6 +259,12 @@ public final class TimedBlocks {
             at.set(e.pos);
             if (!level.isLoaded(at)) {
                 d.waiting.computeIfAbsent(ChunkPos.asLong(at), k -> new LongArrayList()).add(e.pos);
+                continue;
+            }
+            if (e.whenClear && level.getBlockState(at) == e.placed
+                    && !level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, new net.minecraft.world.phys.AABB(at)).isEmpty()) {
+                e.until = now + 20;
+                d.queue.add(new Due(e.until, e.pos));
                 continue;
             }
             if (level.getBlockState(at) == e.placed) level.setBlock(at, e.original, 3);
