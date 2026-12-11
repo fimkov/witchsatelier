@@ -1253,7 +1253,7 @@ public final class GlyphService {
             boolean[] drop = exposure(level, plane, s);
             if (drop != null) cuts.put(id, drop);
         }
-        WASH_CURSOR.put(level.dimension(), start + WASH_BATCH);
+        WASH_CURSOR.put(level.dimension(), (start + WASH_BATCH) % ids.size());
         applyCuts(level, cuts);
     }
 
