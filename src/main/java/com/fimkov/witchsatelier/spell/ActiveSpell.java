@@ -266,6 +266,10 @@ public final class ActiveSpell {
     }
 
     public boolean tick(ServerLevel level) {
+        return SpellHits.runFor(caster, () -> tickAs(level));
+    }
+
+    private boolean tickAs(ServerLevel level) {
         if (stopped || (expiresAt > 0 && level.getGameTime() >= expiresAt)) return false;
         if (handheld && !followCaster(level)) return false;
         if (held) {

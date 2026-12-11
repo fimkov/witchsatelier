@@ -41,9 +41,28 @@ public final class SpellHits {
     private record Window(long start, float first, float dealt) {}
     private static final Map<Entity, Window> WINDOWS = new WeakHashMap<>();
 
+    /**
+     * The caster of the spell being run right now, set by {@link #runFor} while that spell ticks. A glyph keeps working
+     * while its author is offline or in another dimension; the author is then no loaded entity, and every hurt in the
+     * spell gets a null caster. This lets {@link #spared(Entity, Entity)} still spare the author's own animals,
+     * villagers and (with pvp off) other players by the author's UUID. Server thread only.
+     */
+    private static UUID running;
+
+    /** Runs {@code body} as the spell of {@code caster} (null for an unowned glyph). */
+    public static <T> T runFor(UUID caster, java.util.function.Supplier<T> body) {
+        UUID before = running;
+        running = caster;
+        try {
+            return body.get();
+        } finally {
+            running = before;
+        }
+    }
+
     /** True when the spell must leave {@code target} alone. {@code caster} may be null (an unowned glyph). */
     public static boolean spared(Entity target, Entity caster) {
-        if (caster == null) return false;
+        if (caster == null) return running != null && sparedByAbsent(target, running);
         if (target == caster || target.getUUID().equals(caster.getUUID())) return true;
         if (target instanceof OwnableEntity own && caster.getUUID().equals(own.getOwnerUUID())) return true;
         if (target instanceof AbstractVillager) return true;
@@ -61,7 +80,34 @@ public final class SpellHits {
         Entity who = level.getPlayerByUUID(caster);
         if (who == null) who = level.getEntity(caster);
         if (who != null) return spared(target, who);
-        return target instanceof OwnableEntity own && caster.equals(own.getOwnerUUID());
+        return sparedByAbsent(target, caster);
+    }
+
+    /**
+     * Spared by a caster who is not loaded here: offline, or in another dimension. The caster, the caster's animals and
+     * villagers are spared as always. A caster who is a player (online elsewhere, or offline) is still a
+     * player for the pvp rule, so an offline witch's trap does not hurt other players while pvp is off.
+     */
+    static boolean sparedByAbsent(Entity target, UUID caster) {
+        if (target.getUUID().equals(caster)) return true;
+        if (target instanceof OwnableEntity own && caster.equals(own.getOwnerUUID())) return true;
+        if (target instanceof AbstractVillager) return true;
+        if (target instanceof Player && target.level() instanceof ServerLevel sl && !sl.getServer().isPvpAllowed())
+            return isPlayer(sl.getServer(), caster);
+        return false;
+    }
+
+    /**
+     * Whether an absent caster counts as a player. Ink is drawn by players; a creature casts only while it is loaded. So
+     * a caster is a player unless it is a creature loaded in some other dimension.
+     */
+    private static boolean isPlayer(net.minecraft.server.MinecraftServer server, UUID id) {
+        if (server.getPlayerList().getPlayer(id) != null) return true;
+        for (ServerLevel l : server.getAllLevels()) {
+            Entity e = l.getEntity(id);
+            if (e != null) return e instanceof Player;
+        }
+        return true;
     }
 
     /** A magic hurt from the caster. */
@@ -199,7 +245,7 @@ public final class SpellHits {
     /** Catches a fall only for friends of the caster (the caster, their animals; with no caster, everyone as before). */
     public static void catchFall(Entity e, Entity caster, UUID casterId) {
         if (casterId == null || e.getUUID().equals(casterId)
-                || (caster != null && spared(e, caster))
+                || (caster != null ? spared(e, caster) : sparedByAbsent(e, casterId))
                 || (e instanceof OwnableEntity own && casterId.equals(own.getOwnerUUID()))) e.resetFallDistance();
     }
 }
