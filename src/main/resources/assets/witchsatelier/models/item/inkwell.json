@@ -1,7 +1,7 @@
 {
   "loader": "neoforge:separate_transforms",
   "base": {
-    "parent": "witchsatelier:block/inkwell_fill3"
+    "parent": "witchsatelier:item/inkwell_3d"
   },
   "perspectives": {
     "gui": {

@@ -2,5 +2,75 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "witchsatelier:item/witch_grimoire"
+  },
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        -80,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        2.5
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        -80,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        2.5
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -90,
+        25
+      ],
+      "translation": [
+        1.13,
+        3.5,
+        2
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        -25
+      ],
+      "translation": [
+        1.13,
+        3.5,
+        2
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    }
   }
 }

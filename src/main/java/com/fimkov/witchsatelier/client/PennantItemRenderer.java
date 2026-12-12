@@ -35,6 +35,11 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
             unfurled = 1 - mc.player.getCooldowns().getCooldownPercent(stack.getItem(), pt);
 
         ps.pushPose();
+        // drawn in code, so the left hand needs its own mirror: the display transform only mirrors a model's pose
+        if (ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || ctx == ItemDisplayContext.THIRD_PERSON_LEFT_HAND) {
+            ps.translate(1, 0, 0);
+            ps.scale(-1, 1, 1);
+        }
 
         ps.translate(0.22, 0.22, 0.5);
         if (ctx.firstPerson()) {
