@@ -216,6 +216,9 @@ public final class VisualCheck {
             if (ModList.get().isLoaded("create")) PressShots.stage(l, BASE);
         }, new Vec3(0.5, 222.6, 5.2), 180, 10, false));
 
+        SHOTS.add(new Shot("trees", 60, VisualCheck::grove, new Vec3(0.5, 224.5, 16.5), 180, 8, false));
+        SHOTS.add(new Shot("trees_near", 10, l -> {}, new Vec3(-3.5, 223.2, 4.5), 200, -18, false));
+
         SHOTS.add(new Shot("library", 120, l -> {
             clear(l, BASE, 18);
             platform(l, BASE, 16);
@@ -1265,6 +1268,27 @@ public final class VisualCheck {
             m.setYRot(0);
             m.setYHeadRot(0);
             m.setYBodyRot(0);
+        }
+    }
+
+    /** Three silverwoods between an oak and a birch on grass, for judging leaf textures beside vanilla. */
+    private static void grove(ServerLevel l) {
+        clear(l, BASE, 18);
+        for (int x = -16; x <= 16; x++) for (int z = -16; z <= 16; z++) for (int y = 1; y <= 20; y++)
+            if (!l.getBlockState(BASE.offset(x, y, z)).isAir()) l.setBlock(BASE.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+        for (int x = -16; x <= 16; x++) for (int z = -16; z <= 16; z++) {
+            l.setBlock(BASE.offset(x, -1, z), Blocks.DIRT.defaultBlockState(), 2);
+            l.setBlock(BASE.offset(x, 0, z), Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+        }
+        var reg = l.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+        var gen = l.getChunkSource().getGenerator();
+        Object[][] trees = {
+                {"minecraft:oak", -9}, {"witchsatelier:silverwood", -4}, {"witchsatelier:silverwood", 1},
+                {"witchsatelier:silverwood", 6}, {"minecraft:birch", 10}};
+        long seed = 7;
+        for (Object[] t : trees) {
+            var f = reg.get(ResourceLocation.parse((String) t[0]));
+            if (f != null) f.place(l, gen, RandomSource.create(seed++), BASE.offset((Integer) t[1], 1, -2));
         }
     }
 
