@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.Tag("corpus")
 class AwakeningGlyphsTest {
     static final List<GlyphLibrary.Recipe> GLYPHS = new ArrayList<>();
     static {

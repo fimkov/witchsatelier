@@ -13,6 +13,7 @@ import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.Tag("corpus")
 class RobustnessTest {
     static final double INK = 1.0 / 16;
     static final List<GlyphLibrary.Recipe> RECIPES = all();

@@ -9,6 +9,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@org.junit.jupiter.api.Tag("corpus")
 class PetrificationTest {
     private static boolean puppet(GlyphReading r) {
         for (GlyphReading g = r; g != null; g = g.core()) {
