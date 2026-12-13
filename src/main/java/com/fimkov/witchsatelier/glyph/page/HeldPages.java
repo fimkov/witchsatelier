@@ -33,8 +33,16 @@ public final class HeldPages {
         /** The spell goes off once and the page is used up. */
         BURN,
         /** The spell goes off once, the quire's page is wiped clean and the quire turns to the next. */
-        TURN
+        TURN,
+        /**
+         * The spell goes off once and the page stays as it is: closing its ring again (V) fires it again, after a
+         * short breath ({@link #REFIRE_TICKS}), for as long as the glyph is whole. A volley drawn for a fight.
+         */
+        KEEP
     }
+
+    /** How soon a kept page fires again. */
+    public static final int REFIRE_TICKS = 20;
 
     /** Whether this kind of page is a loose sheet that can hold a spell. */
     public static boolean loose(PageKind kind) {
@@ -48,7 +56,16 @@ public final class HeldPages {
 
     /** What closing the ring does to a page of this kind, given whether its spell lasts while its glyph is whole. */
     public static Outcome outcome(PageKind kind, boolean lasting) {
+        return outcome(kind, lasting, false);
+    }
+
+    /**
+     * As {@link #outcome(PageKind, boolean)}; {@code again}: a spell that goes off once but may be fired again from the
+     * same page (volleys and other attacks), which a page in the hand keeps instead of spending.
+     */
+    public static Outcome outcome(PageKind kind, boolean lasting, boolean again) {
         if (lasting && holding(kind)) return Outcome.HOLD;
+        if (again && holding(kind)) return Outcome.KEEP;
         return loose(kind) ? Outcome.BURN : Outcome.TURN;
     }
 

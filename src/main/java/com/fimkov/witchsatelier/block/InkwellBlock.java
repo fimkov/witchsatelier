@@ -93,6 +93,11 @@ public class InkwellBlock extends BaseEntityBlock {
             if (level.isClientSide) return ItemInteractionResult.SUCCESS;
             if (well.amount() <= 0) return ItemInteractionResult.CONSUME;
             var nib = InkPenItem.loaded(stack);
+            // another ink on the nib is not thrown away by a dip: only one sneaking washes it off to take this one
+            if (nib != null && nib.amount() > 0 && nib.type() != well.ink() && !player.isShiftKeyDown()) {
+                level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.4f, 1.6f);
+                return ItemInteractionResult.CONSUME;
+            }
             int on = nib != null && nib.type() == well.ink() ? nib.amount() : 0;
             int got = well.take(InkPenItem.NIB_CAPACITY - on);
             InkPenItem.setLoaded(stack, well.ink(), on + got);

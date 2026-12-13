@@ -32,6 +32,12 @@ public class InkPenItem extends Item {
         return InteractionResult.CONSUME;
     }
 
+    /** Sneaking at a placed inkwell still dips the pen: that is how another ink on its nib is washed off for this one. */
+    @Override
+    public boolean doesSneakBypassUse(ItemStack stack, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, Player player) {
+        return level.getBlockState(pos).getBlock() instanceof com.fimkov.witchsatelier.block.InkwellBlock;
+    }
+
     @Override
     public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
         return slotChanged || !ItemStack.isSameItem(oldStack, newStack);
@@ -144,6 +150,7 @@ public class InkPenItem extends Item {
                     Component.translatable("item.witchsatelier." + l.type().id + "_ink"), l.amount() / 4).withStyle(ChatFormatting.DARK_PURPLE));
         }
         lines.add(Component.translatable("item.witchsatelier.ink_pen.hint_dip").withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("item.witchsatelier.ink_pen.hint_wash").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("item.witchsatelier.ink_pen.hint_draw").withStyle(ChatFormatting.GRAY));
     }
 }

@@ -709,7 +709,7 @@ public final class ActiveSpell {
                 case FIRE -> {
                     if (!p.gentle()) {
                         SpellHits.ignite(e, casterEntity(level), 4);
-                        if (age % 10 == 0) SpellHits.burn(level, e, casterEntity(level), (float) (1 + p.power() * 0.05));
+                        if (age % 10 == 0) SpellHits.burn(level, e, casterEntity(level), (float) (3 * SpellHits.grow(p.power())));
                     }
                 }
                 case WATER -> {
@@ -722,19 +722,19 @@ public final class ActiveSpell {
                     SpellHits.catchFall(e, casterEntity(level), caster);
                 }
                 // a crystal beam is a lance of crystal: it cuts everything on its line
-                case CRYSTAL -> { if (e instanceof LivingEntity le && age % 10 == 0) SpellHits.magic(level, le, casterEntity(level), (float) (1.5 + p.power() * 0.1)); }
+                case CRYSTAL -> { if (e instanceof LivingEntity le && age % 10 == 0) SpellHits.magic(level, le, casterEntity(level), (float) (4 * SpellHits.grow(p.power()))); }
                 case LIGHT -> {
                     if (e instanceof LivingEntity le) {
                         le.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
                         // Light Beam: it sears whatever stands in it and dazzles witches; the dead take it twice over
                         LivingEntity by = casterEntity(level);
                         if (!p.gentle() && !SpellHits.spared(le, by)) {
-                            if (age % 10 == 0) SpellHits.magic(level, le, by, (float) (1 + p.power() * 0.05));
+                            if (age % 10 == 0) SpellHits.magic(level, le, by, (float) (3.8 * SpellHits.grow(p.power())));
                             if (le instanceof Player) le.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 25, 0));
                         }
                         if (le.isInvertedHealAndHarm()) {
                             SpellHits.ignite(le, casterEntity(level), 3);
-                            if (age % 10 == 0) SpellHits.magic(level, le, casterEntity(level), (float) (1 + p.power() * 0.05));
+                            if (age % 10 == 0) SpellHits.magic(level, le, casterEntity(level), (float) (3.8 * SpellHits.grow(p.power())));
                         }
                     }
                 }
@@ -899,7 +899,7 @@ public final class ActiveSpell {
         double heavy = p.focused() ? 1.5 : 1;
         // Flare Shot and Hurling Gale: a drawn-together volley of fire or wind is a single heavy shot that strikes at once
         if (p.focused() && p.element() == Sigil.FIRE) {
-            hitscan(level, from, dir, 30, (float) (4 + p.power() * 0.18) * 1.5f, 1);
+            hitscan(level, from, dir, 30, (float) (5.3 * SpellHits.grow(p.power())) * 1.5f, 1);
             level.playSound(null, from.x, from.y, from.z, SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.8f, 0.9f);
             return;
         }
@@ -922,13 +922,13 @@ public final class ActiveSpell {
                 level.addFreshEntity(wc);
             }
             case EARTH -> {
-                hitscan(level, from, dir, 18 * heavy, (float) ((5 + p.power() * 0.2) * heavy), 1);
+                hitscan(level, from, dir, 18 * heavy, (float) (5 * SpellHits.grow(p.power()) * heavy), 1);
                 level.playSound(null, from.x, from.y, from.z, SoundEvents.STONE_BREAK, SoundSource.PLAYERS, 0.8f, 0.7f);
                 return;
             }
             // crystal needles go through: up to three creatures on the line
-            case CRYSTAL -> hitscan(level, from, dir, 24 * heavy, (float) ((2.5 + p.power() * 0.12) * heavy), 3);
-            default -> hitscan(level, from, dir, 24 * heavy, (float) ((3 + p.power() * 0.15) * heavy), 1);
+            case CRYSTAL -> hitscan(level, from, dir, 24 * heavy, (float) (3.7 * SpellHits.grow(p.power()) * heavy), 3);
+            default -> hitscan(level, from, dir, 24 * heavy, (float) (3.75 * SpellHits.grow(p.power()) * heavy), 1);
         }
         level.playSound(null, from.x, from.y, from.z, SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 0.6f, 1.4f);
     }
@@ -2434,7 +2434,7 @@ public final class ActiveSpell {
             swirl(e, o, n, 0.12);
             if (e.getDeltaMovement().dot(n) < 0.3) push(e, n.scale(0.08));
             SpellHits.ignite(e, by, 3);
-            if (age % 10 == 0) SpellHits.burn(level, e, by, (float) (1 + p.power() * 0.06));
+            if (age % 10 == 0) SpellHits.burn(level, e, by, (float) (2.5 * SpellHits.grow(p.power())));
         }
     }
 

@@ -247,6 +247,9 @@ public final class PageService {
         quickClose(player, hand);
     }
 
+    /** When each witch's kept page may fire again (game time). */
+    private static final java.util.Map<java.util.UUID, Long> REFIRE = new java.util.HashMap<>();
+
     private static void quickClose(ServerPlayer player, InteractionHand hand) {
         Witnesses.saw(player);
         ItemStack stack = player.getItemInHand(hand);
@@ -351,9 +354,22 @@ public final class PageService {
         boolean needsSurface = program.form() == Form.CRUSH || program.form() == Form.RESTORE
                 || (program.form() == Form.PULL && program.has(SpellProgram.BEND));
         if (program.element() == Sigil.EARTH && program.form() == Form.BEAM) program = program.withForm(Form.BOLTS);
-        HeldPages.Outcome outcome = HeldPages.outcome(kind, !needsSurface && GlyphPlateBlockEntity.fits(program));
+        // what goes off once is fired again from the same page, but not what takes a mind or a body (petrification,
+        // obliviation, curses) or opens a window: those still spend their page
+        boolean again = program.form() != Form.PETRIFY && program.form() != Form.OBLIVION && program.form() != Form.CURSE
+                && !(program.form() == Form.CENTER_SIGN && program.centerSign() == com.fimkov.witchsatelier.glyph.model.SignType.WINDOW);
+        HeldPages.Outcome outcome = HeldPages.outcome(kind, !needsSurface && GlyphPlateBlockEntity.fits(program), again);
         // waking by itself only ever brings back a spell the page holds: what goes off once needs its ring closed by hand
         if (resume && outcome != HeldPages.Outcome.HOLD) return;
+        if (outcome == HeldPages.Outcome.KEEP) {
+            long now = level.getGameTime();
+            Long next = REFIRE.get(player.getUUID());
+            if (next != null && now < next && now >= next - HeldPages.REFIRE_TICKS) {
+                level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.3f, 1.8f);
+                return;
+            }
+            REFIRE.put(player.getUUID(), now + HeldPages.REFIRE_TICKS);
+        }
         if (com.fimkov.witchsatelier.entity.MemoryFog.forgets(player, program)) {
             // the rite of forgetting: in the fog a forbidden glyph slips from memory and leaves a flower
             com.fimkov.witchsatelier.entity.Forgetting.rubOut(single(player, hand, stack), page);
@@ -386,7 +402,7 @@ public final class PageService {
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.5f, 1.6f);
 
         switch (outcome) {
-            case HOLD -> {}
+            case HOLD, KEEP -> {}
             case BURN -> stack.shrink(1);
             case TURN -> save(stack, kind, gp.withPage(page, Page.EMPTY).withCurrent(page + 1));
         }

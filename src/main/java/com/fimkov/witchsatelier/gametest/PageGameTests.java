@@ -208,16 +208,27 @@ public final class PageGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 60)
-    public static void boltsFromPaperGoOffOnceAndSpendIt(GameTestHelper h) {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void boltsFromPaperFireAgainAndKeepIt(GameTestHelper h) {
         floor(h);
         ServerPlayer player = witch(h);
         player.setItemInHand(InteractionHand.OFF_HAND, paper(drawn("fire_bolts")));
         h.startSequence()
                 .thenExecute(() -> PageService.handleQuickClose(player))
                 .thenExecuteAfter(1, () -> {
-                    if (!player.getOffhandItem().isEmpty()) h.fail("a volley should spend its page");
+                    if (player.getOffhandItem().isEmpty()) h.fail("a volley should keep its page for the next one");
+                    if (mine(h, player).isEmpty()) h.fail("the volley should have gone off");
                     for (ActiveSpell s : mine(h, player)) if (s.heldPage != null) h.fail("a volley cannot be held by a page");
+                    // too soon: the page draws breath first
+                    int before = mine(h, player).size();
+                    PageService.handleQuickClose(player);
+                    if (mine(h, player).size() != before) h.fail("a kept page fires again only after a breath");
+                })
+                .thenExecuteAfter(HeldPages.REFIRE_TICKS + 1, () -> {
+                    int before = mine(h, player).size();
+                    PageService.handleQuickClose(player);
+                    if (mine(h, player).size() <= before) h.fail("closed again after a breath, the page should fire again");
+                    if (player.getOffhandItem().isEmpty()) h.fail("the page should still be there");
                 })
                 .thenSucceed();
     }
@@ -342,7 +353,7 @@ public final class PageGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 60)
-    public static void boltsFromAQuireGoOffOnceWipeThePageAndTurn(GameTestHelper h) {
+    public static void boltsFromAQuireGoOffAndKeepThePage(GameTestHelper h) {
         floor(h);
         ServerPlayer player = witch(h);
         player.setItemInHand(InteractionHand.OFF_HAND, quire(drawn("fire_bolts"), Page.EMPTY));
@@ -351,8 +362,8 @@ public final class PageGameTests {
                 .thenExecuteAfter(1, () -> {
                     GlyphPages gp = quirePages(player);
                     if (gp == null) h.fail("the quire itself should stay in the hand");
-                    if (!gp.page(0).isEmpty()) h.fail("a volley should wipe its quire page");
-                    if (gp.current() != 1) h.fail("the quire should turn to the next page, at " + gp.current());
+                    if (gp.page(0).isEmpty()) h.fail("a volley should keep its quire page");
+                    if (gp.current() != 0) h.fail("the quire should stay open at the volley, at " + gp.current());
                     if (mine(h, player).isEmpty()) h.fail("the volley should have gone off");
                     for (ActiveSpell s : mine(h, player)) if (s.heldPage != null) h.fail("a volley cannot be held by a page");
                 })

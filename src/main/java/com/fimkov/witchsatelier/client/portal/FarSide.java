@@ -701,7 +701,10 @@ final class FarSide {
             out.add(g);
         }
         out.sort(java.util.Comparator.comparingDouble(g -> g.center().distanceToSqr(far.center())));
-        return out.size() > MAX_NESTED ? out.subList(0, MAX_NESTED) : out;
+        // only as many as are left of this frame's share (other windows drawn first took some): any one left out is
+        // drawn by nestedDiscs as the plain disc, never left as a bare hole in its wall
+        int room = MAX_NESTED - nestedThisFrame;
+        return out.size() > room ? out.subList(0, room) : out;
     }
 
     /**
@@ -715,9 +718,12 @@ final class FarSide {
         PortalFrame near = view.near, far = view.far;
         ClientLevel level = mc.level;
         for (PortalFrame g : through) {
-            if (nestedThisFrame >= MAX_NESTED) break;
             WindowwayClient.Dest d = WindowwayClient.dest(g);
-            if (d == null) continue;
+            if (nestedThisFrame >= MAX_NESTED || d == null) {
+                // nestedDiscs left it out for this: the plain disc, so the hole in its wall never shows what is behind
+                nestedDiscs(view, cone, cam, ox, oy, oz, time, others(level, g));
+                continue;
+            }
             PortalFrame to = d.frame();
             View gv = VIEWS.get(g.id());
             if (gv == null || gv.near == null || !gv.near.samePlace(g) || !gv.far.samePlace(to) || gv.snap != null || gv.level != level) {

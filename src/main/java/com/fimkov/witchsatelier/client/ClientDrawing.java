@@ -152,6 +152,9 @@ public final class ClientDrawing {
         double reach = p.blockInteractionRange();
         double best = hit != null && hit.getType() != HitResult.Type.MISS ? hit.getLocation().distanceTo(eye) : reach;
         HitResult out = hit;
+        // a rag rubs the window's own wall, opening and all: its ring lies right at the edge of the opening, and a look
+        // a hair inside it went on through to the far side, so the rag rubbed there and the window was hard to wipe out
+        boolean rag = p.getMainHandItem().getItem() instanceof RagItem || p.getOffhandItem().getItem() instanceof RagItem;
         for (com.fimkov.witchsatelier.windowway.PortalFrame f : com.fimkov.witchsatelier.client.portal.WindowwayClient.frames(mc.level)) {
             Vec3 n = f.n();
             double facing = look.dot(n);
@@ -161,7 +164,7 @@ public final class ClientDrawing {
             if (t <= 0 || t > best) continue;
             Vec3 at = eye.add(look.scale(t));
             double r = f.inPlane(at);
-            if (r <= f.discRadius() || r > f.radius() + 2) continue;
+            if ((!rag && r <= f.discRadius()) || r > f.radius() + 2) continue;
             BlockPos pos = BlockPos.containing(at.subtract(n.scale(0.25)));
             if (!(mc.level.getBlockState(pos).getBlock() instanceof com.fimkov.witchsatelier.windowway.WindowwayGapBlock)) continue;
             best = t;

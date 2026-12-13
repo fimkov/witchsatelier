@@ -262,6 +262,32 @@ public final class VisualCheck {
         // the same filmed, for a look at the corridor in motion
         SHOTS.add(new Shot("windowway_mirror_film", 40, l -> {}, new Vec3(-1.5, 223.2, 0.5), 90, 5, false, 200, null));
 
+        // two windows of other pairs standing in a far side: each should show where it leads (gold, red), not what
+        // stands round it there
+        SHOTS.add(new Shot("windowway_nested", 120, VisualCheck::nestedPairs, new Vec3(-1.5, 223.2, 0.5), 90, 5, false));
+        SHOTS.add(new Shot("windowway_nested_near", 60, l -> {}, new Vec3(-4.0, 223.2, 0.5), 90, 0, false));
+        // a zombie on B's side sees the witch through the window and walks through to her (MobsSeeThrough)
+        SHOTS.add(new Shot("windowway_mob", 20, l -> {
+            nestedPairs(l);
+            var z = EntityType.ZOMBIE.create(l);
+            if (z != null) {
+                BlockPos at = BASE.offset(77, 1, 1);
+                z.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 90, 0);
+                z.setPersistenceRequired();
+                z.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LEATHER_HELMET));
+                l.addFreshEntity(z);
+            }
+        }, new Vec3(-1.5, 223.2, 0.5), 90, 5, false, 200, (l, t) -> {
+            // the harness makes the witch creative for the camera; a creative witch is no prey
+            for (var p : l.players()) {
+                if (p.isCreative()) p.setGameMode(GameType.SURVIVAL);
+                p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, 40, 4));
+            }
+            if (t % 40 == 0) for (var z : l.getEntitiesOfClass(net.minecraft.world.entity.monster.Zombie.class, new net.minecraft.world.phys.AABB(BASE).inflate(100)))
+                WitchsAtelier.LOGGER.info("[visualcheck] mob t={} at {} lured={} target={}", t, z.blockPosition().subtract(BASE),
+                        com.fimkov.witchsatelier.windowway.MobsSeeThrough.lured(z), z.getTarget());
+        }));
+
         // the wall a window opened, from behind: it should stand whole, drawn like the bricks round it
         SHOTS.add(new Shot("wwsides_behind", 40, VisualCheck::namedPair, new Vec3(-9.5, 223.2, 0.5), -90, 5, false));
         // a name tag over a creature seen through the window, as over the one beside it on this side (name tags need the gui)
@@ -1200,6 +1226,52 @@ public final class VisualCheck {
         Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0.5, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(0.5, 0.5, 0));
         GlyphService.inscribe(l, pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
         GlyphService.inscribe(l, pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+    }
+
+    /** A pair A-B, and before B a wall with two windows of two more pairs, leading to a gold room and a red one. */
+    private static void nestedPairs(ServerLevel l) {
+        BlockPos far = BASE.offset(72, 0, 0), gold = BASE.offset(0, 0, 70), red = BASE.offset(0, 0, -70);
+        clear(l, BASE, 18);
+        for (BlockPos p : List.of(far, gold, red)) {
+            wipeFar(l, p);
+            clear(l, p, 10);
+            platform(l, p, 8);
+        }
+        platform(l, BASE, 16);
+        for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) {
+            l.setBlock(BASE.offset(-6, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            l.setBlock(far.offset(0, y, z), Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), 3);
+        }
+        // the wall of the two inner windows, facing back toward B, with something of B's side round it
+        for (int y = 1; y <= 5; y++) for (int z = -6; z <= 6; z++) l.setBlock(far.offset(7, y, z), Blocks.DEEPSLATE_TILES.defaultBlockState(), 3);
+        for (int z = -6; z <= 6; z += 3) l.setBlock(far.offset(4, 1, z), Blocks.OBSIDIAN.defaultBlockState(), 3);
+        // the rooms they lead to: walls of a single bright colour all round, so any of them seen is plain
+        for (var room : List.of(java.util.Map.entry(gold, Blocks.GOLD_BLOCK), java.util.Map.entry(red, Blocks.RED_WOOL))) {
+            BlockPos c = room.getKey();
+            for (int y = 1; y <= 6; y++) for (int k = -7; k <= 7; k++) {
+                l.setBlock(c.offset(-7, y, k), Blocks.QUARTZ_BLOCK.defaultBlockState(), 3);
+                l.setBlock(c.offset(7, y, k), room.getValue().defaultBlockState(), 3);
+                l.setBlock(c.offset(k, y, -7), room.getValue().defaultBlockState(), 3);
+                l.setBlock(c.offset(k, y, 7), room.getValue().defaultBlockState(), 3);
+            }
+            l.setBlock(c.offset(3, 1, 0), Blocks.DIAMOND_BLOCK.defaultBlockState(), 3);
+            for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) l.setBlock(c.offset(-6, y, z), Blocks.QUARTZ_BLOCK.defaultBlockState(), 3);
+        }
+        record W(BlockPos at, Direction face, double dx) {}
+        List<W> ws = List.of(new W(BASE.offset(-6, 2, 0), Direction.EAST, 0.5), new W(far.offset(0, 2, 0), Direction.EAST, 0.5),
+                new W(far.offset(7, 2, -3), Direction.WEST, -0.5), new W(gold.offset(-6, 2, 0), Direction.EAST, 0.5),
+                new W(far.offset(7, 2, 3), Direction.WEST, -0.5), new W(red.offset(-6, 2, 0), Direction.EAST, 0.5));
+        for (W w : ws) {
+            SurfacePlane p = SurfacePlane.of(w.at(), w.face());
+            Pt c = p.toUV(Vec3.atCenterOf(w.at()).add(w.dx(), 0.5, 0));
+            GlyphService.inscribe(l, p, new GlyphSketch(c, 1.6).ring(0, 362).centerSign(SignType.WINDOW, 0.9).strokes, null);
+        }
+        // a glyph just behind A's wall, on this side of the world: drawn through A's opening it would hang where the
+        // window's far side is (the December 2026 bug); it must stay hidden behind the wall
+        for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) l.setBlock(BASE.offset(-10, y, z), Blocks.QUARTZ_BLOCK.defaultBlockState(), 3);
+        SurfacePlane behind = SurfacePlane.of(BASE.offset(-10, 2, 0), Direction.EAST);
+        Pt bc = behind.toUV(Vec3.atCenterOf(BASE.offset(-10, 2, 0)).add(0.5, 0.5, 0));
+        GlyphService.inscribe(l, behind, new GlyphSketch(bc, 1.4).ring(0, 330).sigil(com.fimkov.witchsatelier.glyph.model.Sigil.FIRE, 0.6).strokes, null);
     }
 
     private static void namedPig(ServerLevel l, Vec3 at, String name) {

@@ -160,4 +160,24 @@ class RealDrawingsTest {
             }
         }
     }
+
+    /** December 2026: a quick lattice for Crystal read as the Diamond sign, so a page of Crystal Needles cast a ward. */
+    @Test
+    void quickCrystalLatticeIsCrystalNotDiamond() throws Exception {
+        GlyphReading r = GlyphAnalyzer.analyze(load("quire_crystal_needles_lattice.txt"), 0.035);
+        assertTrue(r.closed(), r.describe());
+        assertEquals(Sigil.CRYSTAL, r.sigil(), r.describe());
+        assertNull(r.centerSign(), r.describe());
+        assertEquals(4, r.count(SignType.BOLT), r.describe());
+    }
+
+    /** December 2026: a Prism on the floor whose two small crystal seals were read as stray signs, one a Bolt. */
+    @Test
+    void prismSealsReadAsCrystalLunes() throws Exception {
+        GlyphReading r = GlyphAnalyzer.analyzeFromAnySide(load("floor_prism_crystal_seals.txt"), 1.0 / 16, Math.PI / 2);
+        assertTrue(r.closed(), r.describe());
+        assertEquals(Sigil.LIGHT, r.sigil(), r.describe());
+        assertEquals(0, r.count(SignType.BOLT), r.describe());
+        assertTrue(r.sides().contains(Sigil.CRYSTAL), r.describe());
+    }
 }

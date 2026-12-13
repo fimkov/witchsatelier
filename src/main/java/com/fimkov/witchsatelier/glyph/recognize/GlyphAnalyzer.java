@@ -407,6 +407,7 @@ public final class GlyphAnalyzer {
             if (centroid(strokes, g).dist(c) < 0.35 * r) {
                 List<Integer> far = new ArrayList<>();
                 for (int i : g) if (PointCloud.centroid(strokes.get(i)).dist(c) > 0.38 * r) far.add(i);
+                keepSigilEnds(strokes, g, far, inkWidth);
                 if (!far.isEmpty() && far.size() < g.size() && Templates.readingVersion() >= 2) {
                     // from version 2: signs crowded into the sigil's group on a small ring come out one by one
                     List<List<Integer>> pieces = group(strokes, far, Math.max(inkWidth * 2.5, 0.07 * r));
@@ -649,6 +650,13 @@ public final class GlyphAnalyzer {
                     for (int i : outerGroups.get(k)) if (sealed.contains(i)) in++;
                     if (in * 2 >= outerGroups.get(k).size() && in > 0) inSeal = true;
                 }
+                // from version 3: what sits in a seal is a sigil; when a sign is closer (a quick Crystal, a cross with a
+                // small diamond on it, reads as Vision's rays) the closest sigil is taken
+                if (inSeal && Templates.readingVersion() >= 3 && (cm.template() == null || cm.template().sigil() == null)) {
+                    List<Integer> within = new ArrayList<>(outerGroups.get(k));
+                    within.retainAll(sealed);
+                    cm = sealedSigilOnly(strokes, within.isEmpty() ? outerGroups.get(k) : within, turn);
+                }
                 if (cm.template() == null || cm.template().sigil() == null || cm.template().sigil() == Sigil.APPLE
                         || cm.score() < (inSeal ? MIN_SCORE : SIDE_SIGIL_SCORE)) continue;
                 double asSign = chosen[k] == null ? 0 : chosen[k].score();
@@ -705,6 +713,35 @@ public final class GlyphAnalyzer {
      * From version 2: a sign's inner stroke (a Levitation's dash, a Pull's head) drawn close to the sigil can be grouped
      * with it. When the sign reads better with that stroke back and the sigil no worse without it, the stroke goes back.
      */
+    /**
+     * From version 3: a stroke at the sigil's edge drawn on from the sigil's own lines (it starts or ends on them, as a
+     * lattice line drawn in two strokes does) belongs to the sigil, not to a sign crowded in beside it: it is taken out
+     * of {@code far}, and so is one drawn on from that one.
+     */
+    static void keepSigilEnds(List<List<Pt>> strokes, List<Integer> g, List<Integer> far, double inkWidth) {
+        if (Templates.readingVersion() < 3 || far.isEmpty()) return;
+        // only a Crystal's lattice is drawn on from its own lines this way; a sign crowded in may touch any other sigil
+        Match whole = SymbolRecognizer.classifyCenter(pick(strokes, g));
+        if (whole.template() == null || whole.template().sigil() != Sigil.CRYSTAL || !SymbolRecognizer.latticeLike(pick(strokes, g))) return;
+        double tol = inkWidth * 1.5;
+        boolean moved = true;
+        while (moved) {
+            moved = false;
+            List<Integer> rest = new ArrayList<>(g);
+            rest.removeAll(far);
+            if (rest.isEmpty()) return;
+            List<List<Pt>> ink = pick(strokes, rest);
+            for (var it = far.iterator(); it.hasNext(); ) {
+                List<Pt> st = strokes.get(it.next());
+                if (st.isEmpty()) continue;
+                if (nearInk(st.get(0), ink, tol) || nearInk(st.get(st.size() - 1), ink, tol)) {
+                    it.remove();
+                    moved = true;
+                }
+            }
+        }
+    }
+
     static void takeBackFromCentre(List<List<Pt>> strokes, List<Integer> centre, List<Integer> part, List<List<Integer>> outer,
                                    Pt c, double r, double turn) {
         boolean moved = true;
@@ -802,6 +839,19 @@ public final class GlyphAnalyzer {
             if (!ownCircle && (inLune || seal || bare.template() != null && bare.score() >= MIN_SCORE && (bare.score() >= framed.score() - FRAME_GIVE || bare.score() >= FRAME_SURE))) {
                 inside.remove(Integer.valueOf(i));
                 if (at.dist(c) >= 0.2 * r) sealed.add(content);
+                if (Templates.readingVersion() >= 3 && at.dist(c) < 0.2 * r) {
+                    // from version 3: a piece of the middle's frame drawn over again (a short arc hugging its circle)
+                    // goes with it; signs round a seal elsewhere are left alone
+                    double on = inkWidth * 1.5;
+                    inside.removeIf(j -> {
+                        if (content.contains(j)) return false;
+                        List<Pt> sj = strokes.get(j);
+                        if (sj.size() < 2 || PointCloud.pathLength(sj) > fc[2] * 3) return false;
+                        int near = 0;
+                        for (Pt p : sj) if (Math.abs(p.dist(at) - fc[2]) <= on) near++;
+                        return near >= sj.size() * 0.8;
+                    });
+                }
             }
         }
         return sealed;
@@ -817,6 +867,26 @@ public final class GlyphAnalyzer {
         for (int k = 0; k < 8; k++) {
             Match m = center(pick(strokes, g), turn + k * Math.PI / 4);
             if (m.template() != null && m.template().sigil() != null && m.template().sigil() != Sigil.APPLE && m.score() > best.score()) best = m;
+        }
+        return best;
+    }
+
+    /** From version 3: the closest sigil to {@code g}, turned any of eight ways, even when a sign is closer still. */
+    static Match sealedSigilOnly(List<List<Pt>> strokes, List<Integer> g, double turn) {
+        Match best = Match.NONE;
+        for (int k = 0; k < 8; k++) {
+            double t = turn + k * Math.PI / 4;
+            List<List<Pt>> rot = new ArrayList<>();
+            for (List<Pt> s : pick(strokes, g)) {
+                List<Pt> q = new ArrayList<>(s.size());
+                for (Pt p : s) q.add(p.rotate(t));
+                rot.add(q);
+            }
+            for (Match m : SymbolRecognizer.rankCenter(rot)) {
+                if (m.template().sigil() == null || m.template().sigil() == Sigil.APPLE) continue;
+                if (m.score() > best.score()) best = m;
+                break;
+            }
         }
         return best;
     }

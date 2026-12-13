@@ -69,6 +69,10 @@ public final class SymbolRecognizer {
     private static Match classifyCenterNow(List<List<Pt>> strokes) {
         Pt[][] jittered = turns(PointCloud.normalize(strokes))[0];
         Match[] per = perTemplate(centre(), (t, bound) -> matchTurned(jittered, t, Orientation.OUTWARD, bound));
+        if (!Templates.handSigils().isEmpty() && !latticeLike(strokes)) {
+            List<Template> c = centre();
+            for (int i = 0; i < per.length; i++) if (Templates.handSigils().contains(c.get(i))) per[i] = Match.NONE;
+        }
         Match best = Match.NONE;
         if (IN_CORE.get() && Templates.readingVersion() >= 2) {
             for (int i = 0; i < per.length; i++)
@@ -260,6 +264,66 @@ public final class SymbolRecognizer {
         return winner;
     }
 
+    /**
+     * Whether a mark is a lattice: lines crossing one another in many places apart (a Crystal drawn as a grid), not
+     * rays meeting at one point (Vision) nor a shape with a line or two across it.
+     */
+    static boolean latticeLike(List<List<Pt>> strokes) {
+        List<Pt[]> segs = new ArrayList<>();
+        double minX = Double.POSITIVE_INFINITY, minY = minX, maxX = -minX, maxY = -minX;
+        for (List<Pt> s : strokes) for (Pt p : s) { minX = Math.min(minX, p.x()); maxX = Math.max(maxX, p.x()); minY = Math.min(minY, p.y()); maxY = Math.max(maxY, p.y()); }
+        double size = Math.max(maxX - minX, maxY - minY);
+        // a grid's lines run two ways at right angles; a triangle's or a star's do not
+        if (!(size > 0) || lineAlignment(strokes) < 0.55) return false;
+        for (int k = 0; k < strokes.size(); k++) {
+            List<Pt> s = strokes.get(k);
+            for (int i = 1; i < s.size(); i++) segs.add(new Pt[]{s.get(i - 1), s.get(i), new Pt(k, i)});
+        }
+        List<Pt> cross = new ArrayList<>();
+        for (int a = 0; a < segs.size(); a++) {
+            for (int b = a + 1; b < segs.size(); b++) {
+                Pt[] p = segs.get(a), q = segs.get(b);
+                // neighbours along one stroke touch at their ends: that is no crossing
+                if (p[2].x() == q[2].x() && Math.abs(p[2].y() - q[2].y()) <= 2) continue;
+                Pt x = intersect(p[0], p[1], q[0], q[1]);
+                if (x == null) continue;
+                boolean known = false;
+                for (Pt c : cross) if (c.dist(x) < 0.12 * size) { known = true; break; }
+                if (!known) cross.add(x);
+                if (cross.size() >= 6) return true;
+            }
+        }
+        // a quick hand stops a line where it meets another rather than drawing through: an end on another stroke's
+        // ink is a meeting too
+        double touch = 0.05 * size;
+        for (int k = 0; k < strokes.size(); k++) {
+            List<Pt> s = strokes.get(k);
+            if (s.isEmpty()) continue;
+            for (Pt end : new Pt[]{s.get(0), s.get(s.size() - 1)}) {
+                boolean meets = false;
+                for (int j = 0; j < strokes.size() && !meets; j++) {
+                    if (j == k) continue;
+                    for (Pt q : strokes.get(j)) if (q.dist(end) < touch) { meets = true; break; }
+                }
+                if (!meets) continue;
+                boolean known = false;
+                for (Pt c : cross) if (c.dist(end) < 0.12 * size) { known = true; break; }
+                if (!known) cross.add(end);
+                if (cross.size() >= 6) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Pt intersect(Pt a, Pt b, Pt c, Pt d) {
+        double r1 = b.x() - a.x(), r2 = b.y() - a.y(), s1 = d.x() - c.x(), s2 = d.y() - c.y();
+        double den = r1 * s2 - r2 * s1;
+        if (Math.abs(den) < 1e-12) return null;
+        double t = ((c.x() - a.x()) * s2 - (c.y() - a.y()) * s1) / den, u = ((c.x() - a.x()) * r2 - (c.y() - a.y()) * r1) / den;
+        if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+        return new Pt(a.x() + t * r1, a.y() + t * r2);
+    }
+
     private static Match squareOrDiamond(List<List<Pt>> strokes, Match[] per, Match best) {
         if (best.template() == null) return best;
         boolean light = best.template().sigil() == Sigil.LIGHT;
@@ -330,6 +394,7 @@ public final class SymbolRecognizer {
 
     private static List<Template> centreTemplates() {
         List<Template> out = new ArrayList<>(Templates.sigils());
+        out.addAll(Templates.handSigils());
         for (Template t : Templates.signs()) if (t.sign().centerCapable) out.add(t);
         return List.copyOf(out);
     }
@@ -399,6 +464,7 @@ public final class SymbolRecognizer {
         Pt[] cloud = PointCloud.normalize(strokes);
         List<Match> out = new ArrayList<>();
         for (Template t : Templates.sigils()) out.add(matchJittered(cloud, 0, t, Orientation.OUTWARD));
+        if (latticeLike(strokes)) for (Template t : Templates.handSigils()) out.add(matchJittered(cloud, 0, t, Orientation.OUTWARD));
         for (Template t : Templates.signs()) if (t.sign().centerCapable) out.add(matchJittered(cloud, 0, t, Orientation.OUTWARD));
         out.sort(Comparator.comparingDouble(Match::distance));
         return out;

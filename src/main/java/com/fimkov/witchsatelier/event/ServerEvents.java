@@ -43,6 +43,7 @@ public final class ServerEvents {
         bus.addListener(com.fimkov.witchsatelier.windowway.ThrownThrough::onImpact);
         bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.FarView.tick(e.getServer()));
         bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.FarHands.tick(e.getServer()));
+        bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.MobsSeeThrough.tick(e.getServer()));
     }
 
     private static void onLevelTick(LevelTickEvent.Post e) {

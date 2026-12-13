@@ -110,6 +110,15 @@ public final class SpellHits {
         return true;
     }
 
+    /**
+     * How a spell's hurt grows with its power: 1 for the smallest page, 2 for the biggest glyph on the ground. A ring
+     * drawn twice as wide is a little stronger, not four times: a page in the hand must stand beside a sword, and a
+     * glyph on the floor need not dwarf it.
+     */
+    public static double grow(double power) {
+        return 1 + Math.log1p(Math.max(0, power)) / Math.log(61);
+    }
+
     /** A magic hurt from the caster. */
     public static boolean magic(ServerLevel level, Entity target, Entity caster, float amount) {
         // a knight's spells are fitted to the witch's armour (KnightMoralisEntity#might), so her armour takes them as

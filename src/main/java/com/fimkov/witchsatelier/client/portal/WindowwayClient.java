@@ -438,6 +438,18 @@ public final class WindowwayClient {
             if (all) return true;
         }
         if (openedLast.isEmpty()) return false;
+        // ink behind an opened window, seen through its disc: the far side stands there now, but ink is drawn after
+        // it and only its depth would hide the ink, so a glyph a few blocks behind the wall showed over a far side
+        // further off, as if it stood in that place
+        Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        for (Opened o : openedLast) {
+            PortalFrame f = o.frame();
+            if (f.side(eye) <= 0) continue;
+            double open = Math.min(1.0, o.open());
+            for (int i = 0; i < n; i++) {
+                if (f.crossing(eye, plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0), open) != null) return true;
+            }
+        }
         for (Opened o : openedLast) {
             PortalFrame f = o.frame();
             double r = f.discRadius() * o.open() * 0.97;

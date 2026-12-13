@@ -45,6 +45,33 @@ public final class Templates {
         return v == null ? CURRENT : v;
     }
 
+    /**
+     * Shapes read from version 3 (1.9.0) on, beside the sigils: how a quick hand really draws some canon sigils. The
+     * canon Crystal (a cross with two chevrons through it) is drawn by most as a lattice of crossed lines in a diamond,
+     * which read as the Diamond sign (December 2026, a page of Crystal Needles cast a ward). They are only matched
+     * against a mark that is a lattice ({@link SymbolRecognizer#latticeLike}), so rays or a triangle never read as one.
+     */
+    public static List<Template> handSigils() {
+        return readingVersion() >= 3 ? HAND_SIGILS : List.of();
+    }
+
+    private static final List<Template> HAND_SIGILS;
+    static {
+        Shapes lattice = Shapes.of();
+        for (double u : new double[]{-1, -1.0 / 3, 1.0 / 3, 1}) {
+            double o = 0.15;
+            lattice.line((u - 1 - o) / 2, (u + 1 + o) / 2, (u + 1 + o) / 2, (u - 1 - o) / 2);
+            lattice.line((u - 1 - o) / 2, -(u + 1 + o) / 2, (u + 1 + o) / 2, -(u - 1 - o) / 2);
+        }
+        // three each way, the edges left off
+        Shapes loose = Shapes.of();
+        for (double u : new double[]{-0.5, 0, 0.5}) {
+            loose.line((u - 1) / 2, (u + 1) / 2, (u + 1) / 2, (u - 1) / 2);
+            loose.line((u - 1) / 2, -(u + 1) / 2, (u + 1) / 2, -(u - 1) / 2);
+        }
+        HAND_SIGILS = List.of(Template.sigil(Sigil.CRYSTAL, lattice), Template.sigil(Sigil.CRYSTAL, loose));
+    }
+
     /** The sigil templates for the version being read now. */
     public static List<Template> sigils() {
         Integer v = READING.get();
