@@ -63,7 +63,6 @@ public abstract class SealedBlock extends BaseEntityBlock {
             return ItemInteractionResult.FAIL;
         }
         ink.consume(inkCost());
-        if (be.charge() == 0 && this instanceof BeastWardingTowerBlock) com.fimkov.witchsatelier.advancement.MagicTrigger.fire(sp, "ward_on_the_road");
         double quality = Math.max(0.4, ink.ink.duration * ink.ink.potency);
         be.addCharge((int) (chargePerInking() * Math.min(2, quality)), maxCharge());
         level.setBlock(pos, state.setValue(LIT, true), 3);

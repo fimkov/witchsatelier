@@ -130,7 +130,6 @@ public final class ServerEvents {
             TimedBlocks.onUnload(level);
             GlyphService.clearLevel(level);
             com.fimkov.witchsatelier.spell.Earthworks.clearLevel(level.dimension());
-            com.fimkov.witchsatelier.block.sealed.BeastWardingTowerBlock.clearLevel(level.dimension());
             WorldGlyphs.clearLevel(level.dimension());
         }
     }

@@ -2,7 +2,6 @@ package com.fimkov.witchsatelier;
 
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.block.Starfall;
-import com.fimkov.witchsatelier.block.sealed.BeastWardingTowerBlock;
 import com.fimkov.witchsatelier.client.ClientSetup;
 import com.fimkov.witchsatelier.compat.SableCompat;
 import com.fimkov.witchsatelier.dev.SmokeServer;
@@ -113,7 +112,6 @@ public final class WitchsAtelier {
         NeoForge.EVENT_BUS.addListener(DroppedPages::onLeave);
         com.fimkov.witchsatelier.glyph.page.PageWake.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(DormantEvents::onUseOnBlock);
-        NeoForge.EVENT_BUS.addListener(BeastWardingTowerBlock::onSpawnCheck);
         NeoForge.EVENT_BUS.addListener(WitchAttireItem::onChangeTarget);
         NeoForge.EVENT_BUS.addListener(ModBrewing::register);
         if (ModList.get().isLoaded("sable")) {

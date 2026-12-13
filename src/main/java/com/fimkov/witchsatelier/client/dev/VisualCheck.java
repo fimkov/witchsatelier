@@ -201,7 +201,6 @@ public final class VisualCheck {
         SHOTS.add(new Shot("contraptions", 20, l -> {
             clear(l, BASE, 18);
             platform(l, BASE, 14);
-            l.setBlock(BASE.offset(-4, 1, 0), ModBlocks.WARDING_TOWER.get().defaultBlockState().setValue(SealedBlock.LIT, true), 3);
             l.setBlock(BASE.offset(-2, 1, 0), ModBlocks.WASHING_BARREL.get().defaultBlockState().setValue(SealedBlock.LIT, true), 3);
             l.setBlock(BASE.offset(0, 1, 0), ModBlocks.ARCANE_LENS.get().defaultBlockState().setValue(ArcaneLensBlock.FACING, Direction.SOUTH), 3);
             l.setBlock(BASE.offset(2, 1, 0), ModBlocks.VOID_BASIN.get().defaultBlockState(), 3);

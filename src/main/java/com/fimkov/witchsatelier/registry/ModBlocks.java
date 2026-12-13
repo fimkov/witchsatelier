@@ -16,7 +16,6 @@ import com.fimkov.witchsatelier.block.SealchairBlock;
 import com.fimkov.witchsatelier.block.StarBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
 import com.fimkov.witchsatelier.block.VoidBasinBlock;
-import com.fimkov.witchsatelier.block.sealed.BeastWardingTowerBlock;
 import com.fimkov.witchsatelier.block.sealed.SealedBlock;
 import com.fimkov.witchsatelier.block.sealed.WashingBarrelBlock;
 import com.fimkov.witchsatelier.windowway.WindowwayGapBlock;
@@ -62,11 +61,6 @@ public final class ModBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<InkwellBlockEntity>> INKWELL_BE = BLOCK_ENTITIES.register("inkwell",
             () -> BlockEntityType.Builder.of(InkwellBlockEntity::new, INKWELL.get()).build(null));
 
-    public static final DeferredBlock<BeastWardingTowerBlock> WARDING_TOWER = BLOCKS.registerBlock("beast_warding_tower",
-            BeastWardingTowerBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.BRICKS).noOcclusion().lightLevel(st -> st.getValue(SealedBlock.LIT) ? 7 : 0));
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BeastWardingTowerBlock.Entity>> WARDING_TOWER_BE =
-            BLOCK_ENTITIES.register("beast_warding_tower", () -> BlockEntityType.Builder.of(BeastWardingTowerBlock.Entity::new, WARDING_TOWER.get()).build(null));
 
     public static final DeferredBlock<WashingBarrelBlock> WASHING_BARREL = BLOCKS.registerBlock("washing_barrel",
             WashingBarrelBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL));

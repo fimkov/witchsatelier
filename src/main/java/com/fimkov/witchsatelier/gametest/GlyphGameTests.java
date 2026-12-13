@@ -5,7 +5,6 @@ import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
 import com.fimkov.witchsatelier.block.PlantedRaincleaverBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
-import com.fimkov.witchsatelier.block.sealed.BeastWardingTowerBlock;
 import com.fimkov.witchsatelier.block.sealed.WashingBarrelBlock;
 import com.fimkov.witchsatelier.entity.BrimhatEntity;
 import com.fimkov.witchsatelier.entity.GlyphArrow;
@@ -891,11 +890,6 @@ public final class GlyphGameTests {
         h.setBlock(6, 1, 2, ModBlocks.VOID_BASIN.get());
         var junk = h.spawnItem(Items.DIRT, new Vec3(6.5, 1.6, 2.5));
 
-        h.setBlock(5, 1, 7, ModBlocks.WARDING_TOWER.get());
-        var tower = (BeastWardingTowerBlock.Entity) level.getBlockEntity(h.absolutePos(new BlockPos(5, 1, 7)));
-        tower.addCharge(48000, 192000);
-        var zombie = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(7, 1, 7));
-        double startDist = zombie.position().distanceTo(Vec3.atCenterOf(h.absolutePos(new BlockPos(5, 1, 7))));
         h.startSequence()
                 .thenExecuteAfter(1, () -> {
                     if (barrel.held().isEmpty()) h.fail("the barrel should take the pickaxe");
@@ -903,8 +897,6 @@ public final class GlyphGameTests {
                 .thenExecuteAfter(60, () -> {
                     if (barrel.held().getDamageValue() >= 200) h.fail("the barrel should mend it, damage " + barrel.held().getDamageValue());
                     if (junk.isAlive()) h.fail("the void basin should swallow the dirt");
-                    double d = zombie.position().distanceTo(Vec3.atCenterOf(h.absolutePos(new BlockPos(5, 1, 7))));
-                    if (d < startDist + 1) h.fail("the tower should drive the zombie off: " + startDist + " -> " + d);
                 })
                 .thenSucceed();
     }

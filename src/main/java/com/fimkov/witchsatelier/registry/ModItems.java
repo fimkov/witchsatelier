@@ -102,7 +102,6 @@ public final class ModItems {
             TentStaffItem::new, new Item.Properties().durability(16).rarity(Rarity.UNCOMMON));
     public static final DeferredItem<WitchAttireItem> BRIMHAT_MANTLE = attire("brimhat_mantle", WitchAttireItem.Style.BRIMHAT_MANTLE);
     public static final DeferredItem<WitchAttireItem> MIRROR_MANTLE = attire("mirror_mantle", WitchAttireItem.Style.MIRROR_MANTLE);
-    public static final DeferredItem<BlockItem> BEAST_WARDING_TOWER = ITEMS.registerSimpleBlockItem(ModBlocks.WARDING_TOWER);
     public static final DeferredItem<BlockItem> WASHING_BARREL = ITEMS.registerSimpleBlockItem(ModBlocks.WASHING_BARREL);
     public static final DeferredItem<BlockItem> ARCANE_LENS = ITEMS.registerSimpleBlockItem(ModBlocks.ARCANE_LENS);
     public static final DeferredItem<BlockItem> VOID_BASIN = ITEMS.registerSimpleBlockItem(ModBlocks.VOID_BASIN);
@@ -175,7 +174,6 @@ public final class ModItems {
                 out.accept(WINGCLOAK.get());
                 out.accept(CAPTURE_PENNANT.get());
                 out.accept(TENT_STAFF.get());
-                out.accept(BEAST_WARDING_TOWER.get());
                 out.accept(WASHING_BARREL.get());
                 out.accept(ARCANE_LENS.get());
                 out.accept(VOID_BASIN.get());
