@@ -156,6 +156,12 @@ public final class ClientSetup {
         game.addListener(SpellFxClient::render);
         game.addListener(com.fimkov.witchsatelier.client.fx.FlightTrail::render);
         game.addListener(com.fimkov.witchsatelier.client.fx.FlightTrail::tick);
+        // the heel seal's push widens the view for a breath, as speed does (scaled by the FOV effects option)
+        game.addListener((net.neoforged.neoforge.client.event.ComputeFovModifierEvent e) -> {
+            Minecraft mc = Minecraft.getInstance();
+            float k = SoaringClient.dashFov(mc.getTimer().getGameTimeDeltaPartialTick(false));
+            if (k != 0) e.setNewFovModifier(e.getNewFovModifier() * (1 + 0.2f * k * mc.options.fovEffectScale().get().floatValue()));
+        });
         // what is drawn round a window's far end is drawn again into its far side, seen through the window
         com.fimkov.witchsatelier.client.portal.FarLook.add(GlyphRenderer::drawFar);
         com.fimkov.witchsatelier.client.portal.FarLook.add(SpellFxClient::drawFar);

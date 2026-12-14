@@ -113,6 +113,7 @@ final class SpellFilms {
         out.add(styled(flightFilm(), "wha_flight", drawn));
         out.add(styled(flightFilm(true), "wha_wake_night", drawn));
         out.add(styled(flightFilm(false), "wha_wake_day", drawn));
+        out.add(styled(flightFilm(false, true), "wha_push_up", drawn));
         for (String name : List.of("fire_bolts", "water_jet", "wall_of_wind", "lantern", "pillar_of_flame", "spilling_water")) {
             var r = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
             if (r == null) continue;
@@ -325,6 +326,11 @@ final class SpellFilms {
     }
 
     private static VisualCheck.Shot flightFilm(boolean night) {
+        return flightFilm(night, false);
+    }
+
+    /** {@code up}: she looks steeply up as she pushes off at t30, for the push straight up. */
+    private static VisualCheck.Shot flightFilm(boolean night, boolean up) {
         Consumer<ServerLevel> setup = l -> {
             stage(l, night);
             var p = VisualCheck.player(l.getServer());
@@ -346,17 +352,19 @@ final class SpellFilms {
                 float yaw = t < turnAt ? 180 : t < turnAt + 3 ? 180 + (t - turnAt + 1) * 30 : 270;
                 mc.player.setYRot(yaw);
                 mc.player.yRotO = yaw;
-                mc.player.setXRot(15);
-                mc.player.xRotO = 15;
+                float pitch = up && t >= 27 && t < 50 ? -38 : 5;
+                mc.player.setXRot(pitch);
+                mc.player.xRotO = pitch;
                 mc.options.keyUp.setDown(t > joinAt && t < sinkAt + 12);
                 mc.options.keyShift.setDown(t >= sinkAt && t < sinkAt + 12);
                 mc.options.keyJump.setDown(t >= 26 && t < 36);
+                mc.options.keySprint.setDown(t == 30 || t == 31 || t == 50 || t == 51);
             });
             if (t > joinAt && t < 90)
                 WitchsAtelier.LOGGER.info("[visualcheck] flight t{}: y {} vy {} speed {}", t,
                         String.format(java.util.Locale.ROOT, "%.2f", p.getY()),
                         String.format(java.util.Locale.ROOT, "%.3f", mc.player == null ? 0 : mc.player.getDeltaMovement().y),
-                        String.format(java.util.Locale.ROOT, "%.2f", p.getDeltaMovement().length()));
+                        String.format(java.util.Locale.ROOT, "%.2f", mc.player == null ? 0 : mc.player.getDeltaMovement().horizontalDistance()));
         };
         return new VisualCheck.Shot("film_flight", 10, setup, new Vec3(0.5, 224.5, 12.5), 180, 15, false, 110, during);
     }
@@ -842,8 +850,10 @@ final class SpellFilms {
             if (t == 1) {
                 p.getAbilities().flying = false;
                 p.onUpdateAbilities();
-                com.fimkov.witchsatelier.client.SoleSeals.look = Math.min(look, 2);
+                com.fimkov.witchsatelier.client.SoleSeals.look = look == 3 ? 1 : Math.min(look, 2);
                 com.fimkov.witchsatelier.client.fx.SpellFxClient.hideCloud = look == 3;
+                // the clean close-up: no wind strokes in the way of the soles
+                com.fimkov.witchsatelier.fx.FxConfig.EFFECT_STYLE.set(look == 3 ? com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.CLASSIC : com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.DRAWN);
                 mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
             }
             if (t == 12) PageService.handleBootsJoin(p);

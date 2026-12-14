@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client;
 
+import com.fimkov.witchsatelier.client.fx.FlightTrail;
 import com.fimkov.witchsatelier.client.fx.SpellFxClient;
 import com.fimkov.witchsatelier.client.fx.TakeoffFx;
 import com.fimkov.witchsatelier.network.Payloads;
@@ -39,6 +40,7 @@ public final class SoaringClient {
         liftOff = false;
         lastFlight = Vec3.ZERO;
         rising = false;
+        dash = -1;
     }
 
     public static void onClientTick(ClientTickEvent.Pre e) {
@@ -92,12 +94,53 @@ public final class SoaringClient {
         }
 
         double nx = v.x + (want.x - v.x) * 0.3, nz = v.z + (want.z - v.z) * 0.3;
-        if (takeoff >= 0) {
+        // the heel seal's push, on the sprint key: a beat drawing the heels in, then she is shot the way she looks
+        boolean sprint = mc.screen == null && mc.options.keySprint.isDown();
+        if (sprint && !sprintWas && dash < 0 && sinceDash > DASH_COOLDOWN && !SpellFxClient.soarHover(p) && (takeoff < 0 || takeoff > TakeoffCurve.GUST_AT)) {
+            // a push cuts short the takeoff's ease-out
+            takeoff = -1;
+            dash = 0;
+            dashDir = p.getLookAngle();
+            SoleSeals.clicked(p);
+        }
+        sprintWas = sprint;
+        sinceDash++;
+        if (dash >= 0) {
+            double force = Math.max(DASH_SPEED, speed * 2.6);
+            if (dash < DASH_WINDUP) {
+                // the wind-up: she checks, heels drawn in
+                nx = v.x * 0.55;
+                nz = v.z * 0.55;
+                rise = rise * 0.5;
+            } else {
+                int t = dash - DASH_WINDUP;
+                if (t == 0) {
+                    FlightTrail.dash(p);
+                    p.playSound(net.minecraft.sounds.SoundEvents.WIND_CHARGE_BURST.value(), 0.7f, 1.25f);
+                    p.playSound(net.minecraft.sounds.SoundEvents.BREEZE_JUMP, 0.5f, 0.9f);
+                    sinceDash = 0;
+                }
+                // out of the shot onto her pace: fast at first, then easing, so she feels thrown and then carried
+                double keep = Math.pow(DASH_KEEP, t);
+                Vec3 shot = dashDir.scale(force);
+                // a little steering while thrown
+                Vec3 look = p.getLookAngle();
+                dashDir = dashDir.add(look.subtract(dashDir).scale(0.12)).normalize();
+                nx = want.x + (shot.x - want.x) * keep;
+                nz = want.z + (shot.z - want.z) * keep;
+                rise = want.y + (shot.y - want.y) * keep;
+            }
+            if (++dash >= DASH_WINDUP + DASH_LENGTH || p.horizontalCollision) dash = -1;
+        }
+        boolean dashing = dash >= DASH_WINDUP;
+        if (dashing) {
+            // the push carries her up or down as well, the way she looked
+        } else if (takeoff >= 0) {
             double peak = liftOff ? LIFT_PEAK : TakeoffCurve.peak(speed * 0.75);
             rise = TakeoffCurve.rise(takeoff, takeoffFrom, peak, want.y);
             if (!liftOff) TakeoffFx.tick(p, takeoff);
             if (++takeoff >= TakeoffCurve.LENGTH) takeoff = -1;
-        } else {
+        } else if (dash < 0) {
             rise += (want.y - rise) * 0.3;
         }
         boolean takingOff = takeoff >= 0;
@@ -105,6 +148,23 @@ public final class SoaringClient {
         p.resetFallDistance();
         lastFlight = new Vec3(nx, rise, nz);
         TakeoffFx.flying(p, lastFlight, takingOff);
+    }
+
+    /** The push under way: ticks into it, or -1; the way it throws her. */
+    private static int dash = -1, sinceDash = 100;
+    private static Vec3 dashDir = Vec3.ZERO;
+    private static boolean sprintWas;
+    /** Ticks of the wind-up, ticks of the push, share of the shot kept each tick, ticks between pushes,
+     *  and the least speed (blocks a tick) a push throws her at. */
+    private static final int DASH_WINDUP = 3, DASH_LENGTH = 22, DASH_COOLDOWN = 20;
+    private static final double DASH_KEEP = 0.88, DASH_SPEED = 1.7;
+
+    /** How far into a push's widening of the view the local witch is, 0 to 1, for the field of view. */
+    public static float dashFov(float pt) {
+        if (dash >= 0 && dash < DASH_WINDUP) return -0.3f * (dash + pt) / DASH_WINDUP;
+        if (sinceDash > 30) return 0;
+        float t = sinceDash + pt;
+        return t < 2 ? t / 2 : (float) Math.pow(0.88, t - 2);
     }
 
     /** Share of the easy pace she drifts at across the air with no heel seal to drive her. */

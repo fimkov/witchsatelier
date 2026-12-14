@@ -47,7 +47,6 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
     public static void clicked(Entity e) {
         float[] s = state(e);
         s[1] = 0;
-        if (e instanceof net.minecraft.world.entity.player.Player p) com.fimkov.witchsatelier.client.fx.FlightTrail.burst(p);
     }
 
     /** The heel seal pushed: the seals flash as for a click, with nothing else set going. */
@@ -144,7 +143,7 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
                 float k = HALF / soles.reach();
                 float x0 = (p[i * 2 - 2] - centre) * k, z0 = -p[i * 2 - 1] * k, x1 = (p[i * 2] - centre) * k, z1 = -p[i * 2 + 1] * k;
                 if (vc != null) {
-                    segment(vc, m, x0, z0, x1, z1, 0.5f, 0, ink);
+                    segment(vc, m, x0, z0, x1, z1, 0.35f, 0, ink);
                     continue;
                 }
                 if (glow <= 0.01f && flash <= 0) continue;
@@ -156,8 +155,9 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
                 float a = Math.min(1, lit * (0.45f + 0.35f * wave) + flash * inner);
                 if (a <= 0.01f) continue;
                 // the seals shine cyan on the soles, as in the anime; the wake they leave is green
-                segment(glowVc, m, x0, z0, x1, z1, 1.8f, 0.01f, (Math.round(a * 110) << 24) | 0x3FE6D2);
-                segment(glowVc, m, x0, z0, x1, z1, 0.6f, 0.02f, (Math.round(a * 255) << 24) | 0xD8FFF8);
+                // thin lines with a faint halo: a wide or white glow on a sole only a few pixels across runs into a blot
+                segment(glowVc, m, x0, z0, x1, z1, 0.9f, 0.01f, (Math.round(a * 55) << 24) | 0x2FD8C8);
+                segment(glowVc, m, x0, z0, x1, z1, 0.3f, 0.02f, (Math.round(a * 210) << 24) | 0x7FFFEA);
             }
         }
         pose.popPose();

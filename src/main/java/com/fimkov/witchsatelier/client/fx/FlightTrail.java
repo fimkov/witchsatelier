@@ -28,7 +28,7 @@ public final class FlightTrail {
     /** Ticks one push keeps drawing, ticks a dash lasts, lanes in a sheaf. */
     private static final int PUSH = 9, LIFE = 22, STRANDS = 26;
     /** Near-white core, neon green body round it, green bloom. */
-    private static final int CORE = 0xEEFFE0, BODY = 0x52FF48, BLOOM = 0x2CFF3C;
+    private static final int CORE = 0xEEFFE0, BODY = 0x52FF48, BLOOM = 0x4CFF14;
     private static final int PASSES = 3;
 
     /** A point the heels passed while a push drew: where, when, and the way she went. */
@@ -37,6 +37,8 @@ public final class FlightTrail {
     private static final class Wake {
         final List<List<Point>> sheaves = new ArrayList<>();
         final List<Integer> seeds = new ArrayList<>();
+        final List<Boolean> heavy = new ArrayList<>();
+        int heavyUntil = -100;
         List<Point> drawing;
         int pushAt = -100, ringsAt = -100;
         Vec3 ringsAtPos = Vec3.ZERO, ringsDir = new Vec3(0, 0, 1);
@@ -50,6 +52,15 @@ public final class FlightTrail {
     /** The heel seal threw her (the heels clicked for a takeoff): rings burst and the dashes start. */
     public static void burst(Player p) {
         push(WAKES.computeIfAbsent(p, k -> new Wake()), p);
+    }
+
+    /** The heel seal's full push on the sprint key: a bigger burst, and a thick sheaf while it throws her. */
+    public static void dash(Player p) {
+        Wake w = WAKES.computeIfAbsent(p, k -> new Wake());
+        w.pushAt = -100;
+        w.heavyUntil = clock + 14;
+        w.drawing = null;
+        push(w, p);
     }
 
     private static void push(Wake w, Player p) {
@@ -70,6 +81,7 @@ public final class FlightTrail {
         w.drawing = next;
         w.sheaves.add(next);
         w.seeds.add(++w.seed);
+        w.heavy.add(clock < w.heavyUntil);
     }
 
     public static void tick(ClientTickEvent.Post e) {
@@ -82,21 +94,17 @@ public final class FlightTrail {
             Vec3 vel = p.position().subtract(p.xo, p.yo, p.zo);
             if (driving) {
                 if (w == null) WAKES.put(p, w = new Wake());
-                // the heel seal throws her when she sets off from slow or swings hard round: a push
-                Vec3 flatNow = new Vec3(vel.x, 0, vel.z), flatThen = new Vec3(w.lastVel.x, 0, w.lastVel.z);
-                double gain = flatNow.length() - flatThen.length();
-                double turn = flatNow.lengthSqr() > 0.04 && flatThen.lengthSqr() > 0.04
-                        ? Math.acos(Math.max(-1, Math.min(1, flatNow.normalize().dot(flatThen.normalize())))) : 0;
-                if (gain > 0.06 || turn > 0.35) push(w, p);
+                // a witch watched from afar shot on by her heels: her push, seen by the jump in her speed (the local
+                // witch's own push calls dash)
+                double gain = vel.length() - w.lastVel.length();
+                if (gain > 0.45 && p != Minecraft.getInstance().player && clock >= w.heavyUntil) dash(p);
             }
             if (w == null) continue;
             w.lastVel = vel;
-            // while the heel seal drives her on she is pushed all the time, and the streaks keep coming; hovering,
-            // only rising or sinking, or coming down to land, nothing drives her and nothing is drawn
-            boolean pushed = driving && Math.hypot(vel.x, vel.z) > 0.15;
-            if (pushed && (w.drawing == null || w.drawing.size() >= PUSH * 2)) sheaf(w);
+            // streaks only while a push throws her: cruising, hovering, rising, sinking or landing draw nothing
+            boolean pushed = clock < w.heavyUntil;
             if (w.drawing != null) {
-                if ((pushed || clock - w.pushAt <= PUSH) && vel.lengthSqr() > 1e-4) {
+                if (pushed && vel.lengthSqr() > 1e-4) {
                     // two points a tick, so each dash can be short
                     Vec3 from = new Vec3(p.xo, p.yo + 0.12, p.zo), to = p.position().add(0, 0.12, 0);
                     w.drawing.add(new Point(from.lerp(to, 0.5), clock - 0.5f, vel.normalize()));
@@ -107,7 +115,7 @@ public final class FlightTrail {
             for (int i = w.sheaves.size() - 1; i >= 0; i--) {
                 List<Point> s = w.sheaves.get(i);
                 boolean gone = s.isEmpty() ? fw.drawing != s : clock - s.get(s.size() - 1).born() > LIFE;
-                if (gone) { w.sheaves.remove(i); w.seeds.remove(i); }
+                if (gone) { w.sheaves.remove(i); w.seeds.remove(i); w.heavy.remove(i); }
             }
         }
         WAKES.entrySet().removeIf(en -> en.getValue().sheaves.isEmpty() && clock - en.getValue().ringsAt > 20
@@ -131,7 +139,7 @@ public final class FlightTrail {
                 Wake w = en.getValue();
                 for (int i = 0; i < w.sheaves.size(); i++) {
                     List<Point> s = w.sheaves.get(i);
-                    if (s.size() >= 2) sheaf(vc, m, eye, s, now, w.seeds.get(i) * 31 + en.getKey().getId(), pass);
+                    if (s.size() >= 2) sheaf(vc, m, eye, s, now, w.seeds.get(i) * 31 + en.getKey().getId(), pass, w.heavy.get(i));
                 }
                 float r = (now - w.ringsAt) / 10f;
                 if (r >= 0 && r < 1) rings(vc, m, eye, w.ringsAtPos, w.ringsDir, r, pass);
@@ -144,12 +152,14 @@ public final class FlightTrail {
      * A sheaf of short separate dashes along one push's path. Each lane runs round the path at its own distance,
      * and is cut into dashes of its own lengths; each dash bows and wavers a little rather than being ruled.
      */
-    private static void sheaf(VertexConsumer vc, Matrix4f m, Vec3 eye, List<Point> pts, float now, int seed, int pass) {
+    private static void sheaf(VertexConsumer vc, Matrix4f m, Vec3 eye, List<Point> pts, float now, int seed, int pass, boolean heavy) {
         int n = pts.size();
-        for (int k = 0; k < STRANDS; k++) {
-            double ang = hash(seed, k, 1) * Math.PI * 2, rad = 0.05 + hash(seed, k, 2) * 0.4;
+        // while she cruises the heel seal only whispers: a few faint dashes; the full push throws a thick sheaf
+        int strands = heavy ? STRANDS + 14 : 7;
+        for (int k = 0; k < strands; k++) {
+            double ang = hash(seed, k, 1) * Math.PI * 2, rad = (0.05 + hash(seed, k, 2) * 0.4) * (heavy ? 1.4 : 0.7);
             float h3 = hash(seed, k, 3);
-            float width = 0.008f + h3 * h3 * 0.022f;
+            float width = (0.008f + h3 * h3 * 0.022f) * (heavy ? 1.6f : 0.8f);
             // a lane takes only part of the push, so the sheaf has ragged ends
             float from = hash(seed, k, 4) * 0.4f, to = 1 - hash(seed, k, 5) * 0.35f;
             Vec3 pl = null, pr = null;
@@ -176,7 +186,10 @@ public final class FlightTrail {
                 double sweep = age * age * 1.2, curl = ang + age * 1.8;
                 double rr = rad * (1 + age * 1.6) + (hash(seed, k * 131 + i, 8) - 0.5) * 0.06;
                 Vec3 c = p.at().add(side.scale(Math.cos(curl) * rr + sweep * 0.6)).add(up.scale(Math.sin(curl) * rr + sweep * 0.3));
-                float a = (1 - age) * Math.min(1, (u - from) * 10 + 0.2f);
+                // streaks passing by the eye fade out, rather than swelling over the whole view
+                double d = c.distanceTo(eye);
+                float near = (float) Math.max(0, Math.min(1, (d - 1.2) / 2.5));
+                float a = (1 - age) * Math.min(1, (u - from) * 10 + 0.2f) * (heavy ? 1 : 0.55f) * near * near;
                 Vec3 next = i + 1 < n ? pts.get(i + 1).at() : p.at().add(dir);
                 Vec3 across = next.subtract(p.at()).cross(c.subtract(eye));
                 across = across.lengthSqr() < 1e-8 ? up : across.normalize();
