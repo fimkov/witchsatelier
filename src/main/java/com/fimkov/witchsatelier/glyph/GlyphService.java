@@ -97,6 +97,8 @@ public final class GlyphService {
     public static final int WORN_SINKING = 1 << 21;
     /** On a spell's fx: it is a Pyreball, whose ball the client draws (in the Drawn style) round what it cooks. */
     public static final int PYRE_FX = 1 << 29;
+    /** Worn flight with no heel seal: she is held up on the air and rises and sinks, but only drifts across it. */
+    public static final int WORN_HOVER = 1 << 30;
 
     /** On a spell's fx stream bits: clients spawn its beam's particles (body and flourish) themselves. */
     public static final int STREAM_BEAM = 1;
@@ -1340,7 +1342,7 @@ public final class GlyphService {
         Vec3 near = s.handheld ? o : Ships.seen(level, o.subtract(n.scale(0.2)));
         // a beam's particles reach 32 blocks round every point of it: the message goes as far
         double reach = Math.max(96, s.fxLength + 32);
-        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0) | (s.pyre ? PYRE_FX : 0);
+        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0) | (s.pyre ? PYRE_FX : 0) | (s.worn && s.soleThrust <= 0 ? WORN_HOVER : 0);
         // a spell in the hand or worn moves with its caster: its message goes every tick
         boolean moves = s.handheld || s.worn;
         fxTo(level, s, near, reach, moves, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),

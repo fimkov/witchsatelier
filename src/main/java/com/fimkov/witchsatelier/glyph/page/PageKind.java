@@ -73,6 +73,41 @@ public enum PageKind {
             return (float) w;
         }
 
+        /**
+         * Where the forefoot ends and the heel begins, in page units: the line under the arch the drawing screen draws.
+         * A pair of sylph shoes carries two seals, a big one under the forefoot that holds its witch up on the air and a
+         * small one on the heels that drives her through it; a stroke wholly below this line belongs to the heel seal.
+         */
+        public float heelTop() {
+            return -0.55f * reach / PLAIN.reach;
+        }
+
+        /** The forefoot seal's middle (its height on the page; across, it sits where the soles meet) and its guide radius. */
+        public float toeCentre() {
+            return (heelTop() + reach) / 2;
+        }
+
+        public float toeRadius() {
+            return (reach - heelTop()) / 2 * 0.82f;
+        }
+
+        /** The heel seal's middle and its guide radius. */
+        public float heelCentre() {
+            return (heelTop() - reach) / 2;
+        }
+
+        public float heelRadius() {
+            return (reach + heelTop()) / 2 * 0.8f;
+        }
+
+        /** Whether a stroke (x, y pairs in page units) lies wholly on the heels. */
+        public boolean onHeel(float[] pts) {
+            if (pts.length < 2) return false;
+            float top = heelTop();
+            for (int i = 1; i < pts.length; i += 2) if (pts[i] >= top) return false;
+            return true;
+        }
+
         /** Whether a point of the page lies on one of the two soles. */
         public boolean contains(float x, float y) {
             float hw = halfWidth(y);

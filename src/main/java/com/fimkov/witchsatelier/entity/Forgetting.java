@@ -273,9 +273,17 @@ public final class Forgetting {
     /** Whether the glyph drawn on a page reads as forbidden magic (the Pact's own test, {@link Taboo#forbidden}). */
     public static boolean forbidden(Page page, @Nullable PageKind kind) {
         if (page == null || page.isEmpty()) return false;
+        // a pair of soles carries two seals, and either may be the forbidden one
+        if (kind == PageKind.BOOTS)
+            return forbiddenRead(PageKind.joinSoles(PageService.pointsOf(PageService.toeSeal(page, false))), page.version())
+                    || forbiddenRead(PageKind.joinSoles(PageService.pointsOf(PageService.heelSeal(page, false))), page.version());
+        return forbiddenRead(PageService.pointsOf(page), page.version());
+    }
+
+    private static boolean forbiddenRead(List<List<Pt>> pts, int version) {
+        if (pts.isEmpty()) return false;
         try {
-            List<List<Pt>> pts = PageService.pointsOf(page);
-            GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS ? PageKind.joinSoles(pts) : pts, PageService.PAGE_INK, page.version());
+            GlyphReading r = GlyphAnalyzer.analyze(pts, PageService.PAGE_INK, version);
             if (r.ring() == null) return false;
             return Taboo.forbidden(SpellCompiler.compile(r, GlyphFrame.facing(new Vec3(0, 1, 0)), Vec3.ZERO, 1, 1, 1, 0));
         } catch (RuntimeException e) {

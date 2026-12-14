@@ -303,18 +303,12 @@ final class SpellFilms {
         return new VisualCheck.Shot("inkflash", 40, setup, new Vec3(0.5, 223.5, 7.5), 180, 14, true);
     }
 
-    /** Leather shoes with a neat wind glyph on the soles. */
+    /** Leather shoes with both seals neatly drawn on the soles: the flight seal under the forefoot, the drive on the heels. */
     private static void flightShoes(net.minecraft.server.level.ServerPlayer p) {
         var boots = new ItemStack(Items.LEATHER_BOOTS);
-        GlyphSketch g = new GlyphSketch(new Pt(0, 0), 0.85).ring(0, 360).sigil(Sigil.WIND, 0.55)
-                .signs(SignType.LEVITATION, 4, Orientation.OUTWARD, 0.28, 45);
         List<GlyphPages.PageStroke> halves = new ArrayList<>();
-        for (double[] d : g.strokes) {
-            float[] f = new float[d.length];
-            for (int i = 0; i < d.length; i++) f[i] = (float) d[i];
-            for (float[] part : PageKind.splitForSoles(f, 0.82f))
-                halves.add(new GlyphPages.PageStroke(part, InkType.CONJURING));
-        }
+        for (float[] part : com.fimkov.witchsatelier.gametest.SoleSketches.twoSeals(true, true))
+            halves.add(new GlyphPages.PageStroke(part, InkType.CONJURING));
         boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1)
                 .withPage(0, new GlyphPages.Page(List.copyOf(halves))));
         p.setItemSlot(EquipmentSlot.FEET, boots);

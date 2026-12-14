@@ -81,7 +81,9 @@ public final class SoaringClient {
         Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)), leftward = new Vec3(Math.cos(yaw), 0, Math.sin(yaw));
         Vec3 flat = ahead.scale(forward).add(leftward.scale(left));
         if (flat.lengthSqr() > 1) flat = flat.normalize();
-        Vec3 want = new Vec3(flat.x * speed, vertical * speed * 0.75, flat.z * speed);
+        // without a heel seal nothing drives her across the air: she drifts, though she rises and sinks as ever
+        double across = SpellFxClient.soarHover(p) ? Math.min(speed, com.fimkov.witchsatelier.spell.SoaringSpeed.BASE) * HOVER_DRIFT : speed;
+        Vec3 want = new Vec3(flat.x * across, vertical * speed * 0.75, flat.z * across);
 
         if (p.verticalCollision) {
             rise = 0;
@@ -104,6 +106,9 @@ public final class SoaringClient {
         lastFlight = new Vec3(nx, rise, nz);
         TakeoffFx.flying(p, lastFlight, takingOff);
     }
+
+    /** Share of the easy pace she drifts at across the air with no heel seal to drive her. */
+    private static final double HOVER_DRIFT = 0.3;
 
     /** The climb (blocks a tick) a lift-off from the ground starts with: a tap of jump carries her about three and a half blocks up. */
     private static final double LIFT_PEAK = com.fimkov.witchsatelier.spell.SoaringSpeed.CAP;

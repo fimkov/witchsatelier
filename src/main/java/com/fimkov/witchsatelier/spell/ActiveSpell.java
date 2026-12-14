@@ -99,6 +99,11 @@ public final class ActiveSpell {
     public double soleNeatness;
     /** How much of the wide-ring speed the sole glyph earns ({@link SoaringSpeed#ringShare}). */
     public double soleRing;
+    /**
+     * How hard the heel seal drives the flight, 0.6..1, or below 0 with no heel seal: then the forefoot seal only holds
+     * its witch up on the air and she drifts. Shoes lit before the soles carried two seals fly at 1.
+     */
+    public double soleThrust = 1;
     /** Where the wearer was a tick ago while soaring, to measure the habit of the wind; null when not aloft. */
     private Vec3 soaredFrom;
     private net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> soaredIn;
@@ -1789,7 +1794,7 @@ public final class ActiveSpell {
 
                 double habit = 0;
                 if (w instanceof ServerPlayer sp) habit = p.inverted() ? WindHabit.of(sp) : trackHabit(sp);
-                fxLength = (float) SoaringSpeed.blocksPerTick(soleNeatness, soleRing, habit);
+                fxLength = (float) (SoaringSpeed.blocksPerTick(soleNeatness, soleRing, habit) * (soleThrust > 0 ? soleThrust : 1));
                 fxWidth = (float) Math.max(0.3, p.radius());
                 return true;
             }

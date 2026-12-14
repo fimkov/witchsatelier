@@ -36,7 +36,10 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
     /** How the seals light up, for the visual check's variants: 0 a steady glow, 1 light tracing the lines, 2 traced with a ring below her. */
     public static int look = 2;
 
-    /** Per witch: {glow 0..1, ticks since the heels clicked (or a large number), phase of the light running along the lines, last age}. */
+    /**
+     * Per witch: {glow 0..1, ticks since the heels clicked (or a large number), phase of the light running along the
+     * lines, last age, how hard the heel seal drives her 0..1}.
+     */
     private static final Map<Entity, float[]> STATE = new WeakHashMap<>();
     private static final float NEVER = 1e4f;
 
@@ -44,6 +47,7 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
     public static void clicked(Entity e) {
         float[] s = state(e);
         s[1] = 0;
+        if (e instanceof net.minecraft.world.entity.player.Player p) com.fimkov.witchsatelier.client.fx.FlightTrail.burst(p);
     }
 
     /** Ticks since this witch's heels last clicked, or a large number. */
@@ -53,7 +57,7 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
     }
 
     private static float[] state(Entity e) {
-        return STATE.computeIfAbsent(e, k -> new float[] {0, NEVER, 0, -1});
+        return STATE.computeIfAbsent(e, k -> new float[] {0, NEVER, 0, -1, 0});
     }
 
     /** Eases the glow toward soaring or not, by animation time (several model passes a frame move it once). */
@@ -70,6 +74,10 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
             s[1] = Math.min(NEVER, s[1] + dt);
             double speed = Math.sqrt(Math.pow(e.getX() - e.xo, 2) + Math.pow(e.getY() - e.yo, 2) + Math.pow(e.getZ() - e.zo, 2));
             s[2] += dt * (0.02f + (float) Math.min(0.6, speed) * 0.12f);
+            // the heel seal drives her across the air: it shines as she goes, and only faintly while she hangs still
+            double across = Math.hypot(e.getX() - e.xo, e.getZ() - e.zo);
+            float drive = soaring && !SpellFxClient.soarHover(e) ? 0.2f + 0.8f * (float) Math.min(1, across / 0.3) : 0;
+            s[4] += (drive - s[4]) * (1 - (float) Math.pow(1 - 0.2f, dt));
         }
         s[3] = age;
         return s;
@@ -87,15 +95,19 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
         PageKind.Soles soles = PageKind.Soles.of(reinforced);
         double wear = SoleWear.fade(boots);
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
-        if (look == 2 && s[1] < 18) underfoot(pose, vc, gp.page(0), s[1]);
-        sole(pose, vc, getParentModel().rightLeg, gp.page(0), soles, -1, wear, s);
-        sole(pose, vc, getParentModel().leftLeg, gp.page(0), soles, 1, wear, s);
+        sole(pose, vc, null, getParentModel().rightLeg, gp.page(0), soles, -1, wear, s);
+        sole(pose, vc, null, getParentModel().leftLeg, gp.page(0), soles, 1, wear, s);
+        // the light goes on top, added to what is under it, as light does
+        VertexConsumer glow = buffers.getBuffer(com.fimkov.witchsatelier.client.fx.WitchRenderTypes.GLOW);
+        if (look == 2 && s[1] < 18) underfoot(pose, glow, gp.page(0), s[1]);
+        sole(pose, null, glow, getParentModel().rightLeg, gp.page(0), soles, -1, wear, s);
+        sole(pose, null, glow, getParentModel().leftLeg, gp.page(0), soles, 1, wear, s);
     }
 
     /** Leg-space pixels: the bottom of the shoe (the boots' armour box, a pixel out from the leg) and its half size. */
     private static final float BOTTOM = 13.02f, HALF = 2.7f;
 
-    private static void sole(PoseStack pose, VertexConsumer vc, ModelPart leg, GlyphPages.Page page, PageKind.Soles soles,
+    private static void sole(PoseStack pose, VertexConsumer vc, VertexConsumer glowVc, ModelPart leg, GlyphPages.Page page, PageKind.Soles soles,
                              int side, double wear, float[] s) {
         pose.pushPose();
         leg.translateAndRotate(pose);
@@ -110,6 +122,8 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
             float[] p = st.pts();
             if (p.length < 4 || Math.signum(p[0]) != side) continue;
             int ink = worn(st.ink().color | 0xFF000000, wear);
+            // the forefoot seal holds her up and shines all through the flight; the heel seal shines as it drives her
+            float share = soles.onHeel(p) ? s[4] : 1;
             int n = p.length / 2;
             // light runs along each stroke from its start, as if the ring were traced round
             float trace = look == 0 ? 1 : Math.min(1, click / 12f);
@@ -120,20 +134,25 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
                 at[i] = total;
             }
             for (int i = 1; i < n; i++) {
-                float u0 = (p[i * 2 - 2] - centre) / soles.width(), v0 = p[i * 2 - 1] / soles.reach();
-                float u1 = (p[i * 2] - centre) / soles.width(), v1 = p[i * 2 + 1] / soles.reach();
-                float x0 = u0 * HALF, z0 = -v0 * HALF, x1 = u1 * HALF, z1 = -v1 * HALF;
-                segment(vc, m, x0, z0, x1, z1, 0.5f, 0, ink);
+                float u1 = (p[i * 2] - centre) / soles.width();
+                // one scale both ways, so the glyph keeps its shape: the sole's length spans the shoe's
+                float k = HALF / soles.reach();
+                float x0 = (p[i * 2 - 2] - centre) * k, z0 = -p[i * 2 - 1] * k, x1 = (p[i * 2] - centre) * k, z1 = -p[i * 2 + 1] * k;
+                if (vc != null) {
+                    segment(vc, m, x0, z0, x1, z1, 0.5f, 0, ink);
+                    continue;
+                }
                 if (glow <= 0.01f && flash <= 0) continue;
                 float f = total <= 0 ? 0 : at[i] / total;
-                float lit = glow * (f <= trace ? 1 : 0);
+                float lit = glow * share * (f <= trace ? 1 : 0);
                 // a soft wave of brightness running along the lines: faster the faster she flies
                 float wave = look == 0 ? 0.15f : 0.5f + 0.5f * (float) Math.sin((at[i] * 9 - s[2] * 6));
                 float inner = 1 - Math.min(1, Math.abs(u1 - side * -1) * 0.5f);
                 float a = Math.min(1, lit * (0.45f + 0.35f * wave) + flash * inner);
                 if (a <= 0.01f) continue;
-                segment(vc, m, x0, z0, x1, z1, 1.6f, 0.01f, (Math.round(a * 90) << 24) | 0x9FF0C8);
-                segment(vc, m, x0, z0, x1, z1, 0.6f, 0.02f, (Math.round(a * 230) << 24) | 0xE6FFF2);
+                // the seals shine cyan on the soles, as in the anime; the wake they leave is green
+                segment(glowVc, m, x0, z0, x1, z1, 1.8f, 0.01f, (Math.round(a * 110) << 24) | 0x3FE6D2);
+                segment(glowVc, m, x0, z0, x1, z1, 0.6f, 0.02f, (Math.round(a * 255) << 24) | 0xD8FFF8);
             }
         }
         pose.popPose();
@@ -161,8 +180,8 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
                 var p0 = l.get(i - 1);
                 var p1 = l.get(i);
                 float x0 = (float) p0.x() * scale, z0 = (float) -p0.y() * scale, x1 = (float) p1.x() * scale, z1 = (float) -p1.y() * scale;
-                flat(vc, m, x0, z0, x1, z1, 0.09f, FEET, (Math.round(a * 80) << 24) | 0x9FF0C8);
-                flat(vc, m, x0, z0, x1, z1, 0.035f, FEET - 0.002f, (Math.round(a * 220) << 24) | 0xE6FFF2);
+                flat(vc, m, x0, z0, x1, z1, 0.09f, FEET, (Math.round(a * 110) << 24) | 0x3FE6D2);
+                flat(vc, m, x0, z0, x1, z1, 0.035f, FEET - 0.002f, (Math.round(a * 255) << 24) | 0xD8FFF8);
             }
         }
     }

@@ -154,6 +154,8 @@ public final class ClientSetup {
         game.addListener((net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });
         game.addListener(PennantRibbons::onRenderLevel);
         game.addListener(SpellFxClient::render);
+        game.addListener(com.fimkov.witchsatelier.client.fx.FlightTrail::render);
+        game.addListener(com.fimkov.witchsatelier.client.fx.FlightTrail::tick);
         // what is drawn round a window's far end is drawn again into its far side, seen through the window
         com.fimkov.witchsatelier.client.portal.FarLook.add(GlyphRenderer::drawFar);
         com.fimkov.witchsatelier.client.portal.FarLook.add(SpellFxClient::drawFar);

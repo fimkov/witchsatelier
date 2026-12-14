@@ -314,7 +314,8 @@ public final class PageService {
         GlyphPages gp = pages(stack, kind);
         Page pg = gp.page(page);
 
-        GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS ? PageKind.joinSoles(points(pg)) : points(pg), PAGE_INK, pg.version());
+        GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS
+                ? PageKind.joinSoles(points(toeSeal(pg, com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(stack)))) : points(pg), PAGE_INK, pg.version());
         if (r.ring() == null) return;
         if (!r.closed()) {
             LOGGER.debug("[page] {}", GlyphService.describeOpen(r));
@@ -428,6 +429,45 @@ public final class PageService {
     }
 
     /** A stable fingerprint of a sole page: its strokes' ink and points, rounded so a save and reload keep it. */
+    /** The forefoot seal of a pair of soles: every stroke not wholly on the heels. */
+    public static Page toeSeal(Page pg, boolean reinforced) {
+        PageKind.Soles soles = PageKind.Soles.of(reinforced);
+        return new Page(pg.strokes().stream().filter(s -> !soles.onHeel(s.pts())).toList(), pg.version());
+    }
+
+    /** The heel seal of a pair of soles: the strokes wholly on the heels. */
+    public static Page heelSeal(Page pg, boolean reinforced) {
+        PageKind.Soles soles = PageKind.Soles.of(reinforced);
+        return new Page(pg.strokes().stream().filter(s -> soles.onHeel(s.pts())).toList(), pg.version());
+    }
+
+    /**
+     * How hard the heel seal drives its witch through the air, 0.6 (a small seal) to 1 (one filling the heels), or -1
+     * when the heels carry none that works: a closed ring round a sigil of wind. Without it the forefoot seal only holds
+     * her up, and she drifts.
+     */
+    public static double heelThrust(Page heel, boolean reinforced) {
+        if (heel.isEmpty()) return -1;
+        GlyphReading r = GlyphAnalyzer.analyze(PageKind.joinSoles(points(heel)), PAGE_INK, heel.version());
+        if (r.ring() == null || !r.closed() || !windy(r.sigil())) return -1;
+        double full = PageKind.Soles.of(reinforced).heelRadius();
+        double t = Math.max(0, Math.min(1, (r.ring().radius() - full * 0.45) / (full * 0.55)));
+        return 0.6 + 0.4 * t;
+    }
+
+    private static boolean windy(com.fimkov.witchsatelier.glyph.model.Sigil s) {
+        return s == com.fimkov.witchsatelier.glyph.model.Sigil.WIND || s == com.fimkov.witchsatelier.glyph.model.Sigil.WIND_UNDERFOOT
+                || s == com.fimkov.witchsatelier.glyph.model.Sigil.AERIFORMS;
+    }
+
+    /** Sole prints proven since the soles carried two seals are salted, so shoes lit before keep flying as they did. */
+    static final int SEALS_SALT = 0x5EA15;
+
+    /** The print of the glyph on these shoes' soles (for tests). */
+    public static int soleFingerprintOf(ItemStack boots) {
+        return soleFingerprint(pages(boots, PageKind.BOOTS).page(0));
+    }
+
     static int soleFingerprint(Page pg) {
         int h = pg.version();
         for (PageStroke s : pg.strokes()) {
@@ -447,9 +487,16 @@ public final class PageService {
         }
         ItemStack boots = player.getItemBySlot(EquipmentSlot.FEET);
         if (PageKind.of(boots) != PageKind.BOOTS || !boots.has(ModComponents.GLYPH_PAGES.get())) return;
-        Page pg = pages(boots, PageKind.BOOTS).page(0);
+        Page whole = pages(boots, PageKind.BOOTS).page(0);
+        boolean wide = com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(boots);
+        Page pg = toeSeal(whole, wide), heel = heelSeal(whole, wide);
+        double thrust = heelThrust(heel, wide);
         GlyphReading r = GlyphAnalyzer.analyze(PageKind.joinSoles(points(pg)), PAGE_INK, pg.version());
-        if (r.ring() == null || !r.closed()) return;
+        if (r.ring() == null || !r.closed()) {
+            // the heel seal alone: nothing holds her up, the heels only throw her forward
+            if (thrust > 0) leap(player, thrust);
+            return;
+        }
         double len = 0, pot = 0, dur = 0, mis = 0;
         for (int i : r.usedStrokes()) {
             PageStroke s = pg.strokes().get(i);
@@ -478,18 +525,34 @@ public final class PageService {
             return;
         }
         var spell = GlyphService.startSpell(level, null, program, player, true);
-        int print = soleFingerprint(pg);
+        int print = soleFingerprint(whole);
         Integer proven = boots.get(ModComponents.SOLES_PROVEN.get());
+        // shoes lit before the soles carried two seals: their one seal flies as it always did
+        boolean before = heel.isEmpty() && proven != null && proven == print;
         // the misfire roll belongs to a glyph's first lighting, as on plates and pages: not to every click of the heels
-        spell.quiet = proven != null && proven == print;
-        if (!spell.quiet) boots.set(ModComponents.SOLES_PROVEN.get(), print);
+        spell.quiet = before || (proven != null && proven == (print ^ SEALS_SALT));
+        if (!spell.quiet) boots.set(ModComponents.SOLES_PROVEN.get(), print ^ SEALS_SALT);
+        spell.soleThrust = before ? 1 : thrust;
         spell.worn = true;
         spell.soleNeatness = com.fimkov.witchsatelier.spell.SoaringSpeed.neatness(r);
-        spell.soleRing = com.fimkov.witchsatelier.spell.SoaringSpeed.ringShare(r);
+        spell.soleRing = heel.isEmpty() ? com.fimkov.witchsatelier.spell.SoaringSpeed.ringShare(r)
+                : com.fimkov.witchsatelier.spell.SoaringSpeed.toeRingShare(r);
 
         if (program.form() == Form.LIFT) spell.ticksLeft = Integer.MAX_VALUE / 2;
         MagicTrigger.cast(player, program, "boots");
         LOGGER.debug("[boots] {}", program.summary());
+    }
+
+    /** The heels clicked with only the heel seal working: a leap forward and up, and then she falls as anyone does. */
+    static void leap(ServerPlayer player, double thrust) {
+        Vec3 look = player.getLookAngle();
+        Vec3 flat = new Vec3(look.x, 0, look.z);
+        Vec3 fwd = flat.lengthSqr() > 1e-4 ? flat.normalize() : new Vec3(0, 0, 1);
+        player.setDeltaMovement(player.getDeltaMovement().add(fwd.scale(1.3 * thrust)).add(0, 0.55, 0));
+        player.hurtMarked = true;
+        ServerLevel level = player.serverLevel();
+        level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BREEZE_JUMP, SoundSource.PLAYERS, 0.8f, 1.3f);
+        com.fimkov.witchsatelier.spell.FlightPuffs.relay(player, (byte) 1);
     }
 
     public static boolean hasBootsGlyph(net.minecraft.world.entity.player.Player p) {

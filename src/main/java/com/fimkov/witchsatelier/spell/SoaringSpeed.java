@@ -93,6 +93,17 @@ public final class SoaringSpeed {
         return ramp(ringRadius, plain * 1.02, wide * 0.97);
     }
 
+    /**
+     * {@link #ringShare(double)} for a forefoot seal beside a heel seal: nothing up to the ring the plain soles' guide
+     * draws under the forefoot, all of it from close to the reinforced soles' one.
+     */
+    public static double toeRingShare(GlyphReading r) {
+        if (r == null || r.ring() == null) return 0;
+        double plain = com.fimkov.witchsatelier.glyph.page.PageKind.Soles.PLAIN.toeRadius();
+        double wide = com.fimkov.witchsatelier.glyph.page.PageKind.Soles.REINFORCED.toeRadius();
+        return ramp(r.ring().radius(), plain * 1.02, wide * 0.97);
+    }
+
     /** {@link #ringShare(double)} of a reading (the joined soles' glyph); 0 without a ring. */
     public static double ringShare(GlyphReading r) {
         return r == null || r.ring() == null ? 0 : ringShare(r.ring().radius());

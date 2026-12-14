@@ -187,7 +187,7 @@ public class PageScreen extends Screen {
             float y = -(py - cy) / r;
             float hw = s.halfWidth(y);
             if (hw <= 0) continue;
-            boolean heel = y < -0.55f * k;
+            boolean heel = y < s.heelTop();
             for (int side = -1; side <= 1; side += 2) {
                 float mid = cx + side * s.centre() * r;
                 int x0 = Math.round(mid - hw * r), x1 = Math.round(mid + hw * r);
@@ -197,7 +197,7 @@ public class PageScreen extends Screen {
                     g.fill(x0 + inset, py, x1 - inset, py + 1, heel ? 0xFFB29274 : 0xFFC9AB88);
                 }
             }
-            if (Math.abs(y + 0.55f * k) < 0.6f / r) {
+            if (Math.abs(y - s.heelTop()) < 0.6f / r) {
                 for (int side = -1; side <= 1; side += 2) {
                     float mid = cx + side * s.centre() * r;
                     g.fill(Math.round(mid - hw * r), py, Math.round(mid + hw * r), py + 1, 0xFF7A5A40);
@@ -272,7 +272,12 @@ public class PageScreen extends Screen {
         VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
 
         var guide = Awakening.guideFor(stack());
-        if (guide != null) renderGuide(vc, m, guide, cx, cy, r, k == PageKind.BOOTS ? PageKind.Soles.of(reinforced()).guideScale() : 0);
+        if (guide != null && k == PageKind.BOOTS) {
+            // two seals: the flight seal under the forefoot, the small one that drives it on the heels
+            PageKind.Soles soles = PageKind.Soles.of(reinforced());
+            renderSoleGuide(vc, m, guide, cx, cy, r, soles.toeRadius(), soles.toeCentre());
+            renderSoleGuide(vc, m, GlyphLibrary.SYLPH_HEEL, cx, cy, r, soles.heelRadius(), soles.heelCentre());
+        } else if (guide != null) renderGuide(vc, m, guide, cx, cy, r, 0);
         if (k == PageKind.GRIMOIRE && isBasics()) renderAnatomy(g, vc, m, cx, cy, r);
         if (k == PageKind.GRIMOIRE && isEntry(GlyphLibrary.IMAGINED_RING)) renderImaginedDiagram(g, vc, m, cx, cy, r);
 
@@ -1713,6 +1718,23 @@ public class PageScreen extends Screen {
         int a = (int) (60 + 30 * Math.sin(t * 2.2));
         for (var s : GlyphLibrary.fresh(guide).strokes()) {
             for (float[] part : soles > 0 ? PageKind.splitForSoles(s.pts(), soles) : List.of(s.pts())) {
+                line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_GLOW, (a / 4) << 24 | 0xE8C46A);
+                line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_LINE, a << 24 | 0xB8862E);
+            }
+        }
+    }
+
+    /** A guide glyph on the soles, its ring {@code radius} round ({@code y}, 0) of the joined soles, split over the two. */
+    private static void renderSoleGuide(VertexConsumer vc, Matrix4f m, GlyphLibrary.Recipe guide, float cx, float cy, float r,
+                                        float radius, float y) {
+        float w = (float) (PageService.PAGE_INK * r);
+        double t = Util.getMillis() / 1000.0;
+        int a = (int) (60 + 30 * Math.sin(t * 2.2));
+        float k = (float) (radius / GlyphLibrary.OUTER_RADIUS);
+        for (var s : GlyphLibrary.fresh(guide).strokes()) {
+            float[] p = s.pts().clone();
+            for (int i = 0; i + 1 < p.length; i += 2) { p[i] *= k; p[i + 1] = p[i + 1] * k + y; }
+            for (float[] part : PageKind.splitForSoles(p, 1)) {
                 line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_GLOW, (a / 4) << 24 | 0xE8C46A);
                 line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_LINE, a << 24 | 0xB8862E);
             }

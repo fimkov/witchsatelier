@@ -273,4 +273,42 @@ public final class BootsFlightGameTests {
         if (boots.getDamageValue() != damage) h.fail("wearing the glyph off damaged the shoes");
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
+    public static void bothSealsFlyAndDrive(GameTestHelper h) {
+        flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.twoSeals(true, true)), s -> {
+            if (!(s.soleThrust >= 0.6)) h.fail("the heel seal should drive the flight, thrust " + s.soleThrust);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
+    public static void forefootSealAloneOnlyHolds(GameTestHelper h) {
+        flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.twoSeals(true, false)), s -> {
+            if (s.soleThrust > 0) h.fail("with no heel seal nothing should drive her, thrust " + s.soleThrust);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
+    public static void heelSealAloneLeaps(GameTestHelper h) {
+        floor(h);
+        ServerPlayer p = witch(h);
+        p.setItemSlot(EquipmentSlot.FEET, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.twoSeals(false, true)));
+        h.startSequence()
+                .thenExecute(() -> PageService.handleBootsJoin(p))
+                .thenExecute(() -> {
+                    if (GlyphService.wornSpell(p.serverLevel(), p.getUUID()) != null) h.fail("the heel seal alone should not hold her up");
+                    if (p.getDeltaMovement().y < 0.4) h.fail("the heel seal alone should throw her up and forward: " + p.getDeltaMovement());
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
+    public static void shoesLitBeforeKeepFlying(GameTestHelper h) {
+        ItemStack boots = shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.neat());
+        // lit before the soles carried two seals: the proven print is the plain one
+        boots.set(ModComponents.SOLES_PROVEN.get(), PageService.soleFingerprintOf(boots));
+        flyAndCheck(h, boots, s -> {
+            if (s.soleThrust != 1) h.fail("shoes lit before should fly as they did, thrust " + s.soleThrust);
+        });
+    }
 }

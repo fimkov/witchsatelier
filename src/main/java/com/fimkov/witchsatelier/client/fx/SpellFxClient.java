@@ -62,6 +62,16 @@ public final class SpellFxClient {
         return 0;
     }
 
+    /** Soaring with no heel seal: held up on the air, rising and sinking, but only drifting across it. */
+    public static boolean soarHover(Entity e) {
+        for (Fx fx : FX.values()) {
+            Payloads.SpellFx p = fx.p;
+            if (fx.ended >= 0 || !e.getUUID().equals(p.caster()) || (p.mods() & GlyphService.WORN_FX) == 0) continue;
+            if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT) return (p.mods() & GlyphService.WORN_HOVER) != 0;
+        }
+        return false;
+    }
+
     public static boolean soaring(Entity e) {
         for (Fx fx : FX.values()) {
             Payloads.SpellFx p = fx.p;
