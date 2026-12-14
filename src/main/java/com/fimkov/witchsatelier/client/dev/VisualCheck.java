@@ -829,6 +829,7 @@ public final class VisualCheck {
         SHOTS.addAll(ItemShots.shots());
         SHOTS.addAll(BookShots.shots());
         SHOTS.addAll(GadgetShots.shots());
+        SHOTS.addAll(VaporShots.shots());
         String want = System.getProperty("witchsatelier.visualcheck", "all");
         if (want.equals("all")) {
             SHOTS.removeIf(s -> s.film() > 0 || ItemShots.owns(s));
@@ -1073,6 +1074,7 @@ public final class VisualCheck {
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
+        if (VaporShots.owns(now)) VaporShots.clientTick(mc, now, timer);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {
             int t = timer;
@@ -1161,6 +1163,7 @@ public final class VisualCheck {
         com.fimkov.witchsatelier.client.PenPoses.debugLocal(InteractionHand.OFF_HAND, null);
         WaymarkShots.finish(mc);
         RemoteShots.finish(mc);
+        VaporShots.finish(mc);
         mc.options.hideGui = !s.firstPerson();
         server.execute(() -> {
             ServerLevel l = server.overworld();

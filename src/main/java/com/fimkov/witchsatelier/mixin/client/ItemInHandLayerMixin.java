@@ -12,7 +12,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
-/** Shows the carried pen in the drawing hand of a player who draws on a held page (see {@link PenPoses}). */
+/**
+ * Shows the carried pen in the drawing hand of a player who draws on a held page (see {@link PenPoses}), and leaves the
+ * hands to the Vapor Bubble's own layer while it is held in both.
+ */
 @Mixin(ItemInHandLayer.class)
 public abstract class ItemInHandLayerMixin {
     @ModifyArg(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V",
@@ -21,6 +24,7 @@ public abstract class ItemInHandLayerMixin {
     private ItemStack witchsatelier$pen(LivingEntity entity, ItemStack stack, ItemDisplayContext context, HumanoidArm arm,
                                         PoseStack poseStack, MultiBufferSource buffer, int light) {
         ItemStack pen = PenPoses.penIn(entity, arm);
-        return pen != null ? pen : stack;
+        if (pen != null) return pen;
+        return com.fimkov.witchsatelier.client.VaporBubble.hides(entity, arm, stack) ? ItemStack.EMPTY : stack;
     }
 }

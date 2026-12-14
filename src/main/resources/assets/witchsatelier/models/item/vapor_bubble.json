@@ -9,70 +9,70 @@
     "display": {
       "thirdperson_righthand": {
         "rotation": [
-          80,
+          0,
           0,
           0
         ],
         "translation": [
           0,
-          1,
-          1.5
+          2,
+          1
         ],
         "scale": [
-          0.7,
-          0.7,
-          0.7
+          0.5,
+          0.5,
+          0.5
         ]
       },
       "thirdperson_lefthand": {
         "rotation": [
-          80,
+          0,
           0,
           0
         ],
         "translation": [
           0,
-          1,
-          1.5
+          2,
+          1
         ],
         "scale": [
-          0.7,
-          0.7,
-          0.7
+          0.5,
+          0.5,
+          0.5
         ]
       },
       "firstperson_righthand": {
         "rotation": [
-          15,
-          -30,
+          10,
+          -20,
           0
         ],
         "translation": [
-          -1.5,
-          4.5,
-          -2
+          -1,
+          4,
+          -1
         ],
         "scale": [
-          0.4,
-          0.4,
-          0.4
+          0.45,
+          0.45,
+          0.45
         ]
       },
       "firstperson_lefthand": {
         "rotation": [
-          15,
-          30,
+          10,
+          20,
           0
         ],
         "translation": [
-          1.5,
-          4.5,
-          -2
+          1,
+          4,
+          -1
         ],
         "scale": [
-          0.4,
-          0.4,
-          0.4
+          0.45,
+          0.45,
+          0.45
         ]
       },
       "head": {
@@ -102,30 +102,10 @@
       }
     },
     "ground": {
-      "parent": "minecraft:item/generated",
-      "textures": {
-        "layer0": "witchsatelier:item/vapor_bubble"
-      }
+      "parent": "witchsatelier:item/gadget/vapor_closed"
     },
     "fixed": {
-      "parent": "minecraft:item/generated",
-      "textures": {
-        "layer0": "witchsatelier:item/vapor_bubble"
-      }
+      "parent": "witchsatelier:item/gadget/vapor_closed"
     }
-  },
-  "overrides": [
-    {
-      "predicate": {
-        "witchsatelier:look": 2
-      },
-      "model": "witchsatelier:item/vapor_bubble_v2"
-    },
-    {
-      "predicate": {
-        "witchsatelier:look": 3
-      },
-      "model": "witchsatelier:item/vapor_bubble_v3"
-    }
-  ]
+  }
 }

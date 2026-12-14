@@ -3,32 +3,30 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.registry.ModItems;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * The client side of the small made things: the Vapor Bubble's trays, the Light Tracer Bangle on the wrist and the
- * Glyph Plate's lifting sheet. The Vapor Bubble's item model picks its look through the {@code look} property.
+ * The client side of the small made things: the Vapor Bubble's two saucers (see {@link VaporBubble}), the Light Tracer
+ * Bangle on the wrist and the Glyph Plate's lifting sheet.
  */
 public final class Gadgets {
     private Gadgets() {}
 
     public static void register(IEventBus modBus) {
         modBus.addListener((ModelEvent.RegisterAdditional e) -> {
-            VaporBubbleRenderer.registerAdditional(e);
+            VaporBubble.registerAdditional(e);
             GlyphPlateModels.registerAdditional(e);
         });
         modBus.addListener(GlyphPlateModels::wrap);
-        modBus.addListener((FMLClientSetupEvent e) -> e.enqueueWork(() -> {
-            ResourceLocation look = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "look");
-            ItemProperties.register(ModItems.VAPOR_BUBBLE.get(), look, (s, l, en, seed) -> VaporBubbleRenderer.look);
-        }));
         modBus.addListener((RegisterClientExtensionsEvent e) -> e.registerItem(new IClientItemExtensions() {
             private VaporBubbleRenderer renderer;
 
@@ -39,5 +37,11 @@ public final class Gadgets {
             }
         }, ModItems.VAPOR_BUBBLE.get()));
         NeoForge.EVENT_BUS.addListener(BangleHands::onRenderHand);
+        NeoForge.EVENT_BUS.addListener(VaporHands::onRenderHand);
+        NeoForge.EVENT_BUS.addListener(VaporStream::onRenderLevel);
+        modBus.addListener((EntityRenderersEvent.AddLayers e) -> {
+            for (var skin : e.getSkins())
+                if (e.getSkin(skin) instanceof PlayerRenderer pr) pr.addLayer(new VaporLayer(pr));
+        });
     }
 }
