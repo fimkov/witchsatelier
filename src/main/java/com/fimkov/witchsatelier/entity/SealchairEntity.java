@@ -75,7 +75,7 @@ public class SealchairEntity extends PathfinderMob {
         super.tick();
         if (!level().isClientSide && getPassengers().isEmpty() && tickCount > 2 && isAlive()) {
             BlockPos at = BlockPos.containing(getX(), getY() + 0.2, getZ());
-            if (!SealchairBlock.settle(level(), at, getYRot())) spawnAtLocation(new ItemStack(ModItems.SEALCHAIR.get()));
+            if (!SealchairBlock.settle(level(), at, getYRot(), position())) spawnAtLocation(new ItemStack(ModItems.SEALCHAIR.get()));
             if (level() instanceof ServerLevel sl)
                 sl.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 0.3, getZ(), 6, 0.3, 0.05, 0.3, 0.01);
             discard();

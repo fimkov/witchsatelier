@@ -11,7 +11,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -105,7 +107,27 @@ public class SealchairBlock extends BaseEntityBlock {
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.LivingEntity by, ItemStack stack) {
+        // set down by hand it settles onto its spot as it does when its rider gets up, turning from the way she faced
+        if (!level.isClientSide && by != null) level.blockEvent(pos, this, SETTLE, pack(by.getYRot() + 180, 0, 0));
+    }
+
+    /** The block event a chair sends when it settles: from which way it faced and where it stood, off its block. */
+    public static final int SETTLE = 1;
+
+    static int pack(float yaw, double dx, double dz) {
+        int y = Math.floorMod(Math.round(yaw), 360);
+        int x = Mth.clamp((int) Math.round(dx * 16), -15, 15) + 16, z = Mth.clamp((int) Math.round(dz * 16), -15, 15) + 16;
+        return y | x << 9 | z << 14;
+    }
+
     public static boolean settle(Level level, BlockPos near, float yaw) {
+        return settle(level, near, yaw, null);
+    }
+
+    /** Settles a chair that stood at {@code from} back into a block near there, facing the nearest way to {@code yaw}. */
+    public static boolean settle(Level level, BlockPos near, float yaw, net.minecraft.world.phys.Vec3 from) {
         BlockState state = ModBlocks.SEALCHAIR.get().defaultBlockState().setValue(FACING, Direction.fromYRot(yaw));
         BlockPos[] tries = {near, near.above(), near.below(), near.north(), near.south(), near.east(), near.west()};
         for (BlockPos p : tries) {
@@ -114,14 +136,32 @@ public class SealchairBlock extends BaseEntityBlock {
             if (!level.getBlockState(p.below()).isFaceSturdy(level, p.below(), Direction.UP)) continue;
             level.setBlock(p, state, Block.UPDATE_ALL);
             level.playSound(null, p, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.9f, 0.9f);
+            double dx = from == null ? 0 : from.x - (p.getX() + 0.5), dz = from == null ? 0 : from.z - (p.getZ() + 0.5);
+            level.blockEvent(p, state.getBlock(), SETTLE, pack(yaw, dx, dz));
             return true;
         }
         return false;
     }
 
     public static class Entity extends BlockEntity {
+        /** Client only, for the settling: when it settled (game time, or -1), the way it faced and where it stood. */
+        public long settledAt = -1;
+        public float settledYaw, settledDx, settledDz;
+
         public Entity(BlockPos pos, BlockState state) {
             super(ModBlocks.SEALCHAIR_BE.get(), pos, state);
+        }
+
+        @Override
+        public boolean triggerEvent(int id, int param) {
+            if (id != SETTLE) return super.triggerEvent(id, param);
+            if (level != null && level.isClientSide) {
+                settledAt = level.getGameTime();
+                settledYaw = param & 511;
+                settledDx = (((param >> 9) & 31) - 16) / 16f;
+                settledDz = (((param >> 14) & 31) - 16) / 16f;
+            }
+            return true;
         }
     }
 }
