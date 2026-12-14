@@ -173,37 +173,6 @@ public class PageScreen extends Screen {
         return k.round ? p[0] * p[0] + p[1] * p[1] <= 1.0f : Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1;
     }
 
-    private void renderSoles(GuiGraphics g, float cx, float cy, float r) {
-        PageKind.Soles s = PageKind.Soles.PLAIN;
-        float k = s.reach() / PageKind.Soles.PLAIN.reach();
-        int top = Math.round(cy - r * s.reach()), bottom = Math.round(cy + r * s.reach());
-        for (int py = top; py <= bottom; py++) {
-            float y = -(py - cy) / r;
-            float hw = s.halfWidth(y);
-            if (hw <= 0) continue;
-            boolean heel = y < s.heelTop();
-            for (int side = -1; side <= 1; side += 2) {
-                float mid = cx + side * s.centre() * r;
-                int x0 = Math.round(mid - hw * r), x1 = Math.round(mid + hw * r);
-                g.fill(x0, py, x1, py + 1, 0xFF5B3F2C);
-                int inset = Math.max(2, Math.round(r * 0.035f));
-                if (x1 - x0 > inset * 2 && s.halfWidth(y + inset / r) > 0 && s.halfWidth(y - inset / r) > 0) {
-                    g.fill(x0 + inset, py, x1 - inset, py + 1, heel ? 0xFFB29274 : 0xFFC9AB88);
-                }
-            }
-            if (Math.abs(y - s.heelTop()) < 0.6f / r) {
-                for (int side = -1; side <= 1; side += 2) {
-                    float mid = cx + side * s.centre() * r;
-                    g.fill(Math.round(mid - hw * r), py, Math.round(mid + hw * r), py + 1, 0xFF7A5A40);
-                }
-            }
-        }
-
-        for (int py = Math.round(cy - r * 0.9f * k); py < Math.round(cy + r * 0.9f * k); py += 6) {
-            g.fill(Math.round(cx) - 1, py, Math.round(cx) + 1, py + 3, 0x66FFF2D8);
-        }
-    }
-
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -211,12 +180,8 @@ public class PageScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        if (DrawSurface.on()) {
-            if (DrawSurface.look != 2) renderBlurredBackground(partialTick);
-            DrawSurface.background(g, width, height);
-            return;
-        }
-        g.fill(0, 0, width, height, 0x55000000);
+        renderBlurredBackground(partialTick);
+        DrawSurface.background(g, width, height);
     }
 
     @Override
@@ -239,7 +204,7 @@ public class PageScreen extends Screen {
         if (k.book()) {
             r = Math.min(r, width / 4.5f);
             cx = width / 2f + r;
-            if (DrawSurface.on()) DrawSurface.shadowBox(g, width / 2f - 2.1f * r, cy - 1.1f * r, width / 2f + 2.1f * r, cy + 1.15f * r, r, false);
+            DrawSurface.shadowBox(g, width / 2f - 2.1f * r, cy - 1.1f * r, width / 2f + 2.1f * r, cy + 1.15f * r, r, false);
             renderBookBody(g, width / 2f, cy, r);
             renderExplanation(g, width / 2f - r, cy, r);
         }
@@ -248,27 +213,30 @@ public class PageScreen extends Screen {
         String tex = k == PageKind.PLATE ? "page_plate" : k.round ? "page_round" : k == PageKind.BOOK || k.book() ? "page_book" : "page_square";
         int size = Math.round(r * 2);
         RenderSystem.enableBlend();
+        // where the hand that holds the thing takes it, at its left edge; none for the sheet lying on its desk
+        float holdX = Float.NaN, holdY = 0;
         if (k == PageKind.BOOTS) {
-            if (DrawSurface.on()) DrawSurface.soles(g, cx, cy, r);
-            else renderSoles(g, cx, cy, r);
-        } else if (k == PageKind.ARTIFACT && DrawSurface.on()) {
-            DrawSurface.artifact(g, stack(), cx, cy, r);
+            DrawSurface.soles(g, cx, cy, r);
+            PageKind.Soles soles = PageKind.Soles.PLAIN;
+            holdX = cx - r * (soles.centre() + soles.halfWidth(-0.25f));
+            holdY = cy + r * 0.25f;
         } else if (k == PageKind.ARTIFACT) {
-            ItemStack it = stack();
-            boolean upright = it.getItem() instanceof TieredItem || it.is(ModItems.TENT_STAFF.get());
-            float big = r * (upright ? 2.5f : 2.1f);
-            g.pose().pushPose();
-            g.pose().translate(cx, cy, 0);
-            if (upright) g.pose().mulPose(Axis.ZP.rotationDegrees(-45));
-            g.pose().scale(big / 16f, big / 16f, 1f);
-            g.pose().translate(-8, -8, 0);
-            g.renderItem(it, 0, 0);
-            g.pose().popPose();
+            ArtifactFaces.Face face = ArtifactFaces.render(g, stack(), cx, cy, r);
+            holdX = cx + face.holdU() * r;
+            holdY = cy - face.holdV() * r;
         } else {
             ResourceLocation texLoc = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/" + tex + ".png");
-            if (DrawSurface.on() && !k.book()) DrawSurface.underPage(g, texLoc, cx, cy, r);
+            // the pages still to come show as the page's thickness; the quire's are under it, not a bar at its side
+            if (!k.book()) DrawSurface.underPage(g, texLoc, cx, cy, r, Math.min(6, Math.max(0, pageCount() - 1 - page) / 3));
             g.blit(texLoc, Math.round(cx - r), Math.round(cy - r), size, size, 0, 0, 256, 256, 256, 256);
-            if (DrawSurface.on() && k != PageKind.PLATE) {
+            if (k.book()) {
+                holdX = width / 2f - 2 * r;
+                holdY = cy + r * 0.72f;
+            } else if (sheet == null) {
+                holdX = cx - r * (k.round ? 0.94f : 1f);
+                holdY = cy + r * (k.round ? 0.34f : 0.55f);
+            }
+            if (k != PageKind.PLATE) {
                 DrawSurface.paperOver(g, cx, cy, r, k.round);
                 if (k.book()) DrawSurface.paperOver(g, cx - 2 * r, cy, r, false);
             }
@@ -280,11 +248,14 @@ public class PageScreen extends Screen {
         VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
 
         var guide = Awakening.guideFor(stack());
+        guideButton = guide != null;
+        if (guide != null && !GuideToggle.shown(k)) guide = null;
         if (guide != null && k == PageKind.BOOTS) {
             // two seals: the flight seal under the forefoot, the small one that drives it on the heels
             PageKind.Soles soles = PageKind.Soles.PLAIN;
-            renderSoleGuide(vc, m, guide, cx, cy, r, soles.toeRadius(), soles.toeCentre());
-            renderSoleGuide(vc, m, GlyphLibrary.SYLPH_HEEL, cx, cy, r, soles.heelRadius(), soles.heelCentre());
+            renderSoleGuide(vc, m, guide, cx, cy, r, soles.toeRadius(), soles.toeCentre(), 1);
+            // the heel seal is small: drawn stronger, or it is lost on the darker heel leather
+            renderSoleGuide(vc, m, GlyphLibrary.SYLPH_HEEL, cx, cy, r, soles.heelRadius(), soles.heelCentre(), 2.2f);
         } else if (guide != null) renderGuide(vc, m, guide, cx, cy, r, 0);
         if (k == PageKind.GRIMOIRE && isBasics()) renderAnatomy(g, vc, m, cx, cy, r);
         if (k == PageKind.GRIMOIRE && isEntry(GlyphLibrary.IMAGINED_RING)) renderImaginedDiagram(g, vc, m, cx, cy, r);
@@ -320,10 +291,8 @@ public class PageScreen extends Screen {
         }
         g.flush();
         g.pose().popPose();
-        if (DrawSurface.on()) {
-            float hx = k.book() ? width / 2f - 2 * r : k == PageKind.BOOTS ? cx - r * 0.95f : k == PageKind.ARTIFACT ? cx - r * 0.72f : cx - r * (k.round ? 0.9f : 1f);
-            DrawSurface.holdingHand(g, hx + r * 0.06f, cy + r * (k == PageKind.BOOTS ? 0.25f : 0.6f), r, width, height);
-        }
+        if (!Float.isNaN(holdX)) DrawSurface.holdingHand(g, holdX, holdY, r, width, height);
+        if (guideButton) renderGuideButton(g, k, cx, cy, r, mouseX, mouseY);
         updateLean(mouseX);
         if (erasing) renderRubCursor(g, mouseX, mouseY, r, 1);
         else {
@@ -337,10 +306,54 @@ public class PageScreen extends Screen {
         if (k.book()) renderGutter(g, width / 2f, cy, r);
         int count = pageCount();
         if (count > 1) {
-            if (!k.book()) renderPageEdges(g, cx, cy, r, count, k.round);
+            if (!k.book() && !k.round) renderPageEdges(g, cx, cy, r, count, false);
             renderBookmark(g, k.book() ? cx - r * 1.6f : cx, cy, r, page + 1);
         }
         renderFlip(g, k, cx, cy, r);
+    }
+
+    /** Whether the open thing has a guide to hide or show, and where its button is (x0, y0, x1, y1). */
+    private boolean guideButton;
+    private final int[] guideRect = new int[4];
+
+    /**
+     * The guide's switch: a small round tag at the upper right of the thing with a ring on it, lit when the guide shows
+     * and struck through when it is hidden. H does the same.
+     */
+    private void renderGuideButton(GuiGraphics g, PageKind k, float cx, float cy, float r, int mouseX, int mouseY) {
+        boolean on = GuideToggle.shown(k);
+        int s = Math.max(14, Math.round(r * 0.2f));
+        int x0 = Math.min(width - s - 4, Math.round(cx + r * 1.12f)), y0 = Math.max(4, Math.round(cy - r * 1.18f));
+        guideRect[0] = x0; guideRect[1] = y0; guideRect[2] = x0 + s; guideRect[3] = y0 + s;
+        boolean over = mouseX >= x0 && mouseX < x0 + s && mouseY >= y0 && mouseY < y0 + s;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 500);
+        Matrix4f m = g.pose().last().pose();
+        VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
+        float mx = x0 + s / 2f, my = y0 + s / 2f;
+        disc(vc, m, mx + 1, my + 1.5f, s / 2f, 0x60000000, 24);
+        disc(vc, m, mx, my, s / 2f, over ? 0xFF6E4A2C : 0xFF4E3420, 24);
+        disc(vc, m, mx, my, s / 2f - 1.5f, over ? 0xFFF4E8CC : 0xFFE6D6B2, 24);
+        int ink = on ? 0xFFC8902E : 0xFF8A7A66;
+        ring(vc, m, mx, my, s * 0.27f, Math.max(1.5f, s * 0.09f), ink, 24);
+        for (int i = 0; i < 4; i++) {
+            double a = Math.PI / 4 + i * Math.PI / 2;
+            disc(vc, m, mx + (float) Math.cos(a) * s * 0.27f, my + (float) Math.sin(a) * s * 0.27f, Math.max(1, s * 0.07f), ink, 8);
+        }
+        if (!on) {
+            float hw = Math.max(1f, s * 0.06f), d = s * 0.32f;
+            quad(vc, m, mx - d - hw, my - d + hw, mx + d - hw, my + d + hw, mx + d + hw, my + d - hw, mx - d + hw, my - d - hw, 0xFF7A2E22);
+        }
+        g.flush();
+        g.pose().popPose();
+        if (over) g.renderTooltip(font, Component.translatable(on ? "screen.witchsatelier.guide.hide" : "screen.witchsatelier.guide.show"), mouseX, mouseY);
+    }
+
+    private void toggleGuide() {
+        PageKind k = kind();
+        if (k == null) return;
+        GuideToggle.toggle(k);
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.6f, 0.4f));
     }
 
     private static final long FLIP_MS = 420;
@@ -568,14 +581,19 @@ public class PageScreen extends Screen {
         }
         y += headingHeight(head.size(), part == 0);
         g.fill(x0, y - 3, x0 + w, y - 2, 0x553A2A1A);
-        int top = y, step = font.lineHeight + 1;
+        int top = y;
+        float step = (font.lineHeight + 1) * BODY_SCALE, ly = y;
         for (int i = span[0]; i < span[1]; i++) {
-            if (y > cy + r * 0.86f) break;
-            g.drawString(font, Language.getInstance().getVisualOrder(flow.lines().get(i)), x0, y, 0xFF3B2A1E, false);
-            y += step;
+            if (ly > cy + r * 0.86f) break;
+            g.pose().pushPose();
+            g.pose().translate(x0, ly, 0);
+            g.pose().scale(BODY_SCALE, BODY_SCALE, 1);
+            g.drawString(font, Language.getInstance().getVisualOrder(flow.lines().get(i)), 0, 0, 0xFF3B2A1E, false);
+            g.pose().popPose();
+            ly += step;
         }
         if (more) {
-            int slot = top + (Math.max(1, part == 0 ? flow.first() : flow.rest()) - 1) * step;
+            int slot = Math.round(top + (Math.max(1, part == 0 ? flow.first() : flow.rest()) - 1) * step);
             continuedMark(g, x0 + w, slot + font.lineHeight / 2f, r, 1);
         }
     }
@@ -588,6 +606,8 @@ public class PageScreen extends Screen {
     }
 
     private static final float TITLE_SCALE = 1.35f;
+    /** The grimoire's running text, a size up from the game's own so it reads on the page without peering. */
+    private static final float BODY_SCALE = 1.2f;
 
     /**
      * An entry's title wrapped to the page: large on its first spread, as a small running head on the
@@ -601,20 +621,21 @@ public class PageScreen extends Screen {
         return Math.round(font.lineHeight * (first ? TITLE_SCALE : 1f) * Math.max(1, lines)) + 6;
     }
 
-    private static int linesBetween(int y0, float limit, int step) {
+    private static int linesBetween(int y0, float limit, float step) {
         return y0 > limit ? 0 : (int) ((limit - y0) / step) + 1;
     }
 
     /** Wraps an entry's text with the real font at the current page size; called every frame, so a resize or a new GUI scale or language lays it out again. */
     private Flow flow(String entry) {
         float r = bookRadius(), cy = height / 2f, limit = cy + r * 0.86f;
-        int w = Math.round(r * 1.6f), top = Math.round(cy - r * 0.8f), step = font.lineHeight + 1;
+        int w = Math.round(r * 1.6f), top = Math.round(cy - r * 0.8f);
+        float step = (font.lineHeight + 1) * BODY_SCALE;
         Component title = Component.translatable("glyph.witchsatelier." + entry);
         int first = linesBetween(top + headingHeight(heading(title, w, true).size(), true), limit, step);
         int rest = linesBetween(top + headingHeight(heading(title, w, false).size(), false), limit, step);
         List<FormattedText> lines = new ArrayList<>();
         List<Boolean> hard = new ArrayList<>();
-        font.getSplitter().splitLines(Component.translatable("glyph.witchsatelier." + entry + ".desc"), w, Style.EMPTY, (t, wrapped) -> {
+        font.getSplitter().splitLines(Component.translatable("glyph.witchsatelier." + entry + ".desc"), Math.round(w / BODY_SCALE), Style.EMPTY, (t, wrapped) -> {
             lines.add(t);
             hard.add(!wrapped);
         });
@@ -813,6 +834,10 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        if (guideButton && x >= guideRect[0] && x < guideRect[2] && y >= guideRect[1] && y < guideRect[3]) {
+            toggleGuide();
+            return true;
+        }
         if (kind() == PageKind.PALM_QUIRE && pageCount() > 0) {
             boolean onSlip = x >= slipRect[0] && x < slipRect[2] && y >= slipRect[1] && y < slipRect[3];
             if (button == 0 && onSlip) {
@@ -930,6 +955,10 @@ public class PageScreen extends Screen {
             else if (key == GLFW.GLFW_KEY_BACKSPACE && !naming.isEmpty()) naming = naming.substring(0, naming.length() - 1);
             return true;
         }
+        if (key == GLFW.GLFW_KEY_H && guideButton) {
+            toggleGuide();
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_N && kind() == PageKind.PALM_QUIRE && pageCount() > 0) {
             startNaming();
             return true;
@@ -979,28 +1008,33 @@ public class PageScreen extends Screen {
     }
 
     private void renderNameSlip(GuiGraphics g, float cx, float cy, float r) {
-        float top = cy + r * 0.84f, bottom = cy + r * 1.17f, half = r * 0.47f, inset = r * 0.03f;
+        // a paper slip tucked under the page, its lower part showing with the page's name written large on it
+        float top = cy + r * 0.84f, bottom = cy + r * 1.3f, half = r * 0.55f, inset = r * 0.03f;
         slipRect[0] = Math.round(cx - half);
         slipRect[1] = Math.round(cy + r * 0.98f);
         slipRect[2] = Math.round(cx + half);
         slipRect[3] = Math.round(bottom);
         Matrix4f m = g.pose().last().pose();
         VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
+        quad(vc, m, cx - half + 2, top + 3, cx - half + inset + 2, bottom + 3, cx + half - inset + 2, bottom + 3, cx + half + 2, top + 3, 0x50000000);
         quad(vc, m, cx - half - 1, top - 1, cx - half + inset - 1, bottom + 1, cx + half - inset + 1, bottom + 1, cx + half + 1, top - 1, 0xFF8A5A32);
-        quad(vc, m, cx - half, top, cx - half + inset, bottom, cx + half - inset, bottom, cx + half, top, 0xFFECDFBD);
+        quad(vc, m, cx - half, top, cx - half + inset, bottom, cx + half - inset, bottom, cx + half, top, 0xFFF2E6C6);
         g.flush();
         String name = naming != null ? naming : PageService.quireName(stack(), page);
         boolean caret = naming != null && (Util.getMillis() / 500) % 2 == 0;
-        float ty = cy + r * 1.03f + (bottom - cy - r * 1.03f - font.lineHeight) / 2f;
         String shown = name + (caret ? "|" : naming != null ? " " : "");
-        if (name.isEmpty() && naming == null) {
-            Component hint = Component.translatable("screen.witchsatelier.quire.name_hint");
-            g.drawString(font, hint, Math.round(cx - font.width(hint) / 2f), Math.round(ty), 0x606A4A30, false);
-        } else {
-            int w = font.width(name);
-            g.drawString(font, shown, Math.round(cx - w / 2f), Math.round(ty), 0xFF3B2A1E, false);
-        }
-        if (naming != null) g.fill(Math.round(cx - half * 0.75f), Math.round(ty + font.lineHeight + 1), Math.round(cx + half * 0.75f), Math.round(ty + font.lineHeight + 2), 0x803B2A1E);
+        Component text = name.isEmpty() && naming == null ? Component.translatable("screen.witchsatelier.quire.name_hint") : Component.literal(shown);
+        int tw = font.width(name.isEmpty() && naming == null ? text.getString() : name);
+        float room = half * 1.8f;
+        float scale = Math.max(1f, Math.min(1.6f, Math.min(room / Math.max(1, tw), (bottom - cy - r * 1.02f) * 0.8f / font.lineHeight)));
+        float ty = cy + r * 1.02f + (bottom - cy - r * 1.02f - font.lineHeight * scale) / 2f;
+        int color = name.isEmpty() && naming == null ? 0xB06A4A30 : 0xFF2E1E12;
+        g.pose().pushPose();
+        g.pose().translate(cx - tw * scale / 2f, ty, 0);
+        g.pose().scale(scale, scale, 1);
+        g.drawString(font, text, 0, 0, color, false);
+        g.pose().popPose();
+        if (naming != null) g.fill(Math.round(cx - half * 0.75f), Math.round(ty + font.lineHeight * scale + 1), Math.round(cx + half * 0.75f), Math.round(ty + font.lineHeight * scale + 2), 0x803B2A1E);
     }
 
     @Override
@@ -1031,7 +1065,7 @@ public class PageScreen extends Screen {
         if (pen.isEmpty()) return;
         float scale = 2.2f;
         float press = drawing ? 1.5f : 0f;
-        if (DrawSurface.on()) DrawSurface.penHand(g, mouseX + press, mouseY + press, scale, radius(), width, height);
+        DrawSurface.penHand(g, mouseX + press, mouseY + press, scale, radius(), width, height);
         g.pose().pushPose();
         g.pose().translate(mouseX + press, mouseY + press, 300);
         g.pose().mulPose(Axis.ZP.rotationDegrees(-lean * 8f));
@@ -1772,10 +1806,10 @@ public class PageScreen extends Screen {
 
     /** A guide glyph on the soles, its ring {@code radius} round ({@code y}, 0) of the joined soles, split over the two. */
     private static void renderSoleGuide(VertexConsumer vc, Matrix4f m, GlyphLibrary.Recipe guide, float cx, float cy, float r,
-                                        float radius, float y) {
-        float w = (float) (PageService.PAGE_INK * r);
+                                        float radius, float y, float strength) {
+        float w = (float) (PageService.PAGE_INK * r) * (strength > 1 ? 1.25f : 1f);
         double t = Util.getMillis() / 1000.0;
-        int a = (int) (60 + 30 * Math.sin(t * 2.2));
+        int a = Math.min(255, (int) ((60 + 30 * Math.sin(t * 2.2)) * strength));
         float k = (float) (radius / GlyphLibrary.OUTER_RADIUS);
         for (var s : GlyphLibrary.fresh(guide).strokes()) {
             float[] p = s.pts().clone();

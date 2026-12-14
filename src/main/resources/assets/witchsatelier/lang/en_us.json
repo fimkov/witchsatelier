@@ -522,5 +522,7 @@
   "recruit.witchsatelier.bind": "Then hold still. Our brim, for always.",
   "recruit.witchsatelier.welcome": "Draw whatever you wish now. No one will ever tell you no again.",
   "recruit.witchsatelier.yes": "Yes",
-  "recruit.witchsatelier.no": "No"
+  "recruit.witchsatelier.no": "No",
+  "screen.witchsatelier.guide.hide": "Hide the guide (H)",
+  "screen.witchsatelier.guide.show": "Show the guide (H)"
 }

@@ -31,23 +31,13 @@ import org.joml.Matrix4f;
  * How the thing drawn on is shown on the page screen: the object itself, solid, with its edge, its thickness and its
  * shadow, the world behind it softened, the hand that holds it and the hand with the pen. Only the look: where the page
  * lies on screen and how the cursor maps onto it is the screen's own and stays as it is.
- * <p>
- * {@link #look} picks the presentation: 0 the old flat page over the world, 1 held close up in the hands, 2 laid on a
- * desk seen from above, 3 floating in a dark vignette with a soft shadow.
  */
 public final class DrawSurface {
     private DrawSurface() {}
 
-    public static int look = 1;
-
     private static final ResourceLocation FIBRE_SQUARE = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "dynamic/page_fibre_square");
     private static final ResourceLocation FIBRE_ROUND = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "dynamic/page_fibre_round");
-    private static final ResourceLocation DESK = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "dynamic/draw_desk");
     private static boolean made;
-
-    public static boolean on() {
-        return look > 0;
-    }
 
     // ---- textures, drawn here pixel by pixel ---------------------------------------------------------------------
 
@@ -61,7 +51,6 @@ public final class DrawSurface {
         var tm = Minecraft.getInstance().getTextureManager();
         tm.register(FIBRE_SQUARE, new DynamicTexture(fibres(false)));
         tm.register(FIBRE_ROUND, new DynamicTexture(fibres(true)));
-        tm.register(DESK, new DynamicTexture(desk()));
     }
 
     /** Paper fibres: a light mottle and short fibres, darker and lighter, mostly clear so the page shows through. */
@@ -93,62 +82,14 @@ public final class DrawSurface {
         return img;
     }
 
-    /** A writing desk's top: warm planks running across, their seams, grain and a few pegs. */
-    private static NativeImage desk() {
-        int n = 64;
-        NativeImage img = new NativeImage(n, n, true);
-        RandomSource rnd = RandomSource.create(7);
-        int[][] tones = {{0x8A, 0x5A, 0x34}, {0x7E, 0x51, 0x2E}, {0x94, 0x62, 0x3A}, {0x86, 0x57, 0x31}};
-        for (int plank = 0; plank < 4; plank++) {
-            int[] t = tones[plank];
-            int shift = rnd.nextInt(n);
-            for (int y = plank * 16; y < plank * 16 + 16; y++) {
-                for (int x = 0; x < n; x++) {
-                    int yy = y - plank * 16;
-                    float k = 1;
-                    // grain: long streaks along the plank
-                    int streak = (yy * 7 + ((x + shift) / 9) * 3) % 11;
-                    if (streak == 0) k = 0.9f;
-                    else if (streak == 5) k = 1.06f;
-                    if (yy == 0) k = 1.1f;
-                    if (yy == 15) k = 0.55f;
-                    img.setPixelRGBA(x, y, abgr(255, Math.min(255, (int) (t[0] * k)), Math.min(255, (int) (t[1] * k)), Math.min(255, (int) (t[2] * k))));
-                }
-            }
-            // a knot and the butt joint of the next board
-            int kx = rnd.nextInt(n), ky = plank * 16 + 5 + rnd.nextInt(6);
-            for (int dy = -1; dy <= 1; dy++) for (int dx = -2; dx <= 2; dx++)
-                if (Math.abs(dx) + Math.abs(dy) < 3) img.setPixelRGBA(Math.floorMod(kx + dx, n), ky + dy, abgr(255, 0x5E, 0x3A, 0x20));
-            int jx = (shift + 20) % n;
-            for (int y = plank * 16; y < plank * 16 + 15; y++) img.setPixelRGBA(jx, y, abgr(255, 0x4E, 0x31, 0x1A));
-            img.setPixelRGBA((jx + 2) % n, plank * 16 + 4, abgr(255, 0x3A, 0x28, 0x1E));
-            img.setPixelRGBA((jx + 2) % n, plank * 16 + 11, abgr(255, 0x3A, 0x28, 0x1E));
-        }
-        return img;
-    }
-
     // ---- the world behind ----------------------------------------------------------------------------------------
 
-    /** Behind the object: the world softened and dimmed (the screen blurs it before this), or the desk. */
+    /** Behind the object: the world softened (the screen blurs it before this) and dimmed towards the corners. */
     static void background(GuiGraphics g, int w, int h) {
         make();
         RenderSystem.enableBlend();
-        if (look == 2) {
-            float px = Math.max(2, Math.round(h / 110f));
-            int tile = Math.round(64 * px);
-            for (int y = -tile / 3; y < h; y += tile)
-                for (int x = -tile / 5; x < w; x += tile) g.blit(DESK, x, y, tile, tile, 0, 0, 64, 64, 64, 64);
-            // lamp light from the upper left, falling off to the corners
-            vignette(g, w * 0.42f, h * 0.4f, w * 0.75f, h * 0.95f, 0x00000000, 0xC0140A04);
-            vignette(g, w * 0.3f, h * 0.15f, w * 0.45f, h * 0.55f, 0x30FFD9A0, 0x00FFD9A0);
-        } else if (look == 3) {
-            g.fill(0, 0, w, h, 0x60080610);
-            vignette(g, w / 2f, h / 2f, w * 0.62f, h * 0.66f, 0x00000000, 0xE0050308);
-            vignette(g, w / 2f, h / 2f, w * 0.34f, h * 0.42f, 0x26FFE6B0, 0x00FFE6B0);
-        } else {
-            g.fill(0, 0, w, h, 0x40140C08);
-            vignette(g, w / 2f, h / 2f, w * 0.7f, h * 0.8f, 0x00000000, 0x9A0A0604);
-        }
+        g.fill(0, 0, w, h, 0x40140C08);
+        vignette(g, w / 2f, h / 2f, w * 0.7f, h * 0.8f, 0x00000000, 0x9A0A0604);
     }
 
     /** A soft ellipse shading from {@code inner} at its middle to {@code outer} at its rim and beyond, to the corners. */
@@ -186,17 +127,13 @@ public final class DrawSurface {
 
     // ---- under the page: shadow and thickness ---------------------------------------------------------------------
 
-    /** Where the shadow falls and how soft it is, for the look: x and y offset and spread in page radii, and darkness. */
+    /** Where the shadow falls and how soft it is: x and y offset and spread in page radii, and darkness. */
     private static float[] shadow() {
-        return switch (look) {
-            case 2 -> new float[]{0.03f, 0.045f, 0.025f, 0.2f};
-            case 3 -> new float[]{0.05f, 0.2f, 0.09f, 0.09f};
-            default -> new float[]{0.06f, 0.09f, 0.05f, 0.13f};
-        };
+        return new float[]{0.06f, 0.09f, 0.05f, 0.13f};
     }
 
     /** The page's shadow and the edge of its thickness, both cut from the page's own picture so they follow its outline. */
-    static void underPage(GuiGraphics g, ResourceLocation tex, float cx, float cy, float r) {
+    static void underPage(GuiGraphics g, ResourceLocation tex, float cx, float cy, float r, int extra) {
         RenderSystem.enableBlend();
         float[] s = shadow();
         for (int i = 4; i >= 0; i--) {
@@ -206,7 +143,7 @@ public final class DrawSurface {
             blitAt(g, tex, cx + r * s[0], cy + r * s[1], rr);
         }
         // the thickness: the paper's edge seen below and to the right, as when tipped a little towards the eye
-        int layers = Math.max(2, Math.round(r * (look == 2 ? 0.015f : 0.028f)));
+        int layers = Math.max(2, Math.round(r * 0.028f)) + extra;
         for (int i = layers; i >= 1; i--) {
             float k = 0.5f + 0.18f * (i % 2);
             RenderSystem.setShaderColor(k, k * 0.9f, k * 0.76f, 1);
@@ -399,47 +336,45 @@ public final class DrawSurface {
         return (h ^ h >>> 15) & 0x7FFFFFFF;
     }
 
-    // ---- an artifact, the thing itself ----------------------------------------------------------------------------
-
-    /** The artifact in the round, lit, its drawn face to the eye and turned a little so its edge shows; sized to fit. */
-    static void artifact(GuiGraphics g, ItemStack it, float cx, float cy, float r) {
-        Minecraft mc = Minecraft.getInstance();
-        boolean upright = it.getItem() instanceof TieredItem || it.is(ModItems.TENT_STAFF.get()) || it.is(ModItems.RAINCLEAVER.get());
-        boolean worn = it.is(ModItems.MIRROR_MANTLE.get());
-        // a long thing lies along the diagonal of its picture: stood up, its length is the picture's diagonal
-        float size = r * (upright ? 1.62f : worn ? 1.7f : 2.0f);
-        float blob = upright ? 0.18f : 0.4f;
-        shadowBox(g, cx - size * blob, cy - size * blob, cx + size * blob, cy + size * blob, r, true);
-        var model = mc.getItemRenderer().getModel(it, mc.level, mc.player, 0);
-        PoseStack ps = g.pose();
-        ps.pushPose();
-        ps.translate(cx, cy, 150);
-        if (upright) ps.mulPose(Axis.ZP.rotationDegrees(-45));
-        float tilt = look == 2 ? 6 : 14;
-        ps.mulPose(Axis.XP.rotationDegrees(-tilt));
-        ps.mulPose(Axis.YP.rotationDegrees(upright ? 0 : -tilt * 0.9f));
-        ps.scale(size, -size, size);
-        RenderSystem.enableDepthTest();
-        if (model.usesBlockLight()) Lighting.setupFor3DItems();
-        else Lighting.setupForFlatItems();
-        mc.getItemRenderer().render(it, ItemDisplayContext.NONE, false, ps, g.bufferSource(), 0xF000F0, OverlayTexture.NO_OVERLAY, model);
-        g.flush();
-        Lighting.setupFor3DItems();
-        ps.popPose();
-    }
-
     // ---- hands ----------------------------------------------------------------------------------------------------
 
     /**
-     * The hand that holds the thing: the player's own arm, from below at the left, its hand over the edge. On the desk
-     * it lies flat on the page's corner instead; floating, nothing holds it.
+     * The hand that holds the thing at its left edge: the player's own arm from below at the left, the thumb laid over the
+     * face and the tips of the curled fingers showing round the edge under it, all in the skin's own hand pixels.
      */
     static void holdingHand(GuiGraphics g, float edgeX, float edgeY, float r, int w, int h) {
-        if (look == 3) return;
-        float s = r * 0.95f;
-        float dx = look == 2 ? 0.35f : 0.55f, dy = -1;
-        float len = (float) Math.hypot(dx, dy);
-        arm(g, false, edgeX, edgeY, dx / len, dy / len, s, 420, look == 2 ? 30 : -25, w, h);
+        float dx = 0.5f, dy = -1, len = (float) Math.hypot(dx, dy);
+        arm(g, false, edgeX - r * 0.1f, edgeY + r * 0.16f, dx / len, dy / len, r * 0.95f, 420, -25, w, h);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        PlayerSkin skin = mc.player.getSkin();
+        boolean slim = skin.model() == PlayerSkin.Model.SLIM;
+        // the left hand's front face, its lowest four rows: the hand itself
+        int hu = 36, hv = 60, hw = slim ? 3 : 4;
+        float fw = r * 0.085f;
+        for (int i = 0; i < 3; i++) {
+            // fingertips curled round the edge, one under another below the thumb
+            finger(g, skin.texture(), hu, hv, hw, edgeX - fw * 0.4f, edgeY + fw * (1.1f + i * 1.05f), fw * 1.5f, fw, -4 + i * 6);
+        }
+        finger(g, skin.texture(), hu, hv, hw, edgeX - fw * 0.6f, edgeY - fw * 0.1f, r * 0.21f, fw * 1.15f, -28);
+    }
+
+    /** One finger or the thumb: a block of the skin's hand pixels with a dark outline, from (x, y) along {@code deg}. */
+    private static void finger(GuiGraphics g, ResourceLocation skin, int u, int v, int uw, float x, float y, float len, float wide, float deg) {
+        PoseStack ps = g.pose();
+        ps.pushPose();
+        ps.translate(x, y, 440);
+        ps.mulPose(Axis.ZP.rotationDegrees(deg));
+        RenderSystem.enableBlend();
+        RenderSystem.disableDepthTest();
+        int l = Math.round(len), half = Math.max(1, Math.round(wide / 2));
+        g.fill(-1, -half - 1, l + 1, half + 1, 0xFF2A1C14);
+        g.blit(skin, 0, -half, l, half * 2, u, v, uw, 4, 64, 64);
+        // the nail: a lighter block at the tip
+        int nail = Math.max(1, Math.round(wide * 0.35f));
+        g.fill(l - nail - 1, -half + 1, l - 1, half - 1, 0x40FFFFFF);
+        ps.popPose();
+        RenderSystem.enableDepthTest();
     }
 
     /** The pen hand: the player's right arm coming in from the lower right, its hand on the pen at the cursor. */
@@ -507,8 +442,8 @@ public final class DrawSurface {
      * wood it sits on top with a faint sheen along it.
      */
     static void inkLine(VertexConsumer vc, Matrix4f m, float[] pts, int n, float cx, float cy, float r, float w, int argb, boolean paper) {
-        if (look > 0 && paper) PageScreen.line(vc, m, pts, n, cx, cy, r, w * 1.7f, (Math.max(0, (argb >>> 24) / 7)) << 24 | (argb & 0xFFFFFF));
+        if (paper) PageScreen.line(vc, m, pts, n, cx, cy, r, w * 1.7f, (Math.max(0, (argb >>> 24) / 7)) << 24 | (argb & 0xFFFFFF));
         PageScreen.line(vc, m, pts, n, cx, cy, r, w, argb);
-        if (look > 0 && !paper) PageScreen.line(vc, m, pts, n, cx - w * 0.18f, cy - w * 0.22f, r, w * 0.28f, 0x38FFFFFF);
+        if (!paper) PageScreen.line(vc, m, pts, n, cx - w * 0.18f, cy - w * 0.22f, r, w * 0.28f, 0x38FFFFFF);
     }
 }
