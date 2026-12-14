@@ -1,0 +1,39 @@
+{
+  "parent": "witchsatelier:item/grimoire_3d",
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        35,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        3
+      ],
+      "scale": [
+        0.66,
+        0.66,
+        0.66
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        40,
+        -20,
+        10
+      ],
+      "translation": [
+        1,
+        5,
+        -2
+      ],
+      "scale": [
+        0.75,
+        0.75,
+        0.75
+      ]
+    }
+  }
+}
