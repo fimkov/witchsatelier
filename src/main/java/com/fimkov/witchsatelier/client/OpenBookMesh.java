@@ -55,9 +55,9 @@ public final class OpenBookMesh {
     }
 
     /** The palm quire is round: a pad of round leaves between two round boards, bound at one edge, strapped to the palm. */
-    static final Spec PALM_QUIRE = new Spec(tex("item/palm_quire_parts"), 0.15f, 0.156f, 0.022f, 0.008f,
-            Uv.px16(0, 1.5f, 8, 9.5f), Uv.px16(0, 1.5f, 8, 9.5f), Uv.px16(0, 11, 8, 12),
-            Uv.px16(16, 0, 8, 8), Uv.px16(8, 0, 16, 8), Uv.px16(8, 11, 16, 13), Uv.px16(0, 11, 8, 12), Uv.px16(0, 12, 8, 13), false, true);
+    static final Spec PALM_QUIRE = new Spec(tex("item/palm_quire_round"), 0.15f, 0.156f, 0.022f, 0.008f,
+            Uv.px16(0, 0, 5.5f, 5.5f), Uv.px16(0, 8, 5.5f, 13.5f), Uv.px16(0, 6, 8, 6.25f),
+            Uv.px16(11, 0, 5.5f, 5.5f), Uv.px16(5.5f, 0, 11, 5.5f), Uv.px16(0, 5.5f, 8, 6), Uv.px16(0, 6, 8, 6.25f), Uv.px16(0, 6.5f, 8, 7), false, true);
     static final Spec WITCH_GRIMOIRE = new Spec(tex("item/witch_grimoire_3d"), 0.22f, 0.30f, 0.04f, 0.013f,
             Uv.px16(0, 0, 8, 8), Uv.px16(0, 11, 8, 16), Uv.px16(11, 11, 16, 12),
             Uv.px16(8, 0, 12, 8), Uv.px16(12, 0, 16, 8), Uv.px16(0, 8, 8, 10), Uv.px16(0, 10, 8, 11), Uv.px16(10, 8, 11, 16), true, false);

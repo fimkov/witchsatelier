@@ -73,12 +73,28 @@ final class BookAnimShots {
             out.add(new VisualCheck.Shot(n + "film1p_" + id, 20, l -> hold(l, sc), EYE, 180, 8, true, FILM, null));
             out.add(new VisualCheck.Shot(n + "film3p_" + id, 20, BookAnimShots::empty, QUARTER, yaw(QUARTER, 0.5, 0.5), pitch(QUARTER, 222.0, 0.5, 0.5), false, FILM, null));
         }
+        // the palm quire picked up off the ground and opened at once
+        out.add(new VisualCheck.Shot(n + "film1p_pickup", 20, l -> dropped(l, 0.5, -0.35), EYE, 180, 22, true, PICKUP_FILM, null));
+        out.add(new VisualCheck.Shot(n + "film3p_pickup", 20, l -> dropped(l, 0.5, 1.25), QUARTER, yaw(QUARTER, 0.5, 0.8), pitch(QUARTER, 221.9, 0.5, 0.8), false, PICKUP_FILM, null));
         WitchsAtelier.LOGGER.info("[visualcheck] book animation shots: {}", out.size());
         return out;
     }
 
     /** A sitting's length in ticks: open at 10, pages turned, strokes or a typed line from 85 to 150, put away at 172. */
     private static final int FILM = 228;
+
+    /** The pickup film: picked up at 25, opened at 45, a leaf turned at 70, a ring drawn from 85, put away at 130. */
+    private static final int PICKUP_FILM = 165;
+
+    /** Empty hands, and a palm quire lying on the ground at (x, z), to be picked up. */
+    private static void dropped(ServerLevel l, double x, double z) {
+        empty(l);
+        l.getEntities(net.minecraft.world.entity.EntityType.ITEM, e -> true).forEach(Entity::discard);
+        var e = new net.minecraft.world.entity.item.ItemEntity(l, x, BASE.getY() + 1.0, z, new ItemStack(ModItems.PALM_QUIRE.get()), 0, 0, 0);
+        e.setNeverPickUp();
+        e.setUnlimitedLifetime();
+        l.addFreshEntity(e);
+    }
 
     private static Scene sceneOf(String name) {
         String id = name.substring(name.lastIndexOf('_') + 1);
@@ -134,6 +150,7 @@ final class BookAnimShots {
 
     private static Scene sceneFor(String n) {
         if (n.contains("film") && n.endsWith("_wg")) return WG_PEN;
+        if (n.endsWith("_pickup")) return QUIRE;
         String last = n.substring(n.lastIndexOf('_') + 1);
         for (Scene s : SCENES) if (s.id().equals(last)) return s;
         return WG;
@@ -153,6 +170,10 @@ final class BookAnimShots {
         boolean film = n.contains("film");
         if (timer <= 50) mc.options.fov().set(third ? 50 : 70);
         Scene s = sceneFor(n);
+        boolean pickup = n.endsWith("_pickup");
+        if (pickup && film && timer <= 1) filmTick++;
+        // until it is picked up, the hands are empty
+        boolean holding = !pickup || filmTick >= 25;
         LivingEntity who;
         if (third) {
             mc.options.setCameraType(CameraType.FIRST_PERSON);
@@ -165,14 +186,31 @@ final class BookAnimShots {
             standIn.xo = 0.5; standIn.yo = BASE.getY() + 1; standIn.zo = 0.5;
             standIn.setYHeadRot(0); standIn.yHeadRotO = 0; standIn.yBodyRot = 0; standIn.yBodyRotO = 0;
             standIn.setXRot(15); standIn.xRotO = 15;
-            standIn.setItemSlot(EquipmentSlot.MAINHAND, s.pen() ? new ItemStack(ModItems.INK_PEN.get()) : ItemStack.EMPTY);
-            standIn.setItemSlot(EquipmentSlot.OFFHAND, bookStack(s));
+            standIn.setItemSlot(EquipmentSlot.MAINHAND, holding && s.pen() ? new ItemStack(ModItems.INK_PEN.get()) : ItemStack.EMPTY);
+            standIn.setItemSlot(EquipmentSlot.OFFHAND, holding ? bookStack(s) : ItemStack.EMPTY);
             who = standIn;
         } else {
             if (standIn != null) { mc.level.removeEntity(standIn.getId(), Entity.RemovalReason.DISCARDED); standIn = null; }
             who = mc.player;
         }
 
+        if (pickup) {
+            pickUp(mc, who, third, filmTick);
+            if (who.getOffhandItem().isEmpty()) return;
+            if (anim == null) {
+                anim = BookAnim.script(who, InteractionHand.OFF_HAND);
+                BookAnim.scriptWrite(anim, true, new ItemStack(ModItems.INK_PEN.get()));
+            }
+            int t = filmTick;
+            if (t == 45) BookAnim.scriptOpen(anim, true);
+            if (t == 70) BookAnim.scriptTurn(anim, 1);
+            if (t == 130) BookAnim.scriptOpen(anim, false);
+            if (t >= 88 && t < 112) {
+                float a = (t - 88) / 24f * Mth.TWO_PI * 1.05f;
+                BookAnim.scriptCursor(anim, 0.32f * Mth.cos(a), 0.05f + 0.32f * Mth.sin(a), t > 89);
+            } else BookAnim.scriptCursor(anim, 0.2f, -0.2f, false);
+            return;
+        }
         if (n.contains("_1p_gui_")) {
             // the real thing: the screen opened over the held book, the pose from the screen itself
             if (timer == 30 && mc.screen == null) {
@@ -212,6 +250,33 @@ final class BookAnimShots {
         } else BookAnim.scriptCursor(anim, 0.2f, -0.2f, false);
         // the leaf about half over: the hand carries it 4 ticks after the turn starts, the leaf is half way 4 later
         if (n.contains("_turn_") && timer == 9) BookAnim.scriptTurn(anim, 1);
+    }
+
+    /**
+     * The moment of the pickup: in first person the server gives the player the quire and plays the pickup, in third
+     * person the item flies to the stand-in as a picked up item does.
+     */
+    private static void pickUp(Minecraft mc, LivingEntity who, boolean third, int t) {
+        if (t != 25) return;
+        var server = mc.getSingleplayerServer();
+        net.minecraft.world.entity.item.ItemEntity item = null;
+        for (Entity e : mc.level.entitiesForRendering())
+            if (e instanceof net.minecraft.world.entity.item.ItemEntity ie) item = ie;
+        if (third && item != null)
+            mc.particleEngine.add(new net.minecraft.client.particle.ItemPickupParticle(mc.getEntityRenderDispatcher(), mc.renderBuffers(), mc.level, item, who));
+        if (server == null) return;
+        server.execute(() -> {
+            var p = VisualCheck.player(server);
+            var l = server.overworld();
+            for (var e : l.getEntities(net.minecraft.world.entity.EntityType.ITEM, e -> true)) {
+                if (!third && p != null) p.take(e, 1);
+                e.discard();
+            }
+            if (!third && p != null) {
+                p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.PALM_QUIRE.get()));
+                p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.INK_PEN.get()));
+            }
+        });
     }
 
     /** Reading only: opened, three leaves turned on and one back, put away. */
