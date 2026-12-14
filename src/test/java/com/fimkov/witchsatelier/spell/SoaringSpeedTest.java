@@ -13,10 +13,10 @@ class SoaringSpeedTest {
     @Test
     void theTargetNumbers() {
         assertEquals(7.5, bps(0, 0), 1e-9, "any working glyph");
-        assertEquals(12.5, bps(1, 0), 1e-9, "a neat glyph adds 5");
-        assertEquals(11.25, bps(0, SoaringSpeed.HABIT_FULL), 1e-9, "a whole habit adds 3.75");
-        assertEquals(16.25, bps(1, SoaringSpeed.HABIT_FULL), 1e-9, "both reach the cap");
-        assertEquals(10, bps(0.5, 0), 1e-9);
+        assertEquals(13.75, bps(1, 0), 1e-9, "a neat glyph adds 6.25");
+        assertEquals(13.75, bps(0, SoaringSpeed.HABIT_FULL), 1e-9, "a whole habit adds 6.25");
+        assertEquals(20, bps(1, SoaringSpeed.HABIT_FULL), 1e-9, "both reach the cap");
+        assertEquals(10.625, bps(0.5, 0), 1e-9);
     }
 
     @Test

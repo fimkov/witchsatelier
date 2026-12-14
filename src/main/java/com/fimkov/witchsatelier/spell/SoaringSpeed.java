@@ -13,12 +13,12 @@ public final class SoaringSpeed {
 
     /** 7.5 blocks a second: any boots glyph that flies at all. */
     public static final double BASE = 0.375;
-    /** Up to 5 blocks a second more for a round ring, signs evenly set and cleanly drawn. */
-    public static final double NEAT = 0.25;
-    /** Up to 3.75 blocks a second more once the wind is a habit. */
-    public static final double HABIT = 0.1875;
-    /** 16.25 blocks a second, the most any shoes fly. */
-    public static final double CAP = 0.8125;
+    /** Up to 6.25 blocks a second more for a round ring, signs evenly set and cleanly drawn. */
+    public static final double NEAT = 0.3125;
+    /** Up to 6.25 blocks a second more once the wind is a habit. */
+    public static final double HABIT = 0.3125;
+    /** 20 blocks a second, the most any shoes fly. */
+    public static final double CAP = 1.0;
 
     /** Blocks soared before the habit is whole: forty kilometres. */
     public static final double HABIT_FULL = 40_000;

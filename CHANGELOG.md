@@ -45,7 +45,7 @@ A 1.9 server needs 1.9 clients: older clients are turned away when they join.
 - The Wingcloak, the Sealchair and the Fluttergram, which are not canon or add little. They vanish from inventories, placed Sealchairs vanish, and letters in flight are dropped.
 - Doorknob Doors, which are not from the manga. The knobs vanish from inventories, knobs on doors vanish, and the old saved list of door pairs is no longer read.
 - The Brimhat Mask and the Brimhat Mantle, which are not canon. They vanish from inventories and Brimhats no longer drop them; the Brimhat's Hat takes the Mask's place (Behind the Mask became Among Their Own).
-- Reinforced soles for sylph shoes, with the recipe and the wider sole to draw on. Shoes that had them keep flying; their glyph is judged on the one sole shape. The wide-ring part of the flight speed went with them: shoes now fly at most 16.25 blocks a second instead of 20 (7.5 for any glyph, up to 5 more for a neat one, up to 3.75 more from the habit of the wind, which stays).
+- Reinforced soles for sylph shoes, with the recipe and the wider sole to draw on. Shoes that had them keep flying; their glyph is judged on the one sole shape. Shoes still fly at most 20 blocks a second: 7.5 for any glyph, up to 6.25 more for a neat one and up to 6.25 more from the habit of the wind.
 
 ### Fixes
 - Witch attire gives no bonuses, and its tooltip no longer says it makes you stronger.
