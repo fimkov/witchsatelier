@@ -476,7 +476,8 @@ public final class Curses {
                 }
             }
             case STOLEN_BREATH -> {
-                t.setAirSupply(Math.max(-20, t.getAirSupply() - 5));
+                // on dry land the body wins back 4 a tick before this runs, so take 9 to leave a net 5
+                t.setAirSupply(Math.max(-20, t.getAirSupply() - 9));
                 if (t.getAirSupply() <= -20 && now % 20 == 0) SpellHits.hurt(level, t, by, DamageTypes.DROWN, 2f);
                 if (now % 5 == 0) level.sendParticles(ParticleTypes.BUBBLE_POP, t.getX(), t.getEyeY(), t.getZ(), 2, 0.15, 0.1, 0.15, 0.01);
             }

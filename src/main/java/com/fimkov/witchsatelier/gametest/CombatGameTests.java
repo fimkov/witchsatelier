@@ -347,14 +347,29 @@ public final class CombatGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 120)
+    @GameTest(template = "empty", timeoutTicks = 200)
     public static void stolenBreathDrowns(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        // the dead do not breathe (a zombie is spared by design, and only the sun would ever hurt it): a pig is the air-breather
+        var pig = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(6, 1, 5));
+        pig.setHealth(pig.getMaxHealth());
+        h.startSequence()
+                .thenExecute(() -> fromHand(player, "stolen_breath"))
+                .thenWaitUntil(() -> { if (!Curses.has(pig, Curse.STOLEN_BREATH)) h.fail("the pig should lose its breath"); })
+                .thenWaitUntil(() -> { if (pig.getHealth() >= pig.getMaxHealth()) h.fail("the pig should drown on dry land, air " + pig.getAirSupply()); })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void theDeadKeepTheirBreath(GameTestHelper h) {
         floor(h);
         ServerPlayer player = witch(h);
         var z = target(h, 6);
         h.startSequence()
                 .thenExecute(() -> fromHand(player, "stolen_breath"))
-                .thenWaitUntil(() -> { if (h.getTick() % 10 == 0) System.out.println("DBGSB t=" + h.getTick() + " air=" + z.getAirSupply() + " hp=" + z.getHealth() + " cursed=" + Curses.has(z, Curse.STOLEN_BREATH) + " burning=" + z.isOnFire() + " sky=" + h.getLevel().canSeeSky(z.blockPosition()) + " day=" + h.getLevel().isDay() + " z=" + z.position()); if (z.getHealth() >= 20) h.fail("the zombie should drown on dry land, air " + z.getAirSupply()); })
+                .thenIdle(20)
+                .thenExecute(() -> { if (Curses.has(z, Curse.STOLEN_BREATH)) h.fail("a zombie has no breath to steal"); })
                 .thenSucceed();
     }
 
