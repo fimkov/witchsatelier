@@ -187,7 +187,7 @@ public final class OpenBookMesh {
      * Draws the book: {@code open} 0 shut .. 1 open (a little past 1 lays it flatter, as a spring overshoots), a leaf
      * turning when {@code turn} is in 0..1 (going over in {@code dir}).
      */
-    public static void render(PoseStack ps, MultiBufferSource buffers, int light, Spec b, float open, float turn, int dir) {
+    public static void render(PoseStack ps, MultiBufferSource buffers, int light, Spec b, float open, float turn, int dir, float[] ribbon) {
         Out o = new Out(buffers.getBuffer(RenderType.entityCutout(b.tex())), ps.last(), light);
         float w = b.w(), h = b.h() / 2, t = b.t(), c = b.c(), g = 0.006f, lip = 0.008f;
         float vee = VEE * Math.min(1, Math.max(0, open)) + (open > 1 ? (1 - open) * 20 : 0);
@@ -198,7 +198,7 @@ public final class OpenBookMesh {
         o.box(rightDeg, 0, -t - c, -h - lip, w + lip, -t, h + lip, b.coverIn(), b.coverOut(), b.coverEdge(), b.coverEdge());
         o.box(rightDeg, g, -t, -h, w, 0, h, b.pageR(), b.coverIn(), b.pageEdge(), b.pageEdge());
         spine(o, b, -vee, rightDeg, h + lip);
-        if (b.grimoire()) ribbon(o, b, rightDeg, h);
+        if (ribbon != null) ribbon(o, b, ribbon);
         if (turn > 0 && turn < 1 && open > 0.6f) leafQuads(o, b, turn, dir, h);
     }
 
@@ -219,18 +219,32 @@ public final class OpenBookMesh {
         }
     }
 
-    /** A bookmark ribbon from the head of the spine, lying over the right page and hanging out past its foot. */
-    private static void ribbon(Out o, Spec b, float rightDeg, float h) {
-        float a = rightDeg * Mth.DEG_TO_RAD, ca = Mth.cos(a), sa = Mth.sin(a);
-        float x0 = b.w() * 0.18f, x1 = x0 + 0.014f, y = 0.0015f;
-        Vector3f p0 = new Vector3f(x0 * ca - y * sa, x0 * sa + y * ca, -h), p1 = new Vector3f(x1 * ca - y * sa, x1 * sa + y * ca, -h);
-        Vector3f p2 = new Vector3f(p1.x, p1.y, h), p3 = new Vector3f(p0.x, p0.y, h);
-        Vector3f up = new Vector3f(-sa, ca, 0);
-        o.quad(p0, p1, p2, p3, b.ribbon(), up);
-        // and its tail, hanging down past the foot of the page
-        Vector3f q0 = new Vector3f(p3), q1 = new Vector3f(p2), q2 = new Vector3f(p2.x, p2.y - 0.06f, h + 0.012f), q3 = new Vector3f(p3.x, p3.y - 0.06f, h + 0.012f);
-        o.quad(q0, q1, q2, q3, b.ribbon(), new Vector3f(0, 0, 1));
-        o.quad(q0, q1, q2, q3, b.ribbon(), new Vector3f(0, 0, -1));
+    /** The ribbon bookmark along its points (x, y, z in turn): a flat strip, its width across the spread. */
+    private static void ribbon(Out o, Spec b, float[] p) {
+        int n = p.length / 3;
+        float half = BookRibbon.WIDTH * b.w() / 0.22f / 2;
+        Vector3f[] l = new Vector3f[n], r = new Vector3f[n];
+        for (int i = 0; i < n; i++) {
+            int a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1);
+            Vector3f along = new Vector3f(p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]);
+            if (along.lengthSquared() < 1e-9f) along.set(0, 0, 1);
+            along.normalize();
+            Vector3f across = new Vector3f(1, 0, 0).sub(new Vector3f(along).mul(along.x));
+            if (across.lengthSquared() < 1e-6f) across.set(0, 1, 0);
+            across.normalize().mul(half);
+            Vector3f at = new Vector3f(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+            l[i] = new Vector3f(at).sub(across);
+            r[i] = new Vector3f(at).add(across);
+        }
+        for (int i = 0; i + 1 < n; i++) {
+            Uv uv = new Uv(b.ribbon().u0(), b.ribbon().v(i / (float) (n - 1)), b.ribbon().u1(), b.ribbon().v((i + 1) / (float) (n - 1)));
+            Vector3f e1 = new Vector3f(r[i]).sub(l[i]), e2 = new Vector3f(l[i + 1]).sub(l[i]);
+            Vector3f nrm = e1.cross(e2);
+            if (nrm.lengthSquared() < 1e-12f) nrm.set(0, 1, 0);
+            nrm.normalize();
+            o.quad(l[i], r[i], r[i + 1], l[i + 1], uv, nrm);
+            o.quad(l[i], r[i], r[i + 1], l[i + 1], uv, new Vector3f(nrm).negate());
+        }
     }
 
     private static void leafQuads(Out o, Spec b, float q, int dir, float h) {

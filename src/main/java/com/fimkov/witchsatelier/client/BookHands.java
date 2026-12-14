@@ -31,10 +31,8 @@ public final class BookHands {
     private static final float ARM_SCALE = 0.72f;
 
     static Matrix4f bookFrame(BookPoses.Rig r, boolean screen) {
-        float y, z, tilt;
-        if (r.floating) { y = -0.14f; z = -0.72f; tilt = 56; }
-        else if (BookAnim.look == 2) { y = -0.3f; z = -0.7f; tilt = 34; }
-        else { y = -0.19f; z = -0.62f; tilt = 50; }
+        // held up in the middle of the view, tipped towards the face
+        float y = -0.14f, z = -0.72f, tilt = 56;
         // a pocket book is held nearer, to be seen at all
         if (r.b.h() < 0.2f) { z *= 0.8f; y *= 0.85f; }
         if (screen) y -= 0.06f;
@@ -64,7 +62,7 @@ public final class BookHands {
 
         ps.pushPose();
         ps.mulPose(f);
-        OpenBookMesh.render(ps, buf, light, r.b, r.open, r.leafQ, r.leafDir);
+        OpenBookMesh.render(ps, buf, light, r.b, r.open, r.leafQ, r.leafDir, r.ribbon);
         ps.popPose();
 
         HumanoidArm bearing = BookAnim.bookArm(p, a);

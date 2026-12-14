@@ -46,10 +46,13 @@ public final class BookPoses {
         /** The page under the free hand: a point on it and its normal. */
         Vector3f pagePoint, pageNormal;
         ItemStack pen = ItemStack.EMPTY;
+        /** The ribbon bookmark's points, or null. */
+        float[] ribbon;
     }
 
+    /** Every book but the pocket quire floats a little between the hands, held up at the chest; the quire lies in the palm. */
     static boolean floats(OpenBookMesh.Spec b) {
-        return BookAnim.look == 3 && b.grimoire();
+        return b != OpenBookMesh.PALM_QUIRE;
     }
 
     private static float ease(float t) {
@@ -60,8 +63,10 @@ public final class BookPoses {
     static Rig rig(LivingEntity e, BookAnim.Anim a, float pt, float scale) {
         Rig r = new Rig();
         OpenBookMesh.Spec b = OpenBookMesh.spec(BookAnim.book(e, a));
+        OpenBookMesh.Spec unscaled = b;
         r.floating = floats(b);
-        b = b.scaled(scale * (r.floating ? 1.2f : 1));
+        float k = scale * (r.floating ? 1.2f : 1);
+        b = b.scaled(k);
         r.b = b;
         r.side = BookAnim.bookArm(e, a) == HumanoidArm.LEFT ? -1 : 1;
         float t = a.age + pt;
@@ -115,6 +120,18 @@ public final class BookPoses {
             float w = T < 4 ? ease(T / 4) : T < letGo ? 1 : 1 - ease((T - letGo) / (BookAnim.TURN_TICKS - letGo));
             r.hand.lerp(corner, w);
         }
+
+        // the ribbon bookmark: taken out of the page on opening, laid back before shutting, by the free hand
+        if (a.ribbon != null && BookRibbon.has(unscaled)) {
+            r.ribbon = a.ribbon.points(pt, k);
+            float[] w = {0};
+            Vector3f at = a.ribbon.hand(a, unscaled, pt, w);
+            if (at != null && w[0] > 0) {
+                Vector3f to = at.mul(k).add(new Vector3f(up).mul(0.018f));
+                if (pen) to.add(new Vector3f(r.penDir).mul(PEN_GRIP * 0.6f));
+                r.hand.lerp(to, w[0]);
+            }
+        }
         return r;
     }
 
@@ -126,12 +143,10 @@ public final class BookPoses {
     /** The arm's reach from its pivot to where the hand holds things, in model pixels. */
     private static final float REACH = 9.5f;
 
-    /** The book's frame in the model's space (blocks, y down, -z ahead) for the look: where it is held and how tipped. */
+    /** The book's frame in the model's space (blocks, y down, -z ahead): where it is held and how tipped. */
     static Matrix4f bookFrame(Rig r, HumanoidModel<?> m) {
-        float y, z, tilt;
-        if (r.floating) { y = 5.5f; z = -10f; tilt = 46; }
-        else if (BookAnim.look == 2) { y = 11f; z = -8.6f; tilt = 24; }
-        else { y = 9f; z = -7.6f; tilt = 40; }
+        // held up at the chest, tipped towards the face
+        float y = 5.5f, z = -10f, tilt = 46;
         float crouch = m.crouching ? 3.2f : 0;
         Matrix4f f = new Matrix4f().translation(0, (y + crouch) / 16f + r.bob * -1, z / 16f);
         f.rotateZ(Mth.PI);
@@ -242,7 +257,7 @@ public final class BookPoses {
             Rig r = a.rig3p;
             ps.pushPose();
             ps.mulPose(a.frame3p);
-            OpenBookMesh.render(ps, buffers, light, r.b, r.open, r.leafQ, r.leafDir);
+            OpenBookMesh.render(ps, buffers, light, r.b, r.open, r.leafQ, r.leafDir, r.ribbon);
             ps.popPose();
             if (!r.pen.isEmpty()) {
                 // the pen from the hand down to the page

@@ -46,9 +46,6 @@ import java.util.Map;
  * screens, or another mod's screen opened with a book in hand. Others are told through {@link DrawingPoses}.
  */
 public final class BookAnim {
-    /** The overall look, for the visual check: 1 close to the chest, 2 lower at arm's length, 3 the grimoires float. */
-    public static int look = 1;
-
     private BookAnim() {}
 
     /** A value pulled towards a target by a damped spring: {@code omega} its quickness, {@code zeta} its damping. */
@@ -91,6 +88,8 @@ public final class BookAnim {
         org.joml.Matrix4f frame3p;
         org.joml.Vector3f hand3p;
         BookPoses.Rig rig3p;
+        /** A grimoire's ribbon bookmark, or null for a book without one. */
+        BookRibbon ribbon;
 
         private void start() {
             if (on) return;
@@ -102,6 +101,12 @@ public final class BookAnim {
             if (!on) return;
             on = false;
             offAt = age;
+            if (ribbon != null && open.x > 0.5f) ribbon.startLaying(offAt);
+        }
+
+        /** How long the shutting waits: for the ribbon to be laid back in the page first. */
+        private int shutDelay() {
+            return ribbon != null && ribbon.layingFor(offAt) ? BookRibbon.SHUT : 0;
         }
 
         void turn(int dir) {
@@ -119,7 +124,7 @@ public final class BookAnim {
         }
 
         boolean finished() {
-            return !on && age - offAt > 12 && Math.abs(hold.x) < 0.004f && Math.abs(hold.v) < 0.02f;
+            return !on && age - offAt > 12 + shutDelay() && Math.abs(hold.x) < 0.004f && Math.abs(hold.v) < 0.02f;
         }
 
         void tick() {
@@ -134,11 +139,12 @@ public final class BookAnim {
                 hold.step(1, 9, 0.85f, dt);
             } else {
                 // it claps shut, the clap jolts it, and only then do the arms come down, swinging a little past rest
+                int shut = shutDelay();
                 float before = open.x;
-                open.step(0, 15, 0.8f, dt);
+                open.step(off < shut ? 1 : 0, 15, 0.8f, dt);
                 if (before > 0.05f && open.x <= 0.05f) lift.v += 9;
                 lift.step(0, 10, 0.45f, dt);
-                hold.step(off < 6 ? 1 : 0, 7.5f, 0.6f, dt);
+                hold.step(off < 6 + shut ? 1 : 0, 7.5f, 0.6f, dt);
                 if (hold.x < -0.18f) hold.x = -0.18f;
             }
             boolean drawing = writable && (stroking || age - lastStroke < drawLinger || (cursorOnPage && age - lastMove < 30 && !pen.isEmpty()));
@@ -154,6 +160,11 @@ public final class BookAnim {
             }
             pu.step(u, 20, 0.9f, dt);
             pv.step(v, 20, 0.9f, dt);
+            OpenBookMesh.Spec b = OpenBookMesh.spec(book);
+            if (BookRibbon.has(b)) {
+                if (ribbon == null) ribbon = new BookRibbon();
+                ribbon.tick(this, b);
+            } else ribbon = null;
         }
 
         /** How far a page turn has gone, 0..1 over its whole course, or -1 when none is under way. */
@@ -367,6 +378,7 @@ public final class BookAnim {
         a.scripted = true;
         a.hand = hand;
         a.book = e.getItemInHand(hand).copyWithCount(1);
+        a.ribbon = null;
         return a;
     }
 

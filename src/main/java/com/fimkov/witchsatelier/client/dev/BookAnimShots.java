@@ -27,9 +27,9 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Reading and drawing in a held book, in each of the three looks ({@link BookAnim#look}): stills in first person (read,
- * a page turning, drawing, with the screen open over it) and from the front and side, and films of a whole sitting
- * (open, read, turn two pages, draw a few strokes, shut). Shots are named {@code bookanim_v<look>_...}; only made when
+ * Reading and drawing in a held book: stills in first person (read, a page turning, drawing, typing, with the screen
+ * open over it) and from the front and side, and films of a whole sitting with each kind of book (open, read, turn
+ * pages, draw a few strokes or type a line where one can, shut). Shots are named {@code bookanim_...}; only made when
  * asked for by name.
  */
 final class BookAnimShots {
@@ -57,27 +57,25 @@ final class BookAnimShots {
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         if (!System.getProperty("witchsatelier.visualcheck", "all").contains("bookanim_")) return out;
-        for (int v = 1; v <= 3; v++) {
-            String n = "bookanim_v" + v + "_";
-            for (String what : new String[]{"read_wg", "turn_wg", "draw_quire", "draw_wgpen", "read_old", "read_vanilla", "gui_wg", "gui_quire", "gui_quill"})
-                out.add(new VisualCheck.Shot(n + "1p_" + what, 50, l -> hold(l, sceneOf(what)), EYE, 180, 8, true));
-            for (String what : new String[]{"read_wg", "draw_quire", "turn_wg", "draw_wgpen", "read_old", "read_vanilla"}) {
-                out.add(new VisualCheck.Shot(n + "3pf_" + what, 50, BookAnimShots::empty, FRONT, yaw(FRONT, 0.5, 0.5), pitch(FRONT, 222.0, 0.5, 0.5), false));
-                if (what.startsWith("read_wg") || what.startsWith("draw_quire") || what.startsWith("draw_wgpen"))
-                    out.add(new VisualCheck.Shot(n + "3ps_" + what, 50, BookAnimShots::empty, SIDE, yaw(SIDE, 0.5, 0.6), pitch(SIDE, 222.0, 0.5, 0.6), false));
-            }
-            out.add(new VisualCheck.Shot(n + "film1p_wg", 20, l -> hold(l, WG_PEN), EYE, 180, 8, true, FILM, null));
-            out.add(new VisualCheck.Shot(n + "film3p_wg", 20, BookAnimShots::empty, QUARTER, yaw(QUARTER, 0.5, 0.5), pitch(QUARTER, 222.0, 0.5, 0.5), false, FILM, null));
-            out.add(new VisualCheck.Shot(n + "film1p_quire", 20, l -> hold(l, QUIRE), EYE, 180, 8, true, FILM, null));
-            out.add(new VisualCheck.Shot(n + "film3p_quire", 20, BookAnimShots::empty, QUARTER, yaw(QUARTER, 0.5, 0.5), pitch(QUARTER, 222.0, 0.5, 0.5), false, FILM, null));
-            out.add(new VisualCheck.Shot(n + "film3p_vanilla", 20, BookAnimShots::empty, FRONT, yaw(FRONT, 0.5, 0.5), pitch(FRONT, 222.0, 0.5, 0.5), false, FILM, null));
+        String n = "bookanim_";
+        for (String what : new String[]{"read_wg", "turn_wg", "draw_quire", "draw_wgpen", "read_old", "read_vanilla", "type_quill", "gui_wg", "gui_quire", "gui_quill"})
+            out.add(new VisualCheck.Shot(n + "1p_" + what, 50, l -> hold(l, sceneOf(what)), EYE, 180, 8, true));
+        for (String what : new String[]{"read_wg", "draw_quire", "draw_wgpen", "read_old", "read_vanilla", "type_quill", "turn_wg"}) {
+            out.add(new VisualCheck.Shot(n + "3pf_" + what, 50, BookAnimShots::empty, FRONT, yaw(FRONT, 0.5, 0.5), pitch(FRONT, 222.0, 0.5, 0.5), false));
+            if (!what.startsWith("turn"))
+                out.add(new VisualCheck.Shot(n + "3ps_" + what, 50, BookAnimShots::empty, SIDE, yaw(SIDE, 0.5, 0.6), pitch(SIDE, 222.0, 0.5, 0.6), false));
+        }
+        for (Scene sc : new Scene[]{WG_PEN, QUIRE, OLD, VANILLA, QUILL}) {
+            String id = sc == WG_PEN ? "wg" : sc.id();
+            out.add(new VisualCheck.Shot(n + "film1p_" + id, 20, l -> hold(l, sc), EYE, 180, 8, true, FILM, null));
+            out.add(new VisualCheck.Shot(n + "film3p_" + id, 20, BookAnimShots::empty, QUARTER, yaw(QUARTER, 0.5, 0.5), pitch(QUARTER, 222.0, 0.5, 0.5), false, FILM, null));
         }
         WitchsAtelier.LOGGER.info("[visualcheck] book animation shots: {}", out.size());
         return out;
     }
 
-    /** A sitting's length in ticks: open at 10, turns at 45 and 62, strokes from 85 to 150, shut at 172. */
-    private static final int FILM = 205;
+    /** A sitting's length in ticks: open at 10, pages turned, strokes or a typed line from 85 to 150, put away at 172. */
+    private static final int FILM = 228;
 
     private static Scene sceneOf(String name) {
         String id = name.substring(name.lastIndexOf('_') + 1);
@@ -147,7 +145,6 @@ final class BookAnimShots {
             anim = null;
             BookAnim.unscript();
             if (mc.screen != null) mc.setScreen(null);
-            BookAnim.look = n.charAt("bookanim_v".length()) - '0';
         }
         boolean third = n.contains("_3p") || n.contains("film3p");
         boolean film = n.contains("film");
@@ -194,18 +191,46 @@ final class BookAnimShots {
         }
         if (film) {
             if (timer <= 1) filmTick++;
-            sitting(anim, filmTick, s.pen());
+            if (s == OLD || s == VANILLA) reading(anim, filmTick);
+            else if (s == QUILL) typing(anim, filmTick);
+            else sitting(anim, filmTick, s.pen());
             return;
         }
         // stills: open from the start, and the moment shot in the last ticks
         if (timer == 40) BookAnim.scriptOpen(anim, true);
         boolean draws = n.contains("_draw_");
-        if (draws) {
+        if (n.contains("_type_")) typed(anim, 120 - timer);
+        else if (draws) {
             float a = (60 - timer) * 0.3f;
             BookAnim.scriptCursor(anim, 0.3f * Mth.cos(a) + 0.05f, 0.15f + 0.3f * Mth.sin(a), timer < 30);
         } else BookAnim.scriptCursor(anim, 0.2f, -0.2f, false);
         // the leaf about half over: the hand carries it 4 ticks after the turn starts, the leaf is half way 4 later
         if (n.contains("_turn_") && timer == 9) BookAnim.scriptTurn(anim, 1);
+    }
+
+    /** Reading only: opened, three leaves turned on and one back, put away. */
+    private static void reading(BookAnim.Anim a, int t) {
+        if (t == 10) BookAnim.scriptOpen(a, true);
+        if (t == 50 || t == 76 || t == 102) BookAnim.scriptTurn(a, 1);
+        if (t == 130) BookAnim.scriptTurn(a, -1);
+        if (t == 172) BookAnim.scriptOpen(a, false);
+        BookAnim.scriptCursor(a, 0.2f, -0.2f, false);
+    }
+
+    /** A book and quill: opened, a leaf turned, two lines typed (the hand writing along them), put away. */
+    private static void typing(BookAnim.Anim a, int t) {
+        if (t == 10) BookAnim.scriptOpen(a, true);
+        if (t == 50) BookAnim.scriptTurn(a, 1);
+        if (t == 172) BookAnim.scriptOpen(a, false);
+        if (t >= 80 && t < 150) typed(a, t - 80);
+        else BookAnim.scriptCursor(a, 0.2f, -0.2f, false);
+    }
+
+    /** The hand at the {@code k}-th tick of typing: a letter every two ticks, along a line, then the next line. */
+    private static void typed(BookAnim.Anim a, int k) {
+        int letter = Math.max(0, k) / 2;
+        float u = -0.8f + (letter % 20) * 0.085f, v = 0.7f - (letter / 20) * 0.16f;
+        BookAnim.scriptCursor(a, u, v, k % 2 == 0);
     }
 
     /** One sitting with a book: opened, read, two leaves turned, a few strokes drawn (with a pen), shut. */
