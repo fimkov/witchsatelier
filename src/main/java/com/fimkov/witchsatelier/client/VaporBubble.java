@@ -29,8 +29,8 @@ import java.util.Map;
 /**
  * The Vapor Bubble as everyone sees it: two loose shallow saucers, the seal inked inside each. At rest they lie face to
  * face as one flat round case. Held in use, the holder's hand stays flat under the lower saucer while the other lifts
- * the upper one away (a little press first, then a spring that runs past and settles); moisture spirals in from the air
- * and gathers into one mass of water that fills the whole space between them, bulging past the rims. Looking down
+ * the upper one away (a little press first, then a spring that runs past and settles); moisture streams in from the air
+ * along three spiral arms and winds up into one mass of water that fills the whole space between them, bulging past the rims. Looking down
  * leans the pair forward and the water pours off the lower saucer's lip as a stream ({@link VaporStream}); let go
  * before that and the saucers close on it and it runs away.
  *
@@ -63,6 +63,10 @@ public final class VaporBubble {
         /** Ticks in use, ticks the saucers have been tipped, ticks since the use ended. */
         double used, tipped, after = 99;
         boolean using, poured;
+        /** The whirl of the water about the axis (radians, per tick), and where it settles once full (NaN before). */
+        double spin, spinV, rest = Double.NaN;
+        /** How much water shows (springs after what has gathered, a little past it when it fills). */
+        double grow, growV;
         double last = Double.NaN;
         /** Where the lower saucer's lip was last drawn, in the world (for the stream). */
         double bx = Double.NaN, by, bz;
@@ -106,6 +110,8 @@ public final class VaporBubble {
         boolean using = who.isUsingItem() && isBubble(who.getUseItem());
         if (using && !a.using) {
             a.fill = a.water = a.tipped = 0;
+            a.grow = a.growV = a.spinV = 0;
+            a.rest = Double.NaN;
             a.poured = false;
         }
         if (!using && a.using) {
@@ -120,7 +126,7 @@ public final class VaporBubble {
         if (using) {
             // a little press together first, then they are drawn apart
             openTo = a.used < 3 ? -0.12 : 1;
-            a.fill = Math.max(a.fill, smooth((a.used - 4) / (VaporBubbleItem.FILL_TICKS - 4.0)));
+            a.fill = Math.max(a.fill, smooth((a.used - 6) / (VaporBubbleItem.FILL_TICKS - 6.0)));
             boolean tip = VaporBubbleItem.tipped((int) a.used, who.getViewXRot(pt), a.tipped > 0 ? 1 : 0);
             a.tipped = tip ? a.tipped + dt : 0;
             tiltTo = tip ? 1 : 0;
@@ -150,6 +156,16 @@ public final class VaporBubble {
             a.two += a.twoV * h;
             a.tiltV += (0.24 * (tiltTo - a.tilt) - 0.55 * a.tiltV) * h;
             a.tilt += a.tiltV * h;
+            // the water winds up as it gathers; once full the whirl slows, runs a little past and settles back
+            if (a.using && a.used < VaporBubbleItem.FILL_TICKS) {
+                a.spinV += (0.17 - a.spinV) * 0.08 * h;
+            } else {
+                if (Double.isNaN(a.rest)) a.rest = a.spin + a.spinV * 7;
+                a.spinV += (0.06 * (a.rest - a.spin) - 0.22 * a.spinV) * h;
+            }
+            a.spin += a.spinV * h;
+            a.growV += (0.15 * (a.water - a.grow) - 0.45 * a.growV) * h;
+            a.grow = Math.max(0, a.grow + a.growV * h);
         }
         return a;
     }
@@ -297,53 +313,76 @@ public final class VaporBubble {
         }
         Vector3f lip = new Vector3f(c).sub(new Vector3f(ax).mul(gh)).add(new Vector3f(fw).mul(d * 0.5f));
         // the water: one mass held between the insides, as large as the gap lets it; tipped, it sags toward the lip
-        float w = (float) Mth.clamp(a.water, 0, 1);
+        float w = (float) Mth.clamp(a.grow, 0, 1.15);
         float tilt = (float) Mth.clamp(a.tilt, 0, 1.2);
         float ghn = gapHalf(a);
-        float rn = Math.min(WATER_R * (float) Math.cbrt(w), (float) Math.sqrt(ghn * ghn + 0.235f));
+        float rn = Math.min(WATER_R * (float) Math.cbrt(w), (float) Math.sqrt(ghn * ghn + 0.235f) * 1.03f);
         float rw = rn * d;
         Vector3f wc = new Vector3f(c).add(new Vector3f(ax).mul((float) (Math.sin(time * 0.11) * 0.015 * d)))
                 .add(new Vector3f(fw).mul(tilt * (0.5f * d - rw) * 0.5f)).add(new Vector3f(ax).mul(-tilt * Math.max(0, gh - rw) * 0.8f));
+        Vector3f bx = new Vector3f(ax).cross(fw).normalize();
         if (w > 0.02f && rw > 0.01f) {
-            float wob = 1 + 0.03f * (float) Math.sin(time * 0.19);
             float s = rw * 16 / 7f; // the water model is 14 pixels across
             ps.pushPose();
             ps.translate(wc.x, wc.y, wc.z);
-            Vector3f bx = new Vector3f(ax).cross(fw);
             ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(bx, ax, fw)));
-            ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (time * 0.02)));
-            ps.scale(s * wob, s / wob, s * wob);
+            ps.mulPose(com.mojang.math.Axis.YP.rotation((float) a.spin));
+            ps.scale(s, s, s);
             ps.translate(-0.5, -0.5, -0.5);
             model(BALL, stack, ps, buffers, light, true);
             ps.popPose();
+            // the whirl on its surface: two bands of water winding round it, which slow and fade as it settles
+            float swirl = (float) Mth.clamp(Math.abs(a.spinV) / 0.08, 0, 1);
+            if (swirl > 0.05f) {
+                for (int band = 0; band < 2; band++) {
+                    for (int j = 0; j < 16; j++) {
+                        float hgt = -0.75f + j * 1.5f / 15;
+                        double th = a.spin * 1.6 + band * Math.PI + hgt * 2.4;
+                        float ring = Mth.sqrt(Math.max(0, 1 - hgt * hgt)) * rw * 1.01f;
+                        Vector3f dp = new Vector3f(wc).add(new Vector3f(bx).mul((float) Math.cos(th) * ring))
+                                .add(new Vector3f(fw).mul((float) Math.sin(th) * ring)).add(new Vector3f(ax).mul(hgt * rw));
+                        drop(ps, buffers, light, stack, dp, ax, bx, fw, th, d * 0.4f * swirl * Mth.sqrt(Math.max(0.2f, 1 - hgt * hgt)));
+                    }
+                }
+            }
         }
-        // moisture spiralling in from the air while it gathers
+        // moisture streaming in from the air along three spiral arms round the axis, tightening into the middle
         if (a.using && a.used > 2) {
-            Vector3f bx = new Vector3f(ax).cross(fw).normalize();
-            float reach = 1.1f * d;
-            for (int i = 0; i < 28; i++) {
-                int armN = i % 4;
-                double p = ((a.used / 18.0) + (i / 4) / 7.0 + armN * 0.07) % 1.0;
-                double born = a.used - p * 18;
-                if (born < 1 || born > VaporBubbleItem.FILL_TICKS - 6) continue;
-                double rr = rw * 0.6 + (reach - rw * 0.6) * Math.pow(1 - p, 1.3);
-                double th = armN * Math.PI / 2 + p * Math.PI * 2.4 + time * 0.03;
-                double hh = gh * 0.8 * Math.pow(1 - p, 1.6) * (armN % 2 == 1 ? -1 : 1);
-                Vector3f dp = new Vector3f(wc)
-                        .add(new Vector3f(bx).mul((float) (Math.cos(th) * rr)))
-                        .add(new Vector3f(fw).mul((float) (Math.sin(th) * rr)))
-                        .add(new Vector3f(ax).mul((float) hh));
-                float size = (float) (d * 0.22 * Math.min(1, p / 0.2) * (p > 0.8 ? 0.4 + 0.6 * (1 - p) / 0.2 : 1));
-                ps.pushPose();
-                ps.translate(dp.x, dp.y, dp.z);
-                ps.mulPose(com.mojang.math.Axis.YP.rotation((float) th));
-                ps.scale(size, size, size);
-                ps.translate(-0.5, -0.5, -0.5);
-                model(DROP, stack, ps, buffers, light, true);
-                ps.popPose();
+            float reach = 1.2f * d;
+            double rate = 1 / 26.0;
+            for (int armN = 0; armN < 3; armN++) {
+                for (int i = 0; i < 40; i++) {
+                    double p = ((a.used * rate) + i / 40.0) % 1.0;
+                    double born = a.used - p / rate;
+                    if (born < 2 || born > VaporBubbleItem.FILL_TICKS - 14) continue;
+                    double q = Math.pow(1 - p, 1.3);
+                    double rr = rw * 0.9 + (reach - rw * 0.9) * q;
+                    double th = armN * Math.PI * 2 / 3 + a.used * 0.06 - (1 - p) * Math.PI * 2.2;
+                    double hh = gh * 0.12 * q * Math.sin(armN * 2.1 + p * 3);
+                    Vector3f dp = new Vector3f(wc)
+                            .add(new Vector3f(bx).mul((float) (Math.cos(th) * rr)))
+                            .add(new Vector3f(fw).mul((float) (Math.sin(th) * rr)))
+                            .add(new Vector3f(ax).mul((float) hh));
+                    float size = (float) (d * (0.32 + 0.2 * p) * Math.min(1, p / 0.12) * (p > 0.88 ? (1 - p) / 0.12 : 1));
+                    drop(ps, buffers, light, stack, dp, ax, bx, fw, th, size);
+                }
             }
         }
         return lip;
+    }
+
+    /** One droplet at {@code at} (the model is 2 pixels: {@code size} 8 makes it a block), drawn out along its path round the axis. */
+    private static void drop(PoseStack ps, MultiBufferSource buffers, int light, ItemStack stack, Vector3f at, Vector3f ax, Vector3f bx,
+                             Vector3f fw, double th, float size) {
+        if (size < 1e-3f) return;
+        ps.pushPose();
+        ps.translate(at.x, at.y, at.z);
+        ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(bx, ax, fw)));
+        ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (th + Math.PI / 2)));
+        ps.scale(size * 2.6f, size, size);
+        ps.translate(-0.5, -0.5, -0.5);
+        model(DROP, stack, ps, buffers, light, true);
+        ps.popPose();
     }
 
     static void model(ModelResourceLocation id, ItemStack stack, PoseStack ps, MultiBufferSource buffers, int light, boolean water) {

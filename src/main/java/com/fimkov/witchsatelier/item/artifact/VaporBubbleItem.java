@@ -43,7 +43,7 @@ import java.util.WeakHashMap;
  */
 public class VaporBubbleItem extends Item {
     /** How long the saucers are held apart before the water has all gathered. */
-    public static final int FILL_TICKS = 30;
+    public static final int FILL_TICKS = 56;
     /** How far down (degrees) the holder looks to tip the saucers, and how long the pour runs before the water lands. */
     public static final float POUR_PITCH = 35;
     public static final int POUR_TICKS = 12;

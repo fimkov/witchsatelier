@@ -47,17 +47,17 @@ final class VaporShots {
         out.add(new VisualCheck.Shot("vapor_fp_idle", 30, l -> hold(l, false, false), EYE, 180, 10, true));
         out.add(new VisualCheck.Shot("vapor_fp_idle_torch", 30, l -> hold(l, true, false), EYE, 180, 10, true));
         out.add(new VisualCheck.Shot("vapor_fp_opening", 60, l -> hold(l, false, false), EYE, 180, 10, true));
-        out.add(new VisualCheck.Shot("vapor_fp_gather", 60, l -> hold(l, false, false), EYE, 180, 10, true));
-        out.add(new VisualCheck.Shot("vapor_fp_full", 60, l -> hold(l, false, false), EYE, 180, 10, true));
-        out.add(new VisualCheck.Shot("vapor_fp_pouring", 60, l -> hold(l, false, false), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("vapor_fp_gather", 100, l -> hold(l, false, false), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("vapor_fp_full", 100, l -> hold(l, false, false), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("vapor_fp_pouring", 100, l -> hold(l, false, false), EYE, 180, 10, true));
         Vec3 front = new Vec3(0.75, BASE.getY() + 2.35, 3.0), side = new Vec3(3.0, BASE.getY() + 2.35, 1.9);
         for (String pose : new String[]{"rest", "gather", "full", "pour"}) {
-            out.add(new VisualCheck.Shot("vapor_3p_front_" + pose, 60, l -> hold(l, false, true), front, yaw(front), pitch(front), false));
-            out.add(new VisualCheck.Shot("vapor_3p_side_" + pose, 60, l -> hold(l, false, true), side, yaw(side), pitch(side), false));
+            out.add(new VisualCheck.Shot("vapor_3p_front_" + pose, 100, l -> hold(l, false, true), front, yaw(front), pitch(front), false));
+            out.add(new VisualCheck.Shot("vapor_3p_side_" + pose, 100, l -> hold(l, false, true), side, yaw(side), pitch(side), false));
         }
-        out.add(new VisualCheck.Shot("vapor_film_fp", 30, l -> { hold(l, false, false); pit(l); }, EYE, 90, 10, true, 240, VaporShots::fpFilm));
+        out.add(new VisualCheck.Shot("vapor_film_fp", 30, l -> { hold(l, false, false); pit(l); }, EYE, 90, 10, true, 290, VaporShots::fpFilm));
         Vec3 film = new Vec3(1.9, BASE.getY() + 2.4, 2.7);
-        out.add(new VisualCheck.Shot("vapor_film_3p", 30, l -> hold(l, false, true), film, yaw(film), pitch(film), false, 230,
+        out.add(new VisualCheck.Shot("vapor_film_3p", 30, l -> hold(l, false, true), film, yaw(film), pitch(film), false, 270,
                 VaporShots::thirdFilm));
         return out;
     }
@@ -107,8 +107,8 @@ final class VaporShots {
         if (n.startsWith("vapor_fp_")) {
             int press = switch (n) {
                 case "vapor_fp_opening" -> 7;
-                case "vapor_fp_gather" -> 20;
-                case "vapor_fp_full", "vapor_fp_pouring" -> 50;
+                case "vapor_fp_gather" -> 32;
+                case "vapor_fp_full", "vapor_fp_pouring" -> 88;
                 default -> -1;
             };
             mc.options.keyUse.setDown(press > 0 && timer <= press && timer > 1);
@@ -118,7 +118,7 @@ final class VaporShots {
             RemotePlayer s = standIn(mc);
             if (n.startsWith("vapor_3p_")) {
                 String pose = n.substring(n.lastIndexOf('_') + 1);
-                int press = switch (pose) { case "gather" -> 18; case "full", "pour" -> 52; default -> -1; };
+                int press = switch (pose) { case "gather" -> 32; case "full", "pour" -> 88; default -> -1; };
                 using(s, press > 0 && timer <= press);
                 look(s, pose.equals("pour") && timer <= 8 ? 50 : 8);
             }
@@ -178,12 +178,12 @@ final class VaporShots {
         mc.execute(() -> {
             if (mc.player == null) return;
             mc.options.setCameraType(CameraType.FIRST_PERSON);
-            mc.options.keyUse.setDown((t >= 12 && t < 92) || (t >= 130 && t < 212));
-            float pitch = t < 120 ? ease(t, 62, 74, 10, 52) - ease(t, 96, 108, 0, 40) : ease(t, 176, 188, 12, 54);
+            mc.options.keyUse.setDown((t >= 12 && t < 112) || (t >= 150 && t < 262));
+            float pitch = t < 140 ? ease(t, 80, 92, 10, 52) - ease(t, 116, 128, 0, 40) : ease(t, 224, 236, 12, 54);
             mc.player.setXRot(pitch);
-            mc.player.setYRot(ease(t, 108, 124, 90, 180));
+            mc.player.setYRot(ease(t, 128, 144, 90, 180));
         });
-        if (t == 100) {
+        if (t == 120) {
             var p = VisualCheck.player(l.getServer());
             if (p != null) p.getCooldowns().removeCooldown(ModItems.VAPOR_BUBBLE.get());
         }
@@ -199,14 +199,14 @@ final class VaporShots {
             if (mc.level == null) return;
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             RemotePlayer s = standIn(mc);
-            look(s, t < 120 ? ease(t, 66, 78, 8, 50) - ease(t, 100, 112, 0, 40) : 10);
+            look(s, t < 140 ? ease(t, 80, 92, 8, 50) - ease(t, 118, 130, 0, 40) : 10);
             if (t <= 2) poured = false;
             // the server ends the use once the pour has landed, and the water is there: here the film does both
-            if (!poured && t < 120 && com.fimkov.witchsatelier.client.VaporBubble.debugTipped(s) >= VaporBubbleItem.POUR_TICKS) {
+            if (!poured && t < 140 && com.fimkov.witchsatelier.client.VaporBubble.debugTipped(s) >= VaporBubbleItem.POUR_TICKS) {
                 poured = true;
                 l.getServer().execute(() -> TimedBlocks.set(l, BASE.offset(0, 1, 1), Blocks.WATER.defaultBlockState(), 30));
             }
-            using(s, (t >= 12 && t < 120 && !poured) || (t >= 140 && t < 196));
+            using(s, (t >= 12 && t < 140 && !poured) || (t >= 160 && t < 236));
         });
     }
 
