@@ -181,6 +181,7 @@ final class PlateMeshes {
     /** Lets every kept mesh go, with the plates (and so the level) they hold: on leaving a world or changing level. */
     static void clear() {
         clearNoted();
+        PlateFlap.clear();
         for (Kept k : KEPT.values()) k.close();
         KEPT.clear();
     }
@@ -239,10 +240,11 @@ final class PlateMeshes {
         k.unlitOpen = open;
         Geo g = new Geo(be);
         InkMesh.Builder b = InkMesh.builder(0, 0, 0);
-        // switched off, the ring's gate is slid out and raised, leaving the ring open
-        for (PlateGate.Piece pc : PlateGate.pieces(be.page(), open)) {
+        // switched off, the sheet's upper half stands open on its hinge and its ink with it
+        for (PlateFlap.Piece pc : PlateFlap.pieces(be.page(), open)) {
             if (pc.stroke().ink().invisible) continue;
-            g.line(b, pc.pts(), g.w, pc.gate() ? 0.012 : 0.004, spent ? GlyphPlateRenderer.SPENT : pc.stroke().ink().color | 0xFF000000);
+            int argb = spent ? GlyphPlateRenderer.SPENT : pc.stroke().ink().color | 0xFF000000;
+            PlateFlap.line((x, y, z) -> b.vertex(x, y, z, argb), g.f, g.c, pc, g.s, g.w, 0.004, open ? PlateFlap.REST : 0);
         }
         return k.unlit = b.finish();
     }

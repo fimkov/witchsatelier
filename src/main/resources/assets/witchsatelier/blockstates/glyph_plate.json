@@ -1,61 +1,57 @@
 {
   "variants": {
     "face=floor,facing=north": {
-      "model": "witchsatelier:block/glyph_plate"
+      "model": "witchsatelier:block/glyph_plate_v1"
     },
     "face=floor,facing=east": {
-      "model": "witchsatelier:block/glyph_plate",
+      "model": "witchsatelier:block/glyph_plate_v1",
       "y": 90
     },
     "face=floor,facing=south": {
-      "model": "witchsatelier:block/glyph_plate",
+      "model": "witchsatelier:block/glyph_plate_v1",
       "y": 180
     },
     "face=floor,facing=west": {
-      "model": "witchsatelier:block/glyph_plate",
+      "model": "witchsatelier:block/glyph_plate_v1",
       "y": 270
     },
     "face=wall,facing=north": {
-      "model": "witchsatelier:block/glyph_plate",
-      "x": 90,
-      "uvlock": true
+      "model": "witchsatelier:block/glyph_plate_v1",
+      "x": 270,
+      "y": 180
     },
     "face=wall,facing=east": {
-      "model": "witchsatelier:block/glyph_plate",
-      "x": 90,
-      "y": 90,
-      "uvlock": true
+      "model": "witchsatelier:block/glyph_plate_v1",
+      "x": 270,
+      "y": 270
     },
     "face=wall,facing=south": {
-      "model": "witchsatelier:block/glyph_plate",
-      "x": 90,
-      "y": 180,
-      "uvlock": true
+      "model": "witchsatelier:block/glyph_plate_v1",
+      "x": 270
     },
     "face=wall,facing=west": {
-      "model": "witchsatelier:block/glyph_plate",
-      "x": 90,
-      "y": 270,
-      "uvlock": true
+      "model": "witchsatelier:block/glyph_plate_v1",
+      "x": 270,
+      "y": 90
     },
     "face=ceiling,facing=north": {
-      "model": "witchsatelier:block/glyph_plate",
+      "model": "witchsatelier:block/glyph_plate_v1",
+      "x": 180
+    },
+    "face=ceiling,facing=east": {
+      "model": "witchsatelier:block/glyph_plate_v1",
+      "x": 180,
+      "y": 90
+    },
+    "face=ceiling,facing=south": {
+      "model": "witchsatelier:block/glyph_plate_v1",
       "x": 180,
       "y": 180
     },
-    "face=ceiling,facing=east": {
-      "model": "witchsatelier:block/glyph_plate",
+    "face=ceiling,facing=west": {
+      "model": "witchsatelier:block/glyph_plate_v1",
       "x": 180,
       "y": 270
-    },
-    "face=ceiling,facing=south": {
-      "model": "witchsatelier:block/glyph_plate",
-      "x": 180
-    },
-    "face=ceiling,facing=west": {
-      "model": "witchsatelier:block/glyph_plate",
-      "x": 180,
-      "y": 90
     }
   }
 }

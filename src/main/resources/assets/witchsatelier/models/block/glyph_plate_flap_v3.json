@@ -1,0 +1,79 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "b": "witchsatelier:block/glyph_plate_board_v3",
+    "p": "witchsatelier:block/glyph_plate_paper",
+    "k": "witchsatelier:block/glyph_plate_parts_v3",
+    "particle": "witchsatelier:block/glyph_plate_paper"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        0.75,
+        2
+      ],
+      "to": [
+        14,
+        1,
+        8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            4,
+            4,
+            4.25
+          ],
+          "texture": "#k"
+        },
+        "south": {
+          "uv": [
+            0,
+            4,
+            4,
+            4.25
+          ],
+          "texture": "#k"
+        },
+        "east": {
+          "uv": [
+            0,
+            4,
+            4,
+            4.25
+          ],
+          "texture": "#k"
+        },
+        "west": {
+          "uv": [
+            0,
+            4,
+            4,
+            4.25
+          ],
+          "texture": "#k"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            12,
+            6
+          ],
+          "texture": "#p"
+        },
+        "down": {
+          "uv": [
+            12,
+            0,
+            16,
+            6
+          ],
+          "texture": "#p"
+        }
+      }
+    }
+  ]
+}

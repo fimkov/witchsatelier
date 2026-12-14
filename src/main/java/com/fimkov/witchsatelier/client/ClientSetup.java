@@ -199,6 +199,7 @@ public final class ClientSetup {
                 ModBlocks.INKWELL.get()));
         modBus.addListener(GapModel::colours);
         modBus.addListener(GapModel::wrap);
+        Gadgets.register(modBus);
         com.fimkov.witchsatelier.windowway.ThrownThrough.clientFrames = WindowwayClient::frames;
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
             if (tint != 0) return -1;
