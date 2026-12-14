@@ -22,7 +22,15 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -35,8 +43,9 @@ import java.util.WeakHashMap;
  * Two loose shallow saucers with the vapor seal inked inside each. Held in use, the upper one is lifted off the lower
  * and the air's moisture spirals in between them, gathering into water that fills the whole space between. It stays
  * until the holder leans them to pour by looking down ({@link #POUR_PITCH}); then it pours off the lower saucer's lip in
- * a steady stream that never runs out, onto where she points or into the empty bottles she carries, one measure every
- * {@link #POUR_EVERY} ticks. Looking back up stops the stream and the water stays; letting go closes the saucers and
+ * a steady stream that never runs out, one measure every {@link #POUR_EVERY} ticks: into a container under it (a
+ * cauldron, or any block that takes fluid, such as Create's tanks and basins), else into the empty bottles she carries,
+ * else onto where she points. Looking back up stops the stream and the water stays; letting go closes the saucers and
  * it is gone.
  *
  * <p>The client draws all of this from the use itself (who uses it, for how long, and where they look), so it is the
@@ -107,23 +116,60 @@ public class VaporBubbleItem extends Item {
         return user.getEyePosition().add(user.getLookAngle().scale(0.55)).subtract(0, 0.45, 0);
     }
 
+    /** How much water one measure of the stream puts into a fluid container (a Create tank or basin, and the like). */
+    public static final int MEASURE_MB = 250;
+
     /**
-     * One measure of the stream: onto the block she points at (a source where it lands, only if that is free, as a bucket
-     * would; pouring on keeps the same one there), else into an empty bottle she carries, else it runs away. Each
-     * measure that goes somewhere wears the bubble by one.
+     * One measure of the stream, wherever it lands: first into a container under it (a cauldron rises one level; any
+     * block that takes fluid on that side gets {@link #MEASURE_MB}), then into an empty bottle she carries, then onto
+     * the block she points at (a source where it lands, only if that is free, as a bucket would; pouring on keeps the
+     * same one there); else it runs away. A container that is full or holds something else (lava, powder snow) takes
+     * nothing and gets no water put on top of it. Each measure that fills something wears the bubble by one.
      */
     private void pour(ItemStack stack, ServerLevel sl, Player p) {
-        Level level = sl;
-        BlockHitResult hit = getPlayerPOVHitResult(level, p, ClipContext.Fluid.NONE);
-        BlockPos at = hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos().relative(hit.getDirection()) : null;
+        BlockHitResult hit = getPlayerPOVHitResult(sl, p, ClipContext.Fluid.NONE);
         EquipmentSlot slot = p.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
-        if (at != null && level.getBlockState(at).canBeReplaced()) {
+        boolean onBlock = hit.getType() == HitResult.Type.BLOCK;
+        BlockPos into = onBlock ? hit.getBlockPos() : null;
+        boolean container = false;
+        if (onBlock) {
+            BlockState state = sl.getBlockState(into);
+            if (state.getBlock() instanceof AbstractCauldronBlock) {
+                container = true;
+                if (fillCauldron(sl, into, state, p)) {
+                    stack.hurtAndBreak(1, p, slot);
+                    return;
+                }
+            } else {
+                IFluidHandler tank = sl.getCapability(Capabilities.FluidHandler.BLOCK, into, hit.getDirection());
+                if (tank != null) {
+                    container = true;
+                    if (fillTank(sl, into, tank, p)) {
+                        stack.hurtAndBreak(1, p, slot);
+                        return;
+                    }
+                }
+            }
+        }
+        Vec3 h = hands(p);
+        int bottle = p.getInventory().findSlotMatchingItem(new ItemStack(Items.GLASS_BOTTLE));
+        if (bottle >= 0) {
+            p.getInventory().getItem(bottle).shrink(1);
+            ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
+            if (!p.getInventory().add(water)) p.drop(water, false);
+            sl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 1f, 1f);
+            sl.sendParticles(ParticleTypes.BUBBLE_POP, h.x, h.y - 0.3, h.z, 6, 0.12, 0.12, 0.12, 0.02);
+            stack.hurtAndBreak(1, p, slot);
+            return;
+        }
+        BlockPos at = onBlock && !container ? into.relative(hit.getDirection()) : null;
+        if (at != null && sl.getBlockState(at).canBeReplaced()) {
             if (sl.dimensionType().ultraWarm()) {
                 sl.sendParticles(ParticleTypes.CLOUD, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5, 8, 0.3, 0.3, 0.3, 0.02);
                 sl.playSound(null, at, SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.5f, 1.4f);
                 return;
             }
-            boolean fresh = !level.getFluidState(at).isSourceOfType(net.minecraft.world.level.material.Fluids.WATER);
+            boolean fresh = !sl.getFluidState(at).isSourceOfType(Fluids.WATER);
             // a fresh source where it lands; poured on, the one it made there lasts longer (a world's own water is left be)
             if (fresh) TimedBlocks.set(sl, at, Blocks.WATER.defaultBlockState(), 20 * 30);
             else TimedBlocks.extend(sl, at, 20 * 30);
@@ -132,19 +178,34 @@ public class VaporBubbleItem extends Item {
             stack.hurtAndBreak(1, p, slot);
             return;
         }
-        int bottle = p.getInventory().findSlotMatchingItem(new ItemStack(Items.GLASS_BOTTLE));
-        Vec3 h = hands(p);
-        if (bottle >= 0) {
-            p.getInventory().getItem(bottle).shrink(1);
-            ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
-            if (!p.getInventory().add(water)) p.drop(water, false);
-            level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 1f, 1f);
-            sl.sendParticles(ParticleTypes.BUBBLE_POP, h.x, h.y - 0.3, h.z, 6, 0.12, 0.12, 0.12, 0.02);
-            stack.hurtAndBreak(1, p, slot);
-        } else {
-            // nowhere to put it: the water runs away
-            sl.sendParticles(ParticleTypes.SPLASH, h.x, h.y - 0.3, h.z, 8, 0.15, 0.05, 0.15, 0.05);
-        }
+        // nowhere to put it: the water runs away (off a full container, or off the edge of her reach)
+        Vec3 off = onBlock ? hit.getLocation() : h.add(0, -0.3, 0);
+        sl.sendParticles(ParticleTypes.SPLASH, off.x, off.y, off.z, 8, 0.15, 0.05, 0.15, 0.05);
+    }
+
+    /** An empty cauldron becomes a water cauldron of one level; a water cauldron rises by one, up to full. */
+    private static boolean fillCauldron(ServerLevel sl, BlockPos pos, BlockState state, Player p) {
+        BlockState next;
+        if (state.is(Blocks.CAULDRON)) next = Blocks.WATER_CAULDRON.defaultBlockState();
+        else if (state.is(Blocks.WATER_CAULDRON) && state.getValue(LayeredCauldronBlock.LEVEL) < LayeredCauldronBlock.MAX_FILL_LEVEL)
+            next = state.setValue(LayeredCauldronBlock.LEVEL, state.getValue(LayeredCauldronBlock.LEVEL) + 1);
+        else return false;
+        sl.setBlockAndUpdate(pos, next);
+        sl.gameEvent(p, GameEvent.FLUID_PLACE, pos);
+        sl.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.6f, 1.2f);
+        sl.sendParticles(ParticleTypes.SPLASH, pos.getX() + 0.5, pos.getY() + 0.95, pos.getZ() + 0.5, 8, 0.2, 0.05, 0.2, 0.05);
+        return true;
+    }
+
+    /** Any block that takes fluid on the side the stream meets: one measure of water, or as much as still fits. */
+    private static boolean fillTank(ServerLevel sl, BlockPos pos, IFluidHandler tank, Player p) {
+        int filled = tank.fill(new FluidStack(Fluids.WATER, MEASURE_MB), IFluidHandler.FluidAction.EXECUTE);
+        if (filled <= 0) return false;
+        sl.gameEvent(p, GameEvent.FLUID_PLACE, pos);
+        sl.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.5f, 1.3f);
+        Vec3 c = Vec3.atCenterOf(pos);
+        sl.sendParticles(ParticleTypes.SPLASH, c.x, c.y + 0.5, c.z, 6, 0.2, 0.05, 0.2, 0.05);
+        return true;
     }
 
     @Override

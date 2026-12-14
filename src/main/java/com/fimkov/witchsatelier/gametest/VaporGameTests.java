@@ -17,6 +17,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -52,9 +54,14 @@ public final class VaporGameTests {
 
     /** Holds the bubble in use, looking straight down, for {@code ticks}, the way the game ticks a use. */
     private static void hold(GameTestHelper h, ServerPlayer p, ItemStack stack, int ticks) {
+        hold(h, p, stack, 1, ticks);
+    }
+
+    /** Goes on with a use already held: ticks {@code from} to {@code to} of it. */
+    private static void hold(GameTestHelper h, ServerPlayer p, ItemStack stack, int from, int to) {
         VaporBubbleItem item = (VaporBubbleItem) stack.getItem();
         int duration = item.getUseDuration(stack, p);
-        for (int used = 1; used <= ticks; used++) item.onUseTick(h.getLevel(), p, stack, duration - used);
+        for (int used = from; used <= to; used++) item.onUseTick(h.getLevel(), p, stack, duration - used);
     }
 
     @GameTest(template = "empty")
@@ -90,6 +97,64 @@ public final class VaporGameTests {
         p.setItemInHand(InteractionHand.MAIN_HAND, fresh);
         hold(h, p, fresh, VaporBubbleItem.FILL_TICKS - 1);
         if (p.getInventory().countItem(Items.POTION) != 2) h.fail("nothing should pour before the water has gathered");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void vaporFillsCauldronLevelByLevel(GameTestHelper h) {
+        for (int x = 0; x <= 6; x++) for (int z = 0; z <= 6; z++) h.setBlock(x, 0, z, Blocks.STONE);
+        h.setBlock(3, 1, 3, Blocks.CAULDRON);
+        ServerPlayer p = holder(h, new Vec3(3.5, 2, 3.5));
+        p.getInventory().setItem(5, new ItemStack(Items.GLASS_BOTTLE, 2));
+        ItemStack stack = new ItemStack(ModItems.VAPOR_BUBBLE.get());
+        p.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        BlockPos at = h.absolutePos(new BlockPos(3, 1, 3));
+        int base = VaporBubbleItem.FILL_TICKS + VaporBubbleItem.POUR_TICKS;
+        hold(h, p, stack, base);
+        var s = h.getLevel().getBlockState(at);
+        if (!s.is(Blocks.WATER_CAULDRON) || s.getValue(LayeredCauldronBlock.LEVEL) != 1) h.fail("the first measure should make a water cauldron of one level, got " + s);
+        for (int level = 2; level <= 3; level++) {
+            hold(h, p, stack, base + VaporBubbleItem.POUR_EVERY * (level - 2) + 1, base + VaporBubbleItem.POUR_EVERY * (level - 1));
+            s = h.getLevel().getBlockState(at);
+            if (!s.is(Blocks.WATER_CAULDRON) || s.getValue(LayeredCauldronBlock.LEVEL) != level) h.fail("measure " + level + " should raise it to " + level + ", got " + s);
+        }
+        if (p.getInventory().countItem(Items.POTION) != 0) h.fail("the cauldron comes before the bottles");
+        // full: the next measure goes into a bottle, and no water is put on top of it
+        hold(h, p, stack, base + VaporBubbleItem.POUR_EVERY * 2 + 1, base + VaporBubbleItem.POUR_EVERY * 3);
+        if (p.getInventory().countItem(Items.POTION) != 1) h.fail("once the cauldron is full the stream should fill a bottle");
+        if (!h.getLevel().getBlockState(at.above()).isAir()) h.fail("no water should be put on a full cauldron");
+        if (stack.getDamageValue() != 4) h.fail("four measures filled something, so four wear, got " + stack.getDamageValue());
+        // a lava cauldron is left be
+        h.setBlock(3, 1, 3, Blocks.LAVA_CAULDRON);
+        p.getInventory().clearContent();
+        p.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        hold(h, p, stack, base);
+        if (!h.getLevel().getBlockState(at).is(Blocks.LAVA_CAULDRON) || !h.getLevel().getBlockState(at.above()).isAir())
+            h.fail("a lava cauldron should be left as it is");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void vaporFillsFluidContainers(GameTestHelper h) {
+        for (int x = 0; x <= 6; x++) for (int z = 0; z <= 6; z++) h.setBlock(x, 0, z, Blocks.STONE);
+        h.setBlock(3, 1, 3, Blocks.BARREL);
+        BlockPos at = h.absolutePos(new BlockPos(3, 1, 3));
+        FluidTank tank = new FluidTank(1000);
+        TestTanks.TANKS.put(at, tank);
+        try {
+            ServerPlayer p = holder(h, new Vec3(3.5, 2, 3.5));
+            p.getInventory().setItem(5, new ItemStack(Items.GLASS_BOTTLE, 1));
+            ItemStack stack = new ItemStack(ModItems.VAPOR_BUBBLE.get());
+            p.setItemInHand(InteractionHand.MAIN_HAND, stack);
+            hold(h, p, stack, VaporBubbleItem.FILL_TICKS + VaporBubbleItem.POUR_TICKS + VaporBubbleItem.POUR_EVERY * 4);
+            if (tank.getFluidAmount() != 4 * VaporBubbleItem.MEASURE_MB || !tank.getFluid().is(Fluids.WATER))
+                h.fail("five measures into a 1000 mB tank: four go in, got " + tank.getFluidAmount() + " mB");
+            if (p.getInventory().countItem(Items.POTION) != 1) h.fail("once the tank is full the stream should fill the bottle");
+            if (!h.getLevel().getBlockState(at.above()).isAir()) h.fail("no water should be put on a container");
+            if (stack.getDamageValue() != 5) h.fail("five measures filled something, got " + stack.getDamageValue() + " wear");
+        } finally {
+            TestTanks.TANKS.remove(at);
+        }
         h.succeed();
     }
 }
