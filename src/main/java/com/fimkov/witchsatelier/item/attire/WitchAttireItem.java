@@ -51,6 +51,12 @@ public class WitchAttireItem extends ArmorItem {
 
     public final Style style;
 
+    /**
+     * Which look of the cloth mantles (Wingcloak, Brimhat Mantle, Mirror Mantle) is worn, 1 to 3: the models and their
+     * textures are client/model/MantleModels. For choosing between the looks; the chosen one stays.
+     */
+    public static int mantleLook = 1;
+
     public WitchAttireItem(Style style, Properties props) {
         super(WitchAttire.material(), style.type, props.durability(style.type.getDurability(37)).fireResistant());
         this.style = style;
@@ -59,6 +65,9 @@ public class WitchAttireItem extends ArmorItem {
     @Override
     public ResourceLocation getArmorTexture(ItemStack stack, Entity entity, EquipmentSlot slot, ArmorMaterial.Layer layer, boolean inner) {
         if (style.texture == null) return null;
+        if (style == Style.WINGCLOAK || style == Style.BRIMHAT_MANTLE || style == Style.MIRROR_MANTLE)
+            return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/models/armor/" + style.texture + "_"
+                    + Math.max(1, Math.min(3, mantleLook)) + ".png");
         return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/models/armor/" + style.texture + ".png");
     }
 

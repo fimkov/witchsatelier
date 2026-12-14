@@ -837,6 +837,7 @@ public final class VisualCheck {
             SHOTS.removeIf(s -> s.film() > 0 || ItemShots.owns(s));
             return;
         }
+        SHOTS.addAll(MantleShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1073,6 +1074,7 @@ public final class VisualCheck {
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
+        if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {
             int t = timer;
