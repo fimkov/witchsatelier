@@ -831,6 +831,7 @@ public final class VisualCheck {
     private static void filter() {
         // items exist only once registration is over, after init() ran in the mod's constructor
         SHOTS.addAll(ItemShots.shots());
+        SHOTS.addAll(BookShots.shots());
         String want = System.getProperty("witchsatelier.visualcheck", "all");
         if (want.equals("all")) {
             SHOTS.removeIf(s -> s.film() > 0 || ItemShots.owns(s));
@@ -1071,6 +1072,7 @@ public final class VisualCheck {
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
+        if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {
             int t = timer;
