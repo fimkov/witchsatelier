@@ -207,6 +207,7 @@ public class BrimhatEntity extends Monster {
         if (random.nextFloat() < 0.12f) spawnAtLocation(new ItemStack(ModItems.BLOOD_INK.get()));
         if (recentlyHit && random.nextFloat() < 0.07f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_MASK.get()));
         if (recentlyHit && random.nextFloat() < 0.04f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_MANTLE.get()));
+        if (recentlyHit && random.nextFloat() < 0.04f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_HAT.get()));
         if (random.nextFloat() < 0.15f) spawnAtLocation(GlyphLibrary.forbiddenPageItem(random));
         if (recentlyHit && random.nextFloat() < 0.03f)
             spawnAtLocation(GlyphLibrary.volumeBook(GlyphLibrary.FORBIDDEN_BOOK, random));

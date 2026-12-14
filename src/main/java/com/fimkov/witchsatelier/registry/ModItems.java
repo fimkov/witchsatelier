@@ -101,6 +101,7 @@ public final class ModItems {
     public static final DeferredItem<TentStaffItem> TENT_STAFF = ITEMS.registerItem("tent_staff",
             TentStaffItem::new, new Item.Properties().durability(16).rarity(Rarity.UNCOMMON));
     public static final DeferredItem<WitchAttireItem> BRIMHAT_MANTLE = attire("brimhat_mantle", WitchAttireItem.Style.BRIMHAT_MANTLE);
+    public static final DeferredItem<WitchAttireItem> BRIMHAT_HAT = attire("brimhat_hat", WitchAttireItem.Style.BRIMHAT_HAT);
     public static final DeferredItem<WitchAttireItem> MIRROR_MANTLE = attire("mirror_mantle", WitchAttireItem.Style.MIRROR_MANTLE);
     public static final DeferredItem<BlockItem> WASHING_BARREL = ITEMS.registerSimpleBlockItem(ModBlocks.WASHING_BARREL);
     public static final DeferredItem<BlockItem> ARCANE_LENS = ITEMS.registerSimpleBlockItem(ModBlocks.ARCANE_LENS);
@@ -163,6 +164,7 @@ public final class ModItems {
                 out.accept(KNIGHT_MORALIS_SPAWN_EGG.get());
                 out.accept(BRIMHAT_MASK.get());
                 out.accept(BRIMHAT_MANTLE.get());
+                out.accept(BRIMHAT_HAT.get());
                 out.accept(SNUGSTONE.get());
                 out.accept(VAPOR_BUBBLE.get());
                 out.accept(LIGHT_TRACER_BANGLE.get());

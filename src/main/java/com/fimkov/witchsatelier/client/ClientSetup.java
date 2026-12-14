@@ -75,6 +75,24 @@ public final class ClientSetup {
         };
     }
 
+    private static IClientItemExtensions hatModel(ModelLayerLocation loc) {
+        return new IClientItemExtensions() {
+            private HumanoidModel<?> model;
+
+            @Override
+            public HumanoidModel<?> getHumanoidArmorModel(LivingEntity entity, ItemStack stack, EquipmentSlot slot, HumanoidModel<?> original) {
+                if (model == null) model = WitchModels.bake(loc);
+                return model;
+            }
+
+            @Override
+            public void setupModelAnimations(LivingEntity entity, ItemStack stack, EquipmentSlot slot, Model m, float limbSwing,
+                                             float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
+                if (m instanceof HumanoidModel<?> hm) com.fimkov.witchsatelier.client.model.HatSway.apply(hm, entity, partialTick, ageInTicks);
+            }
+        };
+    }
+
     static int inkTint(InkType t) {
         return switch (t) {
             case CONJURING -> 0xFF2A1858;
@@ -224,7 +242,9 @@ public final class ClientSetup {
                     return renderer;
                 }
             }, ModItems.CAPTURE_PENNANT.get());
-            e.registerItem(armorModel(WitchModels.HAT), ModItems.WITCH_HAT.get(), ModItems.APPRENTICE_HAT.get());
+            e.registerItem(hatModel(WitchModels.HAT), ModItems.APPRENTICE_HAT.get());
+            e.registerItem(hatModel(WitchModels.WITCH_HAT), ModItems.WITCH_HAT.get());
+            e.registerItem(hatModel(WitchModels.BRIMHAT_HAT), ModItems.BRIMHAT_HAT.get());
             // an opened window's wall, hit from behind: vanilla asks its shape with no one in it (empty there) for the
             // crack particles and fails on an empty shape, so the wall makes no cracks rather than crash the game
             e.registerBlock(new net.neoforged.neoforge.client.extensions.common.IClientBlockExtensions() {
@@ -253,6 +273,7 @@ public final class ClientSetup {
             for (var skin : e.getSkins()) {
                 if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) pr.addLayer(new SoleSeals<>(pr));
             }
+
         });
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) ->
                 {
@@ -279,6 +300,8 @@ public final class ClientSetup {
                 });
         modBus.addListener((EntityRenderersEvent.RegisterLayerDefinitions e) -> {
             e.registerLayerDefinition(WitchModels.HAT, WitchModels::pointedHat);
+            e.registerLayerDefinition(WitchModels.WITCH_HAT, WitchModels::witchHat);
+            e.registerLayerDefinition(WitchModels.BRIMHAT_HAT, WitchModels::brimhatHat);
             e.registerLayerDefinition(StrangerRenderer.LAYER, StrangerRenderer::layer);
             e.registerLayerDefinition(BrimhatRenderer.LAYER, BrimhatRenderer::layer);
             e.registerLayerDefinition(BrimhatRenderer.HAT, BrimhatRenderer::hat);

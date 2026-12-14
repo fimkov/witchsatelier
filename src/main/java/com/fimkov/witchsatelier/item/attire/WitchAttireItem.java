@@ -28,6 +28,7 @@ public class WitchAttireItem extends ArmorItem {
     public enum Style {
         APPRENTICE_HAT(Type.HELMET, "apprentice_hat"),
         WITCH_HAT(Type.HELMET, "witch_hat"),
+        BRIMHAT_HAT(Type.HELMET, "brimhat_hat"),
         ROBE(Type.CHESTPLATE, "witch_capelet"),
         MANTLE(Type.CHESTPLATE, "witch_mantle"),
 
