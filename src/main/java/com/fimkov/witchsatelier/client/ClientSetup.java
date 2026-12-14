@@ -141,6 +141,7 @@ public final class ClientSetup {
 
     public static void init(IEventBus modBus) {
         ModNetwork.client = ClientGlyphs.INSTANCE;
+        com.fimkov.witchsatelier.network.RecruitPayloads.client = com.fimkov.witchsatelier.client.fx.RecruitScene::accept;
 
         if (System.getProperty("witchsatelier.visualcheck") != null) VisualCheck.init();
         if (System.getProperty("witchsatelier.smoke") != null) SmokeClient.init();

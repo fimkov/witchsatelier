@@ -17,6 +17,7 @@ A 1.9 server needs 1.9 clients: older clients are turned away when they join.
 - The Apprentice's Hat and the Witch's Hat are remade after the anime: narrow cones with a white cuff and a tassel.
 - New: the Brimhat's Hat, Coco's dark witch disguise, a soft wide brim fringed with tassels and a crown that curls into a hook. Brimhats sometimes drop it. Worn, it makes Brimhats take you for one of their own, as Coco passes among them in the manga; the Knights Moralis take you for one too.
 - Hats sway as you walk, jump and land, and lean with the wind (with Living Wind, its wind).
+- Brimhats would rather recruit you than kill you: their harm never leaves you below a heart, and at half health they catch you. The world goes dark, the Brimhat alone in the light, and asks you to join them. Say no twice and it leaves you be for a day. Say yes and it puts its hat on you for good (Curse of Binding), keeping your own hat for you, and gives you a forbidden page and blood ink to draw it with.
 
 ### Magic
 - A page or quire page with a spell that goes off once (volleys, bursts, breaking stone) is kept: V fires it again a second later, for as long as its glyph is whole. Petrification, obliviation, curses and windows still spend their page.

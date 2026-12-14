@@ -25,6 +25,12 @@ public abstract class CameraMixin {
 
     @Inject(method = "setup", at = @At("TAIL"))
     private void witchsatelier$riteCamera(BlockGetter level, Entity entity, boolean detached, boolean mirror, float partial, CallbackInfo ci) {
+        if (com.fimkov.witchsatelier.client.fx.RecruitScene.directing()) {
+            this.detached = true;
+            setRotation(com.fimkov.witchsatelier.client.fx.RecruitScene.cameraYaw(), com.fimkov.witchsatelier.client.fx.RecruitScene.cameraPitch());
+            setPosition(com.fimkov.witchsatelier.client.fx.RecruitScene.cameraAt());
+            return;
+        }
         if (!RiteScene.directing()) return;
         this.detached = true;
         setRotation(RiteScene.cameraYaw(), RiteScene.cameraPitch());

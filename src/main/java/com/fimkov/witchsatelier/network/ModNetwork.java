@@ -132,6 +132,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.PennantFx.TYPE, Payloads.PennantFx.CODEC, (p, ctx) -> { if (client != null) client.pennantFx(p); });
         r.playToClient(Payloads.KnightBound.TYPE, Payloads.KnightBound.CODEC, (p, ctx) -> { if (client != null) client.knightBound(p); });
         r.playToClient(Payloads.RiteScene.TYPE, Payloads.RiteScene.CODEC, (p, ctx) -> { if (client != null) client.riteScene(p); });
+        RecruitPayloads.register(r);
         r.playToClient(Payloads.RiteFade.TYPE, Payloads.RiteFade.CODEC, (p, ctx) -> { if (client != null) client.riteFade(p); });
         r.playToClient(Payloads.BadApple.TYPE, Payloads.BadApple.CODEC, (p, ctx) -> { if (client != null) client.badApple(p); });
         r.playToClient(Payloads.BadAppleStop.TYPE, Payloads.BadAppleStop.CODEC, (p, ctx) -> { if (client != null) client.badAppleStop(p); });
