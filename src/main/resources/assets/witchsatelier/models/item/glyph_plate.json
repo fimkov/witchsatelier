@@ -1,6 +1,28 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "witchsatelier:item/glyph_plate"
-  }
+  "loader": "neoforge:separate_transforms",
+  "base": {
+    "parent": "witchsatelier:item/gadget/glyph_plate_v1_3d"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/glyph_plate"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "witchsatelier:look": 2
+      },
+      "model": "witchsatelier:item/glyph_plate_v2"
+    },
+    {
+      "predicate": {
+        "witchsatelier:look": 3
+      },
+      "model": "witchsatelier:item/glyph_plate_v3"
+    }
+  ]
 }

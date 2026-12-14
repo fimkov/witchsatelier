@@ -201,6 +201,7 @@ public final class ClientSetup {
         modBus.addListener(GapModel::wrap);
         modBus.addListener(BookLooks::register);
         modBus.addListener(BookLooks::wrap);
+        Gadgets.register(modBus);
         com.fimkov.witchsatelier.windowway.ThrownThrough.clientFrames = WindowwayClient::frames;
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
             if (tint != 0) return -1;

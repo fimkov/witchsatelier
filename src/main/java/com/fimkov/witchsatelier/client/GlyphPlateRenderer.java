@@ -14,7 +14,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
-/** Draws a plate's glyph on its face: ink while dark, glowing in its element's colour while its spell shines. */
+/**
+ * Draws a plate's glyph on its face (ink while dark, glowing in its element's colour while its spell shines) and the
+ * upper half of its sheet, which lifts while the plate is switched off.
+ */
 public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEntity> {
     static final int SPENT = 0xFF5A5A60;
 
@@ -22,13 +25,17 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
 
     @Override
     public void render(GlyphPlateBlockEntity be, float pt, PoseStack ps, MultiBufferSource buffers, int light, int overlay) {
-        if (be.page().isEmpty() || be.getLevel() == null) return;
+        if (be.getLevel() == null) return;
         BlockState state = be.getBlockState();
         if (!state.is(com.fimkov.witchsatelier.registry.ModBlocks.GLYPH_PLATE.get())) return;
+        double time = be.getLevel().getGameTime() + pt;
+        // the sheet's upper half, lifted while the plate is off (see PlateFlap)
+        double angle = PlateFlap.angle(be, time);
+        PlateLooks.renderFlap(state, angle, ps, buffers, light, overlay);
+        if (be.page().isEmpty()) return;
         GlyphPlateBlock.Frame f = GlyphPlateBlock.frame(state);
         Vec3 c = GlyphPlateBlock.faceCenter(be.getBlockPos(), state).subtract(Vec3.atLowerCornerOf(be.getBlockPos()));
         boolean lit = state.getValue(GlyphPlateBlock.LIT) && be.color() != 0;
-        double time = be.getLevel().getGameTime() + pt;
         double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + be.getBlockPos().asLong());
         float s = (float) GlyphPlateBlock.DRAW_SCALE;
         float w = (float) (PageService.PAGE_INK * s);
@@ -36,22 +43,23 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
         Matrix4f m = ps.last().pose();
         int glowArgb = withAlpha(be.color(), (int) (40 + 40 * breath));
         double coreT = 0.55 + 0.25 * breath;
-        // the glyph's lines are worked out once and kept: drawn from the graphics card after the pass's block entities,
-        // or (where that cannot be) copied into this buffer
-        if (PlateMeshes.note(be, m, lit, glowArgb, be.color(), coreT)) return;
+        // at rest, the glyph's lines are worked out once and kept: drawn from the graphics card after the pass's block
+        // entities, or (where that cannot be) copied into this buffer; while the half swings they are drawn afresh
+        boolean resting = PlateFlap.resting(be);
+        if (resting && PlateMeshes.note(be, m, lit, glowArgb, be.color(), coreT)) return;
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
-        if (InkCache.enabled) {
+        if (resting && InkCache.enabled) {
             PlateMeshes.emit(be, vc, m, lit, glowArgb, be.color(), coreT);
             return;
         }
-        for (PlateGate.Piece pc : PlateGate.pieces(be.page(), !be.on() && !lit)) {
+        for (PlateFlap.Piece pc : PlateFlap.pieces(be.page(), angle != 0)) {
             PageStroke st = pc.stroke();
             if (st.ink().invisible && !lit) continue;
             if (lit) {
-                line(vc, m, f, c, pc.pts(), s, w * 2.8f, 0.004, glowArgb);
-                line(vc, m, f, c, pc.pts(), s, w, 0.006, 0xFF000000 | mix(st.ink().color, be.color(), coreT));
+                PlateFlap.line(sink(vc, m, glowArgb), f, c, pc, s, w * 2.8f, 0.004, angle);
+                PlateFlap.line(sink(vc, m, 0xFF000000 | mix(st.ink().color, be.color(), coreT)), f, c, pc, s, w, 0.006, angle);
             } else {
-                line(vc, m, f, c, pc.pts(), s, w, pc.gate() ? 0.012 : 0.004, be.spent() ? SPENT : st.ink().color | 0xFF000000);
+                PlateFlap.line(sink(vc, m, be.spent() ? SPENT : st.ink().color | 0xFF000000), f, c, pc, s, w, 0.004, angle);
             }
         }
     }

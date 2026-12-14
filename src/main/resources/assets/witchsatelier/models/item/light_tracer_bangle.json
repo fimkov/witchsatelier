@@ -1,6 +1,28 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "witchsatelier:item/light_tracer_bangle"
-  }
+  "loader": "neoforge:separate_transforms",
+  "base": {
+    "parent": "witchsatelier:item/gadget/bangle_v1_3d"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/light_tracer_bangle"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "witchsatelier:look": 2
+      },
+      "model": "witchsatelier:item/light_tracer_bangle_v2"
+    },
+    {
+      "predicate": {
+        "witchsatelier:look": 3
+      },
+      "model": "witchsatelier:item/light_tracer_bangle_v3"
+    }
+  ]
 }

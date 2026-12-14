@@ -1,0 +1,117 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "base": {
+    "parent": "minecraft:builtin/entity",
+    "gui_light": "front",
+    "textures": {
+      "particle": "witchsatelier:item/vapor_bubble_v3"
+    },
+    "display": {
+      "thirdperson_righthand": {
+        "rotation": [
+          80,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          1,
+          1.5
+        ],
+        "scale": [
+          0.7,
+          0.7,
+          0.7
+        ]
+      },
+      "thirdperson_lefthand": {
+        "rotation": [
+          80,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          1,
+          1.5
+        ],
+        "scale": [
+          0.7,
+          0.7,
+          0.7
+        ]
+      },
+      "firstperson_righthand": {
+        "rotation": [
+          15,
+          -30,
+          0
+        ],
+        "translation": [
+          -1.5,
+          4.5,
+          -2
+        ],
+        "scale": [
+          0.4,
+          0.4,
+          0.4
+        ]
+      },
+      "firstperson_lefthand": {
+        "rotation": [
+          15,
+          30,
+          0
+        ],
+        "translation": [
+          1.5,
+          4.5,
+          -2
+        ],
+        "scale": [
+          0.4,
+          0.4,
+          0.4
+        ]
+      },
+      "head": {
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          13,
+          0
+        ],
+        "scale": [
+          0.8,
+          0.8,
+          0.8
+        ]
+      }
+    }
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/vapor_bubble_v3"
+      }
+    },
+    "ground": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/vapor_bubble_v3"
+      }
+    },
+    "fixed": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/vapor_bubble_v3"
+      }
+    }
+  }
+}
