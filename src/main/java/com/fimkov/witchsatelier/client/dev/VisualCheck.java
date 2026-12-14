@@ -426,7 +426,7 @@ public final class VisualCheck {
             Item[][] sets = {
                     {ModItems.WITCH_HAT.get(), null, null, net.minecraft.world.item.Items.LEATHER_BOOTS},
                     {ModItems.APPRENTICE_HAT.get(), ModItems.MIRROR_MANTLE.get(), null, null},
-                    {ModItems.BRIMHAT_MASK.get(), ModItems.BRIMHAT_MANTLE.get(), null, null},
+                    {ModItems.BRIMHAT_HAT.get(), null, null, null},
                     {null, ModItems.MIRROR_MANTLE.get(), null, null},
                     {ModItems.WITCH_HAT.get(), ModItems.MIRROR_MANTLE.get(), null, null}};
             EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
@@ -437,7 +437,7 @@ public final class VisualCheck {
                 for (int s = 0; s < 4; s++) if (sets[i][s] != null) stand.setItemSlot(slots[s], new ItemStack(sets[i][s]));
                 l.addFreshEntity(stand);
             }
-            Item[] shown = {ModItems.CAPTURE_PENNANT.get(), ModItems.TENT_STAFF.get(), ModItems.RAINCLEAVER.get(), ModItems.DOORKNOB.get(),
+            Item[] shown = {ModItems.CAPTURE_PENNANT.get(), ModItems.TENT_STAFF.get(), ModItems.RAINCLEAVER.get(),
                     ModItems.SNUGSTONE.get(), ModItems.VAPOR_BUBBLE.get(), ModItems.LIGHT_TRACER_BANGLE.get(), ModItems.GRIMOIRE.get()};
             for (int i = 0; i < shown.length; i++) {
                 BlockPos wall = BASE.offset(-4 + i, 2 + (i % 2), -2);
@@ -524,7 +524,7 @@ public final class VisualCheck {
         SHOTS.add(new Shot("jei_awakening", 60, l -> {}, new Vec3(0.5, 222.62, 3.5), 180, 10, false));
         SHOTS.add(new Shot("emi_awakening", 40, l -> {}, new Vec3(0.5, 222.62, 3.5), 180, 10, false));
 
-        for (String what : new String[]{"raincleaver", "boots", "reinforced_boots"}) {
+        for (String what : new String[]{"raincleaver", "boots"}) {
             SHOTS.add(new Shot("canvas_" + what, 40, l -> {
                 ServerPlayer p = player(l.getServer());
                 if (p == null) return;
@@ -533,7 +533,6 @@ public final class VisualCheck {
                 p.setItemSlot(EquipmentSlot.MAINHAND, pen);
                 ItemStack held = what.endsWith("boots") ? new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS) : new ItemStack(ModItems.RAINCLEAVER.get());
                 if (!what.endsWith("boots")) held.set(ModComponents.DORMANT.get(), true);
-                if (what.equals("reinforced_boots")) held.set(ModComponents.REINFORCED_SOLES.get(), true);
                 p.setItemSlot(EquipmentSlot.OFFHAND, held);
             }, new Vec3(0.5, 222.62, 0.5), 180, 0, true));
         }

@@ -5,8 +5,6 @@ import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.PageService;
-import com.fimkov.witchsatelier.item.attire.ReinforcedSoles;
-import com.fimkov.witchsatelier.recipe.ReinforcedSolesRecipe;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
@@ -47,7 +45,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * How fast enchanted shoes fly: the base for any glyph, more for a neat one, more on reinforced soles, and more as the
+ * How fast enchanted shoes fly: the base for any glyph, more for a neat one, and more as the
  * habit of the wind grows. Speed is checked where the server decides it, the flight's fx length that the wearer's
  * client flies by; one block a tick is twenty blocks a second.
  */
@@ -136,56 +134,11 @@ public final class BootsFlightGameTests {
     public static void neatGlyphFliesFaster(GameTestHelper h) {
         flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.neat()), s -> {
             if (s.soleNeatness < 0.9) h.fail("a careful glyph was judged only " + s.soleNeatness + " neat");
-            expectSpeed(h, s, SoaringSpeed.blocksPerTick(s.soleNeatness, s.soleRing, 0), "a careful glyph");
+            expectSpeed(h, s, SoaringSpeed.blocksPerTick(s.soleNeatness, 0), "a careful glyph");
             if (s.fxLength < SoaringSpeed.BASE + 0.9 * SoaringSpeed.NEAT - TOLERANCE)
                 h.fail("a careful glyph should fly near " + SoaringSpeed.blocksPerSecond(SoaringSpeed.BASE + SoaringSpeed.NEAT) + " b/s, not "
                         + SoaringSpeed.blocksPerSecond(s.fxLength));
         });
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 100, batch = "boots_flight")
-    public static void reinforcedSolesKeepTheShoesAndAddNothingByThemselves(GameTestHelper h) {
-        floor(h);
-        var reg = h.getLevel().registryAccess();
-        ItemStack boots = shoes(new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS), SLOPPY);
-        boots.enchant(reg.registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.FEATHER_FALLING), 3);
-        boots.set(DataComponents.TRIM, new ArmorTrim(reg.registryOrThrow(Registries.TRIM_MATERIAL).getHolderOrThrow(TrimMaterials.GOLD),
-                reg.registryOrThrow(Registries.TRIM_PATTERN).getHolderOrThrow(TrimPatterns.COAST)));
-        boots.set(DataComponents.DYED_COLOR, new DyedItemColor(0x3B5DA8, true));
-        boots.set(DataComponents.CUSTOM_NAME, Component.literal("Gale Steps"));
-        boots.setDamageValue(17);
-
-        ItemStack f = new ItemStack(Items.FEATHER), m = new ItemStack(Items.PHANTOM_MEMBRANE);
-        var grid = CraftingInput.of(3, 2, List.of(f, boots, f.copy(), m, m.copy(), m.copy()));
-        var found = h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, h.getLevel());
-        if (found.isEmpty() || !(found.get().value() instanceof ReinforcedSolesRecipe)) h.fail("feathers, shoes and membranes should reinforce the soles, found " + found);
-        ItemStack out = found.get().value().assemble(grid, reg);
-
-        if (!ReinforcedSoles.on(out)) h.fail("the soles came out plain");
-        if (!out.is(net.minecraft.world.item.Items.LEATHER_BOOTS) || out.getCount() != 1) h.fail("crafted " + out);
-        for (var type : List.of(ModComponents.GLYPH_PAGES.get(), DataComponents.ENCHANTMENTS, DataComponents.TRIM, DataComponents.DYED_COLOR,
-                DataComponents.CUSTOM_NAME, DataComponents.DAMAGE, DataComponents.ENCHANTMENT_GLINT_OVERRIDE)) {
-            if (!java.util.Objects.equals(boots.get(type), out.get(type))) h.fail("reinforcing lost " + type + ": " + boots.get(type) + " became " + out.get(type));
-        }
-        var again = CraftingInput.of(3, 2, List.of(f, out, f.copy(), m, m.copy(), m.copy()));
-        if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, again, h.getLevel()).isPresent())
-            h.fail("reinforced soles should not take the recipe twice");
-        var iron = CraftingInput.of(3, 2, List.of(f, new ItemStack(Items.IRON_BOOTS), f.copy(), m, m.copy(), m.copy()));
-        if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, iron, h.getLevel()).isEmpty())
-            h.fail("any shoes take reinforced soles");
-        var hat = CraftingInput.of(3, 2, List.of(f, new ItemStack(Items.LEATHER_HELMET), f.copy(), m, m.copy(), m.copy()));
-        if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, hat, h.getLevel()).isPresent())
-            h.fail("only shoes take reinforced soles");
-
-        ServerPlayer p = witch(h);
-        p.setItemSlot(EquipmentSlot.FEET, out);
-        h.startSequence()
-                .thenExecute(() -> PageService.handleBootsJoin(p))
-                .thenExecuteAfter(3, () -> expectSpeed(h, flight(h, p), SoaringSpeed.BASE, "the shoes themselves add nothing: a small hurried glyph on reinforced soles"))
-                .thenExecute(() -> p.setItemSlot(EquipmentSlot.FEET, boots))
-                .thenExecuteAfter(2, () -> expectSpeed(h, flight(h, p), SoaringSpeed.BASE, "the same glyph back on plain soles"))
-                .thenExecute(() -> land(p))
-                .thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 200, batch = "boots_habit")

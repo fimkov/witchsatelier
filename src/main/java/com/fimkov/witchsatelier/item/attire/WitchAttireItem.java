@@ -29,8 +29,6 @@ public class WitchAttireItem extends ArmorItem {
 
         MIRROR_MANTLE(Type.CHESTPLATE, "mirror_mantle"),
 
-        BRIMHAT_MANTLE(Type.CHESTPLATE, "brimhat_mantle"),
-
         BOOTS(Type.BOOTS, null);
 
         public final Type type;
@@ -83,5 +81,6 @@ public class WitchAttireItem extends ArmorItem {
             lines.add(Component.translatable("item.witchsatelier.attire.flavor").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC));
         }
         if (style == Style.MIRROR_MANTLE) lines.add(Component.translatable("item.witchsatelier.mirror_mantle.desc").withStyle(ChatFormatting.GRAY));
+        if (style == Style.BRIMHAT_HAT) lines.add(Component.translatable("item.witchsatelier.brimhat_hat.desc").withStyle(ChatFormatting.DARK_RED, ChatFormatting.ITALIC));
     }
 }

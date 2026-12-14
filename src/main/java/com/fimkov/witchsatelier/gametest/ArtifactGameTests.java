@@ -1,23 +1,17 @@
 package com.fimkov.witchsatelier.gametest;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
-import com.fimkov.witchsatelier.entity.DoorknobEntity;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.glyph.recognize.GlyphAnalyzer;
-import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
-import com.fimkov.witchsatelier.item.artifact.DoorknobItem;
-import com.fimkov.witchsatelier.item.artifact.DoorknobLinks;
 import com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -28,21 +22,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.animal.Pig;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -56,7 +42,7 @@ public final class ArtifactGameTests {
     private ArtifactGameTests() {}
 
     private static List<Item> newArtifacts() {
-        return List.of(ModItems.DOORKNOB.get(), ModItems.GUIDANCE_ORB.get());
+        return List.of(ModItems.GUIDANCE_ORB.get());
     }
 
     private static void floor(GameTestHelper h) {
@@ -108,118 +94,6 @@ public final class ArtifactGameTests {
             }
         }
         h.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void oneDrawingWakesAPairOfKnobs(GameTestHelper h) {
-        @SuppressWarnings("removal")
-        ServerPlayer player = h.makeMockServerPlayerInLevel();
-        ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
-        InkPenItem.setLoaded(pen, InkType.CONJURING, 256);
-        player.setItemInHand(InteractionHand.MAIN_HAND, pen);
-        for (Item item : List.of(ModItems.DOORKNOB.get())) {
-            Awakening.Entry e = entry(item);
-            ItemStack stack = Awakening.dormantStack(e);
-            stack.setCount(2);
-            int count = stack.getCount();
-            player.setItemInHand(InteractionHand.OFF_HAND, stack);
-            for (var s : GlyphLibrary.draw(e.glyph(), RandomSource.create(5), false, InkType.CONJURING).strokes())
-                PageService.handleStroke(player, InteractionHand.OFF_HAND, 0, s.pts());
-            ItemStack after = player.getOffhandItem();
-            if (!after.is(item) || after.getCount() != count) h.fail("the whole stack should stay together, got " + after);
-            if (Awakening.dormant(after)) h.fail(e.glyph().name() + " should wake from its glyph");
-            if (after.has(ModComponents.GLYPH_PAGES.get())) h.fail("the waking glyph should be gone from " + e.glyph().name());
-        }
-        h.succeed();
-    }
-
-    private static void door(GameTestHelper h, BlockPos rel, Direction facing) {
-        BlockState st = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, facing).setValue(DoorBlock.OPEN, true);
-        h.setBlock(rel, st.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
-        h.setBlock(rel.above(), st.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
-    }
-
-    private static void use(GameTestHelper h, ServerPlayer p, BlockPos rel) {
-        BlockPos abs = h.absolutePos(rel);
-        p.gameMode.useItemOn(p, h.getLevel(), p.getMainHandItem(), InteractionHand.MAIN_HAND,
-                new BlockHitResult(Vec3.atCenterOf(abs), Direction.UP, abs, false));
-    }
-
-    private static void near(GameTestHelper h, Entity e, Vec3 rel, String what) {
-        Vec3 want = h.absoluteVec(rel);
-        if (e.position().distanceTo(want) > 0.3) h.fail(what + ": expected near " + rel + ", at " + h.relativeVec(e.position()));
-    }
-
-    private static Pig stray(GameTestHelper h) {
-        return h.getLevel().getEntitiesOfClass(Pig.class, new AABB(h.absolutePos(new BlockPos(8, 1, 5))).inflate(4),
-                e -> e.getTags().contains("wa_other_side")).stream().findFirst().orElseThrow();
-    }
-
-    private static int knobsNear(GameTestHelper h, BlockPos rel) {
-        return h.getLevel().getEntitiesOfClass(DoorknobEntity.class, new AABB(h.absolutePos(rel)).inflate(2)).size();
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 200)
-    public static void aKnobbedDoorLeadsOutOfItsPartner(GameTestHelper h) {
-        floor(h);
-        BlockPos a = new BlockPos(2, 1, 5), b = new BlockPos(8, 1, 5);
-        door(h, a, Direction.EAST);
-        door(h, b, Direction.WEST);
-        ServerPlayer keeper = player(h, "wa_door" + tag(h), new Vec3(1.5, 1, 5.5));
-        keeper.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.DOORKNOB.get(), 2));
-        keeper.getMainHandItem().use(h.getLevel(), keeper, InteractionHand.MAIN_HAND);
-        if (DoorknobItem.bond(keeper.getMainHandItem()) == null) h.fail("using the pair should bind it");
-        use(h, keeper, a);
-        move(h, keeper, new Vec3(9.5, 1, 5.5));
-        use(h, keeper, b.above());
-        move(h, keeper, new Vec3(5.5, 1, 9.5));
-        if (!keeper.getMainHandItem().isEmpty()) h.fail("both knobs should be on the doors, left " + keeper.getMainHandItem());
-        if (knobsNear(h, a) != 1 || knobsNear(h, b) != 1) h.fail("each door should show its knob");
-        if (!h.getBlockState(a).getValue(DoorBlock.OPEN)) h.fail("clicking a knob on must not shut the door");
-
-        Pig pig = h.spawn(EntityType.PIG, new Vec3(2.2, 1, 5.5));
-        pig.setNoAi(true);
-        h.startSequence()
-                .thenExecuteAfter(2, () -> pig.setPos(h.absoluteVec(new Vec3(2.7, 1, 5.5))))
-                .thenExecuteAfter(2, () -> {
-                    near(h, pig, new Vec3(9.5, 1, 5.5), "the pig should come out of the partner door, on its knob side");
-                    pig.discard();
-                    move(h, keeper, new Vec3(2.2, 1, 5.5));
-                })
-                .thenExecuteAfter(2, () -> move(h, keeper, new Vec3(2.7, 1, 5.5)))
-                .thenExecuteAfter(2, () -> {
-                    near(h, keeper, new Vec3(9.35, 1, 5.5), "the player should come out of the partner door");
-                    move(h, keeper, new Vec3(5.5, 1, 9.5));
-                })
-                .thenExecuteAfter(1, () -> {
-                    Pig other = h.spawn(EntityType.PIG, new Vec3(8.2, 1, 3.5));
-                    other.setNoAi(true);
-                    other.addTag("wa_other_side");
-                })
-                .thenExecuteAfter(2, () -> stray(h).setPos(h.absoluteVec(new Vec3(8.2, 1, 5.3))))
-                .thenExecuteAfter(2, () -> stray(h).setPos(h.absoluteVec(new Vec3(8.8, 1, 5.3))))
-                .thenExecuteAfter(2, () -> near(h, stray(h), new Vec3(8.8, 1, 5.3), "walking through a door from its bare side is just walking"))
-                .thenExecuteAfter(1, () -> {
-                    keeper.setShiftKeyDown(true);
-                    use(h, keeper, a.above());
-                    keeper.setShiftKeyDown(false);
-                    if (!keeper.getMainHandItem().is(ModItems.DOORKNOB.get())) h.fail("sneak-using the door should give its knob back");
-                    if (DoorknobLinks.get(h.getLevel().getServer()).at(GlobalPos.of(h.getLevel().dimension(), h.absolutePos(a))) != null)
-                        h.fail("the knob should be off the door");
-                })
-                .thenExecuteAfter(21, () -> {
-                    if (knobsNear(h, a) != 0) h.fail("the taken knob should vanish from the door");
-                    h.setBlock(b.above(), Blocks.AIR);
-                    h.setBlock(b, Blocks.AIR);
-                })
-                .thenExecuteAfter(3, () -> {
-                    if (DoorknobLinks.get(h.getLevel().getServer()).at(GlobalPos.of(h.getLevel().dimension(), h.absolutePos(b))) != null)
-                        h.fail("a broken door should lose its knob");
-                    var dropped = h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(h.absolutePos(b)).inflate(2),
-                            e -> e.getItem().is(ModItems.DOORKNOB.get()));
-                    if (dropped.size() != 1) h.fail("the knob of a broken door should drop, found " + dropped.size());
-                })
-                .thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)

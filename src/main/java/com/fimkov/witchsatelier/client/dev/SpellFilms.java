@@ -81,7 +81,6 @@ final class SpellFilms {
         out.add(wearFilm());
         out.add(sketchFilm("empty_ring", 1.4, g -> g, LENGTH, false));
         out.add(passageStarsFilm());
-        out.add(doorknobFilm());
         out.add(guidanceOrbFilm());
         out.add(knightsFilm());
         out.add(riteBaseFilm());
@@ -482,45 +481,6 @@ final class SpellFilms {
             if (t == 10) com.fimkov.witchsatelier.world.PassageStars.beginNow(l);
         };
         return new VisualCheck.Shot("film_passage_stars", 10, setup, new Vec3(0.5, 222.62, 4.5), 180, -60, false, 400, during);
-    }
-
-    private static void door(ServerLevel l, BlockPos at) {
-        var door = Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.FACING, Direction.SOUTH)
-                .setValue(net.minecraft.world.level.block.DoorBlock.OPEN, true);
-        l.setBlock(at, door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER), 3);
-        l.setBlock(at.above(), door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 3);
-        for (int y = 0; y < 3; y++) for (int x = -1; x <= 1; x += 2) l.setBlock(at.offset(x, y, 0), Blocks.STONE_BRICKS.defaultBlockState(), 3);
-        l.setBlock(at.above(2), Blocks.STONE_BRICKS.defaultBlockState(), 3);
-    }
-
-    private static VisualCheck.Shot doorknobFilm() {
-        BlockPos a = B.offset(-3, 1, -2), b = B.offset(3, 1, -2);
-        Pig[] pig = new Pig[1];
-        Consumer<ServerLevel> setup = l -> {
-            stage(l, false);
-            door(l, a);
-            door(l, b);
-            var p = filmer(l);
-            if (p != null) {
-                var knobs = new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.DOORKNOB.get(), 2);
-                knobs.set(com.fimkov.witchsatelier.registry.ModComponents.BOND.get(), java.util.UUID.randomUUID());
-                com.fimkov.witchsatelier.item.artifact.Doorknobs.attach(l, p, a, knobs);
-                com.fimkov.witchsatelier.item.artifact.Doorknobs.attach(l, p, b, knobs);
-            }
-            pig[0] = EntityType.PIG.create(l);
-            if (pig[0] != null) {
-                pig[0].moveTo(a.getX() + 0.5, a.getY(), a.getZ() + 2.5, 180, 0);
-                pig[0].setNoAi(true);
-                l.addFreshEntity(pig[0]);
-            }
-        };
-        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
-            if (pig[0] != null && pig[0].isAlive() && t >= 40 && t < 140 && pig[0].getX() < B.getX()) {
-                pig[0].setPos(pig[0].getX(), pig[0].getY(), pig[0].getZ() - 0.08);
-                pig[0].setYRot(180);
-            }
-        };
-        return new VisualCheck.Shot("film_doorknob_doors", 10, setup, new Vec3(0.5, 223.4, 2.6), 180, 12, false, 240, during);
     }
 
     /**

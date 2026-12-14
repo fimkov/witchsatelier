@@ -22,7 +22,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The cloth mantles (Brimhat Mantle, Mirror Mantle). Each is a few rings of cloth columns hung round the
+ * The cloth mantles (the Mirror Mantle). Each is a few rings of cloth columns hung round the
  * shoulders, every column a chain of flat panels that {@link MantleCloth} swings on springs, plus rigid parts (hood,
  * scarf, clasp, collar).
  * The shapes and their textures come from one generator (MantleData).
@@ -49,10 +49,10 @@ public final class MantleModels {
     }
 
     static Shape shape(WitchAttireItem.Style style) {
-        return style == WitchAttireItem.Style.BRIMHAT_MANTLE ? MantleData.BRIMHAT_MANTLE : MantleData.MIRROR_MANTLE;
+        return MantleData.MIRROR_MANTLE;
     }
 
-    private static final Shape[] ALL = {MantleData.BRIMHAT_MANTLE, MantleData.MIRROR_MANTLE};
+    private static final Shape[] ALL = {MantleData.MIRROR_MANTLE};
 
     static ModelLayerLocation layer(Shape s) {
         return new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "mantle_" + s.tex), "main");

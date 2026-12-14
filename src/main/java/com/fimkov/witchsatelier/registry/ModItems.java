@@ -16,7 +16,6 @@ import com.fimkov.witchsatelier.item.SearneedleItem;
 import com.fimkov.witchsatelier.item.TornPageItem;
 import com.fimkov.witchsatelier.item.WitchGrimoireItem;
 import com.fimkov.witchsatelier.item.WoodcruorWandItem;
-import com.fimkov.witchsatelier.item.artifact.BrimhatMaskItem;
 import com.fimkov.witchsatelier.item.artifact.CapturePennantItem;
 import com.fimkov.witchsatelier.item.artifact.LightTracerBangleItem;
 import com.fimkov.witchsatelier.item.artifact.RaincleaverItem;
@@ -98,7 +97,6 @@ public final class ModItems {
             CapturePennantItem::new, new Item.Properties().durability(64).rarity(Rarity.RARE));
     public static final DeferredItem<TentStaffItem> TENT_STAFF = ITEMS.registerItem("tent_staff",
             TentStaffItem::new, new Item.Properties().durability(16).rarity(Rarity.UNCOMMON));
-    public static final DeferredItem<WitchAttireItem> BRIMHAT_MANTLE = attire("brimhat_mantle", WitchAttireItem.Style.BRIMHAT_MANTLE);
     public static final DeferredItem<WitchAttireItem> BRIMHAT_HAT = attire("brimhat_hat", WitchAttireItem.Style.BRIMHAT_HAT);
     public static final DeferredItem<WitchAttireItem> MIRROR_MANTLE = attire("mirror_mantle", WitchAttireItem.Style.MIRROR_MANTLE);
     public static final DeferredItem<BlockItem> WASHING_BARREL = ITEMS.registerSimpleBlockItem(ModBlocks.WASHING_BARREL);
@@ -106,13 +104,9 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> VOID_BASIN = ITEMS.registerSimpleBlockItem(ModBlocks.VOID_BASIN);
     public static final DeferredItem<BlockItem> GLOWSTONE_PATH = ITEMS.registerSimpleBlockItem(ModBlocks.GLOWSTONE_PATH);
 
-    public static final DeferredItem<com.fimkov.witchsatelier.item.artifact.DoorknobItem> DOORKNOB = ITEMS.registerItem("doorknob",
-            com.fimkov.witchsatelier.item.artifact.DoorknobItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
     public static final DeferredItem<com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem> GUIDANCE_ORB = ITEMS.registerItem("guidance_orb",
             com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem::new, new Item.Properties().durability(128).rarity(Rarity.UNCOMMON));
 
-    public static final DeferredItem<BrimhatMaskItem> BRIMHAT_MASK = ITEMS.registerItem("brimhat_mask",
-            p -> new BrimhatMaskItem(p.durability(ArmorItem.Type.HELMET.getDurability(12)).rarity(Rarity.UNCOMMON)));
     public static final DeferredItem<DeferredSpawnEggItem> BRIMHAT_SPAWN_EGG = ITEMS.registerItem("brimhat_spawn_egg",
             p -> new DeferredSpawnEggItem(ModEntities.BRIMHAT, 0x16101A, 0xB02030, p));
     public static final DeferredItem<DeferredSpawnEggItem> KNIGHT_MORALIS_SPAWN_EGG = ITEMS.registerItem("knight_moralis_spawn_egg",
@@ -156,13 +150,10 @@ public final class ModItems {
                 out.accept(STRANGER_SPAWN_EGG.get());
                 out.accept(BRIMHAT_SPAWN_EGG.get());
                 out.accept(KNIGHT_MORALIS_SPAWN_EGG.get());
-                out.accept(BRIMHAT_MASK.get());
-                out.accept(BRIMHAT_MANTLE.get());
                 out.accept(BRIMHAT_HAT.get());
                 out.accept(SNUGSTONE.get());
                 out.accept(VAPOR_BUBBLE.get());
                 out.accept(LIGHT_TRACER_BANGLE.get());
-                out.accept(DOORKNOB.get());
                 out.accept(GUIDANCE_ORB.get());
                 out.accept(RAINCLEAVER.get());
                 out.accept(MIRROR_MANTLE.get());

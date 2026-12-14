@@ -11,7 +11,7 @@ Minecraft 1.21.1 · NeoForge · [Wiki](https://fimkov.github.io/witchsatelier-wi
 - **Grimoires.** Old books of spells to copy, from Pillar of Flame to Windowway portals, two volumes of attack spells, and a Witch's Grimoire of your own to draw, name and share.
 - **Glyphs that last.** Lasting spells work while the glyph is whole; rain washes ordinary ink and feet scuff it. Glyph Plates keep a spell going on any side of a block.
 - **Inks and tools.** Conjuring, waterproof, invisible and lasting inks from Silverwood, forbidden blood ink, pens, wands, needles and a rag.
-- **Artifacts from the manga**, crafted dormant and woken by drawing their glyph: Sylph shoes with two seals on the soles, Windowways and their waymarked network, Doorknob Doors, the Guidance Orb and more.
+- **Artifacts from the manga**, crafted dormant and woken by drawing their glyph: Sylph shoes with two seals on the soles, Windowways and their waymarked network, the Guidance Orb and more.
 - **Witches' hats** after the anime, swaying as you move.
 - **The Pact.** Brimhats cast real glyphs; forbidden magic draws the Knights Moralis, who hunt you down and take your memory of it.
 - **Storybook effects.** Every spell is drawn in ink lines that draw themselves.

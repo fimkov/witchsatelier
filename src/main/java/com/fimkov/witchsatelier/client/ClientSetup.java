@@ -117,11 +117,9 @@ public final class ClientSetup {
         };
     }
 
-    /** On any shoes: whether their soles are reinforced, and how worn the flight glyph on them is. */
+    /** On any shoes: how worn the flight glyph on them is. */
     private static void soleLines(ItemStack stack, java.util.List<Component> lines) {
         if (com.fimkov.witchsatelier.glyph.page.PageKind.of(stack) != com.fimkov.witchsatelier.glyph.page.PageKind.BOOTS) return;
-        if (com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(stack))
-            lines.add(Component.translatable("item.witchsatelier.witch_boots.reinforced").withStyle(ChatFormatting.GRAY));
         if (com.fimkov.witchsatelier.item.attire.SoleWear.of(stack) > 0)
             lines.add(Component.translatable("tooltip.witchsatelier.sole_wear",
                     Math.round(100 * com.fimkov.witchsatelier.item.attire.SoleWear.fade(stack))).withStyle(ChatFormatting.GRAY));
@@ -247,7 +245,7 @@ public final class ClientSetup {
                     return target instanceof net.minecraft.world.phys.BlockHitResult hit && state.getShape(level, hit.getBlockPos()).isEmpty();
                 }
             }, ModBlocks.WINDOWWAY_GAP.get());
-            e.registerItem(com.fimkov.witchsatelier.client.model.MantleModels.extension(), ModItems.MIRROR_MANTLE.get(), ModItems.BRIMHAT_MANTLE.get());
+            e.registerItem(com.fimkov.witchsatelier.client.model.MantleModels.extension(), ModItems.MIRROR_MANTLE.get());
         });
         NeoForge.EVENT_BUS.addListener(SoaringClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(FlightTilt::onPre);

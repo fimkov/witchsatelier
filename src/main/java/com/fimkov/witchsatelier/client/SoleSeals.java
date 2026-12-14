@@ -95,8 +95,7 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
         GlyphPages gp = boots.get(ModComponents.GLYPH_PAGES.get());
         if (gp == null || gp.page(0).strokes().isEmpty()) return;
         float[] s = step(e, age);
-        boolean reinforced = com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(boots);
-        PageKind.Soles soles = PageKind.Soles.of(reinforced);
+        PageKind.Soles soles = PageKind.Soles.PLAIN;
         double wear = SoleWear.fade(boots);
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
         sole(pose, vc, null, getParentModel().rightLeg, gp.page(0), soles, -1, wear, s);

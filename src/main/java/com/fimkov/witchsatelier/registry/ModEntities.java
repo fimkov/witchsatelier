@@ -38,10 +38,6 @@ public final class ModEntities {
             () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.WaterHorseEntity>of(com.fimkov.witchsatelier.entity.WaterHorseEntity::new, MobCategory.MISC)
                     .sized(1.3965f, 1.6f).clientTrackingRange(10).noSave().build("witchsatelier:water_horse"));
 
-    public static final DeferredHolder<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.DoorknobEntity>> DOORKNOB = ENTITIES.register("doorknob",
-            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.DoorknobEntity>of(com.fimkov.witchsatelier.entity.DoorknobEntity::new, MobCategory.MISC)
-                    .sized(0.25f, 0.25f).clientTrackingRange(8).updateInterval(20).noSummon().build("witchsatelier:doorknob"));
-
     public static void spawnPlacements(RegisterSpawnPlacementsEvent e) {
         e.register(BRIMHAT.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 Monster::checkMonsterSpawnRules, RegisterSpawnPlacementsEvent.Operation.REPLACE);

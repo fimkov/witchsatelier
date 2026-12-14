@@ -1373,10 +1373,12 @@ public final class GlyphGameTests {
                 })
                 .thenExecuteAfter(25, () -> {
                     if (!pig.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)) h.fail("the binding threads should hold the pig");
-                    var mask = new ItemStack(ModItems.BRIMHAT_MASK.get());
                     ServerPlayer p = mockPlayer(h);
-                    p.setItemSlot(EquipmentSlot.HEAD, mask);
-                    if (!BrimhatEntity.wearsMask(p)) h.fail("the mask should pass as a Brimhat");
+                    if (BrimhatEntity.wearsBrimhatHat(p)) h.fail("a bare head should not pass as a Brimhat");
+                    p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.BRIMHAT_HAT.get()));
+                    if (!BrimhatEntity.wearsBrimhatHat(p)) h.fail("the Brimhat Hat should pass as a Brimhat");
+                    p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.WITCH_HAT.get()));
+                    if (BrimhatEntity.wearsBrimhatHat(p)) h.fail("a plain witch hat should not pass as a Brimhat");
                 })
                 .thenSucceed();
     }

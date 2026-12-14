@@ -59,7 +59,10 @@ public final class ModComponents {
             COMPONENTS.registerComponentType("fragment", b -> b.persistent(com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem.Fragment.CODEC)
                     .networkSynchronized(com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem.Fragment.STREAM_CODEC));
 
-    /** Shoes whose soles are lined with phantom membrane and feathers: a wider sole to draw on, and swifter flight. */
+    /**
+     * Legacy: shoes whose soles were reinforced, a feature that is gone. Nothing reads it; it stays registered so that old shoes
+     * carrying it still load, instead of being lost with an unknown component.
+     */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> REINFORCED_SOLES =
             COMPONENTS.registerComponentType("reinforced_soles", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
 

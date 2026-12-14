@@ -39,7 +39,7 @@ class TwoSealsTest {
     @Test
     void forefootAndHeelSealsBothRead() {
         GlyphLibrary.Recipe flight = GlyphLibrary.byName("wind_underfoot");
-        for (PageKind.Soles soles : List.of(PageKind.Soles.PLAIN, PageKind.Soles.REINFORCED)) {
+        for (PageKind.Soles soles : List.of(PageKind.Soles.PLAIN)) {
             int toes = 0, heels = 0, stray = 0, n = 30;
             for (long seed = 0; seed < n; seed++) {
                 List<float[]> all = new ArrayList<>(onSoles(flight, seed, soles.toeRadius(), soles.toeCentre()));

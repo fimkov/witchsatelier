@@ -275,8 +275,8 @@ public final class Forgetting {
         if (page == null || page.isEmpty()) return false;
         // a pair of soles carries two seals, and either may be the forbidden one
         if (kind == PageKind.BOOTS)
-            return forbiddenRead(PageKind.joinSoles(PageService.pointsOf(PageService.toeSeal(page, false))), page.version())
-                    || forbiddenRead(PageKind.joinSoles(PageService.pointsOf(PageService.heelSeal(page, false))), page.version());
+            return forbiddenRead(PageKind.joinSoles(PageService.pointsOf(PageService.toeSeal(page))), page.version())
+                    || forbiddenRead(PageKind.joinSoles(PageService.pointsOf(PageService.heelSeal(page))), page.version());
         return forbiddenRead(PageService.pointsOf(page), page.version());
     }
 

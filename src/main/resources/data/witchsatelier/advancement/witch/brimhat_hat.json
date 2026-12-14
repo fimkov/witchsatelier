@@ -1,13 +1,13 @@
 {
   "display": {
     "icon": {
-      "id": "witchsatelier:brimhat_mask"
+      "id": "witchsatelier:brimhat_hat"
     },
     "title": {
-      "translate": "advancements.witchsatelier.mask.title"
+      "translate": "advancements.witchsatelier.brimhat_hat.title"
     },
     "description": {
-      "translate": "advancements.witchsatelier.mask.description"
+      "translate": "advancements.witchsatelier.brimhat_hat.description"
     },
     "frame": "task",
     "show_toast": true,
@@ -21,7 +21,7 @@
         "items": [
           {
             "items": [
-              "witchsatelier:brimhat_mask"
+              "witchsatelier:brimhat_hat"
             ]
           }
         ]

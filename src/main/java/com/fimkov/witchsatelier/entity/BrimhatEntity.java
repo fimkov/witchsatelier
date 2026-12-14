@@ -80,12 +80,13 @@ public class BrimhatEntity extends Monster {
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 12));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false, p -> !wearsMask(p)));
+        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false, p -> !wearsBrimhatHat(p)));
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, KnightMoralisEntity.class, true));
     }
 
-    public static boolean wearsMask(LivingEntity e) {
-        return e.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.BRIMHAT_MASK.get());
+    /** A brimmed hat on the head passes among Brimhats as one of them, as Coco does in the manga. */
+    public static boolean wearsBrimhatHat(LivingEntity e) {
+        return e.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.BRIMHAT_HAT.get());
     }
 
     @Override
@@ -205,8 +206,6 @@ public class BrimhatEntity extends Monster {
         super.dropCustomDeathLoot(level, source, recentlyHit);
         if (random.nextFloat() < 0.3f) spawnAtLocation(new ItemStack(ModItems.CONJURING_INK.get()));
         if (random.nextFloat() < 0.12f) spawnAtLocation(new ItemStack(ModItems.BLOOD_INK.get()));
-        if (recentlyHit && random.nextFloat() < 0.07f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_MASK.get()));
-        if (recentlyHit && random.nextFloat() < 0.04f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_MANTLE.get()));
         if (recentlyHit && random.nextFloat() < 0.04f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_HAT.get()));
         if (random.nextFloat() < 0.15f) spawnAtLocation(GlyphLibrary.forbiddenPageItem(random));
         if (recentlyHit && random.nextFloat() < 0.03f)

@@ -315,7 +315,7 @@ public final class PageService {
         Page pg = gp.page(page);
 
         GlyphReading r = GlyphAnalyzer.analyze(kind == PageKind.BOOTS
-                ? PageKind.joinSoles(points(toeSeal(pg, com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(stack)))) : points(pg), PAGE_INK, pg.version());
+                ? PageKind.joinSoles(points(toeSeal(pg))) : points(pg), PAGE_INK, pg.version());
         if (r.ring() == null) return;
         if (!r.closed()) {
             LOGGER.debug("[page] {}", GlyphService.describeOpen(r));
@@ -430,14 +430,14 @@ public final class PageService {
 
     /** A stable fingerprint of a sole page: its strokes' ink and points, rounded so a save and reload keep it. */
     /** The forefoot seal of a pair of soles: every stroke not wholly on the heels. */
-    public static Page toeSeal(Page pg, boolean reinforced) {
-        PageKind.Soles soles = PageKind.Soles.of(reinforced);
+    public static Page toeSeal(Page pg) {
+        PageKind.Soles soles = PageKind.Soles.PLAIN;
         return new Page(pg.strokes().stream().filter(s -> !soles.onHeel(s.pts())).toList(), pg.version());
     }
 
     /** The heel seal of a pair of soles: the strokes wholly on the heels. */
-    public static Page heelSeal(Page pg, boolean reinforced) {
-        PageKind.Soles soles = PageKind.Soles.of(reinforced);
+    public static Page heelSeal(Page pg) {
+        PageKind.Soles soles = PageKind.Soles.PLAIN;
         return new Page(pg.strokes().stream().filter(s -> soles.onHeel(s.pts())).toList(), pg.version());
     }
 
@@ -446,11 +446,11 @@ public final class PageService {
      * when the heels carry none that works: a closed ring round a sigil of wind. Without it the forefoot seal only holds
      * her up, and she drifts.
      */
-    public static double heelThrust(Page heel, boolean reinforced) {
+    public static double heelThrust(Page heel) {
         if (heel.isEmpty()) return -1;
         GlyphReading r = GlyphAnalyzer.analyze(PageKind.joinSoles(points(heel)), PAGE_INK, heel.version());
         if (r.ring() == null || !r.closed() || !windy(r.sigil())) return -1;
-        double full = PageKind.Soles.of(reinforced).heelRadius();
+        double full = PageKind.Soles.PLAIN.heelRadius();
         double t = Math.max(0, Math.min(1, (r.ring().radius() - full * 0.45) / (full * 0.55)));
         return 0.6 + 0.4 * t;
     }
@@ -488,9 +488,8 @@ public final class PageService {
         ItemStack boots = player.getItemBySlot(EquipmentSlot.FEET);
         if (PageKind.of(boots) != PageKind.BOOTS || !boots.has(ModComponents.GLYPH_PAGES.get())) return;
         Page whole = pages(boots, PageKind.BOOTS).page(0);
-        boolean wide = com.fimkov.witchsatelier.item.attire.ReinforcedSoles.on(boots);
-        Page pg = toeSeal(whole, wide), heel = heelSeal(whole, wide);
-        double thrust = heelThrust(heel, wide);
+        Page pg = toeSeal(whole), heel = heelSeal(whole);
+        double thrust = heelThrust(heel);
         GlyphReading r = GlyphAnalyzer.analyze(PageKind.joinSoles(points(pg)), PAGE_INK, pg.version());
         if (r.ring() == null || !r.closed()) {
             // the heel seal alone: nothing holds her up, the heels only throw her forward
@@ -535,8 +534,6 @@ public final class PageService {
         spell.soleThrust = before ? 1 : thrust;
         spell.worn = true;
         spell.soleNeatness = com.fimkov.witchsatelier.spell.SoaringSpeed.neatness(r);
-        spell.soleRing = heel.isEmpty() ? com.fimkov.witchsatelier.spell.SoaringSpeed.ringShare(r)
-                : com.fimkov.witchsatelier.spell.SoaringSpeed.toeRingShare(r);
 
         if (program.form() == Form.LIFT) spell.ticksLeft = Integer.MAX_VALUE / 2;
         MagicTrigger.cast(player, program, "boots");
@@ -807,7 +804,7 @@ public final class PageService {
     }
 
     static ItemStack single(ServerPlayer player, InteractionHand hand, ItemStack stack) {
-        if (stack.getCount() <= 1 || Awakening.wakesAsStack(stack)) return stack;
+        if (stack.getCount() <= 1) return stack;
         ItemStack sheet = stack.split(1);
         ItemStack rest = stack.copy();
         player.setItemInHand(hand, sheet);

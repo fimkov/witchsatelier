@@ -97,8 +97,6 @@ public final class ActiveSpell {
 
     /** How neat the glyph on the soles was when the heels were clicked, 0..1 (see {@link SoaringSpeed#neatness}). */
     public double soleNeatness;
-    /** How much of the wide-ring speed the sole glyph earns ({@link SoaringSpeed#ringShare}). */
-    public double soleRing;
     /**
      * How hard the heel seal drives the flight, 0.6..1, or below 0 with no heel seal: then the forefoot seal only holds
      * its witch up on the air and she drifts. Shoes lit before the soles carried two seals fly at 1.
@@ -1794,7 +1792,7 @@ public final class ActiveSpell {
 
                 double habit = 0;
                 if (w instanceof ServerPlayer sp) habit = p.inverted() ? WindHabit.of(sp) : trackHabit(sp);
-                fxLength = (float) (SoaringSpeed.blocksPerTick(soleNeatness, soleRing, habit) * (soleThrust > 0 ? soleThrust : 1));
+                fxLength = (float) (SoaringSpeed.blocksPerTick(soleNeatness, habit) * (soleThrust > 0 ? soleThrust : 1));
                 fxWidth = (float) Math.max(0.3, p.radius());
                 return true;
             }

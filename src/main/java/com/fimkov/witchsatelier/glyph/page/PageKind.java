@@ -50,16 +50,10 @@ public enum PageKind {
     /**
      * The outline of a pair of soles on the boots' drawing screen, in page units: each sole is centred at
      * {@code +-centre}, runs from heel to toe over {@code +-reach}, and is {@code width} wide either side of its middle,
-     * narrowing to {@code heel} at the heel and pinched by {@code waist} under the arch. Reinforced soles are wider,
-     * longer and barely pinched, so a bigger ring fits on them.
+     * narrowing to {@code heel} at the heel and pinched by {@code waist} under the arch.
      */
     public record Soles(float centre, float reach, float width, float heel, float waist, float guideScale) {
         public static final Soles PLAIN = new Soles(0.5f, 0.98f, 0.47f, 0.40f, 0.2f, 0.82f);
-        public static final Soles REINFORCED = new Soles(0.54f, 1.04f, 0.5f, 0.46f, 0.08f, 0.95f);
-
-        public static Soles of(boolean reinforced) {
-            return reinforced ? REINFORCED : PLAIN;
-        }
 
         /** Half the width of a sole at height {@code y}; 0 off its ends. */
         public float halfWidth(float y) {

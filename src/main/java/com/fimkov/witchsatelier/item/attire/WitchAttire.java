@@ -31,17 +31,6 @@ public final class WitchAttire {
             18, SoundEvents.ARMOR_EQUIP_LEATHER, () -> Ingredient.of(ItemTags.WOOL),
             List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "witch"))), 0f, 0f));
 
-    public static final DeferredHolder<ArmorMaterial, ArmorMaterial> BRIMHAT_PORCELAIN = MATERIALS.register("brimhat_porcelain", () -> new ArmorMaterial(
-            Util.make(new EnumMap<>(ArmorItem.Type.class), m -> {
-                m.put(ArmorItem.Type.HELMET, 1);
-                m.put(ArmorItem.Type.CHESTPLATE, 1);
-                m.put(ArmorItem.Type.LEGGINGS, 1);
-                m.put(ArmorItem.Type.BOOTS, 1);
-                m.put(ArmorItem.Type.BODY, 1);
-            }),
-            10, SoundEvents.ARMOR_EQUIP_GENERIC, () -> Ingredient.of(Items.BONE_MEAL),
-            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "brimhat"))), 0f, 0f));
-
     public static Holder<ArmorMaterial> material() {
         return WITCH_CLOTH;
     }

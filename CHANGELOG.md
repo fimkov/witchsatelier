@@ -15,7 +15,7 @@ A 1.9 server needs 1.9 clients: older clients are turned away when they join.
 
 ### Hats
 - The Apprentice's Hat and the Witch's Hat are remade after the anime: narrow cones with a white cuff and a tassel.
-- New: the Brimhat's Hat, Coco's dark witch disguise, a soft wide brim fringed with tassels and a crown that curls into a hook. Brimhats sometimes drop it.
+- New: the Brimhat's Hat, Coco's dark witch disguise, a soft wide brim fringed with tassels and a crown that curls into a hook. Brimhats sometimes drop it. Worn, it makes Brimhats take you for one of their own, as Coco passes among them in the manga; the Knights Moralis take you for one too.
 - Hats sway as you walk, jump and land, and lean with the wind (with Living Wind, its wind).
 
 ### Magic
@@ -34,17 +34,21 @@ A 1.9 server needs 1.9 clients: older clients are turned away when they join.
 
 ### Looks
 - The Palm Quire is a remade 3D book; the Witch's Grimoire is a 3D book; the Old Grimoire is held in a new way, and the Arcane Lens sits differently in the hand.
-- The Brimhat Mantle and the Mirror Mantle are cloth that sways as you move.
+- The Mirror Mantle is cloth that sways as you move.
 - The Light Tracer Bangle is worn on the wrist.
 - Glyph Plates are boards whose paper half lifts when they are switched off.
 
 ### Removed
-- The Witch's Shoes: any shoes take reinforced soles and fly.
+- The Witch's Shoes: any shoes fly.
 - The Apprentice's Capelet, the Witch's Mantle and the Palm Dragon Teacup. The Mirror Mantle takes a leather chestplate instead of the mantle.
 - The Beast Warding Tower, which is not from the manga. Removed items vanish from inventories, and placed teacups and towers vanish.
 - The Wingcloak, the Sealchair and the Fluttergram, which are not canon or add little. They vanish from inventories, placed Sealchairs vanish, and letters in flight are dropped.
+- Doorknob Doors, which are not from the manga. The knobs vanish from inventories, knobs on doors vanish, and the old saved list of door pairs is no longer read.
+- The Brimhat Mask and the Brimhat Mantle, which are not canon. They vanish from inventories and Brimhats no longer drop them; the Brimhat's Hat takes the Mask's place (Behind the Mask became Among Their Own).
+- Reinforced soles for sylph shoes, with the recipe and the wider sole to draw on. Shoes that had them keep flying; their glyph is judged on the one sole shape. The wide-ring part of the flight speed went with them: shoes now fly at most 16.25 blocks a second instead of 20 (7.5 for any glyph, up to 5 more for a neat one, up to 3.75 more from the habit of the wind, which stays).
 
 ### Fixes
+- Witch attire gives no bonuses, and its tooltip no longer says it makes you stronger.
 - Blocks raised by spells and the Tent Staff, Raincleaver pockets and Vapor Bubble water are saved with the world and put back after a crash, instead of standing for good. Conjured blocks drop nothing when broken, and stay conjured when a piston pushes them.
 - Claim mods are asked before ink is drawn or rubbed out, a window opens a gap, a Tent Staff raises its dome, or a drawing sheet is drawn on or picked up.
 - A glyph whose caster is offline or in another dimension no longer hurts players with pvp off, the caster's pets or villagers, and changes no blocks.

@@ -12,7 +12,6 @@ import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.glyph.recognize.ImaginedRing;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
-import com.fimkov.witchsatelier.item.attire.ReinforcedSoles;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
@@ -170,17 +169,12 @@ public class PageScreen extends Screen {
     private boolean onPage(float[] p) {
         PageKind k = kind();
         if (k == null || pageCount() == 0) return false;
-        if (k == PageKind.BOOTS) return PageKind.Soles.of(reinforced()).contains(p[0], p[1]);
+        if (k == PageKind.BOOTS) return PageKind.Soles.PLAIN.contains(p[0], p[1]);
         return k.round ? p[0] * p[0] + p[1] * p[1] <= 1.0f : Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1;
     }
 
-    /** Whether the shoes open here have reinforced soles, which are wider and longer to draw on. */
-    private boolean reinforced() {
-        return ReinforcedSoles.on(stack());
-    }
-
     private void renderSoles(GuiGraphics g, float cx, float cy, float r) {
-        PageKind.Soles s = PageKind.Soles.of(reinforced());
+        PageKind.Soles s = PageKind.Soles.PLAIN;
         float k = s.reach() / PageKind.Soles.PLAIN.reach();
         int top = Math.round(cy - r * s.reach()), bottom = Math.round(cy + r * s.reach());
         for (int py = top; py <= bottom; py++) {
@@ -191,7 +185,7 @@ public class PageScreen extends Screen {
             for (int side = -1; side <= 1; side += 2) {
                 float mid = cx + side * s.centre() * r;
                 int x0 = Math.round(mid - hw * r), x1 = Math.round(mid + hw * r);
-                g.fill(x0, py, x1, py + 1, s == PageKind.Soles.REINFORCED ? 0xFF8E8C7C : 0xFF5B3F2C);
+                g.fill(x0, py, x1, py + 1, 0xFF5B3F2C);
                 int inset = Math.max(2, Math.round(r * 0.035f));
                 if (x1 - x0 > inset * 2 && s.halfWidth(y + inset / r) > 0 && s.halfWidth(y - inset / r) > 0) {
                     g.fill(x0 + inset, py, x1 - inset, py + 1, heel ? 0xFFB29274 : 0xFFC9AB88);
@@ -274,7 +268,7 @@ public class PageScreen extends Screen {
         var guide = Awakening.guideFor(stack());
         if (guide != null && k == PageKind.BOOTS) {
             // two seals: the flight seal under the forefoot, the small one that drives it on the heels
-            PageKind.Soles soles = PageKind.Soles.of(reinforced());
+            PageKind.Soles soles = PageKind.Soles.PLAIN;
             renderSoleGuide(vc, m, guide, cx, cy, r, soles.toeRadius(), soles.toeCentre());
             renderSoleGuide(vc, m, GlyphLibrary.SYLPH_HEEL, cx, cy, r, soles.heelRadius(), soles.heelCentre());
         } else if (guide != null) renderGuide(vc, m, guide, cx, cy, r, 0);

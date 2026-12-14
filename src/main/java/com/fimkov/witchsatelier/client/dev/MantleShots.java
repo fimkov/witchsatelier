@@ -23,7 +23,7 @@ final class MantleShots {
     private MantleShots() {}
 
     private static final BlockPos BASE = VisualCheck.BASE;
-    private static final String[] IDS = {"brimhat_mantle", "mirror_mantle"};
+    private static final String[] IDS = {"mirror_mantle"};
 
     static boolean owns(VisualCheck.Shot s) {
         return s.name().startsWith("mantle_") || s.name().startsWith("film_mantle_");
@@ -31,7 +31,6 @@ final class MantleShots {
 
     private static Item item(String id) {
         return switch (id) {
-            case "brimhat_mantle" -> ModItems.BRIMHAT_MANTLE.get();
             default -> ModItems.MIRROR_MANTLE.get();
         };
     }

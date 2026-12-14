@@ -43,7 +43,6 @@ public final class ItemInfo {
                 of(ModItems.MIRROR_MANTLE, "item.witchsatelier.mirror_mantle.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.CAPTURE_PENNANT, "item.witchsatelier.capture_pennant.desc", "jei.witchsatelier.info.capture_pennant"),
                 of(ModItems.TENT_STAFF, "item.witchsatelier.tent_staff.desc", "jei.witchsatelier.info.awakening"),
-                of(ModItems.BRIMHAT_MASK, "item.witchsatelier.brimhat_mask.desc", "jei.witchsatelier.info.brimhat_mask"),
                 of(ModItems.WOODCRUOR, "jei.witchsatelier.info.woodcruor"),
                 of(ModItems.WITCH_GRIMOIRE, "item.witchsatelier.witch_grimoire.desc", "jei.witchsatelier.info.witch_grimoire"),
                 of(ModItems.GLYPH_ARROW, "item.witchsatelier.glyph_arrow.desc", "jei.witchsatelier.info.glyph_arrow"),
@@ -54,9 +53,7 @@ public final class ItemInfo {
                 of(ModItems.LIGHT_TRACER_BANGLE, "glyph.witchsatelier.light_tracer_bangle.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.BLACKENED_TWIG, "jei.witchsatelier.info.blackened_silverwood_twig"),
                 of(ModItems.TORN_PAGE, "jei.witchsatelier.info.torn_page"),
-                of(ModItems.BRIMHAT_MANTLE, "jei.witchsatelier.info.brimhat_mantle"),
                 of(ModItems.BRIMHAT_HAT, "jei.witchsatelier.info.brimhat_hat"),
-                of(ModItems.DOORKNOB, "glyph.witchsatelier.doorknob.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.GUIDANCE_ORB, "glyph.witchsatelier.guidance_orb.desc", "jei.witchsatelier.info.awakening")));
         // only there with Create; looked up by name so that nothing here touches Create's classes
         BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "glyph_press"))
