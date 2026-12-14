@@ -1,7 +1,7 @@
 {
   "textures": {
-    "w": "witchsatelier:item/gadget/vapor_water",
-    "particle": "witchsatelier:item/gadget/vapor_water"
+    "w": "minecraft:block/water_still",
+    "particle": "minecraft:block/water_still"
   },
   "elements": [
     {

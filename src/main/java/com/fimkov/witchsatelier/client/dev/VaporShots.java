@@ -27,8 +27,8 @@ import java.util.List;
 /**
  * The Vapor Bubble: its icon; first person at rest, opening, full and pouring; a holder seen from the front and the side
  * (a stand-in player whose use is set the way a watcher's game receives it); and two films, first person (open, gather,
- * float, lean to pour into a bottle, then onto the floor) and third person (the same seen by someone else, then a
- * letting go before the pour).
+ * float, a long pour filling two bottles, then onto the floor) and third person (the same seen by someone else: a long
+ * pour, looking up, letting go).
  */
 final class VaporShots {
     private VaporShots() {}
@@ -55,7 +55,7 @@ final class VaporShots {
             out.add(new VisualCheck.Shot("vapor_3p_front_" + pose, 100, l -> hold(l, false, true), front, yaw(front), pitch(front), false));
             out.add(new VisualCheck.Shot("vapor_3p_side_" + pose, 100, l -> hold(l, false, true), side, yaw(side), pitch(side), false));
         }
-        out.add(new VisualCheck.Shot("vapor_film_fp", 30, l -> { hold(l, false, false); pit(l); }, EYE, 90, 10, true, 290, VaporShots::fpFilm));
+        out.add(new VisualCheck.Shot("vapor_film_fp", 30, l -> { hold(l, false, false); pit(l); }, EYE, 90, 10, true, 330, VaporShots::fpFilm));
         Vec3 film = new Vec3(1.9, BASE.getY() + 2.4, 2.7);
         out.add(new VisualCheck.Shot("vapor_film_3p", 30, l -> hold(l, false, true), film, yaw(film), pitch(film), false, 270,
                 VaporShots::thirdFilm));
@@ -77,6 +77,9 @@ final class VaporShots {
         VisualCheck.platform(l, BASE, 8);
         l.setDayTime(6000);
         l.setWeatherParameters(12000, 0, false, false);
+        // a plain water block sunk in the floor, to hold the bubble's water up against
+        l.setBlock(BASE.offset(1, -1, -3), Blocks.STONE.defaultBlockState(), 3);
+        l.setBlock(BASE.offset(1, 0, -3), Blocks.WATER.defaultBlockState(), 3);
         var p = VisualCheck.player(l.getServer());
         if (p == null) return;
         p.getInventory().clearContent();
@@ -170,28 +173,26 @@ final class VaporShots {
     }
 
     /**
-     * First person: at rest facing a drop, then held open while it gathers and floats, and tipped over the drop, out of
-     * reach, so it fills a bottle; then turned to the floor and the same again, which pours onto it.
+     * First person: at rest facing a drop, then held open while it gathers, and tipped over the drop, out of reach, so
+     * the stream fills two bottles one after the other; looked up, the stream stops and the water stays; turned to the
+     * floor and tipped again, it pours there on and on; looked up once more, then let go.
      */
     private static void fpFilm(ServerLevel l, int t) {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             if (mc.player == null) return;
             mc.options.setCameraType(CameraType.FIRST_PERSON);
-            mc.options.keyUse.setDown((t >= 12 && t < 112) || (t >= 150 && t < 262));
-            float pitch = t < 140 ? ease(t, 80, 92, 10, 52) - ease(t, 116, 128, 0, 40) : ease(t, 224, 236, 12, 54);
+            mc.options.keyUse.setDown(t >= 12 && t < 300);
+            float pitch = t < 130 ? ease(t, 72, 84, 10, 52) - ease(t, 112, 122, 0, 40)
+                    : ease(t, 142, 154, 12, 54) - ease(t, 262, 274, 0, 42);
             mc.player.setXRot(pitch);
-            mc.player.setYRot(ease(t, 128, 144, 90, 180));
+            mc.player.setYRot(ease(t, 122, 138, 90, 180));
         });
-        if (t == 120) {
-            var p = VisualCheck.player(l.getServer());
-            if (p != null) p.getCooldowns().removeCooldown(ModItems.VAPOR_BUBBLE.get());
-        }
     }
 
     /**
-     * Third person, as a watcher sees it: the holder lifts the saucers apart, gathers, floats, leans them and pours on the floor;
-     * then gathers again and lets go before pouring, and the saucers close on the water.
+     * Third person, as a watcher sees it: the holder lifts the saucers apart, the water gathers, she tips them and pours
+     * onto the floor for a while, looks up (the stream stops, the water stays), and lets go: the saucers close on it.
      */
     private static void thirdFilm(ServerLevel l, int t) {
         Minecraft mc = Minecraft.getInstance();
@@ -199,14 +200,14 @@ final class VaporShots {
             if (mc.level == null) return;
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             RemotePlayer s = standIn(mc);
-            look(s, t < 140 ? ease(t, 80, 92, 8, 50) - ease(t, 118, 130, 0, 40) : 10);
+            look(s, ease(t, 76, 88, 8, 50) - ease(t, 190, 202, 0, 42));
             if (t <= 2) poured = false;
-            // the server ends the use once the pour has landed, and the water is there: here the film does both
-            if (!poured && t < 140 && com.fimkov.witchsatelier.client.VaporBubble.debugTipped(s) >= VaporBubbleItem.POUR_TICKS) {
+            // the server puts the water where the stream lands: here the film does it
+            if (!poured && com.fimkov.witchsatelier.client.VaporBubble.debugTipped(s) >= VaporBubbleItem.POUR_TICKS) {
                 poured = true;
-                l.getServer().execute(() -> TimedBlocks.set(l, BASE.offset(0, 1, 1), Blocks.WATER.defaultBlockState(), 30));
+                l.getServer().execute(() -> TimedBlocks.set(l, BASE.offset(0, 1, 1), Blocks.WATER.defaultBlockState(), 130));
             }
-            using(s, (t >= 12 && t < 140 && !poured) || (t >= 160 && t < 236));
+            using(s, t >= 12 && t < 236);
         });
     }
 

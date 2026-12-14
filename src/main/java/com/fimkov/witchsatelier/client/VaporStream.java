@@ -1,6 +1,5 @@
 package com.fimkov.witchsatelier.client;
 
-import com.fimkov.witchsatelier.WitchsAtelier;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -33,8 +32,10 @@ import java.util.Map;
 public final class VaporStream {
     private VaporStream() {}
 
-    private static final ResourceLocation WATER = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "item/gadget/vapor_water");
+    private static final ResourceLocation WATER = ResourceLocation.withDefaultNamespace("block/water_still");
     private static final Map<Integer, Long> SPLASHED = new HashMap<>();
+    /** The water colour of the stream being drawn (its holder's biome water). */
+    private static int COLOUR = 0x3F76E4;
 
     static void onRenderLevel(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
@@ -52,9 +53,10 @@ public final class VaporStream {
             if (a.using && a.tipped > 3) {
                 head = (a.tipped - 3) / 4;
                 tail = 0;
-            } else if (!a.using && a.poured && a.after < 6) {
-                head = 1 + a.after / 4;
-                tail = a.after / 4;
+            } else if (a.sinceStream < 6) {
+                // the stream has been stopped (looked up, or let go): what was falling falls on
+                head = 1 + a.sinceStream / 4;
+                tail = a.sinceStream / 4;
             } else continue;
             head = Math.min(1, head);
             if (tail >= 1) continue;
@@ -78,6 +80,7 @@ public final class VaporStream {
             if (t.y > s.y - 0.05) t = new Vec3(t.x, s.y - 0.05, t.z);
             PoseStack ps = e.getPoseStack();
             ps.pushPose();
+            COLOUR = a.tint;
             draw(buffers.getBuffer(type), ps.last(), cam, s, t, tail, head, lands, mc.level.getGameTime() + pt,
                     LevelRenderer.getLightColor(mc.level, BlockPos.containing(s)));
             ps.popPose();
@@ -118,7 +121,7 @@ public final class VaporStream {
             // narrow where it leaves the lip, wider as it falls; a slow swell runs down it
             double w = (0.022 + 0.03 * k) * (1 + 0.15 * Math.sin(k * 14 - time * 0.9));
             if (i == 0 && tail > 0) w *= 0.4;
-            float alpha = (float) (0.85 * (lands ? 1 : 1 - k * 0.85));
+            float alpha = (float) (0.8 * (lands ? 1 : 1 - k * 0.85));
             Vec3 l = p.subtract(side.scale(w)).subtract(cam), r = p.add(side.scale(w)).subtract(cam);
             if (prevL != null) {
                 // each piece of the stream shows a quarter of the water picture, the quarters running down with time
@@ -146,7 +149,7 @@ public final class VaporStream {
     }
 
     private static void vert(VertexConsumer vc, Matrix4f m, PoseStack.Pose pose, Vec3 p, float u, float v, float alpha, int light) {
-        vc.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(1f, 1f, 1f, alpha).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
+        vc.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor((COLOUR >> 16 & 255) / 255f, (COLOUR >> 8 & 255) / 255f, (COLOUR & 255) / 255f, alpha).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(light).setNormal(pose, 0, 1, 0);
     }
 }

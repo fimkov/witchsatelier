@@ -63,9 +63,13 @@ public final class VaporBubble {
         double fill, water;
         /** Ticks in use, ticks the saucers have been tipped, ticks since the use ended. */
         double used, tipped, after = 99;
-        boolean using, poured;
+        boolean using, streaming;
+        /** Ticks since the stream last stopped. */
+        double sinceStream = 99;
         /** The whirl of the water about the axis (radians, per tick), and where it settles once full (NaN before). */
         double spin, spinV, rest = Double.NaN;
+        /** The water's colour where the holder stands (the biome's, as water blocks there have it). */
+        int tint = 0x3F76E4;
         /** How much water shows (springs after what has gathered, a little past it when it fills). */
         double grow, growV;
         double last = Double.NaN;
@@ -103,6 +107,7 @@ public final class VaporBubble {
         Anim a = ANIMS.computeIfAbsent(who.getId(), k -> new Anim());
         if (ANIMS.size() > 64) ANIMS.keySet().removeIf(k -> mc.level.getEntity(k) == null);
         double time = mc.level.getGameTime() + pt;
+        a.tint = net.minecraft.client.renderer.BiomeColors.getAverageWaterColor(mc.level, who.blockPosition());
         if (Double.isNaN(a.last)) a.last = time;
         double dt = Math.max(0, Math.min(4, time - a.last));
         a.last = time;
@@ -113,10 +118,8 @@ public final class VaporBubble {
             a.fill = a.water = a.tipped = 0;
             a.grow = a.growV = a.spinV = 0;
             a.rest = Double.NaN;
-            a.poured = false;
         }
         if (!using && a.using) {
-            a.poured = a.tipped >= VaporBubbleItem.POUR_TICKS - 1.5;
             a.after = 0;
         }
         a.using = using;
@@ -131,14 +134,14 @@ public final class VaporBubble {
             boolean tip = VaporBubbleItem.tipped((int) a.used, who.getViewXRot(pt), a.tipped > 0 ? 1 : 0);
             a.tipped = tip ? a.tipped + dt : 0;
             tiltTo = tip ? 1 : 0;
-            a.water = a.fill * (1 - smooth((a.tipped - 3) / (VaporBubbleItem.POUR_TICKS - 3.0)));
+            // it never runs out: the stream is fed from the air as fast as it pours
+            a.water = a.fill;
         } else {
             a.after += dt;
-            // poured: the saucers stay tipped while the last of the stream falls, then close; spilled: they close at once
-            boolean draining = a.poured && a.after < 5;
-            openTo = draining ? 1 : 0;
-            tiltTo = draining ? 1 : 0;
-            a.water = Math.max(0, a.water - dt / (a.poured ? 2.0 : 3.0));
+            // let go: the saucers close and the water is gone (what was still falling falls on, see the stream)
+            openTo = 0;
+            tiltTo = 0;
+            a.water = Math.max(0, a.water - dt / 2.5);
             if (a.after > 8) a.fill = 0;
         }
         for (double left = dt; left > 1e-6; left -= 0.25) {
@@ -170,6 +173,10 @@ public final class VaporBubble {
             a.growV += (0.15 * (growTo - a.grow) - 0.45 * a.growV) * h;
             a.grow = Math.max(0, a.grow + a.growV * h);
         }
+        boolean streaming = a.using && a.tipped > 3;
+        if (a.streaming && !streaming) a.sinceStream = 0;
+        else a.sinceStream += dt;
+        a.streaming = streaming;
         return a;
     }
 
@@ -326,14 +333,32 @@ public final class VaporBubble {
         Vector3f bx = new Vector3f(ax).cross(fw).normalize();
         if (w > 0.02f && rw > 0.01f) {
             float s = rw * 16 / 7f; // the water model is 14 pixels across
+            // small slow ripples running over the surface
+            float rip = 1 + 0.018f * (float) Math.sin(time * 0.13);
             ps.pushPose();
             ps.translate(wc.x, wc.y, wc.z);
             ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(bx, ax, fw)));
             ps.mulPose(com.mojang.math.Axis.YP.rotation((float) a.spin));
-            ps.scale(s, s, s);
+            // a deeper, greener heart seen through the surface, then the surface itself, both water as the world has it
+            ps.pushPose();
+            ps.scale(s * 0.72f, s * 0.72f, s * 0.72f);
             ps.translate(-0.5, -0.5, -0.5);
-            model(BALL, stack, ps, buffers, light, true);
+            water(BALL, ps, buffers, light, deep(a.tint), 0.45f);
             ps.popPose();
+            ps.scale(s * rip, s / rip, s * rip);
+            ps.translate(-0.5, -0.5, -0.5);
+            water(BALL, ps, buffers, light, a.tint, 0.74f);
+            ps.popPose();
+            // a few soft glints of light drifting slowly over the near, upper side
+            for (int g = 0; g < 3; g++) {
+                double gth = time * 0.035 + g * 2.1;
+                float gh2 = 0.35f + 0.25f * (float) Math.sin(time * 0.05 + g * 1.7);
+                float ring = Mth.sqrt(1 - gh2 * gh2) * rw * 1.02f;
+                Vector3f gp = new Vector3f(wc).add(new Vector3f(bx).mul((float) Math.cos(gth) * ring))
+                        .add(new Vector3f(fw).mul((float) Math.sin(gth) * ring)).add(new Vector3f(ax).mul(gh2 * rw));
+                float gs = d * 0.05f * (0.6f + 0.4f * (float) Math.sin(time * 0.07 + g));
+                drop(ps, buffers, light, gp, ax, bx, fw, gth, gs, 0xF2FBFF, 0.55f);
+            }
             // the whirl on its surface: two bands of water winding round it, which slow and fade as it settles
             float swirl = (float) Mth.clamp(Math.abs(a.spinV) / 0.08, 0, 1);
             if (swirl > 0.05f) {
@@ -344,7 +369,7 @@ public final class VaporBubble {
                         float ring = Mth.sqrt(Math.max(0, 1 - hgt * hgt)) * rw * 1.01f;
                         Vector3f dp = new Vector3f(wc).add(new Vector3f(bx).mul((float) Math.cos(th) * ring))
                                 .add(new Vector3f(fw).mul((float) Math.sin(th) * ring)).add(new Vector3f(ax).mul(hgt * rw));
-                        drop(ps, buffers, light, stack, dp, ax, bx, fw, th, d * 0.4f * swirl * Mth.sqrt(Math.max(0.2f, 1 - hgt * hgt)));
+                        drop(ps, buffers, light, dp, ax, bx, fw, th, d * 0.4f * swirl * Mth.sqrt(Math.max(0.2f, 1 - hgt * hgt)), a.tint, 0.7f);
                     }
                 }
             }
@@ -377,7 +402,7 @@ public final class VaporBubble {
                     Vector3f at = new Vector3f(base).add(new Vector3f(bx).mul((float) Math.cos(th) * r))
                             .add(new Vector3f(fw).mul((float) Math.sin(th) * r)).add(new Vector3f(ax).mul(sgn * off));
                     float wd = thick * lead;
-                    ribbon(ps, buffers, light, stack, at, ax, bx, fw, th, Math.max(wd * 1.8f, d * 0.045f), hgt, wd);
+                    ribbon(ps, buffers, light, at, ax, bx, fw, th, Math.max(wd * 1.8f, d * 0.045f), hgt, wd, a.tint);
                 }
             }
         }
@@ -385,8 +410,8 @@ public final class VaporBubble {
     }
 
     /** A piece of the water coil: a block of water {@code len} along its path, {@code hgt} up the axis, {@code wid} across. */
-    private static void ribbon(PoseStack ps, MultiBufferSource buffers, int light, ItemStack stack, Vector3f at, Vector3f ax, Vector3f bx,
-                               Vector3f fw, double th, float len, float hgt, float wid) {
+    private static void ribbon(PoseStack ps, MultiBufferSource buffers, int light, Vector3f at, Vector3f ax, Vector3f bx, Vector3f fw,
+                               double th, float len, float hgt, float wid, int tint) {
         if (wid < 1e-4f) return;
         ps.pushPose();
         ps.translate(at.x, at.y, at.z);
@@ -394,13 +419,13 @@ public final class VaporBubble {
         ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (-th - Math.PI / 2)));
         ps.scale(len * 8, hgt * 8, wid * 8); // the droplet model is 2 pixels
         ps.translate(-0.5, -0.5, -0.5);
-        model(DROP, stack, ps, buffers, light, true);
+        water(DROP, ps, buffers, light, tint, 0.75f);
         ps.popPose();
     }
 
     /** One droplet at {@code at} (the model is 2 pixels: {@code size} 8 makes it a block), drawn out along its path round the axis. */
-    private static void drop(PoseStack ps, MultiBufferSource buffers, int light, ItemStack stack, Vector3f at, Vector3f ax, Vector3f bx,
-                             Vector3f fw, double th, float size) {
+    private static void drop(PoseStack ps, MultiBufferSource buffers, int light, Vector3f at, Vector3f ax, Vector3f bx,
+                             Vector3f fw, double th, float size, int rgb, float alpha) {
         if (size < 1e-3f) return;
         ps.pushPose();
         ps.translate(at.x, at.y, at.z);
@@ -408,8 +433,28 @@ public final class VaporBubble {
         ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (-th - Math.PI / 2)));
         ps.scale(size * 2.6f, size, size);
         ps.translate(-0.5, -0.5, -0.5);
-        model(DROP, stack, ps, buffers, light, true);
+        water(DROP, ps, buffers, light, rgb, alpha);
         ps.popPose();
+    }
+
+    /** Draws a water model as the world draws water: its animated texture in the given colour, see-through. */
+    static void water(ModelResourceLocation id, PoseStack ps, MultiBufferSource buffers, int light, int rgb, float alpha) {
+        BakedModel m = Minecraft.getInstance().getModelManager().getModel(id);
+        var vc = buffers.getBuffer(Sheets.translucentItemSheet());
+        float r = (rgb >> 16 & 255) / 255f, g = (rgb >> 8 & 255) / 255f, b = (rgb & 255) / 255f;
+        var rand = net.minecraft.util.RandomSource.create(42);
+        for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.values()) {
+            rand.setSeed(42);
+            for (var q : m.getQuads(null, dir, rand)) vc.putBulkData(ps.last(), q, r, g, b, alpha, light, OverlayTexture.NO_OVERLAY);
+        }
+        rand.setSeed(42);
+        for (var q : m.getQuads(null, null, rand)) vc.putBulkData(ps.last(), q, r, g, b, alpha, light, OverlayTexture.NO_OVERLAY);
+    }
+
+    /** The colour of deeper water: darker and a touch greener. */
+    static int deep(int rgb) {
+        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+        return ((int) (r * 0.45f) << 16) | ((int) Math.min(255, g * 0.75f + 18) << 8) | (int) (b * 0.7f);
     }
 
     static void model(ModelResourceLocation id, ItemStack stack, PoseStack ps, MultiBufferSource buffers, int light, boolean water) {
