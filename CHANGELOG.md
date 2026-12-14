@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.9.0
+
+A 1.9 server needs 1.9 clients: older clients are turned away when they join.
+
+### Sylph shoes
+- Each sole carries two seals, as in the manga: the forefoot seal holds you up, the heel seal drives you, faster the bigger it is drawn. The forefoot seal alone lets you hover and drift slowly; the heel seal alone throws you forward in a leap.
+- Worn shoes show their glyph, half on each sole. The heels click together on takeoff, the seals light up in flight with light running along their lines, and flash large underfoot on the click.
+- Flight drifts gently with no push and coasts after one. Sprint pushes you along your look with the heel seal, with a wind-up, a green wake and a gust. Pushing against your flight brakes you to a soft stop with a puff of air.
+- Three pushes, shown as small green marks under the crosshair, come back one by one. Three quick pushes make a rush.
+- At speed you lean into the wind, legs straight back and arms swept back; braking, you lean back with the heels forward.
+- Taking off out of a fall is one steady catch and climb. The pen lines of the takeoff gust spread along the ground they meet instead of sinking into it.
+- A sole glyph rolls for a misfire only on its first lift after it is drawn.
+
+### Hats
+- The Apprentice's Hat and the Witch's Hat are remade after the anime: narrow cones with a white cuff and a tassel.
+- New: the Brimhat's Hat, Coco's dark witch disguise, a soft wide brim fringed with tassels and a crown that curls into a hook. Brimhats sometimes drop it.
+- Hats sway as you walk, jump and land, and lean with the wind (with Living Wind, its wind).
+
+### Magic
+- A page or quire page with a spell that goes off once (volleys, bursts, breaking stone) is kept: V fires it again a second later, for as long as its glyph is whole. Petrification, obliviation, curses and windows still spend their page.
+- Spell damage grows with power on a gentler curve: a page attack now hits about as hard as a diamond sword, and the biggest floor glyphs about twice that.
+- Hurried glyphs read better: a quick Crystal drawn as a lattice, rings drawn in pieces by an uneven hand, a hurried Wind without dots.
+- Glyph reading is about 1.6 times faster, with the same answers.
+- Every spell is drawn in ink: the Classic effect style is gone, with the Effect Style setting.
+- The ink flash is gone: big moments no longer turn the picture into a drawing for an instant.
+- Invisible ink stays hidden from others while its glyph is lit.
+- Glyphs on a Create Aeronautics (Sable) ship act where the ship is.
+
+### Drawing
+- The rag in page screens is smaller, and the mouse wheel sizes it (while rubbing, or with Shift).
+- A Glyph Plate a player sets down starts switched off.
+
+### Removed
+- The Witch's Shoes: any shoes take reinforced soles and fly.
+- The Apprentice's Capelet, the Witch's Mantle and the Palm Dragon Teacup. The Mirror Mantle and the Wingcloak take a leather chestplate instead of the mantle.
+- The Beast Warding Tower, which is not from the manga. Removed items vanish from inventories, and placed teacups and towers vanish.
+
+### Fixes
+- Blocks raised by spells and the Tent Staff, Raincleaver pockets and Vapor Bubble water are saved with the world and put back after a crash, instead of standing for good. Conjured blocks drop nothing when broken, and stay conjured when a piston pushes them.
+- Claim mods are asked before ink is drawn or rubbed out, a window opens a gap, a Tent Staff raises its dome, or a drawing sheet is drawn on or picked up.
+- A glyph whose caster is offline or in another dimension no longer hurts players with pvp off, the caster's pets or villagers, and changes no blocks.
+- A palm quire with every page torn out no longer takes ink for nothing. The pen lent in the Starfall no longer leaves it in a chest, a bundle or on the cursor.
+- Ink behind an opened window no longer shows through it.
+- Mobs see players through open windows, and the rag rubs out the wall of a window too.
+- Many fixes and speed-ups from a bug and performance audit: windows, far views, lasting beams and kept ink meshes cost less.
+
 ## 1.8.2: Rite of Forgetting
 
 ### Knights Moralis

@@ -110,7 +110,8 @@ final class SpellFilms {
         out.add(styled(flightFilm(true), "wha_wake_night", drawn));
         out.add(styled(flightFilm(false), "wha_wake_day", drawn));
         out.add(styled(flightFilm(false, true), "wha_push_up", drawn));
-        out.add(styled(brakeFilm(), "wha_flight_brake", drawn));
+        out.add(styled(brakeFilm(false), "wha_flight_brake", drawn));
+        out.add(styled(brakeFilm(true), "wha_flight_charges_hud", drawn));
         for (String name : List.of("fire_bolts", "water_jet", "wall_of_wind", "lantern", "pillar_of_flame", "spilling_water")) {
             var r = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
             if (r == null) continue;
@@ -361,7 +362,8 @@ final class SpellFilms {
      * Push, coast and a hard stop, seen from the side by a still camera: the lean into a fast push, the coast easing
      * off, then back held against the way she goes: the brake's puff, thrown back heels first, swung upright again.
      */
-    private static VisualCheck.Shot brakeFilm() {
+    /** {@code hud}: in her own eyes with the HUD on, for the push charges under the crosshair. */
+    private static VisualCheck.Shot brakeFilm(boolean hud) {
         Consumer<ServerLevel> setup = l -> {
             stage(l, false);
             var p = VisualCheck.player(l.getServer());
@@ -382,7 +384,7 @@ final class SpellFilms {
             if (t == joinAt) PageService.handleBootsJoin(p);
             mc.execute(() -> {
                 if (mc.player == null || mc.level == null) return;
-                if (t == 1) {
+                if (t == 1 && !hud) {
                     // a still camera off to the side, looking across her path
                     var c = new net.minecraft.world.entity.decoration.ArmorStand(mc.level, B.getX() + 14.5, 222.0, B.getZ() - 6.5);
                     c.moveTo(B.getX() + 8, 222.4, 14.5, 90, 4);
@@ -422,7 +424,7 @@ final class SpellFilms {
                         (mc.player == null ? "-" : com.fimkov.witchsatelier.client.FlightTilt.debug(mc.player))
                                 + String.format(java.util.Locale.ROOT, " charges %.2f rush %s", com.fimkov.witchsatelier.client.SoaringClient.charges(), com.fimkov.witchsatelier.client.SoaringClient.rushing()));
         };
-        return new VisualCheck.Shot("film_flight_brake", 10, setup, new Vec3(0.5, 224.5, 14.5), 180, 4, false, 215, during);
+        return new VisualCheck.Shot(hud ? "film_flight_charges_hud" : "film_flight_brake", 10, setup, new Vec3(0.5, 224.5, 14.5), 180, 4, hud, 215, during);
     }
 
     private static VisualCheck.Shot recipeFilm(GlyphLibrary.Recipe r) {

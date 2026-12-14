@@ -55,7 +55,9 @@ public final class ModNetwork {
 
     public static void register(RegisterPayloadHandlersEvent event) {
         // 2: a crossing tells what the client did, and far sides come as snapshots
-        PayloadRegistrar r = event.registrar("2");
+        // 3 (1.9): spell fx carry a stream byte, lasting beams' particles are the client's own, spell particles carry
+        // no vanilla fallback; a 1.8 client is turned away cleanly instead of failing on a particle
+        PayloadRegistrar r = event.registrar("3");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute());
