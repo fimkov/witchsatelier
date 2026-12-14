@@ -246,7 +246,7 @@ public final class ClientSetup {
                     return target instanceof net.minecraft.world.phys.BlockHitResult hit && state.getShape(level, hit.getBlockPos()).isEmpty();
                 }
             }, ModBlocks.WINDOWWAY_GAP.get());
-            e.registerItem(armorModel(WitchModels.MANTLE), ModItems.MIRROR_MANTLE.get(), ModItems.BRIMHAT_MANTLE.get(), ModItems.WINGCLOAK.get());
+            e.registerItem(com.fimkov.witchsatelier.client.model.MantleModels.extension(), ModItems.MIRROR_MANTLE.get(), ModItems.BRIMHAT_MANTLE.get(), ModItems.WINGCLOAK.get());
         });
         NeoForge.EVENT_BUS.addListener(SoaringClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(FlightTilt::onPre);
@@ -303,6 +303,7 @@ public final class ClientSetup {
             e.registerLayerDefinition(SealchairRenderer.LAYER, SealchairRenderer::layer);
             e.registerLayerDefinition(WitchModels.CAPELET, WitchModels::capelet);
             e.registerLayerDefinition(WitchModels.MANTLE, WitchModels::mantle);
+            com.fimkov.witchsatelier.client.model.MantleModels.registerLayers(e);
         });
     }
 }
