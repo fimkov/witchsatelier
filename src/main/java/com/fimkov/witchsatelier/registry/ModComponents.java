@@ -88,5 +88,9 @@ public final class ModComponents {
             COMPONENTS.registerComponentType("closed_glyphs", b -> b.persistent(Codec.INT.listOf())
                     .networkSynchronized(ByteBufCodecs.INT.apply(ByteBufCodecs.list(64))));
 
+    /** A Mirror Mantle whose Mirror sign was rubbed out: it lends the shadows instead of a borrowed look. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> MIRROR_STRUCK =
+            COMPONENTS.registerComponentType("mirror_struck", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
+
     private ModComponents() {}
 }

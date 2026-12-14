@@ -112,6 +112,7 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.glyph.page.PageWake.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(DormantEvents::onUseOnBlock);
         NeoForge.EVENT_BUS.addListener(WitchAttireItem::onChangeTarget);
+        com.fimkov.witchsatelier.item.attire.Borrowshade.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(ModBrewing::register);
         if (ModList.get().isLoaded("sable")) {
             try {

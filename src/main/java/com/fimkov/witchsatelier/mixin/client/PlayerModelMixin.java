@@ -26,6 +26,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> {
         if (!(entity instanceof net.minecraft.world.entity.player.Player)) return;
         PlayerModel<?> self = (PlayerModel<?>) (Object) this;
         float rx = self.rightArm.xRot, ry = self.rightArm.yRot, lx = self.leftArm.xRot, ly = self.leftArm.yRot;
+        com.fimkov.witchsatelier.client.BorrowshadeClient.pose(entity, self.rightArm, self.leftArm);
         PenPoses.pose(entity, self.rightArm, self.leftArm, age, headPitch, self.crouching);
         if (rx != self.rightArm.xRot || ry != self.rightArm.yRot || lx != self.leftArm.xRot || ly != self.leftArm.yRot) {
             rightSleeve.copyFrom(self.rightArm);

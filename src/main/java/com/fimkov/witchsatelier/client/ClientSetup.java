@@ -191,6 +191,7 @@ public final class ClientSetup {
         modBus.addListener(WindowwayClient::registerShaders);
         modBus.addListener(SpellFxClient::registerShaders);
         game.addListener(HandsRenderer::onClientTick);
+        BorrowshadeClient.register(game, modBus);
         game.addListener(HandsRenderer::onRenderHand);
         modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
                 (state, level, pos, tint) -> tint == 0 ? inkTint(state.getValue(InkwellBlock.INK)) : -1,

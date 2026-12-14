@@ -33,6 +33,8 @@ public final class MantleCloth {
         double lastT = Double.NaN, lx, ly, lz;
         float lastYaw;
         boolean gliding;
+        /** How far a Mirror Mantle is drawn round its wearer (see BorrowshadeClient): its sides come round to the front. */
+        float wrap;
     }
 
     private static final Map<LivingEntity, State> STATES = new WeakHashMap<>();
@@ -55,6 +57,7 @@ public final class MantleCloth {
         }
 
         Colliders col = Colliders.of(m);
+        s.wrap = Mth.clamp(com.fimkov.witchsatelier.client.BorrowshadeClient.wrap(e, partialTick), -0.3f, 1.15f);
         for (int g = 0; g < shape.groups().length; g++) pose(parts[g], shape.groups()[g], s, g, col, age);
     }
 
@@ -178,6 +181,14 @@ public final class MantleCloth {
         float o = spreads ? oc : 0;
         double theta = Mth.lerp(o, cl.theta(), 0);
         double px = Mth.lerp(o, cl.x(), cl.fx()), py = gr.hingeY(), pz = Mth.lerp(o, cl.z(), Math.max(cl.z(), 3.0f));
+        // drawn round her: the side panels swing round to the front and their tops come forward, and every hem tucks in
+        float wr = s.wrap;
+        if (wr != 0 && cl.kind() == Col.SIDE) {
+            float wc = Mth.clamp(wr, 0, 1);
+            theta += Math.signum(cl.theta()) * Mth.HALF_PI * wr;
+            px = Mth.lerp(wc, px, Math.signum(cl.x()) * 3.6);
+            pz = Mth.lerp(wc, pz, -2.7);
+        }
         double fan = spreads ? -cl.fan() * open : 0;
         float push = 0;
         for (int r = 0; r < parts[c].length; r++) {
@@ -187,6 +198,7 @@ public final class MantleCloth {
             if (write && cl.kind() == Col.SIDE) stream += 0.6 * SHARED[ri] * (1 - o);
             double roll = s.side * (0.35 + 0.65 * depth) * (gr.resp() < 1 ? 0.15 : 1) + fan;
             double flare = cl.flare() * (1 - o) + 0.03 * r;
+            flare -= 0.32 * wr * depth;
             float w = cl.widths()[r], len = gr.lengths()[r];
             float need = gr.collide() ? clearance(col, px, py, pz, roll, stream, theta, flare, w, len) : 0;
             // a pushed row keeps some of the push below it so the cloth curves out rather than folding back in

@@ -40,7 +40,7 @@ public final class ItemInfo {
                 of(ModItems.SNUGSTONE, "item.witchsatelier.snugstone.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.VAPOR_BUBBLE, "item.witchsatelier.vapor_bubble.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.RAINCLEAVER, "item.witchsatelier.raincleaver.desc", "jei.witchsatelier.info.awakening"),
-                of(ModItems.MIRROR_MANTLE, "item.witchsatelier.mirror_mantle.desc", "jei.witchsatelier.info.awakening"),
+                of(ModItems.MIRROR_MANTLE, "item.witchsatelier.mirror_mantle.desc", "jei.witchsatelier.info.mirror_mantle", "jei.witchsatelier.info.awakening"),
                 of(ModItems.CAPTURE_PENNANT, "item.witchsatelier.capture_pennant.desc", "jei.witchsatelier.info.capture_pennant"),
                 of(ModItems.TENT_STAFF, "item.witchsatelier.tent_staff.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.WOODCRUOR, "jei.witchsatelier.info.woodcruor"),
