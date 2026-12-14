@@ -24,7 +24,7 @@ public final class ModParticles {
     /** A large soft wash of haze in a colour (a Sandstorm's dust). */
     public static final DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> HAZE = colored("haze");
 
-    // The Drawn effect style's ink-stroke gestures (the ids are older than the look). Each carries the particle the Classic style shows instead.
+    // The ink-stroke gestures spell particles are drawn as (the ids are older than the look).
     public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_FLAME = styled("cel_flame");
     public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_BURST = styled("cel_burst");
     public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_PUFF = styled("cel_puff");

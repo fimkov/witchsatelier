@@ -11,13 +11,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.core.particles.ParticleType;
 
-import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Spell particles that follow each viewer's effect style: {@code Drawn.flame(ParticleTypes.FLAME)} is a vanilla
- * flame in the Classic style and flickering ink flame tongues in the Drawn style. The {@code only} forms show nothing in
- * the Classic style.
+ * Spell particles drawn as ink strokes: {@code Drawn.flame()} is flickering ink flame tongues, and so on.
  */
 public final class Drawn {
     private Drawn() {}
@@ -31,26 +28,26 @@ public final class Drawn {
 
     /** Sand and dust (a Sandstorm): pale sand strokes in a brown pen. */
     public static final int SAND = 0xFFB8904E;
-    public static ParticleOptions sandStreak(ParticleOptions classic, float scale) { return of(ModParticles.CEL_STREAK, classic, SAND, scale); }
-    public static ParticleOptions sandCurl(ParticleOptions classic, float scale) { return of(ModParticles.CEL_PUFF, classic, SAND, scale); }
-    public static ParticleOptions flame(ParticleOptions classic) { return of(ModParticles.CEL_FLAME, classic, -1, 1f); }
-    public static ParticleOptions flame(ParticleOptions classic, float scale) { return of(ModParticles.CEL_FLAME, classic, -1, scale); }
-    public static ParticleOptions burst(ParticleOptions classic, float scale) { return of(ModParticles.CEL_BURST, classic, -1, scale); }
-    public static ParticleOptions smoke(ParticleOptions classic, float scale) { return of(ModParticles.CEL_PUFF, classic, SMOKE, scale); }
-    public static ParticleOptions cloud(ParticleOptions classic, float scale) { return of(ModParticles.CEL_PUFF, classic, CLOUD, scale); }
-    public static ParticleOptions splash(ParticleOptions classic) { return of(ModParticles.CEL_SPLASH, classic, -1, 1f); }
-    public static ParticleOptions drop(ParticleOptions classic) { return of(ModParticles.CEL_DROP, classic, -1, 1f); }
+    public static ParticleOptions sandStreak(float scale) { return of(ModParticles.CEL_STREAK, SAND, scale); }
+    public static ParticleOptions sandCurl(float scale) { return of(ModParticles.CEL_PUFF, SAND, scale); }
+    public static ParticleOptions flame() { return of(ModParticles.CEL_FLAME, -1, 1f); }
+    public static ParticleOptions flame(float scale) { return of(ModParticles.CEL_FLAME, -1, scale); }
+    public static ParticleOptions burst(float scale) { return of(ModParticles.CEL_BURST, -1, scale); }
+    public static ParticleOptions smoke(float scale) { return of(ModParticles.CEL_PUFF, SMOKE, scale); }
+    public static ParticleOptions cloud(float scale) { return of(ModParticles.CEL_PUFF, CLOUD, scale); }
+    public static ParticleOptions splash() { return of(ModParticles.CEL_SPLASH, -1, 1f); }
+    public static ParticleOptions drop() { return of(ModParticles.CEL_DROP, -1, 1f); }
     /** An ember of fire rain: a falling drop in a fire pen that lights a small flame where it lands. */
     public static final int EMBER = 0xFFFFB066;
-    public static ParticleOptions ember(ParticleOptions classic, float scale) { return of(ModParticles.CEL_DROP, classic, EMBER, scale); }
-    public static ParticleOptions sickle(ParticleOptions classic, float scale) { return of(ModParticles.CEL_SICKLE, classic, -1, scale); }
-    public static ParticleOptions streak(ParticleOptions classic, float scale) { return of(ModParticles.CEL_STREAK, classic, -1, scale); }
-    public static ParticleOptions star(ParticleOptions classic, int argb, float scale) { return of(ModParticles.CEL_STAR, classic, argb, scale); }
-    public static ParticleOptions star(ParticleOptions classic) { return star(classic, SPARK, 1f); }
+    public static ParticleOptions ember(float scale) { return of(ModParticles.CEL_DROP, EMBER, scale); }
+    public static ParticleOptions sickle(float scale) { return of(ModParticles.CEL_SICKLE, -1, scale); }
+    public static ParticleOptions streak(float scale) { return of(ModParticles.CEL_STREAK, -1, scale); }
+    public static ParticleOptions star(int argb, float scale) { return of(ModParticles.CEL_STAR, argb, scale); }
+    public static ParticleOptions star() { return star(SPARK, 1f); }
 
     /** A star in an element's colour (or pale gold for none). */
-    public static ParticleOptions star(ParticleOptions classic, Sigil element, float scale) {
-        return star(classic, element == null ? SPARK : ElementLook.color(element, null), scale);
+    public static ParticleOptions star(Sigil element, float scale) {
+        return star(element == null ? SPARK : ElementLook.color(element, null), scale);
     }
 
     /** Marks a fire bolt's fireball (its synced item), so a Drawn client draws it as an ink bolt. */
@@ -69,16 +66,11 @@ public final class Drawn {
         return d != null && d.contains(BOLT_TAG);
     }
 
-    /** Shown in the Classic style only: thins a dense Classic spray where the drawings would crowd. */
-    public static ParticleOptions classicOnly(ParticleOptions classic) {
-        return new StyledParticleOption(ModParticles.CEL_STREAK.get(), Optional.of(classic), -1, 0f);
-    }
-
     public static ParticleOptions only(Supplier<ParticleType<StyledParticleOption>> type, int argb, float scale) {
-        return new StyledParticleOption(type.get(), Optional.empty(), argb, scale);
+        return new StyledParticleOption(type.get(), argb, scale);
     }
 
-    private static ParticleOptions of(Supplier<ParticleType<StyledParticleOption>> type, ParticleOptions classic, int argb, float scale) {
-        return new StyledParticleOption(type.get(), Optional.ofNullable(classic), argb, scale);
+    private static ParticleOptions of(Supplier<ParticleType<StyledParticleOption>> type, int argb, float scale) {
+        return new StyledParticleOption(type.get(), argb, scale);
     }
 }

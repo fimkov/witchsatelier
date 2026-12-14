@@ -130,6 +130,19 @@ public class StrokeParticle extends Particle {
         if (glows) Minecraft.getInstance().particleEngine.add(new HaloParticle(level, this, lifetime));
     }
 
+    /** The top of the ground within a few blocks under where the particle was born (NaN over a drop), and that top
+     *  against the camera for the frame being drawn. */
+    private float ground = Float.NaN, groundRel;
+    private boolean groundLooked;
+
+    private void lookForGround() {
+        groundLooked = true;
+        var hit = level.clip(new net.minecraft.world.level.ClipContext(new net.minecraft.world.phys.Vec3(x, y + 0.4, z),
+                new net.minecraft.world.phys.Vec3(x, y - 4, z), net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.ANY, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+        if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) ground = (float) hit.getLocation().y;
+    }
+
     double x() { return x; }
     double y() { return y; }
     double z() { return z; }
@@ -646,6 +659,8 @@ public class StrokeParticle extends Particle {
         float now = age + partialTicks;
         int step = age >> 1;
         Vector3f left = camera.getLeftVector(), up = camera.getUpVector();
+        if (!groundLooked) lookForGround();
+        groundRel = Float.isNaN(ground) ? Float.NaN : (float) (ground + 0.03 - cam.y);
         if (light && roundGlow != 0) disc(buffer, px, py, pz, now, left, up);
         for (int i = 0; i < n; i++) {
             if (light && glow[i] == 0) continue;
@@ -757,6 +772,18 @@ public class StrokeParticle extends Particle {
             P[k * 3] = px + lx * grow + vx;
             P[k * 3 + 1] = py + ly * grow + vy;
             P[k * 3 + 2] = pz + lz * grow + vz;
+            if (!Float.isNaN(groundRel) && P[k * 3 + 1] < groundRel) {
+                // a line meeting the ground is not swallowed by it: it lies down on the top and runs on outward from
+                // where it was thrown, as a wave spreads over a floor
+                float depth = groundRel - P[k * 3 + 1];
+                float ex = P[k * 3] - px, ez = P[k * 3 + 2] - pz, el = (float) Math.sqrt(ex * ex + ez * ez);
+                if (el < 1e-3f) { ex = dx; ez = dz; el = (float) Math.sqrt(ex * ex + ez * ez); }
+                if (el > 1e-3f) {
+                    P[k * 3] += ex / el * depth * 1.6f;
+                    P[k * 3 + 2] += ez / el * depth * 1.6f;
+                }
+                P[k * 3 + 1] = groundRel;
+            }
             // uneven pen pressure along the line, boiling with the joints
             float press = seg < 3 ? 1 : 0.8f + 0.4f * (InkMath.noise(seed[i], k + 33, step) * 0.5f + 0.5f);
             W[k] = wid * InkMath.taper(taper[i], u) * press;

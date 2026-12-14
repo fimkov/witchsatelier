@@ -23,7 +23,7 @@ import org.joml.Matrix4f;
  * an inked flame spear drawn along its flight (hatched, with two curling side tongues and a pale inner one, boiling
  * on 2s, a soft warm light under it), a trail of flame tongues, sparks and smoke curls, and a burst of pen lines
  * where it lands ({@link DrawnFx#boltImpact}). Other small fireballs (blazes,
- * dispensers) and the Classic style keep the vanilla look.
+ * dispensers) keep the vanilla look.
  */
 public final class DrawnBolts {
     private DrawnBolts() {}

@@ -11,8 +11,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /**
  * The witch's flight on enchanted shoes in the Drawn (storybook) style, drawn in flowing pen lines:
  * <ul>
- *     <li>a takeoff from a fall: streamlines running up past her while the shoes catch the fall, an ink flash on the
- *     wind-up, then the gust: a puff of air bursting out from under her feet as curling lines along the ground, dust
+ *     <li>a takeoff from a fall: streamlines running up past her while the shoes catch the fall, then the gust: a puff of air bursting out from under her feet as curling lines along the ground, dust
  *     curls and leaves where the ground is near, streamlines shot down and wind curves round her;</li>
  *     <li>lifting off the ground and landing: a smaller puff;</li>
  *     <li>flight: a few thin streamlines going by and wind curls trailing off her feet and hands;</li>
@@ -24,14 +23,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class TakeoffFx {
     private TakeoffFx() {}
 
-    /** Accent for the ink flash: the wind's shade tone. */
-    private static final int WIND_SHADE = 0x3FB98A;
     /** Flight faster than this (blocks a tick) draws a streamline every fourth tick; at {@link #FAST} every other tick. */
     private static final double LINES_FROM = 0.3, FAST = 0.6;
     /** A hard landing: falling at least this fast, or flying at least {@link #HARD_FLAT} flat. */
     private static final double HARD_FALL = 0.28, HARD_FLAT = 0.35;
-    /** The ink flash comes only when the shoes catch a long, hard fall: at least this many blocks. */
-    private static final float FLASH_FALLEN = 16;
     /** A sharp turn: the heading swings this far (radians) within {@link #TURN_WINDOW} ticks while flying fast. */
     private static final double TURN_ANGLE = Math.toRadians(55);
     private static final int TURN_WINDOW = 4, BURST_COOLDOWN = 12;
@@ -66,13 +61,11 @@ public final class TakeoffFx {
     }
 
     /**
-     * The shoes came on in a fall of {@code fallen} blocks and a takeoff begins: the ink flash shows at once when the fall
-     * was a real one, so it never waits on the catch (which the ground may cut short) and never shows for a hop.
+     * The shoes came on in a fall of {@code fallen} blocks and a takeoff begins: the heels click.
      */
     public static void started(float fallen) {
         var me = net.minecraft.client.Minecraft.getInstance().player;
         if (me != null) com.fimkov.witchsatelier.client.SoleSeals.clicked(me);
-        if (DrawnFx.drawn() && fallen >= FLASH_FALLEN) ImpactFrame.trigger(WIND_SHADE);
     }
 
     /** Lifting off the ground on the shoes (not out of a fall). */
@@ -154,7 +147,7 @@ public final class TakeoffFx {
 
     /**
      * A takeoff out of a fall that the ground cut short before the shoes caught her (switched on just above it): it
-     * lands as a hard landing (its ink flash already showed when the shoes came on).
+     * lands as a hard landing.
      */
     public static void cutShort(LocalPlayer p) {
         if (clock - lastBurst <= BURST_COOLDOWN) return;

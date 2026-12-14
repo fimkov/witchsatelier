@@ -146,10 +146,10 @@ public final class ActiveSpell {
             if (e.getDeltaMovement().y < -0.25) {
                 e.setDeltaMovement(e.getDeltaMovement().multiply(1, 0.6, 1));
                 e.hurtMarked = true;
-                if (age % 3 == 0) level.sendParticles(Drawn.cloud(ParticleTypes.CLOUD, 1f), e.getX(), e.getY(), e.getZ(), 2, 0.3, 0.1, 0.3, 0.01);
+                if (age % 3 == 0) level.sendParticles(Drawn.cloud(1f), e.getX(), e.getY(), e.getZ(), 2, 0.3, 0.1, 0.3, 0.01);
             }
         }
-        if (age % 6 == 0) level.sendParticles(Drawn.cloud(ParticleTypes.CLOUD, 1f), o.x, o.y + 0.3, o.z, 3, r * 0.4, 0.2, r * 0.4, 0.005);
+        if (age % 6 == 0) level.sendParticles(Drawn.cloud(1f), o.x, o.y + 0.3, o.z, 3, r * 0.4, 0.2, r * 0.4, 0.005);
     }
     public final Set<Long> strokes;
     public final UUID caster;
@@ -506,7 +506,7 @@ public final class ActiveSpell {
         BlockPos front = BlockPos.containing(o.add(program.normal().scale(0.3)));
         if (program.element() == Sigil.FIRE && level.getFluidState(front).is(FluidTags.WATER)) {
             level.playSound(null, o.x, o.y, o.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 1f, 1.2f);
-            level.sendParticles(Drawn.cloud(ParticleTypes.CLOUD, 1.2f), o.x, o.y, o.z, 25, 0.4, 0.4, 0.4, 0.05);
+            level.sendParticles(Drawn.cloud(1.2f), o.x, o.y, o.z, 25, 0.4, 0.4, 0.4, 0.05);
             ticksLeft = 1;
             return;
         }
@@ -533,7 +533,7 @@ public final class ActiveSpell {
             }
             ticksLeft = 1;
         } else if (program.form() == Form.FIZZLE) {
-            burstParticles(level, o, Drawn.smoke(ParticleTypes.SMOKE, 1f), 20, program.radius() * 0.5);
+            burstParticles(level, o, Drawn.smoke(1f), 20, program.radius() * 0.5);
             ticksLeft = 1;
         }
     }
@@ -757,7 +757,7 @@ public final class ActiveSpell {
             BlockPos front = hp.relative(hit.getDirection());
             if (p.element() == Sigil.FIRE && level.getFluidState(hp).is(FluidTags.WATER) && !p.gentle()) {
                 if (level.getBlockState(hp).is(Blocks.WATER)) level.setBlock(hp, Blocks.AIR.defaultBlockState(), 3);
-                level.sendParticles(Drawn.cloud(ParticleTypes.CLOUD, 1.2f), hp.getX() + 0.5, hp.getY() + 1, hp.getZ() + 0.5, 12, 0.3, 0.2, 0.3, 0.03);
+                level.sendParticles(Drawn.cloud(1.2f), hp.getX() + 0.5, hp.getY() + 1, hp.getZ() + 0.5, 12, 0.3, 0.2, 0.3, 0.03);
                 level.playSound(null, hp, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8f, 1.4f);
             }
             switch (p.element()) {
@@ -798,8 +798,8 @@ public final class ActiveSpell {
                     if (!allowed(at)) continue;
                     Vec3 v = ring(p, a).scale(0.05).add(p.normal().scale(0.04));
                     ParticleOptions part = switch (p.element()) {
-                        case FIRE -> Drawn.flame(p.gentle() ? ParticleTypes.SMALL_FLAME : ParticleTypes.FLAME, p.gentle() ? 0.8f : 1.2f);
-                        case WIND -> Drawn.sickle(ParticleTypes.CLOUD, 0.9f);
+                        case FIRE -> Drawn.flame(p.gentle() ? 0.8f : 1.2f);
+                        case WIND -> Drawn.sickle(0.9f);
                         default -> new BlockParticleOption(ParticleTypes.BLOCK,
                                 level.getBlockState(BlockPos.containing(o.subtract(p.normal().scale(0.5)))).isAir() ? Blocks.DIRT.defaultBlockState()
                                         : level.getBlockState(BlockPos.containing(o.subtract(p.normal().scale(0.5)))));
@@ -1010,7 +1010,7 @@ public final class ActiveSpell {
                         SpellHits.burn(level, near, by, damage * 0.4f);
                         SpellHits.ignite(near, by, 3);
                     }
-                    level.sendParticles(Drawn.smoke(ParticleTypes.SMOKE, 1f), target.getX(), target.getY() + 1, target.getZ(), 8, 0.4, 0.4, 0.4, 0.02);
+                    level.sendParticles(Drawn.smoke(1f), target.getX(), target.getY() + 1, target.getZ(), 8, 0.4, 0.4, 0.4, 0.02);
                 }
                 // a gust throws what it hits; flung into a wall it is hurt by the wall
                 case WIND, WIND_UNDERFOOT, AERIFORMS -> SpellHits.hurl(level, target, by, dir.scale(1.0 + program.power() * 0.02).add(0, 0.45, 0));
@@ -1154,10 +1154,10 @@ public final class ActiveSpell {
         Vec3 top = o.add(p.normal().scale(4 + p.radius()));
         ParticleOptions drop = switch (p.element()) {
             case WATER -> ElementLook.droplet();
-            case FIRE -> Drawn.ember(ParticleTypes.FALLING_LAVA, 1.6f);
-            case LIGHT, CRYSTAL -> Drawn.star(ParticleTypes.END_ROD, p.element(), 0.9f);
+            case FIRE -> Drawn.ember(1.6f);
+            case LIGHT, CRYSTAL -> Drawn.star(p.element(), 0.9f);
             case EARTH -> ParticleTypes.ASH;
-            default -> Drawn.drop(ParticleTypes.FALLING_WATER);
+            default -> Drawn.drop();
         };
         if (p.element() == Sigil.WATER) {
             for (int i = 0; i < 5; i++) {
@@ -1190,7 +1190,7 @@ public final class ActiveSpell {
                 else if (st.is(Blocks.WATER_CAULDRON) && st.getValue(LayeredCauldronBlock.LEVEL) < 3 && level.random.nextInt(4) == 0)
                     level.setBlock(at, st.cycle(LayeredCauldronBlock.LEVEL), 3);
                 if (level.random.nextInt(30) == 0 && st.isAir() && level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP))
-                    level.sendParticles(Drawn.splash(ParticleTypes.SPLASH), at.getX() + 0.5, at.getY() + 0.05, at.getZ() + 0.5, 3, 0.3, 0, 0.3, 0.05);
+                    level.sendParticles(Drawn.splash(), at.getX() + 0.5, at.getY() + 0.05, at.getZ() + 0.5, 3, 0.3, 0, 0.3, 0.05);
             }
         }
         for (Entity e : level.getEntities((Entity) null, new AABB(o, top).inflate(r, 1, r), Entity::isAlive)) {
@@ -1304,7 +1304,7 @@ public final class ActiveSpell {
             cold.sort(Comparator.comparingDouble(bp -> bp.distToCenterSqr(p.origin())));
             for (BlockPos bp : cold.subList(0, Math.min(3, cold.size()))) {
                 melt(level, bp);
-                level.sendParticles(Drawn.cloud(ParticleTypes.CLOUD, 1f), bp.getX() + 0.5, bp.getY() + 0.8, bp.getZ() + 0.5, 2, 0.2, 0.1, 0.2, 0.01);
+                level.sendParticles(Drawn.cloud(1f), bp.getX() + 0.5, bp.getY() + 0.8, bp.getZ() + 0.5, 2, 0.2, 0.1, 0.2, 0.01);
             }
         }
         if (p.element() == Sigil.WIND_UNDERFOOT || p.element() == Sigil.AERIFORMS) {
@@ -1344,7 +1344,7 @@ public final class ActiveSpell {
                 e.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 60, 0));
                 e.resetFallDistance();
             }
-            level.sendParticles(Drawn.cloud(ParticleTypes.CLOUD, 1f), o.x, o.y, o.z, 10, r * 0.4, 0.2, r * 0.4, 0);
+            level.sendParticles(Drawn.cloud(1f), o.x, o.y, o.z, 10, r * 0.4, 0.2, r * 0.4, 0);
         }
     }
 
@@ -1415,7 +1415,7 @@ public final class ActiveSpell {
             if (level.getBlockState(pos).isAir() && living.stream().anyMatch(cell::intersects)) continue;
             if (!level.getBlockState(pos).isAir() && !mayChange(level, pos, false)) continue;
             if (PetrifiedBlock.petrify(level, pos) && taken++ % 7 == 0)
-                level.sendParticles(Drawn.star(ParticleTypes.END_ROD), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 1, 0.4, 0.4, 0.4, 0.02);
+                level.sendParticles(Drawn.star(), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 1, 0.4, 0.4, 0.4, 0.02);
         }
     }
 
@@ -1464,7 +1464,7 @@ public final class ActiveSpell {
                 pr.setDeltaMovement(pr.getDeltaMovement().scale(-1.2));
                 if (mirror != null) pr.setOwner(mirror);
                 pr.hurtMarked = true;
-                level.sendParticles(Drawn.star(ParticleTypes.END_ROD), pr.getX(), pr.getY(), pr.getZ(), 4, 0.1, 0.1, 0.1, 0.05);
+                level.sendParticles(Drawn.star(), pr.getX(), pr.getY(), pr.getZ(), 4, 0.1, 0.1, 0.1, 0.05);
             }
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, area, e -> e instanceof Enemy)) {
                 Vec3 rel = e.position().subtract(o);
@@ -1480,7 +1480,7 @@ public final class ActiveSpell {
             for (int i = 0; i < 6; i++) {
                 double a = level.random.nextDouble() * Math.PI * 2, d = r * (0.6 + 0.4 * level.random.nextDouble());
                 Vec3 at = o.add(ring(p, a).scale(d)).add(p.normal().scale(0.4 + level.random.nextDouble() * 1.4));
-                level.sendParticles(Drawn.drop(ParticleTypes.FALLING_WATER), at.x, at.y, at.z, 1, 0.02, 0.02, 0.02, 0);
+                level.sendParticles(Drawn.drop(), at.x, at.y, at.z, 1, 0.02, 0.02, 0.02, 0);
                 level.sendParticles(ParticleTypes.BUBBLE_POP, at.x, at.y, at.z, 1, 0.02, 0.02, 0.02, 0);
             }
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, area)) {
@@ -1511,7 +1511,7 @@ public final class ActiveSpell {
                 for (int i = 0; i < 8; i++) {
                     double a = level.random.nextDouble() * Math.PI * 2;
                     Vec3 at = o.add(Math.cos(a) * r, r * 0.8, Math.sin(a) * r);
-                    level.sendParticles(Drawn.splash(ParticleTypes.SPLASH), at.x, at.y, at.z, 2, 0.1, 0.05, 0.1, 0.02);
+                    level.sendParticles(Drawn.splash(), at.x, at.y, at.z, 2, 0.1, 0.05, 0.1, 0.02);
                 }
             }
         }
@@ -1649,7 +1649,7 @@ public final class ActiveSpell {
                 level.sendParticles(ElementLook.droplet(), h.x, h.y, h.z, 0, v.x, v.y, v.z, 1);
             }
             level.sendParticles(ElementLook.spray(), h.x, h.y, h.z, 2, 0.2, 0.2, 0.2, 0.02);
-            level.sendParticles(Drawn.splash(ParticleTypes.SPLASH), h.x, h.y, h.z, 4, 0.25, 0.1, 0.25, 0.1);
+            level.sendParticles(Drawn.splash(), h.x, h.y, h.z, 4, 0.25, 0.1, 0.25, 0.1);
             if (age % 8 == 0) level.playSound(null, h.x, h.y, h.z, SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, 0.35f, 1.2f + level.random.nextFloat() * 0.3f);
             if (age % 10 == 1) soak(level, hit.getBlockPos(), hit.getBlockPos().relative(hit.getDirection()), h);
         }
@@ -1664,7 +1664,7 @@ public final class ActiveSpell {
             if (!p.gentle() && age % 10 == 0) SpellHits.soak(level, e, by, 80);
             if (!p.gentle() && age % 20 == 0 && e instanceof LivingEntity le) SpellHits.magic(level, le, by, (float) (1 + p.power() * 0.02));
             if (e instanceof LivingEntity le && le.isSensitiveToWater() && age % 10 == 0) SpellHits.hurt(level, le, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.DROWN, (float) (1 + p.power() * 0.06));
-            if (age % 4 == 0) level.sendParticles(Drawn.splash(ParticleTypes.SPLASH), e.getX(), e.getY() + e.getBbHeight() * 0.6, e.getZ(), 6, 0.3, 0.3, 0.3, 0.1);
+            if (age % 4 == 0) level.sendParticles(Drawn.splash(), e.getX(), e.getY() + e.getBbHeight() * 0.6, e.getZ(), 6, 0.3, 0.3, 0.3, 0.1);
         }
     }
 
@@ -2087,10 +2087,8 @@ public final class ActiveSpell {
         fxLength = 0;
         fxWidth = (float) size;
         pyre = true;
-        // the Classic style keeps its vanilla flames; the Drawn style draws one inked ball of flame round the food instead
-        // (SpellFxClient#pyreball), as Coco's yams sit in the fire (ch. 8), not a spray of loose tongues
-        level.sendParticles(Drawn.classicOnly(ParticleTypes.FLAME), ball.x, ball.y, ball.z, 2, size * 0.4, size * 0.4, size * 0.4, 0.004);
-        if (age % 4 == 0) level.sendParticles(Drawn.classicOnly(ParticleTypes.SMALL_FLAME), ball.x, ball.y + size * 0.4, ball.z, 2, size * 0.3, 0.1, size * 0.3, 0.01);
+        // no loose flames: the client draws one inked ball of flame round the food (SpellFxClient#pyreball), as Coco's
+        // yams sit in the fire (ch. 8)
         if (age % 30 == 1) level.playSound(null, ball.x, ball.y, ball.z, SoundEvents.FIRE_AMBIENT, SoundSource.BLOCKS, 0.6f, 0.9f + level.random.nextFloat() * 0.2f);
         if (!handheld && (age == 1 || age % 40 == 0)) {
             BlockPos at = BlockPos.containing(ball);
@@ -2108,7 +2106,7 @@ public final class ActiveSpell {
             it.setDeltaMovement(ball.subtract(it.position()).scale(0.2).add(0, 0.04, 0));
             it.hurtMarked = true;
             int done = cooking.merge(it.getUUID(), 1, Integer::sum);
-            if (done % 10 == 0) level.sendParticles(Drawn.smoke(ParticleTypes.SMOKE, 0.8f), it.getX(), it.getY() + 0.2, it.getZ(), 2, 0.05, 0.05, 0.05, 0.01);
+            if (done % 10 == 0) level.sendParticles(Drawn.smoke(0.8f), it.getX(), it.getY() + 0.2, it.getZ(), 2, 0.05, 0.05, 0.05, 0.01);
             if (done >= Math.max(40, recipe.get().value().getCookingTime() / 4)) {
                 ItemStack cooked = recipe.get().value().assemble(input, level.registryAccess());
                 cooked.setCount(it.getItem().getCount());
@@ -2146,7 +2144,7 @@ public final class ActiveSpell {
         lamp = lamp == null ? home : lamp.add(target.subtract(lamp).scale(handheld ? 0.5 : 0.08));
         fxLength = 0;
         fxWidth = (float) Math.min(0.6, 0.25 + p.radius() * 0.1);
-        if (age % 2 == 0) level.sendParticles(Drawn.star(ParticleTypes.END_ROD, Sigil.LIGHT, 0.8f), lamp.x, lamp.y, lamp.z, 1, 0.12, 0.12, 0.12, 0.003);
+        if (age % 2 == 0) level.sendParticles(Drawn.star(Sigil.LIGHT, 0.8f), lamp.x, lamp.y, lamp.z, 1, 0.12, 0.12, 0.12, 0.003);
         if (age % 6 == 0) level.sendParticles(ParticleTypes.GLOW, lamp.x, lamp.y, lamp.z, 1, 0.2, 0.2, 0.2, 0.0);
         if (age % 5 == 0) {
             BlockPos at = BlockPos.containing(lamp);
@@ -2171,11 +2169,11 @@ public final class ActiveSpell {
             double a = level.random.nextDouble() * Math.PI * 2, rr = Math.sqrt(level.random.nextDouble()) * r, along = level.random.nextDouble() * top;
             Vec3 at = o.add(n.scale(along)).add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(rr));
             level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, at.x, at.y, at.z, 1, 0, 0.1, 0, 0.1);
-            if (k == 0) level.sendParticles(Drawn.splash(ParticleTypes.SPLASH), at.x, at.y, at.z, 2, 0.1, 0.1, 0.1, 0.05);
+            if (k == 0) level.sendParticles(Drawn.splash(), at.x, at.y, at.z, 2, 0.1, 0.1, 0.1, 0.05);
         }
         if (age % 3 == 0) {
             Vec3 crest = o.add(n.scale(top));
-            level.sendParticles(Drawn.drop(ParticleTypes.FALLING_WATER), crest.x, crest.y, crest.z, 6, r * 0.6, 0.05, r * 0.6, 0);
+            level.sendParticles(Drawn.drop(), crest.x, crest.y, crest.z, 6, r * 0.6, 0.05, r * 0.6, 0);
         }
         if (age % 20 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, SoundSource.BLOCKS, 0.8f, 1f);
         AABB column = new AABB(o, o.add(n.scale(top + 0.5))).inflate(r);
@@ -2210,15 +2208,15 @@ public final class ActiveSpell {
             double a = (k + level.random.nextDouble()) * Math.PI * 2 / around + age * 0.08, up = level.random.nextDouble() * height;
             Vec3 at = o.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(ring)).add(n.scale(up));
             Vec3 swirl = frame.planeVector(-Math.sin(a), Math.cos(a)).scale(0.06);
-            // drawn: a sickle for every sixth puff and a streamline for every third speck, or the wall is a clutter
-            ParticleOptions part = k % 3 == 0 ? (k % 6 == 0 ? Drawn.sickle(ParticleTypes.CLOUD, 0.9f) : Drawn.classicOnly(ParticleTypes.CLOUD))
-                    : k % 2 == 0 ? Drawn.streak(ParticleTypes.WHITE_ASH, 1.3f) : Drawn.classicOnly(ParticleTypes.WHITE_ASH);
+            // a sickle for every sixth puff and a streamline for every third speck, or the wall is a clutter
+            if (k % 6 != 0 && (k % 3 == 0 || k % 2 != 0)) continue;
+            ParticleOptions part = k % 6 == 0 ? Drawn.sickle(0.9f) : Drawn.streak(1.3f);
             level.sendParticles(part, at.x, at.y, at.z, 0, swirl.x, swirl.y + 0.02, swirl.z, 1);
         }
         if (age % 6 == 0) {
             double a = level.random.nextDouble() * Math.PI * 2;
             Vec3 at = o.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(ring)).add(n.scale(level.random.nextDouble() * height));
-            level.sendParticles(Drawn.sickle(ParticleTypes.SMALL_GUST, 1.8f), at.x, at.y, at.z, 1, 0, 0, 0, 0);
+            level.sendParticles(Drawn.sickle(1.8f), at.x, at.y, at.z, 1, 0, 0, 0, 0);
         }
         if (age % 30 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.BREEZE_IDLE_AIR, SoundSource.BLOCKS, 1f, 0.6f);
         AABB box = new AABB(o, o.add(n.scale(height))).inflate(ring + 2);
@@ -2301,7 +2299,7 @@ public final class ActiveSpell {
             horse.conjure(caster == null ? null : level.getPlayerByUUID(caster));
             level.addFreshEntity(horse);
             steed = horse.getUUID();
-            level.sendParticles(Drawn.splash(ParticleTypes.SPLASH), at.x, at.y + 1, at.z, 40, 0.6, 0.6, 0.6, 0.2);
+            level.sendParticles(Drawn.splash(), at.x, at.y + 1, at.z, 40, 0.6, 0.6, 0.6, 0.2);
             level.playSound(null, at.x, at.y, at.z, SoundEvents.HORSE_AMBIENT, SoundSource.NEUTRAL, 1f, 1.3f);
         }
     }
@@ -2333,7 +2331,7 @@ public final class ActiveSpell {
         for (int k = 0; k < 6; k++) {
             double a = level.random.nextDouble() * Math.PI * 2, b = Math.acos(2 * level.random.nextDouble() - 1);
             Vec3 at = mid.add(Math.sin(b) * Math.cos(a) * size, Math.cos(b) * size, Math.sin(b) * Math.sin(a) * size);
-            level.sendParticles(k % 2 == 0 ? Drawn.drop(ParticleTypes.DRIPPING_WATER) : ParticleTypes.BUBBLE, at.x, at.y, at.z, 1, 0, 0, 0, 0);
+            level.sendParticles(k % 2 == 0 ? Drawn.drop() : ParticleTypes.BUBBLE, at.x, at.y, at.z, 1, 0, 0, 0, 0);
         }
         if (target == null) return;
         if (target.position().distanceTo(hold) > size + 0.4) target.teleportTo(hold.x, hold.y, hold.z);
@@ -2398,7 +2396,7 @@ public final class ActiveSpell {
             if (level.random.nextInt(3) != 0) continue;
             double a = (k + level.random.nextDouble()) * Math.PI * 2 / around;
             Vec3 at = c.add(b[0].scale(Math.cos(a) * ring)).add(b[1].scale(Math.sin(a) * ring)).add(n.scale(0.1 + level.random.nextDouble() * height * 0.4));
-            level.sendParticles(Drawn.flame(k % 4 == 0 ? ParticleTypes.SMALL_FLAME : ParticleTypes.FLAME, k % 4 == 0 ? 0.9f : 1.3f),
+            level.sendParticles(Drawn.flame(k % 4 == 0 ? 0.9f : 1.3f),
                     at.x, at.y, at.z, 0, n.x * 0.05, n.y * 0.05, n.z * 0.05, 1);
         }
         if (age % 40 == 1) level.playSound(null, c.x, c.y, c.z, SoundEvents.FIRE_AMBIENT, SoundSource.PLAYERS, 1f, 0.8f);
@@ -2424,7 +2422,7 @@ public final class ActiveSpell {
             double t = (age * 0.03 + k / 6.0) % 1.0, h = t * 4.5, a = age * 0.32 + k * Math.PI / 3, rad = 0.5 + h * 0.4;
             Vec3 at = o.add(n.scale(h)).add(b[0].scale(Math.cos(a) * rad)).add(b[1].scale(Math.sin(a) * rad));
             Vec3 v = b[0].scale(-Math.sin(a) * 0.15).add(b[1].scale(Math.cos(a) * 0.15)).add(n.scale(0.05));
-            ParticleOptions part = h < 1.6 ? Drawn.flame(ParticleTypes.FLAME, 1.2f) : Drawn.sickle(ParticleTypes.CLOUD, 0.8f);
+            ParticleOptions part = h < 1.6 ? Drawn.flame(1.2f) : Drawn.sickle(0.8f);
             level.sendParticles(part, at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
         }
         if (age % 30 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.BREEZE_IDLE_AIR, SoundSource.PLAYERS, 0.9f, 0.6f);
@@ -2525,7 +2523,7 @@ public final class ActiveSpell {
             }
             level.playSound(null, from.x, from.y, from.z, ModSounds.WATER_RUSH.get(), SoundSource.PLAYERS, 0.7f, 1.4f);
             if (t == null || p.gentle()) return;
-            level.sendParticles(Drawn.splash(ParticleTypes.SPLASH), end.x, end.y, end.z, 8, 0.3, 0.3, 0.3, 0.1);
+            level.sendParticles(Drawn.splash(), end.x, end.y, end.z, 8, 0.3, 0.3, 0.3, 0.1);
             SpellHits.magic(level, t, by, (float) (4 + p.power() * 0.1));
             SpellHits.soak(level, t, by, 80);
             if (beat == 5 && len > 2) {
@@ -2549,8 +2547,8 @@ public final class ActiveSpell {
                 // drawn along the arc, so the strokes join into one crescent; the arc itself moves out tick by tick
                 Vec3 along = side.scale(Math.cos(a)).subtract(dir.scale(Math.sin(a)));
                 Vec3 fly = along.scale(0.12).add(v.scale(0.04));
-                level.sendParticles(Drawn.streak(ParticleTypes.CLOUD, 1.3f), at.x, at.y, at.z, 0, fly.x, fly.y, fly.z, 1);
-                if (k % 4 == 0) level.sendParticles(Drawn.sickle(ParticleTypes.CLOUD, 1.1f), at.x, at.y, at.z, 0, fly.x, fly.y, fly.z, 1);
+                level.sendParticles(Drawn.streak(1.3f), at.x, at.y, at.z, 0, fly.x, fly.y, fly.z, 1);
+                if (k % 4 == 0) level.sendParticles(Drawn.sickle(1.1f), at.x, at.y, at.z, 0, fly.x, fly.y, fly.z, 1);
             }
         }
         if (beat != 2) return;
@@ -2666,7 +2664,7 @@ public final class ActiveSpell {
             Vec3[] at = funnelPoint(level, o, n, b, t, height, foot, top, spin + level.random.nextDouble() * Math.PI * 2);
             if (!allowed(at[0])) continue;
             Vec3 v = at[1].scale(0.05 + 0.04 * t).add(n.scale(0.03));
-            level.sendParticles(Drawn.sandCurl(sand, (float) (1.8 + 1.6 * t)), at[0].x, at[0].y, at[0].z, 0, v.x, v.y, v.z, 1);
+            level.sendParticles(Drawn.sandCurl((float) (1.8 + 1.6 * t)), at[0].x, at[0].y, at[0].z, 0, v.x, v.y, v.z, 1);
         }
         // the haze: a wash of dust over the whole storm, thickest round the funnel, that hides what stands in it
         for (int k = 0; k < 4; k++) {
@@ -2688,7 +2686,7 @@ public final class ActiveSpell {
             Vec3[] at = funnelPoint(level, o, n, b, t, height, foot, top * 1.08, spin + level.random.nextDouble() * Math.PI * 2);
             if (!allowed(at[0])) continue;
             Vec3 v = at[1].scale(0.1 + 0.08 * t).add(n.scale(0.03));
-            level.sendParticles(Drawn.sandStreak(sand, (float) (1.3 + 1.2 * t)), at[0].x, at[0].y, at[0].z, 0, v.x, v.y, v.z, 1);
+            level.sendParticles(Drawn.sandStreak((float) (1.3 + 1.2 * t)), at[0].x, at[0].y, at[0].z, 0, v.x, v.y, v.z, 1);
         }
         // its foot: a skirt of dust rolling out along the ground to the edge of its reach
         for (int k = 0; k < 4; k++) {
@@ -2698,7 +2696,7 @@ public final class ActiveSpell {
             Vec3 at = o.add(out.scale(d)).add(n.scale(0.3 + level.random.nextDouble() * 0.8));
             if (!allowed(at)) continue;
             Vec3 v = tangent.scale(0.1).add(out.scale(0.02));
-            level.sendParticles(k % 2 == 0 ? Drawn.sandCurl(sand, 2.4f) : Drawn.sandStreak(sand, 1.4f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+            level.sendParticles(k % 2 == 0 ? Drawn.sandCurl(2.4f) : Drawn.sandStreak(1.4f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
         }
         if (age % 30 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.BREEZE_IDLE_AIR, SoundSource.PLAYERS, 0.8f, 0.5f);
         if (age % 20 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.SAND_BREAK, SoundSource.PLAYERS, 0.6f, 0.6f);
@@ -2743,7 +2741,7 @@ public final class ActiveSpell {
             push(e, dir.scale(0.8).add(0, 0.2, 0));
         }
         Vec3 heel = w.position();
-        level.sendParticles(Drawn.streak(ParticleTypes.CLOUD, 1.3f), heel.x, heel.y + 0.4, heel.z, 0, -dir.x * 0.4, -dir.y * 0.4, -dir.z * 0.4, 1);
+        level.sendParticles(Drawn.streak(1.3f), heel.x, heel.y + 0.4, heel.z, 0, -dir.x * 0.4, -dir.y * 0.4, -dir.z * 0.4, 1);
         if (contact || age > 10 || (age > 2 && (w.horizontalCollision || w.onGround()))) {
             w.setDeltaMovement(w.getDeltaMovement().scale(0.2));
             w.resetFallDistance();
@@ -2776,7 +2774,7 @@ public final class ActiveSpell {
         if (age % 2 == 0) {
             double a = level.random.nextDouble() * Math.PI * 2, rr = t.getBbWidth() * 0.6 + 0.4;
             double vy = p.inverted() ? -0.5 : 0.5;
-            level.sendParticles(Drawn.streak(ParticleTypes.CLOUD, 1.1f), t.getX() + Math.cos(a) * rr, t.getY() + t.getBbHeight() * 0.5, t.getZ() + Math.sin(a) * rr, 0, 0, vy, 0, 1);
+            level.sendParticles(Drawn.streak(1.1f), t.getX() + Math.cos(a) * rr, t.getY() + t.getBbHeight() * 0.5, t.getZ() + Math.sin(a) * rr, 0, 0, vy, 0, 1);
         }
         if (SpellHits.immovable(t)) return;
         double k = Math.min(1, 1 - t.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE));
@@ -2815,7 +2813,7 @@ public final class ActiveSpell {
         if (age % 2 == 0) {
             Vec3 at = t.position().add(line.scale(level.random.nextDouble())).add(0, 1, 0);
             Vec3 v = line.normalize().scale(p.inverted() ? -0.5 : 0.5);
-            level.sendParticles(Drawn.streak(ParticleTypes.CLOUD, 1.1f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+            level.sendParticles(Drawn.streak(1.1f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
         }
         if (p.inverted()) {
             if (line.length() > 2) {

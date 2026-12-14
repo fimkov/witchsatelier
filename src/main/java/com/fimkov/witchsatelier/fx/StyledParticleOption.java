@@ -13,11 +13,9 @@ import net.minecraft.network.codec.StreamCodec;
 import java.util.Optional;
 
 /**
- * A spell particle that each client draws in its own effect style: in the Classic style it spawns {@code classic}
- * (the particle the spell always used, or nothing), in the Drawn style the ink strokes of its own type (a stroke
- * gesture, see StrokeParticle), tinted by {@code argb} where the look takes a tint, at {@code scale} times its size.
+ * A spell particle drawn as the ink strokes of its own type (a stroke gesture, see StrokeParticle), tinted by {@code argb} where the look takes a tint, at {@code scale} times its size.
  */
-public record StyledParticleOption(ParticleType<StyledParticleOption> type, Optional<ParticleOptions> classic, int argb, float scale)
+public record StyledParticleOption(ParticleType<StyledParticleOption> type, int argb, float scale)
         implements ParticleOptions {
 
     @Override
@@ -27,17 +25,15 @@ public record StyledParticleOption(ParticleType<StyledParticleOption> type, Opti
 
     public static MapCodec<StyledParticleOption> codec(ParticleType<StyledParticleOption> type) {
         return RecordCodecBuilder.mapCodec(i -> i.group(
-                ParticleTypes.CODEC.optionalFieldOf("classic").forGetter(StyledParticleOption::classic),
                 Codec.INT.optionalFieldOf("color", 0xFFFFFFFF).forGetter(StyledParticleOption::argb),
                 Codec.FLOAT.optionalFieldOf("scale", 1f).forGetter(StyledParticleOption::scale)
-        ).apply(i, (c, a, s) -> new StyledParticleOption(type, c, a, s)));
+        ).apply(i, (a, s) -> new StyledParticleOption(type, a, s)));
     }
 
     public static StreamCodec<RegistryFriendlyByteBuf, StyledParticleOption> streamCodec(ParticleType<StyledParticleOption> type) {
         return StreamCodec.composite(
-                ByteBufCodecs.optional(ParticleTypes.STREAM_CODEC), StyledParticleOption::classic,
                 ByteBufCodecs.INT, StyledParticleOption::argb,
                 ByteBufCodecs.FLOAT, StyledParticleOption::scale,
-                (c, a, s) -> new StyledParticleOption(type, c, a, s));
+                (a, s) -> new StyledParticleOption(type, a, s));
     }
 }

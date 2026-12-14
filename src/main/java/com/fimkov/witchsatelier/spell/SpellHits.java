@@ -172,7 +172,7 @@ public final class SpellHits {
         le.clearFire();
         SOAKED.put(target, level.getGameTime() + ticks);
         le.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, ticks, 0));
-        level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.drop(net.minecraft.core.particles.ParticleTypes.DRIPPING_WATER),
+        level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.drop(),
                 target.getX(), target.getY() + target.getBbHeight() * 0.7, target.getZ(), 4, 0.25, 0.25, 0.25, 0);
     }
 

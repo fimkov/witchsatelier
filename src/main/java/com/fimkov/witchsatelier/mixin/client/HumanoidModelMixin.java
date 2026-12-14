@@ -20,6 +20,8 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
     @Shadow @Final public ModelPart leftLeg;
     @Shadow @Final public ModelPart rightArm;
     @Shadow @Final public ModelPart leftArm;
+    @Shadow @Final public ModelPart head;
+    @Shadow @Final public ModelPart hat;
     @Shadow public boolean crouching;
 
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
@@ -65,6 +67,37 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
             rightLeg.xRot += 0.55f * bend;
             leftLeg.zRot = Mth.lerp(Math.max(0, bend), leftLeg.zRot, 0.04f);
             rightLeg.zRot = Mth.lerp(Math.max(0, bend), rightLeg.zRot, -0.04f);
+        }
+
+        // flying fast she stretches out flat against the rush, legs straight out behind and arms swept back along
+        // her sides; her head stays up, looking where she goes, however far her body is tipped
+        float tilt = com.fimkov.witchsatelier.client.FlightTilt.tilt(entity);
+        float off = com.fimkov.witchsatelier.client.FlightTilt.heading(entity) - entity.yBodyRot * Mth.DEG_TO_RAD;
+        float along = Mth.cos(off);
+        float f = com.fimkov.witchsatelier.client.FlightTilt.streamline(entity) * Math.max(0, along);
+        if (f > 0) {
+            float ease = f * f * (3 - 2 * f);
+            leftLeg.xRot = Mth.lerp(ease, leftLeg.xRot, 0.08f + 0.04f * bob);
+            rightLeg.xRot = Mth.lerp(ease, rightLeg.xRot, 0.14f + 0.04f * (float) Math.sin(age * 0.22f + 1.2f));
+            leftLeg.zRot = Mth.lerp(ease, leftLeg.zRot, -0.03f);
+            rightLeg.zRot = Mth.lerp(ease, rightLeg.zRot, 0.03f);
+            leftArm.xRot = Mth.lerp(ease, leftArm.xRot, 0.4f);
+            rightArm.xRot = Mth.lerp(ease, rightArm.xRot, 0.4f);
+            leftArm.zRot = Mth.lerp(ease, leftArm.zRot, -0.14f - sway * 0.5f);
+            rightArm.zRot = Mth.lerp(ease, rightArm.zRot, 0.14f + sway * 0.5f);
+        }
+        head.xRot -= tilt * along;
+        hat.xRot = head.xRot;
+
+        // braking hard: thrown back, heels swung out ahead and arms flung wide to catch the air
+        float b = com.fimkov.witchsatelier.client.FlightTilt.braking(entity);
+        if (b > 0) {
+            leftLeg.xRot = Mth.lerp(b, leftLeg.xRot, -0.75f);
+            rightLeg.xRot = Mth.lerp(b, rightLeg.xRot, -0.55f);
+            leftArm.zRot = Mth.lerp(b, leftArm.zRot, -1.25f);
+            rightArm.zRot = Mth.lerp(b, rightArm.zRot, 1.25f);
+            leftArm.xRot = Mth.lerp(b, leftArm.xRot, -0.45f);
+            rightArm.xRot = Mth.lerp(b, rightArm.xRot, -0.45f);
         }
 
         // a takeoff from a fall: knees drawn up and arms in for the wind-up, then let go with the gust

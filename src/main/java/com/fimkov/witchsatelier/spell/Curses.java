@@ -140,7 +140,7 @@ public final class Curses {
             double a = k * Math.PI * 2 / 14;
             Vec3 out = s.frame.planeVector(Math.cos(a), Math.sin(a));
             Vec3 at = p.origin().add(out.scale(r));
-            level.sendParticles(Drawn.smoke(ParticleTypes.SMOKE, 0.7f), at.x, at.y, at.z, 0, out.x * 0.05, out.y * 0.05, out.z * 0.05, 1);
+            level.sendParticles(Drawn.smoke(0.7f), at.x, at.y, at.z, 0, out.x * 0.05, out.y * 0.05, out.z * 0.05, 1);
         }
         level.sendParticles(ParticleTypes.SQUID_INK, p.origin().x, p.origin().y, p.origin().z, 6, r * 0.3, 0.1, r * 0.3, 0.01);
         level.playSound(null, p.origin().x, p.origin().y, p.origin().z, SoundEvents.SCULK_SHRIEKER_SHRIEK, SoundSource.HOSTILE, 0.35f, 1.6f);
@@ -192,7 +192,7 @@ public final class Curses {
             case BRITTLE -> {
                 modify(t, Attributes.ARMOR, BRITTLE_ARMOR, -1);
                 modify(t, Attributes.ARMOR_TOUGHNESS, BRITTLE_TOUGHNESS, -1);
-                level.sendParticles(Drawn.star(ParticleTypes.END_ROD), t.getX(), t.getY() + t.getBbHeight() * 0.5, t.getZ(), 8, 0.3, 0.4, 0.3, 0.02);
+                level.sendParticles(Drawn.star(), t.getX(), t.getY() + t.getBbHeight() * 0.5, t.getZ(), 8, 0.3, 0.4, 0.3, 0.02);
                 level.playSound(null, t.getX(), t.getY(), t.getZ(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.HOSTILE, 1f, 0.6f);
             }
             case MARIONETTE -> {
@@ -240,7 +240,7 @@ public final class Curses {
                 lay(level, Curse.DREAD, e, by, o);
             }
         }
-        level.sendParticles(Drawn.smoke(ParticleTypes.LARGE_SMOKE, 1.2f), o.x, o.y + 0.5, o.z, 20, r * 0.3, 0.3, r * 0.3, 0.02);
+        level.sendParticles(Drawn.smoke(1.2f), o.x, o.y + 0.5, o.z, 20, r * 0.3, 0.3, r * 0.3, 0.02);
         level.playSound(null, o.x, o.y, o.z, SoundEvents.WARDEN_HEARTBEAT, SoundSource.HOSTILE, 1.2f, 0.7f);
     }
 
@@ -313,7 +313,7 @@ public final class Curses {
         if (!com.fimkov.witchsatelier.spell.Earthworks.mayChange(level, b, from.caster, false)) return;
         level.setBlock(b, f.createLegacyBlock(), 3);
         level.setBlock(a, Blocks.AIR.defaultBlockState(), 3);
-        level.sendParticles(Drawn.drop(ParticleTypes.DRIPPING_WATER), b.getX() + 0.5, b.getY() + 0.8, b.getZ() + 0.5, 6, 0.3, 0.2, 0.3, 0);
+        level.sendParticles(Drawn.drop(), b.getX() + 0.5, b.getY() + 0.8, b.getZ() + 0.5, 6, 0.3, 0.2, 0.3, 0);
         level.playSound(null, b, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.8f, 0.8f);
     }
 
@@ -455,7 +455,7 @@ public final class Curses {
             }
             case BLIGHT -> {
                 if (now % 40 == 0) SpellHits.hurt(level, t, by, level.damageSources().source(DamageTypes.MAGIC, by), 1f);
-                if (now % 10 == 0) level.sendParticles(Drawn.smoke(ParticleTypes.SMOKE, 0.6f), t.getX(), t.getY() + t.getBbHeight() * 0.7, t.getZ(), 1, 0.2, 0.2, 0.2, 0.005);
+                if (now % 10 == 0) level.sendParticles(Drawn.smoke(0.6f), t.getX(), t.getY() + t.getBbHeight() * 0.7, t.getZ(), 1, 0.2, 0.2, 0.2, 0.005);
                 if (m.budget > 0 && (m.until - now) % 200 == 0) {
                     LivingEntity next = null;
                     double best = 9;

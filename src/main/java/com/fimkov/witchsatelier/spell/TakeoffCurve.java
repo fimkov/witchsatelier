@@ -7,7 +7,7 @@ package com.fimkov.witchsatelier.spell;
  * the shoes take hold.
  * <ul>
  *     <li>catch, 3 ticks: brake on an ease-out to nearly still;</li>
- *     <li>wind-up, 2 ticks: a small dip, then held (the impact frames show here);</li>
+ *     <li>wind-up, 2 ticks: a small dip, then held;</li>
  *     <li>gust, 1 tick: the peak, 1.75 times the cruise climb, never above {@link SoaringSpeed#CAP};</li>
  *     <li>ease-out, 10 ticks: back toward the speed the player asks for.</li>
  * </ul>

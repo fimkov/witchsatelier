@@ -208,25 +208,24 @@ public final class SpellFxClient {
                     double sp = 0.25 + rnd.nextDouble() * 0.5;
                     Vec3 v = dir.scale(sp).add(rnd.nextGaussian() * 0.03 * width, rnd.nextGaussian() * 0.03 * width + 0.01, rnd.nextGaussian() * 0.03 * width);
                     Vec3 at = from.add(dir.scale(rnd.nextDouble() * Math.min(len, 3)));
-                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.flame(gentle ? net.minecraft.core.particles.ParticleTypes.SMALL_FLAME
-                                    : (i % 3 == 0 ? net.minecraft.core.particles.ParticleTypes.SMALL_FLAME : net.minecraft.core.particles.ParticleTypes.FLAME),
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.flame(
                             i % 3 == 0 ? 1f : 1.4f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
                 }
                 if (age % 3 == 0) {
                     Vec3 end = from.add(dir.scale(len));
-                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.smoke(net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE, 1.6f), end.x, end.y, end.z, 1, width * 0.3, width * 0.3, width * 0.3, 0.02);
-                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.burst(net.minecraft.core.particles.ParticleTypes.LAVA, 0.6f), end.x, end.y, end.z, rnd.nextInt(3) == 0 ? 1 : 0, 0.1, 0.1, 0.1, 0);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.smoke(1.6f), end.x, end.y, end.z, 1, width * 0.3, width * 0.3, width * 0.3, 0.02);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.burst(0.6f), end.x, end.y, end.z, rnd.nextInt(3) == 0 ? 1 : 0, 0.1, 0.1, 0.1, 0);
                 }
             }
             case WIND, WIND_UNDERFOOT, AERIFORMS -> {
                 if (age % 2 == 0) {
                     Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
-                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.sickle(net.minecraft.core.particles.ParticleTypes.SMALL_GUST, 1.3f), at.x, at.y, at.z, 1, width * 0.3, width * 0.3, width * 0.3, 0);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.sickle(1.3f), at.x, at.y, at.z, 1, width * 0.3, width * 0.3, width * 0.3, 0);
                 }
                 for (int i = 0; i < 3; i++) {
                     Vec3 v = dir.scale(0.6 + rnd.nextDouble() * 0.6);
                     Vec3 at = from.add(dir.scale(rnd.nextDouble() * len * 0.3)).add(rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.3);
-                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.streak(net.minecraft.core.particles.ParticleTypes.CLOUD, 1.2f), at.x, at.y, at.z, 0, v.x * 0.5, v.y * 0.5, v.z * 0.5, 1);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.streak(1.2f), at.x, at.y, at.z, 0, v.x * 0.5, v.y * 0.5, v.z * 0.5, 1);
                 }
             }
             case EARTH -> {
@@ -244,7 +243,7 @@ public final class SpellFxClient {
             case LIGHT, CRYSTAL -> {
                 if (age % 3 == 0) {
                     Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
-                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.star(net.minecraft.core.particles.ParticleTypes.END_ROD, element, 0.9f), at.x, at.y, at.z, 1, width * 0.25, width * 0.25, width * 0.25, 0.01);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.star(element, 0.9f), at.x, at.y, at.z, 1, width * 0.25, width * 0.25, width * 0.25, 0.01);
                 }
             }
             default -> {}
@@ -288,8 +287,7 @@ public final class SpellFxClient {
     }
 
     /**
-     * A lantern's sparkle, one every 25 to 40 ticks, near its light and drifting up: a calm pen twinkle in the Drawn
-     * style, a soft mote in the Classic one. Client side only, so lanterns send no particles over the network.
+     * A lantern's sparkle, one every 25 to 40 ticks, near its light and drifting up: a calm pen twinkle. Client side only, so lanterns send no particles over the network.
      */
     private static void lanternSparkle(Minecraft mc, Fx fx, long now, boolean drawn) {
         var r = mc.level.random;

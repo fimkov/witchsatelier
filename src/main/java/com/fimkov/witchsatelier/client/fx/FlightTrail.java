@@ -32,7 +32,23 @@ public final class FlightTrail {
     private static final int PASSES = 3;
 
     /** A point the heels passed while a push drew: where, when, and the way she went. */
-    private record Point(Vec3 at, float born, Vec3 dir) {}
+    private record Point(Vec3 at, float born, Vec3 dir, float ground) {}
+
+    /** The top of the ground within a few blocks under {@code at}, or NaN over a drop. */
+    private static float groundUnder(Vec3 at) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return Float.NaN;
+        var hit = level.clip(new net.minecraft.world.level.ClipContext(at.add(0, 0.3, 0), at.add(0, -3.5, 0),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.ANY,
+                net.minecraft.world.phys.shapes.CollisionContext.empty()));
+        return hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? Float.NaN : (float) hit.getLocation().y;
+    }
+
+    private static float lerpGround(float a, float b, double t) {
+        if (Float.isNaN(a)) return b;
+        if (Float.isNaN(b)) return a;
+        return (float) (a + (b - a) * t);
+    }
 
     private static final class Wake {
         final List<List<Point>> sheaves = new ArrayList<>();
@@ -107,8 +123,8 @@ public final class FlightTrail {
                 if (pushed && vel.lengthSqr() > 1e-4) {
                     // two points a tick, so each dash can be short
                     Vec3 from = new Vec3(p.xo, p.yo + 0.12, p.zo), to = p.position().add(0, 0.12, 0);
-                    w.drawing.add(new Point(from.lerp(to, 0.5), clock - 0.5f, vel.normalize()));
-                    w.drawing.add(new Point(to, clock, vel.normalize()));
+                    w.drawing.add(new Point(from.lerp(to, 0.5), clock - 0.5f, vel.normalize(), groundUnder(from.lerp(to, 0.5))));
+                    w.drawing.add(new Point(to, clock, vel.normalize(), groundUnder(to)));
                 } else w.drawing = null;
             }
             final Wake fw = w;
@@ -184,6 +200,22 @@ public final class FlightTrail {
                 double sweep = age * age * 0.9, curl = ang + age * 1.5;
                 double rr = rad * (1 + age * 1.4);
                 Vec3 c = p.at().add(side.scale(Math.cos(curl) * rr + sweep * 0.5)).add(up.scale(Math.sin(curl) * rr + sweep * 0.25));
+                // over ground close below, the lines meet it and run out over it as a wave: flattened onto the top,
+                // spreading away from her path as they fade, never sunk into the blocks
+                if (!Float.isNaN(p.ground())) {
+                    double top = p.ground() + 0.05;
+                    double close = Math.max(0, Math.min(1, 1 - (p.at().y - top) / 1.3));
+                    double out = Math.cos(curl) >= 0 ? 1 : -1;
+                    double spread = close * (age * 1.8 + 0.15);
+                    c = c.add(side.scale(out * spread));
+                    double y = c.y + (top - c.y) * close * Math.min(1, age * 1.6);
+                    if (y < top) {
+                        // what would have gone under is pushed out along the top instead
+                        c = c.add(side.scale(out * (top - y) * 1.4));
+                        y = top;
+                    }
+                    c = new Vec3(c.x, y, c.z);
+                }
                 double d = c.distanceTo(eye);
                 float near = (float) Math.max(0, Math.min(1, (d - 1.2) / 2.5));
                 // each arc tapers to a point at both ends of its run
@@ -225,7 +257,7 @@ public final class FlightTrail {
                 double t = s / 3.0;
                 Vec3 at = catmull(p0.at(), p1.at(), p2.at(), p3.at(), t);
                 Vec3 dir = p1.dir().lerp(p2.dir(), t);
-                out.add(new Point(at, p1.born() + (p2.born() - p1.born()) * (float) t, dir.lengthSqr() < 1e-6 ? p1.dir() : dir.normalize()));
+                out.add(new Point(at, p1.born() + (p2.born() - p1.born()) * (float) t, dir.lengthSqr() < 1e-6 ? p1.dir() : dir.normalize(), lerpGround(p1.ground(), p2.ground(), t)));
             }
         }
         out.add(pts.get(n - 1));

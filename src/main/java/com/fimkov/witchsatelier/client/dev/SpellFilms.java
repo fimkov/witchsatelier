@@ -95,44 +95,38 @@ final class SpellFilms {
 
     /**
      * The Drawn (storybook) effect style: takeoff out of a fall, a lift-off from the ground, fast flight with a turn
-     * and a landing, fire bolts striking a ceiling, a water jet, a wall of wind and glyphs closing ({@code wha_*}),
-     * the same few in the Classic style ({@code wha_classic_*}), and a crowded scene timed with and without the
+     * and a landing, fire bolts striking a ceiling, a water jet, a wall of wind and glyphs closing ({@code wha_*}), and a crowded scene timed with and without the
      * drawings ({@code wha_stress}, {@code wha_stress_off}).
      */
     static List<VisualCheck.Shot> styleShots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         List<GlyphLibrary.Recipe> all = new ArrayList<>(GlyphLibrary.ALL);
         all.addAll(GlyphLibrary.FORBIDDEN);
-        var drawn = com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.DRAWN;
-        var classic = com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.CLASSIC;
+        boolean drawn = true;
         out.add(styled(takeoffFilm(), "wha_takeoff", drawn));
-        out.add(styled(takeoffFilm(), "wha_takeoff_noflash", drawn));
-        out.add(styled(inkFlashShot(), "wha_inkflash", drawn));
-        out.add(styled(inkFlashShot(), "wha_inkflash_plain", drawn));
+        out.add(styled(takeoffFilm(true), "wha_takeoff_low", drawn));
         out.add(styled(liftFilm(), "wha_liftoff", drawn));
         out.add(styled(flightFilm(), "wha_flight", drawn));
         out.add(styled(flightFilm(true), "wha_wake_night", drawn));
         out.add(styled(flightFilm(false), "wha_wake_day", drawn));
         out.add(styled(flightFilm(false, true), "wha_push_up", drawn));
+        out.add(styled(brakeFilm(), "wha_flight_brake", drawn));
         for (String name : List.of("fire_bolts", "water_jet", "wall_of_wind", "lantern", "pillar_of_flame", "spilling_water")) {
             var r = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
             if (r == null) continue;
             VisualCheck.Shot f = name.equals("fire_bolts") ? ceilingFilm(r) : recipeFilm(r);
             out.add(styled(f, "wha_" + name, drawn));
-            if (name.equals("fire_bolts") || name.equals("water_jet")) out.add(styled(f, "wha_classic_" + name, classic));
         }
-        out.add(styled(takeoffFilm(), "wha_classic_takeoff", classic));
         out.add(styled(stressFilm(true), "wha_stress", drawn));
         out.add(styled(stressFilm(false), "wha_stress_off", drawn));
         return out;
     }
 
-    private static VisualCheck.Shot styled(VisualCheck.Shot s, String name, com.fimkov.witchsatelier.fx.FxConfig.EffectStyle style) {
+    private static VisualCheck.Shot styled(VisualCheck.Shot s, String name, boolean style) {
         Consumer<ServerLevel> setup = l -> {
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> {
-                com.fimkov.witchsatelier.fx.FxConfig.EFFECT_STYLE.set(style);
-                com.fimkov.witchsatelier.fx.FxConfig.IMPACT_FRAMES.set(!name.endsWith("_noflash"));
+                com.fimkov.witchsatelier.client.fx.DrawnFx.devPlain = !style;
             });
             s.setup().accept(l);
         };
@@ -259,14 +253,19 @@ final class SpellFilms {
         }
     }
 
-    /** Falling, then the shoes take hold mid-fall (jump held): the takeoff curve, gust and impact frames. */
+    /** Falling, then the shoes take hold mid-fall (jump held): the takeoff curve and gust. */
     private static VisualCheck.Shot takeoffFilm() {
+        return takeoffFilm(false);
+    }
+
+    /** {@code low}: a long fall caught just over the floor, for the gust's lines meeting the ground. */
+    private static VisualCheck.Shot takeoffFilm(boolean low) {
         Consumer<ServerLevel> setup = l -> {
             stage(l, false);
             var p = VisualCheck.player(l.getServer());
             if (p != null) flightShoes(p);
         };
-        int fallAt = 16, joinAt = 30;
+        int fallAt = 16, joinAt = low ? 37 : 30;
         BiConsumer<ServerLevel, Integer> during = (l, t) -> {
             var p = VisualCheck.player(l.getServer());
             if (p == null) return;
@@ -282,28 +281,17 @@ final class SpellFilms {
             }
             mc.execute(() -> {
                 if (mc.player == null) return;
-                mc.player.setXRot(12);
-                mc.player.xRotO = 12;
+                float pitch = low ? 30 : 12;
+                mc.player.setXRot(pitch);
+                mc.player.xRotO = pitch;
                 mc.options.keyJump.setDown(t >= joinAt && t < joinAt + 36);
                 if (t >= 150) mc.options.keyJump.setDown(false);
             });
             if (t > joinAt && t < joinAt + 24 && t % 2 == 0)
                 WitchsAtelier.LOGGER.info("[visualcheck] takeoff t+{}: y {}", t - joinAt, String.format(java.util.Locale.ROOT, "%.2f", p.getY()));
         };
-        return new VisualCheck.Shot("film_takeoff", 10, setup, new Vec3(0.5, 240.5, 6.5), 180, 12, false, 150, during);
-    }
-
-    /**
-     * The ink flash held at full ({@code wha_inkflash}; {@link VisualCheck} holds it over the last ticks before the
-     * picture) and the same view without it ({@code wha_inkflash_plain}): the snowy stage, a wall and pigs.
-     */
-    private static VisualCheck.Shot inkFlashShot() {
-        Consumer<ServerLevel> setup = l -> {
-            stage(l, false);
-            wall(l);
-            pigs(l, 2);
-        };
-        return new VisualCheck.Shot("inkflash", 40, setup, new Vec3(0.5, 223.5, 7.5), 180, 14, true);
+        return new VisualCheck.Shot(low ? "film_takeoff_low" : "film_takeoff", 10, setup,
+                new Vec3(0.5, low ? 244.6 : 240.5, 6.5), 180, low ? 30 : 12, false, 150, during);
     }
 
     /** Leather shoes with both seals neatly drawn on the soles: the flight seal under the forefoot, the drive on the heels. */
@@ -367,6 +355,74 @@ final class SpellFilms {
                         String.format(java.util.Locale.ROOT, "%.2f", mc.player == null ? 0 : mc.player.getDeltaMovement().horizontalDistance()));
         };
         return new VisualCheck.Shot("film_flight", 10, setup, new Vec3(0.5, 224.5, 12.5), 180, 15, false, 110, during);
+    }
+
+    /**
+     * Push, coast and a hard stop, seen from the side by a still camera: the lean into a fast push, the coast easing
+     * off, then back held against the way she goes: the brake's puff, thrown back heels first, swung upright again.
+     */
+    private static VisualCheck.Shot brakeFilm() {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        int joinAt = 12;
+        net.minecraft.world.entity.decoration.ArmorStand[] cam = new net.minecraft.world.entity.decoration.ArmorStand[1];
+        // counted from when her client sees her soaring, which lands a few ticks late or early from run to run
+        int[] from = {-1};
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == joinAt - 2) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+            }
+            if (t == joinAt) PageService.handleBootsJoin(p);
+            mc.execute(() -> {
+                if (mc.player == null || mc.level == null) return;
+                if (t == 1) {
+                    // a still camera off to the side, looking across her path
+                    var c = new net.minecraft.world.entity.decoration.ArmorStand(mc.level, B.getX() + 14.5, 222.0, B.getZ() - 6.5);
+                    c.moveTo(B.getX() + 8, 222.4, 14.5, 90, 4);
+                    c.setOldPosAndRot();
+                    c.yHeadRot = 90; c.yHeadRotO = 90;
+                    c.setInvisible(true);
+                    cam[0] = c;
+                    mc.setCameraEntity(c);
+                }
+                if (cam[0] != null) {
+                    // the camera runs alongside her, a little behind her pace, so the floor slides past
+                    var c = cam[0];
+                    double z = c.getZ() + (mc.player.getZ() + (mc.player.getZ() - mc.player.zo) * 2.5 - c.getZ()) * 0.5;
+                    c.setOldPosAndRot();
+                    c.setPos(mc.player.getX() + 8.5, c.getY() + (mc.player.getY() - 1.6 - c.getY()) * 0.3, z);
+                    if (t == 2) mc.options.fov().set(50);
+                    if (t == 212) mc.options.fov().set(70);
+                }
+                mc.player.setYRot(180);
+                mc.player.yRotO = 180;
+                mc.player.setXRot(4);
+                mc.player.xRotO = 4;
+                if (from[0] < 0 && com.fimkov.witchsatelier.client.fx.SpellFxClient.soaring(mc.player)) from[0] = t;
+                int k = from[0] < 0 ? -1 : t - from[0];
+                // one push, a coast, then three struck fast for a rush, a coast, and a hard brake
+                mc.options.keyUp.setDown(k >= 0 && k < 150);
+                // up well clear of the hills round the stage first
+                mc.options.keyJump.setDown(k >= 0 && k < 34);
+                mc.options.keyDown.setDown(k >= 150 && k < 166);
+                mc.options.keySprint.setDown(k == 36 || k == 37 || k == 92 || k == 93 || k == 97 || k == 98 || k == 102 || k == 103);
+                if (t == 213) mc.setCameraEntity(mc.player);
+            });
+            if (t > joinAt && t < 212)
+                WitchsAtelier.LOGGER.info("[visualcheck] brake t{}: z {} speed {} {}", t,
+                        String.format(java.util.Locale.ROOT, "%.2f", p.getZ()),
+                        String.format(java.util.Locale.ROOT, "%.2f", mc.player == null ? 0 : mc.player.getDeltaMovement().horizontalDistance()),
+                        (mc.player == null ? "-" : com.fimkov.witchsatelier.client.FlightTilt.debug(mc.player))
+                                + String.format(java.util.Locale.ROOT, " charges %.2f rush %s", com.fimkov.witchsatelier.client.SoaringClient.charges(), com.fimkov.witchsatelier.client.SoaringClient.rushing()));
+        };
+        return new VisualCheck.Shot("film_flight_brake", 10, setup, new Vec3(0.5, 224.5, 14.5), 180, 4, false, 215, during);
     }
 
     private static VisualCheck.Shot recipeFilm(GlyphLibrary.Recipe r) {
@@ -853,7 +909,7 @@ final class SpellFilms {
                 com.fimkov.witchsatelier.client.SoleSeals.look = look == 3 ? 1 : Math.min(look, 2);
                 com.fimkov.witchsatelier.client.fx.SpellFxClient.hideCloud = look == 3;
                 // the clean close-up: no wind strokes in the way of the soles
-                com.fimkov.witchsatelier.fx.FxConfig.EFFECT_STYLE.set(look == 3 ? com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.CLASSIC : com.fimkov.witchsatelier.fx.FxConfig.EffectStyle.DRAWN);
+                com.fimkov.witchsatelier.client.fx.DrawnFx.devPlain = look == 3;
                 mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
             }
             if (t == 12) PageService.handleBootsJoin(p);

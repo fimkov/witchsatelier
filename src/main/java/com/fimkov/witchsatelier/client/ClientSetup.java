@@ -141,12 +141,6 @@ public final class ClientSetup {
         lines.add(line.copy().withStyle(ChatFormatting.GRAY));
     }
 
-    /** The mod list's Config button opens NeoForge's screen for the client settings (effect style, impact frames). */
-    public static void configScreen(net.neoforged.fml.ModContainer container) {
-        container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
-                net.neoforged.neoforge.client.gui.ConfigurationScreen::new);
-    }
-
     public static void init(IEventBus modBus) {
         ModNetwork.client = ClientGlyphs.INSTANCE;
 
@@ -158,12 +152,10 @@ public final class ClientSetup {
         game.addListener(ClientDrawing::onInteract);
         game.addListener(ClientKeys::onInteract);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
-        game.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::onClientTick);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);
         game.addListener(com.fimkov.witchsatelier.client.fx.SpellFxClient::onClientTick);
-        modBus.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::registerLayer);
+        modBus.addListener(PushCharges::registerLayer);
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
-        modBus.addListener(com.fimkov.witchsatelier.client.fx.ImpactFrame::registerShaders);
         game.addListener(ClientDrawing::onClientTick);
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);
@@ -257,6 +249,8 @@ public final class ClientSetup {
             e.registerItem(armorModel(WitchModels.MANTLE), ModItems.MIRROR_MANTLE.get(), ModItems.BRIMHAT_MANTLE.get(), ModItems.WINGCLOAK.get());
         });
         NeoForge.EVENT_BUS.addListener(SoaringClient::onClientTick);
+        NeoForge.EVENT_BUS.addListener(FlightTilt::onPre);
+        NeoForge.EVENT_BUS.addListener(FlightTilt::onPost);
         NeoForge.EVENT_BUS.addListener((ItemTooltipEvent e) -> {
             var id = BuiltInRegistries.ITEM.getKey(e.getItemStack().getItem());
             String desc = "item." + id.getNamespace() + "." + id.getPath() + ".desc";

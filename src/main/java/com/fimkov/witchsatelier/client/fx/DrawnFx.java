@@ -1,6 +1,5 @@
 package com.fimkov.witchsatelier.client.fx;
 
-import com.fimkov.witchsatelier.fx.FxConfig;
 import com.fimkov.witchsatelier.fx.StyledParticleOption;
 import com.fimkov.witchsatelier.glyph.model.Sigil;
 import com.fimkov.witchsatelier.registry.ModParticles;
@@ -30,8 +29,12 @@ public final class DrawnFx {
     /** The particle atlas sprite every stroke samples (one white texel), from whichever set is stitched. */
     private static SpriteSet ink;
 
+    /** The harness only: true to film a scene without the drawn strokes in the way. */
+    public static boolean devPlain;
+
+    /** Whether the drawn strokes show: always, but for the harness's clean close-ups. */
     public static boolean drawn() {
-        return FxConfig.drawn();
+        return !devPlain;
     }
 
     public static TextureAtlasSprite inkSprite() {
@@ -57,15 +60,11 @@ public final class DrawnFx {
         });
     }
 
-    /** In the Classic style the particle the spell always used (spawned here, so this returns nothing); else the ink strokes. */
+    /** The ink strokes a spell's particle is drawn as. */
     record Styled(Look look, SpriteSet sprites) implements ParticleProvider<StyledParticleOption> {
         @Override
         public Particle createParticle(StyledParticleOption o, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            if (!drawn()) {
-                o.classic().ifPresent(c -> Minecraft.getInstance().particleEngine.createParticle(c, x, y, z, vx, vy, vz));
-                return null;
-            }
-            if (o.scale() <= 0) return null;
+            if (!drawn() || o.scale() <= 0) return null;
             return new StrokeParticle(level, x, y, z, vx, vy, vz, look, sprites.get(0, 1), o.argb(), o.scale());
         }
     }

@@ -856,15 +856,15 @@ public final class VisualCheck {
         server.put("droplet", i -> com.fimkov.witchsatelier.spell.ElementLook.droplet());
         server.put("spray", i -> com.fimkov.witchsatelier.spell.ElementLook.spray());
         server.put("steam", i -> com.fimkov.witchsatelier.spell.ElementLook.steam());
-        server.put("cel_flame", i -> com.fimkov.witchsatelier.fx.Drawn.flame(net.minecraft.core.particles.ParticleTypes.FLAME));
-        server.put("cel_burst", i -> com.fimkov.witchsatelier.fx.Drawn.burst(net.minecraft.core.particles.ParticleTypes.FLAME, 1f));
-        server.put("cel_smoke", i -> com.fimkov.witchsatelier.fx.Drawn.smoke(net.minecraft.core.particles.ParticleTypes.SMOKE, 1f));
-        server.put("cel_cloud", i -> com.fimkov.witchsatelier.fx.Drawn.cloud(net.minecraft.core.particles.ParticleTypes.CLOUD, 1f));
-        server.put("cel_splash", i -> com.fimkov.witchsatelier.fx.Drawn.splash(net.minecraft.core.particles.ParticleTypes.SPLASH));
-        server.put("cel_drop", i -> com.fimkov.witchsatelier.fx.Drawn.drop(net.minecraft.core.particles.ParticleTypes.FALLING_WATER));
-        server.put("cel_sickle", i -> com.fimkov.witchsatelier.fx.Drawn.sickle(net.minecraft.core.particles.ParticleTypes.SWEEP_ATTACK, 1f));
-        server.put("cel_streak", i -> com.fimkov.witchsatelier.fx.Drawn.streak(net.minecraft.core.particles.ParticleTypes.CRIT, 1f));
-        server.put("cel_star", i -> com.fimkov.witchsatelier.fx.Drawn.star(net.minecraft.core.particles.ParticleTypes.END_ROD));
+        server.put("cel_flame", i -> com.fimkov.witchsatelier.fx.Drawn.flame());
+        server.put("cel_burst", i -> com.fimkov.witchsatelier.fx.Drawn.burst(1f));
+        server.put("cel_smoke", i -> com.fimkov.witchsatelier.fx.Drawn.smoke(1f));
+        server.put("cel_cloud", i -> com.fimkov.witchsatelier.fx.Drawn.cloud(1f));
+        server.put("cel_splash", i -> com.fimkov.witchsatelier.fx.Drawn.splash());
+        server.put("cel_drop", i -> com.fimkov.witchsatelier.fx.Drawn.drop());
+        server.put("cel_sickle", i -> com.fimkov.witchsatelier.fx.Drawn.sickle(1f));
+        server.put("cel_streak", i -> com.fimkov.witchsatelier.fx.Drawn.streak(1f));
+        server.put("cel_star", i -> com.fimkov.witchsatelier.fx.Drawn.star());
         server.put("cel_bolt", i -> com.fimkov.witchsatelier.fx.Drawn.only(com.fimkov.witchsatelier.registry.ModParticles.CEL_BOLT, -1, 1f));
         for (var en : server.entrySet()) {
             var make = en.getValue();
@@ -1086,7 +1086,6 @@ public final class VisualCheck {
             }
             return;
         }
-        if (timer == 12 && now.name().equals("wha_inkflash")) com.fimkov.witchsatelier.client.fx.ImpactFrame.holdForCheck(true, 0x3FB98A);
         if (--timer == 0) {
             Shot s = SHOTS.get(index);
             if (s.film() > 0) {
@@ -1097,7 +1096,6 @@ public final class VisualCheck {
             }
             if (WaymarkShots.owns(s)) WaymarkShots.beforeGrab(mc, s);
             Screenshot.grab(mc.gameDirectory, "witchsatelier_" + s.name() + ".png", mc.getMainRenderTarget(), msg -> WitchsAtelier.LOGGER.info("[visualcheck] {}", msg.getString()));
-            com.fimkov.witchsatelier.client.fx.ImpactFrame.holdForCheck(false, 0);
             next(mc, server);
         }
     }

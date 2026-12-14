@@ -347,7 +347,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         flying = 100;
         setNoGravity(true);
         sl.playSound(null, getX(), getY(), getZ(), SoundEvents.BREEZE_JUMP, SoundSource.HOSTILE, 0.8f, 1.2f);
-        sl.sendParticles(com.fimkov.witchsatelier.fx.Drawn.cloud(ParticleTypes.CLOUD, 1f), getX(), getY(), getZ(), 8, 0.3, 0.05, 0.3, 0.02);
+        sl.sendParticles(com.fimkov.witchsatelier.fx.Drawn.cloud(1f), getX(), getY(), getZ(), 8, 0.3, 0.05, 0.3, 0.02);
         return true;
     }
 
@@ -364,7 +364,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         hurtMarked = true;
         resetFallDistance();
         getLookControl().setLookAt(p);
-        if (tickCount % 4 == 0) sl.sendParticles(com.fimkov.witchsatelier.fx.Drawn.cloud(ParticleTypes.CLOUD, 0.6f), getX(), getY(), getZ(), 1, 0.15, 0.02, 0.15, 0.01);
+        if (tickCount % 4 == 0) sl.sendParticles(com.fimkov.witchsatelier.fx.Drawn.cloud(0.6f), getX(), getY(), getZ(), 1, 0.15, 0.02, 0.15, 0.01);
     }
 
     /** Whether there is anywhere a knight could stand within a few blocks of the quarry. */
