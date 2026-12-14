@@ -1182,6 +1182,37 @@ public class PageScreen extends Screen {
         turn(d);
     }
 
+    /** The hand the page is held in, or null for a Drawing Sheet lying on a block; for the reading pose ({@link BookAnim}). */
+    public InteractionHand heldHand() {
+        return sheet == null ? hand : null;
+    }
+
+    /** Where the cursor is, in page units of the page drawn on (-1..1 across it); for the reading pose. */
+    public float[] cursorPage() {
+        return toPage(mouseX, mouseY);
+    }
+
+    /** Whether a stroke is going down now; for the reading pose. */
+    public boolean strokeDown() {
+        return drawing;
+    }
+
+    /** Moves the cursor as a hand would, for the visual check; with {@code down} a stroke is under way there. */
+    public void debugCursor(float u, float v, boolean down) {
+        PageKind k = kind();
+        float r = radius(), cx = width / 2f;
+        if (k != null && k.book()) {
+            r = Math.min(r, width / 4.5f);
+            cx = width / 2f + r;
+        }
+        double x = cx + u * r, y = height / 2.0 - v * r;
+        if (down && !drawing) mouseClicked(x, y, 0);
+        else if (down) mouseDragged(x, y, 0, 0, 0);
+        else if (drawing) mouseReleased(x, y, 0);
+        debugMouseX = (int) Math.round(x);
+        debugMouseY = (int) Math.round(y);
+    }
+
     private int debugMouseX = -1, debugMouseY;
 
     /** Rubs along a path given in page units, as a right-drag does, and keeps the brush down at its end, for the visual check. */
@@ -1288,6 +1319,7 @@ public class PageScreen extends Screen {
     private void flip(int d) {
         flipStart = Util.getMillis();
         flipDir = d;
+        if (sheet == null) BookAnim.turned(d);
         var pl = Minecraft.getInstance().player;
         if (pl != null) pl.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.5f, 0.9f + pl.getRandom().nextFloat() * 0.25f);
     }

@@ -31,12 +31,15 @@ public final class PenPoses {
     private PenPoses() {}
 
     static void accept(Payloads.DrawingPose p) {
+        BookAnim.remote(p);
+        if (p.state() == DrawingPoses.TURN_ON || p.state() == DrawingPoses.TURN_BACK) return;
         if (p.state() == DrawingPoses.NONE || p.pen().isEmpty()) OTHERS.remove(p.entity());
         else OTHERS.put(p.entity(), new Drawing(p.pageHand(), p.state() == DrawingPoses.STROKING, p.pen()));
     }
 
     static void forget(int entity) {
         OTHERS.remove(entity);
+        BookAnim.forget(entity);
     }
 
     static void clear() {
@@ -91,7 +94,7 @@ public final class PenPoses {
     public static void pose(LivingEntity e, ModelPart rightArm, ModelPart leftArm, float age, float headPitch, boolean crouching) {
         if (age == 0) return; // the first-person hand is set up with every angle at zero: leave it as it is
         Drawing d = of(e);
-        if (d == null || e.isSleeping() || e.isFallFlying() || e.isVisuallySwimming() || e.getPose() == Pose.SPIN_ATTACK) return;
+        if (d == null || BookAnim.of(e) != null || e.isSleeping() || e.isFallFlying() || e.isVisuallySwimming() || e.getPose() == Pose.SPIN_ATTACK) return;
         HumanoidArm penArm = drawingArm(e, d);
         ModelPart pen = penArm == HumanoidArm.RIGHT ? rightArm : leftArm;
         ModelPart page = penArm == HumanoidArm.RIGHT ? leftArm : rightArm;

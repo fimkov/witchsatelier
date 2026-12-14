@@ -132,4 +132,21 @@ public final class PenGameTests {
                 })
                 .thenSucceed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void aBookReadIsSeenReadAndAPageNotABook(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WRITTEN_BOOK));
+        DrawingPoses.handle(player, InteractionHand.MAIN_HAND, DrawingPoses.READING);
+        Byte s = DrawingPoses.state(player);
+        if (s == null || s != DrawingPoses.READING) h.fail("a player reading a written book should be seen reading");
+        DrawingPoses.handle(player, InteractionHand.MAIN_HAND, DrawingPoses.TURN_ON);
+        if (DrawingPoses.state(player) != DrawingPoses.READING) h.fail("a page turned should leave the reading as it was");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PAPER));
+        DrawingPoses.check(player);
+        if (DrawingPoses.state(player) != null) h.fail("with the book put away the reading should end");
+        DrawingPoses.handle(player, InteractionHand.MAIN_HAND, DrawingPoses.READING);
+        if (DrawingPoses.state(player) != null) h.fail("a sheet of paper is not read like a book");
+        h.succeed();
+    }
 }

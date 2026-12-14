@@ -23,6 +23,8 @@ import java.util.UUID;
  */
 public final class DrawingPoses {
     public static final byte NONE = 0, OPEN = 1, STROKING = 2;
+    /** A book held open and read (or drawn in without the pen pose); and a leaf of it turned on or back, told on, not kept. */
+    public static final byte READING = 3, TURN_ON = 4, TURN_BACK = 5;
 
     /** How far off players are told. */
     static final double RANGE = 96;
@@ -49,6 +51,23 @@ public final class DrawingPoses {
     }
 
     public static void handle(ServerPlayer player, InteractionHand hand, byte state) {
+        if (state == TURN_ON || state == TURN_BACK) {
+            Pose now = POSES.get(player.getUUID());
+            if (now != null) Net.toNear(player.serverLevel(), player.position(), RANGE, player, payload(player, new Pose(now.pageHand(), state, now.pen())));
+            return;
+        }
+        if (state == READING) {
+            if (!readable(player.getItemInHand(hand)) || !player.isAlive() || player.isSpectator()) {
+                clear(player);
+                return;
+            }
+            Pose old = POSES.get(player.getUUID());
+            if (old != null && old.pageHand() == hand && old.state() == READING) return;
+            Pose pose = new Pose(hand, READING, ItemStack.EMPTY);
+            POSES.put(player.getUUID(), pose);
+            Net.toNear(player.serverLevel(), player.position(), RANGE, player, payload(player, pose));
+            return;
+        }
         if (state != OPEN && state != STROKING) {
             clear(player);
             return;
@@ -86,6 +105,10 @@ public final class DrawingPoses {
     public static void check(ServerPlayer p) {
         Pose pose = POSES.get(p.getUUID());
         if (pose == null) return;
+        if (pose.state() == READING) {
+            if (!p.isAlive() || !readable(p.getItemInHand(pose.pageHand()))) clear(p);
+            return;
+        }
         ItemStack pen = InkPenItem.pagePen(p);
         if (!p.isAlive() || !drawable(p, pose.pageHand()) || pen.isEmpty()) {
             clear(p);
@@ -97,6 +120,22 @@ public final class DrawingPoses {
     private static boolean drawable(ServerPlayer player, InteractionHand hand) {
         PageKind kind = PageKind.of(player.getItemInHand(hand));
         return kind != null && !kind.readOnly() && player.isAlive() && !player.isSpectator();
+    }
+
+    /**
+     * A book one holds open to read: the quire and the grimoires, a written book or book and quill, or another mod's item
+     * named as a book (a guide, a journal); not paper, plates or boots.
+     */
+    public static boolean readable(ItemStack st) {
+        PageKind k = PageKind.of(st);
+        if (k == PageKind.PALM_QUIRE || k == PageKind.GRIMOIRE || k == PageKind.WITCH_GRIMOIRE) return true;
+        if (k != null || st.isEmpty()) return false;
+        if (st.getItem() instanceof net.minecraft.world.item.WrittenBookItem || st.getItem() instanceof net.minecraft.world.item.WritableBookItem) return true;
+        String path = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+        if (path.contains("shelf") || path.contains("lectern") || path.equals("book") || path.contains("enchanted_book")) return false;
+        for (String w : new String[]{"book", "guide", "journal", "manual", "codex", "tome", "grimoire", "lexicon", "notebook", "almanac", "diary", "quire"})
+            if (path.contains(w)) return true;
+        return false;
     }
 
     private static Payloads.DrawingPose payload(ServerPlayer player, Pose pose) {
