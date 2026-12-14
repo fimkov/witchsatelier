@@ -32,10 +32,17 @@ A 1.9 server needs 1.9 clients: older clients are turned away when they join.
 - The rag in page screens is smaller, and the mouse wheel sizes it (while rubbing, or with Shift).
 - A Glyph Plate a player sets down starts switched off.
 
+### Looks
+- The Palm Quire is a remade 3D book; the Witch's Grimoire is a 3D book; the Old Grimoire is held in a new way, and the Arcane Lens sits differently in the hand.
+- The Brimhat Mantle and the Mirror Mantle are cloth that sways as you move.
+- The Light Tracer Bangle is worn on the wrist.
+- Glyph Plates are boards whose paper half lifts when they are switched off.
+
 ### Removed
 - The Witch's Shoes: any shoes take reinforced soles and fly.
-- The Apprentice's Capelet, the Witch's Mantle and the Palm Dragon Teacup. The Mirror Mantle and the Wingcloak take a leather chestplate instead of the mantle.
+- The Apprentice's Capelet, the Witch's Mantle and the Palm Dragon Teacup. The Mirror Mantle takes a leather chestplate instead of the mantle.
 - The Beast Warding Tower, which is not from the manga. Removed items vanish from inventories, and placed teacups and towers vanish.
+- The Wingcloak, the Sealchair and the Fluttergram, which are not canon or add little. They vanish from inventories, placed Sealchairs vanish, and letters in flight are dropped.
 
 ### Fixes
 - Blocks raised by spells and the Tent Staff, Raincleaver pockets and Vapor Bubble water are saved with the world and put back after a crash, instead of standing for good. Conjured blocks drop nothing when broken, and stay conjured when a piston pushes them.
