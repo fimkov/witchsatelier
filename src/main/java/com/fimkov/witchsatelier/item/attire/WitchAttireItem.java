@@ -5,8 +5,6 @@ import com.fimkov.witchsatelier.item.artifact.Awakening;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -58,19 +56,12 @@ public class WitchAttireItem extends ArmorItem {
 
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
-        if (style != Style.MIRROR_MANTLE || level.isClientSide || Awakening.dormant(stack) || !(entity instanceof LivingEntity le)) return;
-        if (le.getItemBySlot(EquipmentSlot.CHEST) != stack) return;
-        boolean still = le.getDeltaMovement().horizontalDistanceSqr() < 0.004;
-        if (le.isCrouching() && still) {
-            le.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 30, 0, true, false, false));
-            hidden(le);
-        }
+        if (style != Style.MIRROR_MANTLE || level.isClientSide || Awakening.dormant(stack) || !(entity instanceof net.minecraft.server.level.ServerPlayer p)) return;
+        if (p.getItemBySlot(EquipmentSlot.CHEST) == stack) Borrowshade.tick(p, stack);
     }
 
     public static boolean hidden(LivingEntity le) {
-        return le.getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof WitchAttireItem w && w.style == Style.MIRROR_MANTLE
-                && !Awakening.dormant(le.getItemBySlot(EquipmentSlot.CHEST))
-                && le.isCrouching() && le.getDeltaMovement().horizontalDistanceSqr() < 0.004;
+        return Borrowshade.veiled(le);
     }
 
     public static void onChangeTarget(LivingChangeTargetEvent e) {
@@ -82,6 +73,9 @@ public class WitchAttireItem extends ArmorItem {
         if (style.type == Type.HELMET) {
             lines.add(Component.translatable("item.witchsatelier.attire.flavor").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC));
         }
-        if (style == Style.MIRROR_MANTLE) lines.add(Component.translatable("item.witchsatelier.mirror_mantle.desc").withStyle(ChatFormatting.GRAY));
+        if (style == Style.MIRROR_MANTLE) lines.add(Component.translatable(Borrowshade.struck(stack)
+                ? "item.witchsatelier.mirror_mantle.struck_desc" : "item.witchsatelier.mirror_mantle.desc").withStyle(ChatFormatting.GRAY));
+        if (style == Style.MIRROR_MANTLE && Borrowshade.struck(stack))
+            lines.add(Component.translatable("item.witchsatelier.mirror_mantle.struck").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
     }
 }

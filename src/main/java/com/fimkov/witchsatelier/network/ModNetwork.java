@@ -165,6 +165,7 @@ public final class ModNetwork {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.spell.FlightPuffs.relay(sp, p.kind());
         });
         r.playToClient(Payloads.FlightPuffFx.TYPE, Payloads.FlightPuffFx.CODEC, (p, ctx) -> { if (client != null) client.flightPuff(p); });
+        r.playToClient(com.fimkov.witchsatelier.item.attire.Borrowshade.Look.TYPE, com.fimkov.witchsatelier.item.attire.Borrowshade.Look.CODEC, (p, ctx) -> com.fimkov.witchsatelier.item.attire.Borrowshade.toClient(p));
         r.playToClient(Payloads.ResetGlyphs.TYPE, Payloads.ResetGlyphs.CODEC, (p, ctx) -> { if (client != null) client.reset(); });
     }
 
