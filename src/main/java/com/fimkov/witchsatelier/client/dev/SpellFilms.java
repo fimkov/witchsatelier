@@ -73,6 +73,7 @@ final class SpellFilms {
         }
         out.add(voidBasinFilm());
         out.add(bootsFilm());
+        for (int look = 0; look < 4; look++) out.add(soleSealsFilm(look));
         out.add(integrationFilm());
         out.add(chainFilm());
         out.add(arrowFilm());
@@ -820,6 +821,42 @@ final class SpellFilms {
         };
 
         return new VisualCheck.Shot("film_flying_ship", 10, setup, new Vec3(0.5, 222.0, 4.5), 180, -55, false, 440, during);
+    }
+
+    /**
+     * The seals on the soles lighting up, seen from in front and below: the heels click as the shoes come on, a hop up,
+     * flight ahead, a hover, then down onto the platform. {@code look}: {@link com.fimkov.witchsatelier.client.SoleSeals#look}.
+     */
+    private static VisualCheck.Shot soleSealsFilm(int look) {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                com.fimkov.witchsatelier.client.SoleSeals.look = Math.min(look, 2);
+                com.fimkov.witchsatelier.client.fx.SpellFxClient.hideCloud = look == 3;
+                mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+            }
+            if (t == 12) PageService.handleBootsJoin(p);
+            mc.execute(() -> {
+                if (mc.player == null || t < 12) return;
+                mc.player.setYRot(180);
+                mc.player.yRotO = 180;
+                mc.player.setXRot(72);
+                mc.player.xRotO = 72;
+                var o = mc.options;
+                o.keyJump.setDown(t >= 34 && t < 36);
+            });
+        };
+        return new VisualCheck.Shot("film_sole_seals_" + new String[]{"glow", "trace", "ring", "nocloud"}[look], 10, setup,
+                new Vec3(0.5, 222.62, 6.5), 180, 38, false, 100, during);
     }
 
     private static VisualCheck.Shot bootsFilm() {

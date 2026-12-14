@@ -307,8 +307,14 @@ public class PageScreen extends Screen {
         g.flush();
         g.pose().popPose();
         updateLean(mouseX);
-        if (erasing) renderRubCursor(g, mouseX, mouseY, r);
-        else renderPenCursor(g, mouseX, mouseY);
+        if (erasing) renderRubCursor(g, mouseX, mouseY, r, 1);
+        else {
+            renderPenCursor(g, mouseX, mouseY);
+            // just sized, or Shift held to size it: the rag's circle shows under the pen, fading out
+            float since = (Util.getMillis() - sizedAt) / 900f;
+            float show = hasShiftDown() && !pen().isEmpty() && k.erasable ? 1 : since < 1 ? 1 - since * since : 0;
+            if (show > 0) renderRubCursor(g, mouseX, mouseY, r, show * 0.8f);
+        }
 
         if (k.book()) renderGutter(g, width / 2f, cy, r);
         int count = pageCount();
@@ -886,7 +892,15 @@ public class PageScreen extends Screen {
     @Override
     public boolean mouseScrolled(double x, double y, double sx, double sy) {
         if (naming != null) keepName();
-        if (sy != 0) turn(sy > 0 ? -1 : 1);
+        if (sy == 0) return true;
+        // with the rag down, or Shift held, the wheel sizes the rag rather than turning the page
+        if (erasing || (hasShiftDown() && kind() != null && kind().erasable && !pen().isEmpty())) {
+            if (erasing) sendRub();
+            rubRadius = Mth.clamp(rubRadius * (sy > 0 ? 1.15f : 1 / 1.15f), RUB_SMALLEST, PageService.RUB_MAX);
+            sizedAt = Util.getMillis();
+            return true;
+        }
+        turn(sy > 0 ? -1 : 1);
         return true;
     }
 
@@ -1008,26 +1022,90 @@ public class PageScreen extends Screen {
         g.pose().popPose();
     }
 
-    private static final ResourceLocation RUB_HAND = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/rub_hand.png");
+    /** The rag's radius in page units: the wheel sizes it (Shift, or with the rag down), kept from screen to screen. */
+    static float rubRadius = 0.09f;
+    private static final float RUB_SMALLEST = 0.045f;
+    private long sizedAt = -10_000;
+    /** The rag cursor's look, for the visual check's variants: 0 inked ring, 1 cloth, 2 smudge. */
+    public static int rubLook = 0;
 
     /**
-     * While rubbing out: the brush's circle, faint on the page, and a small hand over it that rocks to and fro as it
-     * moves, in place of the pen. {@code r} is the page's radius on screen.
+     * The rag on the page: where it rubs, {@code r} the page's radius on screen, {@code alpha} how strongly it shows
+     * (a fading preview while it is sized). It sways a little with how far it has travelled, never shakes.
      */
-    private void renderRubCursor(GuiGraphics g, int mouseX, int mouseY, float r) {
-        float rr = PageService.RUB_RADIUS * r;
+    private void renderRubCursor(GuiGraphics g, int mouseX, int mouseY, float r, float alpha) {
+        float rr = rubRadius * r;
         g.pose().pushPose();
         g.pose().translate(0, 0, 300);
         Matrix4f m = g.pose().last().pose();
         VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
-        disc(vc, m, mouseX, mouseY, rr, 0x1C3A2A1A, 48);
-        ring(vc, m, mouseX, mouseY, rr, 1f, 0x703A2A1A, 48);
+        float sway = (float) Math.sin(rubTravel * 0.06f) * 0.12f;
+        switch (rubLook) {
+            case 1 -> cloth(vc, m, mouseX, mouseY, rr, sway, alpha);
+            case 2 -> smudge(vc, m, mouseX, mouseY, rr, alpha);
+            default -> inkedRing(vc, m, mouseX, mouseY, rr, sway, alpha);
+        }
         g.flush();
-        float rock = rubTravel * 0.45f;
-        int ox = Math.round((float) Math.sin(rock) * 1.5f), oy = Math.round((float) Math.cos(rock * 2) * 0.6f) + 1;
-        RenderSystem.enableBlend();
-        g.blit(RUB_HAND, mouseX - 8 + ox, mouseY - 9 + oy, 0, 0, 16, 16, 16, 16);
         g.pose().popPose();
+    }
+
+    private static int a(int argb, float alpha) {
+        return Math.round(((argb >>> 24) & 0xFF) * alpha) << 24 | (argb & 0xFFFFFF);
+    }
+
+    /** A pen-drawn ring, its stroke swelling and thinning as a hand draws, a faint wash inside and a tick at the middle. */
+    private static void inkedRing(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float sway, float alpha) {
+        disc(vc, m, cx, cy, rr, a(0x14F2E6D0, alpha), 48);
+        int seg = 56;
+        for (int i = 0; i < seg; i++) {
+            double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
+            float w = 0.8f + 0.7f * (float) (0.5 + 0.5 * Math.sin(a0 * 2 + 0.6));
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            float r0 = rr - w / 2, r1 = rr + w / 2;
+            quad(vc, m, cx + c1 * r1, cy + s1 * r1, cx + c0 * r1, cy + s0 * r1, cx + c0 * r0, cy + s0 * r0, cx + c1 * r0, cy + s1 * r0, a(0xB03A2A1A, alpha));
+        }
+        rect(vc, m, cx - 1.5f, cy - 0.5f, cx + 1.5f, cy + 0.5f, a(0x903A2A1A, alpha));
+        rect(vc, m, cx - 0.5f, cy - 1.5f, cx + 0.5f, cy + 1.5f, a(0x903A2A1A, alpha));
+    }
+
+    /** A crumpled bit of linen the rag's size: an uneven edge, a shadow under it and two soft folds across it. */
+    private static void cloth(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float sway, float alpha) {
+        int seg = 40;
+        float[] edge = new float[seg + 1];
+        for (int i = 0; i <= seg; i++) {
+            double t = i * Math.PI * 2 / seg;
+            edge[i] = rr * (float) (1 + 0.07 * Math.sin(t * 5 + 1.3) + 0.05 * Math.sin(t * 3 - 0.4));
+        }
+        for (int pass = 0; pass < 2; pass++) {
+            float ox = pass == 0 ? 1.5f : 0, oy = pass == 0 ? 2f : 0;
+            int col = pass == 0 ? a(0x303A2A1A, alpha) : a(0xE8EFE6D6, alpha);
+            for (int i = 0; i < seg; i++) {
+                double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
+                quad(vc, m, cx + ox, cy + oy, cx + ox + (float) Math.cos(a1) * edge[i + 1], cy + oy + (float) Math.sin(a1) * edge[i + 1],
+                        cx + ox + (float) Math.cos(a0) * edge[i], cy + oy + (float) Math.sin(a0) * edge[i], cx + ox, cy + oy, col);
+            }
+        }
+        for (int i = 0; i < seg; i++) {
+            double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            float e0 = edge[i], e1 = edge[i + 1];
+            quad(vc, m, cx + c1 * e1, cy + s1 * e1, cx + c0 * e0, cy + s0 * e0, cx + c0 * (e0 - 1), cy + s0 * (e0 - 1),
+                    cx + c1 * (e1 - 1), cy + s1 * (e1 - 1), a(0x907A6A58, alpha));
+        }
+        // two folds: soft lines across the cloth, turned with its sway
+        for (int f = 0; f < 2; f++) {
+            double ang = sway + 0.5 + f * 1.1;
+            float dx = (float) Math.cos(ang), dy = (float) Math.sin(ang), off = (f == 0 ? -0.25f : 0.3f) * rr;
+            float px = -dy * off, py = dx * off, len = rr * 0.7f;
+            quad(vc, m, cx + px - dx * len, cy + py - dy * len, cx + px - dx * len - dy, cy + py - dy * len + dx,
+                    cx + px + dx * len - dy, cy + py + dy * len + dx, cx + px + dx * len, cy + py + dy * len, a(0x509A8A76, alpha));
+        }
+    }
+
+    /** A soft grey smudge, darkest at its rim, the look of ink half rubbed away, and a thin edge to aim by. */
+    private static void smudge(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float alpha) {
+        for (int k = 5; k >= 1; k--) disc(vc, m, cx, cy, rr * k / 5f, a(0x0C3A2A1A, alpha), 48);
+        ring(vc, m, cx, cy, rr, 0.75f, a(0x803A2A1A, alpha), 56);
     }
 
     /** Adds a point to the rub under way, sending what it has once it holds as much as one rub may. */
@@ -1043,7 +1121,7 @@ public class PageScreen extends Screen {
         }
         if (rubCount > 0) {
             float du = p[0] - rubPath[rubCount * 2 - 2], dv = p[1] - rubPath[rubCount * 2 - 1];
-            float step = PageService.RUB_RADIUS * 0.25f;
+            float step = rubRadius * 0.25f;
             if (du * du + dv * dv < step * step) return;
         }
         rubPage = page;
@@ -1064,9 +1142,9 @@ public class PageScreen extends Screen {
         lastRub = Util.getMillis();
         if (rubCount == 0 || rubFresh == 0) return;
         float[] path = Arrays.copyOf(rubPath, rubCount * 2);
-        rubs.add(new Rub(rubPage, path, PageService.RUB_RADIUS, ++sent));
-        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetRub(sheet, PageService.RUB_RADIUS, path)
-                : new Payloads.PageRub(hand, rubPage, PageService.RUB_RADIUS, path));
+        rubs.add(new Rub(rubPage, path, rubRadius, ++sent));
+        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetRub(sheet, rubRadius, path)
+                : new Payloads.PageRub(hand, rubPage, rubRadius, path));
         rubPath[0] = path[path.length - 2];
         rubPath[1] = path[path.length - 1];
         rubCount = 1;
@@ -1102,6 +1180,10 @@ public class PageScreen extends Screen {
     private int debugMouseX = -1, debugMouseY;
 
     /** Rubs along a path given in page units, as a right-drag does, and keeps the brush down at its end, for the visual check. */
+    public static void debugRubRadius(float r) {
+        rubRadius = r;
+    }
+
     public void debugRub(float[] path) {
         PageKind k = kind();
         float r = radius(), cx = width / 2f;
@@ -1490,7 +1572,7 @@ public class PageScreen extends Screen {
             if (next != null) out = next;
         }
         if (live) {
-            GlyphPages.Page next = PageService.rubbed(out, Arrays.copyOf(rubPath, rubCount * 2), PageService.RUB_RADIUS);
+            GlyphPages.Page next = PageService.rubbed(out, Arrays.copyOf(rubPath, rubCount * 2), rubRadius);
             if (next != null) out = next;
         }
         shownFrom = base;
@@ -1511,7 +1593,7 @@ public class PageScreen extends Screen {
         }
         if (LiveRub.shown(erasing, rubCount, rubPage, p.page)) {
             GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left,
-                    Arrays.copyOf(rubPath, rubCount * 2), PageService.RUB_RADIUS);
+                    Arrays.copyOf(rubPath, rubCount * 2), rubRadius);
             if (next != null) left = next;
         }
         if (left == null) return List.of(p.pts);

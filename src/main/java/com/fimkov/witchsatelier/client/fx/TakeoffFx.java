@@ -70,11 +70,14 @@ public final class TakeoffFx {
      * was a real one, so it never waits on the catch (which the ground may cut short) and never shows for a hop.
      */
     public static void started(float fallen) {
+        var me = net.minecraft.client.Minecraft.getInstance().player;
+        if (me != null) com.fimkov.witchsatelier.client.SoleSeals.clicked(me);
         if (DrawnFx.drawn() && fallen >= FLASH_FALLEN) ImpactFrame.trigger(WIND_SHADE);
     }
 
     /** Lifting off the ground on the shoes (not out of a fall). */
     public static void lifted(LocalPlayer p) {
+        com.fimkov.witchsatelier.client.SoleSeals.clicked(p);
         if (clock - lastBurst <= BURST_COOLDOWN) return;
         lastBurst = clock;
         DrawnFx.gust(p.getX(), p.getY(), p.getZ(), 0.7f, false);

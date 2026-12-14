@@ -56,6 +56,17 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
         leftArm.xRot = -0.1f;
         rightArm.xRot = -0.1f;
 
+        // the heels click for a takeoff: knees bent back together, then let go with a little spring past the rest
+        float since = com.fimkov.witchsatelier.client.SoleSeals.sinceClick(entity, age);
+        if (since < 14) {
+            float t = since / 14f;
+            float bend = t < 0.3f ? (float) Math.sin(t / 0.3f * Math.PI / 2) : (float) (Math.exp(-(t - 0.3f) * 6) * Math.cos((t - 0.3f) * 9));
+            leftLeg.xRot += 0.55f * bend;
+            rightLeg.xRot += 0.55f * bend;
+            leftLeg.zRot = Mth.lerp(Math.max(0, bend), leftLeg.zRot, 0.04f);
+            rightLeg.zRot = Mth.lerp(Math.max(0, bend), rightLeg.zRot, -0.04f);
+        }
+
         // a takeoff from a fall: knees drawn up and arms in for the wind-up, then let go with the gust
         float c = com.fimkov.witchsatelier.client.SoaringClient.crouch(entity);
         if (c > 0) {

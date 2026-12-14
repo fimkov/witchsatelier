@@ -5,7 +5,7 @@
   "item.witchsatelier.ink_pen.loaded": "Nib: %s (%s blocks of line)",
   "item.witchsatelier.ink_pen.hint_dip": "Dip it in an inkwell (use on a placed one, or hold one in your other hand)",
   "item.witchsatelier.ink_pen.hint_wash": "Another ink on the nib stays: sneak as you dip to wash it off",
-  "item.witchsatelier.ink_pen.hint_draw": "Hold Use on a surface and move your view to draw (a rag rubs ink out) · pages, quires and plates are drawn on with a pen carried anywhere, and a right-drag rubs out the ink under its round brush: Use paper in the air to open it",
+  "item.witchsatelier.ink_pen.hint_draw": "Hold Use on a surface and move your view to draw (a rag rubs ink out) · pages, quires and plates are drawn on with a pen carried anywhere, and a right-drag rubs out the ink under its round brush (the wheel sizes it while rubbing, or with Shift): Use paper in the air to open it",
   "item.witchsatelier.palm_quire": "Palm Quire",
   "item.witchsatelier.conjuring_ink": "Conjuring Ink",
   "item.witchsatelier.waterproof_ink": "Waterproof Ink",

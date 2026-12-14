@@ -241,6 +241,11 @@ public final class ClientSetup {
                 e.getToolTip().add(Math.min(1, e.getToolTip().size()), Component.translatable("tooltip.witchsatelier.dormant")
                         .withStyle(ChatFormatting.GOLD, ChatFormatting.ITALIC));
         });
+        modBus.addListener((EntityRenderersEvent.AddLayers e) -> {
+            for (var skin : e.getSkins()) {
+                if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) pr.addLayer(new SoleSeals<>(pr));
+            }
+        });
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) ->
                 {
                     e.registerEntityRenderer(ModEntities.STRANGER.get(), StrangerRenderer::new);

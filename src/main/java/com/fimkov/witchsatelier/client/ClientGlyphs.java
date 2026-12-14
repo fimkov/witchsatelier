@@ -163,6 +163,9 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     @Override
     public void flightPuff(Payloads.FlightPuffFx p) {
         com.fimkov.witchsatelier.client.fx.DrawnFx.flightPuff(p.kind(), p.x(), p.y(), p.z());
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (p.kind() != com.fimkov.witchsatelier.client.fx.TakeoffFx.LAND && level != null && level.getEntity(p.entity()) instanceof net.minecraft.world.entity.player.Player w)
+            SoleSeals.clicked(w);
     }
 
     @Override

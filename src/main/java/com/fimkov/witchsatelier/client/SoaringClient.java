@@ -52,6 +52,7 @@ public final class SoaringClient {
         Vec3 v = p.getDeltaMovement();
         if (!wasSoaring) {
             wasSoaring = true;
+            SoleSeals.clicked(p);
             if (TakeoffCurve.starts(p.onGround(), v.y)) {
                 takeoff = 0;
                 liftOff = false;

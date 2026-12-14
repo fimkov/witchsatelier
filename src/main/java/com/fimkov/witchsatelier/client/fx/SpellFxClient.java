@@ -94,6 +94,8 @@ public final class SpellFxClient {
     private static final Form[] FORMS = Form.values();
 
     private static final String OFF = System.getProperty("witchsatelier.fxoff", "");
+    /** The visual check hides the cloud underfoot for a look at the soles. */
+    public static boolean hideCloud;
 
     private SpellFxClient() {}
 
@@ -407,11 +409,12 @@ public final class SpellFxClient {
 
             boolean worn = (p.mods() & GlyphService.WORN_FX) != 0;
             if (worn) {
-                if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT && !OFF.contains("cloud")) {
+                if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT && !OFF.contains("cloud") && !hideCloud) {
                     var wearer = mc.level.getPlayerByUUID(p.caster());
                     Vec3 feet = wearer != null ? wearer.getPosition(pt).subtract(cam) : lo;
 
-                    clouds.add(new Object[]{feet.add(0, -0.36 * 1.5 * 0.55, 0), 0.36, color, life * fade, (double) p.id()});
+                    // faint, so the seals lit on the soles above it show through
+                    clouds.add(new Object[]{feet.add(0, -0.36 * 1.5 * 0.55, 0), 0.36, color, life * fade * 0.5, (double) p.id()});
                 }
                 continue;
             }
