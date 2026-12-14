@@ -149,31 +149,31 @@ public final class FlightTrail {
     }
 
     /**
-     * A sheaf of short separate dashes along one push's path. Each lane runs round the path at its own distance,
-     * and is cut into dashes of its own lengths; each dash bows and wavers a little rather than being ruled.
+     * A sheaf of long thin arcs of light along one push's path, as the anime draws the push: a dozen lanes round the
+     * path, each broken here and there, curling one way and parting as they fade. The glow round each fades softly
+     * to nothing at its edges, so it reads as light rather than as a flat band.
      */
-    private static void sheaf(VertexConsumer vc, Matrix4f m, Vec3 eye, List<Point> pts, float now, int seed, int pass, boolean heavy) {
+    private static void sheaf(VertexConsumer vc, Matrix4f m, Vec3 eye, List<Point> raw, float now, int seed, int pass, boolean heavy) {
+        List<Point> pts = smooth(raw);
         int n = pts.size();
-        // while she cruises the heel seal only whispers: a few faint dashes; the full push throws a thick sheaf
-        int strands = heavy ? STRANDS + 14 : 7;
+        int strands = heavy ? 12 : 5;
         for (int k = 0; k < strands; k++) {
-            double ang = hash(seed, k, 1) * Math.PI * 2, rad = (0.05 + hash(seed, k, 2) * 0.4) * (heavy ? 1.4 : 0.7);
+            double ang = hash(seed, k, 1) * Math.PI * 2, rad = (0.08 + hash(seed, k, 2) * 0.35) * (heavy ? 1.2 : 0.7);
             float h3 = hash(seed, k, 3);
-            float width = (0.008f + h3 * h3 * 0.022f) * (heavy ? 1.6f : 0.8f);
-            // a lane takes only part of the push, so the sheaf has ragged ends
-            float from = hash(seed, k, 4) * 0.4f, to = 1 - hash(seed, k, 5) * 0.35f;
-            Vec3 pl = null, pr = null;
+            float width = (0.012f + h3 * h3 * 0.02f) * (heavy ? 1.3f : 0.8f);
+            float from = hash(seed, k, 4) * 0.3f, to = 1 - hash(seed, k, 5) * 0.25f;
+            Vec3 pl = null, pc = null, pr = null;
             float pa = 0;
             int dash = -1;
             for (int i = 0; i < n; i++) {
                 Point p = pts.get(i);
                 float u = i / (float) (n - 1);
                 float age = Math.max(0, (now - p.born()) / LIFE);
-                // dashes two to four points long with a gap after each, set by the lane, so they keep still
-                double len = 2.0 + hash(seed, k, 6) * 2.5, run = (i + k * 3) / len;
+                // long arcs with a short break now and then, more breaks as they fade
+                double len = 10 + hash(seed, k, 6) * 10, run = (i + k * 7) / len;
                 int slot = (int) Math.floor(run);
-                float keep = hash(seed, k * 97 + slot, 7);
-                boolean on = u >= from && u <= to && age < 1 && keep > 0.38f + age * 0.35f;
+                double inRun = run - slot;
+                boolean on = u >= from && u <= to && age < 1 && inRun > 0.12 + age * 0.3 && hash(seed, k * 97 + slot, 7) > 0.15;
                 if (!on) { pl = null; continue; }
                 if (slot != dash) { pl = null; dash = slot; }
                 Vec3 dir = p.dir();
@@ -181,36 +181,69 @@ public final class FlightTrail {
                 if (side.lengthSqr() < 1e-4) side = new Vec3(1, 0, 0);
                 side = side.normalize();
                 Vec3 up = side.cross(dir).normalize();
-                // the lane round the path, swept aside and curling one way as the wind it rides spreads,
-                // and wavering a little point to point
-                double sweep = age * age * 1.2, curl = ang + age * 1.8;
-                double rr = rad * (1 + age * 1.6) + (hash(seed, k * 131 + i, 8) - 0.5) * 0.06;
-                Vec3 c = p.at().add(side.scale(Math.cos(curl) * rr + sweep * 0.6)).add(up.scale(Math.sin(curl) * rr + sweep * 0.3));
-                // streaks passing by the eye fade out, rather than swelling over the whole view
+                double sweep = age * age * 0.9, curl = ang + age * 1.5;
+                double rr = rad * (1 + age * 1.4);
+                Vec3 c = p.at().add(side.scale(Math.cos(curl) * rr + sweep * 0.5)).add(up.scale(Math.sin(curl) * rr + sweep * 0.25));
                 double d = c.distanceTo(eye);
                 float near = (float) Math.max(0, Math.min(1, (d - 1.2) / 2.5));
-                float a = (1 - age) * Math.min(1, (u - from) * 10 + 0.2f) * (heavy ? 1 : 0.55f) * near * near;
+                // each arc tapers to a point at both ends of its run
+                float taper = (float) Math.sin(Math.PI * Math.min(1, Math.max(0, (inRun - 0.12 - age * 0.3) / (0.88 - age * 0.3))));
+                float a = (1 - age) * Math.min(1, (u - from) * 10 + 0.2f) * (heavy ? 1 : 0.5f) * near * near;
                 Vec3 next = i + 1 < n ? pts.get(i + 1).at() : p.at().add(dir);
                 Vec3 across = next.subtract(p.at()).cross(c.subtract(eye));
                 across = across.lengthSqr() < 1e-8 ? up : across.normalize();
-                // a dash is thickest in its middle and comes to a point at both ends
-                float mid = (float) Math.max(0.05, Math.sin(Math.PI * (run - slot)));
-                float w = width * (pass == 0 ? 7 : pass == 1 ? 2.4f : 1) * (1 - age * 0.4f) * mid;
+                float w = width * (pass == 0 ? 9 : pass == 1 ? 3 : 1) * (1 - age * 0.3f) * Math.max(0.15f, taper);
                 Vec3 hw = across.scale(w / 2);
                 Vec3 l = c.subtract(hw), r = c.add(hw);
                 int rgb = pass == 0 ? BLOOM : pass == 1 ? BODY : CORE;
-                float alpha = pass == 0 ? a * 0.3f : pass == 1 ? a * 0.85f : a;
+                float alpha = (pass == 0 ? 0.35f : pass == 1 ? 0.7f : 1f) * a;
                 if (pl != null) {
-                    vertex(vc, m, eye, pl, rgb, pa);
-                    vertex(vc, m, eye, pr, rgb, pa);
-                    vertex(vc, m, eye, r, rgb, alpha);
-                    vertex(vc, m, eye, l, rgb, alpha);
+                    if (pass == 2) {
+                        quad(vc, m, eye, pl, pr, r, l, rgb, pa, pa, alpha, alpha);
+                    } else {
+                        // soft: full at the middle of the line, nothing at its edges
+                        quad(vc, m, eye, pl, pc, c, l, rgb, 0, pa, alpha, 0);
+                        quad(vc, m, eye, pc, pr, r, c, rgb, pa, 0, 0, alpha);
+                    }
                 }
                 pl = l;
+                pc = c;
                 pr = r;
                 pa = alpha;
             }
         }
+    }
+
+    /** The path drawn through its points as a smooth curve, three steps to each stretch. */
+    private static List<Point> smooth(List<Point> pts) {
+        int n = pts.size();
+        if (n < 3) return pts;
+        List<Point> out = new ArrayList<>((n - 1) * 3 + 1);
+        for (int i = 0; i < n - 1; i++) {
+            Point p0 = pts.get(Math.max(0, i - 1)), p1 = pts.get(i), p2 = pts.get(i + 1), p3 = pts.get(Math.min(n - 1, i + 2));
+            for (int s = 0; s < 3; s++) {
+                double t = s / 3.0;
+                Vec3 at = catmull(p0.at(), p1.at(), p2.at(), p3.at(), t);
+                Vec3 dir = p1.dir().lerp(p2.dir(), t);
+                out.add(new Point(at, p1.born() + (p2.born() - p1.born()) * (float) t, dir.lengthSqr() < 1e-6 ? p1.dir() : dir.normalize()));
+            }
+        }
+        out.add(pts.get(n - 1));
+        return out;
+    }
+
+    private static Vec3 catmull(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, double t) {
+        double t2 = t * t, t3 = t2 * t;
+        return p1.scale(2).add(p2.subtract(p0).scale(t)).add(p0.scale(2).subtract(p1.scale(5)).add(p2.scale(4)).subtract(p3).scale(t2))
+                .add(p1.scale(3).subtract(p0).subtract(p2.scale(3)).add(p3).scale(t3)).scale(0.5);
+    }
+
+    private static void quad(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 a, Vec3 b, Vec3 c, Vec3 d, int rgb,
+                             float aa, float ab, float ac, float ad) {
+        vertex(vc, m, eye, a, rgb, aa);
+        vertex(vc, m, eye, b, rgb, ab);
+        vertex(vc, m, eye, c, rgb, ac);
+        vertex(vc, m, eye, d, rgb, ad);
     }
 
     /** Dashed rings of light bursting round her feet, square to the way she is thrown, spreading as they fade. */
@@ -236,10 +269,11 @@ public final class FlightTrail {
                 Vec3 o = across.scale(w / 2);
                 int rgb = pass == 0 ? BLOOM : pass == 1 ? BODY : CORE;
                 float a = (pass == 0 ? 0.45f : pass == 1 ? 0.85f : 1f) * fade * (1 - ring * 0.2f);
-                vertex(vc, m, eye, p0.subtract(o), rgb, a);
-                vertex(vc, m, eye, p0.add(o), rgb, a);
-                vertex(vc, m, eye, p1.add(o), rgb, a);
-                vertex(vc, m, eye, p1.subtract(o), rgb, a);
+                if (pass == 2) quad(vc, m, eye, p0.subtract(o), p0.add(o), p1.add(o), p1.subtract(o), rgb, a, a, a, a);
+                else {
+                    quad(vc, m, eye, p0.subtract(o), p0, p1, p1.subtract(o), rgb, 0, a, a, 0);
+                    quad(vc, m, eye, p0, p0.add(o), p1.add(o), p1, rgb, a, 0, 0, a);
+                }
             }
         }
     }

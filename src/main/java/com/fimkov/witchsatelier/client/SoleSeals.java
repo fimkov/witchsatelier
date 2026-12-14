@@ -102,7 +102,8 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
         sole(pose, vc, null, getParentModel().rightLeg, gp.page(0), soles, -1, wear, s);
         sole(pose, vc, null, getParentModel().leftLeg, gp.page(0), soles, 1, wear, s);
         // the light goes on top, added to what is under it, as light does
-        VertexConsumer glow = buffers.getBuffer(com.fimkov.witchsatelier.client.fx.WitchRenderTypes.GLOW);
+        // drawn over, not added: many lines in so small a space would otherwise pile up into a white blot
+        VertexConsumer glow = buffers.getBuffer(com.fimkov.witchsatelier.client.fx.WitchRenderTypes.VEIL);
         if (look == 2 && s[1] < 18) underfoot(pose, glow, gp.page(0), s[1]);
         sole(pose, null, glow, getParentModel().rightLeg, gp.page(0), soles, -1, wear, s);
         sole(pose, null, glow, getParentModel().leftLeg, gp.page(0), soles, 1, wear, s);
@@ -110,6 +111,11 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
 
     /** Leg-space pixels: the bottom of the shoe (the boots' armour box, a pixel out from the leg) and its half size. */
     private static final float BOTTOM = 13.02f, HALF = 2.7f;
+
+    /** A page point across, with the gap between the two soles' halves taken out: the drawing as it was drawn. */
+    private static float joined(float x) {
+        return x - Math.signum(x) * Math.min(Math.abs(x), PageKind.SOLE_GAP);
+    }
 
     private static void sole(PoseStack pose, VertexConsumer vc, VertexConsumer glowVc, ModelPart leg, GlyphPages.Page page, PageKind.Soles soles,
                              int side, double wear, float[] s) {
@@ -156,8 +162,7 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
                 if (a <= 0.01f) continue;
                 // the seals shine cyan on the soles, as in the anime; the wake they leave is green
                 // thin lines with a faint halo: a wide or white glow on a sole only a few pixels across runs into a blot
-                segment(glowVc, m, x0, z0, x1, z1, 0.9f, 0.01f, (Math.round(a * 55) << 24) | 0x2FD8C8);
-                segment(glowVc, m, x0, z0, x1, z1, 0.3f, 0.02f, (Math.round(a * 210) << 24) | 0x7FFFEA);
+                segment(glowVc, m, x0, z0, x1, z1, 0.3f, 0.02f, (Math.round(a * 235) << 24) | 0x5CF2DC);
             }
         }
         pose.popPose();
