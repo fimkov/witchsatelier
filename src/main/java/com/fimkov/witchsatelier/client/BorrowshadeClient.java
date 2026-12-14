@@ -10,7 +10,21 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import com.fimkov.witchsatelier.fx.Drawn;
+import com.fimkov.witchsatelier.item.artifact.Awakening;
+import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.registry.ModParticles;
+import com.mojang.math.Axis;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -39,7 +53,8 @@ import java.util.Optional;
  * The Mirror Mantle's illusion as every client draws it (see {@link Borrowshade}). A witch veiled as an animal is drawn
  * as a copy of that animal standing where she crouches, its body turned as hers and its head following her look; the
  * two cross-fade over half a second as the veil comes and goes, the animal settling in with a small give. A witch in
- * shade fades and darkens until nothing of her is left. Her own screen, in first person, takes a faint sheen at the
+ * shade darkens into a solid ink-black shape of herself. Before either, she draws the mantle round herself (see the
+ * wrap below). Her own screen, in first person, takes a faint sheen at the
  * edges as of a mirror's glass (a dusk at the edges, in shade), with a soft glint that passes now and then.
  */
 public final class BorrowshadeClient {
@@ -59,7 +74,8 @@ public final class BorrowshadeClient {
         Borrowshade.clientSink = BorrowshadeClient::look;
         game.addListener(BorrowshadeClient::tick);
         game.addListener(BorrowshadeClient::render);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> VEILS.clear());
+        game.addListener(net.neoforged.bus.api.EventPriority.HIGH, BorrowshadeClient::hands);
+        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { VEILS.clear(); WRAPS.clear(); });
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerBelow(VanillaGuiLayers.CAMERA_OVERLAYS,
                 ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "borrowshade"), BorrowshadeClient::cue));
     }
@@ -122,11 +138,14 @@ public final class BorrowshadeClient {
 
     private static void tick(ClientTickEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
-        if (VEILS.isEmpty()) return;
-        if (mc.level == null || mc.isPaused()) {
-            if (mc.level == null) VEILS.clear();
+        if (mc.level == null) {
+            VEILS.clear();
+            WRAPS.clear();
             return;
         }
+        if (mc.isPaused()) return;
+        wraps(mc);
+        if (VEILS.isEmpty()) return;
         for (Iterator<Map.Entry<Integer, Veil>> it = VEILS.entrySet().iterator(); it.hasNext(); ) {
             var en = it.next();
             Veil v = en.getValue();
@@ -140,6 +159,13 @@ public final class BorrowshadeClient {
             if (v.mob != null) {
                 follow(v.mob, who, false);
                 v.mob.tickCount++;
+            }
+            // a shadow lets a thin dark wisp go now and then, the way ink smokes off the page in the manga's panel
+            if (v.kind == Borrowshade.SHADE && v.k > 0.6f && mc.level.random.nextInt(5) == 0) {
+                var rnd = mc.level.random;
+                mc.level.addParticle(Drawn.only(ModParticles.CEL_PUFF, 0xFF141623, 0.45f + rnd.nextFloat() * 0.3f),
+                        who.getX() + (rnd.nextFloat() - 0.5f) * 0.7f, who.getY() + 0.3f + rnd.nextFloat() * 0.9f,
+                        who.getZ() + (rnd.nextFloat() - 0.5f) * 0.7f, 0, 0.015f + rnd.nextFloat() * 0.01f, 0);
             }
         }
     }
@@ -161,11 +187,13 @@ public final class BorrowshadeClient {
         drawing = true;
         try {
             if (v.kind == Borrowshade.SHADE) {
-                // she darkens as she goes, as if the shade were gathering over her
-                if (k < 0.98f) e.getRenderer().render(cp, yaw, partial, ps, new Faded(buf, 1 - k, 1 - 0.7f * k), light);
+                // the shadows gather over her until she is one ink-black shape with a cold blue cast, as Euini in the
+                // manga and the anime: solid, keeping her outline and the mantle's folds, nothing of her colours left
+                e.getRenderer().render(cp, yaw, partial, ps, new Faded(buf, 1, Mth.lerp(k, 1, SHADOW_R), Mth.lerp(k, 1, SHADOW_G),
+                        Mth.lerp(k, 1, SHADOW_B)), light);
                 return;
             }
-            if (k < 0.98f) e.getRenderer().render(cp, yaw, partial, ps, new Faded(buf, 1 - k, 1), light);
+            if (k < 0.98f) e.getRenderer().render(cp, yaw, partial, ps, new Faded(buf, 1 - k), light);
             if (v.mob == null) return;
             ps.pushPose();
             Vec3 off = e.getRenderer().getRenderOffset(cp, partial);
@@ -176,7 +204,7 @@ public final class BorrowshadeClient {
             @SuppressWarnings("unchecked")
             EntityRenderer<LivingEntity> r = (EntityRenderer<LivingEntity>) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(v.mob);
             float mobYaw = Mth.rotLerp(partial, v.mob.yRotO, v.mob.getYRot());
-            r.render(v.mob, mobYaw, partial, ps, k < 0.98f ? new Faded(buf, k, 1) : buf, light);
+            r.render(v.mob, mobYaw, partial, ps, k < 0.98f ? new Faded(buf, k) : buf, light);
             ps.popPose();
         } finally {
             drawing = false;
@@ -189,25 +217,31 @@ public final class BorrowshadeClient {
     }
 
     /**
-     * Buffers that draw everything see-through by {@code alpha} and darkened by {@code tint}: each textured render type
+     * Buffers that draw everything see-through by {@code alpha} and tinted by {@code r, g, b}: each textured render type
      * is swapped for the translucent entity type of the same texture. Glints, glowing eyes and the like are left out.
      */
-    private record Faded(MultiBufferSource inner, float alpha, float tint) implements MultiBufferSource {
+    private record Faded(MultiBufferSource inner, float alpha, float r, float g, float b) implements MultiBufferSource {
+        Faded(MultiBufferSource inner, float alpha) {
+            this(inner, alpha, 1, 1, 1);
+        }
+
         private static final Map<RenderType, Optional<RenderType>> SEE_THROUGH = new HashMap<>();
 
         @Override
         public VertexConsumer getBuffer(RenderType type) {
             Optional<RenderType> t = SEE_THROUGH.computeIfAbsent(type, Faded::seeThrough);
             if (t.isEmpty()) return NOTHING;
-            return new FadedVertices(inner.getBuffer(t.get()), alpha, tint);
+            return new FadedVertices(inner.getBuffer(t.get()), alpha, r, g, b);
         }
 
         private static Optional<RenderType> seeThrough(RenderType type) {
             if (!(type instanceof RenderTypeStateAccess acc)) return Optional.empty();
-            // the type's own name, before the state it was built from
+            // the type's own name, before the state it was built from; name tags (text) are left out with the rest, as
+            // nobody's name hangs over a shadow or a sheep
             String full = type.toString();
             String name = full.startsWith("RenderType[") && full.indexOf(':') > 0 ? full.substring(11, full.indexOf(':')) : full;
-            if (name.contains("glint") || name.contains("eyes") || name.contains("energy_swirl") || name.contains("outline"))
+            if (name.contains("glint") || name.contains("eyes") || name.contains("energy_swirl") || name.contains("outline")
+                    || name.contains("text"))
                 return Optional.empty();
             try {
                 Object state = acc.witchsatelier$state();
@@ -219,7 +253,7 @@ public final class BorrowshadeClient {
         }
     }
 
-    private record FadedVertices(VertexConsumer inner, float alpha, float tint) implements VertexConsumer {
+    private record FadedVertices(VertexConsumer inner, float alpha, float tr, float tg, float tb) implements VertexConsumer {
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
             inner.addVertex(x, y, z);
@@ -228,7 +262,7 @@ public final class BorrowshadeClient {
 
         @Override
         public VertexConsumer setColor(int r, int g, int b, int a) {
-            inner.setColor((int) (r * tint), (int) (g * tint), (int) (b * tint), (int) (a * alpha));
+            inner.setColor((int) (r * tr), (int) (g * tg), (int) (b * tb), (int) (a * alpha));
             return this;
         }
 
@@ -258,10 +292,162 @@ public final class BorrowshadeClient {
 
         @Override
         public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float nx, float ny, float nz) {
-            int c = FastColor.ARGB32.color((int) (FastColor.ARGB32.alpha(color) * alpha), (int) (FastColor.ARGB32.red(color) * tint),
-                    (int) (FastColor.ARGB32.green(color) * tint), (int) (FastColor.ARGB32.blue(color) * tint));
+            int c = FastColor.ARGB32.color((int) (FastColor.ARGB32.alpha(color) * alpha), (int) (FastColor.ARGB32.red(color) * tr),
+                    (int) (FastColor.ARGB32.green(color) * tg), (int) (FastColor.ARGB32.blue(color) * tb));
             inner.addVertex(x, y, z, c, u, v, overlay, light, nx, ny, nz);
         }
+    }
+
+    /** The shadow's colour, as a tint on her own: near black with a cold blue cast. */
+    private static final float SHADOW_R = 0.07f, SHADOW_G = 0.075f, SHADOW_B = 0.12f;
+
+    // ------------------------------------------------------------------------------------------------- the wrap
+
+    /**
+     * Drawing the mantle round herself. Worked out on each client for every player it sees, from what is already
+     * shared (the worn mantle, the crouch, where she is): she crouches still a few ticks, opens her arms a little to
+     * catch the hem (the wind-up), then sweeps them in and holds the mantle closed across her, on a soft spring that
+     * carries them a touch past and back; standing or moving lets the hem fall the same way. The illusion takes over
+     * after the wrap is done (the server waits {@link Borrowshade#SETTLE} ticks).
+     */
+    private static final class Wrap {
+        int calm, windUp, hold;
+        boolean want, veiled;
+        float w, wO, v;
+    }
+
+    private static final Map<Integer, Wrap> WRAPS = new HashMap<>();
+    /** Ticks of keeping still before the arms go to the hem, and ticks of the wind-up. */
+    private static final int WRAP_AFTER = 3, WIND_UP = 4;
+
+    private static boolean wearsMantle(Player p) {
+        ItemStack s = p.getItemBySlot(EquipmentSlot.CHEST);
+        return s.is(ModItems.MIRROR_MANTLE.get()) && !Awakening.dormant(s);
+    }
+
+    private static void wraps(Minecraft mc) {
+        for (Player p : mc.level.players()) {
+            Wrap w = WRAPS.get(p.getId());
+            if (w == null) {
+                if (!wearsMantle(p) || !p.isCrouching()) continue;
+                w = new Wrap();
+                WRAPS.put(p.getId(), w);
+            }
+            double moved = (p.getX() - p.xo) * (p.getX() - p.xo) + (p.getZ() - p.zo) * (p.getZ() - p.zo) + (p.getY() - p.yo) * (p.getY() - p.yo);
+            boolean calm = wearsMantle(p) && p.isCrouching() && moved < 0.03 * 0.03 && !p.swinging && !p.isUsingItem() && !p.isSpectator();
+            w.calm = calm ? w.calm + 1 : 0;
+            // a veil broken while she still crouches (a blow, a hurt) lets the hem fall until the mantle settles again
+            Veil vl = VEILS.get(p.getId());
+            boolean veiled = vl != null && vl.on;
+            if (w.veiled && !veiled && calm) w.hold = 30;
+            w.veiled = veiled;
+            if (w.hold > 0) w.hold--;
+            boolean want = w.calm >= WRAP_AFTER && w.hold == 0;
+            if (want && !w.want) w.windUp = WIND_UP;
+            w.want = want;
+            float target = !want ? 0 : w.windUp > 0 ? -0.3f : 1;
+            if (w.windUp > 0) w.windUp--;
+            w.wO = w.w;
+            // a spring a little under critical damping: the arms carry a touch past and come back
+            float om = Mth.TWO_PI * 1.7f, zeta = 0.55f, h = 0.05f / 5;
+            for (int i = 0; i < 5; i++) {
+                w.v += (om * om * (target - w.w) - 2 * zeta * om * w.v) * h;
+                w.w += w.v * h;
+            }
+            if (!want && Math.abs(w.w) < 0.002f && Math.abs(w.v) < 0.01f && !calm) WRAPS.remove(p.getId());
+        }
+        WRAPS.keySet().removeIf(id -> mc.level.getEntity(id) == null);
+    }
+
+    /** How far she has drawn the mantle round herself: 0 none, 1 wrapped; a little below 0 in the wind-up, above in the overshoot. */
+    public static float wrap(Entity e, float partial) {
+        Wrap w = WRAPS.get(e.getId());
+        return w == null ? 0 : Mth.lerp(partial, w.wO, w.w);
+    }
+
+    private static float partial() {
+        return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+    }
+
+    /** Her arms as she draws the mantle round her, laid over the model's pose (from the player model's setupAnim). */
+    public static void pose(LivingEntity e, ModelPart right, ModelPart left) {
+        if (WRAPS.isEmpty()) return;
+        float a = Mth.clamp(wrap(e, partial()), -0.45f, 1.2f);
+        if (a == 0) return;
+        if (a < 0) {
+            // the wind-up: arms out and a little back, reaching for the hem at her sides
+            float o = -a / 0.3f;
+            right.zRot += 0.55f * o;
+            left.zRot -= 0.55f * o;
+            right.xRot += 0.25f * o;
+            left.xRot += 0.25f * o;
+            return;
+        }
+        // arms drawn in across her, holding the two sides of the mantle closed in front
+        float c = Math.min(a, 1);
+        right.xRot = Mth.lerp(c, right.xRot, -0.8f) - 0.6f * Math.max(0, a - 1);
+        left.xRot = Mth.lerp(c, left.xRot, -0.72f) - 0.6f * Math.max(0, a - 1);
+        right.yRot = Mth.lerp(c, right.yRot, -0.5f);
+        left.yRot = Mth.lerp(c, left.yRot, 0.5f);
+        right.zRot = Mth.lerp(c, right.zRot, 0.08f);
+        left.zRot = Mth.lerp(c, left.zRot, -0.08f);
+    }
+
+    private static final ResourceLocation MANTLE = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/models/armor/mirror_mantle.png");
+
+    /**
+     * In first person, her arms come in from the sides at the bottom of the view, drawing the mantle's hem up between
+     * them; the cloth rises with the hands and falls with them. Whatever was held is put away meanwhile.
+     */
+    private static void hands(RenderHandEvent e) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || WRAPS.isEmpty()) return;
+        float a = Mth.clamp(wrap(p, e.getPartialTick()), -0.45f, 1.2f);
+        if (Math.abs(a) < 0.01f) return;
+        e.setCanceled(true);
+        boolean right = (e.getHand() == InteractionHand.MAIN_HAND) == (p.getMainArm() == HumanoidArm.RIGHT);
+        float f = right ? 1 : -1, c = Mth.clamp(a, 0, 1.2f), out = Math.max(0, -a / 0.3f);
+        PoseStack ps = e.getPoseStack();
+        MultiBufferSource buf = e.getMultiBufferSource();
+        int light = e.getPackedLight();
+        ps.pushPose();
+        // hands come in toward the middle and up from below, turned inward as if gripping cloth
+        ps.translate(f * (-0.42f * c + 0.12f * out), -0.32f + 0.30f * Math.min(c, 1) + 0.06f * (c - Math.min(c, 1)) - 0.08f * out, 0.06f * c);
+        ps.mulPose(Axis.ZP.rotationDegrees(f * (40f * c - 10f * out)));
+        ps.translate(f * 0.64f, -0.6f, -0.72f);
+        ps.mulPose(Axis.YP.rotationDegrees(f * 45f));
+        ps.translate(f * -1.0f, 3.6f, 3.5f);
+        ps.mulPose(Axis.ZP.rotationDegrees(f * 120f));
+        ps.mulPose(Axis.XP.rotationDegrees(200f));
+        ps.mulPose(Axis.YP.rotationDegrees(f * -135f));
+        ps.translate(f * 5.6f, 0, 0);
+        PlayerRenderer pr = (PlayerRenderer) mc.getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(p);
+        if (!p.isInvisible()) {
+            if (right) pr.renderRightHand(ps, buf, light, p);
+            else pr.renderLeftHand(ps, buf, light, p);
+        }
+        ps.popPose();
+        if (e.getHand() != InteractionHand.MAIN_HAND || c <= 0) return;
+        // the hem, drawn up between the hands: a strip of the mantle's cloth from below the view to the hands
+        ps.pushPose();
+        float top = -0.62f + 0.46f * Math.min(c, 1) + 0.05f * (c - Math.min(c, 1)), bottom = -1.1f, half = 0.62f, z = -0.62f;
+        Matrix4f m = ps.last().pose();
+        VertexConsumer vc = buf.getBuffer(RenderType.entityCutoutNoCull(MANTLE));
+        float u0 = 64 / 128f, u1 = 1f, v0 = 0f, v1 = 8 / 64f;
+        float sag = 0.05f * Math.min(c, 1);
+        int n = 8;
+        for (int i = 0; i < n; i++) {
+            float x0 = -half + 2 * half * i / n, x1 = -half + 2 * half * (i + 1) / n;
+            // the top edge sags a little between the hands
+            float t0 = top - sag * (1 - (float) Math.pow(2 * (i / (float) n) - 1, 2)), t1 = top - sag * (1 - (float) Math.pow(2 * ((i + 1) / (float) n) - 1, 2));
+            float ua = Mth.lerp(i / (float) n, u0, u1), ub = Mth.lerp((i + 1) / (float) n, u0, u1);
+            vc.addVertex(m, x0, bottom, z).setColor(-1).setUv(ua, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, 1);
+            vc.addVertex(m, x1, bottom, z).setColor(-1).setUv(ub, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, 1);
+            vc.addVertex(m, x1, t1, z).setColor(-1).setUv(ub, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, 1);
+            vc.addVertex(m, x0, t0, z).setColor(-1).setUv(ua, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, 1);
+        }
+        ps.popPose();
     }
 
     private static final VertexConsumer NOTHING = new VertexConsumer() {

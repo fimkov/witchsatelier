@@ -51,6 +51,8 @@ final class MirrorShots {
     private static int age, life;
     private static volatile boolean cue;
     private static volatile int cueLife;
+    /** In the first-person film the film's own clock says when she crouches and stands. */
+    private static volatile boolean cueFilm, cueDown;
     /** While a scene of these is up: the client narrows its view onto it. */
     private static volatile boolean framing;
     private static boolean framed;
@@ -68,7 +70,9 @@ final class MirrorShots {
         out.add(new VisualCheck.Shot("mirror_cow_3p", 40, l -> still(l, EntityType.COW, false), eye, 172, 14, false));
         out.add(new VisualCheck.Shot("mirror_none_3p", 40, l -> still(l, null, false), eye, 172, 14, false));
         out.add(new VisualCheck.Shot("mirror_shade_3p", 40, l -> still(l, null, true), eye, 172, 14, false));
-        out.add(new VisualCheck.Shot("mirror_cue_1p", 60, MirrorShots::cueScene, new Vec3(SPOT.x, SPOT.y + 1.62, SPOT.z + 1.5), 180, 22, true));
+        out.add(new VisualCheck.Shot("mirror_cue_1p", 60, l -> cueScene(l, false), new Vec3(SPOT.x, SPOT.y + 1.62, SPOT.z + 1.5), 180, 22, true));
+        out.add(new VisualCheck.Shot("film_mirror_wrap_1p", 20, l -> cueScene(l, true), new Vec3(SPOT.x, SPOT.y + 1.62, SPOT.z + 1.5), 180, 22, true, 130,
+                (l, t) -> cueDown = t >= 20 && t < 95));
         out.add(new VisualCheck.Shot("film_mirror_sheep", 20, l -> filmScene(l, false), new Vec3(SPOT.x + 0.6, SPOT.y + 1.9, SPOT.z + 5.4), 175, 13, false, 210,
                 (l, t) -> sheepFilm(t)));
         out.add(new VisualCheck.Shot("film_mirror_shade", 20, l -> filmScene(l, true), new Vec3(SPOT.x + 0.6, SPOT.y + 1.7, SPOT.z + 4.4), 175, 10, false, 150,
@@ -182,14 +186,16 @@ final class MirrorShots {
         life = 200;
     }
 
-    private static void cueScene(ServerLevel l) {
+    private static void cueScene(ServerLevel l, boolean film) {
         leave();
         meadow(l);
         animals(l, EntityType.SHEEP);
         cue = true;
-        cueLife = 150;
+        cueFilm = film;
+        cueDown = false;
+        cueLife = film ? 0 : 150;
         age = 0;
-        life = 150;
+        life = film ? 260 : 150;
         var me = VisualCheck.player(l.getServer());
         if (me != null) {
             me.getInventory().clearContent();
@@ -257,6 +263,10 @@ final class MirrorShots {
         if (framing != framed) {
             framed = framing;
             mc.options.fov().set(framing ? 55 : 70);
+        }
+        if (cueFilm) {
+            mc.options.keyShift.setDown(cueDown && cue);
+            if (!cue) cueFilm = false;
         }
         if (cueLife > 0) {
             cueLife--;

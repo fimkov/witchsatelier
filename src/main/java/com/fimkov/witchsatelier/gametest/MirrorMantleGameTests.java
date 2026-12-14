@@ -119,7 +119,7 @@ public final class MirrorMantleGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void aMantleRubbedOfItsMirrorFadesIntoShade(GameTestHelper h) {
+    public static void aMantleRubbedOfItsMirrorTurnsHerToShadow(GameTestHelper h) {
         floor(h);
         animal(h, EntityType.SHEEP, 6.5, 5.5);
         @SuppressWarnings("removal")
@@ -139,10 +139,11 @@ public final class MirrorMantleGameTests {
         if (Borrowshade.mirrored(p) != null) h.fail("without its Mirror, nothing should be mirrored");
         if (!WitchAttireItem.hidden(p)) h.fail("in the shade, creatures should lose her");
         still(p, Borrowshade.FADE + 1);
-        if (!p.hasEffect(MobEffects.INVISIBILITY)) h.fail("once faded, she should be unseen");
+        if (p.hasEffect(MobEffects.INVISIBILITY)) h.fail("a shadow is a dark shape, not unseen: she should not be made invisible");
+        if (Borrowshade.kind(p) != Borrowshade.SHADE) h.fail("keeping still, she should stay a shadow");
         crouch(p, false);
         still(p, 1);
-        if (Borrowshade.veiled(p) || p.hasEffect(MobEffects.INVISIBILITY)) h.fail("standing up, she should step out of the shade at once");
+        if (Borrowshade.veiled(p)) h.fail("standing up, she should step out of the shade at once");
         Borrowshade.clear(p);
         h.succeed();
     }

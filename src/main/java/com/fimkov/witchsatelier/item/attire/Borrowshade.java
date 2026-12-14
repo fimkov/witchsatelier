@@ -15,8 +15,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -42,11 +40,11 @@ import java.util.function.Consumer;
  * The Mirror Mantle of Borrowshade, after the manga: its Mirror and Gathering Shadows signs cast an illusion that
  * mirrors the look of the animals nearby, so that a witch who crouches and keeps still among them is taken for one of
  * them, by people and creatures alike (Alaira and the others hid so among the brushbuddies). A mantle whose Mirror sign
- * was rubbed out (as Euini did with his) mirrors nothing: it only gathers the shadows round its wearer, and she fades
- * into the shade.
+ * was rubbed out (as Euini did with his) mirrors nothing: it only gathers the shadows over its wearer, and she becomes
+ * a shape of shadow, ink-black, as Euini is in the manga and the anime (an "Umbral Illusion"), that creatures lose.
  * <p>
  * The server keeps who is veiled and as what, and tells the players about (the wearer too) with a {@link Look}; each
- * client then draws the borrowed animal, or the fading into shade, in place of the player. Moving, standing up,
+ * client then draws the borrowed animal, or the shadow she has become, in place of the player. Moving, standing up,
  * striking, using something or being hurt breaks the veil; after a blow or a hurt it takes a little longer to settle
  * again. Creatures do not take a veiled witch for a target, and those that had her as one let her go.
  */
@@ -59,7 +57,7 @@ public final class Borrowshade {
     public static final double REACH = 12;
     /** Ticks of crouching still before the veil takes. */
     public static final int SETTLE = 10;
-    /** Ticks the illusion takes to come and to go, on the clients; the shade's true invisibility starts after it. */
+    /** Ticks the illusion takes to come and to go, on the clients. */
     public static final int FADE = 10;
     /** How much a crouching witch may drift in a tick and still count as keeping still. */
     private static final double STILL = 0.04;
@@ -169,8 +167,6 @@ public final class Borrowshade {
                 drop(p, 0);
                 return;
             }
-            if (v.kind() == SHADE && s.ticks - v.since() >= FADE)
-                p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 30, 0, true, false, false));
             return;
         }
         // keeping still with no animal near, the mantle looks again now and then, should one wander up
@@ -224,10 +220,6 @@ public final class Borrowshade {
         if (s != null) s.ticks = Math.min(s.ticks, settle);
         Veil v = VEILS.remove(p.getUUID());
         if (v == null) return;
-        if (v.kind() == SHADE) {
-            MobEffectInstance e = p.getEffect(MobEffects.INVISIBILITY);
-            if (e != null && e.isAmbient() && e.getDuration() <= 30) p.removeEffect(MobEffects.INVISIBILITY);
-        }
         Net.toNear(p.serverLevel(), p.position(), RANGE, new Look(p.getId(), NONE, new CompoundTag()));
     }
 
