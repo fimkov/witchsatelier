@@ -1,6 +1,5 @@
 package com.fimkov.witchsatelier.item.artifact;
 
-import com.fimkov.witchsatelier.registry.ModParticles;
 import com.fimkov.witchsatelier.util.TimedBlocks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -29,14 +28,29 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
- * Two trays with a water glyph inside. Held open (hold use), the air's moisture gathers between them; once they are
- * full the water is poured where the holder points, or into an empty bottle they carry.
+ * Two loose copper lids with a water glyph inked on each. Held in use, the hands draw them apart and the air's moisture
+ * spirals in between them, gathering into a ball of water that floats there. It stays until the holder tips the lids
+ * by looking down ({@link #POUR_PITCH}); then it pours where she points, or into an empty bottle she carries. Let go
+ * before that and the lids close on it: the water runs out between the fingers and is lost.
+ *
+ * <p>The client draws all of this from the use itself (who uses it, for how long, and where they look), so it is the
+ * same for the holder and anyone watching; see the client's {@code VaporBubble}.
  */
 public class VaporBubbleItem extends Item {
-    /** How long the trays are held open before they are full. */
-    public static final int FILL_TICKS = 28;
+    /** How long the lids are held apart before the water has all gathered. */
+    public static final int FILL_TICKS = 30;
+    /** How far down (degrees) the holder looks to tip the lids, and how long the pour runs before the water lands. */
+    public static final float POUR_PITCH = 35;
+    public static final int POUR_TICKS = 12;
+    /** Looking back up by this much stops a pour that has not landed yet. */
+    public static final float POUR_SLACK = 5;
+
+    /** How long each holder has had the lids tipped (server side). */
+    private static final Map<LivingEntity, Integer> TIPPED = new WeakHashMap<>();
 
     public VaporBubbleItem(Properties props) {
         super(props);
@@ -47,20 +61,44 @@ public class VaporBubbleItem extends Item {
         ItemStack self = p.getItemInHand(hand);
         if (p.getCooldowns().isOnCooldown(this)) return InteractionResultHolder.pass(self);
         p.startUsingItem(hand);
-        if (!level.isClientSide)
+        if (!level.isClientSide) {
+            TIPPED.remove(p);
             level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.COPPER_TRAPDOOR_OPEN, SoundSource.PLAYERS, 0.5f, 1.6f);
+        }
         return InteractionResultHolder.consume(self);
+    }
+
+    /** Whether lids held this long, by someone looking this far down, are tipped (with {@code tipped} ticks of pour so far). */
+    public static boolean tipped(int used, float pitch, int tipped) {
+        return used >= FILL_TICKS && pitch >= (tipped > 0 ? POUR_PITCH - POUR_SLACK : POUR_PITCH);
     }
 
     @Override
     public void onUseTick(Level level, LivingEntity user, ItemStack stack, int remaining) {
-        if (!(level instanceof ServerLevel sl) || remaining % 3 != 0) return;
-        // the air's moisture drifts in towards the open trays
-        Vec3 at = hands(user);
-        double a = sl.random.nextDouble() * Math.PI * 2, r = 0.7 + sl.random.nextDouble() * 0.4;
-        Vec3 from = at.add(Math.cos(a) * r, (sl.random.nextDouble() - 0.3) * 0.5, Math.sin(a) * r);
-        Vec3 v = at.subtract(from).scale(0.07);
-        sl.sendParticles(ModParticles.mist(0x99E6F4FF), from.x, from.y, from.z, 0, v.x, v.y, v.z, 1);
+        if (!(level instanceof ServerLevel sl)) return;
+        int used = getUseDuration(stack, user) - remaining;
+        if (used == FILL_TICKS) sl.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.BUCKET_FILL, SoundSource.PLAYERS, 0.35f, 1.7f);
+        int tipped = TIPPED.getOrDefault(user, 0);
+        tipped = tipped(used, user.getXRot(), tipped) ? tipped + 1 : 0;
+        TIPPED.put(user, tipped);
+        if (tipped >= POUR_TICKS && user instanceof Player p) {
+            TIPPED.remove(user);
+            pour(stack, sl, p);
+            user.stopUsingItem();
+        }
+    }
+
+    @Override
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity user, int remaining) {
+        if (!(level instanceof ServerLevel sl)) return;
+        TIPPED.remove(user);
+        int used = getUseDuration(stack, user) - remaining;
+        if (used < 8) return;
+        // the lids close on what has gathered and it runs out between the fingers
+        Vec3 h = hands(user);
+        sl.sendParticles(ParticleTypes.SPLASH, h.x, h.y, h.z, 6 + Math.min(10, used / 3), 0.12, 0.05, 0.12, 0.05);
+        level.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.COPPER_TRAPDOOR_CLOSE, SoundSource.PLAYERS, 0.5f, 1.7f);
+        if (user instanceof Player p) p.getCooldowns().addCooldown(this, 10);
     }
 
     /** About where the holder's hands are. */
@@ -68,9 +106,9 @@ public class VaporBubbleItem extends Item {
         return user.getEyePosition().add(user.getLookAngle().scale(0.55)).subtract(0, 0.45, 0);
     }
 
-    @Override
-    public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity user) {
-        if (!(user instanceof Player p) || !(level instanceof ServerLevel sl)) return stack;
+    /** The water leaves the lids: onto the block she points at, else into an empty bottle she carries, else away. */
+    private void pour(ItemStack stack, ServerLevel sl, Player p) {
+        Level level = sl;
         BlockHitResult hit = getPlayerPOVHitResult(level, p, ClipContext.Fluid.NONE);
         BlockPos at = hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos().relative(hit.getDirection()) : null;
         if (at != null && level.getBlockState(at).canBeReplaced()) {
@@ -84,7 +122,7 @@ public class VaporBubbleItem extends Item {
             }
             stack.hurtAndBreak(1, p, p.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
             p.getCooldowns().addCooldown(this, 100);
-            return stack;
+            return;
         }
         int slot = p.getInventory().findSlotMatchingItem(new ItemStack(Items.GLASS_BOTTLE));
         Vec3 h = hands(p);
@@ -93,20 +131,19 @@ public class VaporBubbleItem extends Item {
             ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
             if (!p.getInventory().add(water)) p.drop(water, false);
             level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 1f, 1f);
-            sl.sendParticles(ParticleTypes.BUBBLE_POP, h.x, h.y, h.z, 10, 0.15, 0.15, 0.15, 0.02);
+            sl.sendParticles(ParticleTypes.BUBBLE_POP, h.x, h.y - 0.3, h.z, 10, 0.12, 0.12, 0.12, 0.02);
             p.getCooldowns().addCooldown(this, 40);
         } else {
-            // nowhere to put it: the water runs out between the fingers
-            sl.sendParticles(ParticleTypes.SPLASH, h.x, h.y, h.z, 16, 0.15, 0.05, 0.15, 0.05);
+            // nowhere to put it: the water runs away
+            sl.sendParticles(ParticleTypes.SPLASH, h.x, h.y - 0.3, h.z, 16, 0.15, 0.05, 0.15, 0.05);
             level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BUCKET_EMPTY, SoundSource.PLAYERS, 0.4f, 1.6f);
             p.getCooldowns().addCooldown(this, 20);
         }
-        return stack;
     }
 
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return FILL_TICKS;
+        return 72000;
     }
 
     @Override

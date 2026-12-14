@@ -4,7 +4,6 @@ import com.fimkov.witchsatelier.block.GlyphPlateBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
 import com.fimkov.witchsatelier.client.BangleHands;
 import com.fimkov.witchsatelier.client.PlateLooks;
-import com.fimkov.witchsatelier.client.VaporBubbleRenderer;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.registry.ModBlocks;
@@ -32,9 +31,9 @@ import java.util.UUID;
 import java.util.function.IntConsumer;
 
 /**
- * The looks of the Vapor Bubble, the Light Tracer Bangle and the Glyph Plate, each look held (first and third person),
- * and a film of each in use: the bubble filled into a bottle and poured on the floor, the bangle's ribbon followed, the
- * plate switched off and on. Named {@code item_gx_<item>_v<look>_<view>}, so the item shots' camera rules apply.
+ * The looks of the Light Tracer Bangle and the Glyph Plate, each look held (first and third person), and a film of each
+ * in use: the bangle's ribbon followed, the plate switched off and on (the Vapor Bubble has its own, in VaporShots).
+ * Named {@code item_gx_<item>_v<look>_<view>}, so the item shots' camera rules apply.
  */
 final class GadgetShots {
     private GadgetShots() {}
@@ -46,11 +45,7 @@ final class GadgetShots {
         Vec3 eye = new Vec3(0.5, 222.62, 0.5);
         for (int v = 1; v <= 3; v++) {
             int k = v;
-            String vb = "item_gx_vapor_v" + v, bg = "item_gx_bangle_v" + v, pl = "item_gx_plate_v" + v;
-            out.add(new VisualCheck.Shot(vb + "_main", 30, l -> hold(l, k, ModItems.VAPOR_BUBBLE.get(), false), eye, 180, 10, true));
-            out.add(new VisualCheck.Shot(vb + "_3p", 34, l -> hold(l, k, ModItems.VAPOR_BUBBLE.get(), false), eye, 180, 8, false));
-            out.add(new VisualCheck.Shot(vb + "_film", 24, l -> hold(l, k, ModItems.VAPOR_BUBBLE.get(), false), eye, 180, 15, true, 200,
-                    GadgetShots::vaporFilm));
+            String bg = "item_gx_bangle_v" + v, pl = "item_gx_plate_v" + v;
             out.add(new VisualCheck.Shot(bg + "_main", 30, l -> hold(l, k, ModItems.LIGHT_TRACER_BANGLE.get(), false), eye, 180, 10, true));
             out.add(new VisualCheck.Shot(bg + "_3p", 34, l -> hold(l, k, ModItems.LIGHT_TRACER_BANGLE.get(), false), eye, 180, 8, false));
             out.add(new VisualCheck.Shot(bg + "_film", 24, l -> hold(l, k, ModItems.LIGHT_TRACER_BANGLE.get(), true), eye, 180, 6, true, 200,
@@ -65,7 +60,6 @@ final class GadgetShots {
     }
 
     private static void setLook(int v) {
-        VaporBubbleRenderer.look = v;
         BangleHands.look = v;
         if (PlateLooks.look != v) {
             PlateLooks.look = v;
@@ -117,23 +111,6 @@ final class GadgetShots {
         Minecraft mc = Minecraft.getInstance();
         mc.options.setCameraType(type);
         mc.options.hideGui = type != CameraType.FIRST_PERSON;
-    }
-
-    /** Fills a bottle seen from the front, then pours onto the floor in first person. */
-    private static void vaporFilm(ServerLevel l, int t) {
-        client(u -> {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.player == null) return;
-            if (u == 1) camera(CameraType.THIRD_PERSON_FRONT);
-            if (u == 96) camera(CameraType.FIRST_PERSON);
-            mc.player.setXRot(u < 96 ? 8 : 42);
-            mc.options.keyUse.setDown((u >= 14 && u < 14 + 34) || (u >= 112 && u < 112 + 34));
-            if (u >= 198) mc.options.keyUse.setDown(false);
-        }, t);
-        if (t == 60) {
-            var p = VisualCheck.player(l.getServer());
-            if (p != null) p.getCooldowns().removeCooldown(ModItems.VAPOR_BUBBLE.get());
-        }
     }
 
     /** Follows the ribbon in first person, then the same seen from the front. */
