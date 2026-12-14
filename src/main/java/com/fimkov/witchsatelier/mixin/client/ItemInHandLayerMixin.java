@@ -24,7 +24,8 @@ public abstract class ItemInHandLayerMixin {
     private ItemStack witchsatelier$pen(LivingEntity entity, ItemStack stack, ItemDisplayContext context, HumanoidArm arm,
                                         PoseStack poseStack, MultiBufferSource buffer, int light) {
         ItemStack pen = PenPoses.penIn(entity, arm);
-        if (pen != null) return pen;
-        return com.fimkov.witchsatelier.client.VaporBubble.hides(entity, arm, stack) ? ItemStack.EMPTY : stack;
+        ItemStack shown = pen != null ? pen : stack;
+        if (com.fimkov.witchsatelier.client.VaporBubble.hides(entity, arm, shown)) return ItemStack.EMPTY;
+        return com.fimkov.witchsatelier.client.BookPoses.hides(entity, arm, shown) ? ItemStack.EMPTY : shown;
     }
 }

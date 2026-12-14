@@ -354,7 +354,7 @@ public final class CombatGameTests {
         var z = target(h, 6);
         h.startSequence()
                 .thenExecute(() -> fromHand(player, "stolen_breath"))
-                .thenWaitUntil(() -> { if (z.getHealth() >= 20) h.fail("the zombie should drown on dry land, air " + z.getAirSupply()); })
+                .thenWaitUntil(() -> { if (h.getTick() % 10 == 0) System.out.println("DBGSB t=" + h.getTick() + " air=" + z.getAirSupply() + " hp=" + z.getHealth() + " cursed=" + Curses.has(z, Curse.STOLEN_BREATH) + " burning=" + z.isOnFire() + " sky=" + h.getLevel().canSeeSky(z.blockPosition()) + " day=" + h.getLevel().isDay() + " z=" + z.position()); if (z.getHealth() >= 20) h.fail("the zombie should drown on dry land, air " + z.getAirSupply()); })
                 .thenSucceed();
     }
 

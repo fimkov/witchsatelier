@@ -828,6 +828,7 @@ public final class VisualCheck {
         // items exist only once registration is over, after init() ran in the mod's constructor
         SHOTS.addAll(ItemShots.shots());
         SHOTS.addAll(BookShots.shots());
+        SHOTS.addAll(BookAnimShots.shots());
         SHOTS.addAll(GadgetShots.shots());
         SHOTS.addAll(VaporShots.shots());
         String want = System.getProperty("witchsatelier.visualcheck", "all");
@@ -1074,6 +1075,7 @@ public final class VisualCheck {
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
+        if (BookAnimShots.owns(now)) BookAnimShots.clientTick(mc, now, timer);
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
         if (VaporShots.owns(now)) VaporShots.clientTick(mc, now, timer);
         if (RecruitShots.owns(now)) RecruitShots.clientTick(mc, now, timer);
