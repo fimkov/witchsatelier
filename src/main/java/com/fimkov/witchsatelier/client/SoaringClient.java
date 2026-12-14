@@ -58,6 +58,13 @@ public final class SoaringClient {
                 liftOff = false;
                 takeoffFrom = v.y;
                 TakeoffFx.started(p.fallDistance);
+            } else if (!p.level().noCollision(p, p.getBoundingBox().move(0, -HOP_FROM, 0))) {
+                // the heels clicked on or just over the ground: always the same spring up, however high the jump
+                // before it had carried her by the time the shoes came on
+                TakeoffFx.lifted(p);
+                takeoff = TakeoffCurve.GUST_AT;
+                takeoffFrom = 0;
+                liftOff = true;
             }
         }
 
@@ -68,14 +75,7 @@ public final class SoaringClient {
             return;
         }
         if (!p.onGround()) airborne++;
-        // on the shoes she hovers rather than stands (onGround stays false): rising from just above the ground is a lift-off
-        if (vertical > 0 && !rising && takeoff < 0 && !p.level().noCollision(p, p.getBoundingBox().move(0, -0.6, 0))) {
-            // a tap of jump throws her a few blocks up rather than one: the gust of a takeoff, without its catch
-            TakeoffFx.lifted(p);
-            takeoff = TakeoffCurve.GUST_AT;
-            takeoffFrom = 0;
-            liftOff = true;
-        }
+        // in flight, jump and sneak rise and sink smoothly, as in creative: the spring up is the takeoff's alone
         rising = vertical > 0;
         double yaw = Math.toRadians(p.getYRot());
         Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)), leftward = new Vec3(Math.cos(yaw), 0, Math.sin(yaw));
@@ -93,7 +93,7 @@ public final class SoaringClient {
 
         double nx = v.x + (want.x - v.x) * 0.3, nz = v.z + (want.z - v.z) * 0.3;
         if (takeoff >= 0) {
-            double peak = liftOff ? Math.max(LIFT_PEAK, TakeoffCurve.peak(speed * 0.75)) : TakeoffCurve.peak(speed * 0.75);
+            double peak = liftOff ? LIFT_PEAK : TakeoffCurve.peak(speed * 0.75);
             rise = TakeoffCurve.rise(takeoff, takeoffFrom, peak, want.y);
             if (!liftOff) TakeoffFx.tick(p, takeoff);
             if (++takeoff >= TakeoffCurve.LENGTH) takeoff = -1;
@@ -110,8 +110,10 @@ public final class SoaringClient {
     /** Share of the easy pace she drifts at across the air with no heel seal to drive her. */
     private static final double HOVER_DRIFT = 0.3;
 
-    /** The climb (blocks a tick) a lift-off from the ground starts with: a tap of jump carries her about three and a half blocks up. */
-    private static final double LIFT_PEAK = com.fimkov.witchsatelier.spell.SoaringSpeed.CAP;
+    /** The climb (blocks a tick) the takeoff from the ground starts with: it carries her about two and a half blocks up. */
+    private static final double LIFT_PEAK = 0.7;
+    /** How far over the ground the heels may click for the takeoff's spring up. */
+    private static final double HOP_FROM = 2.0;
 
     /** How far the local witch is crouched for a takeoff's wind-up, 0 to 1 (third-person pose). */
     public static float crouch(net.minecraft.world.entity.Entity e) {

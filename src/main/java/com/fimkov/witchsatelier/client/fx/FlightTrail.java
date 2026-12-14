@@ -1,7 +1,6 @@
 package com.fimkov.witchsatelier.client.fx;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.player.Player;
@@ -10,43 +9,67 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
-import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * The heel seal's wake: while it drives a witch through the air, each foot draws a ribbon of green light behind it,
- * a few thin bright strands that spread a little as they fade, with sparks scattered along them, the look of the
- * sylph shoes' push in the anime. When the heels click, a burst of green light flares from the soles.
+ * The heel seal's push, as the anime draws the sylph shoes: each time the heel seal throws its witch forward (the
+ * takeoff, setting off from slow, a sharp turn), dashed rings of green light burst round her feet and a sheaf of many
+ * short, thin neon dashes streams from her heels along the way she is thrown. No dash joins the next and none is
+ * ruled straight: each wavers a little. They stay where they were drawn, sweep aside and curl as the wind they ride
+ * spreads, and thin out into dots as they fade. While she only cruises, hovers or lands nothing is drawn: the light
+ * is the push's alone.
  */
 public final class FlightTrail {
     private FlightTrail() {}
 
-    /** Ticks a point of the wake lasts, and the most points one foot keeps. */
-    private static final int LIFE = 16, MAX = 40;
-    /** The wake: green halo, bright core, sparks. */
-    private static final int HALO = 0x1EFF2E, CORE = 0x8CFF6E, SPARK = 0x7CFF5A;
+    /** Ticks one push keeps drawing, ticks a dash lasts, lanes in a sheaf. */
+    private static final int PUSH = 9, LIFE = 22, STRANDS = 26;
+    /** Near-white core, neon green body round it, green bloom. */
+    private static final int CORE = 0xEEFFE0, BODY = 0x52FF48, BLOOM = 0x2CFF3C;
+    private static final int PASSES = 3;
 
-    private record Point(Vec3 at, int born) {}
+    /** A point the heels passed while a push drew: where, when, and the way she went. */
+    private record Point(Vec3 at, float born, Vec3 dir) {}
 
     private static final class Wake {
-        final ArrayDeque<Point>[] feet = new ArrayDeque[] {new ArrayDeque<Point>(), new ArrayDeque<Point>()};
-        int burstAt = -100;
+        final List<List<Point>> sheaves = new ArrayList<>();
+        final List<Integer> seeds = new ArrayList<>();
+        List<Point> drawing;
+        int pushAt = -100, ringsAt = -100;
+        Vec3 ringsAtPos = Vec3.ZERO, ringsDir = new Vec3(0, 0, 1);
+        Vec3 lastVel = Vec3.ZERO;
+        int seed;
     }
 
     private static final Map<Player, Wake> WAKES = new WeakHashMap<>();
     private static int clock;
 
-    /** The heels clicked for a takeoff: green light bursts from the soles. */
+    /** The heel seal threw her (the heels clicked for a takeoff): rings burst and the dashes start. */
     public static void burst(Player p) {
-        WAKES.computeIfAbsent(p, k -> new Wake()).burstAt = clock;
+        push(WAKES.computeIfAbsent(p, k -> new Wake()), p);
     }
 
-    private static Vec3 foot(Player p, int side, float pt) {
-        double yaw = Math.toRadians(p.yBodyRotO + (p.yBodyRot - p.yBodyRotO) * pt);
-        double rx = Math.cos(yaw) * 0.12 * side, rz = Math.sin(yaw) * 0.12 * side;
-        Vec3 at = p.getPosition(pt);
-        return new Vec3(at.x + rx, at.y + 0.08, at.z + rz);
+    private static void push(Wake w, Player p) {
+        if (clock - w.pushAt < 4) return;
+        w.pushAt = clock;
+        w.ringsAt = clock;
+        w.ringsAtPos = p.position().add(0, 0.15, 0);
+        Vec3 v = p.getDeltaMovement();
+        w.ringsDir = v.lengthSqr() > 1e-4 ? v.normalize() : new Vec3(0, 1, 0);
+        sheaf(w);
+        com.fimkov.witchsatelier.client.SoleSeals.flashHeels(p);
+    }
+
+    /** A new sheaf of streaks, carrying on from the end of the last so the stream has no seam. */
+    private static void sheaf(Wake w) {
+        List<Point> next = new ArrayList<>();
+        if (w.drawing != null && !w.drawing.isEmpty()) next.add(w.drawing.get(w.drawing.size() - 1));
+        w.drawing = next;
+        w.sheaves.add(next);
+        w.seeds.add(++w.seed);
     }
 
     public static void tick(ClientTickEvent.Post e) {
@@ -54,21 +77,41 @@ public final class FlightTrail {
         if (mc.level == null || mc.isPaused()) return;
         clock++;
         for (Player p : mc.level.players()) {
-            boolean driving = SpellFxClient.soaring(p) && !SpellFxClient.soarHover(p)
-                    && Math.hypot(p.getX() - p.xo, p.getZ() - p.zo) + Math.abs(p.getY() - p.yo) * 0.5 > 0.12;
+            boolean driving = SpellFxClient.soaring(p) && !SpellFxClient.soarHover(p);
             Wake w = WAKES.get(p);
-            if (driving && w == null) WAKES.put(p, w = new Wake());
+            Vec3 vel = p.position().subtract(p.xo, p.yo, p.zo);
+            if (driving) {
+                if (w == null) WAKES.put(p, w = new Wake());
+                // the heel seal throws her when she sets off from slow or swings hard round: a push
+                Vec3 flatNow = new Vec3(vel.x, 0, vel.z), flatThen = new Vec3(w.lastVel.x, 0, w.lastVel.z);
+                double gain = flatNow.length() - flatThen.length();
+                double turn = flatNow.lengthSqr() > 0.04 && flatThen.lengthSqr() > 0.04
+                        ? Math.acos(Math.max(-1, Math.min(1, flatNow.normalize().dot(flatThen.normalize())))) : 0;
+                if (gain > 0.06 || turn > 0.35) push(w, p);
+            }
             if (w == null) continue;
-            for (int side = 0; side < 2; side++) {
-                ArrayDeque<Point> q = w.feet[side];
-                while (!q.isEmpty() && clock - q.peekFirst().born() > LIFE) q.pollFirst();
-                if (driving) {
-                    q.addLast(new Point(foot(p, side == 0 ? -1 : 1, 1), clock));
-                    while (q.size() > MAX) q.pollFirst();
-                }
+            w.lastVel = vel;
+            // while the heel seal drives her on she is pushed all the time, and the streaks keep coming; hovering,
+            // only rising or sinking, or coming down to land, nothing drives her and nothing is drawn
+            boolean pushed = driving && Math.hypot(vel.x, vel.z) > 0.15;
+            if (pushed && (w.drawing == null || w.drawing.size() >= PUSH * 2)) sheaf(w);
+            if (w.drawing != null) {
+                if ((pushed || clock - w.pushAt <= PUSH) && vel.lengthSqr() > 1e-4) {
+                    // two points a tick, so each dash can be short
+                    Vec3 from = new Vec3(p.xo, p.yo + 0.12, p.zo), to = p.position().add(0, 0.12, 0);
+                    w.drawing.add(new Point(from.lerp(to, 0.5), clock - 0.5f, vel.normalize()));
+                    w.drawing.add(new Point(to, clock, vel.normalize()));
+                } else w.drawing = null;
+            }
+            final Wake fw = w;
+            for (int i = w.sheaves.size() - 1; i >= 0; i--) {
+                List<Point> s = w.sheaves.get(i);
+                boolean gone = s.isEmpty() ? fw.drawing != s : clock - s.get(s.size() - 1).born() > LIFE;
+                if (gone) { w.sheaves.remove(i); w.seeds.remove(i); }
             }
         }
-        WAKES.entrySet().removeIf(en -> en.getValue().feet[0].isEmpty() && en.getValue().feet[1].isEmpty() && clock - en.getValue().burstAt > 20);
+        WAKES.entrySet().removeIf(en -> en.getValue().sheaves.isEmpty() && clock - en.getValue().ringsAt > 20
+                && !SpellFxClient.soaring(en.getKey()));
     }
 
     public static void render(RenderLevelStageEvent e) {
@@ -76,105 +119,126 @@ public final class FlightTrail {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Camera cam = e.getCamera();
-        Vec3 eye = cam.getPosition();
+        Vec3 eye = e.getCamera().getPosition();
         Matrix4f m = e.getPoseStack().last().pose();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.GLOW);
         float now = clock + pt;
-        for (Map.Entry<Player, Wake> en : WAKES.entrySet()) {
-            Player p = en.getKey();
-            Wake w = en.getValue();
-            for (int side = 0; side < 2; side++) {
-                ArrayDeque<Point> q = w.feet[side];
-                if (q.size() < 2) continue;
-                Point[] pts = q.toArray(new Point[0]);
-                // the newest point follows the foot between ticks, so the wake never lags behind the shoe
-                boolean live = SpellFxClient.soaring(p) && now - pts[pts.length - 1].born() < 2;
-                Vec3 head = live ? foot(p, side == 0 ? -1 : 1, pt) : pts[pts.length - 1].at();
-                wake(vc, m, eye, pts, head, now, side);
-            }
-            float b = (now - w.burstAt) / 9f;
-            if (b >= 0 && b < 1) burst(vc, m, eye, p.getPosition(pt).add(0, 0.05, 0), b);
-        }
-        buffers.endBatch(WitchRenderTypes.GLOW);
-    }
-
-    /** Three strands for one foot, each a ribbon facing the eye, spreading apart and fading toward the tail. */
-    private static void wake(VertexConsumer vc, Matrix4f m, Vec3 eye, Point[] pts, Vec3 head, float now, int side) {
-        int n = pts.length;
-        for (int strand = 0; strand < 3; strand++) {
-            double lane = (strand - 1) * 0.055;
-            for (int i = 1; i < n; i++) {
-                Vec3 a = i == 1 ? pts[0].at() : pts[i - 1].at();
-                Vec3 b = i == n - 1 ? head : pts[i].at();
-                float ageA = (now - pts[i - 1].born()) / LIFE, ageB = (now - pts[i].born()) / LIFE;
-                if (ageA >= 1) continue;
-                Vec3 dir = b.subtract(a);
-                if (dir.lengthSqr() < 1e-6) continue;
-                Vec3 across = dir.cross(a.subtract(eye)).normalize();
-                // older light spreads out: the strands part as the wake drifts
-                // and sway a little, a slow curl along the wake rather than a ruled line
-                double curlA = Math.sin(pts[i - 1].born() * 0.35 + strand * 2.1) * 0.06 * ageA, curlB = Math.sin(pts[i].born() * 0.35 + strand * 2.1) * 0.06 * ageB;
-                Vec3 offA = across.scale(lane * (1 + ageA * 3.5) + curlA), offB = across.scale(lane * (1 + ageB * 3.5) + curlB);
-                float fa = fade(ageA), fb = fade(ageB);
-                ribbon(vc, m, eye, a.add(offA), b.add(offB), across, 0.16f * (1 - ageA * 0.4f), 0.16f * (1 - ageB * 0.4f), HALO, 0.32f * fa, 0.32f * fb);
-                ribbon(vc, m, eye, a.add(offA), b.add(offB), across, 0.05f, 0.05f, HALO, 0.55f * fa, 0.55f * fb);
-                ribbon(vc, m, eye, a.add(offA), b.add(offB), across, 0.022f, 0.022f, CORE, 0.95f * fa, 0.95f * fb);
-                // sparks: a few points along the wake, set by where they are so they keep still as it drifts
-                int seed = (pts[i].born() * 7 + strand * 13 + side * 29) & 31;
-                if (seed < 3 && ageB < 0.85f) {
-                    Vec3 s = b.add(offB.scale(2.2)).add(0, (seed - 1) * 0.04 + ageB * 0.15, 0);
-                    spark(vc, m, eye, s, across, 0.035f * (1 - ageB), SPARK, 0.9f * fb);
+        // the bloom first, added to what is behind it; then the cores over it, solid enough to read on a bright sky
+        for (int pass = 0; pass < PASSES; pass++) {
+            var type = pass == 0 ? WitchRenderTypes.GLOW : WitchRenderTypes.VEIL;
+            VertexConsumer vc = buffers.getBuffer(type);
+            for (Map.Entry<Player, Wake> en : WAKES.entrySet()) {
+                Wake w = en.getValue();
+                for (int i = 0; i < w.sheaves.size(); i++) {
+                    List<Point> s = w.sheaves.get(i);
+                    if (s.size() >= 2) sheaf(vc, m, eye, s, now, w.seeds.get(i) * 31 + en.getKey().getId(), pass);
                 }
+                float r = (now - w.ringsAt) / 10f;
+                if (r >= 0 && r < 1) rings(vc, m, eye, w.ringsAtPos, w.ringsDir, r, pass);
+            }
+            buffers.endBatch(type);
+        }
+    }
+
+    /**
+     * A sheaf of short separate dashes along one push's path. Each lane runs round the path at its own distance,
+     * and is cut into dashes of its own lengths; each dash bows and wavers a little rather than being ruled.
+     */
+    private static void sheaf(VertexConsumer vc, Matrix4f m, Vec3 eye, List<Point> pts, float now, int seed, int pass) {
+        int n = pts.size();
+        for (int k = 0; k < STRANDS; k++) {
+            double ang = hash(seed, k, 1) * Math.PI * 2, rad = 0.05 + hash(seed, k, 2) * 0.4;
+            float h3 = hash(seed, k, 3);
+            float width = 0.008f + h3 * h3 * 0.022f;
+            // a lane takes only part of the push, so the sheaf has ragged ends
+            float from = hash(seed, k, 4) * 0.4f, to = 1 - hash(seed, k, 5) * 0.35f;
+            Vec3 pl = null, pr = null;
+            float pa = 0;
+            int dash = -1;
+            for (int i = 0; i < n; i++) {
+                Point p = pts.get(i);
+                float u = i / (float) (n - 1);
+                float age = Math.max(0, (now - p.born()) / LIFE);
+                // dashes two to four points long with a gap after each, set by the lane, so they keep still
+                double len = 2.0 + hash(seed, k, 6) * 2.5, run = (i + k * 3) / len;
+                int slot = (int) Math.floor(run);
+                float keep = hash(seed, k * 97 + slot, 7);
+                boolean on = u >= from && u <= to && age < 1 && keep > 0.38f + age * 0.35f;
+                if (!on) { pl = null; continue; }
+                if (slot != dash) { pl = null; dash = slot; }
+                Vec3 dir = p.dir();
+                Vec3 side = dir.cross(new Vec3(0, 1, 0));
+                if (side.lengthSqr() < 1e-4) side = new Vec3(1, 0, 0);
+                side = side.normalize();
+                Vec3 up = side.cross(dir).normalize();
+                // the lane round the path, swept aside and curling one way as the wind it rides spreads,
+                // and wavering a little point to point
+                double sweep = age * age * 1.2, curl = ang + age * 1.8;
+                double rr = rad * (1 + age * 1.6) + (hash(seed, k * 131 + i, 8) - 0.5) * 0.06;
+                Vec3 c = p.at().add(side.scale(Math.cos(curl) * rr + sweep * 0.6)).add(up.scale(Math.sin(curl) * rr + sweep * 0.3));
+                float a = (1 - age) * Math.min(1, (u - from) * 10 + 0.2f);
+                Vec3 next = i + 1 < n ? pts.get(i + 1).at() : p.at().add(dir);
+                Vec3 across = next.subtract(p.at()).cross(c.subtract(eye));
+                across = across.lengthSqr() < 1e-8 ? up : across.normalize();
+                // a dash is thickest in its middle and comes to a point at both ends
+                float mid = (float) Math.max(0.05, Math.sin(Math.PI * (run - slot)));
+                float w = width * (pass == 0 ? 7 : pass == 1 ? 2.4f : 1) * (1 - age * 0.4f) * mid;
+                Vec3 hw = across.scale(w / 2);
+                Vec3 l = c.subtract(hw), r = c.add(hw);
+                int rgb = pass == 0 ? BLOOM : pass == 1 ? BODY : CORE;
+                float alpha = pass == 0 ? a * 0.3f : pass == 1 ? a * 0.85f : a;
+                if (pl != null) {
+                    vertex(vc, m, eye, pl, rgb, pa);
+                    vertex(vc, m, eye, pr, rgb, pa);
+                    vertex(vc, m, eye, r, rgb, alpha);
+                    vertex(vc, m, eye, l, rgb, alpha);
+                }
+                pl = l;
+                pr = r;
+                pa = alpha;
             }
         }
     }
 
-    private static float fade(float age) {
-        float t = Math.max(0, 1 - age);
-        return t * t * (3 - 2 * t);
-    }
-
-    /** Green light flaring out of the soles: a ring spreading round the feet and fading as it goes. */
-    private static void burst(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 c, float t) {
-        float grow = 1 - (1 - t) * (1 - t);
-        double r = 0.3 + 1.6 * grow;
-        float a = (1 - t) * (t < 0.1f ? t / 0.1f : 1);
-        int seg = 40;
-        for (int i = 0; i < seg; i++) {
-            double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
-            Vec3 p0 = c.add(Math.cos(a0) * r, 0, Math.sin(a0) * r), p1 = c.add(Math.cos(a1) * r, 0, Math.sin(a1) * r);
-            Vec3 out0 = new Vec3(Math.cos(a0), 0, Math.sin(a0));
-            quadFlat(vc, m, eye, p0, p1, out0, 0.14 * (1 - t) + 0.03, HALO, 0.5f * a);
-            quadFlat(vc, m, eye, p0, p1, out0, 0.035, CORE, 0.95f * a);
+    /** Dashed rings of light bursting round her feet, square to the way she is thrown, spreading as they fade. */
+    private static void rings(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 c, Vec3 dir, float t, int pass) {
+        Vec3 side = dir.cross(new Vec3(0, 1, 0));
+        if (side.lengthSqr() < 1e-4) side = new Vec3(1, 0, 0);
+        side = side.normalize();
+        Vec3 up = side.cross(dir).normalize();
+        float grow = 1 - (1 - t) * (1 - t) * (1 - t);
+        float fade = (1 - t) * Math.min(1, t * 10);
+        for (int ring = 0; ring < 3; ring++) {
+            double r = (0.35 + ring * 0.28) * (0.6 + grow * 1.2);
+            Vec3 at = c.subtract(dir.scale(ring * 0.25 * grow));
+            int seg = 48;
+            for (int i = 0; i < seg; i++) {
+                // dashes: a long arc, then a gap, turning a little each ring
+                if (((i + ring * 5) % 12) >= 8 + ring) continue;
+                double a0 = i * Math.PI * 2 / seg + ring * 0.6 + t * (ring % 2 == 0 ? 0.8 : -0.8), a1 = a0 + Math.PI * 2 / seg;
+                Vec3 p0 = at.add(side.scale(Math.cos(a0) * r)).add(up.scale(Math.sin(a0) * r));
+                Vec3 p1 = at.add(side.scale(Math.cos(a1) * r)).add(up.scale(Math.sin(a1) * r));
+                Vec3 across = p1.subtract(p0).cross(p0.subtract(eye)).normalize();
+                double w = (pass == 0 ? 0.22 : pass == 1 ? 0.06 : 0.022) * (1 - ring * 0.2);
+                Vec3 o = across.scale(w / 2);
+                int rgb = pass == 0 ? BLOOM : pass == 1 ? BODY : CORE;
+                float a = (pass == 0 ? 0.45f : pass == 1 ? 0.85f : 1f) * fade * (1 - ring * 0.2f);
+                vertex(vc, m, eye, p0.subtract(o), rgb, a);
+                vertex(vc, m, eye, p0.add(o), rgb, a);
+                vertex(vc, m, eye, p1.add(o), rgb, a);
+                vertex(vc, m, eye, p1.subtract(o), rgb, a);
+            }
         }
     }
 
-    private static void ribbon(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 a, Vec3 b, Vec3 across, float wa, float wb,
-                               int rgb, float alphaA, float alphaB) {
-        Vec3 da = across.scale(wa / 2), db = across.scale(wb / 2);
-        vertex(vc, m, eye, a.subtract(da), rgb, alphaA);
-        vertex(vc, m, eye, a.add(da), rgb, alphaA);
-        vertex(vc, m, eye, b.add(db), rgb, alphaB);
-        vertex(vc, m, eye, b.subtract(db), rgb, alphaB);
-    }
-
-    private static void spark(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 c, Vec3 across, float size, int rgb, float alpha) {
-        Vec3 up = across.cross(c.subtract(eye)).normalize().scale(size);
-        Vec3 side = across.scale(size);
-        vertex(vc, m, eye, c.subtract(side), rgb, alpha);
-        vertex(vc, m, eye, c.add(up), rgb, alpha);
-        vertex(vc, m, eye, c.add(side), rgb, alpha);
-        vertex(vc, m, eye, c.subtract(up), rgb, alpha);
-    }
-
-    private static void quadFlat(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 p0, Vec3 p1, Vec3 out, double w, int rgb, float alpha) {
-        Vec3 o = out.scale(w / 2);
-        vertex(vc, m, eye, p0.subtract(o), rgb, alpha);
-        vertex(vc, m, eye, p0.add(o), rgb, alpha);
-        vertex(vc, m, eye, p1.add(o), rgb, alpha);
-        vertex(vc, m, eye, p1.subtract(o), rgb, alpha);
+    private static float hash(int seed, int k, int salt) {
+        int h = seed * 0x9E3779B1 + k * 0x85EBCA77 + salt * 0xC2B2AE3D;
+        h ^= h >>> 15;
+        h *= 0x2C1B3C6D;
+        h ^= h >>> 12;
+        h *= 0x297A2D39;
+        h ^= h >>> 15;
+        return (h & 0xFFFF) / 65535f;
     }
 
     private static void vertex(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 p, int rgb, float alpha) {

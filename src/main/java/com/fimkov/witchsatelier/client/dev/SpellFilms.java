@@ -111,6 +111,8 @@ final class SpellFilms {
         out.add(styled(inkFlashShot(), "wha_inkflash_plain", drawn));
         out.add(styled(liftFilm(), "wha_liftoff", drawn));
         out.add(styled(flightFilm(), "wha_flight", drawn));
+        out.add(styled(flightFilm(true), "wha_wake_night", drawn));
+        out.add(styled(flightFilm(false), "wha_wake_day", drawn));
         for (String name : List.of("fire_bolts", "water_jet", "wall_of_wind", "lantern", "pillar_of_flame", "spilling_water")) {
             var r = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
             if (r == null) continue;
@@ -319,8 +321,12 @@ final class SpellFilms {
      * platform (a hard landing): the speed lines, the turn burst and the landing burst.
      */
     private static VisualCheck.Shot flightFilm() {
+        return flightFilm(false);
+    }
+
+    private static VisualCheck.Shot flightFilm(boolean night) {
         Consumer<ServerLevel> setup = l -> {
-            stage(l, false);
+            stage(l, night);
             var p = VisualCheck.player(l.getServer());
             if (p != null) flightShoes(p);
         };
@@ -344,10 +350,12 @@ final class SpellFilms {
                 mc.player.xRotO = 15;
                 mc.options.keyUp.setDown(t > joinAt && t < sinkAt + 12);
                 mc.options.keyShift.setDown(t >= sinkAt && t < sinkAt + 12);
-                mc.options.keyJump.setDown(false);
+                mc.options.keyJump.setDown(t >= 26 && t < 36);
             });
-            if (t % 4 == 0 && t > joinAt && t < 90)
-                WitchsAtelier.LOGGER.info("[visualcheck] flight t{}: at {} speed {}", t, p.position(),
+            if (t > joinAt && t < 90)
+                WitchsAtelier.LOGGER.info("[visualcheck] flight t{}: y {} vy {} speed {}", t,
+                        String.format(java.util.Locale.ROOT, "%.2f", p.getY()),
+                        String.format(java.util.Locale.ROOT, "%.3f", mc.player == null ? 0 : mc.player.getDeltaMovement().y),
                         String.format(java.util.Locale.ROOT, "%.2f", p.getDeltaMovement().length()));
         };
         return new VisualCheck.Shot("film_flight", 10, setup, new Vec3(0.5, 224.5, 12.5), 180, 15, false, 110, during);

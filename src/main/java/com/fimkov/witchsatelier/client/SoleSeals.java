@@ -34,7 +34,7 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
     }
 
     /** How the seals light up, for the visual check's variants: 0 a steady glow, 1 light tracing the lines, 2 traced with a ring below her. */
-    public static int look = 2;
+    public static int look = 1;
 
     /**
      * Per witch: {glow 0..1, ticks since the heels clicked (or a large number), phase of the light running along the
@@ -48,6 +48,11 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
         float[] s = state(e);
         s[1] = 0;
         if (e instanceof net.minecraft.world.entity.player.Player p) com.fimkov.witchsatelier.client.fx.FlightTrail.burst(p);
+    }
+
+    /** The heel seal pushed: the seals flash as for a click, with nothing else set going. */
+    public static void flashHeels(Entity e) {
+        state(e)[1] = 0;
     }
 
     /** Ticks since this witch's heels last clicked, or a large number. */
