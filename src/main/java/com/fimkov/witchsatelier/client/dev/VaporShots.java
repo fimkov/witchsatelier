@@ -56,6 +56,8 @@ final class VaporShots {
             out.add(new VisualCheck.Shot("vapor_3p_side_" + pose, 100, l -> hold(l, false, true), side, yaw(side), pitch(side), false));
         }
         out.add(new VisualCheck.Shot("vapor_film_fp", 30, l -> { hold(l, false, false); pit(l); }, EYE, 90, 10, true, 330, VaporShots::fpFilm));
+        out.add(new VisualCheck.Shot("vapor_film_cauldron", 30, l -> { hold(l, false, false); cauldron(l); }, EYE, 180, 10, true, 220,
+                VaporShots::cauldronFilm));
         Vec3 film = new Vec3(1.9, BASE.getY() + 2.4, 2.7);
         out.add(new VisualCheck.Shot("vapor_film_3p", 30, l -> hold(l, false, true), film, yaw(film), pitch(film), false, 270,
                 VaporShots::thirdFilm));
@@ -86,7 +88,12 @@ final class VaporShots {
         p.getCooldowns().removeCooldown(ModItems.VAPOR_BUBBLE.get());
         p.setItemSlot(EquipmentSlot.MAINHAND, watcher ? ItemStack.EMPTY : new ItemStack(ModItems.VAPOR_BUBBLE.get()));
         p.setItemSlot(EquipmentSlot.OFFHAND, torch ? new ItemStack(Items.TORCH) : ItemStack.EMPTY);
-        if (!watcher) p.getInventory().setItem(5, new ItemStack(Items.GLASS_BOTTLE, 4));
+        if (!watcher) p.getInventory().setItem(5, new ItemStack(Items.GLASS_BOTTLE, 2));
+    }
+
+    /** An empty cauldron on the floor just in front of her, for the stream to fill. */
+    private static void cauldron(ServerLevel l) {
+        l.setBlock(BASE.offset(0, 1, -1), Blocks.CAULDRON.defaultBlockState(), 3);
     }
 
     /** A drop off the platform's west side, out of reach below, so a pour there goes into a bottle. */
@@ -187,6 +194,21 @@ final class VaporShots {
                     : ease(t, 142, 154, 12, 54) - ease(t, 262, 274, 0, 42);
             mc.player.setXRot(pitch);
             mc.player.setYRot(ease(t, 122, 138, 90, 180));
+        });
+    }
+
+    /**
+     * First person over a cauldron: open, gather, tip into it and keep pouring while it fills level by level (once
+     * full, the stream goes into the two bottles she carries, then runs over), look up, let go.
+     */
+    private static void cauldronFilm(ServerLevel l, int t) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (mc.player == null) return;
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.options.keyUse.setDown(t >= 12 && t < 196);
+            mc.player.setXRot(ease(t, 74, 86, 12, 56) - ease(t, 172, 184, 0, 44));
+            mc.player.setYRot(180);
         });
     }
 

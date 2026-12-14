@@ -54,6 +54,7 @@ public final class WitchsAtelier {
         ModStructures.PIECES.register(modBus);
         MagicTrigger.TRIGGERS.register(modBus);
         ModSounds.SOUNDS.register(modBus);
+        if (com.fimkov.witchsatelier.gametest.TestTanks.enabled()) modBus.addListener(com.fimkov.witchsatelier.gametest.TestTanks::register);
         modBus.addListener(ModEntities::attributes);
         modBus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(PageDispensing::register));
         modBus.addListener(ModEntities::spawnPlacements);
