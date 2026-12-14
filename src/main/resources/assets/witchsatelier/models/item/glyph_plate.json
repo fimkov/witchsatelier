@@ -1,7 +1,7 @@
 {
   "loader": "neoforge:separate_transforms",
   "base": {
-    "parent": "witchsatelier:item/gadget/glyph_plate_v1_3d"
+    "parent": "witchsatelier:item/gadget/glyph_plate_3d"
   },
   "perspectives": {
     "gui": {
@@ -10,19 +10,5 @@
         "layer0": "witchsatelier:item/glyph_plate"
       }
     }
-  },
-  "overrides": [
-    {
-      "predicate": {
-        "witchsatelier:look": 2
-      },
-      "model": "witchsatelier:item/glyph_plate_v2"
-    },
-    {
-      "predicate": {
-        "witchsatelier:look": 3
-      },
-      "model": "witchsatelier:item/glyph_plate_v3"
-    }
-  ]
+  }
 }

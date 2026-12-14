@@ -26,9 +26,6 @@ import net.neoforged.neoforge.client.event.RenderHandEvent;
 public final class BangleHands {
     private BangleHands() {}
 
-    /** Which look the bangle is drawn in (1..3). */
-    public static int look = 1;
-
     private static final double[] RAISE = new double[2], RAISE_V = new double[2];
 
     static void onRenderHand(RenderHandEvent e) {

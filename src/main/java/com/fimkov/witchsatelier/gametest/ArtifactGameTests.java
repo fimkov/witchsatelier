@@ -11,7 +11,6 @@ import com.fimkov.witchsatelier.item.artifact.Awakening;
 import com.fimkov.witchsatelier.item.artifact.DoorknobItem;
 import com.fimkov.witchsatelier.item.artifact.DoorknobLinks;
 import com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem;
-import com.fimkov.witchsatelier.item.artifact.Mailroom;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.mojang.authlib.GameProfile;
@@ -57,7 +56,7 @@ public final class ArtifactGameTests {
     private ArtifactGameTests() {}
 
     private static List<Item> newArtifacts() {
-        return List.of(ModItems.DOORKNOB.get(), ModItems.GUIDANCE_ORB.get(), ModItems.FLUTTERGRAM.get());
+        return List.of(ModItems.DOORKNOB.get(), ModItems.GUIDANCE_ORB.get());
     }
 
     private static void floor(GameTestHelper h) {
@@ -112,16 +111,16 @@ public final class ArtifactGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void oneDrawingWakesAPairOfKnobsAndAStackOfBirds(GameTestHelper h) {
+    public static void oneDrawingWakesAPairOfKnobs(GameTestHelper h) {
         @SuppressWarnings("removal")
         ServerPlayer player = h.makeMockServerPlayerInLevel();
         ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
         InkPenItem.setLoaded(pen, InkType.CONJURING, 256);
         player.setItemInHand(InteractionHand.MAIN_HAND, pen);
-        for (Item item : List.of(ModItems.DOORKNOB.get(), ModItems.FLUTTERGRAM.get())) {
+        for (Item item : List.of(ModItems.DOORKNOB.get())) {
             Awakening.Entry e = entry(item);
             ItemStack stack = Awakening.dormantStack(e);
-            stack.setCount(item == ModItems.DOORKNOB.get() ? 2 : 4);
+            stack.setCount(2);
             int count = stack.getCount();
             player.setItemInHand(InteractionHand.OFF_HAND, stack);
             for (var s : GlyphLibrary.draw(e.glyph(), RandomSource.create(5), false, InkType.CONJURING).strokes())
@@ -257,56 +256,6 @@ public final class ArtifactGameTests {
         orb.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
         p.setShiftKeyDown(false);
         if (orb.has(ModComponents.FRAGMENT.get()) || !p.getOffhandItem().is(Items.LODESTONE)) h.fail("sneak-using it again should shake the lodestone out");
-        h.succeed();
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 400)
-    public static void aFluttergramCarriesTheLetterToItsAddressee(GameTestHelper h) {
-        floor(h);
-        String t = tag(h);
-        ServerPlayer from = player(h, "wa_from" + t, new Vec3(2.5, 1, 2.5));
-        ServerPlayer to = player(h, "wa_to" + t, new Vec3(8.5, 1, 8.5));
-        ItemStack birds = new ItemStack(ModItems.FLUTTERGRAM.get(), 3);
-        birds.set(DataComponents.CUSTOM_NAME, Component.literal("WA_TO" + t));
-        ItemStack letter = new ItemStack(Items.WRITABLE_BOOK);
-        letter.set(DataComponents.CUSTOM_NAME, Component.literal("letter " + t));
-        from.setItemInHand(InteractionHand.MAIN_HAND, birds);
-        from.setItemInHand(InteractionHand.OFF_HAND, letter);
-        int before = Mailroom.inFlight(h.getLevel().getServer());
-        birds.use(h.getLevel(), from, InteractionHand.MAIN_HAND);
-        if (from.getMainHandItem().getCount() != 2) h.fail("one bird should fly off");
-        if (!from.getOffhandItem().isEmpty()) h.fail("the letter should go with it");
-        if (Mailroom.inFlight(h.getLevel().getServer()) != before + 1) h.fail("the letter should be in flight");
-        h.startSequence()
-                .thenWaitUntil(() -> {
-                    boolean got = false;
-                    for (ItemStack s : to.getInventory().items)
-                        if (s.is(Items.WRITABLE_BOOK) && ("letter " + t).equals(s.getHoverName().getString())) got = true;
-                    if (!got) h.fail("waiting for the fluttergram to land");
-                })
-                .thenExecute(() -> {
-                    for (ItemStack s : from.getInventory().items) if (s.is(Items.WRITABLE_BOOK)) h.fail("the sender should not keep a copy");
-                })
-                .thenSucceed();
-    }
-
-    @GameTest(template = "empty")
-    public static void aFluttergramWithNoOneToFindStaysInHand(GameTestHelper h) {
-        String t = tag(h);
-        ServerPlayer from = player(h, "wa_lone" + t, new Vec3(2.5, 1, 2.5));
-        ItemStack birds = new ItemStack(ModItems.FLUTTERGRAM.get(), 2);
-        birds.set(DataComponents.CUSTOM_NAME, Component.literal("nobody" + t));
-        from.setItemInHand(InteractionHand.MAIN_HAND, birds);
-        from.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.PAPER));
-        int before = Mailroom.inFlight(h.getLevel().getServer());
-        birds.use(h.getLevel(), from, InteractionHand.MAIN_HAND);
-        if (birds.getCount() != 2 || from.getOffhandItem().getCount() != 1) h.fail("a bird with no one to find should not fly");
-
-        birds.set(DataComponents.CUSTOM_NAME, Component.literal("wa_lone" + t));
-        from.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.DIAMOND));
-        birds.use(h.getLevel(), from, InteractionHand.MAIN_HAND);
-        if (birds.getCount() != 2 || from.getOffhandItem().getCount() != 1) h.fail("a fluttergram carries letters, not goods");
-        if (Mailroom.inFlight(h.getLevel().getServer()) != before) h.fail("nothing should be in flight");
         h.succeed();
     }
 }

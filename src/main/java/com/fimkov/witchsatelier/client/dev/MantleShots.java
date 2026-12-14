@@ -1,6 +1,5 @@
 package com.fimkov.witchsatelier.client.dev;
 
-import com.fimkov.witchsatelier.item.attire.WitchAttireItem;
 import com.fimkov.witchsatelier.registry.ModItems;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -17,16 +16,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The cloth mantles in every look, for choosing between them: worn by the player seen from the front and the back
- * ({@code mantle_<id>_<look>_front|back}), and filmed on someone else walking about
- * ({@code film_mantle_<id>_<look>_walk}); the Wingcloak also leaps, opens into a glide and lands
- * ({@code film_mantle_wingcloak_<look>_glide}).
+ * The cloth mantles: worn by the player seen from the front and the back ({@code mantle_<id>_front|back}), and
+ * filmed on someone else walking about ({@code film_mantle_<id>_walk}).
  */
 final class MantleShots {
     private MantleShots() {}
 
     private static final BlockPos BASE = VisualCheck.BASE;
-    private static final String[] IDS = {"wingcloak", "brimhat_mantle", "mirror_mantle"};
+    private static final String[] IDS = {"brimhat_mantle", "mirror_mantle"};
 
     static boolean owns(VisualCheck.Shot s) {
         return s.name().startsWith("mantle_") || s.name().startsWith("film_mantle_");
@@ -34,7 +31,6 @@ final class MantleShots {
 
     private static Item item(String id) {
         return switch (id) {
-            case "wingcloak" -> ModItems.WINGCLOAK.get();
             case "brimhat_mantle" -> ModItems.BRIMHAT_MANTLE.get();
             default -> ModItems.MIRROR_MANTLE.get();
         };
@@ -43,19 +39,14 @@ final class MantleShots {
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         Vec3 eye = new Vec3(0.5, 222.62, 0.5);
-        for (String id : IDS)
-            for (int look = 1; look <= 3; look++) {
-                int k = look;
-                Item it = item(id);
-                String n = "mantle_" + id + "_" + k;
-                out.add(new VisualCheck.Shot(n + "_front", 34, l -> wear(l, it, k), eye, 180, 8, false));
-                out.add(new VisualCheck.Shot(n + "_back", 34, l -> wear(l, it, k), eye, 180, 8, false));
-                out.add(new VisualCheck.Shot("film_" + n + "_walk", 20, l -> stage(l, k), new Vec3(0.1, 222.7, 4.6), 180, 6, true, 215,
-                        (l, t) -> walker(t, it, MantleShots::walkScript, false)));
-                if (id.equals("wingcloak"))
-                    out.add(new VisualCheck.Shot("film_" + n + "_glide", 20, l -> stage(l, k), new Vec3(0.1, 226.2, 4.4), 180, 38, true, 130,
-                            (l, t) -> walker(t, it, MantleShots::glideScript, true)));
-            }
+        for (String id : IDS) {
+            Item it = item(id);
+            String n = "mantle_" + id;
+            out.add(new VisualCheck.Shot(n + "_front", 34, l -> wear(l, it), eye, 180, 8, false));
+            out.add(new VisualCheck.Shot(n + "_back", 34, l -> wear(l, it), eye, 180, 8, false));
+            out.add(new VisualCheck.Shot("film_" + n + "_walk", 20, MantleShots::stage, new Vec3(0.1, 222.7, 4.6), 180, 6, true, 215,
+                    (l, t) -> walker(t, it, MantleShots::walkScript)));
+        }
         return out;
     }
 
@@ -66,8 +57,7 @@ final class MantleShots {
         l.setWeatherParameters(12000, 0, false, false);
     }
 
-    private static void wear(ServerLevel l, Item item, int look) {
-        WitchAttireItem.mantleLook = look;
+    private static void wear(ServerLevel l, Item item) {
         ground(l);
         var p = VisualCheck.player(l.getServer());
         if (p == null) return;
@@ -76,8 +66,7 @@ final class MantleShots {
         p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(item));
     }
 
-    private static void stage(ServerLevel l, int look) {
-        WitchAttireItem.mantleLook = look;
+    private static void stage(ServerLevel l) {
         ground(l);
         var p = VisualCheck.player(l.getServer());
         if (p != null) {
@@ -122,42 +111,20 @@ final class MantleShots {
         return new Beat(x, y, yaw, false);
     }
 
-    /** She runs in, leaps, opens the cloak into a glide (the gust throws her up), sails across and lands. */
-    private static Beat glideScript(int t, Beat b) {
-        double ground = BASE.getY() + 1;
-        double x = b.x, y = b.y;
-        boolean glide = b.glide;
-        if (t >= 10 && t < 22) x += 0.22;
-        if (t == 22) vy = 0.42;
-        if (t > 22 && !glide && y > ground) x += 0.14;
-        if (t == 28) glide = true;
-        if (glide) {
-            x += 0.045;
-            if (t == 29) vy = Math.max(vy, 0) + 0.28;
-            y += vy;
-            vy += (-0.035 - vy) * 0.1;
-            if (y <= ground) { y = ground; vy = 0; glide = false; }
-        } else {
-            y += vy;
-            if (y <= ground) { y = ground; vy = 0; } else vy = (vy - 0.08) * 0.98;
-        }
-        return new Beat(x, y, -90, glide);
-    }
-
     private static Beat beat;
 
-    private static void walker(int t, Item item, Script script, boolean flight) {
+    private static void walker(int t, Item item, Script script) {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             if (mc.level == null) return;
             double ground = BASE.getY() + 1;
             if (t == 1) {
                 mc.options.hideGui = true;
-                mc.options.fov().set(flight ? 62 : 48);
+                mc.options.fov().set(48);
                 if (walker != null) mc.level.removeEntity(walker.getId(), Entity.RemovalReason.DISCARDED);
                 walker = new RemotePlayer(mc.level, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("mantlewearer".getBytes()), "Wearer"));
                 walker.setId(Integer.MAX_VALUE - 92);
-                beat = new Beat(flight ? -5.0 : -2.4, ground, -90, false);
+                beat = new Beat(-2.4, ground, -90, false);
                 vy = 0;
                 walker.moveTo(beat.x, beat.y, 0.5, -90, 0);
                 walker.xo = beat.x; walker.yo = beat.y; walker.zo = 0.5;
@@ -173,7 +140,7 @@ final class MantleShots {
             walker.lerpTo(beat.x, beat.y, 0.5, beat.yaw, beat.glide ? 8 : 0, 1);
             walker.lerpHeadTo(beat.yaw, 1);
             walker.setOnGround(beat.y <= ground + 1e-4);
-            if (t >= (flight ? 127 : 212)) {
+            if (t >= 212) {
                 mc.options.hideGui = false;
                 mc.options.fov().set(70);
                 mc.level.removeEntity(walker.getId(), Entity.RemovalReason.DISCARDED);

@@ -9,7 +9,6 @@ import com.fimkov.witchsatelier.block.sealed.WashingBarrelBlock;
 import com.fimkov.witchsatelier.entity.BrimhatEntity;
 import com.fimkov.witchsatelier.entity.GlyphArrow;
 import com.fimkov.witchsatelier.entity.KnightMoralisEntity;
-import com.fimkov.witchsatelier.entity.SealchairEntity;
 import com.fimkov.witchsatelier.entity.Taboo;
 import com.fimkov.witchsatelier.entity.Witnesses;
 import com.fimkov.witchsatelier.glyph.GlyphService;
@@ -1387,29 +1386,13 @@ public final class GlyphGameTests {
         floor(h);
         h.setBlock(3, 1, 3, ModBlocks.GLOWSTONE_PATH.get());
         var pig = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
-        ServerPlayer player = mockPlayer(h);
-        h.setBlock(8, 1, 3, ModBlocks.SEALCHAIR.get().defaultBlockState());
         h.startSequence()
                 .thenExecuteAfter(10, () -> {
                     if (!h.getBlockState(new BlockPos(3, 1, 3)).getValue(GlowstonePathBlock.LIT)) h.fail("the path should glow under a step");
-
-                    h.useBlock(new BlockPos(8, 1, 3), player);
-                    if (!(player.getVehicle() instanceof SealchairEntity chair) || chair.getControllingPassenger() != player)
-                        h.fail("the sealchair should get up and carry its rider");
-                    else if (!h.getBlockState(new BlockPos(8, 1, 3)).isAir()) h.fail("the chair should leave its spot when it gets up");
                     pig.discard();
                 })
                 .thenExecuteAfter(60, () -> {
                     if (h.getBlockState(new BlockPos(3, 1, 3)).getValue(GlowstonePathBlock.LIT)) h.fail("the path should go dark again");
-                    player.stopRiding();
-                })
-                .thenExecuteAfter(3, () -> {
-                    if (!h.getLevel().getEntitiesOfClass(SealchairEntity.class, new AABB(h.absolutePos(new BlockPos(8, 1, 3))).inflate(4)).isEmpty())
-                        h.fail("an empty sealchair should not stay up and about");
-                    boolean block = false;
-                    for (BlockPos p : BlockPos.betweenClosed(new BlockPos(5, 0, 0), new BlockPos(10, 3, 6)))
-                        block |= h.getBlockState(p).is(ModBlocks.SEALCHAIR.get());
-                    if (!block) h.fail("the sealchair should settle back into a block");
                 })
                 .thenSucceed();
     }

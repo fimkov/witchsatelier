@@ -1,7 +1,6 @@
 package com.fimkov.witchsatelier.client.dev;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
-import com.fimkov.witchsatelier.client.BookLooks;
 import com.fimkov.witchsatelier.registry.ModItems;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -23,9 +22,9 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * The palm quire, the two grimoires and the arcane lens in each of their looks ({@link BookLooks}), for choosing one:
+ * The palm quire, the two grimoires and the arcane lens:
  * held in first person in either hand, held by someone seen from the front and from the side, lying on the ground,
- * and their icons. Shots are named {@code books_<id>_v<look>_main|off|3p|3ps|ground} and {@code books_icons_v<look>};
+ * and their icons. Shots are named {@code books_<id>_main|off|3p|3ps|ground} and {@code books_icons};
  * they are only made when asked for by name.
  */
 final class BookShots {
@@ -33,55 +32,37 @@ final class BookShots {
 
     private static final BlockPos BASE = VisualCheck.BASE;
 
-    private record Book(String id, Supplier<Item> item, int looks, boolean offhand) {}
+    private record Book(String id, Supplier<Item> item, boolean offhand) {}
 
     private static final Book[] BOOKS = {
-            new Book("palm_quire", ModItems.PALM_QUIRE::get, 3, true),
-            new Book("witch_grimoire", ModItems.WITCH_GRIMOIRE::get, 3, false),
-            new Book("grimoire", ModItems.GRIMOIRE::get, 2, false),
-            new Book("arcane_lens", ModItems.ARCANE_LENS::get, 2, false),
+            new Book("palm_quire", ModItems.PALM_QUIRE::get, true),
+            new Book("witch_grimoire", ModItems.WITCH_GRIMOIRE::get, false),
+            new Book("grimoire", ModItems.GRIMOIRE::get, false),
+            new Book("arcane_lens", ModItems.ARCANE_LENS::get, false),
     };
 
     static boolean owns(VisualCheck.Shot s) {
         return s.name().startsWith("books_");
     }
 
-    private static void look(String id, int v) {
-        switch (id) {
-            case "palm_quire" -> BookLooks.palmQuire = v;
-            case "witch_grimoire" -> BookLooks.witchGrimoire = v;
-            case "grimoire" -> BookLooks.grimoire = v;
-            default -> BookLooks.arcaneLens = v;
-        }
-    }
-
-    private static void allLooks(int v) {
-        for (Book b : BOOKS) look(b.id(), v);
-    }
-
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         if (!System.getProperty("witchsatelier.visualcheck", "all").contains("books_")) return out;
         Vec3 eye = new Vec3(0.5, 222.62, 0.5);
-        for (Book b : BOOKS)
-            for (int v = 1; v <= b.looks(); v++) {
-                String n = "books_" + b.id() + "_v" + v;
-                int k = v;
-                out.add(new VisualCheck.Shot(n + "_main", 30, l -> { look(b.id(), k); hold(l, b.item().get(), false, false); }, eye, 180, 10, true));
-                out.add(new VisualCheck.Shot(n + "_off", 30, l -> { look(b.id(), k); hold(l, b.item().get(), true, b.offhand()); }, eye, 180, 10, true));
-                // the stand-in faces south from (0.5, 221, 0.5); her right hand is to the west
-                boolean left = b.offhand();
-                Vec3 cam = new Vec3(0.5 + (left ? 1.55 : -1.55), 222.35, 2.65);
-                out.add(new VisualCheck.Shot(n + "_3p", 30, l -> { look(b.id(), k); empty(l); }, cam, yaw(cam, 0.5, 0.5), pitch(cam, 222.05, 0.5, 0.5), false));
-                Vec3 side = new Vec3(-2.1, 222.25, 0.9);
-                out.add(new VisualCheck.Shot(n + "_3ps", 30, l -> { look(b.id(), k); empty(l); }, side, yaw(side, 0.5, 0.75), pitch(side, 222.0, 0.5, 0.75), false));
-                Vec3 g = new Vec3(0.5, 222.5, 1.75);
-                out.add(new VisualCheck.Shot(n + "_ground", 40, l -> { look(b.id(), k); ground(l, b.item().get()); }, g, 180, 42, false));
-            }
-        for (int v = 1; v <= 3; v++) {
-            int k = v;
-            out.add(new VisualCheck.Shot("books_icons_v" + v, 30, l -> { allLooks(k); empty(l); }, eye, 180, 10, false));
+        for (Book b : BOOKS) {
+            String n = "books_" + b.id();
+            out.add(new VisualCheck.Shot(n + "_main", 30, l -> hold(l, b.item().get(), false, false), eye, 180, 10, true));
+            out.add(new VisualCheck.Shot(n + "_off", 30, l -> hold(l, b.item().get(), true, b.offhand()), eye, 180, 10, true));
+            // the stand-in faces south from (0.5, 221, 0.5); her right hand is to the west
+            boolean left = b.offhand();
+            Vec3 cam = new Vec3(0.5 + (left ? 1.55 : -1.55), 222.35, 2.65);
+            out.add(new VisualCheck.Shot(n + "_3p", 30, BookShots::empty, cam, yaw(cam, 0.5, 0.5), pitch(cam, 222.05, 0.5, 0.5), false));
+            Vec3 side = new Vec3(-2.1, 222.25, 0.9);
+            out.add(new VisualCheck.Shot(n + "_3ps", 30, BookShots::empty, side, yaw(side, 0.5, 0.75), pitch(side, 222.0, 0.5, 0.75), false));
+            Vec3 g = new Vec3(0.5, 222.5, 1.75);
+            out.add(new VisualCheck.Shot(n + "_ground", 40, l -> ground(l, b.item().get()), g, 180, 42, false));
         }
+        out.add(new VisualCheck.Shot("books_icons", 30, BookShots::empty, eye, 180, 10, false));
         WitchsAtelier.LOGGER.info("[visualcheck] book shots: {}", out.size());
         return out;
     }
@@ -134,7 +115,7 @@ final class BookShots {
     private static RemotePlayer standIn;
 
     private static Book book(String name) {
-        for (Book b : BOOKS) if (name.startsWith("books_" + b.id() + "_v")) return b;
+        for (Book b : BOOKS) if (name.startsWith("books_" + b.id() + "_")) return b;
         return null;
     }
 
@@ -143,7 +124,7 @@ final class BookShots {
         String n = now.name();
         boolean third = n.endsWith("_3p") || n.endsWith("_3ps");
         if (timer <= 40) mc.options.fov().set(third ? 50 : n.endsWith("_ground") ? 40 : 70);
-        if (n.startsWith("books_icons_")) {
+        if (n.startsWith("books_icons")) {
             if (!(mc.screen instanceof Icons)) mc.setScreen(new Icons());
         } else if (mc.screen != null) mc.setScreen(null);
         if (!third) {

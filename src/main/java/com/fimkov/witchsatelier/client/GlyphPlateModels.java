@@ -31,45 +31,29 @@ import java.util.List;
 
 /**
  * How a Glyph Plate is built: a board with the lower half of its sheet in the terrain mesh, and the upper half drawn
- * by {@link GlyphPlateRenderer} so it can lift. Each look is one pair of models made for a plate on a floor with its
- * drawing's top to the north ({@code block/glyph_plate_v<n>} and {@code block/glyph_plate_flap_v<n>}); both are turned
+ * by {@link GlyphPlateRenderer} so it can lift. The two are models made for a plate on a floor with its
+ * drawing's top to the north ({@code block/glyph_plate} and {@code block/glyph_plate_flap}); both are turned
  * onto the plate's face by the same frame the ink is drawn in, so board, paper and ink always agree.
  */
-public final class PlateLooks {
-    private PlateLooks() {}
+public final class GlyphPlateModels {
+    private GlyphPlateModels() {}
 
-    /** Which look plates are drawn in (1..3). The terrain must be rebuilt after a change. */
-    public static int look = 1;
-    static final int LOOKS = 3;
-
-    private static final ModelResourceLocation[] BOARD = new ModelResourceLocation[LOOKS];
-    private static final ModelResourceLocation[] FLAP = new ModelResourceLocation[LOOKS];
-
-    static {
-        for (int i = 0; i < LOOKS; i++) {
-            BOARD[i] = ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "block/glyph_plate_v" + (i + 1)));
-            FLAP[i] = ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "block/glyph_plate_flap_v" + (i + 1)));
-        }
-    }
-
-    static int index() {
-        return Math.max(1, Math.min(LOOKS, look)) - 1;
-    }
+    private static final ModelResourceLocation BOARD =
+            ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "block/glyph_plate"));
+    private static final ModelResourceLocation FLAP =
+            ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "block/glyph_plate_flap"));
 
     static void registerAdditional(ModelEvent.RegisterAdditional e) {
-        for (int i = 0; i < LOOKS; i++) {
-            e.register(BOARD[i]);
-            e.register(FLAP[i]);
-        }
+        e.register(BOARD);
+        e.register(FLAP);
     }
 
     /** Puts the turned boards in place of the plate's block models. */
     static void wrap(ModelEvent.ModifyBakingResult e) {
-        BakedModel[] boards = new BakedModel[LOOKS];
-        for (int i = 0; i < LOOKS; i++) boards[i] = e.getModels().get(BOARD[i]);
-        for (BakedModel b : boards) if (b == null) return;
+        BakedModel board = e.getModels().get(BOARD);
+        if (board == null) return;
         for (BlockState st : ModBlocks.GLYPH_PLATE.get().getStateDefinition().getPossibleStates()) {
-            e.getModels().computeIfPresent(BlockModelShaper.stateToModelLocation(st), (k, m) -> new Placed(m, boards, st));
+            e.getModels().computeIfPresent(BlockModelShaper.stateToModelLocation(st), (k, m) -> new Placed(m, board, st));
         }
     }
 
@@ -92,7 +76,7 @@ public final class PlateLooks {
     /** Draws the sheet's upper half, turned up by {@code angle} about its hinge along the far edge. */
     static void renderFlap(BlockState state, double angle, PoseStack ps, MultiBufferSource buffers, int light, int overlay) {
         Minecraft mc = Minecraft.getInstance();
-        BakedModel m = mc.getModelManager().getModel(FLAP[index()]);
+        BakedModel m = mc.getModelManager().getModel(FLAP);
         ps.pushPose();
         ps.mulPose(matrix(state));
         if (angle != 0) {
@@ -106,26 +90,23 @@ public final class PlateLooks {
         ps.popPose();
     }
 
-    /** A plate's terrain model: the chosen look's board, turned onto the plate's face. */
+    /** A plate's terrain model: the board, turned onto the plate's face. */
     private static final class Placed extends BakedModelWrapper<BakedModel> {
-        private final BakedModel[] boards;
+        private final BakedModel board;
         private final BlockState state;
-        @SuppressWarnings("unchecked")
-        private final List<BakedQuad>[] quads = new List[LOOKS];
+        private List<BakedQuad> quads;
 
-        Placed(BakedModel original, BakedModel[] boards, BlockState state) {
+        Placed(BakedModel original, BakedModel board, BlockState state) {
             super(original);
-            this.boards = boards;
+            this.board = board;
             this.state = state;
         }
 
         @Override
         public List<BakedQuad> getQuads(@Nullable BlockState st, @Nullable Direction side, RandomSource rand, ModelData data, @Nullable RenderType type) {
             if (side != null) return List.of();
-            int i = index();
-            List<BakedQuad> q = quads[i];
-            if (q == null) quads[i] = q = turned(boards[i], matrix(state), rand);
-            return q;
+            if (quads == null) quads = turned(board, matrix(state), rand);
+            return quads;
         }
     }
 

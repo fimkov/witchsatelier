@@ -22,9 +22,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The cloth mantles (Wingcloak, Brimhat Mantle, Mirror Mantle). Each is a few rings of cloth columns hung round the
+ * The cloth mantles (Brimhat Mantle, Mirror Mantle). Each is a few rings of cloth columns hung round the
  * shoulders, every column a chain of flat panels that {@link MantleCloth} swings on springs, plus rigid parts (hood,
- * scarf, clasp, collar). Three looks of each; {@link WitchAttireItem#mantleLook} picks which one is worn.
+ * scarf, clasp, collar).
  * The shapes and their textures come from one generator (MantleData).
  */
 public final class MantleModels {
@@ -48,18 +48,11 @@ public final class MantleModels {
         }
     }
 
-    static Shape shape(WitchAttireItem.Style style, int look) {
-        int k = Math.max(1, Math.min(3, look));
-        return switch (style) {
-            case WINGCLOAK -> k == 1 ? MantleData.WINGCLOAK_1 : k == 2 ? MantleData.WINGCLOAK_2 : MantleData.WINGCLOAK_3;
-            case BRIMHAT_MANTLE -> k == 1 ? MantleData.BRIMHAT_MANTLE_1 : k == 2 ? MantleData.BRIMHAT_MANTLE_2 : MantleData.BRIMHAT_MANTLE_3;
-            default -> k == 1 ? MantleData.MIRROR_MANTLE_1 : k == 2 ? MantleData.MIRROR_MANTLE_2 : MantleData.MIRROR_MANTLE_3;
-        };
+    static Shape shape(WitchAttireItem.Style style) {
+        return style == WitchAttireItem.Style.BRIMHAT_MANTLE ? MantleData.BRIMHAT_MANTLE : MantleData.MIRROR_MANTLE;
     }
 
-    private static final Shape[] ALL = {MantleData.WINGCLOAK_1, MantleData.WINGCLOAK_2, MantleData.WINGCLOAK_3,
-            MantleData.BRIMHAT_MANTLE_1, MantleData.BRIMHAT_MANTLE_2, MantleData.BRIMHAT_MANTLE_3,
-            MantleData.MIRROR_MANTLE_1, MantleData.MIRROR_MANTLE_2, MantleData.MIRROR_MANTLE_3};
+    private static final Shape[] ALL = {MantleData.BRIMHAT_MANTLE, MantleData.MIRROR_MANTLE};
 
     static ModelLayerLocation layer(Shape s) {
         return new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "mantle_" + s.tex), "main");
@@ -103,13 +96,13 @@ public final class MantleModels {
         return LayerDefinition.create(mesh, s.tw, s.th);
     }
 
-    /** The client side of a mantle item: the cloth model of the look worn now, moved by {@link MantleCloth}. */
+    /** The client side of a mantle item: the cloth model, moved by {@link MantleCloth}. */
     public static IClientItemExtensions extension() {
         return new IClientItemExtensions() {
             private final Map<Shape, HumanoidModel<?>> models = new HashMap<>();
 
             private Shape of(ItemStack stack) {
-                return shape(((WitchAttireItem) stack.getItem()).style, WitchAttireItem.mantleLook);
+                return shape(((WitchAttireItem) stack.getItem()).style);
             }
 
             @Override

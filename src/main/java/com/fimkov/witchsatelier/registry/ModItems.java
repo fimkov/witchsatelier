@@ -20,7 +20,6 @@ import com.fimkov.witchsatelier.item.artifact.BrimhatMaskItem;
 import com.fimkov.witchsatelier.item.artifact.CapturePennantItem;
 import com.fimkov.witchsatelier.item.artifact.LightTracerBangleItem;
 import com.fimkov.witchsatelier.item.artifact.RaincleaverItem;
-import com.fimkov.witchsatelier.item.artifact.SealchairItem;
 import com.fimkov.witchsatelier.item.artifact.SnugstoneItem;
 import com.fimkov.witchsatelier.item.artifact.TentStaffItem;
 import com.fimkov.witchsatelier.item.artifact.VaporBubbleItem;
@@ -95,7 +94,6 @@ public final class ModItems {
     public static final DeferredItem<RaincleaverItem> RAINCLEAVER = ITEMS.registerItem("raincleaver",
             p -> new RaincleaverItem(Tiers.IRON,
                     p.attributes(SwordItem.createAttributes(Tiers.IRON, 3, -2.4f)).rarity(Rarity.RARE)));
-    public static final DeferredItem<WitchAttireItem> WINGCLOAK = attire("wingcloak", WitchAttireItem.Style.WINGCLOAK);
     public static final DeferredItem<CapturePennantItem> CAPTURE_PENNANT = ITEMS.registerItem("capture_pennant",
             CapturePennantItem::new, new Item.Properties().durability(64).rarity(Rarity.RARE));
     public static final DeferredItem<TentStaffItem> TENT_STAFF = ITEMS.registerItem("tent_staff",
@@ -106,16 +104,12 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> WASHING_BARREL = ITEMS.registerSimpleBlockItem(ModBlocks.WASHING_BARREL);
     public static final DeferredItem<BlockItem> ARCANE_LENS = ITEMS.registerSimpleBlockItem(ModBlocks.ARCANE_LENS);
     public static final DeferredItem<BlockItem> VOID_BASIN = ITEMS.registerSimpleBlockItem(ModBlocks.VOID_BASIN);
-    public static final DeferredItem<SealchairItem> SEALCHAIR = ITEMS.registerItem("sealchair",
-            props -> new SealchairItem(ModBlocks.SEALCHAIR.get(), props), new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON));
     public static final DeferredItem<BlockItem> GLOWSTONE_PATH = ITEMS.registerSimpleBlockItem(ModBlocks.GLOWSTONE_PATH);
 
     public static final DeferredItem<com.fimkov.witchsatelier.item.artifact.DoorknobItem> DOORKNOB = ITEMS.registerItem("doorknob",
             com.fimkov.witchsatelier.item.artifact.DoorknobItem::new, new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON));
     public static final DeferredItem<com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem> GUIDANCE_ORB = ITEMS.registerItem("guidance_orb",
             com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem::new, new Item.Properties().durability(128).rarity(Rarity.UNCOMMON));
-    public static final DeferredItem<com.fimkov.witchsatelier.item.artifact.FluttergramItem> FLUTTERGRAM = ITEMS.registerItem("fluttergram",
-            com.fimkov.witchsatelier.item.artifact.FluttergramItem::new, new Item.Properties().stacksTo(16));
 
     public static final DeferredItem<BrimhatMaskItem> BRIMHAT_MASK = ITEMS.registerItem("brimhat_mask",
             p -> new BrimhatMaskItem(p.durability(ArmorItem.Type.HELMET.getDurability(12)).rarity(Rarity.UNCOMMON)));
@@ -170,17 +164,14 @@ public final class ModItems {
                 out.accept(LIGHT_TRACER_BANGLE.get());
                 out.accept(DOORKNOB.get());
                 out.accept(GUIDANCE_ORB.get());
-                out.accept(FLUTTERGRAM.get());
                 out.accept(RAINCLEAVER.get());
                 out.accept(MIRROR_MANTLE.get());
-                out.accept(WINGCLOAK.get());
                 out.accept(CAPTURE_PENNANT.get());
                 out.accept(TENT_STAFF.get());
                 out.accept(WASHING_BARREL.get());
                 out.accept(ARCANE_LENS.get());
                 out.accept(VOID_BASIN.get());
                 out.accept(GLOWSTONE_PATH.get());
-                out.accept(SEALCHAIR.get());
                 out.accept(INKWELL.get());
                 out.accept(APPRENTICE_HAT.get());
                 out.accept(WITCH_HAT.get());

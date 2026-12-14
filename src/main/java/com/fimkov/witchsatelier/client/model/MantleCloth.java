@@ -17,8 +17,8 @@ import java.util.WeakHashMap;
  * at the hem than at the shoulders, a fall lifts it and a jump presses it down, turning and side steps swing it the
  * other way, and when the wearer stops it swings once past and settles. The lower rows are slower and follow the
  * upper ones late, so a change runs down the cloth. Panels are then kept out of the arms, the legs and the body: a
- * panel that would go into a limb is turned out about its top edge just as far as it needs. A wing group (the
- * Wingcloak) gathers in a little as a glide starts, then opens with a pop into a fan over the back and stays spread
+ * panel that would go into a limb is turned out about its top edge just as far as it needs. A wing group
+ * (none is worn now) gathers in a little as a glide starts, then opens with a pop into a fan over the back and stays spread
  * while the glide lasts.
  */
 public final class MantleCloth {

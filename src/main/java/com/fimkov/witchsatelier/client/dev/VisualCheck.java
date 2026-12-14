@@ -3,7 +3,6 @@ package com.fimkov.witchsatelier.client.dev;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.ArcaneLensBlock;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
-import com.fimkov.witchsatelier.block.SealchairBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
 import com.fimkov.witchsatelier.block.sealed.SealedBlock;
 import com.fimkov.witchsatelier.client.ClientDrawing;
@@ -119,7 +118,7 @@ public final class VisualCheck {
                 if (!l.getBlockState(p).isAir()) { l.setBlock(p, Blocks.AIR.defaultBlockState(), 2); blocks++; }
             }
             Set<EntityType<?>> ours = Set.of(ModEntities.KNIGHT_MORALIS.get(), ModEntities.BRIMHAT.get(),
-                    ModEntities.STRANGER.get(), ModEntities.SEALCHAIR.get());
+                    ModEntities.STRANGER.get());
             var box = new AABB(-48, l.getMinBuildHeight(), -48, 48, l.getMaxBuildHeight(), 48);
             for (var e : l.getEntities((Entity) null, box, en -> !(en instanceof Player)
                     && (ours.contains(en.getType()) || en.getY() > BASE.getY() - 2))) {
@@ -188,8 +187,6 @@ public final class VisualCheck {
             spawn(l, ModEntities.BRIMHAT.get(), BASE.offset(-3, 1, 0));
             spawn(l, ModEntities.KNIGHT_MORALIS.get(), BASE.offset(0, 1, 0));
             spawn(l, ModEntities.STRANGER.get(), BASE.offset(3, 1, 0));
-            l.setBlock(BASE.offset(-1, 1, 3), ModBlocks.SEALCHAIR.get().defaultBlockState()
-                    .setValue(SealchairBlock.FACING, Direction.SOUTH), 3);
             var pig = EntityType.SHEEP.create(l);
             if (pig != null) {
                 pig.moveTo(BASE.getX() + 6.5, BASE.getY() + 1, BASE.getZ() + 0.5, 180, 0);
@@ -428,7 +425,7 @@ public final class VisualCheck {
             platform(l, BASE, 12);
             Item[][] sets = {
                     {ModItems.WITCH_HAT.get(), null, null, net.minecraft.world.item.Items.LEATHER_BOOTS},
-                    {ModItems.APPRENTICE_HAT.get(), ModItems.WINGCLOAK.get(), null, null},
+                    {ModItems.APPRENTICE_HAT.get(), ModItems.MIRROR_MANTLE.get(), null, null},
                     {ModItems.BRIMHAT_MASK.get(), ModItems.BRIMHAT_MANTLE.get(), null, null},
                     {null, ModItems.MIRROR_MANTLE.get(), null, null},
                     {ModItems.WITCH_HAT.get(), ModItems.MIRROR_MANTLE.get(), null, null}};
@@ -440,7 +437,7 @@ public final class VisualCheck {
                 for (int s = 0; s < 4; s++) if (sets[i][s] != null) stand.setItemSlot(slots[s], new ItemStack(sets[i][s]));
                 l.addFreshEntity(stand);
             }
-            Item[] shown = {ModItems.CAPTURE_PENNANT.get(), ModItems.TENT_STAFF.get(), ModItems.RAINCLEAVER.get(), ModItems.SEALCHAIR.get(),
+            Item[] shown = {ModItems.CAPTURE_PENNANT.get(), ModItems.TENT_STAFF.get(), ModItems.RAINCLEAVER.get(), ModItems.DOORKNOB.get(),
                     ModItems.SNUGSTONE.get(), ModItems.VAPOR_BUBBLE.get(), ModItems.LIGHT_TRACER_BANGLE.get(), ModItems.GRIMOIRE.get()};
             for (int i = 0; i < shown.length; i++) {
                 BlockPos wall = BASE.offset(-4 + i, 2 + (i % 2), -2);
@@ -839,7 +836,6 @@ public final class VisualCheck {
             return;
         }
         SHOTS.addAll(MantleShots.shots());
-        SHOTS.addAll(LettersShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1077,7 +1073,6 @@ public final class VisualCheck {
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
-        LettersShots.clientTick(mc, now, timer);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {
             int t = timer;

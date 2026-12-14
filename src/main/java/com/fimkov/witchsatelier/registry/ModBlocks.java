@@ -12,7 +12,6 @@ import com.fimkov.witchsatelier.block.InkwellBlockEntity;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
 import com.fimkov.witchsatelier.block.PetrifiedClusterBlock;
 import com.fimkov.witchsatelier.block.PlantedRaincleaverBlock;
-import com.fimkov.witchsatelier.block.SealchairBlock;
 import com.fimkov.witchsatelier.block.StarBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
 import com.fimkov.witchsatelier.block.VoidBasinBlock;
@@ -66,13 +65,6 @@ public final class ModBlocks {
             WashingBarrelBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WashingBarrelBlock.Entity>> WASHING_BARREL_BE =
             BLOCK_ENTITIES.register("washing_barrel", () -> BlockEntityType.Builder.of(WashingBarrelBlock.Entity::new, WASHING_BARREL.get()).build(null));
-
-    public static final DeferredBlock<SealchairBlock> SEALCHAIR = BLOCKS.registerBlock("sealchair",
-            SealchairBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOD)
-                    .strength(2f).sound(SoundType.WOOD).noOcclusion().ignitedByLava()
-                    .instrument(NoteBlockInstrument.BASS));
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SealchairBlock.Entity>> SEALCHAIR_BE =
-            BLOCK_ENTITIES.register("sealchair", () -> BlockEntityType.Builder.of(SealchairBlock.Entity::new, SEALCHAIR.get()).build(null));
 
     public static final DeferredBlock<ArcaneLensBlock> ARCANE_LENS = BLOCKS.registerBlock("arcane_lens",
             ArcaneLensBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS).strength(2f).sound(SoundType.AMETHYST).noOcclusion().lightLevel(s -> 4));

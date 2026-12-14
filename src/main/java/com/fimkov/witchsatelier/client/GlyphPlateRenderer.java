@@ -31,7 +31,7 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
         double time = be.getLevel().getGameTime() + pt;
         // the sheet's upper half, lifted while the plate is off (see PlateFlap)
         double angle = PlateFlap.angle(be, time);
-        PlateLooks.renderFlap(state, angle, ps, buffers, light, overlay);
+        GlyphPlateModels.renderFlap(state, angle, ps, buffers, light, overlay);
         if (be.page().isEmpty()) return;
         GlyphPlateBlock.Frame f = GlyphPlateBlock.frame(state);
         Vec3 c = GlyphPlateBlock.faceCenter(be.getBlockPos(), state).subtract(Vec3.atLowerCornerOf(be.getBlockPos()));

@@ -41,8 +41,6 @@ public final class ItemInfo {
                 of(ModItems.VAPOR_BUBBLE, "item.witchsatelier.vapor_bubble.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.RAINCLEAVER, "item.witchsatelier.raincleaver.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.MIRROR_MANTLE, "item.witchsatelier.mirror_mantle.desc", "jei.witchsatelier.info.awakening"),
-                of(ModItems.SEALCHAIR, "item.witchsatelier.sealchair.desc", "jei.witchsatelier.info.awakening"),
-                of(ModItems.WINGCLOAK, "item.witchsatelier.wingcloak.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.CAPTURE_PENNANT, "item.witchsatelier.capture_pennant.desc", "jei.witchsatelier.info.capture_pennant"),
                 of(ModItems.TENT_STAFF, "item.witchsatelier.tent_staff.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.BRIMHAT_MASK, "item.witchsatelier.brimhat_mask.desc", "jei.witchsatelier.info.brimhat_mask"),
@@ -59,8 +57,7 @@ public final class ItemInfo {
                 of(ModItems.BRIMHAT_MANTLE, "jei.witchsatelier.info.brimhat_mantle"),
                 of(ModItems.BRIMHAT_HAT, "jei.witchsatelier.info.brimhat_hat"),
                 of(ModItems.DOORKNOB, "glyph.witchsatelier.doorknob.desc", "jei.witchsatelier.info.awakening"),
-                of(ModItems.GUIDANCE_ORB, "glyph.witchsatelier.guidance_orb.desc", "jei.witchsatelier.info.awakening"),
-                of(ModItems.FLUTTERGRAM, "glyph.witchsatelier.fluttergram.desc", "jei.witchsatelier.info.awakening")));
+                of(ModItems.GUIDANCE_ORB, "glyph.witchsatelier.guidance_orb.desc", "jei.witchsatelier.info.awakening")));
         // only there with Create; looked up by name so that nothing here touches Create's classes
         BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "glyph_press"))
                 .ifPresent(press -> all.add(of(() -> press, "item.witchsatelier.glyph_press.desc", "jei.witchsatelier.info.glyph_press")));

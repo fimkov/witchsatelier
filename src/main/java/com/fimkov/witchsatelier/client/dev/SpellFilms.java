@@ -82,7 +82,6 @@ final class SpellFilms {
         out.add(sketchFilm("empty_ring", 1.4, g -> g, LENGTH, false));
         out.add(passageStarsFilm());
         out.add(doorknobFilm());
-        out.add(fluttergramFilm());
         out.add(guidanceOrbFilm());
         out.add(knightsFilm());
         out.add(riteBaseFilm());
@@ -753,22 +752,6 @@ final class SpellFilms {
         k.setYBodyRot(yaw);
         l.addFreshEntity(k);
         return k;
-    }
-
-    private static VisualCheck.Shot fluttergramFilm() {
-        Consumer<ServerLevel> setup = l -> stage(l, false);
-        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
-            var p = filmer(l);
-            if (p == null) return;
-            if (t == 20 || t == 60) {
-                var bird = new com.fimkov.witchsatelier.entity.FluttergramEntity(com.fimkov.witchsatelier.registry.ModEntities.FLUTTERGRAM.get(), l);
-                bird.moveTo(B.getX() + 0.5 + (t == 60 ? 1.2 : -1.2), B.getY() + 2.4, B.getZ() + 1.5);
-                bird.setDeltaMovement(t == 60 ? 0.04 : -0.04, 0.02, -0.06);
-                l.addFreshEntity(bird);
-            }
-            if (t == 140) com.fimkov.witchsatelier.entity.FluttergramEntity.arrive(l, p);
-        };
-        return new VisualCheck.Shot("film_fluttergram", 10, setup, new Vec3(0.5, 223.0, 4.5), 180, 8, false, 300, during);
     }
 
     private static VisualCheck.Shot guidanceOrbFilm() {

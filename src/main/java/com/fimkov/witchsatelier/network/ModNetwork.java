@@ -121,8 +121,6 @@ public final class ModNetwork {
         r.playToServer(Payloads.QuickClose.TYPE, Payloads.QuickClose.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuickClose(sp);
         });
-        r.playToServer(LetterPayloads.Send.TYPE, LetterPayloads.Send.CODEC, (p, ctx) -> { if (ctx.player() instanceof ServerPlayer sp) LetterPayloads.handle(p, sp); });
-        r.playToClient(LetterPayloads.Reply.TYPE, LetterPayloads.Reply.CODEC, (p, ctx) -> LetterPayloads.clientReply.accept(p));
         r.playToClient(Payloads.StrokesAdded.TYPE, Payloads.StrokesAdded.CODEC, (p, ctx) -> { if (client != null) client.strokesAdded(p); });
         r.playToClient(Payloads.InkLive.TYPE, Payloads.InkLive.CODEC, (p, ctx) -> { if (client != null) client.inkLive(p); });
         r.playToClient(Payloads.InkLiveEnd.TYPE, Payloads.InkLiveEnd.CODEC, (p, ctx) -> { if (client != null) client.inkLiveEnd(p); });

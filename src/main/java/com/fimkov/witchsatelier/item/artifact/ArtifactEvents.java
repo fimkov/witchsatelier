@@ -13,7 +13,10 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/** Server-side upkeep for the doorknobs, the guidance orb and the fluttergrams. */
+/**
+ * Server-side upkeep for the doorknobs and the guidance orb. (Old worlds may hold the removed fluttergram mail data file;
+ * nothing reads it any more and the game drops it.)
+ */
 @EventBusSubscriber(modid = WitchsAtelier.MODID)
 public final class ArtifactEvents {
     private ArtifactEvents() {}
@@ -21,16 +24,6 @@ public final class ArtifactEvents {
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post e) {
         if (e.getLevel() instanceof ServerLevel level) Doorknobs.tick(level);
-    }
-
-    @SubscribeEvent
-    public static void onServerTick(ServerTickEvent.Post e) {
-        Mailroom.tick(e.getServer());
-    }
-
-    @SubscribeEvent
-    public static void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p) Mailroom.remember(p);
     }
 
     /** Sneak and use a door with an empty hand to take its knob off; the door itself still opens or shuts as usual. */

@@ -1,7 +1,7 @@
 {
   "textures": {
-    "t": "witchsatelier:item/gadget/bangle_v1",
-    "particle": "witchsatelier:item/gadget/bangle_v1"
+    "t": "witchsatelier:item/gadget/bangle",
+    "particle": "witchsatelier:item/gadget/bangle"
   },
   "elements": [
     {

@@ -1,9 +1,9 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "b": "witchsatelier:block/glyph_plate_board_v2",
+    "b": "witchsatelier:block/glyph_plate_board",
     "p": "witchsatelier:block/glyph_plate_paper",
-    "k": "witchsatelier:block/glyph_plate_parts_v2",
+    "k": "witchsatelier:block/glyph_plate_parts",
     "particle": "witchsatelier:block/glyph_plate_paper"
   },
   "elements": [

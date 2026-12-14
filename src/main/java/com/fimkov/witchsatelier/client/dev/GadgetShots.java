@@ -2,8 +2,6 @@ package com.fimkov.witchsatelier.client.dev;
 
 import com.fimkov.witchsatelier.block.GlyphPlateBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
-import com.fimkov.witchsatelier.client.BangleHands;
-import com.fimkov.witchsatelier.client.PlateLooks;
 import com.fimkov.witchsatelier.client.VaporBubbleRenderer;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
@@ -46,32 +44,27 @@ final class GadgetShots {
         Vec3 eye = new Vec3(0.5, 222.62, 0.5);
         for (int v = 1; v <= 3; v++) {
             int k = v;
-            String vb = "item_gx_vapor_v" + v, bg = "item_gx_bangle_v" + v, pl = "item_gx_plate_v" + v;
+            String vb = "item_gx_vapor_v" + v;
             out.add(new VisualCheck.Shot(vb + "_main", 30, l -> hold(l, k, ModItems.VAPOR_BUBBLE.get(), false), eye, 180, 10, true));
             out.add(new VisualCheck.Shot(vb + "_3p", 34, l -> hold(l, k, ModItems.VAPOR_BUBBLE.get(), false), eye, 180, 8, false));
             out.add(new VisualCheck.Shot(vb + "_film", 24, l -> hold(l, k, ModItems.VAPOR_BUBBLE.get(), false), eye, 180, 15, true, 200,
                     GadgetShots::vaporFilm));
-            out.add(new VisualCheck.Shot(bg + "_main", 30, l -> hold(l, k, ModItems.LIGHT_TRACER_BANGLE.get(), false), eye, 180, 10, true));
-            out.add(new VisualCheck.Shot(bg + "_3p", 34, l -> hold(l, k, ModItems.LIGHT_TRACER_BANGLE.get(), false), eye, 180, 8, false));
-            out.add(new VisualCheck.Shot(bg + "_film", 24, l -> hold(l, k, ModItems.LIGHT_TRACER_BANGLE.get(), true), eye, 180, 6, true, 200,
-                    GadgetShots::bangleFilm));
-            out.add(new VisualCheck.Shot(pl + "_main", 30, l -> hold(l, k, ModItems.GLYPH_PLATE.get(), false), eye, 180, 10, true));
-            out.add(new VisualCheck.Shot(pl + "_3p", 34, l -> hold(l, k, ModItems.GLYPH_PLATE.get(), false), eye, 180, 8, false));
-            out.add(new VisualCheck.Shot(pl + "_placed", 40, l -> plates(l, k, true), new Vec3(0.5, 222.5, 1.0), 180, 30, false));
-            out.add(new VisualCheck.Shot(pl + "_film", 40, l -> plates(l, k, false), new Vec3(0.5, 222.5, 1.0), 180, 30, false, 190,
-                    GadgetShots::plateFilm));
         }
+        String bg = "item_gx_bangle", pl = "item_gx_plate";
+        out.add(new VisualCheck.Shot(bg + "_main", 30, l -> hold(l, 1, ModItems.LIGHT_TRACER_BANGLE.get(), false), eye, 180, 10, true));
+        out.add(new VisualCheck.Shot(bg + "_3p", 34, l -> hold(l, 1, ModItems.LIGHT_TRACER_BANGLE.get(), false), eye, 180, 8, false));
+        out.add(new VisualCheck.Shot(bg + "_film", 24, l -> hold(l, 1, ModItems.LIGHT_TRACER_BANGLE.get(), true), eye, 180, 6, true, 200,
+                GadgetShots::bangleFilm));
+        out.add(new VisualCheck.Shot(pl + "_main", 30, l -> hold(l, 1, ModItems.GLYPH_PLATE.get(), false), eye, 180, 10, true));
+        out.add(new VisualCheck.Shot(pl + "_3p", 34, l -> hold(l, 1, ModItems.GLYPH_PLATE.get(), false), eye, 180, 8, false));
+        out.add(new VisualCheck.Shot(pl + "_placed", 40, l -> plates(l, true), new Vec3(0.5, 222.5, 1.0), 180, 30, false));
+        out.add(new VisualCheck.Shot(pl + "_film", 40, l -> plates(l, false), new Vec3(0.5, 222.5, 1.0), 180, 30, false, 190,
+                GadgetShots::plateFilm));
         return out;
     }
 
     private static void setLook(int v) {
         VaporBubbleRenderer.look = v;
-        BangleHands.look = v;
-        if (PlateLooks.look != v) {
-            PlateLooks.look = v;
-            Minecraft mc = Minecraft.getInstance();
-            mc.execute(() -> mc.levelRenderer.allChanged());
-        }
     }
 
     private static void stage(ServerLevel l) {
@@ -149,9 +142,8 @@ final class GadgetShots {
     }
 
     /** Three plates (floor, wall, ceiling) with a Lantern drawn on each; for the still, the middle one is off. */
-    private static void plates(ServerLevel l, int v, boolean still) {
+    private static void plates(ServerLevel l, boolean still) {
         stage(l);
-        setLook(v);
         var p = VisualCheck.player(l.getServer());
         if (p != null) {
             p.getInventory().clearContent();
