@@ -24,8 +24,9 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * The Brimhat's asking ({@link RecruitScene}): stills of each look of the words (recruit_v1_ask and on), the fade, the
- * yes cutscene's moments, the view of an onlooker; films of the catch, the dialogue in each look, the no and the yes.
+ * The Brimhat's asking ({@link RecruitScene}): stills of the words (recruit_ask and on), the fade, the yes cutscene's
+ * moments (recruit_yes_*, from aside and from her eyes), the view of an onlooker; films of the catch, the dialogue, the
+ * no, the yes (from aside and from her eyes).
  * Stills stop the scene's clock at a chosen moment; films play the real thing with the server deciding.
  */
 final class RecruitShots {
@@ -37,28 +38,31 @@ final class RecruitShots {
     private static final double NEAR = 2.4;
     private static final float PITCH = 13;
 
-    /** What each still shows: the look, the stage, seconds into the scene and the stage, the key-picked answer, her head. */
-    private record Still(int look, int stage, float scene, float at, int pick, String head) {}
+    /** What each still shows: the stage, seconds into the scene and the stage, the key-picked answer, her head, whether from her eyes. */
+    private record Still(int stage, float scene, float at, int pick, String head, boolean eyes) {
+        Still(int stage, float scene, float at, int pick, String head) {
+            this(stage, scene, at, pick, head, false);
+        }
+    }
 
     private static final java.util.Map<String, Still> STILLS = new java.util.LinkedHashMap<>();
 
     static {
-        for (int v = 1; v <= 3; v++) {
-            STILLS.put("recruit_v" + v + "_ask", new Still(v, Recruitment.ASK, 8, 7, -1, "witch"));
-            STILLS.put("recruit_v" + v + "_ask_yes", new Still(v, Recruitment.ASK, 8, 7.4f, 0, "witch"));
-            STILLS.put("recruit_v" + v + "_again", new Still(v, Recruitment.ASK_AGAIN, 14, 8, 1, "witch"));
-            STILLS.put("recruit_v" + v + "_writing", new Still(v, Recruitment.ASK, 2.0f, 1.2f, -1, "witch"));
-            STILLS.put("recruit_v" + v + "_notready", new Still(v, Recruitment.REFUSED, 20, 2.2f, -1, "witch"));
-        }
-        STILLS.put("recruit_fade_a", new Still(1, Recruitment.ASK, 0.35f, 0.35f, -1, "witch"));
-        STILLS.put("recruit_fade_b", new Still(1, Recruitment.ASK, 0.7f, 0.7f, -1, "witch"));
-        STILLS.put("recruit_stepback", new Still(1, Recruitment.REFUSED, 20, 3.6f, -1, "witch"));
-        STILLS.put("recruit_yes_pool", new Still(1, Recruitment.BINDING, 20, 1.5f, -1, "witch"));
-        STILLS.put("recruit_yes_tendrils", new Still(1, Recruitment.BINDING, 20, 2.3f, -1, "witch"));
-        STILLS.put("recruit_yes_hatoff", new Still(1, Recruitment.BINDING, 20, 3.2f, -1, "none"));
-        STILLS.put("recruit_yes_strokes", new Still(1, Recruitment.BINDING, 20, 5.3f, -1, "none"));
-        STILLS.put("recruit_yes_snap", new Still(1, Recruitment.BINDING, 20, 6.7f, -1, "bound"));
-        STILLS.put("recruit_yes_gift", new Still(1, Recruitment.BINDING, 20, 9.0f, -1, "bound"));
+        STILLS.put("recruit_ask", new Still(Recruitment.ASK, 8, 7, -1, "witch"));
+        STILLS.put("recruit_ask_yes", new Still(Recruitment.ASK, 8, 7.4f, 0, "witch"));
+        STILLS.put("recruit_again", new Still(Recruitment.ASK_AGAIN, 14, 8, 1, "witch"));
+        STILLS.put("recruit_writing", new Still(Recruitment.ASK, 2.0f, 1.2f, -1, "witch"));
+        STILLS.put("recruit_notready", new Still(Recruitment.REFUSED, 20, 2.2f, -1, "witch"));
+        STILLS.put("recruit_fade_a", new Still(Recruitment.ASK, 0.35f, 0.35f, -1, "witch"));
+        STILLS.put("recruit_fade_b", new Still(Recruitment.ASK, 0.7f, 0.7f, -1, "witch"));
+        STILLS.put("recruit_stepback", new Still(Recruitment.REFUSED, 20, 3.6f, -1, "witch"));
+        float[] at = {0.9f, 1.9f, 2.5f, 3.2f, 4.0f, 4.9f, 5.8f, 6.5f, 7.15f, 7.55f, 7.8f, 8.5f, 10.8f};
+        String[] name = {"lift", "risen", "hatoff", "dissolve", "draw", "gather", "form", "hook", "drop", "snap", "ripple", "gift", "descend"};
+        for (int i = 0; i < at.length; i++)
+            STILLS.put("recruit_yes_" + (i < 10 ? "0" : "") + i + "_" + name[i], new Still(Recruitment.BINDING, 20, at[i], -1, "witch"));
+        STILLS.put("recruit_yes_fp_a_hat", new Still(Recruitment.BINDING, 20, 3.0f, -1, "witch", true));
+        STILLS.put("recruit_yes_fp_b_ring", new Still(Recruitment.BINDING, 20, 6.2f, -1, "witch", true));
+        STILLS.put("recruit_yes_fp_c_gift", new Still(Recruitment.BINDING, 20, 8.6f, -1, "witch", true));
     }
 
     static List<VisualCheck.Shot> shots() {
@@ -69,9 +73,10 @@ final class RecruitShots {
         }
         out.add(new VisualCheck.Shot("recruit_onlooker", 70, l -> stage(l, "witch", false), STAND.add(0, 1.62, 0), 180, PITCH, false));
         out.add(catchFilm());
-        for (int v = 1; v <= 3; v++) out.add(dialogueFilm(v));
-        out.add(answerFilm("film_recruit_no", false));
-        out.add(answerFilm("film_recruit_yes", true));
+        out.add(dialogueFilm());
+        out.add(answerFilm("film_recruit_no", false, false));
+        out.add(answerFilm("film_recruit_yes", true, false));
+        out.add(answerFilm("film_recruit_yes_fp", true, true));
         out.add(onlookerFilm());
         return out;
     }
@@ -90,7 +95,7 @@ final class RecruitShots {
             RecruitScene.onlooker = false;
             RecruitScene.debugCam = null;
             RecruitScene.filmClock = null;
-            RecruitScene.look = 1;
+            RecruitScene.debugEyes(false);
             FilmSkin.apply(mc);
         });
         VisualCheck.clear(l, B, 14);
@@ -142,7 +147,7 @@ final class RecruitShots {
         if (s != null && timer <= 30 && timer > 0) {
             int id = brimhatId(mc);
             if (id == 0) return;
-            RecruitScene.look = s.look();
+            RecruitScene.debugEyes(s.eyes());
             RecruitScene.debugShow(id, s.stage(), s.scene(), s.at());
             if (s.stage() == Recruitment.BINDING) RecruitScene.debugOldHat(new ItemStack(ModItems.WITCH_HAT.get()));
             RecruitScene.debugPick(s.pick());
@@ -210,13 +215,9 @@ final class RecruitShots {
         return new VisualCheck.Shot("film_recruit_catch", 10, setup, STAND.add(0, 1.62, 0), 180, 4, false, 230, during);
     }
 
-    /** The words in look {@code v}: he asks, the answers come up, the keys pick Yes, then No. */
-    private static VisualCheck.Shot dialogueFilm(int v) {
-        Consumer<ServerLevel> setup = l -> {
-            stage(l, "witch", false);
-            Minecraft mc = Minecraft.getInstance();
-            mc.execute(() -> RecruitScene.look = v);
-        };
+    /** The words: he asks, the answers come up, the keys pick Yes, then No. */
+    private static VisualCheck.Shot dialogueFilm() {
+        Consumer<ServerLevel> setup = l -> stage(l, "witch", false);
         BiConsumer<ServerLevel, Integer> during = (l, t) -> {
             ServerPlayer p = her(l);
             if (p == null) return;
@@ -228,16 +229,20 @@ final class RecruitShots {
             if (t == 150) mc.execute(() -> RecruitScene.debugPick(0));
             if (t == 185) mc.execute(() -> RecruitScene.debugPick(1));
         };
-        return new VisualCheck.Shot("film_recruit_dialogue_v" + v, 10, setup, STAND.add(0, 1.62, 0), 180, PITCH, false, 225, during);
+        return new VisualCheck.Shot("film_recruit_dialogue", 10, setup, STAND.add(0, 1.62, 0), 180, PITCH, false, 225, during);
     }
 
     private static void begin(ServerLevel l, ServerPlayer p) {
         l.getEntitiesOfClass(BrimhatEntity.class, p.getBoundingBox().inflate(20)).stream().findFirst().ifPresent(b -> Recruitment.begin(p, b));
     }
 
-    /** The whole of a no (No, then No again) or of a yes. */
-    private static VisualCheck.Shot answerFilm(String name, boolean yes) {
-        Consumer<ServerLevel> setup = l -> stage(l, "witch", false);
+    /** The whole of a no (No, then No again) or of a yes, the yes from aside or from her eyes. */
+    private static VisualCheck.Shot answerFilm(String name, boolean yes, boolean eyes) {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, "witch", false);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> RecruitScene.debugEyes(eyes));
+        };
         int first = 150, second = 340;
         BiConsumer<ServerLevel, Integer> during = (l, t) -> {
             ServerPlayer p = her(l);

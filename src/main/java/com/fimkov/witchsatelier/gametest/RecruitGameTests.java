@@ -135,7 +135,7 @@ public final class RecruitGameTests {
     }
 
     /** A yes: her own hat to her bag, the Brimhat's Hat bound on her head, a forbidden curse page and blood ink. */
-    @GameTest(template = "empty", timeoutTicks = 320, batch = "recruit")
+    @GameTest(template = "empty", timeoutTicks = 360, batch = "recruit")
     public static void aYesBindsTheHatAndGivesTheMeansToDraw(GameTestHelper h) {
         floor(h);
         ServerPlayer witch = witchAt(h, 5.5, 2.5);

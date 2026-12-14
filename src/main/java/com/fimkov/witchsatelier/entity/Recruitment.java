@@ -88,7 +88,7 @@ public final class Recruitment {
     /** The not-ready line, his step back into the dark, and the world back. */
     public static final int REFUSE_TICKS = 100;
     /** The yes: her hat off, the Brimhat's Hat on, the gift, the end; ticks from the yes (the client's cutscene keeps time with these). */
-    public static final int HAT_OFF = 50, HAT_ON = 130, GIFT = 160, BIND_END = 230;
+    public static final int HAT_OFF = 50, HAT_ON = 150, GIFT = 180, BIND_END = 240;
 
     public static final String COOLDOWN_KEY = "witchsatelier_recruit_cooldown";
 
