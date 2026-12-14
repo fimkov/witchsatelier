@@ -211,6 +211,11 @@ public class PageScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        if (DrawSurface.on()) {
+            if (DrawSurface.look != 2) renderBlurredBackground(partialTick);
+            DrawSurface.background(g, width, height);
+            return;
+        }
         g.fill(0, 0, width, height, 0x55000000);
     }
 
@@ -234,6 +239,7 @@ public class PageScreen extends Screen {
         if (k.book()) {
             r = Math.min(r, width / 4.5f);
             cx = width / 2f + r;
+            if (DrawSurface.on()) DrawSurface.shadowBox(g, width / 2f - 2.1f * r, cy - 1.1f * r, width / 2f + 2.1f * r, cy + 1.15f * r, r, false);
             renderBookBody(g, width / 2f, cy, r);
             renderExplanation(g, width / 2f - r, cy, r);
         }
@@ -243,7 +249,10 @@ public class PageScreen extends Screen {
         int size = Math.round(r * 2);
         RenderSystem.enableBlend();
         if (k == PageKind.BOOTS) {
-            renderSoles(g, cx, cy, r);
+            if (DrawSurface.on()) DrawSurface.soles(g, cx, cy, r);
+            else renderSoles(g, cx, cy, r);
+        } else if (k == PageKind.ARTIFACT && DrawSurface.on()) {
+            DrawSurface.artifact(g, stack(), cx, cy, r);
         } else if (k == PageKind.ARTIFACT) {
             ItemStack it = stack();
             boolean upright = it.getItem() instanceof TieredItem || it.is(ModItems.TENT_STAFF.get());
@@ -256,8 +265,13 @@ public class PageScreen extends Screen {
             g.renderItem(it, 0, 0);
             g.pose().popPose();
         } else {
-            g.blit(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/" + tex + ".png"),
-                    Math.round(cx - r), Math.round(cy - r), size, size, 0, 0, 256, 256, 256, 256);
+            ResourceLocation texLoc = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/" + tex + ".png");
+            if (DrawSurface.on() && !k.book()) DrawSurface.underPage(g, texLoc, cx, cy, r);
+            g.blit(texLoc, Math.round(cx - r), Math.round(cy - r), size, size, 0, 0, 256, 256, 256, 256);
+            if (DrawSurface.on() && k != PageKind.PLATE) {
+                DrawSurface.paperOver(g, cx, cy, r, k.round);
+                if (k.book()) DrawSurface.paperOver(g, cx - 2 * r, cy, r, false);
+            }
         }
 
         g.pose().pushPose();
@@ -284,12 +298,13 @@ public class PageScreen extends Screen {
             int wash = (onSheet.glow() & 0xFFFFFF) | 0x50000000;
             for (GlyphPages.PageStroke s : shown.strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f, wash);
         }
+        boolean paper = k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.PLATE;
         for (GlyphPages.PageStroke s : shown.strokes()) {
-            line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()));
+            DrawSurface.inkLine(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()), paper);
         }
         for (Pending p : pending) {
             if (p.page != page) continue;
-            for (float[] part : rubbedLater(p)) line(vc, m, part, part.length / 2, cx, cy, r, w, inkColor(p.ink));
+            for (float[] part : rubbedLater(p)) DrawSurface.inkLine(vc, m, part, part.length / 2, cx, cy, r, w, inkColor(p.ink), paper);
         }
         if (count > 0 && imagining) {
             g.pose().pushPose();
@@ -301,10 +316,14 @@ public class PageScreen extends Screen {
             line(vc, lifted, cur, count, cx, cy, r, w * 0.7f, 0xC0B4A4FF);
             g.pose().popPose();
         } else if (count > 0) {
-            line(vc, m, cur, count, cx, cy, r, w, inkColor(ClientDrawing.inkOf(pen())));
+            DrawSurface.inkLine(vc, m, cur, count, cx, cy, r, w, inkColor(ClientDrawing.inkOf(pen())), paper);
         }
         g.flush();
         g.pose().popPose();
+        if (DrawSurface.on()) {
+            float hx = k.book() ? width / 2f - 2 * r : k == PageKind.BOOTS ? cx - r * 0.95f : k == PageKind.ARTIFACT ? cx - r * 0.72f : cx - r * (k.round ? 0.9f : 1f);
+            DrawSurface.holdingHand(g, hx + r * 0.06f, cy + r * (k == PageKind.BOOTS ? 0.25f : 0.6f), r, width, height);
+        }
         updateLean(mouseX);
         if (erasing) renderRubCursor(g, mouseX, mouseY, r, 1);
         else {
@@ -1012,6 +1031,7 @@ public class PageScreen extends Screen {
         if (pen.isEmpty()) return;
         float scale = 2.2f;
         float press = drawing ? 1.5f : 0f;
+        if (DrawSurface.on()) DrawSurface.penHand(g, mouseX + press, mouseY + press, scale, radius(), width, height);
         g.pose().pushPose();
         g.pose().translate(mouseX + press, mouseY + press, 300);
         g.pose().mulPose(Axis.ZP.rotationDegrees(-lean * 8f));

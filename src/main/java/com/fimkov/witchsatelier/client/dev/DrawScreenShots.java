@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.client.dev;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.DrawingSheetBlock;
 import com.fimkov.witchsatelier.client.ClientDrawing;
+import com.fimkov.witchsatelier.client.DrawSurface;
 import com.fimkov.witchsatelier.client.PageScreen;
 import com.fimkov.witchsatelier.gametest.GlyphSketch;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
@@ -72,6 +73,9 @@ final class DrawScreenShots {
         SCENES.add(new Scene("sheet", null, 0, true, l -> ItemStack.EMPTY, true));
     }
 
+    private static final List<String> LOOK_SCENES = List.of("paper", "palm_quire", "boots", "artifact_tent_staff",
+            "artifact_mirror_mantle", "artifact_washing_barrel", "witch_grimoire");
+
     static boolean owns(VisualCheck.Shot s) {
         return s.name().startsWith("drawscreen_");
     }
@@ -81,6 +85,11 @@ final class DrawScreenShots {
         if (!System.getProperty("witchsatelier.visualcheck", "all").contains("drawscreen_")) return out;
         for (Scene sc : SCENES)
             out.add(new VisualCheck.Shot("drawscreen_" + sc.name(), DELAY, l -> stage(l, sc), EYE, 180, 10, true));
+        // the presentation's variants (DrawSurface.look) on a few kinds: drawscreen_look<N>_<scene>
+        for (int look = 1; look <= 3; look++)
+            for (Scene sc : SCENES)
+                if (LOOK_SCENES.contains(sc.name()))
+                    out.add(new VisualCheck.Shot("drawscreen_look" + look + "_" + sc.name(), DELAY, l -> stage(l, sc), EYE, 180, 10, true));
         // the same on a block face: a ring not yet closed and a sign inked on the floor, the pen mid-stroke on another
         out.add(new VisualCheck.Shot("drawscreen_world_floor", DELAY, DrawScreenShots::stageWorld, new Vec3(0.5, 224.0, 1.6), 180, 62, true));
         WitchsAtelier.LOGGER.info("[visualcheck] draw screen shots: {}", out.size());
@@ -162,6 +171,7 @@ final class DrawScreenShots {
 
     private static Scene sceneOf(VisualCheck.Shot s) {
         String n = s.name().substring("drawscreen_".length());
+        if (n.startsWith("look") && n.length() > 6 && n.charAt(5) == '_') n = n.substring(6);
         for (Scene sc : SCENES) if (sc.name().equals(n)) return sc;
         return null;
     }
@@ -186,6 +196,8 @@ final class DrawScreenShots {
         }
         Scene sc = sceneOf(now);
         if (sc == null) return;
+        String sn = now.name().substring("drawscreen_".length());
+        if (t == 10) DrawSurface.look = sn.startsWith("look") && sn.charAt(5) == '_' ? sn.charAt(4) - '0' : 1;
         if (t == 10 && !(mc.screen instanceof PageScreen)) {
             mc.setScreen(sc.hand() == null ? new PageScreen(SHEET) : sc.page() > 0 || sc.name().startsWith("grimoire") ? new PageScreen(sc.hand(), sc.page()) : new PageScreen(sc.hand()));
         }
