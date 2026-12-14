@@ -201,6 +201,8 @@
   "advancements.witchsatelier.brimhat.description": "Defeat a Brimhat.",
   "advancements.witchsatelier.brimhat_hat.title": "Among Their Own",
   "advancements.witchsatelier.brimhat_hat.description": "Take a Brimhat's hat.",
+  "advancements.witchsatelier.under_the_brim.title": "Under the Brim",
+  "advancements.witchsatelier.under_the_brim.description": "Say yes to a Brimhat.",
   "advancements.witchsatelier.forbidden.title": "The Pact Broken",
   "advancements.witchsatelier.forbidden.description": "Turn a living thing to stone.",
   "advancements.witchsatelier.integration.title": "Integration",
@@ -234,6 +236,7 @@
   "glyph.witchsatelier.forbidden_magic.desc": "The Pact forbids magic worked on living bodies, and glyphs that change them: petrification above all. Blood ink is the Brimhats' ink. And no one but a witch may see how magic is made: villagers who watch you draw take fright, think worse of you, and the Pact counts it. Those who break it are found, sooner or later, by the Knights Moralis, and running only brings others. They leave once the debt is paid. A Brimhat's Hat fools the Brimhats; it fools the knights too, into thinking you are one.",
   "item.witchsatelier.brimhat_hat": "Brimhat's Hat",
   "item.witchsatelier.brimhat_hat.desc": "Brimhats take its wearer for one of their own. The Knights Moralis do too.",
+  "item.witchsatelier.brimhat_hat.bound": "Set on your head by a Brimhat. It will not come off.",
   "item.witchsatelier.capture_pennant": "Silver-White Capture Pennant",
   "item.witchsatelier.capture_pennant.desc": "Point it and the banner streams out and holds whoever it reaches. Silk burns.",
   "item.witchsatelier.tent_staff": "Ins-tent Staff",
@@ -508,5 +511,13 @@
   "screen.witchsatelier.quire_menu.page": "page %s",
   "screen.witchsatelier.quire_menu.more": "%s-%s of %s   wheel: more",
   "screen.witchsatelier.quire_menu.empty": "No glyphs drawn yet",
-  "screen.witchsatelier.quire.name_hint": "name (N)"
+  "screen.witchsatelier.quire.name_hint": "name (N)",
+  "recruit.witchsatelier.title": "A Brimhat's Question",
+  "recruit.witchsatelier.ask": "Such a steady hand. Why should the Pact decide what it may draw? Join us.",
+  "recruit.witchsatelier.ask_again": "Are you sure? Forbidden magic is the real magic. It is freedom. It is what keeps the world bright and alive.",
+  "recruit.witchsatelier.not_ready": "So you're still not ready. We can wait. Ink keeps.",
+  "recruit.witchsatelier.bind": "Then hold still. Our brim, for always.",
+  "recruit.witchsatelier.welcome": "Draw whatever you wish now. No one will ever tell you no again.",
+  "recruit.witchsatelier.yes": "Yes",
+  "recruit.witchsatelier.no": "No"
 }

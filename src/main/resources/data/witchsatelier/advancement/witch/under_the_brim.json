@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "witchsatelier:brimhat_hat"
+    },
+    "title": {
+      "translate": "advancements.witchsatelier.under_the_brim.title"
+    },
+    "description": {
+      "translate": "advancements.witchsatelier.under_the_brim.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "joined": {
+      "trigger": "witchsatelier:magic",
+      "conditions": {
+        "event": "brimhat_recruit"
+      }
+    }
+  },
+  "parent": "witchsatelier:witch/brimhat_hat"
+}
