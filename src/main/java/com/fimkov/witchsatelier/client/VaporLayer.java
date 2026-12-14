@@ -15,8 +15,9 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /**
- * The Vapor Bubble seen on a player: a lid in each fist (the item itself draws nothing there), the water floating
- * between them. With the other hand busy and the bubble at rest, the closed box sits in the one hand that holds it.
+ * The Vapor Bubble seen on a player: the two saucers held one above the other, the lower flat on the holder's palm, the
+ * upper under the other hand, the water filling the space between. With the other hand busy and the bubble at rest, the
+ * shut pair sits on the one hand that holds it.
  */
 public final class VaporLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     public VaporLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
@@ -31,28 +32,21 @@ public final class VaporLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         VaporBubble.Anim a = VaporBubble.anim(player, pt);
         if (a == null) return;
         ItemStack stack = player.getItemInHand(hand);
-        PlayerModel<AbstractClientPlayer> m = getParentModel();
         HumanoidArm holder = VaporBubble.arm(player, hand);
-        Vector3f fr = fist(m, HumanoidArm.RIGHT), fl = fist(m, HumanoidArm.LEFT);
-        // each crown sits against the inner side of its fist
-        Vector3f across = new Vector3f(fr).sub(fl);
-        if (across.lengthSquared() < 1e-6f) across.set(-1, 0, 0);
-        across.normalize(); // left to right
-        Vector3f hr = new Vector3f(fr).sub(new Vector3f(across).mul(2 / 16f)), hl = new Vector3f(fl).add(new Vector3f(across).mul(2 / 16f));
+        Vector3f up = new Vector3f(0, -1, 0), fwd = new Vector3f(0, 0, -1);
+        float d = VaporBubble.D_3P;
+        Vector3f c = VaporBubble.centre3p(a);
         float two = (float) Mth.clamp(a.two, 0, 1);
         if (two < 0.999f) {
-            // the other lid rides with the holder's until the other hand has come to take it
-            float apart = 2 * VaporBubble.halfApart(a);
-            Vector3f modelRight = new Vector3f(-1, 0, 0); // a model's right arm is towards -x
-            if (holder == HumanoidArm.RIGHT) hl.set(new Vector3f(hr).sub(new Vector3f(modelRight).mul(apart)).lerp(hl, two));
-            else hr.set(new Vector3f(hl).add(new Vector3f(modelRight).mul(apart)).lerp(hr, two));
+            // in one hand: the shut pair rests on that fist
+            Vector3f onFist = fist(getParentModel(), holder).add(0, -(VaporBubble.BACK * d + 1.1f / 16), 0);
+            c = onFist.lerp(c, two);
         }
         double time = player.tickCount + pt;
-        Vector3f c = VaporBubble.drawPair(ps, buffers, light, stack, a, hl, hr, new Vector3f(0, -1, 0), new Vector3f(0, 0, -1),
-                VaporBubble.LID_3P, VaporBubble.BALL_3P, 0, time, false, false);
-        // the ball in the world: the renderer's turn, flip and scale undone by hand
+        Vector3f lip = VaporBubble.drawPair(ps, buffers, light, stack, a, c, up, fwd, 0, d, time);
+        // the lip in the world: the renderer's turn, flip and scale undone by hand
         float yaw = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot);
-        Vector3f w = new Vector3f(-c.x, -(c.y - 1.501f), c.z).mul(0.9375f * player.getScale());
+        Vector3f w = new Vector3f(-lip.x, -(lip.y - 1.501f), lip.z).mul(0.9375f * player.getScale());
         Axis.YP.rotationDegrees(180 - yaw).transform(w);
         Vec3 at = player.getPosition(pt);
         VaporBubble.ballAt(a, at.x + w.x, at.y + w.y + (player.isCrouching() ? -0.125 : 0), at.z + w.z);

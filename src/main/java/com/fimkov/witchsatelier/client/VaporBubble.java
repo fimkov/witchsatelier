@@ -27,11 +27,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The Vapor Bubble as everyone sees it: two loose copper lids, one in each hand. At rest they are held together as one
- * small round box. Held in use, the hands draw them apart (a little press first, then a spring that runs past and
- * settles), moisture spirals in from the air into the gap and gathers into a ball of water that floats there, bobbing.
- * Looking down tips the lids open underneath and the water pours out as a stream ({@link VaporStream}); let go before
- * that and the lids close on it and it runs away.
+ * The Vapor Bubble as everyone sees it: two loose shallow saucers, the seal inked inside each. At rest they lie face to
+ * face as one flat round case. Held in use, the holder's hand stays flat under the lower saucer while the other lifts
+ * the upper one away (a little press first, then a spring that runs past and settles); moisture spirals in from the air
+ * and gathers into one mass of water that fills the whole space between them, bulging past the rims. Looking down
+ * leans the pair forward and the water pours off the lower saucer's lip as a stream ({@link VaporStream}); let go
+ * before that and the saucers close on it and it runs away.
  *
  * <p>All of it follows from the use the game already shares (who uses it, for how long, where they look), so the
  * holder and anyone watching see the same. First person is drawn by {@link VaporHands}, third person by
@@ -40,7 +41,7 @@ import java.util.Map;
 public final class VaporBubble {
     private VaporBubble() {}
 
-    static final ModelResourceLocation LID = model("vapor_lid"), BALL = model("vapor_ball"), DROP = model("vapor_drop"),
+    static final ModelResourceLocation LID = model("vapor_saucer"), BALL = model("vapor_ball"), DROP = model("vapor_drop"),
             CLOSED = model("vapor_closed");
 
     private static ModelResourceLocation model(String name) {
@@ -54,16 +55,16 @@ public final class VaporBubble {
         e.register(CLOSED);
     }
 
-    /** One holder's lids: how far apart, how much in both hands, how far tipped, and the water between them. */
+    /** One holder's saucers: how far apart, how much in both hands, how far tipped, and the water between them. */
     static final class Anim {
         double open, openV, two, twoV, tilt, tiltV;
-        /** How much has gathered (0..1), and how much of that is still between the lids. */
+        /** How much has gathered (0..1), and how much of that is still between the saucers. */
         double fill, water;
-        /** Ticks in use, ticks the lids have been tipped, ticks since the use ended. */
+        /** Ticks in use, ticks the saucers have been tipped, ticks since the use ended. */
         double used, tipped, after = 99;
         boolean using, poured;
         double last = Double.NaN;
-        /** Where the water ball was last drawn, in the world (for the stream). */
+        /** Where the lower saucer's lip was last drawn, in the world (for the stream). */
         double bx = Double.NaN, by, bz;
     }
 
@@ -85,7 +86,7 @@ public final class VaporBubble {
         return hand == InteractionHand.MAIN_HAND ? who.getMainArm() : who.getMainArm().getOpposite();
     }
 
-    /** This holder's lids moved on to now; null when they hold no bubble. */
+    /** This holder's saucers moved on to now; null when they hold no bubble. */
     static Anim anim(LivingEntity who, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return null;
@@ -126,7 +127,7 @@ public final class VaporBubble {
             a.water = a.fill * (1 - smooth((a.tipped - 3) / (VaporBubbleItem.POUR_TICKS - 3.0)));
         } else {
             a.after += dt;
-            // poured: the lids stay tipped while the last of the stream falls, then close; spilled: they close at once
+            // poured: the saucers stay tipped while the last of the stream falls, then close; spilled: they close at once
             boolean draining = a.poured && a.after < 5;
             openTo = draining ? 1 : 0;
             tiltTo = draining ? 1 : 0;
@@ -158,19 +159,70 @@ public final class VaporBubble {
         return t * t * (3 - 2 * t);
     }
 
+    // ------------------------------------------------------------------ the shape of the pair
+
+    /** In saucer diameters: half the gap between the rims when fully apart, a saucer's depth behind its rim. */
+    static final float HALF_OPEN = 0.44f, BACK = 3 / 14f;
+    /** The water's radius at full, in saucer diameters: it fills the space between the saucers and bulges past their rims. */
+    static final float WATER_R = 0.65f;
+
+    /** Half the gap between the two rims now, in saucer diameters. */
+    static float gapHalf(Anim a) {
+        return HALF_OPEN * (float) Mth.clamp(a.open, 0, 1.2);
+    }
+
+    /** How far the pair leans forward to pour (radians, on top of any lean of the view). */
+    static float tip(Anim a) {
+        return (float) Mth.clamp(a.tilt, -0.2, 1.2) * 0.8f;
+    }
+
+    /** The pair's axis (the lower saucer to the upper) leaned forward by {@code tip}. */
+    static Vector3f axis(Vector3f up, Vector3f fwd, float tip) {
+        return new Vector3f(up).mul(Mth.cos(tip)).add(new Vector3f(fwd).mul(Mth.sin(tip)));
+    }
+
+    /** Forward across the saucers' faces, square to {@link #axis}. */
+    static Vector3f across(Vector3f up, Vector3f fwd, float tip) {
+        return new Vector3f(fwd).mul(Mth.cos(tip)).sub(new Vector3f(up).mul(Mth.sin(tip)));
+    }
+
     // ------------------------------------------------------------------ the arms in third person
 
     /** Set while the first-person arms are drawn, whose model must keep its plain pose. */
     static boolean drawingFirstPerson;
 
-    /** Model units (a block) per lid: a lid is 10 pixels across at scale 1. */
-    static final float LID_3P = 0.55f, BALL_3P = 0.62f;
-    /** The gap between the rims when the lids are fully apart (blocks, third person). */
-    static final float GAP_3P = 0.30f;
+    /** A saucer's diameter on a player, in model units (16 pixels): wider than the chest is half. */
+    static final float D_3P = 8.5f / 16;
+
+    /** Where the middle of the pair is held on a player (model space, pixels; y down, -z forward): shut and fully open. */
+    private static final Vector3f REST_3P = new Vector3f(0, 8.5f, -6.5f), OPEN_3P = new Vector3f(0, 3.5f, -8.5f);
+
+    /** The pair's middle on a player when both hands hold it, in model units. */
+    static Vector3f centre3p(Anim a) {
+        float up = (float) Mth.clamp(a.open * 1.4, 0, 1);
+        float press = (float) Math.max(0, -a.open);
+        Vector3f c = new Vector3f(REST_3P).lerp(OPEN_3P, up).add(0, press * 6 + (float) Mth.clamp(a.tilt, 0, 1.2) * 1.5f, 0);
+        return c.div(16);
+    }
 
     /**
-     * Raises both arms for the lids: held together low in front at rest, up before the chest while in use, drawn apart
-     * as the lids part, and lowered with the gaze to pour.
+     * Where each fist goes (model units): the lower one flat under the lower saucer, the upper one over the upper saucer's
+     * rim on its own side, a little forward.
+     */
+    static Vector3f[] grips(Anim a, Vector3f c, Vector3f up, Vector3f fwd, float tip, float d, float px, HumanoidArm lower) {
+        Vector3f ax = axis(up, fwd, tip), fw = across(up, fwd, tip);
+        Vector3f side = new Vector3f(up).cross(fwd).normalize(); // toward the model's +x in model space (y down)
+        float sLower = lower == HumanoidArm.RIGHT ? -1 : 1; // a model's right arm is toward -x
+        float gh = gapHalf(a) * d;
+        Vector3f lo = new Vector3f(c).sub(new Vector3f(ax).mul(gh + BACK * d + 1.1f * px)).add(new Vector3f(side).mul(sLower * px));
+        Vector3f hi = new Vector3f(c).add(new Vector3f(ax).mul(gh + BACK * d * 0.5f + 1.0f * px))
+                .add(new Vector3f(side).mul(-sLower * d * 0.28f)).add(new Vector3f(fw).mul(d * 0.18f));
+        return new Vector3f[] {lo, hi};
+    }
+
+    /**
+     * Raises both arms for the saucers: the holder's hand flat under the lower one, the other over the upper one; together
+     * low before the waist at rest, the upper hand lifted to head height as they part, both leaning forward to pour.
      */
     public static void pose(LivingEntity e, ModelPart rightArm, ModelPart leftArm, ModelPart head) {
         if (drawingFirstPerson || !(e instanceof Player)) return;
@@ -178,70 +230,62 @@ public final class VaporBubble {
         Anim a = anim(e, mc.getTimer().getGameTimeDeltaPartialTick(false));
         if (a == null || a.two < 0.01) return;
         float two = (float) Mth.clamp(a.two, 0, 1);
-        float up = (float) Mth.clamp(a.open * 1.4, 0, 1);
-        // at rest the forearms come forward; in use the arms rise, and follow the gaze down when it tips the lids
-        float x = Mth.lerp(up, -0.62f, -1.22f) + (float) (a.tilt * 0.3 * Mth.clamp(head.xRot, 0, 1.2f));
-        // the hands apart by the box's width, or by the gap: solve each arm's turn for its fist to land there
-        float half = halfApart(a) * 16 + 2; // pixels from the middle to each fist's centre
-        float reach = Math.max(4, 10 * Mth.sin(-x));
-        float turn = (float) Math.asin(Mth.clamp((half - 6) / reach, -0.9f, 0.9f));
         HumanoidArm holder = arm(e, hand(e));
+        Vector3f c = centre3p(a);
+        Vector3f[] g = grips(a, c, new Vector3f(0, -1, 0), new Vector3f(0, 0, -1), tip(a), D_3P, 1 / 16f, holder);
         for (int side = 0; side < 2; side++) {
             boolean right = side == 0;
             ModelPart arm = right ? rightArm : leftArm;
-            float w = right == (holder == HumanoidArm.RIGHT) ? Math.min(1, two * 3) : two;
-            float yr = right ? turn : -turn;
-            arm.xRot = Mth.lerp(w, arm.xRot, x);
-            arm.yRot = Mth.lerp(w, arm.yRot, yr);
-            arm.zRot = Mth.lerp(w, arm.zRot, 0);
+            boolean isHolder = right == (holder == HumanoidArm.RIGHT);
+            float w = isHolder ? Math.min(1, two * 3) : two;
+            aim(arm, new Vector3f(isHolder ? g[0] : g[1]).mul(16), w);
         }
     }
 
-    /** Half the distance between the lids' crowns (blocks, third person scale). */
-    static float halfApart(Anim a) {
-        float depth = 4 / 16f * LID_3P;
-        return depth + (float) Math.max(-0.02, a.open) * GAP_3P / 2;
+    /** Turns an arm so its fist reaches the target (pixels, model space), weighted against its own pose. */
+    private static void aim(ModelPart arm, Vector3f target, float w) {
+        Vector3f d = new Vector3f(target).sub(arm.x, arm.y, arm.z);
+        float dist = d.length();
+        if (dist < 1e-3f) return;
+        d.div(dist);
+        float x = -(float) Math.acos(Mth.clamp(d.y, -1, 1));
+        float sx = Mth.sin(x);
+        float y = Math.abs(sx) < 1e-4f ? 0 : (float) Mth.atan2(d.x / sx, d.z / sx);
+        // an arm is a fixed length: a target too near is met by drawing the shoulder back a little
+        float pull = Mth.clamp(10.5f - dist, 0, 2) * w;
+        arm.x -= d.x * pull;
+        arm.y -= d.y * pull;
+        arm.z -= d.z * pull;
+        arm.xRot = Mth.lerp(w, arm.xRot, x);
+        arm.yRot = Mth.lerp(w, arm.yRot, y);
+        arm.zRot = Mth.lerp(w, arm.zRot, 0);
     }
 
     // ------------------------------------------------------------------ drawing the pair
 
     /**
-     * Draws the lids, the floating water and the moisture drawn in, in the current space.
+     * Draws the two saucers face to face along their axis, the water filling the space between them, and the moisture
+     * drawn in, in the current space.
      *
-     * @param hl,hr where the left and right lids' crowns sit (against the hands)
-     * @param upHint which way is up in this space
-     * @param fwdHint which way is forward (away from the holder)
-     * @param lid lid scale (1 = 10 pixels across)
-     * @param ball the water ball's scale at full
-     * @param faceIn how far (radians) each lid turns its inside toward the holder
-     * @return the ball's centre, in this space
+     * @param c the middle between the two rims
+     * @param up which way is up in this space
+     * @param fwd which way is forward (away from the holder)
+     * @param view an extra lean of the pair toward the eye (radians), for first person
+     * @param d a saucer's diameter in this space
+     * @return the lower saucer's front lip, where the water pours from
      */
-    static Vector3f drawPair(PoseStack ps, MultiBufferSource buffers, int light, ItemStack stack, Anim a, Vector3f hl, Vector3f hr,
-                             Vector3f upHint, Vector3f fwdHint, float lid, float ball, float faceIn, double time, boolean onlyRight,
-                             boolean onlyLeft) {
-        Vector3f ax = new Vector3f(hr).sub(hl);
-        float apart = ax.length();
-        if (apart < 1e-4f) ax.set(1, 0, 0); else ax.div(apart);
-        Vector3f f = new Vector3f(fwdHint).sub(new Vector3f(ax).mul(fwdHint.dot(ax)));
-        if (f.lengthSquared() < 1e-6f) f.set(0, 0, -1);
-        f.normalize();
-        Vector3f u = new Vector3f(ax).cross(f);
-        if (u.dot(upHint) < 0) u.negate();
-        Vector3f mid = new Vector3f(hl).add(hr).mul(0.5f);
-        float tilt = (float) Mth.clamp(a.tilt, -0.2, 1.2);
-        float tip = tilt * 0.85f; // the lids open underneath by this much (radians each)
-        float depth = 4 / 16f * lid;
+    static Vector3f drawPair(PoseStack ps, MultiBufferSource buffers, int light, ItemStack stack, Anim a, Vector3f c, Vector3f up,
+                             Vector3f fwd, float view, float d, double time) {
+        float tip = tip(a) + view;
+        Vector3f ax = axis(up, fwd, tip), fw = across(up, fwd, tip);
+        float gh = gapHalf(a) * d;
+        float lid = d * 16 / 14f; // the saucer model is 14 pixels across
         for (int side = 0; side < 2; side++) {
-            boolean right = side == 1;
-            if (right ? onlyLeft : onlyRight) continue;
-            float s = right ? 1 : -1;
-            // the dome points to its hand; tipped, the domes rise so the insides face down; turned a little to the eye
-            Vector3f dome = new Vector3f(ax).mul(s * Mth.cos(tip) * Mth.cos(faceIn))
-                    .add(new Vector3f(u).mul(Mth.sin(tip)))
-                    .add(new Vector3f(f).mul(Mth.sin(faceIn) * Mth.cos(tip))).normalize();
-            Vector3f crown = right ? hr : hl;
-            Vector3f rim = new Vector3f(crown).sub(new Vector3f(dome).mul(depth));
-            Vector3f z = new Vector3f(f).sub(new Vector3f(dome).mul(f.dot(dome))).normalize();
+            boolean upper = side == 1;
+            // each saucer's back (its dome) faces away from the other; the inked insides face each other
+            Vector3f dome = new Vector3f(ax).mul(upper ? 1 : -1);
+            Vector3f rim = new Vector3f(c).add(new Vector3f(dome).mul(gh));
+            Vector3f z = new Vector3f(fw);
             Vector3f x = new Vector3f(dome).cross(z);
             ps.pushPose();
             ps.translate(rim.x, rim.y, rim.z);
@@ -251,44 +295,47 @@ public final class VaporBubble {
             model(LID, stack, ps, buffers, light, false);
             ps.popPose();
         }
-        if (onlyLeft || onlyRight) return mid;
-        // the water: gathered into a ball that bobs between the lids; tipped, it sags out underneath as it pours
+        Vector3f lip = new Vector3f(c).sub(new Vector3f(ax).mul(gh)).add(new Vector3f(fw).mul(d * 0.5f));
+        // the water: one mass held between the insides, as large as the gap lets it; tipped, it sags toward the lip
         float w = (float) Mth.clamp(a.water, 0, 1);
-        Vector3f c = new Vector3f(mid).add(new Vector3f(u).mul((float) (Math.sin(time * 0.11) * 0.012 * lid / LID_3P)));
-        float r = 4 / 16f * ball;
-        c.add(new Vector3f(u).mul(-tilt * r * 0.6f)).add(new Vector3f(f).mul(tilt * r * 0.25f));
-        if (w > 0.02f) {
-            float k = (float) Math.cbrt(w);
-            float wob = 1 + 0.035f * (float) Math.sin(time * 0.19);
-            float sx = ball * k * wob, sy = ball * k / wob * (1 + tilt * 0.25f);
+        float tilt = (float) Mth.clamp(a.tilt, 0, 1.2);
+        float ghn = gapHalf(a);
+        float rn = Math.min(WATER_R * (float) Math.cbrt(w), (float) Math.sqrt(ghn * ghn + 0.235f));
+        float rw = rn * d;
+        Vector3f wc = new Vector3f(c).add(new Vector3f(ax).mul((float) (Math.sin(time * 0.11) * 0.015 * d)))
+                .add(new Vector3f(fw).mul(tilt * (0.5f * d - rw) * 0.5f)).add(new Vector3f(ax).mul(-tilt * Math.max(0, gh - rw) * 0.8f));
+        if (w > 0.02f && rw > 0.01f) {
+            float wob = 1 + 0.03f * (float) Math.sin(time * 0.19);
+            float s = rw * 16 / 7f; // the water model is 14 pixels across
             ps.pushPose();
-            ps.translate(c.x, c.y, c.z);
-            Vector3f bz = new Vector3f(f), bx = new Vector3f(u).cross(bz);
-            ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(bx, u, bz)));
-            ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (time * 0.03)));
-            ps.scale(sx, sy, sx);
+            ps.translate(wc.x, wc.y, wc.z);
+            Vector3f bx = new Vector3f(ax).cross(fw);
+            ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(bx, ax, fw)));
+            ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (time * 0.02)));
+            ps.scale(s * wob, s / wob, s * wob);
             ps.translate(-0.5, -0.5, -0.5);
             model(BALL, stack, ps, buffers, light, true);
             ps.popPose();
         }
         // moisture spiralling in from the air while it gathers
         if (a.using && a.used > 2) {
-            float reach = 0.6f * lid / LID_3P;
-            for (int i = 0; i < 24; i++) {
+            Vector3f bx = new Vector3f(ax).cross(fw).normalize();
+            float reach = 1.1f * d;
+            for (int i = 0; i < 28; i++) {
                 int armN = i % 4;
-                double p = ((a.used / 18.0) + (i / 4) / 6.0 + armN * 0.07) % 1.0;
+                double p = ((a.used / 18.0) + (i / 4) / 7.0 + armN * 0.07) % 1.0;
                 double born = a.used - p * 18;
                 if (born < 1 || born > VaporBubbleItem.FILL_TICKS - 6) continue;
-                double rr = reach * Math.pow(1 - p, 1.3);
+                double rr = rw * 0.6 + (reach - rw * 0.6) * Math.pow(1 - p, 1.3);
                 double th = armN * Math.PI / 2 + p * Math.PI * 2.4 + time * 0.03;
-                double hh = reach * 0.35 * Math.pow(1 - p, 1.6) * (armN % 2 == 1 ? -0.6 : 1);
-                Vector3f d = new Vector3f(c)
-                        .add(new Vector3f(ax).mul((float) (Math.cos(th) * rr)))
-                        .add(new Vector3f(f).mul((float) (Math.sin(th) * rr)))
-                        .add(new Vector3f(u).mul((float) hh));
-                float size = (float) (ball * 0.32 * Math.min(1, p / 0.2) * (p > 0.8 ? 0.4 + 0.6 * (1 - p) / 0.2 : 1));
+                double hh = gh * 0.8 * Math.pow(1 - p, 1.6) * (armN % 2 == 1 ? -1 : 1);
+                Vector3f dp = new Vector3f(wc)
+                        .add(new Vector3f(bx).mul((float) (Math.cos(th) * rr)))
+                        .add(new Vector3f(fw).mul((float) (Math.sin(th) * rr)))
+                        .add(new Vector3f(ax).mul((float) hh));
+                float size = (float) (d * 0.22 * Math.min(1, p / 0.2) * (p > 0.8 ? 0.4 + 0.6 * (1 - p) / 0.2 : 1));
                 ps.pushPose();
-                ps.translate(d.x, d.y, d.z);
+                ps.translate(dp.x, dp.y, dp.z);
                 ps.mulPose(com.mojang.math.Axis.YP.rotation((float) th));
                 ps.scale(size, size, size);
                 ps.translate(-0.5, -0.5, -0.5);
@@ -296,7 +343,7 @@ public final class VaporBubble {
                 ps.popPose();
             }
         }
-        return c;
+        return lip;
     }
 
     static void model(ModelResourceLocation id, ItemStack stack, PoseStack ps, MultiBufferSource buffers, int light, boolean water) {
@@ -307,14 +354,14 @@ public final class VaporBubble {
         mc.getItemRenderer().renderModelLists(m, stack, light, OverlayTexture.NO_OVERLAY, ps, vc);
     }
 
-    /** Notes where the ball is in the world, for the stream drawn from it. */
+    /** Notes where the lower saucer's lip is in the world, for the stream poured from it. */
     static void ballAt(Anim a, double x, double y, double z) {
         a.bx = x;
         a.by = y;
         a.bz = z;
     }
 
-    /** Whether a player's hand item is left out of the usual drawing: the lids are drawn by {@link VaporLayer}. */
+    /** Whether a player's hand item is left out of the usual drawing: the saucers are drawn by {@link VaporLayer}. */
     public static boolean hides(LivingEntity e, HumanoidArm arm, ItemStack stack) {
         if (!(e instanceof Player) || stack.isEmpty()) return false;
         if (isBubble(stack)) return true;

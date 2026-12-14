@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * The Vapor Bubble wherever it is not in a player's hands (those draw it themselves, see {@link VaporBubble}): the two
- * lids closed together as one small round box.
+ * saucers shut face to face as one flat round case.
  */
 public final class VaporBubbleRenderer extends BlockEntityWithoutLevelRenderer {
     public VaporBubbleRenderer() {

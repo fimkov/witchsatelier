@@ -15,7 +15,7 @@ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsE
 import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * The client side of the small made things: the Vapor Bubble's two lids (see {@link VaporBubble}), the Light Tracer
+ * The client side of the small made things: the Vapor Bubble's two saucers (see {@link VaporBubble}), the Light Tracer
  * Bangle on the wrist and the Glyph Plate's lifting sheet. The bangle and the plate have a few looks; their item models
  * pick theirs through the {@code look} property.
  */

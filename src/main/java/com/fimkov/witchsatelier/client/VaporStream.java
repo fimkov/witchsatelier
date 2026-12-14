@@ -26,9 +26,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The water poured from a Vapor Bubble: a stream that falls from the ball between the tipped lids to where the holder
- * points, splashing where it lands. With nothing in reach below (the water goes into a bottle, or away) it falls a
- * little way and thins out.
+ * The water poured from a Vapor Bubble: a stream that falls from the lower saucer's lip to where the holder points,
+ * splashing where it lands. With nothing in reach below (the water goes into a bottle, or away) it falls a little way
+ * and thins out.
  */
 public final class VaporStream {
     private VaporStream() {}
@@ -59,13 +59,13 @@ public final class VaporStream {
             head = Math.min(1, head);
             if (tail >= 1) continue;
             Vec3 s = new Vec3(a.bx, a.by, a.bz);
-            // seen from her own eyes it would fall straight behind the ball: there it is aimed further out
+            // seen from her own eyes it would fall straight behind the saucers: there it is aimed further out
             boolean own = p == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
             HitResult hit = p.pick(p.blockInteractionRange(), pt, false);
             boolean lands = hit.getType() == HitResult.Type.BLOCK;
             Vec3 t;
             if (lands) {
-                // it falls from the ball, so it lands short of where she looks, on the way there
+                // it falls from the lip, so it lands short of where she looks, on the way there
                 Vec3 h = hit.getLocation();
                 t = new Vec3(s.x, h.y, s.z).lerp(h, own ? 0.7 : 0.35);
             }
@@ -97,7 +97,7 @@ public final class VaporStream {
         if (SPLASHED.size() > 32) SPLASHED.clear();
     }
 
-    /** Where along the fall the stream is at {@code k} (0 at the ball, 1 where it lands): falling, and faster as it goes. */
+    /** Where along the fall the stream is at {@code k} (0 at the lip, 1 where it lands): falling, and faster as it goes. */
     private static Vec3 at(Vec3 s, Vec3 t, double k) {
         return new Vec3(Mth.lerp(k, s.x, t.x), s.y + (t.y - s.y) * (0.45 * k + 0.55 * k * k), Mth.lerp(k, s.z, t.z));
     }
@@ -115,7 +115,7 @@ public final class VaporStream {
             Vec3 dir = at(s, t, Math.min(1, k + 0.02)).subtract(at(s, t, Math.max(0, k - 0.02)));
             Vec3 side = dir.cross(p.subtract(cam));
             side = side.lengthSqr() < 1e-9 ? new Vec3(0.05, 0, 0) : side.normalize();
-            // narrow where it leaves the ball, wider as it falls; a slow swell runs down it
+            // narrow where it leaves the lip, wider as it falls; a slow swell runs down it
             double w = (0.022 + 0.03 * k) * (1 + 0.15 * Math.sin(k * 14 - time * 0.9));
             if (i == 0 && tail > 0) w *= 0.4;
             float alpha = (float) (0.85 * (lands ? 1 : 1 - k * 0.85));

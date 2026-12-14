@@ -32,24 +32,25 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Two loose copper lids with a water glyph inked on each. Held in use, the hands draw them apart and the air's moisture
- * spirals in between them, gathering into a ball of water that floats there. It stays until the holder tips the lids
- * by looking down ({@link #POUR_PITCH}); then it pours where she points, or into an empty bottle she carries. Let go
- * before that and the lids close on it: the water runs out between the fingers and is lost.
+ * Two loose shallow saucers with the vapor seal inked inside each. Held in use, the upper one is lifted off the lower
+ * and the air's moisture spirals in between them, gathering into water that fills the whole space between. It stays
+ * until the holder leans them to pour by looking down ({@link #POUR_PITCH}); then it pours off the lower saucer's lip
+ * where she points, or into an empty bottle she carries. Let go before that and the saucers close on it: the water
+ * runs out between the fingers and is lost.
  *
  * <p>The client draws all of this from the use itself (who uses it, for how long, and where they look), so it is the
  * same for the holder and anyone watching; see the client's {@code VaporBubble}.
  */
 public class VaporBubbleItem extends Item {
-    /** How long the lids are held apart before the water has all gathered. */
+    /** How long the saucers are held apart before the water has all gathered. */
     public static final int FILL_TICKS = 30;
-    /** How far down (degrees) the holder looks to tip the lids, and how long the pour runs before the water lands. */
+    /** How far down (degrees) the holder looks to tip the saucers, and how long the pour runs before the water lands. */
     public static final float POUR_PITCH = 35;
     public static final int POUR_TICKS = 12;
     /** Looking back up by this much stops a pour that has not landed yet. */
     public static final float POUR_SLACK = 5;
 
-    /** How long each holder has had the lids tipped (server side). */
+    /** How long each holder has had the saucers tipped (server side). */
     private static final Map<LivingEntity, Integer> TIPPED = new WeakHashMap<>();
 
     public VaporBubbleItem(Properties props) {
@@ -68,7 +69,7 @@ public class VaporBubbleItem extends Item {
         return InteractionResultHolder.consume(self);
     }
 
-    /** Whether lids held this long, by someone looking this far down, are tipped (with {@code tipped} ticks of pour so far). */
+    /** Whether saucers held this long, by someone looking this far down, are tipped (with {@code tipped} ticks of pour so far). */
     public static boolean tipped(int used, float pitch, int tipped) {
         return used >= FILL_TICKS && pitch >= (tipped > 0 ? POUR_PITCH - POUR_SLACK : POUR_PITCH);
     }
@@ -94,7 +95,7 @@ public class VaporBubbleItem extends Item {
         TIPPED.remove(user);
         int used = getUseDuration(stack, user) - remaining;
         if (used < 8) return;
-        // the lids close on what has gathered and it runs out between the fingers
+        // the saucers close on what has gathered and it runs out between the fingers
         Vec3 h = hands(user);
         sl.sendParticles(ParticleTypes.SPLASH, h.x, h.y, h.z, 6 + Math.min(10, used / 3), 0.12, 0.05, 0.12, 0.05);
         level.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.COPPER_TRAPDOOR_CLOSE, SoundSource.PLAYERS, 0.5f, 1.7f);

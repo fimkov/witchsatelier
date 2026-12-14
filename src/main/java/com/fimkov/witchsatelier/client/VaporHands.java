@@ -17,23 +17,22 @@ import net.neoforged.neoforge.client.event.RenderHandEvent;
 import org.joml.Vector3f;
 
 /**
- * The Vapor Bubble in first person: both bare hands, a lid in each, the water floating between. The bubble is one stack
- * in one hand, but it takes both: whatever the other hand carries is lowered out of sight while the lids are held
- * apart, and comes back after. With the other hand empty, both hands hold the closed box even at rest.
+ * The Vapor Bubble in first person: the lower saucer flat on the holder's palm, the other hand over the upper one, the
+ * water filling the space between. The bubble is one stack in one hand, but it takes both: whatever the other hand
+ * carries is lowered out of sight while the saucers are held apart, and comes back after. With the other hand empty,
+ * both hands hold the shut pair even at rest.
  */
 public final class VaporHands {
     private VaporHands() {}
 
-    /** Lid and ball scales, and the gap between the rims when fully apart (all in the hand view's units). */
-    static float LID = 0.40f, BALL = 0.48f, GAP = 0.30f;
-    /** Where the middle of the pair is held, and how far each lid's inside turns toward the eye. */
-    static float CX = 0, CY = -0.24f, CZ = -0.66f, FACE_IN = 0.42f;
-    /** Where a crown sits against its fist (fist centre minus crown, for the right hand; mirrored for the left). */
-    static float GRIP_X = 0.06f, GRIP_Y = -0.05f, GRIP_Z = 0.03f;
-    /** How far each arm leans in at the elbow as the hands come together (degrees). */
-    static float LEAN = 8;
-    /** How far the shut box is turned toward the eye (radians). */
-    static float REST_TURN = 0.45f;
+    /** A saucer's diameter in the hand view's units. */
+    static float D = 0.48f;
+    /** Where the middle of the pair is held, shut and fully open (hand view: x right, y up, -z ahead). */
+    static float RX = 0, RY = -0.56f, RZ = -1.02f, OX = 0, OY = -0.36f, OZ = -1.14f;
+    /** How far the pair leans its top toward the eye, so the upper saucer's back and the lower one's inside show (radians). */
+    static float VIEW = -0.32f;
+    /** How far each arm leans in at the elbow, and how far it is swung to come in from its own side (degrees). */
+    static float LEAN = 10, YAW = 40;
 
     static void onRenderHand(RenderHandEvent e) {
         Minecraft mc = Minecraft.getInstance();
@@ -49,7 +48,7 @@ public final class VaporHands {
         if (e.getHand() != vh) {
             if (two < 0.01f) return;
             e.setCanceled(true);
-            // the other hand's own thing, lowered away while that hand holds a lid
+            // the other hand's own thing, lowered away while that hand holds a saucer
             ItemStack st = e.getItemStack();
             if (st.isEmpty() || two > 0.98f) return;
             HumanoidArm side = VaporBubble.arm(p, e.getHand());
@@ -70,52 +69,42 @@ public final class VaporHands {
     private static void draw(Minecraft mc, LocalPlayer p, VaporBubble.Anim a, float two, ItemStack stack, PoseStack ps, MultiBufferSource buffers,
                              int light, float equip, float pt) {
         HumanoidArm holder = VaporBubble.arm(p, VaporBubble.hand(p));
-        float tilt = (float) Mth.clamp(a.tilt, -0.2, 1.2);
-        float depth = 4 / 16f * LID;
-        float half = depth + (float) Math.max(-0.02, a.open) * GAP / 2;
-        // both hands: the pair held before the chest, lowered a touch to pour
-        float rest = 1 - (float) Mth.clamp(a.open * 2, 0, 1);
-        Vector3f mid = new Vector3f(CX, CY + 0.05f * rest + 0.07f * tilt - equip * 0.6f, CZ - 0.06f * rest - 0.04f * tilt);
-        // shut, the box is turned to show the eye one lid's crown; drawn apart, they come square to each other
-        float turn = REST_TURN * (1 - (float) Mth.clamp(a.open * 2, 0, 1));
-        Vector3f across = new Vector3f(half * Mth.cos(turn), 0, half * Mth.sin(turn) * (holder == HumanoidArm.RIGHT ? 1 : -1));
-        Vector3f cr2 = new Vector3f(mid).add(across), cl2 = new Vector3f(mid).sub(across);
-        // one hand: the closed box in the holder's fist where the game holds things
         float hs = holder == HumanoidArm.RIGHT ? 1 : -1;
-        Vector3f one = new Vector3f(natural(hs)).sub(grip(hs)).add(0, -equip * 0.6f, 0);
-        Vector3f cr, cl;
-        if (holder == HumanoidArm.RIGHT) {
-            cr = new Vector3f(one).lerp(cr2, two);
-            cl = new Vector3f(cr).sub(new Vector3f(across).mul(2));
-            cl.lerp(cl2, two);
-        } else {
-            cl = new Vector3f(one).lerp(cl2, two);
-            cr = new Vector3f(cl).add(new Vector3f(across).mul(2));
-            cr.lerp(cr2, two);
+        Vector3f up = new Vector3f(0, 1, 0), fwd = new Vector3f(0, 0, -1);
+        float open = (float) Mth.clamp(a.open * 1.4, 0, 1);
+        float press = (float) Math.max(0, -a.open);
+        float tilt = (float) Mth.clamp(a.tilt, 0, 1.2);
+        Vector3f c = new Vector3f(RX, RY, RZ).lerp(new Vector3f(OX, OY, OZ), open).add(0, -press * 0.3f - tilt * 0.05f - equip * 0.6f, 0);
+        // in one hand: the shut pair sits on that fist where the game holds things
+        if (two < 0.999f) {
+            Vector3f one = natural(hs).add(0, VaporBubble.BACK * D + 0.02f - equip * 0.6f, 0);
+            c = one.lerp(c, two);
         }
-        // the arms, each moved so its fist holds its lid; the free one rises from below as it comes to take a lid
+        float view = VIEW * Math.max(two, 0.4f);
+        float tip = VaporBubble.tip(a) + view;
+        Vector3f ax = VaporBubble.axis(up, fwd, tip), fw = VaporBubble.across(up, fwd, tip);
+        float gh = VaporBubble.gapHalf(a) * D;
+        // the holder's fist flat under the lower saucer; the other over the upper saucer's rim on its own side
+        Vector3f lower = new Vector3f(c).sub(new Vector3f(ax).mul(gh + VaporBubble.BACK * D + 0.06f));
+        Vector3f upper = new Vector3f(c).add(new Vector3f(ax).mul(gh + VaporBubble.BACK * D * 0.4f + 0.05f))
+                .add(-hs * D * 0.46f, 0, 0).add(new Vector3f(fw).mul(D * 0.1f));
         for (int side = 0; side < 2; side++) {
             float f = side == 0 ? 1 : -1;
             boolean isHolder = (f > 0) == (holder == HumanoidArm.RIGHT);
             float w = isHolder ? 1 : two;
             if (w < 0.01f) continue;
-            Vector3f fist = new Vector3f(f > 0 ? cr : cl).add(grip(f));
+            Vector3f fist = new Vector3f(isHolder ? lower : upper);
             if (!isHolder) fist.add(0, -0.8f * (1 - two), 0);
-            arm(mc, p, ps, buffers, light, f, fist, LEAN * two * (1 - (float) Mth.clamp(a.open, 0, 1) * 0.6f));
+            arm(mc, p, ps, buffers, light, f, fist, two);
         }
         double time = p.tickCount + pt;
-        Vector3f c = VaporBubble.drawPair(ps, buffers, light, stack, a, cl, cr, new Vector3f(0, 1, 0), new Vector3f(0, 0, -1), LID,
-                BALL, FACE_IN * two * (float) Mth.clamp(a.open * 1.5, 0, 1), time, false, false);
-        // the ball in the world, for the stream: the hand view's own field of view taken back to the world's
+        Vector3f lip = VaporBubble.drawPair(ps, buffers, light, stack, a, c, up, fwd, view, D, time);
+        // the lip in the world, for the stream: the hand view's own field of view taken back to the world's
         Camera cam = mc.gameRenderer.getMainCamera();
         double k = Math.tan(Math.toRadians(mc.options.fov().get()) / 2) / Math.tan(Math.toRadians(70) / 2);
-        Vector3f v = new Vector3f((float) (c.x * k), (float) (c.y * k), c.z);
+        Vector3f v = new Vector3f((float) (lip.x * k), (float) (lip.y * k), lip.z);
         cam.rotation().transform(v);
         VaporBubble.ballAt(a, cam.getPosition().x + v.x, cam.getPosition().y + v.y, cam.getPosition().z + v.z);
-    }
-
-    private static Vector3f grip(float f) {
-        return new Vector3f(f * GRIP_X, GRIP_Y, GRIP_Z);
     }
 
     /** The vanilla first-person arm's placing, without swing or equip. */
@@ -136,12 +125,13 @@ public final class VaporHands {
         return s.last().pose().transformPosition(new Vector3f(f * -6 / 16f, 12.5f / 16, 0));
     }
 
-    private static void arm(Minecraft mc, LocalPlayer p, PoseStack ps, MultiBufferSource buffers, int light, float f, Vector3f fist, float lean) {
+    private static void arm(Minecraft mc, LocalPlayer p, PoseStack ps, MultiBufferSource buffers, int light, float f, Vector3f fist, float two) {
         Vector3f nat = natural(f);
         ps.pushPose();
-        // turned about the fist (the elbow swings in), then moved so the fist is where it should be
+        // turned about the fist (swung in from its own side, the elbow leaning in), then moved so the fist is where it should be
         ps.translate(fist.x, fist.y, fist.z);
-        ps.mulPose(Axis.ZP.rotationDegrees(f * lean));
+        ps.mulPose(Axis.YP.rotationDegrees(f * YAW * two));
+        ps.mulPose(Axis.ZP.rotationDegrees(f * LEAN * two));
         ps.translate(-nat.x, -nat.y, -nat.z);
         chain(ps, f);
         PlayerRenderer pr = (PlayerRenderer) mc.getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(p);

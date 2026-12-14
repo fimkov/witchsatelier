@@ -27,7 +27,7 @@ import java.util.List;
 /**
  * The Vapor Bubble: its icon; first person at rest, opening, full and pouring; a holder seen from the front and the side
  * (a stand-in player whose use is set the way a watcher's game receives it); and two films, first person (open, gather,
- * float, tip onto the floor, then over a drop into a bottle) and third person (the same seen by someone else, then a
+ * float, lean to pour into a bottle, then onto the floor) and third person (the same seen by someone else, then a
  * letting go before the pour).
  */
 final class VaporShots {
@@ -190,8 +190,8 @@ final class VaporShots {
     }
 
     /**
-     * Third person, as a watcher sees it: the holder opens the lids, gathers, floats, tips them and pours on the floor;
-     * then gathers again and lets go before pouring, and the lids close on the water.
+     * Third person, as a watcher sees it: the holder lifts the saucers apart, gathers, floats, leans them and pours on the floor;
+     * then gathers again and lets go before pouring, and the saucers close on the water.
      */
     private static void thirdFilm(ServerLevel l, int t) {
         Minecraft mc = Minecraft.getInstance();
