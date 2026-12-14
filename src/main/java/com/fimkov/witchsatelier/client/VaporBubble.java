@@ -29,10 +29,11 @@ import java.util.Map;
 /**
  * The Vapor Bubble as everyone sees it: two loose shallow saucers, the seal inked inside each. At rest they lie face to
  * face as one flat round case. Held in use, the holder's hand stays flat under the lower saucer while the other lifts
- * the upper one away (a little press first, then a spring that runs past and settles); moisture streams in from the air
- * along three spiral arms and winds up into one mass of water that fills the whole space between them, bulging past the rims. Looking down
- * leans the pair forward and the water pours off the lower saucer's lip as a stream ({@link VaporStream}); let go
- * before that and the saucers close on it and it runs away.
+ * the upper one away (a little press first, then a spring that runs past and settles). The water is born on the seals
+ * as a thread that unrolls outward into a coil, ring after ring, until the coils merge into one mass that fills the
+ * whole space between them, bulging past the rims, and its whirl settles. Looking down leans the pair forward and the
+ * water pours off the lower saucer's lip as a stream ({@link VaporStream}); let go before that and the saucers close
+ * on it and it runs away.
  *
  * <p>All of it follows from the use the game already shares (who uses it, for how long, where they look), so the
  * holder and anyone watching see the same. First person is drawn by {@link VaporHands}, third person by
@@ -164,7 +165,9 @@ public final class VaporBubble {
                 a.spinV += (0.06 * (a.rest - a.spin) - 0.22 * a.spinV) * h;
             }
             a.spin += a.spinV * h;
-            a.growV += (0.15 * (a.water - a.grow) - 0.45 * a.growV) * h;
+            // while it gathers the water is first a coil on the seals, and only swells into one mass as the coils merge
+            double growTo = a.using ? a.water * smooth((a.fill - 0.55) / 0.45) : a.water;
+            a.growV += (0.15 * (growTo - a.grow) - 0.45 * a.growV) * h;
             a.grow = Math.max(0, a.grow + a.growV * h);
         }
         return a;
@@ -346,29 +349,53 @@ public final class VaporBubble {
                 }
             }
         }
-        // moisture streaming in from the air along three spiral arms round the axis, tightening into the middle
-        if (a.using && a.used > 2) {
-            float reach = 1.2f * d;
-            double rate = 1 / 26.0;
-            for (int armN = 0; armN < 3; armN++) {
-                for (int i = 0; i < 40; i++) {
-                    double p = ((a.used * rate) + i / 40.0) % 1.0;
-                    double born = a.used - p / rate;
-                    if (born < 2 || born > VaporBubbleItem.FILL_TICKS - 14) continue;
-                    double q = Math.pow(1 - p, 1.3);
-                    double rr = rw * 0.9 + (reach - rw * 0.9) * q;
-                    double th = armN * Math.PI * 2 / 3 + a.used * 0.06 - (1 - p) * Math.PI * 2.2;
-                    double hh = gh * 0.12 * q * Math.sin(armN * 2.1 + p * 3);
-                    Vector3f dp = new Vector3f(wc)
-                            .add(new Vector3f(bx).mul((float) (Math.cos(th) * rr)))
-                            .add(new Vector3f(fw).mul((float) (Math.sin(th) * rr)))
-                            .add(new Vector3f(ax).mul((float) hh));
-                    float size = (float) (d * (0.32 + 0.2 * p) * Math.min(1, p / 0.12) * (p > 0.88 ? (1 - p) / 0.12 : 1));
-                    drop(ps, buffers, light, stack, dp, ax, bx, fw, th, size);
+        // the water is born on the seals: a thin thread at each one's heart that unrolls outward as a coil, ring after
+        // ring, each ring a little further off the face, so the two coils rise toward each other like springs until they
+        // meet in the middle and merge into the mass between them
+        if (a.using && a.fill > 0.001 && a.fill < 1) {
+            float f = (float) a.fill;
+            float unroll = (float) smooth(f / 0.75);
+            float fade = 1 - (float) smooth((f - 0.8) / 0.2);
+            float merge = (float) smooth((f - 0.55) / 0.35);
+            float turns = 3, rMax = 0.56f * d;
+            double full = turns * Math.PI * 2, phiMax = unroll * full;
+            float thick = d * (0.05f + 0.025f * f) * fade;
+            for (int face = 0; face < 2; face++) {
+                float sgn = face == 0 ? 1 : -1; // the lower coil rises up the axis, the upper one down it
+                Vector3f base = new Vector3f(c).add(new Vector3f(ax).mul(-sgn * (gh + d * 0.5f / 14)));
+                double rot = a.spin * 0.5 * sgn + face * Math.PI;
+                double step;
+                for (double phi = 0; phi < phiMax; phi += step) {
+                    float t = (float) (phi / full);
+                    float r = rMax * (0.04f + 0.96f * t);
+                    step = Math.max(0.1, d * 0.04 / r);
+                    double th = phi * sgn + rot;
+                    // the newest ring, at the outer end, is still thin
+                    float lead = (float) Mth.clamp((phiMax - phi) / 2.0, 0.3, 1);
+                    float off = (gh + d * 0.5f / 14) * 0.96f * t;
+                    float hgt = thick * lead + merge * gh * 0.35f;
+                    Vector3f at = new Vector3f(base).add(new Vector3f(bx).mul((float) Math.cos(th) * r))
+                            .add(new Vector3f(fw).mul((float) Math.sin(th) * r)).add(new Vector3f(ax).mul(sgn * off));
+                    float wd = thick * lead;
+                    ribbon(ps, buffers, light, stack, at, ax, bx, fw, th, Math.max(wd * 1.8f, d * 0.045f), hgt, wd);
                 }
             }
         }
         return lip;
+    }
+
+    /** A piece of the water coil: a block of water {@code len} along its path, {@code hgt} up the axis, {@code wid} across. */
+    private static void ribbon(PoseStack ps, MultiBufferSource buffers, int light, ItemStack stack, Vector3f at, Vector3f ax, Vector3f bx,
+                               Vector3f fw, double th, float len, float hgt, float wid) {
+        if (wid < 1e-4f) return;
+        ps.pushPose();
+        ps.translate(at.x, at.y, at.z);
+        ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(bx, ax, fw)));
+        ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (-th - Math.PI / 2)));
+        ps.scale(len * 8, hgt * 8, wid * 8); // the droplet model is 2 pixels
+        ps.translate(-0.5, -0.5, -0.5);
+        model(DROP, stack, ps, buffers, light, true);
+        ps.popPose();
     }
 
     /** One droplet at {@code at} (the model is 2 pixels: {@code size} 8 makes it a block), drawn out along its path round the axis. */
@@ -378,7 +405,7 @@ public final class VaporBubble {
         ps.pushPose();
         ps.translate(at.x, at.y, at.z);
         ps.mulPose(new Quaternionf().setFromNormalized(new Matrix3f(bx, ax, fw)));
-        ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (th + Math.PI / 2)));
+        ps.mulPose(com.mojang.math.Axis.YP.rotation((float) (-th - Math.PI / 2)));
         ps.scale(size * 2.6f, size, size);
         ps.translate(-0.5, -0.5, -0.5);
         model(DROP, stack, ps, buffers, light, true);
