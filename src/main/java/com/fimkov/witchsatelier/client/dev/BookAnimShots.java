@@ -52,17 +52,20 @@ final class BookAnimShots {
     }
 
     private static final Vec3 EYE = new Vec3(0.5, 222.62, 0.5);
-    private static final Vec3 FRONT = new Vec3(1.35, 222.45, 2.45), SIDE = new Vec3(-1.75, 222.3, 0.75), QUARTER = new Vec3(1.05, 222.75, 2.3);
+    private static final Vec3 FRONT = new Vec3(1.35, 222.45, 2.45), SIDE = new Vec3(-1.75, 222.3, 0.75), QUARTER = new Vec3(1.05, 222.75, 2.3),
+            BACK = new Vec3(-0.75, 222.85, -1.25);
 
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         if (!System.getProperty("witchsatelier.visualcheck", "all").contains("bookanim_")) return out;
         String n = "bookanim_";
-        for (String what : new String[]{"read_wg", "turn_wg", "draw_quire", "draw_wgpen", "read_old", "read_vanilla", "type_quill", "gui_wg", "gui_quire", "gui_quill"})
+        for (String what : new String[]{"read_wg", "turn_wg", "draw_quire", "draw_wgpen", "read_old", "read_vanilla", "type_quill", "mark_wg", "gui_wg", "gui_quire", "gui_quill"})
             out.add(new VisualCheck.Shot(n + "1p_" + what, 50, l -> hold(l, sceneOf(what)), EYE, 180, 8, true));
-        for (String what : new String[]{"read_wg", "draw_quire", "draw_wgpen", "read_old", "read_vanilla", "type_quill", "turn_wg"}) {
+        for (String what : new String[]{"read_wg", "read_old"})
+            out.add(new VisualCheck.Shot(n + "3pb_" + what, 50, BookAnimShots::empty, BACK, yaw(BACK, 0.5, 0.5), pitch(BACK, 222.1, 0.5, 0.5), false));
+        for (String what : new String[]{"read_wg", "draw_quire", "draw_wgpen", "read_old", "read_vanilla", "type_quill", "turn_wg", "mark_wg"}) {
             out.add(new VisualCheck.Shot(n + "3pf_" + what, 50, BookAnimShots::empty, FRONT, yaw(FRONT, 0.5, 0.5), pitch(FRONT, 222.0, 0.5, 0.5), false));
-            if (!what.startsWith("turn"))
+            if (!what.startsWith("turn") && !what.startsWith("mark"))
                 out.add(new VisualCheck.Shot(n + "3ps_" + what, 50, BookAnimShots::empty, SIDE, yaw(SIDE, 0.5, 0.6), pitch(SIDE, 222.0, 0.5, 0.6), false));
         }
         for (Scene sc : new Scene[]{WG_PEN, QUIRE, OLD, VANILLA, QUILL}) {
@@ -185,6 +188,8 @@ final class BookAnimShots {
             return;
         }
         if (who.getOffhandItem().isEmpty()) return;
+        // wait until the scene's book has reached the hand, so the animation starts with the right one
+        if (anim == null && !who.getOffhandItem().is(bookStack(s).getItem())) return;
         if (anim == null) {
             anim = BookAnim.script(who, InteractionHand.OFF_HAND);
             BookAnim.scriptWrite(anim, s.pen() || s == QUILL, s.pen() ? new ItemStack(ModItems.INK_PEN.get()) : ItemStack.EMPTY);
@@ -197,7 +202,8 @@ final class BookAnimShots {
             return;
         }
         // stills: open from the start, and the moment shot in the last ticks
-        if (timer == 40) BookAnim.scriptOpen(anim, true);
+        // the bookmark caught half way over the head of the book: opened 20 ticks before the shot
+        if (timer == (n.contains("_mark_") ? 20 : 40)) BookAnim.scriptOpen(anim, true);
         boolean draws = n.contains("_draw_");
         if (n.contains("_type_")) typed(anim, 120 - timer);
         else if (draws) {

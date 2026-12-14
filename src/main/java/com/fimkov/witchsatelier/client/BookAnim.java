@@ -88,25 +88,28 @@ public final class BookAnim {
         org.joml.Matrix4f frame3p;
         org.joml.Vector3f hand3p;
         BookPoses.Rig rig3p;
-        /** A grimoire's ribbon bookmark, or null for a book without one. */
-        BookRibbon ribbon;
+        /** A grimoire's bookmark: taken out of the page and tucked behind the book, and the shutting it is laid back for. */
+        boolean markOut;
+        int markLay = Integer.MIN_VALUE;
 
         private void start() {
             if (on) return;
             on = true;
             onAt = age;
+            markOut = false;
         }
 
         private void stop() {
             if (!on) return;
             on = false;
             offAt = age;
-            if (ribbon != null && open.x > 0.5f) ribbon.startLaying(offAt);
+            if (markOut && open.x > 0.5f) markLay = offAt;
+            else markOut = false;
         }
 
-        /** How long the shutting waits: for the ribbon to be laid back in the page first. */
+        /** How long the shutting waits: for the bookmark to be laid back in the page first. */
         private int shutDelay() {
-            return ribbon != null && ribbon.layingFor(offAt) ? BookRibbon.SHUT : 0;
+            return markLay == offAt ? BookMark.SHUT : 0;
         }
 
         void turn(int dir) {
@@ -160,11 +163,8 @@ public final class BookAnim {
             }
             pu.step(u, 20, 0.9f, dt);
             pv.step(v, 20, 0.9f, dt);
-            OpenBookMesh.Spec b = OpenBookMesh.spec(book);
-            if (BookRibbon.has(b)) {
-                if (ribbon == null) ribbon = new BookRibbon();
-                ribbon.tick(this, b);
-            } else ribbon = null;
+            if (on && !markOut && age - onAt >= BookMark.TAKE && BookMark.has(OpenBookMesh.spec(book))) markOut = true;
+            if (!on && markOut && markLay == offAt && age - offAt >= BookMark.LAY) markOut = false;
         }
 
         /** How far a page turn has gone, 0..1 over its whole course, or -1 when none is under way. */
@@ -378,7 +378,8 @@ public final class BookAnim {
         a.scripted = true;
         a.hand = hand;
         a.book = e.getItemInHand(hand).copyWithCount(1);
-        a.ribbon = null;
+        a.markOut = false;
+        a.markLay = Integer.MIN_VALUE;
         return a;
     }
 

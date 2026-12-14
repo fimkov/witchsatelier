@@ -46,8 +46,8 @@ public final class BookPoses {
         /** The page under the free hand: a point on it and its normal. */
         Vector3f pagePoint, pageNormal;
         ItemStack pen = ItemStack.EMPTY;
-        /** The ribbon bookmark's points, or null. */
-        float[] ribbon;
+        /** The bookmark strip (its points, and the way across it at each), or null. */
+        float[][] ribbon;
     }
 
     /** Every book but the pocket quire floats a little between the hands, held up at the chest; the quire lies in the palm. */
@@ -121,11 +121,11 @@ public final class BookPoses {
             r.hand.lerp(corner, w);
         }
 
-        // the ribbon bookmark: taken out of the page on opening, laid back before shutting, by the free hand
-        if (a.ribbon != null && BookRibbon.has(unscaled)) {
-            r.ribbon = a.ribbon.points(pt, k);
+        // the bookmark: tucked behind the book on opening, laid back on the page before shutting, by the free hand
+        if (BookMark.has(unscaled)) {
+            r.ribbon = BookMark.strip(a, unscaled, pt, r.open, k);
             float[] w = {0};
-            Vector3f at = a.ribbon.hand(a, unscaled, pt, w);
+            Vector3f at = BookMark.hand(a, unscaled, pt, w);
             if (at != null && w[0] > 0) {
                 Vector3f to = at.mul(k).add(new Vector3f(up).mul(0.018f));
                 if (pen) to.add(new Vector3f(r.penDir).mul(PEN_GRIP * 0.6f));
@@ -200,7 +200,7 @@ public final class BookPoses {
         BookAnim.Anim a = BookAnim.of(e);
         if (a == null || e.isSleeping() || e.isFallFlying() || e.isVisuallySwimming()) return false;
         float pt = BookAnim.partialTick();
-        Rig r = rig(e, a, pt, BOOK_3P * (OpenBookMesh.spec(BookAnim.book(e, a)) == OpenBookMesh.PALM_QUIRE ? 1.3f : 1));
+        Rig r = rig(e, a, pt, BOOK_3P * (OpenBookMesh.spec(BookAnim.book(e, a)) == OpenBookMesh.PALM_QUIRE ? 1.45f : 1));
         float k = r.hold;
         Matrix4f f = bookFrame(r, m);
         boolean left = r.side < 0;
