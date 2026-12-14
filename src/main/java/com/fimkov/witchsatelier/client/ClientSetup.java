@@ -147,6 +147,10 @@ public final class ClientSetup {
         if (System.getProperty("witchsatelier.visualcheck") != null) VisualCheck.init();
         if (System.getProperty("witchsatelier.smoke") != null) SmokeClient.init();
         PalmQuireItem.clientOpener = hand -> Minecraft.getInstance().setScreen(new PageScreen(hand));
+        com.fimkov.witchsatelier.item.artifact.FluttergramItem.clientOpener = hand -> Minecraft.getInstance().setScreen(new FluttergramScreen(hand));
+        com.fimkov.witchsatelier.network.LetterPayloads.clientReply = r -> {
+            if (Minecraft.getInstance().screen instanceof FluttergramScreen fs) fs.reply(r);
+        };
         com.fimkov.witchsatelier.block.DrawingSheetBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new PageScreen(pos));
         IEventBus game = NeoForge.EVENT_BUS;
         game.addListener(ClientDrawing::onInteract);
@@ -237,6 +241,24 @@ public final class ClientSetup {
                     return renderer;
                 }
             }, ModItems.CAPTURE_PENNANT.get());
+            e.registerItem(new IClientItemExtensions() {
+                private SealchairRenderer.ItemRenderer renderer;
+
+                @Override
+                public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                    if (renderer == null) renderer = new SealchairRenderer.ItemRenderer();
+                    return renderer;
+                }
+            }, ModItems.SEALCHAIR.get());
+            e.registerItem(new IClientItemExtensions() {
+                private FluttergramRenderer.ItemRenderer renderer;
+
+                @Override
+                public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                    if (renderer == null) renderer = new FluttergramRenderer.ItemRenderer();
+                    return renderer;
+                }
+            }, ModItems.FLUTTERGRAM.get());
             e.registerItem(hatModel(WitchModels.HAT), ModItems.APPRENTICE_HAT.get());
             e.registerItem(hatModel(WitchModels.WITCH_HAT), ModItems.WITCH_HAT.get());
             e.registerItem(hatModel(WitchModels.BRIMHAT_HAT), ModItems.BRIMHAT_HAT.get());
@@ -303,7 +325,11 @@ public final class ClientSetup {
             e.registerLayerDefinition(BrimhatRenderer.LAYER, BrimhatRenderer::layer);
             e.registerLayerDefinition(BrimhatRenderer.HAT, BrimhatRenderer::hat);
             e.registerLayerDefinition(KnightMoralisRenderer.LAYER, KnightMoralisRenderer::layer);
-            e.registerLayerDefinition(SealchairRenderer.LAYER, SealchairRenderer::layer);
+            for (int i = 0; i < com.fimkov.witchsatelier.client.model.SealchairModels.LAYERS.length; i++) {
+                int look = i;
+                e.registerLayerDefinition(com.fimkov.witchsatelier.client.model.SealchairModels.LAYERS[i],
+                        () -> com.fimkov.witchsatelier.client.model.SealchairModels.layer(look));
+            }
             e.registerLayerDefinition(WitchModels.CAPELET, WitchModels::capelet);
             e.registerLayerDefinition(WitchModels.MANTLE, WitchModels::mantle);
             com.fimkov.witchsatelier.client.model.MantleModels.registerLayers(e);

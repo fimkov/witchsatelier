@@ -1,6 +1,17 @@
 {
-  "parent": "minecraft:item/generated",
+  "parent": "minecraft:builtin/entity",
+  "gui_light": "front",
   "textures": {
-    "layer0": "witchsatelier:item/fluttergram"
+    "particle": "witchsatelier:item/fluttergram"
+  },
+  "display": {
+    "gui": { "rotation": [90, 180, 0], "translation": [0, 0, 0], "scale": [1, 1, 1] },
+    "fixed": { "rotation": [90, 180, 0], "translation": [0, 0, 0], "scale": [1, 1, 1] },
+    "ground": { "rotation": [0, 0, 0], "translation": [0, 1, 0], "scale": [0.6, 0.6, 0.6] },
+    "head": { "rotation": [0, 0, 0], "translation": [0, 8, 0], "scale": [1, 1, 1] },
+    "thirdperson_righthand": { "rotation": [-20, 180, 0], "translation": [0, 2, 1], "scale": [0.6, 0.6, 0.6] },
+    "thirdperson_lefthand": { "rotation": [-20, 180, 0], "translation": [0, 2, 1], "scale": [0.6, 0.6, 0.6] },
+    "firstperson_righthand": { "rotation": [60, 170, 0], "translation": [1, 4.5, 0], "scale": [0.42, 0.42, 0.42] },
+    "firstperson_lefthand": { "rotation": [60, 190, 0], "translation": [1, 4.5, 0], "scale": [0.42, 0.42, 0.42] }
   }
 }

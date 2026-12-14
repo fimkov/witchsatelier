@@ -35,7 +35,8 @@ public final class Mailroom extends SavedData {
     private static final class Letter {
         UUID to, from;
         String toName, fromName;
-        ItemStack parcel;
+        /** What it carries: the letter, or the sheets enclosed with it. */
+        List<ItemStack> parcels = new ArrayList<>();
         long sent, due;
         boolean returned, landing;
     }
@@ -69,6 +70,10 @@ public final class Mailroom extends SavedData {
     }
 
     public static void send(ServerPlayer from, Recipient to, ItemStack parcel) {
+        send(from, to, List.of(parcel));
+    }
+
+    public static void send(ServerPlayer from, Recipient to, List<ItemStack> parcels) {
         MinecraftServer server = from.server;
         long now = server.overworld().getGameTime();
         ServerPlayer target = server.getPlayerList().getPlayer(to.id());
@@ -79,7 +84,7 @@ public final class Mailroom extends SavedData {
         l.toName = to.name();
         l.from = from.getUUID();
         l.fromName = from.getGameProfile().getName();
-        l.parcel = parcel.copy();
+        for (ItemStack p : parcels) if (!p.isEmpty()) l.parcels.add(p.copy());
         l.sent = now;
         l.due = now + delay;
         Mailroom m = get(server);
@@ -118,8 +123,10 @@ public final class Mailroom extends SavedData {
             }
             it.remove();
             m.setDirty();
-            ItemStack parcel = l.parcel.copy();
-            if (!p.getInventory().add(parcel)) p.drop(parcel, false);
+            for (ItemStack each : l.parcels) {
+                ItemStack parcel = each.copy();
+                if (!p.getInventory().add(parcel)) p.drop(parcel, false);
+            }
             p.displayClientMessage(Component.translatable(l.returned ? "message.witchsatelier.fluttergram.returned"
                     : "message.witchsatelier.fluttergram.arrived", l.fromName), false);
             p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1f, 1.3f);
@@ -135,7 +142,9 @@ public final class Mailroom extends SavedData {
             t.putUUID("from", l.from);
             t.putString("toName", l.toName);
             t.putString("fromName", l.fromName);
-            if (!l.parcel.isEmpty()) t.put("parcel", l.parcel.save(registries));
+            ListTag parcels = new ListTag();
+            for (ItemStack p : l.parcels) if (!p.isEmpty()) parcels.add(p.save(registries));
+            t.put("parcels", parcels);
             t.putLong("sent", l.sent);
             t.putLong("due", l.due);
             t.putBoolean("returned", l.returned);
@@ -164,7 +173,9 @@ public final class Mailroom extends SavedData {
             l.from = t.getUUID("from");
             l.toName = t.getString("toName");
             l.fromName = t.getString("fromName");
-            l.parcel = t.contains("parcel") ? ItemStack.parse(registries, t.getCompound("parcel")).orElse(ItemStack.EMPTY) : ItemStack.EMPTY;
+            // letters saved before a fluttergram could carry several sheets kept their one letter as "parcel"
+            if (t.contains("parcel")) ItemStack.parse(registries, t.getCompound("parcel")).ifPresent(l.parcels::add);
+            for (Tag p : t.getList("parcels", Tag.TAG_COMPOUND)) ItemStack.parse(registries, p).ifPresent(l.parcels::add);
             l.sent = t.getLong("sent");
             l.due = t.getLong("due");
             l.returned = t.getBoolean("returned");
