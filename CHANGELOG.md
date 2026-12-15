@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0
+## 2.0.0: The Atelier Update
 
 A 2.0 server needs 2.0 clients: older clients are turned away when they join.
 
