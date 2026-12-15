@@ -2339,7 +2339,8 @@ public final class ActiveSpell {
         target.clearFire();
         if (target instanceof net.minecraft.world.entity.Mob m) m.getNavigation().stop();
         if (!target.canBreatheUnderwater()) {
-            target.setAirSupply(Math.max(-20, target.getAirSupply() - 5));
+            // out of real water the body regains 4 a tick on its own, so take 9 for a steady loss of 5
+            target.setAirSupply(Math.max(-20, target.getAirSupply() - (target.isEyeInFluid(net.minecraft.tags.FluidTags.WATER) ? 5 : 9)));
             if (target.getAirSupply() <= -20 && age % 20 == 0) SpellHits.hurt(level, target, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.DROWN, 2f);
         }
         if (target.isSensitiveToWater() && age % 10 == 0) SpellHits.hurt(level, target, casterEntity(level), net.minecraft.world.damagesource.DamageTypes.DROWN, 1f);
@@ -2573,7 +2574,8 @@ public final class ActiveSpell {
         push(le, new Vec3(0, -0.05, 0));
         swirl(le, o, new Vec3(0, 1, 0), 0.08);
         if (le.canBreatheUnderwater()) return;
-        le.setAirSupply(Math.max(-20, le.getAirSupply() - 4));
+        // flung above the surface the body regains 4 a tick, so take 8 there to keep the breath going
+        le.setAirSupply(Math.max(-20, le.getAirSupply() - (le.isEyeInFluid(net.minecraft.tags.FluidTags.WATER) ? 4 : 8)));
         if (le.getAirSupply() <= -20 && age % 20 == 0) SpellHits.hurt(level, le, by, net.minecraft.world.damagesource.DamageTypes.DROWN, 2f);
     }
 

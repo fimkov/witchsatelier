@@ -153,6 +153,18 @@ public final class CanonSpellGameTests {
                 .thenSucceed();
     }
 
+    /** Held in the water ball over dry ground, a creature that breathes air runs out of it and drowns. */
+    @GameTest(template = "empty", timeoutTicks = 320)
+    public static void aWaterCageDrownsWhatItHolds(GameTestHelper h) {
+        SurfacePlane plane = floor(h);
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(6, 1, 5));
+        draw(h, plane, "water_cage", 1.4);
+        h.startSequence()
+                .thenWaitUntil(() -> lit(h, plane, "water_cage"))
+                .thenWaitUntil(() -> { if (pig.getHealth() >= pig.getMaxHealth()) h.fail("the caged pig should drown, air " + pig.getAirSupply()); })
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void aWallOfWindKeepsACreatureIn(GameTestHelper h) {
         SurfacePlane plane = floor(h);
