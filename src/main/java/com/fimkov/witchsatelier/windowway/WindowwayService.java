@@ -460,6 +460,17 @@ public final class WindowwayService {
         return false;
     }
 
+    private static boolean hollowing;
+
+    /**
+     * Whether a block of wall is being stood in for by a window's gap just now. The block is not told it is being
+     * removed then (see {@code LevelChunkHollowMixin}): the window only hollows it for a while, and a block that pulls
+     * down its fellows when one of them goes, as Twilight Forest's giant blocks do, would take the rest of the wall.
+     */
+    public static boolean hollowing() {
+        return hollowing;
+    }
+
     private static void openGaps(ServerLevel level, Open o) {
         PortalFrame f = o.frame;
         BlockPos c = BlockPos.containing(f.center().subtract(f.n().scale(0.5)));
@@ -470,7 +481,12 @@ public final class WindowwayService {
             if (st.isAir() || st.is(ModBlocks.WINDOWWAY_GAP.get()) || st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0) continue;
             if (!gapAllowed(level, p, o.spell.caster)) continue;
             BlockPos at = p.immutable();
-            level.setBlock(at, WindowwayGapBlock.facing(f.n()), 2 | 16);
+            hollowing = true;
+            try {
+                level.setBlock(at, WindowwayGapBlock.facing(f.n()), 2 | 16);
+            } finally {
+                hollowing = false;
+            }
             if (level.getBlockEntity(at) instanceof WindowwayGapBlockEntity be) {
                 be.setOriginal(st);
                 level.sendBlockUpdated(at, st, level.getBlockState(at), 2);

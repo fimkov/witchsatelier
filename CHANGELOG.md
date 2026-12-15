@@ -71,6 +71,7 @@ A 2.0 server needs 2.0 clients: older clients are turned away when they join.
 - A palm quire with every page torn out no longer takes ink for nothing. The pen lent in the Starfall no longer leaves it in a chest, a bundle or on the cursor.
 - Ink behind an opened window no longer shows through it.
 - Mobs see players through open windows, and the rag rubs out the wall of a window too.
+- A window drawn on Twilight Forest's giant obsidian (or another giant block) no longer makes the rest of the giant block vanish and opens across its whole ring; the blocks a window hollows are not told they were removed.
 - Many fixes and speed-ups from a bug and performance audit: windows, far views, lasting beams and kept ink meshes cost less.
 
 ## 1.8.2: Rite of Forgetting
