@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.9.0
+## 2.0.0
 
-A 1.9 server needs 1.9 clients: older clients are turned away when they join.
+A 2.0 server needs 2.0 clients: older clients are turned away when they join.
 
 ### Sylph shoes
 - Each sole carries two seals, as in the manga: the forefoot seal holds you up, the heel seal drives you, faster the bigger it is drawn. The forefoot seal alone lets you hover and drift slowly; the heel seal alone throws you forward in a leap.
@@ -29,7 +29,14 @@ A 1.9 server needs 1.9 clients: older clients are turned away when they join.
 - Invisible ink stays hidden from others while its glyph is lit.
 - Glyphs on a Create Aeronautics (Sable) ship act where the ship is.
 
+### Artifacts
+- The Mirror Mantle works as in the manga: crouch and keep still, draw it round you, and you take the look of the nearest animal for everyone to see; creatures lose you, and moving, striking or being hurt breaks the illusion. Rub its Mirror sign out with the rag and it instead turns you into a shape of shadow, as Euini wore his.
+- The Vapor Bubble is remade after the manga and anime: two loose saucers, one held below and one lifted above. Water is born on their seals, unrolls in a spiral and fills the space between them; look down and it pours in a steady stream that never runs out, into a cauldron or any tank under it (Create's included), the empty bottles you carry, or onto the ground. Let go and it is gone.
+
 ### Drawing
+- Drawing screens show the thing you draw on, held close in your own arms: the paper, the quire, the sole of a shoe, the face of an artifact where its glyph goes, with the world blurred behind. Your hand holds the very pen you draw with and follows the stroke.
+- The guide on shoes and artifacts can be hidden (its button or H), so you can draw a different spell on your shoes.
+- Reading or drawing in a book is animated, in first and third person, with both hands: grimoires, the Palm Quire (now a round pad, as in the manga) and ordinary books. A grimoire's ribbon is tucked behind the cover as it opens and laid back before it shuts.
 - The rag in page screens is smaller, and the mouse wheel sizes it (while rubbing, or with Shift).
 - A Glyph Plate a player sets down starts switched off.
 
@@ -49,6 +56,7 @@ A 1.9 server needs 1.9 clients: older clients are turned away when they join.
 - Reinforced soles for sylph shoes, with the recipe and the wider sole to draw on. Shoes that had them keep flying; their glyph is judged on the one sole shape. Shoes still fly at most 20 blocks a second: 7.5 for any glyph, up to 6.25 more for a neat one and up to 6.25 more from the habit of the wind.
 
 ### Fixes
+- Stolen Breath now drowns creatures on dry land; the undead, who do not breathe, are spared.
 - Witch attire gives no bonuses, and its tooltip no longer says it makes you stronger.
 - Blocks raised by spells and the Tent Staff, Raincleaver pockets and Vapor Bubble water are saved with the world and put back after a crash, instead of standing for good. Conjured blocks drop nothing when broken, and stay conjured when a piston pushes them.
 - Claim mods are asked before ink is drawn or rubbed out, a window opens a gap, a Tent Staff raises its dome, or a drawing sheet is drawn on or picked up.
