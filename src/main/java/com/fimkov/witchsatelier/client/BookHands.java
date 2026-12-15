@@ -46,6 +46,11 @@ public final class BookHands {
 
     static void onRenderHand(RenderHandEvent e) {
         Minecraft mc = Minecraft.getInstance();
+        // a page screen up draws the arms itself, over the world: the world's own hands would be a second pair
+        if (mc.screen instanceof PageScreen page && page.shown() > 0.4f) {
+            e.setCanceled(true);
+            return;
+        }
         LocalPlayer p = mc.player;
         if (p == null || p.isInvisible()) return;
         BookAnim.Anim a = BookAnim.of(p);

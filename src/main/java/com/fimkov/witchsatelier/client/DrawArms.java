@@ -104,9 +104,11 @@ final class DrawArms {
         }
         MultiBufferSource buf = g.bufferSource();
         PoseStack ps = new PoseStack();
-        // the upper arm first, its hand end sunk into the elbow under the forearm
-        Vector3f past = new Vector3f(elbow).sub(s).normalize().mul(0.06f).add(elbow);
-        BookHands.arm(ps, buf, 0xF000F0, p, side, past, s, 0);
+        // the upper arm first, laid the other way round: its hand end down at the shoulder out of sight, its shoulder
+        // end at the elbow, under the forearm's end
+        Vector3f up = new Vector3f(s).sub(elbow).normalize();
+        Vector3f low = new Vector3f(elbow).add(new Vector3f(up).mul(BONE - 0.04f));
+        BookHands.arm(ps, buf, 0xF000F0, p, side, low, elbow, 0);
         BookHands.arm(ps, buf, 0xF000F0, p, side, hand, elbow, roll);
     }
 

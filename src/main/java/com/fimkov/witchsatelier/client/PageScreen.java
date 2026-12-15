@@ -198,7 +198,7 @@ public class PageScreen extends Screen {
      * How far the screen is up, 0..1: the thing is lifted into view from below and the world behind softens as it comes,
      * and both go back the same way when it is put away.
      */
-    private float shown() {
+    float shown() {
         long now = Util.getMillis();
         if (openedAt < 0) openedAt = now;
         float up = Mth.clamp((now - openedAt) / OPEN_MS, 0, 1);
