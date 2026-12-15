@@ -256,6 +256,8 @@ public final class ClientSetup {
         NeoForge.EVENT_BUS.addListener(SoaringClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(FlightTilt::onPre);
         NeoForge.EVENT_BUS.addListener(FlightTilt::onPost);
+        NeoForge.EVENT_BUS.addListener(PennantItemRenderer::onPre);
+        NeoForge.EVENT_BUS.addListener(PennantItemRenderer::onPost);
         NeoForge.EVENT_BUS.addListener((ItemTooltipEvent e) -> {
             var id = BuiltInRegistries.ITEM.getKey(e.getItemStack().getItem());
             String desc = "item." + id.getNamespace() + "." + id.getPath() + ".desc";

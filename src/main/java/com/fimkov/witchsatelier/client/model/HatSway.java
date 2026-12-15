@@ -184,6 +184,11 @@ public final class HatSway {
     private static MethodHandle windX, windZ;
     private static boolean looked;
 
+    /** Living Wind's wind at {@code e} as {x, z} (about 0 to 1), or null where that mod is not loaded. */
+    public static double[] windAt(LivingEntity e) {
+        return livingWind(e);
+    }
+
     /** The wind in the wearer's frame, as radians of lean: back (downwind from the face) and to the side. */
     private static void wind(State s, LivingEntity e, float yawRad, float t) {
         int tick = e.tickCount;

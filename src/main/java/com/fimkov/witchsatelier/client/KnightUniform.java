@@ -28,7 +28,8 @@ import org.joml.Vector3f;
  * mantle braided in silver; a long scarlet cape; silver shoes. The cloth (cape, mantle, coat skirt, hair) hangs on the
  * springs of {@link KnightMotion} and is kept out of the body and limbs.
  * <p>
- * Three looks for the user to choose between ({@link #look}), all within what the canon shows varying between knights:
+ * Each knight wears one of three looks ({@link KnightMoralisEntity#look()}, picked at spawn by weight), all within what
+ * the canon shows varying between knights:
  * <ol>
  * <li>Easthies' dress: the coat to the shins, the cape to the ground, a long ponytail forward over the shoulder;</li>
  * <li>a squad knight: the coat to the ankles, the cape to the knees, a longer mantle, hair long at the back;</li>
@@ -40,9 +41,10 @@ import org.joml.Vector3f;
 public final class KnightUniform {
     private KnightUniform() {}
 
-    /** Which uniform the knights wear, 1 to 3 (for the visual check's variants). */
-    public static int look = 1;
     public static final int LOOKS = 3;
+
+    /** The look being drawn now, 1 to 3 (render thread only): set from the knight before its skin or uniform is drawn. */
+    private static int cur = 1;
 
     private static final float PX = 1 / 16f;
     private static final boolean[] MADE = new boolean[LOOKS + 1];
@@ -53,11 +55,16 @@ public final class KnightUniform {
     }
 
     private static int look() {
-        return Mth.clamp(look, 1, LOOKS);
+        return cur;
     }
 
-    /** Makes the textures if they are not made yet and gives the body's skin. */
-    public static ResourceLocation skin() {
+    private static void wear(KnightMoralisEntity e) {
+        cur = Mth.clamp(e.look() + 1, 1, LOOKS);
+    }
+
+    /** Makes the textures if they are not made yet and gives the knight's skin. */
+    public static ResourceLocation skin(KnightMoralisEntity e) {
+        wear(e);
         make();
         return tex("skin");
     }
@@ -69,6 +76,7 @@ public final class KnightUniform {
     /** Draws the uniform over a posed humanoid, in the model's space ({@code ps} as a render layer gets it). */
     public static void draw(PoseStack ps, MultiBufferSource buffers, int light, int overlay, HumanoidModel<?> m,
                             KnightMoralisEntity e, float age) {
+        wear(e);
         make();
         PoseStack.Pose pose = ps.last();
         Vector3f c = new Matrix4f(pose.pose()).invert().transformPosition(new Vector3f());

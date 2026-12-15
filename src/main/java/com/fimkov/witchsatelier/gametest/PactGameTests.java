@@ -734,6 +734,32 @@ public final class PactGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty", batch = "pact_knight_look")
+    public static void aKnightsUniformIsPickedAtSpawnAndKeptOverASave(GameTestHelper h) {
+        floor(h);
+        KnightMoralisEntity knight = ModEntities.KNIGHT_MORALIS.get().spawn(h.getLevel(), h.absolutePos(new BlockPos(5, 1, 3)),
+                net.minecraft.world.entity.MobSpawnType.EVENT);
+        if (knight == null) { h.fail("the knight should spawn"); return; }
+        if (knight.look() < 0 || knight.look() > 2) h.fail("a spawned knight should wear one of the three uniforms, got " + knight.look());
+        for (int look = 0; look <= 2; look++) {
+            knight.setLook(look);
+            net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+            knight.saveWithoutId(tag);
+            KnightMoralisEntity loaded = ModEntities.KNIGHT_MORALIS.get().create(h.getLevel());
+            if (loaded == null) { h.fail("a knight should be made to load into"); return; }
+            loaded.load(tag);
+            if (loaded.look() != look) h.fail("uniform " + look + " should survive a save and load, got " + loaded.look());
+        }
+        int[] seen = new int[3];
+        var r = net.minecraft.util.RandomSource.create(7);
+        for (int i = 0; i < 8000; i++) seen[KnightMoralisEntity.pickLook(r)]++;
+        if (!(seen[KnightMoralisEntity.LOOK_SQUAD] > seen[KnightMoralisEntity.LOOK_EASTHIES]
+                && seen[KnightMoralisEntity.LOOK_EASTHIES] > seen[KnightMoralisEntity.LOOK_CAPTAIN]
+                && Math.abs(seen[KnightMoralisEntity.LOOK_CAPTAIN] - 1000) < 150))
+            h.fail("squad knights should be the most, captains about one in eight, got " + java.util.Arrays.toString(seen));
+        h.succeed();
+    }
+
     @GameTest(template = "empty", batch = "pact_knight_might")
     public static void aKnightsSpellsGrowWithItsMight(GameTestHelper h) {
         var weak = KnightMoralisEntity.repertoire(0);

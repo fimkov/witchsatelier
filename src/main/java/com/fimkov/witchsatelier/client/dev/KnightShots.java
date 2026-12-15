@@ -22,7 +22,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * The Knights Moralis in each look of {@link KnightUniform#look}: stills from the front, the side and the back
+ * The Knights Moralis in each look of {@link KnightMoralisEntity#look()}: stills from the front, the side and the back
  * ({@code knight_<look>_front|side|back}), and films of a walk and a run ({@code film_knight_<look>_walk}), a flight on
  * the sylph shoes from takeoff to landing ({@code _fly}), casting, a hit, the binding light and a death ({@code _cast}),
  * and the rite of forgetting as the taken witch sees it ({@code _rite}).
@@ -51,6 +51,7 @@ final class KnightShots {
             out.add(new VisualCheck.Shot("film_" + n + "_cast", 10, l -> stage(l, look), castEye, 180, 8, false, 210,
                     (l, t) -> { camera(l, t, 210, 48, castEye, 8); cast(l, t); }));
         }
+        for (int ps = 1; ps <= 3; ps++) out.addAll(pennant(ps));
         // the rites last: each plays to its end before the next shot sets its scene
         for (int lk = 1; lk <= KnightUniform.LOOKS; lk++) out.add(rite(lk));
         return out;
@@ -73,8 +74,11 @@ final class KnightShots {
         if (t >= film - 3) mc.execute(() -> mc.options.fov().set(70));
     }
 
+    /** The look the next knights spawned by these shots wear, 1 to 3. */
+    private static int wearing = 1;
+
     private static void stage(ServerLevel l, int look) {
-        KnightUniform.look = look;
+        wearing = look;
         VisualCheck.clear(l, B, 16);
         VisualCheck.platform(l, B, 14);
         l.setDayTime(6000);
@@ -94,6 +98,7 @@ final class KnightShots {
         var k = ModEntities.KNIGHT_MORALIS.get().create(l);
         k.moveTo(at.x, at.y, at.z, yaw, 0);
         k.finalizeSpawn(l, l.getCurrentDifficultyAt(BlockPos.containing(at)), MobSpawnType.COMMAND, null);
+        k.setLook(wearing - 1);
         k.setNoAi(true);
         k.setYHeadRot(yaw);
         k.setYBodyRot(yaw);
@@ -119,6 +124,97 @@ final class KnightShots {
     private static float ease(float x) {
         x = Mth.clamp(x, 0, 1);
         return x * x * (3 - 2 * x);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // the capture pennant, in each style of PennantItemRenderer
+
+    private static net.minecraft.world.item.ItemStack heldBefore = net.minecraft.world.item.ItemStack.EMPTY;
+
+    private static List<VisualCheck.Shot> pennant(int style) {
+        List<VisualCheck.Shot> out = new ArrayList<>();
+        String n = "pennant_" + style;
+        Vec3 near = new Vec3(1.3, B.getY() + 2.0, 3.4);
+        out.add(new VisualCheck.Shot(n + "_knight", 40, l -> {
+            stagePennant(l, style);
+            spawn(l, SPOT, 20);
+            var drop = new net.minecraft.world.entity.item.ItemEntity(l, 1.7, B.getY() + 1.05, 2.0,
+                    new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.CAPTURE_PENNANT.get()));
+            drop.setNeverPickUp();
+            drop.setUnlimitedLifetime();
+            drop.setDeltaMovement(Vec3.ZERO);
+            l.addFreshEntity(drop);
+        }, near, 165, 12, false));
+        Vec3 filmEye = new Vec3(0.0, B.getY() + 2.7, 6.5);
+        out.add(new VisualCheck.Shot("film_" + n + "_knight", 10, l -> stagePennant(l, style), filmEye, 180, 4, false, 230,
+                (l, t) -> { camera(l, t, 230, 50, filmEye, 4); pennantKnight(l, t); }));
+        Vec3 handEye = new Vec3(0.5, B.getY() + 1 + 1.62, 4.5);
+        out.add(new VisualCheck.Shot("film_" + n + "_hand", 10, l -> {
+            stagePennant(l, style);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) {
+                heldBefore = p.getMainHandItem().copy();
+                p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
+                        new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.CAPTURE_PENNANT.get()));
+            }
+        }, handEye, 180, 0, true, 240, (l, t) -> pennantHand(l, t, 240)));
+        return out;
+    }
+
+    private static void stagePennant(ServerLevel l, int style) {
+        stage(l, 2);
+        com.fimkov.witchsatelier.client.PennantItemRenderer.style = style;
+    }
+
+    /** A knight walks in, stops, takes off, sweeps out and back, and lands. */
+    private static void pennantKnight(ServerLevel l, int t) {
+        double ground = B.getY() + 1;
+        if (t == 1) knight = spawn(l, new Vec3(-3.5, ground, 0.5), -90);
+        if (knight == null) return;
+        double x = knight.getX();
+        if (t < 90) {
+            if (t >= 15 && t < 55) x += 0.09;
+            float yaw = t < 60 ? -90 : -90 + 60 * ease((t - 60) / 15f);
+            place(knight, new Vec3(x, ground, 0.5), yaw, true);
+            return;
+        }
+        if (t == 90) knight.setNoGravity(true);
+        if (t < 200) {
+            float u = (t - 90) / 110f;
+            float ang = Mth.TWO_PI * ease(u);
+            double px = 0.1 + 3.0 * Mth.sin(ang), pz = 0.5 - 2.5 * (1 - Mth.cos(ang)), py = ground + 1.8 * Mth.sin(Mth.PI * ease(u));
+            double dx = 3.0 * Mth.cos(ang), dz = -2.5 * Mth.sin(ang);
+            place(knight, new Vec3(px, py, pz), (float) Math.toDegrees(Math.atan2(-dx, dz)), false);
+            return;
+        }
+        place(knight, new Vec3(0.1, ground, 0.5), knight.getYRot(), true);
+        knight.setNoGravity(false);
+    }
+
+    /**
+     * The witch holds the pennant: stands, walks forward and stops (first person), then the camera goes round to the
+     * front and they walk and stop again.
+     */
+    private static void pennantHand(ServerLevel l, int t, int film) {
+        var p = VisualCheck.player(l.getServer());
+        Minecraft mc = Minecraft.getInstance();
+        if (p == null) return;
+        double ground = B.getY() + 1;
+        if (t == 1) {
+            p.getAbilities().flying = false;
+            p.onUpdateAbilities();
+            mc.execute(() -> mc.options.fov().set(70));
+        }
+        double z = p.getZ();
+        if ((t >= 50 && t < 100) || (t >= 150 && t < 195)) z -= 0.11;
+        p.teleportTo(l, 0.5, ground, z, 180, t < 120 ? 0 : 10);
+        p.setDeltaMovement(Vec3.ZERO);
+        if (t == 120) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+        if (t >= film - 3) {
+            mc.execute(() -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+            if (!heldBefore.isEmpty()) p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, heldBefore);
+            heldBefore = net.minecraft.world.item.ItemStack.EMPTY;
+        }
     }
 
     /**

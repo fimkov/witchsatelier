@@ -39,7 +39,7 @@ public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEnti
 
     @Override
     public ResourceLocation getTextureLocation(KnightMoralisEntity e) {
-        return KnightUniform.skin();
+        return KnightUniform.skin(e);
     }
 
     @Override
@@ -94,8 +94,9 @@ public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEnti
                 rightLeg.zRot = Mth.lerp(f, rightLeg.zRot, -0.035f);
                 leftLeg.zRot = Mth.lerp(f, leftLeg.zRot, 0.035f);
                 float trail = Mth.clamp(s.airFwd * 0.06f, 0, 0.5f);
-                leftArm.xRot = Mth.lerp(f, leftArm.xRot, 0.25f + trail + 0.04f * Mth.sin(age * 0.06f));
-                leftArm.zRot = Mth.lerp(f, leftArm.zRot, -0.22f - 0.03f * Mth.sin(age * 0.05f + 1));
+                // the pennant arm a little forward, so the staff stands upright as the body leans into the flight
+                leftArm.xRot = Mth.lerp(f, leftArm.xRot, -0.5f + 0.25f * trail + 0.04f * Mth.sin(age * 0.06f));
+                leftArm.zRot = Mth.lerp(f, leftArm.zRot, -0.14f - 0.03f * Mth.sin(age * 0.05f + 1));
                 rightArm.xRot = Mth.lerp(f, rightArm.xRot, -0.35f + 0.5f * trail);
                 rightArm.zRot = Mth.lerp(f, rightArm.zRot, 0.12f);
             }

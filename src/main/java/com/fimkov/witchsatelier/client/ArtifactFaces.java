@@ -378,11 +378,11 @@ final class ArtifactFaces {
         return mul(c, k * lit(u, v, 2));
     }
 
-    /** Capture Pennant: the silver-white banner off its pole, the seal on its round emblem. */
+    /** Capture Pennant: the silver-white banner off its gold staff, the seal on its round emblem. */
     private static int pennant(double u, double v) {
         if (u >= -2.1 && u <= -1.88) {
             if (v > 1.3) return rgb(232, 190, 80);
-            int c = ((int) Math.floor((v + 2) * 2.4)) % 3 == 0 ? rgb(66, 96, 176) : rgb(232, 232, 242);
+            int c = ((int) Math.floor((v + 2) * 2.4)) % 3 == 0 ? rgb(176, 128, 44) : rgb(224, 176, 64);
             return mul(c, 0.8 + 0.3 * Math.cos((u + 1.99) / 0.11 * Math.PI / 2));
         }
         if (u < -1.88 || Math.abs(v) > 1.28) return 0;
