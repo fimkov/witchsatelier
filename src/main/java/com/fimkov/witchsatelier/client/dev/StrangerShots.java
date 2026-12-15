@@ -44,6 +44,11 @@ final class StrangerShots {
         out.add(new VisualCheck.Shot("stranger_close", 40, StrangerShots::close, new Vec3(0.5, GROUND + 1.55, 2.9), 180, 2, false));
         out.add(new VisualCheck.Shot("stranger_stall", 50, StrangerShots::stall, new Vec3(2.0, GROUND + 1.5, 4.6), 160, 17, false));
         out.add(new VisualCheck.Shot("stranger_stall_side", 50, StrangerShots::stall, new Vec3(4.6, GROUND + 1.3, 0.3), 92, 14, false));
+        // seated, round about: straight in front, the other side and behind
+        out.add(new VisualCheck.Shot("stranger_stall_front", 50, StrangerShots::stall, new Vec3(0.5, GROUND + 1.4, 4.4), 180, 15, false));
+        out.add(new VisualCheck.Shot("stranger_stall_left", 50, StrangerShots::stall, new Vec3(-3.6, GROUND + 1.3, 0.3), -88, 14, false));
+        out.add(new VisualCheck.Shot("stranger_stall_top", 50, StrangerShots::stall, new Vec3(0.5, GROUND + 4.2, 2.6), 180, 62, false));
+        out.add(new VisualCheck.Shot("stranger_stall_back", 50, StrangerShots::stall, new Vec3(0.5, GROUND + 1.5, -3.6), 0, 18, false));
         out.add(new VisualCheck.Shot("stranger_pen_held", 40, StrangerShots::penKit, new Vec3(0.5, GROUND + 1.62, 6.5), 180, -5, true));
 
         out.add(film("scene_eye", new Vec3(0.5, GROUND + 1.62, 5.4), 180, 14, 250, StrangerShots::sceneEye));

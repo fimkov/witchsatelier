@@ -13,7 +13,7 @@ final class StrangerStallData {
     static LayerDefinition stall() {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition root = mesh.getRoot();
-        PartDefinition trunk = root.addOrReplaceChild("trunk", CubeListBuilder.create(), PartPose.offsetAndRotation(-13.0f, 24.0f, -7.0f, 0.0f, 0.42f, 0.0f));
+        PartDefinition trunk = root.addOrReplaceChild("trunk", CubeListBuilder.create(), PartPose.offsetAndRotation(-14.5f, 24.0f, -7.5f, 0.0f, 0.42f, 0.0f));
         trunk.addOrReplaceChild("t_floor", CubeListBuilder.create().texOffs(0, 0).addBox(-5.0f, -1.0f, -3.5f, 10.0f, 1.0f, 7.0f), PartPose.ZERO);
         trunk.addOrReplaceChild("t_front", CubeListBuilder.create().texOffs(34, 0).addBox(-5.0f, -6.0f, -3.5f, 10.0f, 5.0f, 1.0f), PartPose.ZERO);
         trunk.addOrReplaceChild("t_back", CubeListBuilder.create().texOffs(0, 8).addBox(-5.0f, -6.0f, 2.5f, 10.0f, 5.0f, 1.0f), PartPose.ZERO);
@@ -25,7 +25,7 @@ final class StrangerStallData {
         trunk.addOrReplaceChild("b_ochre", CubeListBuilder.create().texOffs(12, 18).addBox(0.0f, -7.0f, -1.5f, 1.0f, 6.0f, 4.0f), PartPose.ZERO);
         trunk.addOrReplaceChild("b_plum", CubeListBuilder.create().texOffs(22, 18).addBox(1.0f, -6.0f, -1.5f, 2.0f, 5.0f, 4.0f), PartPose.ZERO);
         trunk.addOrReplaceChild("b_flat", CubeListBuilder.create().texOffs(34, 18).addBox(-3.0f, -8.0f, -2.5f, 5.0f, 1.0f, 4.0f), PartPose.ZERO);
-        PartDefinition lid = root.addOrReplaceChild("lid", CubeListBuilder.create(), PartPose.offsetAndRotation(-13.0f, 24.0f, -7.0f, 0.0f, 0.42f, 0.0f));
+        PartDefinition lid = root.addOrReplaceChild("lid", CubeListBuilder.create(), PartPose.offsetAndRotation(-14.5f, 24.0f, -7.5f, 0.0f, 0.42f, 0.0f));
         PartDefinition bowl = root.addOrReplaceChild("bowl", CubeListBuilder.create(), PartPose.offsetAndRotation(3.5f, 24.0f, -13.5f, 0.0f, 0.3f, 0.0f));
         bowl.addOrReplaceChild("w_base", CubeListBuilder.create().texOffs(0, 28).addBox(-2.0f, -1.0f, -2.0f, 4.0f, 1.0f, 4.0f), PartPose.ZERO);
         bowl.addOrReplaceChild("w_rim_f", CubeListBuilder.create().texOffs(16, 28).addBox(-2.0f, -2.0f, -2.0f, 4.0f, 1.0f, 1.0f), PartPose.ZERO);

@@ -46,41 +46,74 @@ public final class StrangerAttire {
                 p.yScale = 1;
             }
         if (seat <= 0.001f) return;
+        // Seated, the cloak pools round him like a skirt: each column drapes down over the hips, splayed a little
+        // over the crossed legs, until it meets the ground; from there the rest of it lies flat on the ground, out
+        // from him, gathered into a short band so the hem lies a hand's breadth out and no panel juts out rigid.
         float b = m.body.xRot, cb = Mth.cos(b), sb = Mth.sin(b);
         // the ground, a little above so the lying panels' thickness stays out of it
         float ground = 24 - 0.6f;
-        // seated the cloth pools: what would lie further out than a hand's breadth is gathered up under it, so the
-        // panels are drawn shorter, just long enough to reach the ground and lie a little way out on it
-        float total = 0;
-        for (float l : gr.lengths()) total += l;
-        float hang = ground - (m.body.y + gr.hingeY() * cb);
-        float k = Mth.lerp(seat, 1, Mth.clamp((hang + POOL) / total, 0.45f, 1));
         for (int c = 0; c < gr.cols().length; c++) {
             MantleModels.Col cl = gr.cols()[c];
+            boolean side = Math.abs(cl.theta()) > 1;
+            // the trunk stands at his right (-x): the cloth on that side keeps in close to him, clear of it
+            boolean trunkSide = side && cl.x() < 0;
+            double pool = trunkSide ? POOL_TRUNK : side ? POOL_SIDE : POOL;
+            double splay = trunkSide ? SPLAY * 0.6 : SPLAY;
             double px = cl.x(), py = gr.hingeY(), pz = cl.z();
-            double lift = 0;
-            for (int r = 0; r < cl.widths().length; r++) {
+            int rows = cl.widths().length;
+            int lieFrom = rows; // the first row lying flat on the ground
+            for (int r = 0; r < rows; r++) {
                 ModelPart p = m.body.getChild(MantleModels.panel(0, c, r));
                 double stream = 0.04 + 0.02 * r - b;
+                double theta = cl.theta();
                 // a few panels sit a touch higher or lower, so the spread cloth is not one flat sheet
-                double crumple = 0.05 * Mth.sin(c * 2.1f + r * 1.3f);
-                double flare = cl.flare() + 0.03 * r + crumple + lift;
-                float len = gr.lengths()[r] * k;
-                p.yScale = k;
+                double crumple = 0.04 * Mth.sin(c * 2.1f + r * 1.3f);
+                // the hang widens row by row, like a skirt: close along the arms and hips, flaring toward the hem
+                // at the sides it first falls in over the arm, close to the hips, and only then flares
+                double u = r / (double) Math.max(1, rows - 1);
+                double hang = cl.flare() + 0.03 * r + splay * seat * (side ? -0.9 + 1.9 * u : 0.15 + 1.1 * u);
+                double natural = gr.lengths()[r];
                 double hStart = m.body.y + py * cb - pz * sb;
-                double target = Math.max(ground, hStart);
-                if (endHeight(m.body.y, cb, sb, px, py, pz, stream, cl.theta(), flare, len) > target) {
-                    double lo = 0, hi = 2.2;
-                    for (int i = 0; i < 12; i++) {
+                double flare, len;
+                if (r < lieFrom) {
+                    flare = hang + crumple;
+                    rotation(R, stream, theta, flare);
+                    double dy = R[4] * cb - R[7] * sb; // how fast the panel goes down, per pixel of it
+                    double hEnd = hStart + dy * natural;
+                    if (hEnd > ground && dy > 1e-3) {
+                        // it meets the ground partway: it ends there, and the rows after it lie on the ground
+                        len = Mth.clamp((ground - hStart) / dy, 0.2, natural);
+                        lieFrom = r + 1;
+                    } else len = natural;
+                    p.yScale = (float) (len / natural);
+                    // and widens with it, closing the gaps between the columns round him
+                    p.xScale = 1 + (side ? 0.5f : 0.3f) * seat * r / Math.max(1, rows - 1);
+                } else {
+                    // lying flat: turned out until it runs level along the ground; at the open side the hem curls
+                    // a little forward round the crossed legs, as a skirt settles
+                    theta = cl.theta() + (side && !trunkSide ? Math.signum(cl.theta()) * WRAP * seat : 0);
+                    double lo = hang, hi = hang + 2.8;
+                    for (int i = 0; i < 14; i++) {
                         double mid = (lo + hi) / 2;
-                        if (endHeight(m.body.y, cb, sb, px, py, pz, stream, cl.theta(), flare + mid, len) > target) lo = mid; else hi = mid;
+                        rotation(R, stream, theta, mid);
+                        if (R[4] * cb - R[7] * sb > 0) lo = mid; else hi = mid;
                     }
-                    lift += hi * seat;
-                    flare += hi * seat;
-                    // lying, it spreads sideways a little too, closing the gaps between the columns
-                    p.xScale = 1 + 0.35f * seat * (float) Math.min(1, hi / 1.2);
+                    flare = (lo + hi) / 2 + crumple * 0.3;
+                    double rest = 0;
+                    for (int q = lieFrom; q < rows; q++) rest += gr.lengths()[q];
+                    double k = Math.min(1, pool / rest);
+                    len = natural * k;
+                    p.yScale = (float) k;
+                    // lying, it spreads sideways too, closing the gaps between the columns round him
+                    p.xScale = 1 + 0.4f * seat;
+                    // and the start of it sits on the ground, whatever was cut short above
+                    double drop = ground - hStart;
+                    if (drop > 0) {
+                        py += drop * cb;
+                        pz -= drop * sb;
+                    }
                 }
-                rotation(R, stream, cl.theta(), flare);
+                rotation(R, stream, theta, flare);
                 p.x = (float) px; p.y = (float) py; p.z = (float) pz;
                 euler(R, p);
                 px += R[1] * len; py += R[4] * len; pz += R[7] * len;
@@ -93,8 +126,12 @@ public final class StrangerAttire {
     }
 
     private static final double[] R = new double[9];
-    /** How far the seated cloak lies out on the ground, in pixels. */
-    private static final float POOL = 4.5f;
+    /** How far the seated cloak lies out on the ground behind him, and at his sides (short of the trunk), in pixels. */
+    private static final float POOL = 4.5f, POOL_SIDE = 3f, POOL_TRUNK = 1.5f;
+    /** How far the seated cloak splays out over the hips and crossed legs. */
+    private static final float SPLAY = 0.22f;
+    /** How far the hem lying at his open side curls forward. */
+    private static final float WRAP = 0.55f;
 
     private static double endHeight(float bodyY, float cb, float sb, double px, double py, double pz, double stream, double theta,
                                     double flare, float len) {

@@ -233,7 +233,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         }
 
         /** Model-space places the seated hands go to: the trunk's opening, the hold out in front, the lap. */
-        static final float[] TRUNK = {-11.5f, 16.5f, -9f}, HOLD = {3.4f, 17f, -9.6f}, LAP = {2.2f, 19.5f, -6.5f};
+        static final float[] TRUNK = {-12.8f, 16.5f, -9.4f}, HOLD = {3.4f, 17f, -9.6f}, LAP = {2.2f, 19.5f, -6.5f};
 
         @Override
         public void setupAnim(StrangerEntity e, float limbSwing, float amount, float age, float yaw, float pitch) {
