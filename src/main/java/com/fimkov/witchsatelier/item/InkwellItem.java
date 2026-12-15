@@ -27,6 +27,12 @@ public class InkwellItem extends BlockItem {
         return stack.get(ModComponents.INKWELL_INK.get());
     }
 
+    /** How full the well reads on its icon and model: 0 empty, then a third, two thirds, full; as the block's fill. */
+    public static int fillLevel(ItemStack stack) {
+        LoadedInk c = contents(stack);
+        return c == null ? 0 : com.fimkov.witchsatelier.block.InkwellBlock.fillFor(c.amount());
+    }
+
     public static void setContents(ItemStack stack, LoadedInk ink) {
         if (ink == null || ink.amount() <= 0) stack.remove(ModComponents.INKWELL_INK.get());
         else stack.set(ModComponents.INKWELL_INK.get(), ink);
