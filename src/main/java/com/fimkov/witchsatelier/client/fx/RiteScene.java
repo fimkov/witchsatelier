@@ -88,7 +88,6 @@ public final class RiteScene {
     private static final float BIND_AT = 0.6f;
 
     private static final ResourceLocation FACE = tex("face"), RIM = tex("rim"), WHITE = tex("white");
-    private static final ResourceLocation SILK = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/entity/capture_pennant_ribbon.png");
 
     private static boolean listening, made, running;
     private static Vec3 origin = Vec3.ZERO;
@@ -166,6 +165,8 @@ public final class RiteScene {
         boolean ribbons = true;
         boolean seal;
         float extend;
+        /** How lit the seal's glyph is: dark in the hand, lighting as it is held before her face, going out once she has forgotten. */
+        float glow;
         Vec3 sealBack = Vec3.ZERO, sealAxis = new Vec3(0, 0, 1), mouth = Vec3.ZERO, nose = Vec3.ZERO, aim = Vec3.ZERO, eyeR = Vec3.ZERO, eyeL = Vec3.ZERO;
     }
 
@@ -302,6 +303,11 @@ public final class RiteScene {
         if (!running) return 0;
         for (int role = 0; role < 4; role++) if (ids[role] == e.getId() && ACTORS.get(role) != null) return ACTORS.get(role).drag;
         return 0;
+    }
+
+    /** Whether this figure is played by the scene now (its pose and place are the scene's). */
+    public static boolean acting(Entity e) {
+        return running && roleOf(e.getId()) >= 0;
     }
 
     private static int roleOf(int id) {
@@ -620,6 +626,7 @@ public final class RiteScene {
         float along = extend * (1 - lower);
         S.seal = t >= 6.9f;
         S.extend = smoother(seg(t, 15.6f, 16.9f));
+        S.glow = smoother(seg(t, 12.6f, 14.4f)) * (1 - smoother(seg(t, 20.6f, 22.0f)));
         S.sealAxis = toHer.lerp(armDir, along).normalize();
         S.sealBack = tip.add(armDir.scale(Mth.lerp(along, 0.075f, 0.01f))).add(toHer.scale(0.02 * (1 - along)));
 
@@ -721,6 +728,8 @@ public final class RiteScene {
     }
 
     private static Vec3 focus;
+    /** The camera in the scene's frame, for the ribbons' faces. */
+    private static Vec3 camLocal = Vec3.ZERO;
 
     private static void camera(float t) {
         Actor her = ACTORS.get(HER), k = ACTORS.get(KNIGHT), pl = ACTORS.get(PENNANT_L), pr = ACTORS.get(PENNANT_R);
@@ -791,7 +800,8 @@ public final class RiteScene {
         Matrix4f m = ps.last().pose();
         // the ribbons and the seal belong to the scene until the rite is done
         if (t < ERASE + 0.6f) {
-            if (S.ribbons) ribbons(buffers, ps.last(), t);
+            camLocal = cam;
+            if (S.ribbons) ribbons(buffers, ps, t);
             if (S.seal && ACTORS.get(KNIGHT).visible) {
                 seal(buffers, m, ps.last(), S.sealBack, S.sealAxis);
                 if (t > 16.6f) threads(buffers, m, ps.last(), S.sealBack.add(S.sealAxis.scale(RIM_LEN + DEPTH * S.extend + 0.004)), t, cam);
@@ -801,25 +811,43 @@ public final class RiteScene {
     }
 
     /**
-     * The binding, exactly as a knight's pennant binds in the game ({@link com.fimkov.witchsatelier.client.PennantRibbons}):
-     * one ribbon shoots from the pennant, winds three times round her from the shoulders down, and the pennant lets go of
-     * it; the wound ribbon stays on her. Its timing is the game's, in ticks.
+     * The binding, as a knight's pennant binds in the game ({@link com.fimkov.witchsatelier.client.PennantRibbons}): each
+     * pennant's own ribbon unspools from its head, winds three times round her from the shoulders down and holds her
+     * from the pennant the whole time; once the rite is done it winds back onto the pennant.
      */
-    private static void ribbons(MultiBufferSource.BufferSource buffers, PoseStack.Pose pose, float t) {
-        RenderType type = RenderType.entityTranslucent(SILK);
+    private static void ribbons(MultiBufferSource.BufferSource buffers, PoseStack ps, float t) {
+        RenderType type = RenderType.entityCutoutNoCull(com.fimkov.witchsatelier.client.PennantItemRenderer.TEX);
         VertexConsumer vc = buffers.getBuffer(type);
-        ribbon(vc, pose, ACTORS.get(PENNANT_L), t, BIND_AT, 1.0);
-        ribbon(vc, pose, ACTORS.get(PENNANT_R), t, BIND_AT + 0.25f, 1.05);
+        ribbon(vc, ps, PENNANT_L, t, BIND_AT, 1.0);
+        ribbon(vc, ps, PENNANT_R, t, BIND_AT + 0.25f, 1.05);
         buffers.endBatch(type);
     }
 
-    /** One pennant's ribbon: shot and wound round her as the game's, and held from the flag to her the whole time. */
-    private static void ribbon(VertexConsumer vc, PoseStack.Pose pose, Actor p, float t, float from0, double wider) {
-        Actor her = ACTORS.get(HER);
+    /** How much of a pennant's ribbon is out of it at film time {@code t}: unspooled, held, wound back in after the rite. */
+    private static float ribbonShown(float t, float from0) {
         float age = (t - from0) * 20;
-        if (age <= 0) return;
+        if (age <= 0) return 0;
+        return smoother(age / 10f) * (1 - smoother(seg(t, ERASE + 0.05f, ERASE + 0.55f)));
+    }
+
+    /** How much of this figure's pennant ribbon the scene has out (0 to 1): its pennant in the hand shows the rest. */
+    public static float ribbonOut(Entity e) {
+        if (!running || ACTORS.isEmpty()) return 0;
+        int role = roleOf(e.getId());
+        if (role != PENNANT_L && role != PENNANT_R) return 0;
+        return ribbonShown(clock(), role == PENNANT_L ? BIND_AT : BIND_AT + 0.25f);
+    }
+
+    /** One pennant's ribbon: shot and wound round her as the game's, and held from the pennant's head to her. */
+    private static void ribbon(VertexConsumer vc, PoseStack ps, int role, float t, float from0, double wider) {
+        Actor her = ACTORS.get(HER), p = ACTORS.get(role);
+        float shown = ribbonShown(t, from0);
+        if (shown <= 0 || p == null) return;
         double now = t * 20 * 0.3;
-        Vec3 from = pennantTip(p);
+        Minecraft mc = Minecraft.getInstance();
+        Entity holder = mc.level == null ? null : mc.level.getEntity(ids[role]);
+        Vec3 head = holder == null ? null : com.fimkov.witchsatelier.client.PennantItemRenderer.head(holder, mc.level.getGameTime() + 1);
+        Vec3 from = head != null ? local(head) : pennantTip(p);
         Matrix4f body = her.upright();
         Matrix4f inv = new Matrix4f(body).invert();
         Vector3f src = inv.transformPosition(new Vector3f((float) from.x, (float) from.y, (float) from.z));
@@ -837,39 +865,12 @@ public final class RiteScene {
             double y = bh * (0.78 - 0.62 * s) + 0.03 * Math.sin(a * 2 + tw);
             double rr = rad * (1 + 0.04 * Math.sin(now * 0.2 + s * 9));
             path.add(point(body, Math.cos(a) * rr, y, Math.sin(a) * rr));
-            across.add(bodyUp.scale(0.8));
+            across.add(bodyUp);
         }
         double total = 0;
-        double[] at = new double[path.size()];
-        for (int i = 1; i < path.size(); i++) at[i] = total += path.get(i).distanceTo(path.get(i - 1));
-        double head = total * smoother(age / 10f);
-        double tail = 0;
-        Vec3 prevL = null, prevR = null, prevN = null;
-        double prevV = 0;
-        for (int i = 0; i < path.size(); i++) {
-            if (at[i] > head) break;
-            if (at[i] < tail) { prevL = null; continue; }
-            Vec3 q = path.get(i);
-            Vec3 tg = path.get(Math.min(path.size() - 1, i + 1)).subtract(path.get(Math.max(0, i - 1))).normalize();
-            Vec3 w = across.get(i);
-            w = w.subtract(tg.scale(w.dot(tg)));
-            if (w.lengthSqr() < 1e-6) w = tg.cross(new Vec3(0, 1, 0));
-            w = w.normalize().scale(0.15);
-            Vec3 nn = tg.cross(w).normalize();
-            Vec3 l = q.subtract(w), r = q.add(w);
-            double v = at[i] / 1.2;
-            if (prevL != null) {
-                int full = LightTexture.FULL_BRIGHT;
-                ribbonVertex(vc, pose, prevL, 0, prevV, full, prevN);
-                ribbonVertex(vc, pose, prevR, 1, prevV, full, prevN);
-                ribbonVertex(vc, pose, r, 1, v, full, nn);
-                ribbonVertex(vc, pose, l, 0, v, full, nn);
-            }
-            prevL = l;
-            prevR = r;
-            prevV = v;
-            prevN = nn;
-        }
+        for (int i = 1; i < path.size(); i++) total += path.get(i).distanceTo(path.get(i - 1));
+        com.fimkov.witchsatelier.client.PennantItemRenderer.ribbonAlong(vc, ps, path, across, total * shown, 3 / 16.0 * KNIGHT_SCALE,
+                camLocal, -1, LightTexture.FULL_BRIGHT);
     }
 
     /** The game's stream from the pennant to her: an arc up, rippling and turning as it goes. */
@@ -904,11 +905,6 @@ public final class RiteScene {
     private static Vec3 dir(Matrix4f m, double x, double y, double z) {
         Vector3f v = m.transformDirection(new Vector3f((float) x, (float) y, (float) z));
         return new Vec3(v.x, v.y, v.z).normalize();
-    }
-
-    private static void ribbonVertex(VertexConsumer vc, PoseStack.Pose pose, Vec3 p, float u, double v, int light, Vec3 n) {
-        vc.addVertex(pose, (float) p.x, (float) p.y, (float) p.z).setColor(255, 255, 255, 255).setUv(u, (float) v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, (float) n.x, (float) n.y, (float) n.z);
     }
 
     /**
@@ -1008,7 +1004,7 @@ public final class RiteScene {
                 double f0 = (double) r / rings, f1 = (double) (r + 1) / rings;
                 double[][] q = {lerp2(in[0], out[0], f0), lerp2(in[1], out[1], f0), lerp2(in[1], out[1], f1), lerp2(in[0], out[0], f1)};
                 for (double[] p : q)
-                    vertex(vc, m, pose, c.add(a.scale(p[0])).add(b.scale(p[1])), faceU(p[0]), faceV(p[1]), 255, full, n);
+                    faceVertex(vc, m, pose, c.add(a.scale(p[0])).add(b.scale(p[1])), faceU(p[0]), faceV(p[1]), full, n);
             }
         }
         buffers.endBatch(type);
@@ -1037,7 +1033,7 @@ public final class RiteScene {
                     int k = (int) q[1];
                     Vec3 p = ring(back.add(n.scale(prof[k][0])), a, b, prof[k][1], q[0]);
                     double rr = BULB_R * d[k] / edge;
-                    vertex(vc, m, pose, p, faceU(rr * Math.cos(q[0])), faceV(BULB_Y + rr * Math.sin(q[0])), 255, full, out);
+                    faceVertex(vc, m, pose, p, faceU(rr * Math.cos(q[0])), faceV(BULB_Y + rr * Math.sin(q[0])), full, out);
                 }
             }
         }
@@ -1159,6 +1155,13 @@ public final class RiteScene {
         vertex(vc, m, pose, a.add(off), 0, 0, alpha, full, n);
     }
 
+    /** A vertex of the seal's face: its white glyph as lit as {@link Scene#glow} (the black between stays black). */
+    private static void faceVertex(VertexConsumer vc, Matrix4f m, PoseStack.Pose pose, Vec3 p, float u, float v, int light, Vec3 n) {
+        int g = (int) (255 * (0.22f + 0.78f * S.glow));
+        vc.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(g, g, g, 255).setUv(u, v)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, (float) n.x, (float) n.y, (float) n.z);
+    }
+
     private static void vertex(VertexConsumer vc, Matrix4f m, PoseStack.Pose pose, Vec3 p, float u, float v, int alpha, int light, Vec3 n) {
         vc.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(255, 255, 255, alpha).setUv(u, v)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, (float) n.x, (float) n.y, (float) n.z);
@@ -1218,6 +1221,11 @@ public final class RiteScene {
             double cx = dx * rt[1], cy = ey + dy * rt[1];
             g.lineFromRound(0, ey, BULB_R * 0.93, cx + dx * 0.12, cy + dy * 0.12, 2.3f);
             g.cup(cx, cy, dx, dy, 0.13, 2.3f);
+            // the cup is a palm: three fingers reach on outward from it
+            for (int f = -1; f <= 1; f++) {
+                double fx = cx + -dy * 0.07 * f, fy = cy + dx * 0.07 * f;
+                g.line(fx, fy, fx + dx * (0.1 - 0.025 * Math.abs(f)), fy + dy * (0.1 - 0.025 * Math.abs(f)), 1.9f);
+            }
         }
         tm.register(FACE, new DynamicTexture(face));
 

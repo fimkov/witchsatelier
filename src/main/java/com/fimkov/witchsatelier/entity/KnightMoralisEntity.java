@@ -15,6 +15,9 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -61,6 +64,35 @@ public class KnightMoralisEntity extends PathfinderMob {
     static final int BIND_FIRST = 20, BIND_EVERY = 80, BIND_SPREAD = 40;
 
     private int bindCooldown = BIND_FIRST;
+
+    /**
+     * Which uniform this knight wears, 0 to 2: Easthies' dress, a squad knight's, the captain's. Picked at spawn
+     * ({@link #pickLook}), synched to clients and saved; -1 only before it is picked.
+     */
+    private static final EntityDataAccessor<Byte> LOOK = SynchedEntityData.defineId(KnightMoralisEntity.class, EntityDataSerializers.BYTE);
+    public static final int LOOK_EASTHIES = 0, LOOK_SQUAD = 1, LOOK_CAPTAIN = 2;
+
+    /** A uniform by weight: half the order wears a squad knight's, three in eight Easthies' dress, one in eight a captain's. */
+    public static int pickLook(net.minecraft.util.RandomSource r) {
+        int n = r.nextInt(8);
+        return n < 4 ? LOOK_SQUAD : n < 7 ? LOOK_EASTHIES : LOOK_CAPTAIN;
+    }
+
+    /** This knight's uniform, 0 to 2; a knight not picked yet (a client's stand-in) wears one fixed by its UUID. */
+    public int look() {
+        int v = entityData.get(LOOK);
+        return v >= 0 ? v : pickLook(net.minecraft.util.RandomSource.create(getUUID().getLeastSignificantBits()));
+    }
+
+    public void setLook(int look) {
+        entityData.set(LOOK, (byte) Mth.clamp(look, 0, 2));
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(LOOK, (byte) -1);
+    }
 
     private UUID quarry;
     private long huntId;
@@ -200,6 +232,7 @@ public class KnightMoralisEntity extends PathfinderMob {
 
         setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.CAPTURE_PENNANT.get()));
         setDropChance(EquipmentSlot.OFFHAND, 0f);
+        setLook(pickLook(level.getRandom()));
         return super.finalizeSpawn(level, difficulty, type, data);
     }
 
@@ -262,6 +295,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         }
         if (leaving > 0) tag.putInt("Leaving", leaving);
         tag.putDouble("Might", might);
+        tag.putByte("Look", (byte) look());
         if (!broken.isEmpty()) {
             net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
             for (var b : broken) {
@@ -280,6 +314,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         quarry = tag.hasUUID("Quarry") ? tag.getUUID("Quarry") : null;
         huntId = tag.getLong("Hunt");
         leaving = tag.getInt("Leaving");
+        setLook(tag.contains("Look") ? tag.getByte("Look") : pickLook(random));
         might = tag.contains("Might") ? Mth.clamp(tag.getDouble("Might"), 0, 1) : GEAR_PIVOT;
         broken.clear();
         var list = tag.getList("Broken", net.minecraft.nbt.Tag.TAG_COMPOUND);
@@ -515,6 +550,7 @@ public class KnightMoralisEntity extends PathfinderMob {
     @Override
     public void aiStep() {
         super.aiStep();
+        if (!level().isClientSide && entityData.get(LOOK) < 0) setLook(pickLook(random));
         if (level().isClientSide && bindPose > 0) bindPose--;
         if (level().isClientSide && castPose > 0) castPose--;
     }

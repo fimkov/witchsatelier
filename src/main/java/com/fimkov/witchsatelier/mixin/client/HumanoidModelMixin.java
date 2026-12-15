@@ -27,6 +27,7 @@ public abstract class HumanoidModelMixin<T extends LivingEntity> {
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void witchsatelier$drawing(T entity, float limbSwing, float amount, float age, float headYaw, float headPitch, CallbackInfo ci) {
         if (entity instanceof Player) PenPoses.pose(entity, rightArm, leftArm, age, headPitch, crouching);
+        if (entity instanceof Player) com.fimkov.witchsatelier.client.PennantItemRenderer.poseArms(entity, rightArm, leftArm);
     }
 
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
