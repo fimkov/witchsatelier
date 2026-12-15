@@ -29,6 +29,12 @@ A 2.0 server needs 2.0 clients: older clients are turned away when they join.
 - Invisible ink stays hidden from others while its glyph is lit.
 - Glyphs on a Create Aeronautics (Sable) ship act where the ship is.
 
+### Earthworks
+- New grimoire volume, Earthworks: mining glyphs built from the same signs, read the same way in each. More Crush signs break harder rock (two for stone, three for deepslate ores, four for obsidian), each Column reaches four blocks deeper, a bigger ring opens a wider way.
+- Wall Breaker bores a walkway, passage or room straight into the wall it is drawn on, at most 64 blocks. Breaker's Stair digs a walkable stair down (or up) a wall or floor. Vein Unravelling follows one seam of ore through all it touches, up to 24 blocks. Shoring Seal packs sand, gravel and concrete powder round it into solid blocks. Boulder Stretch Rope stretches a stone ribbon across a gap for five minutes.
+- What they break drops as a plain pickaxe would take it (no Fortune, no Silk Touch); a Collection sign brings it to your feet. They never break chests or other block entities, bedrock or anything harder than their Crush signs allow, and ask claim mods first.
+- Draw an earthwork on the head of a pickaxe or shovel (pen in the other hand, Use in the air) and Use the tool on stone to fire it. The glyph shows on the tool, wears off after 120 uses, faster in rain, and water washes it off. Crouch to use the tool as it is.
+
 ### Artifacts
 - The Mirror Mantle works as in the manga: crouch and keep still, draw it round you, and you take the look of the nearest animal for everyone to see; creatures lose you, and moving, striking or being hurt breaks the illusion. Rub its Mirror sign out with the rag and it instead turns you into a shape of shadow, as Euini wore his.
 - The Vapor Bubble is remade after the manga and anime: two loose saucers, one held below and one lifted above. Water is born on their seals, unrolls in a spiral and fills the space between them; look down and it pours in a steady stream that never runs out, into a cauldron or any tank under it (Create's included), the empty bottles you carry, or onto the ground. Let go and it is gone.

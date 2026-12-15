@@ -72,6 +72,8 @@ final class DrawScreenShots {
         SCENES.add(new Scene("witch_grimoire", InteractionHand.MAIN_HAND, 2, true, DrawScreenShots::witchGrimoire, true));
         SCENES.add(new Scene("plate", InteractionHand.MAIN_HAND, 0, true, l -> new ItemStack(ModItems.GLYPH_PLATE.get()), true));
         SCENES.add(new Scene("sheet", null, 0, true, l -> ItemStack.EMPTY, true));
+        SCENES.add(new Scene("pickaxe", InteractionHand.MAIN_HAND, 0, true, l -> MiningShots.toolWith(Items.IRON_PICKAXE, "wall_breaker"), false));
+        SCENES.add(new Scene("shovel", InteractionHand.MAIN_HAND, 0, true, l -> new ItemStack(Items.DIAMOND_SHOVEL), true));
     }
 
     static boolean owns(VisualCheck.Shot s) {

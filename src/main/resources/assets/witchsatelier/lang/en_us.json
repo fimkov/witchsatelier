@@ -524,5 +524,20 @@
   "recruit.witchsatelier.yes": "Yes",
   "recruit.witchsatelier.no": "No",
   "screen.witchsatelier.guide.hide": "Hide the guide (H)",
-  "screen.witchsatelier.guide.show": "Show the guide (H)"
+  "screen.witchsatelier.guide.show": "Show the guide (H)",
+  "item.witchsatelier.grimoire.earthworks": "Earthworks",
+  "glyph.witchsatelier.notes_on_earthworks": "Notes on Earthworks",
+  "glyph.witchsatelier.notes_on_earthworks.desc": "Every glyph for working stone is Earth in a ring, and its signs say what the earth does, the same way in each of them.\n\nCrush breaks: one Crush breaks soil, sand and gravel; two break stone, its ores and plain deepslate; three the ores of the deepslate; four obsidian. Rock harder than that stops the spell where it stands. Each Column reaches four blocks further in. A Direction steers it, a Bend makes it follow one kind of stone round its turns, Convergence packs loose grains hard, and a Weave stretches stone out. A bigger ring makes all of it wider or longer.\n\nAdd a Collection sign and what is broken comes to you instead of falling where it lay. What is broken falls as a plain pick would take it, never luckier. Nothing is broken that holds a thing inside it (a chest, a furnace, a spawner), nor anything in a place that is not yours to dig.\n\nA miner can carry an earthwork, the Wall Breaker most of all, on the head of a pickaxe or shovel: hold the tool with the pen in the other hand and Use in the air to draw on it, then Use the tool on stone to fire it. Each use wears it a little; rain wears it faster and water washes it off. Crouch to use the tool as it is.",
+  "glyph.witchsatelier.wall_breaker": "Wall Breaker",
+  "glyph.witchsatelier.wall_breaker.desc": "Earth with two Columns at its sides and two Crush signs across them, drawn on a wall. It bores straight into what it is drawn on, crumbling the stone from the front to the back: eight blocks deep, four more for each Column added. A small ring opens a walkway one wide and two high, a larger one a passage three across, a very large one a room. More Crush signs break harder rock. It breaks at most sixty-four blocks.",
+  "glyph.witchsatelier.breakers_stair": "Breaker's Stair",
+  "glyph.witchsatelier.breakers_stair.desc": "A Wall Breaker steered: two Crush signs at the sides, a Column above, a Direction below. The bore steps one block down for each block in, three high, so it can be walked; draw the Direction pointing inward and it climbs instead. Drawn on the floor, the stair goes down the way the Direction points. Eight steps, four more for each Column.",
+  "glyph.witchsatelier.vein_unravelling": "Vein Unravelling",
+  "glyph.witchsatelier.vein_unravelling.desc": "Earth with two Bends and two Crush signs, drawn on one block of a seam. The crushing follows that kind of block through everything touching it, edges and corners too, and unravels the whole vein back to the glyph: up to twenty-four blocks, fewer for a small ring. It finds nothing by itself; draw it on the ore you can see. The ores of the deepslate need three Crush signs.",
+  "glyph.witchsatelier.shoring_seal": "Shoring Seal",
+  "glyph.witchsatelier.shoring_seal.desc": "Earth with four Convergence signs. The loose ground round the glyph is packed hard: sand into sandstone, gravel into cobblestone, concrete powder into concrete, so a gravel roof stays up while you dig under it. A bigger ring reaches farther, up to six blocks.",
+  "glyph.witchsatelier.boulder_stretch_rope": "Boulder Stretch Rope",
+  "glyph.witchsatelier.boulder_stretch_rope.desc": "Earth with a single Weave. The stone the glyph is drawn on stretches out as a ribbon one block wide: from the floor, straight ahead the way you look; from a wall, straight out of it. It crosses air, water and lava, and after five minutes the ribbon is gone and everything is as it was. It is stone made, not stone mined, and breaking it gives nothing. A bigger ring stretches it farther, up to sixteen blocks.",
+  "message.witchsatelier.tool_glyph_earth_only": "A tool carries only earthworks: this glyph does nothing from it",
+  "tooltip.witchsatelier.tool_wear": "Head glyph worn: %s%%"
 }

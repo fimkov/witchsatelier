@@ -29,7 +29,10 @@ public enum PageKind {
     PLATE(1, 1, 0.9, false, true),
 
     /** A Drawing Sheet laid on a block: drawn on in place, never cast; costs ink as a paper page does. */
-    SHEET(1, 1, 0.9, false, true);
+    SHEET(1, 1, 0.9, false, true),
+
+    /** The head of a pickaxe or shovel: one ring of earthworks, fired by using the tool on a block (see ToolGlyphs). */
+    TOOL(1, 1, 1.5, true, true);
 
     public final int pages;
     public final int maxPages;
@@ -162,6 +165,7 @@ public enum PageKind {
         if (stack.is(ModItems.TORN_PAGE.get())) return TORN_PAGE;
         if (stack.is(ModItems.GLYPH_PLATE.get())) return PLATE;
         if (stack.getItem() instanceof ArmorItem a && a.getType() == ArmorItem.Type.BOOTS) return BOOTS;
+        if (stack.is(net.minecraft.tags.ItemTags.PICKAXES) || stack.is(net.minecraft.tags.ItemTags.SHOVELS)) return TOOL;
         return null;
     }
 }

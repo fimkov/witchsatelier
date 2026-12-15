@@ -269,6 +269,10 @@ public class PageScreen extends Screen {
             ArtifactFaces.Face face = ArtifactFaces.render(g, stack(), cx, cy, r);
             holdX = cx + face.holdU() * r;
             holdY = cy - face.holdV() * r;
+        } else if (k == PageKind.TOOL) {
+            ArtifactFaces.Face face = ToolFaces.render(g, stack(), cx, cy, r);
+            holdX = cx + face.holdU() * r;
+            holdY = cy - face.holdV() * r;
         } else {
             ResourceLocation texLoc = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/" + tex + ".png");
             // the pages still to come show as the page's thickness; the quire's are under it, not a bar at its side
@@ -314,7 +318,7 @@ public class PageScreen extends Screen {
             int wash = (onSheet.glow() & 0xFFFFFF) | 0x50000000;
             for (GlyphPages.PageStroke s : shown.strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f, wash);
         }
-        boolean paper = k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.PLATE;
+        boolean paper = k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.PLATE && k != PageKind.TOOL;
         for (GlyphPages.PageStroke s : shown.strokes()) {
             DrawSurface.inkLine(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()), paper);
         }
@@ -711,6 +715,7 @@ public class PageScreen extends Screen {
 
     /** Ink on soles worn by flight fades toward the sole's leather (SoleWear), up to most of the way at the end. */
     private int soleWorn(int argb) {
+        if (kind() == PageKind.TOOL) return ToolInk.worn(argb, com.fimkov.witchsatelier.glyph.page.ToolGlyphs.fade(stack()));
         if (kind() != PageKind.BOOTS) return argb;
         double f = com.fimkov.witchsatelier.item.attire.SoleWear.fade(stack());
         if (f <= 0) return argb;

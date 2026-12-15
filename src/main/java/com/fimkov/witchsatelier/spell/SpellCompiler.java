@@ -69,10 +69,13 @@ public final class SpellCompiler {
             }
         }
         boolean focused = r.has(SignType.CONVERGENCE);
+        // where the Direction signs agree to point, along the surface (a Breaker's Stair goes that way)
+        Vec3 steer = null;
         if (dirSigns > 0) {
             double agree = Math.hypot(px, py) / dirSigns;
             if (agree > 0.5) {
-                dir = normal.scale(0.5).add(plane.planeVector(px / dirSigns, py / dirSigns).normalize());
+                steer = plane.planeVector(px / dirSigns, py / dirSigns).normalize();
+                dir = normal.scale(0.5).add(steer);
             } else if (outward > inward) {
                 spread = true;
             } else if (inward > 0) {
@@ -105,7 +108,7 @@ public final class SpellCompiler {
         } else if (r.has(SignType.HORSE)) {
             form = Form.MANIFEST;
         } else if (r.has(SignType.CRUSH)) {
-            form = element == Sigil.EARTH ? (invertedOf(r, SignType.CRUSH) ? Form.RESTORE : Form.CRUSH) : Form.FIZZLE;
+            form = element == Sigil.EARTH ? (invertedOf(r, SignType.CRUSH) ? Form.RESTORE : Mining.formOf(r, steer != null)) : Form.FIZZLE;
         } else if (r.has(SignType.BOLT)) {
             form = Form.BOLTS;
         } else if (r.has(SignType.RAIN)) {
@@ -122,6 +125,10 @@ public final class SpellCompiler {
         } else if (r.has(SignType.PULL)) {
             form = Form.PULL;
             inverted = invertedOf(r, SignType.PULL);
+        } else if (element == Sigil.EARTH && r.count(SignType.CONVERGENCE) >= 2) {
+            form = Form.SHORE;
+        } else if (element == Sigil.EARTH && r.has(SignType.WEAVE) && r.count(SignType.WEAVE) <= 2) {
+            form = Form.ROPE;
         } else if (dirSigns > 0) {
             form = Form.BEAM;
         } else {
@@ -131,6 +138,9 @@ public final class SpellCompiler {
         int bolts = (int) Math.max(1, Math.round(r.count(SignType.BOLT) * (1 + power / 20)));
         // Convergence draws a volley together: half the shots, each heavier and farther (see ActiveSpell#bolts)
         if (form == Form.BOLTS && r.has(SignType.CONVERGENCE)) bolts = Math.max(1, bolts / 2);
+        // earthworks carry their Crush and Column counts in place of a volley (see Mining#crushOf)
+        if (Mining.handles(form)) bolts = Mining.pack(r.count(SignType.CRUSH), r.count(SignType.COLUMN));
+        if (form == Form.STAIR) dir = steer;
         int duration = form == Form.CURSE ? curseDuration(curse) : duration(form, center, r, quality, radius, inkDuration, bolts);
         boolean gentle = r.has(SignType.RADIAL);
         boolean hidden = r.has(SignType.EYE) || r.has(SignType.BEND);
