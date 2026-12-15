@@ -30,6 +30,12 @@ import java.util.List;
 
 public class StrangerEntity extends WanderingTrader {
     public static final String GIFT_TAG = "witchsatelier_stranger_gift";
+    /** Entity events: the gift is being handed over (the renderer plays the giving), and the Stranger is leaving. */
+    public static final byte GIFT_EVENT = 90, VANISH_EVENT = 91;
+    public static final int GIFT_TICKS = 56, VANISH_TICKS = 40;
+
+    /** Client side: the tick the giving and the leaving began on, or far in the past. */
+    private int giftAt = -10000, vanishAt = -10000;
 
     public StrangerEntity(EntityType<? extends WanderingTrader> type, Level level) {
         super(type, level);
@@ -50,10 +56,46 @@ public class StrangerEntity extends WanderingTrader {
             level().playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.NEUTRAL, 1f, 0.6f);
             if (level() instanceof ServerLevel sl) sl.sendParticles(ParticleTypes.ENCHANT, getX(), getY() + 1.5, getZ(), 40, 0.5, 0.6, 0.5, 0.6);
             getLookControl().setLookAt(player);
+            level().broadcastEntityEvent(this, GIFT_EVENT);
             MagicTrigger.fire(player, "stranger_gift");
             return InteractionResult.SUCCESS;
         }
         return super.mobInteract(player, hand);
+    }
+
+    @Override
+    public void handleEntityEvent(byte id) {
+        if (id == GIFT_EVENT) giftAt = tickCount;
+        else if (id == VANISH_EVENT) vanishAt = tickCount;
+        else super.handleEntityEvent(id);
+    }
+
+    /** Ticks into the giving (with the frame's fraction), or -1 when not giving. Client side. */
+    public float giftTime(float partialTick) {
+        float t = tickCount - giftAt + partialTick;
+        return t >= 0 && t < GIFT_TICKS ? t : -1;
+    }
+
+    /** Ticks into the leaving, or -1. It runs a little past VANISH_TICKS so one kept by a trade comes back. Client side. */
+    public float vanishTime(float partialTick) {
+        float t = tickCount - vanishAt + partialTick;
+        return t >= 0 && t < VANISH_TICKS + 14 ? t : -1;
+    }
+
+    @Override
+    public void aiStep() {
+        super.aiStep();
+        // the moment before its time is up the Stranger turns in its cloak and is gone; the server takes it away
+        // VANISH_TICKS later, unless a trade holds it
+        if (!level().isClientSide && getDespawnDelay() == VANISH_TICKS && !isTrading()) level().broadcastEntityEvent(this, VANISH_EVENT);
+        if (level().isClientSide) {
+            float v = vanishTime(0);
+            if (v > 8 && v < VANISH_TICKS && random.nextFloat() < 0.8f) {
+                double a = random.nextDouble() * Math.PI * 2, r = 0.3 + 0.4 * (v / VANISH_TICKS);
+                level().addParticle(ParticleTypes.ENCHANT, getX() + Math.cos(a) * r, getY() + 0.3 + random.nextDouble() * 1.6,
+                        getZ() + Math.sin(a) * r, -Math.cos(a) * 0.4, 0.2, -Math.sin(a) * 0.4);
+            }
+        }
     }
 
     @Override
