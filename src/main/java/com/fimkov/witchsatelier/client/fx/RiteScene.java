@@ -304,6 +304,11 @@ public final class RiteScene {
         return 0;
     }
 
+    /** Whether this figure is played by the scene now (its pose and place are the scene's). */
+    public static boolean acting(Entity e) {
+        return running && roleOf(e.getId()) >= 0;
+    }
+
     private static int roleOf(int id) {
         for (int role = 0; role < 4; role++) if (ids[role] == id) return role;
         return -1;
