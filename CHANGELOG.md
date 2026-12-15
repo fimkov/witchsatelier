@@ -46,12 +46,20 @@ A 2.0 server needs 2.0 clients: older clients are turned away when they join.
 - Reading or drawing in a book is animated, in first and third person, with both hands: grimoires, the Palm Quire (now a round pad, as in the manga) and ordinary books. A grimoire's ribbon is tucked behind the cover as it opens and laid back before it shuts.
 - The rag in page screens is smaller, and the mouse wheel sizes it (while rubbing, or with Shift).
 - A Glyph Plate a player sets down starts switched off.
+- Drawing with the pen on blocks is lively: the pen winds up before it touches, follows through after a stroke and lifts between strokes, in first and third person.
+- Drawing on an item picks a pose to suit the place: in the hands, crouched with the item on the ground, on your belly, against a wall, at a table, sitting on a ledge, on one knee, cross-legged, hunched in rain or leaning back. You sit down and get up in steps, and walking off stands you up.
+- Ink will not take under water, as in the manga: come up to draw.
+- The Old Grimoire reads as a book to copy from, not a page to draw on.
 
 ### Looks
 - The Palm Quire is a remade 3D book; the Witch's Grimoire is a 3D book; the Old Grimoire is held in a new way, and the Arcane Lens sits differently in the hand.
 - The Mirror Mantle is cloth that sways as you move.
 - The Light Tracer Bangle is worn on the wrist.
 - Glyph Plates are boards whose paper half lifts when they are switched off.
+- The Brimhats are remade after the manga: each wears one of three masks (a beast skull, a long-snouted animal mask or a veil from the brim) with its own hat trim, a cloak of real cloth, and moves on springs. The recruitment scene shows the one that caught you.
+- The Stranger is Iguin as in chapter one: a tall cone with one lidless eye, sitting cross-legged in a back alley beside an open trunk of books. It lights the ground under your steps with sparks, then hands you a book and a pen with a vial of ink capped on its top; use the pen in the air to pull the ink off.
+- The Knights Moralis wear the canon helmet with wings and a red cone, and come as squad knights, Easthies' dress or, rarely, a captain. They carry the Silver-White Capture Pennant, whose own long ribbon flies out to bind you; the rite of forgetting shows the Memory Erasure glyph at your face.
+- New Ink Pen icon. The Inkwell has a new squat model and an icon that shows how full it is.
 
 ### Removed
 - The Witch's Shoes: any shoes fly.
