@@ -5,8 +5,6 @@ import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.PageService;
-import com.fimkov.witchsatelier.item.attire.ReinforcedSoles;
-import com.fimkov.witchsatelier.recipe.ReinforcedSolesRecipe;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
@@ -47,7 +45,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * How fast enchanted shoes fly: the base for any glyph, more for a neat one, more on reinforced soles, and more as the
+ * How fast enchanted shoes fly: the base for any glyph, more for a neat one, and more as the
  * habit of the wind grows. Speed is checked where the server decides it, the flight's fx length that the wearer's
  * client flies by; one block a tick is twenty blocks a second.
  */
@@ -85,8 +83,13 @@ public final class BootsFlightGameTests {
         return new GlyphPages.Page(soles.stream().map(f -> new GlyphPages.PageStroke(f, InkType.CONJURING)).toList());
     }
 
+    private static final List<float[]> SLOPPY = SoleSketches.sloppy();
+
     private static ItemStack shoes(ItemStack boots, List<float[]> glyph) {
-        boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1).withPage(0, page(glyph)));
+        GlyphPages.Page page = page(glyph);
+        // the hurried sketch is an old pair of shoes, drawn under the version 1 shapes
+        if (glyph == SLOPPY) page = new GlyphPages.Page(page.strokes(), 1);
+        boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1).withPage(0, page));
         return boots;
     }
 
@@ -121,7 +124,7 @@ public final class BootsFlightGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
     public static void sloppyGlyphFliesAtTheBaseSpeed(GameTestHelper h) {
-        flyAndCheck(h, shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.sloppy()), s -> {
+        flyAndCheck(h, shoes(new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS), SLOPPY), s -> {
             if (s.soleNeatness > 0.05) h.fail("a hurried glyph was judged " + s.soleNeatness + " neat");
             expectSpeed(h, s, SoaringSpeed.BASE, "a hurried glyph on plain soles");
         });
@@ -131,53 +134,11 @@ public final class BootsFlightGameTests {
     public static void neatGlyphFliesFaster(GameTestHelper h) {
         flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.neat()), s -> {
             if (s.soleNeatness < 0.9) h.fail("a careful glyph was judged only " + s.soleNeatness + " neat");
-            expectSpeed(h, s, SoaringSpeed.blocksPerTick(s.soleNeatness, s.soleRing, 0), "a careful glyph");
+            expectSpeed(h, s, SoaringSpeed.blocksPerTick(s.soleNeatness, 0), "a careful glyph");
             if (s.fxLength < SoaringSpeed.BASE + 0.9 * SoaringSpeed.NEAT - TOLERANCE)
                 h.fail("a careful glyph should fly near " + SoaringSpeed.blocksPerSecond(SoaringSpeed.BASE + SoaringSpeed.NEAT) + " b/s, not "
                         + SoaringSpeed.blocksPerSecond(s.fxLength));
         });
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 100, batch = "boots_flight")
-    public static void reinforcedSolesKeepTheShoesAndAddNothingByThemselves(GameTestHelper h) {
-        floor(h);
-        var reg = h.getLevel().registryAccess();
-        ItemStack boots = shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.sloppy());
-        boots.enchant(reg.registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.FEATHER_FALLING), 3);
-        boots.set(DataComponents.TRIM, new ArmorTrim(reg.registryOrThrow(Registries.TRIM_MATERIAL).getHolderOrThrow(TrimMaterials.GOLD),
-                reg.registryOrThrow(Registries.TRIM_PATTERN).getHolderOrThrow(TrimPatterns.COAST)));
-        boots.set(DataComponents.DYED_COLOR, new DyedItemColor(0x3B5DA8, true));
-        boots.set(DataComponents.CUSTOM_NAME, Component.literal("Gale Steps"));
-        boots.setDamageValue(17);
-
-        ItemStack f = new ItemStack(Items.FEATHER), m = new ItemStack(Items.PHANTOM_MEMBRANE);
-        var grid = CraftingInput.of(3, 2, List.of(f, boots, f.copy(), m, m.copy(), m.copy()));
-        var found = h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, h.getLevel());
-        if (found.isEmpty() || !(found.get().value() instanceof ReinforcedSolesRecipe)) h.fail("feathers, shoes and membranes should reinforce the soles, found " + found);
-        ItemStack out = found.get().value().assemble(grid, reg);
-
-        if (!ReinforcedSoles.on(out)) h.fail("the soles came out plain");
-        if (!out.is(ModItems.WITCH_BOOTS.get()) || out.getCount() != 1) h.fail("crafted " + out);
-        for (var type : List.of(ModComponents.GLYPH_PAGES.get(), DataComponents.ENCHANTMENTS, DataComponents.TRIM, DataComponents.DYED_COLOR,
-                DataComponents.CUSTOM_NAME, DataComponents.DAMAGE, DataComponents.ENCHANTMENT_GLINT_OVERRIDE)) {
-            if (!java.util.Objects.equals(boots.get(type), out.get(type))) h.fail("reinforcing lost " + type + ": " + boots.get(type) + " became " + out.get(type));
-        }
-        var again = CraftingInput.of(3, 2, List.of(f, out, f.copy(), m, m.copy(), m.copy()));
-        if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, again, h.getLevel()).isPresent())
-            h.fail("reinforced soles should not take the recipe twice");
-        var leather = CraftingInput.of(3, 2, List.of(f, new ItemStack(Items.LEATHER_BOOTS), f.copy(), m, m.copy(), m.copy()));
-        if (h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, leather, h.getLevel()).isPresent())
-            h.fail("only Witch's Shoes take reinforced soles");
-
-        ServerPlayer p = witch(h);
-        p.setItemSlot(EquipmentSlot.FEET, out);
-        h.startSequence()
-                .thenExecute(() -> PageService.handleBootsJoin(p))
-                .thenExecuteAfter(3, () -> expectSpeed(h, flight(h, p), SoaringSpeed.BASE, "the shoes themselves add nothing: a small hurried glyph on reinforced soles"))
-                .thenExecute(() -> p.setItemSlot(EquipmentSlot.FEET, boots))
-                .thenExecuteAfter(2, () -> expectSpeed(h, flight(h, p), SoaringSpeed.BASE, "the same glyph back on plain soles"))
-                .thenExecute(() -> land(p))
-                .thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 200, batch = "boots_habit")
@@ -186,7 +147,7 @@ public final class BootsFlightGameTests {
         var server = h.getLevel().getServer();
         ServerPlayer first = witch(h);
         GameProfile profile = first.getGameProfile();
-        first.setItemSlot(EquipmentSlot.FEET, shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.sloppy()));
+        first.setItemSlot(EquipmentSlot.FEET, shoes(new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS), SLOPPY));
         Vec3 sky = h.absoluteVec(new Vec3(1.5, 6, 1.5));
         ServerPlayer[] p = {first};
         double[] mark = new double[1];
@@ -251,7 +212,7 @@ public final class BootsFlightGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 40, batch = "boots_flight")
     public static void flightWearsTheGlyphNotTheShoes(GameTestHelper h) {
-        ItemStack boots = shoes(new ItemStack(ModItems.WITCH_BOOTS.get()), SoleSketches.neat());
+        ItemStack boots = shoes(new ItemStack(net.minecraft.world.item.Items.LEATHER_BOOTS), SoleSketches.neat());
         int damage = boots.getDamageValue();
         for (int i = 1; i < com.fimkov.witchsatelier.item.attire.SoleWear.MAX; i++) {
             com.fimkov.witchsatelier.item.attire.SoleWear.wear(boots);
@@ -264,5 +225,43 @@ public final class BootsFlightGameTests {
         if (com.fimkov.witchsatelier.item.attire.SoleWear.of(boots) != 0) h.fail("worn-off soles should start fresh");
         if (boots.getDamageValue() != damage) h.fail("wearing the glyph off damaged the shoes");
         h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
+    public static void bothSealsFlyAndDrive(GameTestHelper h) {
+        flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.twoSeals(true, true)), s -> {
+            if (!(s.soleThrust >= 0.6)) h.fail("the heel seal should drive the flight, thrust " + s.soleThrust);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
+    public static void forefootSealAloneOnlyHolds(GameTestHelper h) {
+        flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.twoSeals(true, false)), s -> {
+            if (s.soleThrust > 0) h.fail("with no heel seal nothing should drive her, thrust " + s.soleThrust);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
+    public static void heelSealAloneLeaps(GameTestHelper h) {
+        floor(h);
+        ServerPlayer p = witch(h);
+        p.setItemSlot(EquipmentSlot.FEET, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.twoSeals(false, true)));
+        h.startSequence()
+                .thenExecute(() -> PageService.handleBootsJoin(p))
+                .thenExecute(() -> {
+                    if (GlyphService.wornSpell(p.serverLevel(), p.getUUID()) != null) h.fail("the heel seal alone should not hold her up");
+                    if (p.getDeltaMovement().y < 0.4) h.fail("the heel seal alone should throw her up and forward: " + p.getDeltaMovement());
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
+    public static void shoesLitBeforeKeepFlying(GameTestHelper h) {
+        ItemStack boots = shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.neat());
+        // lit before the soles carried two seals: the proven print is the plain one
+        boots.set(ModComponents.SOLES_PROVEN.get(), PageService.soleFingerprintOf(boots));
+        flyAndCheck(h, boots, s -> {
+            if (s.soleThrust != 1) h.fail("shoes lit before should fly as they did, thrust " + s.soleThrust);
+        });
     }
 }

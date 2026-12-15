@@ -24,6 +24,23 @@ public final class ImaginedRing {
         return backtracked(pts, c.center(), Math.signum(turn)) <= MAX_BACKTRACK;
     }
 
+    /**
+     * The whole circle a ring being imagined is heading for, as {@code segments + 1} points closing on themselves, so a
+     * drawing screen can show it to trace the way the ground does; null while no circle fits the points yet.
+     */
+    public static double[] guide(double[] xy, int n, int segments) {
+        if (n < 3 || segments < 3) return null;
+        RingFinder.Circle c = RingFinder.fit(pts(xy, n));
+        if (c == null || !(c.radius() > 0)) return null;
+        double[] out = new double[(segments + 1) * 2];
+        for (int i = 0; i <= segments; i++) {
+            double a = Math.PI * 2 * i / segments;
+            out[i * 2] = c.center().x() + Math.cos(a) * c.radius();
+            out[i * 2 + 1] = c.center().y() + Math.sin(a) * c.radius();
+        }
+        return out;
+    }
+
     public static boolean circledTwice(double[] xy, int n) {
         if (n < 10) return false;
         List<Pt> pts = pts(xy, n);

@@ -51,6 +51,9 @@ import java.util.EnumSet;
 
 public class BrimhatEntity extends Monster {
     private static final EntityDataAccessor<Integer> CASTING = SynchedEntityData.defineId(BrimhatEntity.class, EntityDataSerializers.INT);
+    /** Which of the Brimhats this one is (0 skull-mask, 1 snout-mask, 2 veiled brim): picked at spawn, kept in the save. */
+    private static final EntityDataAccessor<Integer> LOOK = SynchedEntityData.defineId(BrimhatEntity.class, EntityDataSerializers.INT);
+    public static final int LOOKS = 3;
 
     public BrimhatEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -66,6 +69,15 @@ public class BrimhatEntity extends Monster {
     protected void defineSynchedData(SynchedEntityData.Builder b) {
         super.defineSynchedData(b);
         b.define(CASTING, 0);
+        b.define(LOOK, 0);
+    }
+
+    public int look() {
+        return Math.floorMod(entityData.get(LOOK), LOOKS);
+    }
+
+    public void setLook(int look) {
+        entityData.set(LOOK, Math.floorMod(look, LOOKS));
     }
 
     public int casting() {
@@ -80,18 +92,20 @@ public class BrimhatEntity extends Monster {
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 12));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false, p -> !wearsMask(p)));
+        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false, p -> !wearsBrimhatHat(p) && !Recruitment.held(p)));
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, KnightMoralisEntity.class, true));
     }
 
-    public static boolean wearsMask(LivingEntity e) {
-        return e.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.BRIMHAT_MASK.get());
+    /** A brimmed hat on the head passes among Brimhats as one of them, as Coco does in the manga. */
+    public static boolean wearsBrimhatHat(LivingEntity e) {
+        return e.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.BRIMHAT_HAT.get());
     }
 
     @Override
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType type, SpawnGroupData data) {
         setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.INK_PEN.get()));
         setDropChance(EquipmentSlot.MAINHAND, 0.08f);
+        setLook(level.getRandom().nextInt(LOOKS));
         return super.finalizeSpawn(level, difficulty, type, data);
     }
 
@@ -205,11 +219,13 @@ public class BrimhatEntity extends Monster {
         super.dropCustomDeathLoot(level, source, recentlyHit);
         if (random.nextFloat() < 0.3f) spawnAtLocation(new ItemStack(ModItems.CONJURING_INK.get()));
         if (random.nextFloat() < 0.12f) spawnAtLocation(new ItemStack(ModItems.BLOOD_INK.get()));
-        if (recentlyHit && random.nextFloat() < 0.07f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_MASK.get()));
-        if (recentlyHit && random.nextFloat() < 0.04f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_MANTLE.get()));
+        if (recentlyHit && random.nextFloat() < 0.04f) spawnAtLocation(new ItemStack(ModItems.BRIMHAT_HAT.get()));
         if (random.nextFloat() < 0.15f) spawnAtLocation(GlyphLibrary.forbiddenPageItem(random));
         if (recentlyHit && random.nextFloat() < 0.03f)
             spawnAtLocation(GlyphLibrary.volumeBook(GlyphLibrary.FORBIDDEN_BOOK, random));
+        // a Brimmed Cap's own notebook, the forbidden library past Petrification: only ever taken from a Brimhat
+        if (recentlyHit && random.nextFloat() < 0.02f)
+            spawnAtLocation(GlyphLibrary.volumeBook(GlyphLibrary.BRIMHAT_NOTEBOOK, random));
     }
 
     @Override
@@ -235,6 +251,13 @@ public class BrimhatEntity extends Monster {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putInt("Look", look());
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("Look")) setLook(tag.getInt("Look"));
     }
 
     @Override

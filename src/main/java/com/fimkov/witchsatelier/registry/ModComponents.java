@@ -22,6 +22,10 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GlyphPages>> GLYPH_PAGES =
             COMPONENTS.registerComponentType("glyph_pages", b -> b.persistent(GlyphPages.CODEC).networkSynchronized(GlyphPages.STREAM_CODEC));
 
+    /** A pen with its ink vial still capped on its top end, as the Stranger gives it: it draws nothing until the vial is pulled off. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> INK_ATTACHED =
+            COMPONENTS.registerComponentType("ink_attached", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<LoadedInk>> INKWELL_INK =
             COMPONENTS.registerComponentType("inkwell_ink", b -> b.persistent(LoadedInk.CODEC).networkSynchronized(LoadedInk.STREAM_CODEC));
 
@@ -59,13 +63,46 @@ public final class ModComponents {
             COMPONENTS.registerComponentType("fragment", b -> b.persistent(com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem.Fragment.CODEC)
                     .networkSynchronized(com.fimkov.witchsatelier.item.artifact.GuidanceOrbItem.Fragment.STREAM_CODEC));
 
-    /** Witch's Shoes whose soles are lined with phantom membrane and feathers: a wider sole to draw on, and swifter flight. */
+    /**
+     * Legacy: shoes whose soles were reinforced, a feature that is gone. Nothing reads it; it stays registered so that old shoes
+     * carrying it still load, instead of being lost with an unknown component.
+     */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> REINFORCED_SOLES =
             COMPONENTS.registerComponentType("reinforced_soles", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
+
+    /**
+     * A fingerprint of the sole glyph that has already lifted its wearer once: that glyph has proved itself, so later
+     * clicks of the heels light it quietly, without the misfire roll a fresh glyph makes. Redrawing the soles changes the
+     * fingerprint and the next lift may misfire again.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOLES_PROVEN =
+            COMPONENTS.registerComponentType("soles_proven", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.INT));
 
     /** Minutes of soaring the glyph on these soles has worn ({@link com.fimkov.witchsatelier.item.attire.SoleWear}). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOLE_WEAR =
             COMPONENTS.registerComponentType("sole_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    /** Casts the earthwork glyph on this pickaxe or shovel head has worn ({@link com.fimkov.witchsatelier.glyph.page.ToolGlyphs}). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> TOOL_WEAR =
+            COMPONENTS.registerComponentType("tool_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    /** Steps of wear on the glyph drawn on armour or a weapon ({@link com.fimkov.witchsatelier.item.attire.GearWear}). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> GEAR_WEAR =
+            COMPONENTS.registerComponentType("gear_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    /**
+     * Marks of the glyphs on a page (or on a palm quire's pages) whose ring was closed and that held their spell: such a
+     * page wakes its spell again by itself when it comes back into the hand with the glyph unchanged
+     * ({@link com.fimkov.witchsatelier.glyph.page.PageWake}). Each mark is {@link com.fimkov.witchsatelier.glyph.page.HeldPages#mark}
+     * of the drawing; a changed or rubbed glyph no longer matches its mark and needs closing again.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<List<Integer>>> CLOSED_GLYPHS =
+            COMPONENTS.registerComponentType("closed_glyphs", b -> b.persistent(Codec.INT.listOf())
+                    .networkSynchronized(ByteBufCodecs.INT.apply(ByteBufCodecs.list(64))));
+
+    /** A Mirror Mantle whose Mirror sign was rubbed out: it lends the shadows instead of a borrowed look. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> MIRROR_STRUCK =
+            COMPONENTS.registerComponentType("mirror_struck", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
 
     private ModComponents() {}
 }

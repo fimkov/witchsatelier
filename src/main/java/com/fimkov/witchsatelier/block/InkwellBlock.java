@@ -30,7 +30,7 @@ public class InkwellBlock extends BaseEntityBlock {
     public static final MapCodec<InkwellBlock> CODEC = simpleCodec(InkwellBlock::new);
     public static final IntegerProperty FILL = IntegerProperty.create("fill", 0, 3);
     public static final EnumProperty<InkType> INK = EnumProperty.create("ink", InkType.class);
-    private static final VoxelShape SHAPE = Block.box(5, 0, 5, 11, 6, 11);
+    private static final VoxelShape SHAPE = Block.box(4, 0, 4, 12, 10, 12);
 
     public InkwellBlock(Properties props) {
         super(props);
@@ -90,9 +90,18 @@ public class InkwellBlock extends BaseEntityBlock {
         }
         if (stack.getItem() instanceof InkPenItem pen) {
             if (pen.selfInked()) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            if (InkPenItem.inkAttached(stack)) {
+                if (!level.isClientSide) InkPenItem.refuse(player);
+                return ItemInteractionResult.FAIL;
+            }
             if (level.isClientSide) return ItemInteractionResult.SUCCESS;
             if (well.amount() <= 0) return ItemInteractionResult.CONSUME;
             var nib = InkPenItem.loaded(stack);
+            // another ink on the nib is not thrown away by a dip: only one sneaking washes it off to take this one
+            if (nib != null && nib.amount() > 0 && nib.type() != well.ink() && !player.isShiftKeyDown()) {
+                level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.4f, 1.6f);
+                return ItemInteractionResult.CONSUME;
+            }
             int on = nib != null && nib.type() == well.ink() ? nib.amount() : 0;
             int got = well.take(InkPenItem.NIB_CAPACITY - on);
             InkPenItem.setLoaded(stack, well.ink(), on + got);

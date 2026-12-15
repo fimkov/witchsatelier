@@ -160,11 +160,12 @@ class RecognizerTest {
             double pos = Math.toRadians(90 + k * 90 + 4);
             d.put(tee, new Pt(Math.cos(pos) * 0.95, Math.sin(pos) * 0.95), 0.5, pos - Math.PI / 2);
         }
-        GlyphReading open = GlyphAnalyzer.analyze(d.strokes, Drawing.INK);
+        // the domed Fire is the shape before the canon pass: a glyph like this in game was saved under version 1
+        GlyphReading open = GlyphAnalyzer.analyze(d.strokes, Drawing.INK, 1);
         System.out.println("in-game open:  " + open.describe());
         assertFalse(open.closed(), open.describe());
         d.ring(new Pt(0, 0), 1.52, 75, 112);
-        GlyphReading r = GlyphAnalyzer.analyze(d.strokes, Drawing.INK);
+        GlyphReading r = GlyphAnalyzer.analyze(d.strokes, Drawing.INK, 1);
         System.out.println("in-game closed: " + r.describe());
         assertTrue(r.closed(), r.describe());
         assertEquals(Sigil.FIRE, r.sigil(), r.describe());

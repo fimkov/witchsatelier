@@ -13,7 +13,7 @@ public final class Illustrations {
 
     public static Page of(String entry, RandomSource rnd) {
         List<PageStroke> out = new ArrayList<>();
-        Pen p = new Pen(out, rnd, GlyphLibrary.FORBIDDEN_BOOK.entries().contains(entry) ? InkType.BLOOD : InkType.LASTING);
+        Pen p = new Pen(out, rnd, (GlyphLibrary.FORBIDDEN_BOOK.entries().contains(entry) || GlyphLibrary.BRIMHAT_NOTEBOOK.entries().contains(entry)) ? InkType.BLOOD : InkType.LASTING);
         switch (entry) {
             case "forbidden_magic" -> {
                 p.arc(0, 0, 0.85, 0, 360);

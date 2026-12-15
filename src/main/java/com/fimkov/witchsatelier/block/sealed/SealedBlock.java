@@ -52,6 +52,10 @@ public abstract class SealedBlock extends BaseEntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (!(stack.getItem() instanceof InkPenItem)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (InkPenItem.inkAttached(stack)) {
+            if (!level.isClientSide) InkPenItem.refuse(player);
+            return ItemInteractionResult.FAIL;
+        }
         if (level.isClientSide) return ItemInteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof SealedBlockEntity be) || !(player instanceof ServerPlayer sp)) return ItemInteractionResult.FAIL;
         InkSupply ink = InkSupply.of(sp);
@@ -63,7 +67,6 @@ public abstract class SealedBlock extends BaseEntityBlock {
             return ItemInteractionResult.FAIL;
         }
         ink.consume(inkCost());
-        if (be.charge() == 0 && this instanceof BeastWardingTowerBlock) com.fimkov.witchsatelier.advancement.MagicTrigger.fire(sp, "ward_on_the_road");
         double quality = Math.max(0.4, ink.ink.duration * ink.ink.potency);
         be.addCharge((int) (chargePerInking() * Math.min(2, quality)), maxCharge());
         level.setBlock(pos, state.setValue(LIT, true), 3);

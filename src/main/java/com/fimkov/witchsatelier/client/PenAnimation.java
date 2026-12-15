@@ -10,7 +10,7 @@ import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 public final class PenAnimation implements IClientItemExtensions {
     @Override
     public HumanoidModel.ArmPose getArmPose(LivingEntity entity, InteractionHand hand, ItemStack stack) {
-        if (entity.isUsingItem() && entity.getUsedItemHand() == hand && stack.getItem() instanceof InkPenItem) {
+        if (entity.isUsingItem() && entity.getUsedItemHand() == hand && InkPenItem.drawingPen(stack)) {
             return HumanoidModel.ArmPose.BRUSH;
         }
         return null;

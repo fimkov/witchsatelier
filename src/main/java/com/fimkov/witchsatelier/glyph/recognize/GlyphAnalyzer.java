@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.glyph.recognize;
 
+import com.fimkov.witchsatelier.glyph.model.Orientation;
 import com.fimkov.witchsatelier.glyph.model.Sigil;
 import com.fimkov.witchsatelier.glyph.model.SignType;
 import com.fimkov.witchsatelier.glyph.recognize.GlyphReading.ReadSign;
@@ -30,6 +31,19 @@ public final class GlyphAnalyzer {
         return analyze(strokes, inkWidth, Math.PI / 2);
     }
 
+    /** Reads strokes drawn under template version {@code version} (see {@link Templates#CURRENT}). */
+    public static GlyphReading analyze(List<List<Pt>> strokes, double inkWidth, int version) {
+        return Templates.readingAs(version, () -> analyze(strokes, inkWidth));
+    }
+
+    public static GlyphReading analyze(List<List<Pt>> strokes, double inkWidth, double upAngle, int version) {
+        return Templates.readingAs(version, () -> analyze(strokes, inkWidth, upAngle));
+    }
+
+    public static GlyphReading analyzeFromAnySide(List<List<Pt>> strokes, double inkWidth, double upAngle, int version) {
+        return Templates.readingAs(version, () -> analyzeFromAnySide(strokes, inkWidth, upAngle));
+    }
+
     public static GlyphReading analyzeFromAnySide(List<List<Pt>> strokes, double inkWidth, double upAngle) {
         List<List<Pt>> thin = PointCloud.thin(strokes, inkWidth);
         return SymbolRecognizer.cached(() -> fromAnySide(thin, inkWidth, upAngle));
@@ -39,15 +53,40 @@ public final class GlyphAnalyzer {
         GlyphReading best = analyze(strokes, inkWidth, upAngle);
         if (best.ring() == null) return best;
         double bestScore = sideScore(best) + 0.05;
+        List<GlyphReading> sides = new ArrayList<>();
+        sides.add(best);
 
         for (int k = 1; k < 8; k++) {
             GlyphReading r = analyze(strokes, inkWidth, upAngle + k * Math.PI / 4);
+            sides.add(r);
             if (sideScore(r) > bestScore) {
                 best = r;
                 bestScore = sideScore(r);
             }
         }
-        return best;
+        return Templates.readingVersion() >= 2 ? dottedSide(strokes, sides, best) : best;
+    }
+
+    /**
+     * From version 2: read from any side, an Earth turned round can look like Fire, and Aeriforms like Wind. Both carry
+     * dots the others lack, so when the centre has dots and some side reads the dotted sigil nearly as well, that wins.
+     */
+    private static GlyphReading dottedSide(List<List<Pt>> strokes, List<GlyphReading> sides, GlyphReading best) {
+        if (best.sigil() == null) return best;
+        Sigil dotted = switch (best.sigil()) {
+            case FIRE -> Sigil.EARTH;
+            case WIND -> Sigil.AERIFORMS;
+            default -> null;
+        };
+        if (dotted == null) return best;
+        java.util.Set<Integer> notCentre = new java.util.HashSet<>(best.ring().strokes());
+        for (GlyphReading.ReadSign s : best.signs()) notCentre.addAll(s.strokes());
+        List<List<Pt>> centre = new ArrayList<>();
+        for (int i = 0; i < strokes.size(); i++) if (!notCentre.contains(i)) centre.add(strokes.get(i));
+        if (SymbolRecognizer.dots(centre) < 2) return best;
+        GlyphReading alt = null;
+        for (GlyphReading r : sides) if (r.sigil() == dotted && (alt == null || r.centerScore() > alt.centerScore())) alt = r;
+        return alt != null && alt.centerScore() >= best.centerScore() - 0.2 && alt.centerScore() >= MIN_SCORE ? alt : best;
     }
 
     private static double sideScore(GlyphReading r) {
@@ -84,9 +123,30 @@ public final class GlyphAnalyzer {
     }
 
     static int endSides(List<List<Pt>> strokes, List<Integer> g) {
+        double[] e = endReach(strokes, g);
+        if (e == null) return 0;
+        double len = e[4];
+        int best = 0;
+        double bestReach = 0;
+        for (int end = 0; end < 2; end++) {
+            double pos = e[end * 2], neg = e[end * 2 + 1];
+            double reach = Math.max(pos, neg);
+            if (reach < 0.12 * len || reach <= bestReach) continue;
+            bestReach = reach;
+            best = Math.min(pos, neg) > 0.4 * reach ? 2 : Math.min(pos, neg) < 0.2 * reach ? 1 : 0;
+        }
+        return best;
+    }
+
+    /**
+     * How far a sign's ink reaches out to either side of its long axis near each of its two ends: {@code {left0, right0,
+     * left1, right1, length}}, or null for a sign too small to tell. A Column has a bar at one end only, a Levitation an
+     * arrowhead at one end and a bar at the other.
+     */
+    static double[] endReach(List<List<Pt>> strokes, List<Integer> g) {
         List<Pt> pts = new ArrayList<>();
         for (int i : g) pts.addAll(strokes.get(i));
-        if (pts.size() < 8) return 0;
+        if (pts.size() < 8) return null;
         Pt c = PointCloud.centroid(pts);
 
         double sxx = 0, syy = 0, sxy = 0;
@@ -96,18 +156,18 @@ public final class GlyphAnalyzer {
         double lo = Double.POSITIVE_INFINITY, hi = Double.NEGATIVE_INFINITY;
         for (Pt p : pts) { double a = (p.x() - c.x()) * ax + (p.y() - c.y()) * ay; lo = Math.min(lo, a); hi = Math.max(hi, a); }
         double len = hi - lo;
-        if (len <= 0) return 0;
+        if (len <= 0) return null;
 
         List<Double> mid = new ArrayList<>();
         for (Pt p : pts) {
             double a = (p.x() - c.x()) * ax + (p.y() - c.y()) * ay;
             if (a > lo + 0.3 * len && a < hi - 0.3 * len) mid.add(-(p.x() - c.x()) * ay + (p.y() - c.y()) * ax);
         }
-        if (mid.isEmpty()) return 0;
+        if (mid.isEmpty()) return null;
         Collections.sort(mid);
         double line = mid.get(mid.size() / 2);
-        int best = 0;
-        double bestReach = 0;
+        double[] out = new double[5];
+        out[4] = len;
         for (int end = 0; end < 2; end++) {
             double pos = 0, neg = 0;
             for (Pt p : pts) {
@@ -118,12 +178,100 @@ public final class GlyphAnalyzer {
                 pos = Math.max(pos, d);
                 neg = Math.max(neg, -d);
             }
-            double reach = Math.max(pos, neg);
-            if (reach < 0.12 * len || reach <= bestReach) continue;
-            bestReach = reach;
-            best = Math.min(pos, neg) > 0.4 * reach ? 2 : Math.min(pos, neg) < 0.2 * reach ? 1 : 0;
+            out[end * 2] = pos;
+            out[end * 2 + 1] = neg;
         }
-        return best;
+        return out;
+    }
+
+    /**
+     * A Levitation whose arrowhead lost an arm (drawn as one stroke up one arm and down the stem) scores like a Column
+     * with its bar at the inner end, or like a Bend. A stem with something sticking out at both ends is the arrow.
+     */
+    static List<Match> arrowOrColumn(List<List<Pt>> strokes, List<Integer> g, List<Match> rank) {
+        if (rank.size() < 2 || rank.get(0).template() == null) return rank;
+        Match top = rank.get(0);
+        SignType t = top.template().sign();
+        if (t != SignType.COLUMN && t != SignType.BEND) return rank;
+        int at = -1;
+        for (int i = 1; i < rank.size(); i++) if (rank.get(i).template().sign() == SignType.LEVITATION) { at = i; break; }
+        if (at < 0 || rank.get(at).score() < 0.3) return rank;
+        double[] e = endReach(strokes, g);
+        if (e == null) return rank;
+        double len = e[4];
+        if (Math.max(e[0], e[1]) < 0.12 * len || Math.max(e[2], e[3]) < 0.12 * len) return rank;
+        // from version 2: an end that sticks out to both sides (the dash, or a whole arrowhead) is no Bend's hook, which
+        // turns one way only and is drawn in the same stroke, so the arrow may trail a little further
+        boolean bothSides = g.size() >= 2 && (Math.min(e[0], e[1]) >= 0.12 * len || Math.min(e[2], e[3]) >= 0.12 * len);
+        double room = Templates.readingVersion() >= 2 && bothSides ? 0.2 : 0.12;
+        if (top.score() - rank.get(at).score() > room) return rank;
+        List<Match> out = new ArrayList<>(rank);
+        Match m = out.remove(at);
+        out.add(0, m);
+        return out;
+    }
+
+    /**
+     * Joins a caret and a separate dash lying across its axis on the side away from its point into one Levitation: an
+     * arrow drawn without its stem. Read apart they make a Direction and a Bend, which casts a beam.
+     */
+    static void joinArrowBars(List<List<Pt>> strokes, List<List<Integer>> groups, Pt c, double r, double turn) {
+        for (int i = 0; i < groups.size(); i++) {
+            List<Integer> caret = groups.get(i);
+            Pt ac = centroid(strokes, caret);
+            if (ac.dist(c) < 0.35 * r) continue;
+            double outward = Math.atan2(ac.y() - c.y(), ac.x() - c.x());
+            Match asCaret = SymbolRecognizer.classifySign(pick(strokes, caret), outward);
+            if (asCaret.template() == null || asCaret.template().sign() != SignType.DIRECTION || asCaret.score() < MIN_SCORE) continue;
+            double point = switch (asCaret.orientation()) {
+                case OUTWARD -> 1;
+                case INWARD -> -1;
+                default -> 0;
+            };
+            if (point == 0) continue;
+            double ux = Math.cos(outward), uy = Math.sin(outward);
+            double size = size(strokes, caret);
+            boolean joined = false;
+            for (int j = 0; j < groups.size() && !joined; j++) {
+                if (j == i) continue;
+                List<Integer> from = groups.get(j);
+                // from version 2: on a small ring the dash can crowd into the sigil's group; it is taken back from there
+                boolean centre = from.size() > 1 && Templates.readingVersion() >= 2 && centroid(strokes, from).dist(c) < 0.35 * r;
+                if (from.size() != 1 && !centre) continue;
+                for (int k : new ArrayList<>(from)) {
+                List<Integer> dash = List.of(k);
+                List<Pt> d = strokes.get(k);
+                if (d.size() < 2) continue;
+                Pt d0 = d.get(0), d1 = d.get(d.size() - 1);
+                double span = d0.dist(d1);
+                if (span < 0.4 * size || span > 2 * size || bow(d, d0, d1) > 0.15 * span) continue;
+                if (Math.abs(((d1.x() - d0.x()) * ux + (d1.y() - d0.y()) * uy) / span) > 0.5) continue;
+                Pt dc = PointCloud.centroid(d);
+                double along = (dc.x() - ac.x()) * ux + (dc.y() - ac.y()) * uy;
+                double across = Math.abs(-(dc.x() - ac.x()) * uy + (dc.y() - ac.y()) * ux);
+                double reach = Math.max(size, span);
+                if (along * point > -0.3 * reach || -along * point > 2.6 * reach || across > 0.35 * reach) continue;
+                List<Integer> both = new ArrayList<>(caret);
+                both.addAll(dash);
+                Match lev = SymbolRecognizer.exactSign(pick(strokes, both), outward, SignType.LEVITATION);
+                if (lev.template() == null || lev.score() < MIN_SCORE) continue;
+                if (centre) {
+                    List<Integer> rest = new ArrayList<>(from);
+                    rest.remove(Integer.valueOf(k));
+                    if (PointCloud.centroid(d).dist(c) < 0.3 * r
+                            || center(pick(strokes, rest), turn).score() < center(pick(strokes, from), turn).score() - 0.05) continue;
+                    caret.add(k);
+                    from.remove(Integer.valueOf(k));
+                } else {
+                    caret.addAll(dash);
+                    groups.remove(j);
+                    if (j < i) i--;
+                }
+                joined = true;
+                break;
+                }
+            }
+        }
     }
 
     static boolean hasPupil(List<List<Pt>> strokes, List<Integer> g) {
@@ -203,7 +351,14 @@ public final class GlyphAnalyzer {
             }
             List<List<Pt>> sub = new ArrayList<>();
             for (int i : coreIdx) sub.add(strokes.get(i));
-            GlyphReading inside = analyze(sub, inkWidth, upAngle);
+            boolean wasInCore = SymbolRecognizer.IN_CORE.get();
+            SymbolRecognizer.IN_CORE.set(true);
+            GlyphReading inside;
+            try {
+                inside = analyze(sub, inkWidth, upAngle);
+            } finally {
+                SymbolRecognizer.IN_CORE.set(wasInCore);
+            }
             if (inside.ring() != null && inside.ring().radius() > nest.radius() * 0.9) {
                 List<Integer> mapped = new ArrayList<>();
                 for (int i : inside.usedStrokes()) mapped.add(coreIdx.get(i));
@@ -237,6 +392,7 @@ public final class GlyphAnalyzer {
         joinSeals(groups, seals);
         mergeEnclosed(strokes, groups, c, r);
         mergeParts(strokes, groups, c, r);
+        joinArrowBars(strokes, groups, c, r, turn);
         for (var it = groups.iterator(); it.hasNext(); ) {
             List<Integer> g = it.next();
             if (centroid(strokes, g).dist(c) < 0.35 * r || !struckOut(strokes, g, c, turn)) continue;
@@ -251,6 +407,41 @@ public final class GlyphAnalyzer {
             if (centroid(strokes, g).dist(c) < 0.35 * r) {
                 List<Integer> far = new ArrayList<>();
                 for (int i : g) if (PointCloud.centroid(strokes.get(i)).dist(c) > 0.38 * r) far.add(i);
+                keepSigilEnds(strokes, g, far, inkWidth);
+                if (!far.isEmpty() && far.size() < g.size() && Templates.readingVersion() >= 2) {
+                    // from version 2: signs crowded into the sigil's group on a small ring come out one by one
+                    List<List<Integer>> pieces = group(strokes, far, Math.max(inkWidth * 2.5, 0.07 * r));
+                    if (pieces.size() > 1) {
+                        // all the signs at once: the sigil alone may read where the sigil with some signs still on it did not
+                        List<List<Integer>> signLike = new ArrayList<>();
+                        List<Integer> bare = new ArrayList<>(g);
+                        for (List<Integer> piece : pieces) {
+                            Pt fc = centroid(strokes, piece);
+                            Match asSign = SymbolRecognizer.classifySign(pick(strokes, piece), Math.atan2(fc.y() - c.y(), fc.x() - c.x()));
+                            if (asSign.template() != null && asSign.score() >= MIN_SCORE) { signLike.add(piece); bare.removeAll(piece); }
+                        }
+                        Match alone = bare.isEmpty() ? Match.NONE : center(pick(strokes, bare), turn);
+                        if (signLike.size() > 1 && alone.template() != null && alone.score() >= MIN_SCORE
+                                && alone.score() >= center(pick(strokes, g), turn).score() - 0.05) {
+                            outerGroups.addAll(signLike);
+                            g = bare;
+                            pieces.clear();
+                        }
+                        for (List<Integer> piece : pieces) {
+                            List<Integer> near = new ArrayList<>(g);
+                            near.removeAll(piece);
+                            Pt fc = centroid(strokes, piece);
+                            Match asSign = SymbolRecognizer.classifySign(pick(strokes, piece), Math.atan2(fc.y() - c.y(), fc.x() - c.x()));
+                            Match withIt = center(pick(strokes, g), turn);
+                            Match without = center(pick(strokes, near), turn);
+                            if (asSign.template() != null && asSign.score() >= MIN_SCORE && without.score() >= withIt.score() - 0.05) {
+                                outerGroups.add(piece);
+                                g = near;
+                            }
+                        }
+                        far.clear();
+                    }
+                }
                 if (!far.isEmpty() && far.size() < g.size()) {
                     List<Integer> near = new ArrayList<>(g);
                     near.removeAll(far);
@@ -314,6 +505,8 @@ public final class GlyphAnalyzer {
             }
         }
 
+        if (centerGroup != null && centerParts.size() == 1 && Templates.readingVersion() >= 2) takeBackFromCentre(strokes, centerGroup, centerParts.get(0), outerGroups, c, r, turn);
+
         ReadSign enclosing = null;
         if (centerParts.size() > 1) {
             centerParts.sort(Comparator.comparingDouble(g -> centroid(strokes, g).dist(c)));
@@ -367,6 +560,7 @@ public final class GlyphAnalyzer {
             List<Match> rank = SymbolRecognizer.rankSign(pick(strokes, g), Math.atan2(cen.y() - c.y(), cen.x() - c.x()));
             rank = pupilMakesAnEye(strokes, g, rank, Math.atan2(cen.y() - c.y(), cen.x() - c.x()));
             rank = barOrHook(strokes, g, rank);
+            rank = arrowOrColumn(strokes, g, rank);
             ranked.add(rank);
             Match best = rank.isEmpty() ? Match.NONE : rank.get(0);
             double margin = rank.size() > 1 ? best.score() - rank.get(1).score() : best.score();
@@ -381,6 +575,10 @@ public final class GlyphAnalyzer {
         SignType common = null;
         int most = 1;
         for (var e : votes.entrySet()) if (e.getValue() > most) { most = e.getValue(); common = e.getKey(); }
+        // from version 2: a ring of two kinds of signs (Dispersions between Regions) has no odd one out to bring in line
+        if (common != null && Templates.readingVersion() >= 2) {
+            for (var e : votes.entrySet()) if (e.getKey() != common && e.getValue() >= 2) { common = null; break; }
+        }
         if (common != null) {
             for (int k = 0; k < outerGroups.size(); k++) {
                 if (chosen[k] != null && chosen[k].template().sign() == common) continue;
@@ -390,6 +588,19 @@ public final class GlyphAnalyzer {
                 double give = chosen[k] != null && chosen[k].score() >= 0.5 ? 0.08 : 0.06;
                 for (Match m : rank) {
                     if (m.template().sign() == common && m.score() >= 0.24 && rank.get(0).score() - m.score() <= give) { chosen[k] = m; break; }
+                }
+            }
+        }
+
+        if (Templates.readingVersion() >= 2) {
+            // from version 2: a small smudge among full-sized signs is no sign, unless it is drawn surely
+            List<Double> sizes = new ArrayList<>();
+            for (int k = 0; k < outerGroups.size(); k++) if (chosen[k] != null) sizes.add(size(strokes, outerGroups.get(k)));
+            if (sizes.size() >= 3) {
+                Collections.sort(sizes);
+                double median = sizes.get(sizes.size() / 2);
+                for (int k = 0; k < outerGroups.size(); k++) {
+                    if (chosen[k] != null && chosen[k].score() < SURE_SIGN && size(strokes, outerGroups.get(k)) < 0.45 * median) chosen[k] = null;
                 }
             }
         }
@@ -416,15 +627,45 @@ public final class GlyphAnalyzer {
         }
 
         List<Sigil> sides = new ArrayList<>();
+        if (core == null && (sigil != null || centerSign != null) && Templates.readingVersion() >= 2) {
+            for (int k = 0; k < outerGroups.size(); k++) {
+                if (outerGroups.get(k).isEmpty() || (chosen[k] != null && chosen[k].score() >= SURE_SIGN)) continue;
+                Match seal = roughSeal(strokes, outerGroups.get(k), turn);
+                if (seal == null) continue;
+                sides.add(seal.template().sigil());
+                scoreSum += seal.score();
+                scored++;
+                chosen[k] = null;
+                outerGroups.set(k, List.of());
+            }
+        }
         if (core == null && (sigil != null || centerSign != null)) {
             for (int k = 0; k < outerGroups.size(); k++) {
                 if (outerGroups.get(k).isEmpty() || bboxDiagonal(pick(strokes, outerGroups.get(k))) < speck) continue;
                 Match cm = center(pick(strokes, outerGroups.get(k)), turn);
                 boolean inSeal = sealed.containsAll(outerGroups.get(k));
+                if (!inSeal && Templates.readingVersion() >= 2) {
+                    // from version 2: most of the mark inside a seal is enough
+                    int in = 0;
+                    for (int i : outerGroups.get(k)) if (sealed.contains(i)) in++;
+                    if (in * 2 >= outerGroups.get(k).size() && in > 0) inSeal = true;
+                }
+                // from version 3: what sits in a seal is a sigil; when a sign is closer (a quick Crystal, a cross with a
+                // small diamond on it, reads as Vision's rays) the closest sigil is taken
+                if (inSeal && Templates.readingVersion() >= 3 && (cm.template() == null || cm.template().sigil() == null)) {
+                    List<Integer> within = new ArrayList<>(outerGroups.get(k));
+                    within.retainAll(sealed);
+                    cm = sealedSigilOnly(strokes, within.isEmpty() ? outerGroups.get(k) : within, turn);
+                }
                 if (cm.template() == null || cm.template().sigil() == null || cm.template().sigil() == Sigil.APPLE
                         || cm.score() < (inSeal ? MIN_SCORE : SIDE_SIGIL_SCORE)) continue;
                 double asSign = chosen[k] == null ? 0 : chosen[k].score();
-                if (!inSeal && cm.score() < asSign + SIDE_SIGIL_MARGIN) continue;
+                double margin = SIDE_SIGIL_MARGIN;
+                // from version 2: a mark that reads as the same sign as two or more others is one of their row, unless it
+                // looks far more like a sigil (a Convergence's triangle is close to Fire)
+                if (Templates.readingVersion() >= 2 && chosen[k] != null && chosen[k].score() >= MIN_SCORE
+                        && votes.getOrDefault(chosen[k].template().sign(), 0) >= 3) margin += 0.13;
+                if (!inSeal && cm.score() < asSign + margin) continue;
                 sides.add(cm.template().sigil());
                 scoreSum += cm.score();
                 scored++;
@@ -446,7 +687,10 @@ public final class GlyphAnalyzer {
             double size = bboxDiagonal(sym);
             double length = 0;
             for (List<Pt> s : sym) length += PointCloud.pathLength(s);
-            signs.add(new ReadSign(m.template().sign(), m.template().reversed(), m.orientation(), angle, size,
+            Orientation o = m.orientation();
+            // from version 2: a sign that is the same turned end over end (a Bolt, a Crosshair) has no reversed reading
+            if (o == Orientation.INWARD && Templates.readingVersion() >= 2 && halfTurnSymmetric(m.template())) o = Orientation.OUTWARD;
+            signs.add(new ReadSign(m.template().sign(), m.template().reversed(), o, angle, size,
                     m.score(), cen, List.copyOf(g)));
             wx += Math.cos(angle) * length;
             wy += Math.sin(angle) * length;
@@ -463,6 +707,79 @@ public final class GlyphAnalyzer {
         double neatness = scored > 0 ? scoreSum / (scored + unknown) : 0;
         return new GlyphReading(outer, inner, sigil, centerSign, centerScore, signs, unknown, imbalance, neatness,
                 List.copyOf(new java.util.LinkedHashSet<>(used)), core, List.copyOf(sides));
+    }
+
+    /**
+     * From version 2: a sign's inner stroke (a Levitation's dash, a Pull's head) drawn close to the sigil can be grouped
+     * with it. When the sign reads better with that stroke back and the sigil no worse without it, the stroke goes back.
+     */
+    /**
+     * From version 3: a stroke at the sigil's edge drawn on from the sigil's own lines (it starts or ends on them, as a
+     * lattice line drawn in two strokes does) belongs to the sigil, not to a sign crowded in beside it: it is taken out
+     * of {@code far}, and so is one drawn on from that one.
+     */
+    static void keepSigilEnds(List<List<Pt>> strokes, List<Integer> g, List<Integer> far, double inkWidth) {
+        if (Templates.readingVersion() < 3 || far.isEmpty()) return;
+        // only a Crystal's lattice is drawn on from its own lines this way; a sign crowded in may touch any other sigil
+        Match whole = SymbolRecognizer.classifyCenter(pick(strokes, g));
+        if (whole.template() == null || whole.template().sigil() != Sigil.CRYSTAL || !SymbolRecognizer.latticeLike(pick(strokes, g))) return;
+        double tol = inkWidth * 1.5;
+        boolean moved = true;
+        while (moved) {
+            moved = false;
+            List<Integer> rest = new ArrayList<>(g);
+            rest.removeAll(far);
+            if (rest.isEmpty()) return;
+            List<List<Pt>> ink = pick(strokes, rest);
+            for (var it = far.iterator(); it.hasNext(); ) {
+                List<Pt> st = strokes.get(it.next());
+                if (st.isEmpty()) continue;
+                if (nearInk(st.get(0), ink, tol) || nearInk(st.get(st.size() - 1), ink, tol)) {
+                    it.remove();
+                    moved = true;
+                }
+            }
+        }
+    }
+
+    static void takeBackFromCentre(List<List<Pt>> strokes, List<Integer> centre, List<Integer> part, List<List<Integer>> outer,
+                                   Pt c, double r, double turn) {
+        boolean moved = true;
+        while (moved) {
+            moved = false;
+            double sigil = center(pick(strokes, centre), turn).score();
+            for (int k : new ArrayList<>(centre)) {
+                if (PointCloud.centroid(strokes.get(k)).dist(c) < 0.3 * r) continue;
+                List<Integer> best = null;
+                double gain = 0.05;
+                for (List<Integer> g : outer) {
+                    if (groupDist(strokes, g, List.of(k)) > 0.2 * r) continue;
+                    Pt gc = centroid(strokes, g);
+                    double out = Math.atan2(gc.y() - c.y(), gc.x() - c.x());
+                    List<Integer> with = new ArrayList<>(g);
+                    with.add(k);
+                    double was = SymbolRecognizer.classifySign(pick(strokes, g), out).score();
+                    double now = SymbolRecognizer.classifySign(pick(strokes, with), out).score();
+                    if (now - was > gain) { gain = now - was; best = g; }
+                }
+                if (best == null) continue;
+                List<Integer> rest = new ArrayList<>(centre);
+                rest.remove(Integer.valueOf(k));
+                if (rest.isEmpty() || center(pick(strokes, rest), turn).score() < sigil - 0.03) continue;
+                best.add(k);
+                centre.remove(Integer.valueOf(k));
+                part.remove(Integer.valueOf(k));
+                moved = true;
+                break;
+            }
+        }
+    }
+
+    private static final Map<Templates.Template, Boolean> HALF_TURN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Whether a template looks the same turned by half a circle. */
+    static boolean halfTurnSymmetric(Templates.Template t) {
+        return HALF_TURN.computeIfAbsent(t, x -> PointCloud.distance(PointCloud.rotate(x.cloud(), Math.PI), x.cloud(), Double.POSITIVE_INFINITY) < 0.5);
     }
 
     static void joinSeals(List<List<Integer>> groups, List<List<Integer>> seals) {
@@ -513,12 +830,90 @@ public final class GlyphAnalyzer {
             List<Integer> with = new ArrayList<>(content);
             with.add(i);
             Match framed = asSymbol(strokes, with, at, c, r, turn), bare = asSymbol(strokes, content, at, c, r, turn);
-            if (inLune || bare.template() != null && bare.score() >= MIN_SCORE && (bare.score() >= framed.score() - FRAME_GIVE || bare.score() >= FRAME_SURE)) {
+            // from version 2: a sign that has a circle of its own (Repetition) reads better with it, so its circle stays
+            boolean ownCircle = Templates.readingVersion() >= 2 && !inLune && framed.template() != null
+                    && framed.template().sign() == SignType.REPETITION && framed.score() >= MIN_SCORE && framed.score() >= bare.score() - FRAME_GIVE
+                    && (bare.template() == null || bare.template().sigil() == null); // a sealed sigil (a lune's seal) keeps its seal
+            // from version 2: a sigil in a circle away from the middle is a lune's seal, even when the lune's arc was missed
+            boolean seal = Templates.readingVersion() >= 2 && !ownCircle && at.dist(c) >= 0.35 * r && sealedSigil(strokes, content, turn) >= 0.3;
+            if (!ownCircle && (inLune || seal || bare.template() != null && bare.score() >= MIN_SCORE && (bare.score() >= framed.score() - FRAME_GIVE || bare.score() >= FRAME_SURE))) {
                 inside.remove(Integer.valueOf(i));
                 if (at.dist(c) >= 0.2 * r) sealed.add(content);
+                if (Templates.readingVersion() >= 3 && at.dist(c) < 0.2 * r) {
+                    // from version 3: a piece of the middle's frame drawn over again (a short arc hugging its circle)
+                    // goes with it; signs round a seal elsewhere are left alone
+                    double on = inkWidth * 1.5;
+                    inside.removeIf(j -> {
+                        if (content.contains(j)) return false;
+                        List<Pt> sj = strokes.get(j);
+                        if (sj.size() < 2 || PointCloud.pathLength(sj) > fc[2] * 3) return false;
+                        int near = 0;
+                        for (Pt p : sj) if (Math.abs(p.dist(at) - fc[2]) <= on) near++;
+                        return near >= sj.size() * 0.8;
+                    });
+                }
             }
         }
         return sealed;
+    }
+
+    /** The best score of {@code g} read as a sigil, turned any of eight ways (a seal's sigil faces any way). */
+    static double sealedSigil(List<List<Pt>> strokes, List<Integer> g, double turn) {
+        return sealedSigilMatch(strokes, g, turn).score();
+    }
+
+    static Match sealedSigilMatch(List<List<Pt>> strokes, List<Integer> g, double turn) {
+        Match best = Match.NONE;
+        for (int k = 0; k < 8; k++) {
+            Match m = center(pick(strokes, g), turn + k * Math.PI / 4);
+            if (m.template() != null && m.template().sigil() != null && m.template().sigil() != Sigil.APPLE && m.score() > best.score()) best = m;
+        }
+        return best;
+    }
+
+    /** From version 3: the closest sigil to {@code g}, turned any of eight ways, even when a sign is closer still. */
+    static Match sealedSigilOnly(List<List<Pt>> strokes, List<Integer> g, double turn) {
+        Match best = Match.NONE;
+        for (int k = 0; k < 8; k++) {
+            double t = turn + k * Math.PI / 4;
+            List<List<Pt>> rot = new ArrayList<>();
+            for (List<Pt> s : pick(strokes, g)) {
+                List<Pt> q = new ArrayList<>(s.size());
+                for (Pt p : s) q.add(p.rotate(t));
+                rot.add(q);
+            }
+            for (Match m : SymbolRecognizer.rankCenter(rot)) {
+                if (m.template().sigil() == null || m.template().sigil() == Sigil.APPLE) continue;
+                if (m.score() > best.score()) best = m;
+                break;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * From version 2: a mark made of a closed loop round other strokes, whose inside reads as a sigil, is a lune's seal
+     * drawn too roughly to be seen as a circle. Returns the sigil, or null.
+     */
+    static Match roughSeal(List<List<Pt>> strokes, List<Integer> g, double turn) {
+        if (g.size() < 2) return null;
+        int loop = -1;
+        double big = 0;
+        for (int i : g) {
+            double[] b = bbox(strokes.get(i));
+            double sz = Math.max(b[2] - b[0], b[3] - b[1]);
+            if (sz > big) { big = sz; loop = i; }
+        }
+        if (!SymbolRecognizer.hasLoop(List.of(strokes.get(loop)))) return null;
+        double[] lb = bbox(strokes.get(loop));
+        List<Integer> rest = new ArrayList<>(g);
+        rest.remove(Integer.valueOf(loop));
+        for (int i : rest) {
+            Pt p = PointCloud.centroid(strokes.get(i));
+            if (p.x() < lb[0] || p.x() > lb[2] || p.y() < lb[1] || p.y() > lb[3]) return null;
+        }
+        Match m = sealedSigilMatch(strokes, rest, turn);
+        return m.template() != null && m.score() >= MIN_SCORE ? m : null;
     }
 
     static Match asSymbol(List<List<Pt>> strokes, List<Integer> g, Pt at, Pt c, double r, double turn) {
@@ -637,6 +1032,13 @@ public final class GlyphAnalyzer {
                 merged = true;
             }
         }
+    }
+
+    /** How far a stroke strays from the straight line between {@code a} and {@code b}. */
+    private static double bow(List<Pt> s, Pt a, Pt b) {
+        double far = 0;
+        for (Pt p : s) far = Math.max(far, segmentDist(p, a, b));
+        return far;
     }
 
     private static double signScore(List<List<Pt>> strokes, List<Integer> g, Pt c) {
@@ -771,7 +1173,13 @@ public final class GlyphAnalyzer {
             Match asSign = SymbolRecognizer.classifySign(sym, out);
             if (asSign.template() == null || asSign.score() < SURE_SIGN) continue;
             Match whole = SymbolRecognizer.classifySign(pick(strokes, g), out);
-            if (whole.template() != null && asSign.score() <= whole.score() + 0.1) continue;
+            // from version 2: a sign standing upright with a line across it is struck, even when the whole looks like a
+            // sideways sign (a struck Column reads as a Bolt lying across the ring)
+            boolean across = Templates.readingVersion() >= 2 && whole.template() != null
+                    && (whole.orientation() == Orientation.CW || whole.orientation() == Orientation.CCW)
+                    && (asSign.orientation() == Orientation.OUTWARD || asSign.orientation() == Orientation.INWARD)
+                    && asSign.score() >= whole.score() - 0.05;
+            if (whole.template() != null && asSign.score() <= whole.score() + 0.1 && !across) continue;
             Match wholeSigil = center(pick(strokes, g), turn);
             if (wholeSigil.template() != null && wholeSigil.score() + 0.1 >= asSign.score()) continue;
             return true;

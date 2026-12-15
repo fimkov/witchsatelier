@@ -210,4 +210,102 @@ public final class RegressionGameTests {
                 .thenExecute(() -> GlyphService.readOffThread = false)
                 .thenSucceed();
     }
+
+    /** Temporary blocks are saved: after a crash (no clean stop) the next load puts them back. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "timed_blocks")
+    public static void temporaryBlocksGoBackAfterACrash(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos timed = h.absolutePos(new BlockPos(1, 2, 1)), held = h.absolutePos(new BlockPos(3, 2, 1)),
+                kept = h.absolutePos(new BlockPos(5, 2, 1));
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, timed, Blocks.STONE.defaultBlockState(), 5);
+        level.setBlock(held, Blocks.GLASS.defaultBlockState(), 3);
+        com.fimkov.witchsatelier.util.TimedBlocks.hold(level, held, Blocks.GLASS.defaultBlockState(), Blocks.AIR.defaultBlockState());
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, kept, Blocks.DIRT.defaultBlockState(), 40);
+        h.assertTrue(com.fimkov.witchsatelier.util.TimedBlocks.isTemporary(level, kept, Blocks.DIRT.defaultBlockState()), "a timed block should count as temporary");
+        com.fimkov.witchsatelier.util.TimedBlocks.reloadAsAfterCrash(level);
+        h.startSequence()
+                .thenExecuteAfter(10, () -> {
+                    h.assertBlockPresent(Blocks.AIR, new BlockPos(1, 2, 1));
+                    h.assertBlockPresent(Blocks.AIR, new BlockPos(3, 2, 1));
+                    // a timed block keeps the rest of its time across the restart
+                    h.assertBlockPresent(Blocks.DIRT, new BlockPos(5, 2, 1));
+                    h.assertTrue(com.fimkov.witchsatelier.util.TimedBlocks.extend(level, kept, 5), "a timed block should still be extendable");
+                })
+                .thenExecuteAfter(40, () -> h.assertBlockPresent(Blocks.AIR, new BlockPos(5, 2, 1)))
+                .thenSucceed();
+    }
+
+    /** Earth raised by a spell or the Tent Staff drops nothing when mined (the owner's rule, 1.9.0). */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void conjuredEarthDropsNothing(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos rel = new BlockPos(2, 2, 2), at = h.absolutePos(rel), plain = h.absolutePos(new BlockPos(4, 2, 2));
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, at, Blocks.CLAY.defaultBlockState(), 400);
+        level.setBlock(plain, Blocks.CLAY.defaultBlockState(), 3);
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.gameMode.destroyBlock(at);
+        player.gameMode.destroyBlock(plain);
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    h.assertBlockPresent(Blocks.AIR, rel);
+                    var near = new net.minecraft.world.phys.AABB(at).inflate(0.9);
+                    h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, near).isEmpty(),
+                            "conjured clay dropped items");
+                    h.assertTrue(!level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                            new net.minecraft.world.phys.AABB(plain).inflate(0.9)).isEmpty(), "ordinary clay should still drop");
+                })
+                .thenSucceed();
+    }
+
+    /** An explosion builds its own loot, past BlockDropsEvent: conjured blocks blown up still drop nothing. */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void conjuredEarthBlownUpDropsNothing(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos rel = new BlockPos(2, 2, 2), at = h.absolutePos(rel);
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, at, Blocks.CLAY.defaultBlockState(), 400);
+        level.explode(null, at.getX() + 0.5, at.getY() + 1.2, at.getZ() + 0.5, 1.5f, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+        h.startSequence()
+                .thenExecuteAfter(2, () -> {
+                    h.assertBlockPresent(Blocks.AIR, rel);
+                    h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(at).inflate(3)).stream()
+                            .noneMatch(it -> it.getItem().is(net.minecraft.world.item.Items.CLAY_BALL) || it.getItem().is(net.minecraft.world.item.Items.CLAY)),
+                            "blown-up conjured clay dropped items");
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A conjured block pushed by a piston is still conjured where it lands (it drops nothing, and goes when its time is
+     * up), and the place it left keeps no entry that would later undo whatever is put there.
+     */
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void pushedConjuredEarthStaysConjured(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos power = new BlockPos(1, 2, 2), piston = new BlockPos(2, 2, 2), from = new BlockPos(3, 2, 2), to = new BlockPos(4, 2, 2);
+        h.setBlock(piston, Blocks.PISTON.defaultBlockState().setValue(net.minecraft.world.level.block.piston.PistonBaseBlock.FACING, net.minecraft.core.Direction.EAST));
+        com.fimkov.witchsatelier.util.TimedBlocks.set(level, h.absolutePos(from), Blocks.CLAY.defaultBlockState(), 60);
+        h.setBlock(power, Blocks.REDSTONE_BLOCK);
+        h.startSequence()
+                .thenExecuteAfter(6, () -> {
+                    h.assertBlockPresent(Blocks.CLAY, to);
+                    h.assertTrue(com.fimkov.witchsatelier.util.TimedBlocks.isTemporary(level, h.absolutePos(to), Blocks.CLAY.defaultBlockState()),
+                            "the pushed clay should still be conjured where it landed");
+                    h.setBlock(power, Blocks.AIR);
+                })
+                .thenExecuteAfter(6, () -> {
+                    h.assertBlockPresent(Blocks.AIR, from);
+                    // the same block, put there by hand: it is a block of the world now and must stay
+                    h.setBlock(from, Blocks.CLAY);
+                    h.assertFalse(com.fimkov.witchsatelier.util.TimedBlocks.isTemporary(level, h.absolutePos(from), Blocks.CLAY.defaultBlockState()),
+                            "the place the clay left should keep no entry");
+                })
+                .thenExecuteAfter(60, () -> {
+                    h.assertBlockPresent(Blocks.AIR, to);
+                    h.assertBlockPresent(Blocks.CLAY, from);
+                    h.assertFalse(com.fimkov.witchsatelier.util.TimedBlocks.isTemporary(level, h.absolutePos(to), Blocks.AIR.defaultBlockState()),
+                            "the moved entry should be gone when its time is up");
+                })
+                .thenSucceed();
+    }
 }

@@ -138,7 +138,10 @@ public class GlyphPlateBlock extends FaceAttachedHorizontalDirectionalBlock impl
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (!level.isClientSide && placer != null && level.getBlockEntity(pos) instanceof GlyphPlateBlockEntity be) be.setOwner(placer.getUUID());
+        if (!level.isClientSide && placer != null && level.getBlockEntity(pos) instanceof GlyphPlateBlockEntity be) {
+            be.setOwner(placer.getUUID());
+            if (placer instanceof net.minecraft.world.entity.player.Player) be.placedByPlayer();
+        }
     }
 
     @Override

@@ -39,8 +39,8 @@ public final class PageDispensing extends DefaultDispenseItemBehavior {
         }
         var spell = PageService.castOnSurface(src.level(), gp.page(0), plane, at, null);
         if (spell == null) return super.execute(src, stack);
-        if (near != null && spell.program.form() == com.fimkov.witchsatelier.spell.SpellProgram.Form.PETRIFY) {
-            com.fimkov.witchsatelier.entity.Taboo.add(near, 40);
+        if (near != null && com.fimkov.witchsatelier.entity.Taboo.forbidden(spell.program)) {
+            com.fimkov.witchsatelier.entity.Taboo.add(near, com.fimkov.witchsatelier.entity.Taboo.weight(spell.program));
             com.fimkov.witchsatelier.entity.Witnesses.saw(near);
         }
         stack.shrink(1);

@@ -16,6 +16,11 @@ public final class Net {
         for (ServerPlayer p : level.players()) if (p.position().distanceToSqr(at) <= range * range) toPlayer(p, payload);
     }
 
+    /** Like {@link #toNear(ServerLevel, Vec3, double, CustomPacketPayload)}, leaving out one player (the one the news is about). */
+    public static void toNear(ServerLevel level, Vec3 at, double range, ServerPlayer except, CustomPacketPayload payload) {
+        for (ServerPlayer p : level.players()) if (p != except && p.position().distanceToSqr(at) <= range * range) toPlayer(p, payload);
+    }
+
     public static void toDimension(ServerLevel level, CustomPacketPayload payload) {
         for (ServerPlayer p : level.players()) toPlayer(p, payload);
     }

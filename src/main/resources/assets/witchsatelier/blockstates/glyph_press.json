@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=east": { "model": "witchsatelier:block/glyph_press/block", "y": 90 },
+    "facing=north": { "model": "witchsatelier:block/glyph_press/block" },
+    "facing=south": { "model": "witchsatelier:block/glyph_press/block", "y": 180 },
+    "facing=west": { "model": "witchsatelier:block/glyph_press/block", "y": 270 }
+  }
+}

@@ -8,15 +8,32 @@
     "WorldDimensionsInvoker",
     "ServerGamePacketListenerAccess",
     "ServerGamePacketListenerMixin",
-    "ServerChunkCacheMixin"
+    "ServerChunkCacheMixin",
+    "PlayerReachMixin",
+    "ServerPlayerGameModeMixin",
+    "LivingEntityBlowMixin",
+    "LevelChunkHollowMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "client": [
     "client.HumanoidModelMixin",
+    "client.PlayerModelMixin",
+    "client.ItemInHandLayerMixin",
     "client.LevelRendererMixin",
     "client.ClientLevelMixin",
-    "client.GameRendererPickMixin"
+    "client.GameRendererPickMixin",
+    "client.MultiPlayerGameModeMixin",
+    "client.MultiPlayerGameModeAccess",
+    "client.MinecraftFarHandsMixin",
+    "client.BoltTrailMixin",
+    "client.BoltFireMixin",
+    "client.CameraMixin",
+    "client.RenderTypeStateAccess",
+    "client.CompositeStateAccess",
+    "client.TextureShardAccess",
+    "client.ItemRendererToolInkMixin",
+    "client.ItemRendererGlyphMixin"
   ]
 }

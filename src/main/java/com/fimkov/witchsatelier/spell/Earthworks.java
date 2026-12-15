@@ -45,8 +45,19 @@ public final class Earthworks {
         return plain ? found.getBlock().defaultBlockState() : fallback;
     }
 
+    /**
+     * Whether a spell of {@code caster} may break ({@code breaking}) or place a block at {@code pos}. A player caster
+     * here is asked through the same break and place events a hand would post, so claim mods can refuse. A creature
+     * follows the mobGriefing rule, and so does an unowned glyph ({@code caster} null: world glyphs).
+     * <p>
+     * A caster who is not here (offline, or in another dimension) is refused: claim mods cannot answer for a player who
+     * is not loaded. Posting the events through a {@code FakePlayer} with the caster's UUID was the other choice, but
+     * claim mods treat fake players by their own rules (some let every fake player through, some none), so the
+     * answer would not be the owner's. The block change waits until the author is back in the dimension; the spell's
+     * other effects (light, damage, wind) go on.
+     */
     public static boolean mayChange(ServerLevel level, BlockPos pos, java.util.UUID caster, boolean breaking) {
-        if (caster == null) return true;
+        if (caster == null) return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
         if (level.getPlayerByUUID(caster) instanceof net.minecraft.server.level.ServerPlayer sp) {
             if (!sp.mayBuild() || !level.mayInteract(sp, pos)) return false;
             BlockState state = level.getBlockState(pos);
@@ -55,7 +66,7 @@ public final class Earthworks {
             return !net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(snap, state, sp)).isCanceled();
         }
         if (level.getEntity(caster) instanceof net.minecraft.world.entity.Mob) return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
-        return true;
+        return false;
     }
 
     static void crush(ServerLevel level, ActiveSpell spell) {
@@ -89,6 +100,19 @@ public final class Earthworks {
         }
         Vec3 o = p.origin();
         level.playSound(null, o.x, o.y, o.z, SoundEvents.GRAVEL_BREAK, SoundSource.BLOCKS, 1.5f, 0.6f);
+        // Wall Breaker: the stone bursts outward, and whatever stands before the wall is struck and knocked off its feet
+        net.minecraft.world.entity.Entity by = spell.caster == null ? null
+                : level.getPlayerByUUID(spell.caster) != null ? level.getPlayerByUUID(spell.caster) : level.getEntity(spell.caster);
+        Vec3 out = p.normal();
+        net.minecraft.world.phys.AABB front = new net.minecraft.world.phys.AABB(o, o.add(out.scale(3))).inflate(r + 0.5);
+        for (net.minecraft.world.entity.LivingEntity le : level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, front)) {
+            if (SpellHits.spared(le, by)) continue;
+            SpellHits.magic(level, le, by, (float) (6 + p.power() * 0.15));
+            Vec3 push = SpellHits.shove(le, out.scale(0.6).add(0, -0.3, 0));
+            le.setDeltaMovement(le.getDeltaMovement().add(push));
+            le.hurtMarked = true;
+            le.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 20, 2));
+        }
         LogUtils.getLogger().debug("[earth] crush at {} r={} depth={}: {} blocks", p.origin(), r, depth, removed.size());
         GlyphService.onBlocksRemoved(level, removed);
     }

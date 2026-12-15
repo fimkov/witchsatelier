@@ -1,1 +1,8 @@
-{ "variants": { "": { "model": "witchsatelier:block/windowway_gap" } } }
+{ "variants": {
+  "facing=down": { "model": "witchsatelier:block/windowway_gap" },
+  "facing=up": { "model": "witchsatelier:block/windowway_gap" },
+  "facing=north": { "model": "witchsatelier:block/windowway_gap" },
+  "facing=south": { "model": "witchsatelier:block/windowway_gap" },
+  "facing=west": { "model": "witchsatelier:block/windowway_gap" },
+  "facing=east": { "model": "witchsatelier:block/windowway_gap" }
+} }

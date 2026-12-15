@@ -4,9 +4,8 @@ import com.fimkov.witchsatelier.glyph.recognize.GlyphReading;
 
 /**
  * How fast a flight glyph on the soles carries its wearer, in blocks per tick. Every working glyph flies at
- * {@link #BASE}; three things a witch earns add to it: a neat glyph ({@link #neatness}), a ring wider than plain soles
- * hold ({@link #ringShare}: only reinforced soles have room for it, so the shoes themselves add nothing), and the habit
- * of the wind that grows with every block soared ({@link #habitShare}). Nothing flies faster than {@link #CAP},
+ * {@link #BASE}; two things a witch earns add to it: a neat glyph ({@link #neatness}) and the habit
+ * of the wind that grows with every block soared ({@link #habitShare}); the shoes themselves add nothing. Nothing flies faster than {@link #CAP},
  * whatever the ink. Rising and sinking go at three quarters of the flat speed, so they grow with it.
  */
 public final class SoaringSpeed {
@@ -14,12 +13,10 @@ public final class SoaringSpeed {
 
     /** 7.5 blocks a second: any boots glyph that flies at all. */
     public static final double BASE = 0.375;
-    /** Up to 5 blocks a second more for a round ring, signs evenly set and cleanly drawn. */
-    public static final double NEAT = 0.25;
-    /** Up to 3.75 blocks a second more for a ring wider than plain soles hold (it fits only on reinforced soles). */
-    public static final double RING = 0.1875;
-    /** Up to 3.75 blocks a second more once the wind is a habit. */
-    public static final double HABIT = 0.1875;
+    /** Up to 6.25 blocks a second more for a round ring, signs evenly set and cleanly drawn. */
+    public static final double NEAT = 0.3125;
+    /** Up to 6.25 blocks a second more once the wind is a habit. */
+    public static final double HABIT = 0.3125;
     /** 20 blocks a second, the most any shoes fly. */
     public static final double CAP = 1.0;
 
@@ -35,9 +32,9 @@ public final class SoaringSpeed {
     static final double SYMMETRY_FROM = 0.80, SYMMETRY_TO = 0.96;
     static final double CLEAN_FROM = 0.62, CLEAN_TO = 0.82;
 
-    /** Flight speed in blocks per tick. {@code neatness} and the habit share are in 0..1. */
-    public static double blocksPerTick(double neatness, double ringShare, double soaredBlocks) {
-        double v = BASE + NEAT * clamp01(neatness) + RING * clamp01(ringShare) + HABIT * habitShare(soaredBlocks);
+    /** Flight speed in blocks per tick. {@code neatness} is in 0..1. */
+    public static double blocksPerTick(double neatness, double soaredBlocks) {
+        double v = BASE + NEAT * clamp01(neatness) + HABIT * habitShare(soaredBlocks);
         return Math.min(CAP, v);
     }
 
@@ -78,24 +75,6 @@ public final class SoaringSpeed {
         double sym = ramp(symmetry, SYMMETRY_FROM, SYMMETRY_TO);
         double clean = ramp(signNeatness, CLEAN_FROM, CLEAN_TO);
         return Math.cbrt(ring * sym * clean);
-    }
-
-    /**
-     * How much of the wide-ring speed a sole glyph earns, 0..1, from its ring's radius (in the joined soles' page units):
-     * nothing up to the ring the plain soles' guide draws, all of it from close to the ring the reinforced soles' guide
-     * draws. A ring that big only fits on reinforced soles, so the speed is the glyph's, not the shoes'.
-     */
-    public static double ringShare(double ringRadius) {
-        double plain = com.fimkov.witchsatelier.glyph.page.GlyphLibrary.OUTER_RADIUS
-                * com.fimkov.witchsatelier.glyph.page.PageKind.Soles.PLAIN.guideScale();
-        double wide = com.fimkov.witchsatelier.glyph.page.GlyphLibrary.OUTER_RADIUS
-                * com.fimkov.witchsatelier.glyph.page.PageKind.Soles.REINFORCED.guideScale();
-        return ramp(ringRadius, plain * 1.02, wide * 0.97);
-    }
-
-    /** {@link #ringShare(double)} of a reading (the joined soles' glyph); 0 without a ring. */
-    public static double ringShare(GlyphReading r) {
-        return r == null || r.ring() == null ? 0 : ringShare(r.ring().radius());
     }
 
     /** {@link #neatness(double, double, double)} of a reading; a glyph within a ring is only as neat as its sloppier ring. */

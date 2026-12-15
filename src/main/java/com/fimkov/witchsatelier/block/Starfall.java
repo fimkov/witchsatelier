@@ -94,11 +94,50 @@ public final class Starfall {
         return false;
     }
 
+    private static boolean lent(ItemStack st) {
+        return Boolean.TRUE.equals(st.get(com.fimkov.witchsatelier.registry.ModComponents.LENT.get()));
+    }
+
+    /**
+     * Takes the lent pen back from a player outside the Starfall: from the inventory, the ender chest, the cursor, and
+     * from shulker boxes and bundles carried in either (a pen put away inside the Starfall comes out with them).
+     */
     private static void takeBackLent(ServerPlayer p) {
-        var inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            if (Boolean.TRUE.equals(inv.getItem(i).get(com.fimkov.witchsatelier.registry.ModComponents.LENT.get()))) inv.setItem(i, ItemStack.EMPTY);
+        strip(p.getInventory());
+        strip(p.getEnderChestInventory());
+        ItemStack carried = p.containerMenu.getCarried();
+        if (lent(carried)) p.containerMenu.setCarried(ItemStack.EMPTY);
+        else stripInside(carried);
+    }
+
+    private static void strip(net.minecraft.world.Container c) {
+        for (int i = 0; i < c.getContainerSize(); i++) {
+            ItemStack st = c.getItem(i);
+            if (st.isEmpty()) continue;
+            if (lent(st)) c.setItem(i, ItemStack.EMPTY);
+            else stripInside(st);
         }
+    }
+
+    private static void stripInside(ItemStack st) {
+        var box = st.get(net.minecraft.core.component.DataComponents.CONTAINER);
+        if (box != null && box.nonEmptyStream().anyMatch(Starfall::lent)) {
+            net.minecraft.core.NonNullList<ItemStack> items = net.minecraft.core.NonNullList.withSize(27, ItemStack.EMPTY);
+            box.copyInto(items);
+            items.replaceAll(x -> lent(x) ? ItemStack.EMPTY : x);
+            st.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(items));
+        }
+        var bundle = st.get(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null && bundle.itemCopyStream().anyMatch(Starfall::lent)) {
+            var kept = new net.minecraft.world.item.component.BundleContents.Mutable(net.minecraft.world.item.component.BundleContents.EMPTY);
+            bundle.itemCopyStream().filter(x -> !lent(x)).forEach(kept::tryInsert);
+            st.set(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS, kept.toImmutable());
+        }
+    }
+
+    /** A lent pen thrown away is gone: it does not lie about for another to carry out. */
+    public static void onToss(net.neoforged.neoforge.event.entity.item.ItemTossEvent e) {
+        if (lent(e.getEntity().getItem())) e.setCanceled(true);
     }
 
     private static Vec3 beside(ServerPlayer p, BlockPos basin) {

@@ -1,7 +1,7 @@
 {
   "display": {
     "icon": {
-      "id": "witchsatelier:beast_warding_tower"
+      "id": "witchsatelier:washing_barrel"
     },
     "title": {
       "translate": "advancements.witchsatelier.contraption.title"
@@ -21,7 +21,6 @@
         "items": [
           {
             "items": [
-              "witchsatelier:beast_warding_tower",
               "witchsatelier:washing_barrel",
               "witchsatelier:vapor_bubble",
               "witchsatelier:snugstone"

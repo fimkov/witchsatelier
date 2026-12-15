@@ -130,4 +130,29 @@ class ImaginedRingTest {
         GlyphReading closed = GlyphAnalyzer.analyze(asStrokes(ring, closer), 1.0 / 16);
         assertTrue(closed.closed(), closed.describe());
     }
+
+    @Test
+    void theGuideIsTheWholeCircleTheRingIsHeadingFor() {
+        double[] xy = shaky(450, 140);
+        double[] guide = ImaginedRing.guide(xy, 140, 48);
+        assertNotNull(guide);
+        assertEquals(49 * 2, guide.length);
+        assertEquals(guide[0], guide[48 * 2], 1e-9);
+        assertEquals(guide[1], guide[48 * 2 + 1], 1e-9);
+        for (int i = 0; i < 49; i++) assertEquals(3, Math.hypot(guide[i * 2] - 10, guide[i * 2 + 1] - 5), 0.25);
+        assertNull(ImaginedRing.guide(xy, 2, 48));
+    }
+
+    @Test
+    void aPageSizedRingIsNoticedAndGuided() {
+        int n = 160;
+        double[] xy = new double[n * 2];
+        for (int i = 0; i < n; i++) {
+            double a = Math.toRadians(450.0 * i / (n - 1));
+            xy[i * 2] = 0.05 + Math.cos(a) * 0.6;
+            xy[i * 2 + 1] = -0.1 + Math.sin(a) * 0.6;
+        }
+        assertTrue(ImaginedRing.noticed(xy, n, 0.12, 1.3));
+        assertNotNull(ImaginedRing.guide(xy, n, 96));
+    }
 }

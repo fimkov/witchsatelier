@@ -68,7 +68,7 @@ public final class WindowMark {
             String known = PAGES.get(page);
             if (known != null) return known;
         }
-        String mark = of(GlyphAnalyzer.analyze(PageService.pointsOf(page), PageService.PAGE_INK));
+        String mark = of(GlyphAnalyzer.analyze(PageService.pointsOf(page), PageService.PAGE_INK, page.version()));
         synchronized (PAGES) {
             PAGES.put(page, mark);
         }
@@ -79,7 +79,7 @@ public final class WindowMark {
     public static String ofStack(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return "";
         PageKind kind = PageKind.of(stack);
-        if (kind == null || kind == PageKind.BOOTS || kind == PageKind.ARTIFACT) return "";
+        if (kind == null || kind == PageKind.BOOTS || kind == PageKind.ARTIFACT || kind == PageKind.TOOL || kind.gear()) return "";
         GlyphPages gp = PageService.pages(stack, kind);
         return ofPage(gp.page(gp.current()));
     }

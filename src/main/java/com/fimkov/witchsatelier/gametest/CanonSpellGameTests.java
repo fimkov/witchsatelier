@@ -55,7 +55,13 @@ public final class CanonSpellGameTests {
             }
             strokes.add(d);
         }
-        GlyphService.inscribe(h.getLevel(), plane, strokes, InkType.LASTING, null);
+        var ink = GlyphService.inscribe(h.getLevel(), plane, strokes, InkType.LASTING, null);
+        // These tests watch what each canon spell does once lit, not the misfire roll a fresh cast makes on its first
+        // turn (a glyph with one sign, the water horse's, is lopsided and misfires one time in ten): the spell lit from
+        // this ink is marked quiet, as a glyph woken with the world is, which skips only that roll.
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (var st : ink) ids.add(st.id());
+        for (ActiveSpell sp : GlyphService.activeSpells(h.getLevel())) if (sp.strokes.stream().anyMatch(ids::contains)) sp.quiet = true;
     }
 
     private static void lit(GameTestHelper h, SurfacePlane plane, String recipe) {
@@ -144,6 +150,18 @@ public final class CanonSpellGameTests {
                     if (pig.position().distanceTo(cage) > 2.5) h.fail("the pig should still be held, it is " + pig.position().distanceTo(cage) + " away");
                     if (pig.getAirSupply() >= pig.getMaxAirSupply()) h.fail("a pig in the water ball should run short of air");
                 })
+                .thenSucceed();
+    }
+
+    /** Held in the water ball over dry ground, a creature that breathes air runs out of it and drowns. */
+    @GameTest(template = "empty", timeoutTicks = 320)
+    public static void aWaterCageDrownsWhatItHolds(GameTestHelper h) {
+        SurfacePlane plane = floor(h);
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(6, 1, 5));
+        draw(h, plane, "water_cage", 1.4);
+        h.startSequence()
+                .thenWaitUntil(() -> lit(h, plane, "water_cage"))
+                .thenWaitUntil(() -> { if (pig.getHealth() >= pig.getMaxHealth()) h.fail("the caged pig should drown, air " + pig.getAirSupply()); })
                 .thenSucceed();
     }
 

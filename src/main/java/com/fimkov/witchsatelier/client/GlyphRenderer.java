@@ -45,49 +45,22 @@ public final class GlyphRenderer {
         UUID me = mc.player != null ? mc.player.getUUID() : null;
 
         TraceGuide.render(vc, pose, cam, w);
-        for (ClientGlyphs.Entry en : ClientGlyphs.INSTANCE.all()) {
-            InkStroke s = en.stroke();
-
-            if (s.ink().invisible && s.state() != StrokeState.ACTIVE && !s.author().equals(me)) continue;
-            SurfacePlane plane = en.plane();
-            double[] uv = en.abs();
-            if (seen(plane, uv[0], uv[1], 0).distanceToSqr(cam) > MAX_DIST_SQR) continue;
-            if (com.fimkov.witchsatelier.client.portal.WindowwayClient.hidesInk(plane, uv, s.size())) continue;
-            byte[] worn = ClientGlyphs.INSTANCE.wear(s.id());
-            if (worn != null && worn.length != s.size()) worn = null;
-            switch (s.state()) {
-                case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, OFFSET, worn, s.id(), s.ink().color);
-                case SPENT -> drawInk(vc, pose, cam, plane, uv, s.size(), w, SPENT, OFFSET, worn, s.id(), SPENT);
-                case ACTIVE -> {
-                    if ((s.color() >>> 24 & 0xFF) == 1) {
-                        double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
-                        drawStroke(vc, pose, cam, plane, uv, s.size(), w * 2.6f, withAlpha(s.color() & 0xFFFFFF, (int) (14 + 26 * breath)), OFFSET * 0.6);
-                        drawStroke(vc, pose, cam, plane, uv, s.size(), w, withAlpha(mix(s.ink().color, s.color() & 0xFFFFFF, 0.15 + 0.15 * breath), 255), OFFSET * 1.4);
-                        break;
-                    }
-
-                    double left = en.duration() > 0 ? Math.max(0, Math.min(1, (en.until() - time) / en.duration())) : 1;
-                    double life = 0.25 + 0.75 * left;
-                    if (left < 0.2) life *= 0.6 + 0.4 * Math.abs(Math.sin(time * 0.9));
-                    double pulse = 0.75 + 0.25 * Math.sin(time * 0.25 + s.id());
-                    int glow = withAlpha(s.color(), (int) (80 * pulse * life));
-                    int core = withAlpha(mix(s.ink().color, brighten(s.color(), pulse), life), 255);
-
-                    double since = time - (en.until() - en.duration());
-
-                    double lit = en.duration() > 0 && since >= 0 ? Math.min(1, since / IGNITE) : 1;
-                    if (lit >= 1) {
-                        if (worn == null) drawStroke(vc, pose, cam, plane, uv, s.size(), w * 3.5f, glow, OFFSET * 0.6);
-                        else drawFaded(vc, pose, cam, plane, uv, s.size(), w * 3.5f, glow, OFFSET * 0.6, worn);
-                        drawInk(vc, pose, cam, plane, uv, s.size(), w, core, OFFSET * 1.4, worn, s.id(), withAlpha(s.ink().color, 255));
-                    } else {
-                        ignite(vc, pose, cam, plane, uv, s.size(), w, glow, core, withAlpha(s.ink().color, 255), lit);
-                    }
-                }
-            }
+        // the view is the eye's own (in a Windowway's view pass too, whose eye and view go together)
+        view = cam.equals(e.getCamera().getPosition()) ? e.getFrustum() : null;
+        // in the eye's own view, kept ink is drawn from the graphics card (not in Iris's shadow map); elsewhere it is
+        // copied into the frame's buffer
+        card = view != null && !InkCache.shadowPass();
+        try {
+            glyphs(vc, pose, cam, time, w, me, null);
+        } finally {
+            view = null;
+            card = false;
         }
+        InkMeshes.draw(pose, cam);
 
         BadAppleShow.render(vc, pose, cam, w);
+
+        liveStrokes(vc, pose, cam, w, null);
 
         for (ClientDrawing.Sent sent : ClientDrawing.sent()) {
             if (sent.n() > 0) drawStroke(vc, pose, cam, sent.plane(), sent.uv(), sent.n(), w, sent.color(), OFFSET * 1.2);
@@ -147,7 +120,173 @@ public final class GlyphRenderer {
         ps.popPose();
     }
 
+    /**
+     * The glyphs round the far window of a Windowway, drawn again into its far side: the ink, and the glow of those
+     * awake. The far side's blocks are meshed once and kept; ink and glow are not blocks, and change all the time.
+     */
+    public static void drawFar(com.fimkov.witchsatelier.client.portal.FarLook far) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        MultiBufferSource.BufferSource buffers = far.buffers();
+        VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
+        Matrix4f pose = new Matrix4f();
+        double time = mc.level.getGameTime() + far.partialTick();
+        float w = (float) GlyphService.INK_WIDTH;
+        glyphs(vc, pose, far.eye(), time, w, mc.player != null ? mc.player.getUUID() : null, far);
+        liveStrokes(vc, pose, far.eye(), w, far);
+        buffers.endBatch(RenderType.debugQuads());
+    }
+
+    /** The glyphs written in the world; with {@code far}, only those round its far window. */
+    private static void glyphs(VertexConsumer vc, Matrix4f pose, Vec3 cam, double time, float w, UUID me,
+                               com.fimkov.witchsatelier.client.portal.FarLook far) {
+        InkMeshes.Out out = new InkMeshes.Out(vc, pose, cam, card && far == null);
+        for (ClientGlyphs.Entry en : ClientGlyphs.INSTANCE.all()) {
+            InkStroke s = en.stroke();
+
+            // only its author ever sees invisible ink, lit or not; the spell it casts shows as usual
+            if (s.ink().invisible && !s.author().equals(me)) continue;
+            SurfacePlane plane = en.plane();
+            double[] uv = en.abs();
+            if (far != null) {
+                // most ink is nowhere near the far window; and ink on the far window's own wall lies in the plane of the
+                // opening, where nothing of it can be seen through it
+                Vec3 raw = plane.toWorld(uv[0], uv[1], 0);
+                if (!far.shows(raw) || Math.abs(far.far().side(raw)) < 0.1) continue;
+            }
+            Vec3 at = seen(plane, uv[0], uv[1], 0);
+            if (at.distanceToSqr(cam) > MAX_DIST_SQR) continue;
+            if (view != null && far == null) {
+                var box = bounds(plane, uv, s.size(), at);
+                if (box != null && !view.isVisible(box)) continue;
+            }
+            if (far != null ? !far.shows(at) || far.hidesInk(plane, uv, s.size())
+                    : com.fimkov.witchsatelier.client.portal.WindowwayClient.hidesInk(plane, uv, s.size())) continue;
+            byte[] worn = ClientGlyphs.INSTANCE.wear(s.id());
+            if (worn != null && worn.length != s.size()) worn = null;
+            // ink not on a ship (whose ink moves with it) is kept worked out
+            if (InkCache.enabled && plane.toWorld(uv[0], uv[1], 0).distanceToSqr(at) <= 1e-8
+                    && keptInk(out, en, s, plane, uv, w, time, worn)) continue;
+            switch (s.state()) {
+                case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, OFFSET, worn, s.id(), s.ink().color);
+                case SPENT -> drawInk(vc, pose, cam, plane, uv, s.size(), w, SPENT, OFFSET, worn, s.id(), SPENT);
+                case ACTIVE -> {
+                    if ((s.color() >>> 24 & 0xFF) == 1) {
+                        double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
+                        drawStroke(vc, pose, cam, plane, uv, s.size(), w * 2.6f, withAlpha(s.color() & 0xFFFFFF, (int) (14 + 26 * breath)), OFFSET * 0.6);
+                        drawStroke(vc, pose, cam, plane, uv, s.size(), w, withAlpha(mix(s.ink().color, s.color() & 0xFFFFFF, 0.15 + 0.15 * breath), 255), OFFSET * 1.4);
+                        break;
+                    }
+
+                    double left = en.duration() > 0 ? Math.max(0, Math.min(1, (en.until() - time) / en.duration())) : 1;
+                    double life = 0.25 + 0.75 * left;
+                    if (left < 0.2) life *= 0.6 + 0.4 * Math.abs(Math.sin(time * 0.9));
+                    double pulse = 0.75 + 0.25 * Math.sin(time * 0.25 + s.id());
+                    int glow = withAlpha(s.color(), (int) (80 * pulse * life));
+                    int core = withAlpha(mix(s.ink().color, brighten(s.color(), pulse), life), 255);
+
+                    double since = time - (en.until() - en.duration());
+
+                    double lit = en.duration() > 0 && since >= 0 ? Math.min(1, since / IGNITE) : 1;
+                    if (lit >= 1) {
+                        if (worn == null) drawStroke(vc, pose, cam, plane, uv, s.size(), w * 3.5f, glow, OFFSET * 0.6);
+                        else drawFaded(vc, pose, cam, plane, uv, s.size(), w * 3.5f, glow, OFFSET * 0.6, worn);
+                        drawInk(vc, pose, cam, plane, uv, s.size(), w, core, OFFSET * 1.4, worn, s.id(), withAlpha(s.ink().color, 255));
+                    } else {
+                        ignite(vc, pose, cam, plane, uv, s.size(), w, glow, core, withAlpha(s.ink().color, 255), lit);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Hands the stroke to {@link InkMeshes} where its look is a kept shape in one colour a layer (or, worn, in colours
+     * that only change as it wears); false leaves it to be drawn per frame. Colours are worked out as below.
+     */
+    private static boolean keptInk(InkMeshes.Out out, ClientGlyphs.Entry en, InkStroke s, SurfacePlane plane, double[] uv, float w, double time, byte[] worn) {
+        int n = s.size();
+        Vec3 origin = plane.toWorld(uv[0], uv[1], 0);
+        switch (s.state()) {
+            case IDLE, SPENT -> {
+                int col = s.state() == StrokeState.IDLE ? s.ink().color : SPENT;
+                if (worn == null || n < 2) {
+                    InkMeshes.layer(out, uv, origin, w, OFFSET, col, false, white(plane, uv, n, w, OFFSET));
+                } else {
+                    // built right here when the wear (or colour) changed
+                    long key = (long) java.util.Arrays.hashCode(worn) << 32 ^ (col & 0xFFFFFFFFL);
+                    InkMeshes.worn(out, uv, origin, key, (into, id, o) ->
+                            withFrame(plane, uv, n, () -> drawWorn(into, id, o, plane, uv, n, w, col, OFFSET, worn, s.id(), col)));
+                }
+                return true;
+            }
+            case ACTIVE -> {
+                if ((s.color() >>> 24 & 0xFF) == 1) {
+                    double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
+                    InkMeshes.layer(out, uv, origin, w * 2.6f, OFFSET * 0.6, withAlpha(s.color() & 0xFFFFFF, (int) (14 + 26 * breath)), true, white(plane, uv, n, w * 2.6f, OFFSET * 0.6));
+                    InkMeshes.layer(out, uv, origin, w, OFFSET * 1.4, withAlpha(mix(s.ink().color, s.color() & 0xFFFFFF, 0.15 + 0.15 * breath), 255), false, white(plane, uv, n, w, OFFSET * 1.4));
+                    return true;
+                }
+                if (worn != null) return false;
+                double since = time - (en.until() - en.duration());
+                double lit = en.duration() > 0 && since >= 0 ? Math.min(1, since / IGNITE) : 1;
+                if (lit < 1) return false;
+                double left = en.duration() > 0 ? Math.max(0, Math.min(1, (en.until() - time) / en.duration())) : 1;
+                double life = 0.25 + 0.75 * left;
+                if (left < 0.2) life *= 0.6 + 0.4 * Math.abs(Math.sin(time * 0.9));
+                double pulse = 0.75 + 0.25 * Math.sin(time * 0.25 + s.id());
+                int glow = withAlpha(s.color(), (int) (80 * pulse * life));
+                int core = withAlpha(mix(s.ink().color, brighten(s.color(), pulse), life), 255);
+                InkMeshes.layer(out, uv, origin, w * 3.5f, OFFSET * 0.6, glow, true, white(plane, uv, n, w * 3.5f, OFFSET * 0.6));
+                InkMeshes.layer(out, uv, origin, w, OFFSET * 1.4, core, false, white(plane, uv, n, w, OFFSET * 1.4));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A stroke's lines in white, for a kept layer drawn in its colour of the moment. */
+    private static InkMeshes.Build white(SurfacePlane plane, double[] uv, int n, float width, double offset) {
+        return (out, id, o) -> drawStrokeAt(out, id, o, plane, uv, n, width, 0xFFFFFFFF, offset);
+    }
+
+    private static boolean card;
+
+    /** Strokes others are drawing right now; with {@code far}, only those round its far window. */
+    private static void liveStrokes(VertexConsumer vc, Matrix4f pose, Vec3 cam, float w, com.fimkov.witchsatelier.client.portal.FarLook far) {
+        for (var live : LiveStrokes.all()) {
+            if (live.size() == 0) continue;
+            Vec3 at = seen(live.plane(), live.uv()[0], live.uv()[1], 0);
+            if (at.distanceToSqr(cam) > MAX_DIST_SQR || (far != null && !far.shows(at))) continue;
+            drawStroke(vc, pose, cam, live.plane(), live.uv(), live.size(), w, live.color(), OFFSET * 1.2);
+        }
+    }
+
     private static final double IGNITE = 16;
+
+    /** The level's view while drawing the glyphs in it; ink wholly outside it is not drawn. */
+    private static net.minecraft.client.renderer.culling.Frustum view;
+    private static final java.util.Map<double[], net.minecraft.world.phys.AABB> BOUNDS = new java.util.WeakHashMap<>();
+
+    /**
+     * The box round a stroke and all it may draw (its glow, worn smears and drips), kept per stroke; for ink on a moving
+     * ship, which this box does not follow, none (always drawn).
+     */
+    private static net.minecraft.world.phys.AABB bounds(SurfacePlane plane, double[] uv, int n, Vec3 seenStart) {
+        Vec3 start = plane.toWorld(uv[0], uv[1], 0);
+        if (seenStart.distanceToSqr(start) > 1e-8) return null;
+        net.minecraft.world.phys.AABB box = BOUNDS.get(uv);
+        if (box == null) {
+            double x0 = start.x, y0 = start.y, z0 = start.z, x1 = x0, y1 = y0, z1 = z0;
+            for (int i = 1; i < n; i++) {
+                Vec3 q = plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0);
+                x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); z0 = Math.min(z0, q.z);
+                x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); z1 = Math.max(z1, q.z);
+            }
+            BOUNDS.put(uv, box = new net.minecraft.world.phys.AABB(x0, y0, z0, x1, y1, z1).inflate(1));
+        }
+        return box;
+    }
 
     private static void ignite(VertexConsumer vc, Matrix4f pose, Vec3 cam, SurfacePlane plane, double[] uv, int n, float w,
                                int glow, int core, int ink, double frac) {

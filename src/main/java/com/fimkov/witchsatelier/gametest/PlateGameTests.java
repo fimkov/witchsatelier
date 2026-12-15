@@ -256,4 +256,27 @@ public final class PlateGameTests {
                 })
                 .thenSucceed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFireBeamOnAPlateBurnsNoBlocks(GameTestHelper h) {
+        floor(h);
+        for (int x = 2; x <= 8; x++) for (int y = 1; y <= 4; y++) h.setBlock(x, y, 1, Blocks.STONE);
+        h.setBlock(5, 1, 6, Blocks.STONE);
+        var be = plate(h, new BlockPos(5, 1, 5), AttachFace.WALL, Direction.NORTH, drawn("pillar_of_flame"));
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    if (!running(h, be)) h.fail("a Pillar of Flame fits on a plate");
+                })
+                .thenExecute(() -> {
+                    if (be.spell().program.form() != SpellProgram.Form.BEAM || be.spell().program.element() != Sigil.FIRE)
+                        h.fail("the plate should hold a fire beam: " + be.spell().program.summary());
+                    if (!be.spell().onPlate) h.fail("a plate's spell should know it is on a plate");
+                })
+                .thenExecuteAfter(70, () -> {
+                    for (int x = 0; x <= 10; x++) for (int y = 1; y <= 5; y++) for (int z = 0; z <= 10; z++)
+                        if (h.getBlockState(new BlockPos(x, y, z)).is(Blocks.FIRE)) h.fail("a plate's fire beam lit a block at " + x + " " + y + " " + z);
+                    be.douse();
+                })
+                .thenSucceed();
+    }
 }

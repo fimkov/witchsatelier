@@ -30,6 +30,7 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> ELEMENT_WIND = sound("element_wind");
     public static final DeferredHolder<SoundEvent, SoundEvent> ELEMENT_LIGHT = sound("element_light");
     public static final DeferredHolder<SoundEvent, SoundEvent> CLOTH_RUSTLE = sound("cloth_rustle");
+    public static final DeferredHolder<SoundEvent, SoundEvent> CORK_POP = sound("cork_pop");
 
     public static final DeferredHolder<SoundEvent, SoundEvent> BAD_APPLE = sound("bad_apple");
 

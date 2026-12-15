@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "witchsatelier:block/drawing_sheet"
+    },
+    "facing=east": {
+      "model": "witchsatelier:block/drawing_sheet",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "witchsatelier:block/drawing_sheet",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "witchsatelier:block/drawing_sheet",
+      "y": 270
+    }
+  }
+}

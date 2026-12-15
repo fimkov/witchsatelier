@@ -1,7 +1,6 @@
 package com.fimkov.witchsatelier.glyph.recognize;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 public final class PointCloud {
@@ -50,6 +49,13 @@ public final class PointCloud {
         return translateToCentroid(scale(pts));
     }
 
+    /** Points in a fine cloud, for telling close candidates apart (distances are scaled back to {@link #N} points). */
+    public static final int FINE = 72;
+
+    public static Pt[] normalizeFine(List<List<Pt>> strokes) {
+        return translateToCentroid(scale(resample(expandDots(strokes), FINE)));
+    }
+
     public static Pt[] rotate(Pt[] cloud, double angle) {
         Pt[] out = new Pt[cloud.length];
         for (int i = 0; i < cloud.length; i++) out[i] = cloud[i].rotate(angle);
@@ -64,36 +70,75 @@ public final class PointCloud {
         int n = a.length;
         double[] ax = new double[n], ay = new double[n], bx = new double[n], by = new double[n];
         for (int i = 0; i < n; i++) { ax[i] = a[i].x(); ay[i] = a[i].y(); bx[i] = b[i].x(); by[i] = b[i].y(); }
-        boolean[] matched = new boolean[n];
+        // a point is taken in this pass when its mark equals the pass number: no clearing between passes, which
+        // cost as much as the passes themselves, since most stop after a point or two once past the bound
+        int[] taken = new int[n];
+        int pass = 0;
+        // each point's nearest neighbour on the other side: no greedy match can be closer, so these give a floor
+        // under every pass, and a pass whose floor already reaches the best so far is skipped. A skipped pass
+        // could only have returned at least that best, so the result is exactly what the full search gives
+        // the neighbour itself is kept too: while it is still free, it is the very point the greedy search would take
+        double[] nearA = new double[n], nearB = new double[n];
+        int[] whoA = new int[n], whoB = new int[n];
+        java.util.Arrays.fill(nearA, Double.POSITIVE_INFINITY);
+        java.util.Arrays.fill(nearB, Double.POSITIVE_INFINITY);
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                double dx = ax[i] - bx[j], dy = ay[i] - by[j];
+                double d = dx * dx + dy * dy;
+                if (d < nearA[i]) { nearA[i] = d; whoA[i] = j; }
+                if (d < nearB[j]) { nearB[j] = d; whoB[j] = i; }
+            }
+        }
+        double[] sqA = nearA.clone(), sqB = nearB.clone();
+        for (int i = 0; i < n; i++) { nearA[i] = Math.sqrt(nearA[i]); nearB[i] = Math.sqrt(nearB[i]); }
+        double[] tail = new double[n + 1];
         int step = (int) Math.floor(Math.pow(n, 0.5));
         double min = bound;
         for (int i = 0; i < n; i += step) {
-            min = Math.min(min, cloudDistance(ax, ay, bx, by, i, min, matched));
-            min = Math.min(min, cloudDistance(bx, by, ax, ay, i, min, matched));
+            if (floor(nearA, i, tail) < min) min = Math.min(min, cloudDistance(ax, ay, bx, by, i, min, taken, ++pass, tail, whoA, sqA));
+            if (floor(nearB, i, tail) < min) min = Math.min(min, cloudDistance(bx, by, ax, ay, i, min, taken, ++pass, tail, whoB, sqB));
         }
         return min;
     }
 
-    private static double cloudDistance(double[] ax, double[] ay, double[] bx, double[] by, int start, double bound, boolean[] matched) {
+    /**
+     * The least a pass from {@code start} can sum to; fills {@code tail[k]} with the least the points from step
+     * {@code k} on can add. Shaved by a hair so rounding never skips a pass the full search would keep.
+     */
+    private static double floor(double[] near, int start, double[] tail) {
+        int n = near.length;
+        tail[n] = 0;
+        for (int k = n - 1; k >= 0; k--) tail[k] = tail[k + 1] + (1 - k / (double) n) * near[(start + k) % n];
+        for (int k = 0; k <= n; k++) tail[k] *= 1 - 1e-9;
+        return tail[0];
+    }
+
+    private static double cloudDistance(double[] ax, double[] ay, double[] bx, double[] by, int start, double bound, int[] taken, int pass, double[] tail, int[] who, double[] nearSq) {
         int n = ax.length;
-        Arrays.fill(matched, false);
         double sum = 0;
         int i = start;
         do {
-            int index = -1;
-            double min = Double.POSITIVE_INFINITY;
-            double px = ax[i], py = ay[i];
-            for (int j = 0; j < n; j++) {
-                if (!matched[j]) {
-                    double dx = px - bx[j], dy = py - by[j];
-                    double d = dx * dx + dy * dy;
-                    if (d < min) { min = d; index = j; }
+            int index = who[i];
+            double min = nearSq[i];
+            if (taken[index] == pass) {
+                index = -1;
+                min = Double.POSITIVE_INFINITY;
+                double px = ax[i], py = ay[i];
+                for (int j = 0; j < n; j++) {
+                    if (taken[j] != pass) {
+                        double dx = px - bx[j], dy = py - by[j];
+                        double d = dx * dx + dy * dy;
+                        if (d < min) { min = d; index = j; }
+                    }
                 }
             }
-            matched[index] = true;
+            taken[index] = pass;
             double weight = 1 - ((i - start + n) % n) / (double) n;
             sum += weight * Math.sqrt(min);
             if (sum >= bound) return sum;
+            int done = ((i - start + n) % n) + 1;
+            if (sum + tail[done] >= bound) return sum + tail[done];
             i = (i + 1) % n;
         } while (i != start);
         return sum;

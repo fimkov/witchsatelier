@@ -22,6 +22,42 @@ public final class SoleSketches {
     /** The soles' share of the page a ring is drawn at, as the boots' guide draws it. */
     public static final float SCALE = 0.82f;
 
+    /**
+     * Sylph shoes as they are drawn now, two seals: the flight seal under the forefoot (if {@code toe}) and a ring round
+     * the sigil of wind on the heels (if {@code heel}), at the sizes the plain soles' guides draw them.
+     */
+    public static List<float[]> twoSeals(boolean toe, boolean heel) {
+        PageKind.Soles soles = PageKind.Soles.PLAIN;
+        List<float[]> out = new ArrayList<>();
+        if (toe) {
+            GlyphSketch g = new GlyphSketch(new Pt(0, soles.toeCentre()), soles.toeRadius()).ring(0, 360).sigil(Sigil.WIND, 0.55)
+                    .signs(SignType.LEVITATION, 4, Orientation.OUTWARD, 0.28, 45);
+            out.addAll(split(g.strokes));
+        }
+        if (heel) {
+            // traced from the guide the drawing screen shows on the heels
+            double k = soles.heelRadius() / com.fimkov.witchsatelier.glyph.page.GlyphLibrary.OUTER_RADIUS;
+            List<double[]> g = new ArrayList<>();
+            for (var st : com.fimkov.witchsatelier.glyph.page.GlyphLibrary.fresh(com.fimkov.witchsatelier.glyph.page.GlyphLibrary.SYLPH_HEEL).strokes()) {
+                double[] d = new double[st.pts().length];
+                for (int i = 0; i + 1 < d.length; i += 2) { d[i] = st.pts()[i] * k; d[i + 1] = st.pts()[i + 1] * k + soles.heelCentre(); }
+                g.add(d);
+            }
+            out.addAll(split(g));
+        }
+        return out;
+    }
+
+    private static List<float[]> split(List<double[]> strokes) {
+        List<float[]> out = new ArrayList<>();
+        for (double[] d : strokes) {
+            float[] f = new float[d.length];
+            for (int i = 0; i < d.length; i++) f[i] = (float) d[i];
+            out.addAll(PageKind.splitForSoles(f, 1));
+        }
+        return out;
+    }
+
     /** A round ring and four Levitation signs evenly set, cleanly drawn. */
     public static List<float[]> neat() {
         GlyphSketch g = new GlyphSketch(new Pt(0, 0), 0.85).ring(0, 360).sigil(Sigil.WIND, 0.55)
@@ -34,6 +70,11 @@ public final class SoleSketches {
      * It still reads as flight, but nothing about it is neat.
      */
     public static List<float[]> sloppy() {
+        // drawn before the canon shapes (template version 1): shoes like these are on players' feet already
+        return Templates.readingAs(1, SoleSketches::sloppyNow);
+    }
+
+    private static List<float[]> sloppyNow() {
         List<double[]> strokes = new ArrayList<>();
         strokes.add(eggRing(0.85, 0.09, 0.03));
         GlyphSketch mid = new GlyphSketch(new Pt(0, 0), 0.85).sigil(Sigil.WIND, 0.55);
@@ -72,7 +113,7 @@ public final class SoleSketches {
     }
 
     private static List<double[]> sign(SignType type, double deg, double dist, double size, Random shake) {
-        var t = Templates.SIGNS.stream().filter(x -> x.sign() == type && !x.reversed()).findFirst().orElseThrow();
+        var t = Templates.signs().stream().filter(x -> x.sign() == type && !x.reversed()).findFirst().orElseThrow();
         double pos = Math.toRadians(deg), rot = pos - Math.PI / 2;
         Pt at = new Pt(Math.cos(pos) * dist, Math.sin(pos) * dist);
         List<double[]> out = new ArrayList<>();

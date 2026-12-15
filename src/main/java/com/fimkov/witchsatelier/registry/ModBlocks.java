@@ -2,7 +2,8 @@ package com.fimkov.witchsatelier.registry;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.ArcaneLensBlock;
-import com.fimkov.witchsatelier.block.DragonTeacupBlock;
+import com.fimkov.witchsatelier.block.DrawingSheetBlock;
+import com.fimkov.witchsatelier.block.DrawingSheetBlockEntity;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
@@ -11,11 +12,9 @@ import com.fimkov.witchsatelier.block.InkwellBlockEntity;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
 import com.fimkov.witchsatelier.block.PetrifiedClusterBlock;
 import com.fimkov.witchsatelier.block.PlantedRaincleaverBlock;
-import com.fimkov.witchsatelier.block.SealchairBlock;
 import com.fimkov.witchsatelier.block.StarBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
 import com.fimkov.witchsatelier.block.VoidBasinBlock;
-import com.fimkov.witchsatelier.block.sealed.BeastWardingTowerBlock;
 import com.fimkov.witchsatelier.block.sealed.SealedBlock;
 import com.fimkov.witchsatelier.block.sealed.WashingBarrelBlock;
 import com.fimkov.witchsatelier.windowway.WindowwayGapBlock;
@@ -61,23 +60,11 @@ public final class ModBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<InkwellBlockEntity>> INKWELL_BE = BLOCK_ENTITIES.register("inkwell",
             () -> BlockEntityType.Builder.of(InkwellBlockEntity::new, INKWELL.get()).build(null));
 
-    public static final DeferredBlock<BeastWardingTowerBlock> WARDING_TOWER = BLOCKS.registerBlock("beast_warding_tower",
-            BeastWardingTowerBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.BRICKS).noOcclusion().lightLevel(st -> st.getValue(SealedBlock.LIT) ? 7 : 0));
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BeastWardingTowerBlock.Entity>> WARDING_TOWER_BE =
-            BLOCK_ENTITIES.register("beast_warding_tower", () -> BlockEntityType.Builder.of(BeastWardingTowerBlock.Entity::new, WARDING_TOWER.get()).build(null));
 
     public static final DeferredBlock<WashingBarrelBlock> WASHING_BARREL = BLOCKS.registerBlock("washing_barrel",
             WashingBarrelBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WashingBarrelBlock.Entity>> WASHING_BARREL_BE =
             BLOCK_ENTITIES.register("washing_barrel", () -> BlockEntityType.Builder.of(WashingBarrelBlock.Entity::new, WASHING_BARREL.get()).build(null));
-
-    public static final DeferredBlock<SealchairBlock> SEALCHAIR = BLOCKS.registerBlock("sealchair",
-            SealchairBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOD)
-                    .strength(2f).sound(SoundType.WOOD).noOcclusion().ignitedByLava()
-                    .instrument(NoteBlockInstrument.BASS));
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SealchairBlock.Entity>> SEALCHAIR_BE =
-            BLOCK_ENTITIES.register("sealchair", () -> BlockEntityType.Builder.of(SealchairBlock.Entity::new, SEALCHAIR.get()).build(null));
 
     public static final DeferredBlock<ArcaneLensBlock> ARCANE_LENS = BLOCKS.registerBlock("arcane_lens",
             ArcaneLensBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS).strength(2f).sound(SoundType.AMETHYST).noOcclusion().lightLevel(s -> 4));
@@ -89,8 +76,6 @@ public final class ModBlocks {
 
                     .noOcclusion()
                     .lightLevel(st -> st.getValue(GlowstonePathBlock.LIT) ? 12 : 0));
-    public static final DeferredBlock<DragonTeacupBlock> DRAGON_TEACUP = BLOCKS.registerBlock("dragon_teacup",
-            DragonTeacupBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.FLOWER_POT).sound(SoundType.GLASS));
 
     public static final DeferredBlock<StatueBlock> STATUE = BLOCKS.registerBlock("statue",
             StatueBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).noOcclusion().strength(1.5f, 6f));
@@ -130,6 +115,12 @@ public final class ModBlocks {
                     .lightLevel(st -> st.getValue(GlyphPlateBlock.LIGHT)));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<GlyphPlateBlockEntity>> GLYPH_PLATE_BE =
             BLOCK_ENTITIES.register("glyph_plate", () -> BlockEntityType.Builder.of(GlyphPlateBlockEntity::new, GLYPH_PLATE.get()).build(null));
+
+    public static final DeferredBlock<DrawingSheetBlock> DRAWING_SHEET = BLOCKS.registerBlock("drawing_sheet",
+            DrawingSheetBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOL).strength(0.2f).sound(SoundType.WOOD)
+                    .noCollission().noOcclusion().ignitedByLava().pushReaction(PushReaction.DESTROY));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DrawingSheetBlockEntity>> DRAWING_SHEET_BE =
+            BLOCK_ENTITIES.register("drawing_sheet", () -> BlockEntityType.Builder.of(DrawingSheetBlockEntity::new, DRAWING_SHEET.get()).build(null));
 
     private ModBlocks() {}
 }

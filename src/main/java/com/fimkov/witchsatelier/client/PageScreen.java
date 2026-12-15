@@ -1,7 +1,10 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.block.DrawingSheetBlockEntity;
+import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
+import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.PageFlow;
@@ -9,7 +12,6 @@ import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.glyph.recognize.ImaginedRing;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
-import com.fimkov.witchsatelier.item.attire.ReinforcedSoles;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
@@ -19,6 +21,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderType;
@@ -33,6 +36,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -51,18 +55,40 @@ public class PageScreen extends Screen {
     private static final int EDGE = 0xFF6B4E2E;
 
     private final InteractionHand hand;
+    /** The Drawing Sheet this screen draws on where it lies, or null for a page held in {@link #hand}. */
+    private final BlockPos sheet;
     private int page;
     /** Which spread of the current entry's text is open, when the text runs on past one page. */
     private int part;
     private float[] cur = new float[512];
     private int count;
     private boolean drawing, erasing;
-    private long lastErase;
+    /** The rub under way: the brush's path not yet sent, in page units, and on which page. */
+    private final float[] rubPath = new float[PageService.MAX_RUB_POINTS * 2];
+    private int rubCount, rubFresh, rubPage;
+    private long lastRub;
+    /** How far the rubbing hand has travelled, which rocks it to and fro. */
+    private float rubTravel;
+    private double rubLastX, rubLastY;
     private long lastScratch;
+    /** Ink left for the stroke under way, in the same units the server charges, so a long stroke stops where the pen runs dry. */
+    private double budget;
+    private boolean dryWarned;
+    /** The pen cursor's tilt, -1..1, following the hand's sideways speed. */
+    private float lean;
+    private long leanNanos;
+    private double leanX;
+
+    /**
+     * The shortest move that adds a point: the same share of the line's width as on the ground, so a page
+     * stroke is as evenly spaced as a ground stroke and does not use the page's point allowance up faster.
+     */
+    private static final float STEP = (float) (PageService.PAGE_INK * ClientDrawing.STEP_PER_WIDTH);
 
     public PageScreen(InteractionHand hand) {
         super(Component.translatable("screen.witchsatelier.page"));
         this.hand = hand;
+        this.sheet = null;
         ItemStack st = stack();
         GlyphPages gp = st.get(ModComponents.GLYPH_PAGES.get());
         this.page = gp == null ? 0 : gp.current();
@@ -73,16 +99,77 @@ public class PageScreen extends Screen {
         this.page = page;
     }
 
+    /** Opens the Drawing Sheet lying at that place. */
+    public PageScreen(BlockPos sheet) {
+        super(Component.translatable("screen.witchsatelier.page"));
+        this.hand = InteractionHand.MAIN_HAND;
+        this.sheet = sheet.immutable();
+        this.page = 0;
+    }
+
     private ItemStack stack() {
+        if (sheet != null) return sheetStack();
         return Minecraft.getInstance().player.getItemInHand(hand);
     }
 
     private PageKind kind() {
+        if (sheet != null) return sheetEntity() == null ? null : PageKind.SHEET;
         return PageKind.of(stack());
     }
 
+    /**
+     * A book only read here (an old grimoire): its glyphs are lasting ink, copied by tracing them in the world, so the
+     * screen shows it held open to read, with no pen hand, rag, drawing cursor or stroke.
+     */
+    private boolean reading() {
+        PageKind k = kind();
+        return k != null && k.readOnly();
+    }
+
+    private GlyphPages.Page sheetPage;
+    private ItemStack sheetStack = ItemStack.EMPTY;
+
+    private DrawingSheetBlockEntity sheetEntity() {
+        var level = Minecraft.getInstance().level;
+        return sheet != null && level != null && level.getBlockEntity(sheet) instanceof DrawingSheetBlockEntity be ? be : null;
+    }
+
+    /**
+     * The sheet's page dressed as a held page, so the screen reads it as it reads any other. It is made again only when
+     * the sheet's page changes, which keeps the answered-on page of a stroke on its way the same object until then.
+     */
+    private ItemStack sheetStack() {
+        DrawingSheetBlockEntity be = sheetEntity();
+        if (be == null) return ItemStack.EMPTY;
+        if (sheetStack.isEmpty() || be.page() != sheetPage) {
+            sheetPage = be.page();
+            sheetStack = new ItemStack(ModItems.DRAWING_SHEET.get());
+            sheetStack.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.of(sheetPage), 0));
+        }
+        return sheetStack;
+    }
+
+    /** The drawing pose shows a page held in a hand; drawing on a sheet lying on a desk takes none. */
+    private void pose(byte state) {
+        if (sheet == null) PenPoses.local(hand, state);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (closing() && Util.getMillis() - closingAt >= CLOSE_MS) {
+            super.onClose();
+            return;
+        }
+        var player = Minecraft.getInstance().player;
+        if (sheet != null && (player == null || sheetEntity() == null || !player.canInteractWithBlock(sheet, 1.0))) onClose();
+    }
+
     private float radius() {
-        return Math.min(width, height) * 0.36f;
+        PageKind k = kind();
+        // armour and weapons are held a little further off, so the whole piece shows round the ring
+        float fit = k == PageKind.HELMET ? 0.5f : k == PageKind.CHESTPLATE ? 0.45f : k == PageKind.LEGGINGS ? 0.42f : k == PageKind.BLADE ? 0.62f : 1;
+        return Math.min(width, height) * 0.36f * fit;
     }
 
     private float[] toPage(double mx, double my) {
@@ -98,44 +185,10 @@ public class PageScreen extends Screen {
     private boolean onPage(float[] p) {
         PageKind k = kind();
         if (k == null || pageCount() == 0) return false;
-        if (k == PageKind.BOOTS) return PageKind.Soles.of(reinforced()).contains(p[0], p[1]);
+        if (k == PageKind.BOOTS) return PageKind.Soles.PLAIN.contains(p[0], p[1]);
+        // anywhere on the flat of the blade, so a stroke may run from one small ring into the next and link them
+        if (k == PageKind.BLADE) return Math.abs(p[1]) <= 0.56f && Math.abs(p[0]) <= 1.56f;
         return k.round ? p[0] * p[0] + p[1] * p[1] <= 1.0f : Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1;
-    }
-
-    /** Whether the shoes open here have reinforced soles, which are wider and longer to draw on. */
-    private boolean reinforced() {
-        return ReinforcedSoles.on(stack());
-    }
-
-    private void renderSoles(GuiGraphics g, float cx, float cy, float r) {
-        PageKind.Soles s = PageKind.Soles.of(reinforced());
-        float k = s.reach() / PageKind.Soles.PLAIN.reach();
-        int top = Math.round(cy - r * s.reach()), bottom = Math.round(cy + r * s.reach());
-        for (int py = top; py <= bottom; py++) {
-            float y = -(py - cy) / r;
-            float hw = s.halfWidth(y);
-            if (hw <= 0) continue;
-            boolean heel = y < -0.55f * k;
-            for (int side = -1; side <= 1; side += 2) {
-                float mid = cx + side * s.centre() * r;
-                int x0 = Math.round(mid - hw * r), x1 = Math.round(mid + hw * r);
-                g.fill(x0, py, x1, py + 1, s == PageKind.Soles.REINFORCED ? 0xFF8E8C7C : 0xFF5B3F2C);
-                int inset = Math.max(2, Math.round(r * 0.035f));
-                if (x1 - x0 > inset * 2 && s.halfWidth(y + inset / r) > 0 && s.halfWidth(y - inset / r) > 0) {
-                    g.fill(x0 + inset, py, x1 - inset, py + 1, heel ? 0xFFB29274 : 0xFFC9AB88);
-                }
-            }
-            if (Math.abs(y + 0.55f * k) < 0.6f / r) {
-                for (int side = -1; side <= 1; side += 2) {
-                    float mid = cx + side * s.centre() * r;
-                    g.fill(Math.round(mid - hw * r), py, Math.round(mid + hw * r), py + 1, 0xFF7A5A40);
-                }
-            }
-        }
-
-        for (int py = Math.round(cy - r * 0.9f * k); py < Math.round(cy + r * 0.9f * k); py += 6) {
-            g.fill(Math.round(cx) - 1, py, Math.round(cx) + 1, py + 3, 0x66FFF2D8);
-        }
     }
 
     @Override
@@ -145,49 +198,117 @@ public class PageScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, width, height, 0x55000000);
+        float shown = shown() * debugDim;
+        DrawSurface.blur(shown, partialTick);
+        DrawSurface.background(g, width, height, shown);
+    }
+
+    // ---- coming up and going away ------------------------------------------------------------------------------
+
+    private static final float OPEN_MS = 340, CLOSE_MS = 260;
+    private long openedAt = -1, closingAt = -1;
+
+    /**
+     * How far the screen is up, 0..1: the thing is lifted into view from below and the world behind softens as it comes,
+     * and both go back the same way when it is put away.
+     */
+    float shown() {
+        long now = Util.getMillis();
+        if (openedAt < 0) openedAt = now;
+        float up = Mth.clamp((now - openedAt) / OPEN_MS, 0, 1);
+        up = 1 - (1 - up) * (1 - up) * (1 - up);
+        if (closingAt < 0) return up;
+        float down = Mth.clamp((now - closingAt) / CLOSE_MS, 0, 1);
+        return Math.min(up, 1 - down * down);
+    }
+
+    private boolean closing() {
+        return closingAt >= 0;
     }
 
     @Override
+    public void onClose() {
+        if (closing()) return;
+        closingAt = Util.getMillis();
+    }
+
+    /** For the visual check's films: a call each frame before the screen is drawn, to move the pen as a hand would. */
+    public static java.util.function.Consumer<PageScreen> debugFrame;
+    /** For the harness: how much of the dimming and blur behind the screen is kept (1 in play). */
+    public static float debugDim = 1f;
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        if (debugMouseX >= 0) {
+            mouseX = debugMouseX;
+            mouseY = debugMouseY;
+        }
         super.render(g, mouseX, mouseY, partialTick);
         this.mouseX = mouseX;
         this.mouseY = mouseY;
+        if (debugFrame != null && !closing()) debugFrame.accept(this);
         PageKind k = kind();
+        // gone from the hand, or woken and no longer a thing to draw on: the screen goes away over the world
         if (k == null) { onClose(); return; }
-        if (erasing && Util.getMillis() - lastErase > 60) {
-            float[] p = toPage(mouseX, mouseY);
-            PacketDistributor.sendToServer(new Payloads.PageErase(hand, page, p[0], p[1]));
-            lastErase = Util.getMillis();
-        }
+        float up = shown();
+        g.pose().pushPose();
+        float sc = 0.9f + 0.1f * up;
+        g.pose().translate(width / 2f, height / 2f + (1 - up) * height * 0.55f, 0);
+        g.pose().scale(sc, sc, 1);
+        g.pose().translate(-width / 2f, -height / 2f, 0);
+        if (erasing && rubFresh > 0 && Util.getMillis() - lastRub > RUB_SEND_MS) sendRub();
+        // a rub or stroke on show lets go once the page has it, not only when the next answer comes: else a rub whose
+        // answer came before its page kept rubbing out, on screen, what was drawn over the same place afterwards
+        if (!rubs.isEmpty() || !pending.isEmpty()) settle(stack().get(ModComponents.GLYPH_PAGES.get()));
 
         float cx = width / 2f, cy = height / 2f, r = radius();
         if (k.book()) {
             r = Math.min(r, width / 4.5f);
             cx = width / 2f + r;
+            DrawSurface.shadowBox(g, width / 2f - 2.1f * r, cy - 1.1f * r, width / 2f + 2.1f * r, cy + 1.15f * r, r, false);
             renderBookBody(g, width / 2f, cy, r);
             renderExplanation(g, width / 2f - r, cy, r);
         }
 
+        if (k == PageKind.PALM_QUIRE && pageCount() > 0) renderNameSlip(g, cx, cy, r);
         String tex = k == PageKind.PLATE ? "page_plate" : k.round ? "page_round" : k == PageKind.BOOK || k.book() ? "page_book" : "page_square";
         int size = Math.round(r * 2);
         RenderSystem.enableBlend();
+        // where the hand that holds the thing takes it, at its left edge; none for the sheet lying on its desk
+        float holdX = Float.NaN, holdY = 0;
         if (k == PageKind.BOOTS) {
-            renderSoles(g, cx, cy, r);
+            DrawSurface.soles(g, cx, cy, r);
+            PageKind.Soles soles = PageKind.Soles.PLAIN;
+            holdX = cx - r * (soles.centre() + soles.halfWidth(-0.25f));
+            holdY = cy + r * 0.25f;
         } else if (k == PageKind.ARTIFACT) {
-            ItemStack it = stack();
-            boolean upright = it.getItem() instanceof TieredItem || it.is(ModItems.TENT_STAFF.get());
-            float big = r * (upright ? 2.5f : 2.1f);
-            g.pose().pushPose();
-            g.pose().translate(cx, cy, 0);
-            if (upright) g.pose().mulPose(Axis.ZP.rotationDegrees(-45));
-            g.pose().scale(big / 16f, big / 16f, 1f);
-            g.pose().translate(-8, -8, 0);
-            g.renderItem(it, 0, 0);
-            g.pose().popPose();
+            ArtifactFaces.Face face = ArtifactFaces.render(g, stack(), cx, cy, r);
+            holdX = cx + face.holdU() * r;
+            holdY = cy - face.holdV() * r;
+        } else if (k == PageKind.TOOL) {
+            ArtifactFaces.Face face = ToolFaces.render(g, stack(), cx, cy, r);
+            holdX = cx + face.holdU() * r;
+            holdY = cy - face.holdV() * r;
+        } else if (k.gear()) {
+            GearFaces.Face face = GearFaces.render(g, stack(), k, cx, cy, r);
+            holdX = cx + face.holdU() * r;
+            holdY = cy - face.holdV() * r;
         } else {
-            g.blit(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/" + tex + ".png"),
-                    Math.round(cx - r), Math.round(cy - r), size, size, 0, 0, 256, 256, 256, 256);
+            ResourceLocation texLoc = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/" + tex + ".png");
+            // the pages still to come show as the page's thickness; the quire's are under it, not a bar at its side
+            if (!k.book()) DrawSurface.underPage(g, texLoc, cx, cy, r, Math.min(6, Math.max(0, pageCount() - 1 - page) / 3));
+            g.blit(texLoc, Math.round(cx - r), Math.round(cy - r), size, size, 0, 0, 256, 256, 256, 256);
+            if (k.book()) {
+                holdX = width / 2f - 1.97f * r;
+                holdY = cy + r * 0.66f;
+            } else if (sheet == null) {
+                holdX = cx - r * (k.round ? 0.94f : 1f);
+                holdY = cy + r * (k.round ? 0.34f : 0.55f);
+            }
+            if (k != PageKind.PLATE) {
+                DrawSurface.paperOver(g, cx, cy, r, k.round);
+                if (k.book()) DrawSurface.paperOver(g, cx - 2 * r, cy, r, false);
+            }
         }
 
         g.pose().pushPose();
@@ -196,39 +317,140 @@ public class PageScreen extends Screen {
         VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
 
         var guide = Awakening.guideFor(stack());
-        if (guide != null) renderGuide(vc, m, guide, cx, cy, r, k == PageKind.BOOTS ? PageKind.Soles.of(reinforced()).guideScale() : 0);
+        guideButton = guide != null;
+        if (guide != null && !GuideToggle.shown(k)) guide = null;
+        if (guide != null && k == PageKind.BOOTS) {
+            // two seals: the flight seal under the forefoot, the small one that drives it on the heels
+            PageKind.Soles soles = PageKind.Soles.PLAIN;
+            renderSoleGuide(vc, m, guide, cx, cy, r, soles.toeRadius(), soles.toeCentre(), 1);
+            // the heel seal is small: drawn stronger, or it is lost on the darker heel leather
+            renderSoleGuide(vc, m, GlyphLibrary.SYLPH_HEEL, cx, cy, r, soles.heelRadius(), soles.heelCentre(), 2.2f);
+        } else if (guide != null) renderGuide(vc, m, guide, cx, cy, r, 0);
         if (k == PageKind.GRIMOIRE && isBasics()) renderAnatomy(g, vc, m, cx, cy, r);
         if (k == PageKind.GRIMOIRE && isEntry(GlyphLibrary.IMAGINED_RING)) renderImaginedDiagram(g, vc, m, cx, cy, r);
 
-        float w = (float) (PageService.PAGE_INK * r);
+        float w = (float) (PageService.PAGE_INK * r * k.nib());
         GlyphPages gp = stack().get(ModComponents.GLYPH_PAGES.get());
-        if (gp != null) {
-            for (GlyphPages.PageStroke s : gp.page(page).strokes()) {
-                line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, soleWorn(faded(s.ink().invisible ? 0x70503A90 : s.ink().color | 0xFF000000)));
-            }
+        settle(gp);
+        DrawingSheetBlockEntity onSheet = sheetEntity();
+        GlyphPages.Page shown = shownPage(gp);
+        if (gp != null && onSheet != null && onSheet.glow() != 0) {
+            int wash = (onSheet.glow() & 0xFFFFFF) | 0x50000000;
+            for (GlyphPages.PageStroke s : shown.strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f, wash);
+        }
+        boolean paper = k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.PLATE && k != PageKind.TOOL && !k.gear();
+        for (GlyphPages.PageStroke s : shown.strokes()) {
+            DrawSurface.inkLine(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()), paper);
+        }
+        for (Pending p : pending) {
+            if (p.page != page) continue;
+            for (float[] part : rubbedLater(p)) DrawSurface.inkLine(vc, m, part, part.length / 2, cx, cy, r, w, inkColor(p.ink), paper);
         }
         if (count > 0 && imagining) {
             g.pose().pushPose();
             g.pose().translate(0, -3, 0);
             Matrix4f lifted = g.pose().last().pose();
+            if (imaginedGuide != null) line(vc, lifted, imaginedGuide, imaginedGuide.length / 2, cx, cy, r, w * 0.6f, 0x40B8A8FF);
             line(vc, m, cur, count, cx, cy + 3, r, w * 0.7f, 0x203A2A1A);
             line(vc, lifted, cur, count, cx, cy, r, w * 2.2f, 0x389A84FF);
             line(vc, lifted, cur, count, cx, cy, r, w * 0.7f, 0xC0B4A4FF);
             g.pose().popPose();
         } else if (count > 0) {
-            line(vc, m, cur, count, cx, cy, r, w, ClientDrawing.currentInk().color | 0xFF000000);
+            DrawSurface.inkLine(vc, m, cur, count, cx, cy, r, w, inkColor(ClientDrawing.inkOf(pen())), paper);
         }
         g.flush();
         g.pose().popPose();
-        renderPenCursor(g, mouseX, mouseY);
+        // a book only read is held by both lower corners, under the text and the glyph, as at the chest
+        if (reading() && !Float.isNaN(holdX)) DrawSurface.readingHands(g, holdX, width / 2f + 1.97f * r, cy + r * 1.06f, width, height);
+        else if (!Float.isNaN(holdX)) DrawSurface.holdingHand(g, holdX, holdY, width, height);
+        if (guideButton) renderGuideButton(g, k, cx, cy, r, mouseX, mouseY);
+        updateLean(mouseX);
+        if (reading()) {
+            // read, not drawn in: no pen, no rag
+        } else if (erasing) renderRubCursor(g, mouseX, mouseY, r, 1);
+        else {
+            renderPenCursor(g, mouseX, mouseY);
+            // just sized, or Shift held to size it: the rag's circle shows under the pen, fading out
+            float since = (Util.getMillis() - sizedAt) / 900f;
+            float show = hasShiftDown() && !pen().isEmpty() && k.erasable ? 1 : since < 1 ? 1 - since * since : 0;
+            if (show > 0) renderRubCursor(g, mouseX, mouseY, r, show * 0.8f);
+        }
 
         if (k.book()) renderGutter(g, width / 2f, cy, r);
         int count = pageCount();
         if (count > 1) {
-            if (!k.book()) renderPageEdges(g, cx, cy, r, count, k.round);
+            if (!k.book() && !k.round) renderPageEdges(g, cx, cy, r, count, false);
             renderBookmark(g, k.book() ? cx - r * 1.6f : cx, cy, r, page + 1);
         }
         renderFlip(g, k, cx, cy, r);
+        if (reading()) renderReadingHint(g, cy, r, up);
+        g.pose().popPose();
+    }
+
+    /**
+     * The line over a book only read here: its glyphs are not drawn on in the screen but copied by tracing them in the
+     * world, the book held with a pen in the other hand. Above the book, or under it where there is no room above.
+     */
+    private void renderReadingHint(GuiGraphics g, float cy, float r, float up) {
+        int maxW = Math.max(120, Math.min(width - 16, Math.round(4.2f * r)));
+        List<FormattedCharSequence> lines = font.split(Component.translatable("screen.witchsatelier.grimoire.read_only"), maxW);
+        int step = font.lineHeight + 1, h = lines.size() * step;
+        int y = Math.round(cy - 1.1f * r) - 4 - h;
+        if (y < 2) y = Math.min(height - h - 2, Math.round(cy + 1.15f * r) + 4);
+        int alpha = Math.max(4, Math.round(0xE0 * up));
+        for (FormattedCharSequence line : lines) {
+            g.drawString(font, line, Math.round(width / 2f - font.width(line) / 2f), y, alpha << 24 | 0xF2E6CC, true);
+            y += step;
+        }
+    }
+
+    /** Whether the open thing has a guide to hide or show, and where its button is (x0, y0, x1, y1). */
+    private boolean guideButton;
+    private final int[] guideRect = new int[4];
+
+    /**
+     * The guide's switch: a small round tag at the upper right of the thing with a ring on it, lit when the guide shows
+     * and struck through when it is hidden. H does the same.
+     */
+    private void renderGuideButton(GuiGraphics g, PageKind k, float cx, float cy, float r, int mouseX, int mouseY) {
+        boolean on = GuideToggle.shown(k);
+        int s = Math.max(14, Math.round(r * 0.2f));
+        int x0 = Math.min(width - s - 4, Math.round(cx + r * 1.12f)), y0 = Math.max(4, Math.round(cy - r * 1.18f));
+        guideRect[0] = x0; guideRect[1] = y0; guideRect[2] = x0 + s; guideRect[3] = y0 + s;
+        boolean over = mouseX >= x0 && mouseX < x0 + s && mouseY >= y0 && mouseY < y0 + s;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 500);
+        Matrix4f m = g.pose().last().pose();
+        VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
+        float mx = x0 + s / 2f, my = y0 + s / 2f;
+        disc(vc, m, mx + 1, my + 1.5f, s / 2f, 0x60000000, 24);
+        disc(vc, m, mx, my, s / 2f, over ? 0xFF6E4A2C : 0xFF4E3420, 24);
+        disc(vc, m, mx, my, s / 2f - 1.5f, over ? 0xFFF4E8CC : 0xFFE6D6B2, 24);
+        int ink = on ? 0xFFC8902E : 0xFF8A7A66;
+        ring(vc, m, mx, my, s * 0.27f, Math.max(1.5f, s * 0.09f), ink, 24);
+        for (int i = 0; i < 4; i++) {
+            double a = Math.PI / 4 + i * Math.PI / 2;
+            disc(vc, m, mx + (float) Math.cos(a) * s * 0.27f, my + (float) Math.sin(a) * s * 0.27f, Math.max(1, s * 0.07f), ink, 8);
+        }
+        if (!on) {
+            float hw = Math.max(1f, s * 0.06f), d = s * 0.32f;
+            quad(vc, m, mx - d - hw, my - d + hw, mx + d - hw, my + d + hw, mx + d + hw, my + d - hw, mx - d + hw, my - d - hw, 0xFF7A2E22);
+        }
+        g.flush();
+        g.pose().popPose();
+        if (over) g.renderTooltip(font, Component.translatable(on ? "screen.witchsatelier.guide.hide" : "screen.witchsatelier.guide.show"), mouseX, mouseY);
+    }
+
+    /** The guide switch's middle on screen, or null when there is none (for the visual check's films). */
+    public int[] debugGuideButton() {
+        return guideButton ? new int[]{(guideRect[0] + guideRect[2]) / 2, (guideRect[1] + guideRect[3]) / 2} : null;
+    }
+
+    private void toggleGuide() {
+        PageKind k = kind();
+        if (k == null) return;
+        GuideToggle.toggle(k);
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.6f, 0.4f));
     }
 
     private static final long FLIP_MS = 420;
@@ -456,14 +678,19 @@ public class PageScreen extends Screen {
         }
         y += headingHeight(head.size(), part == 0);
         g.fill(x0, y - 3, x0 + w, y - 2, 0x553A2A1A);
-        int top = y, step = font.lineHeight + 1;
+        int top = y;
+        float step = (font.lineHeight + 1) * BODY_SCALE, ly = y;
         for (int i = span[0]; i < span[1]; i++) {
-            if (y > cy + r * 0.86f) break;
-            g.drawString(font, Language.getInstance().getVisualOrder(flow.lines().get(i)), x0, y, 0xFF3B2A1E, false);
-            y += step;
+            if (ly > cy + r * 0.86f) break;
+            g.pose().pushPose();
+            g.pose().translate(x0, ly, 0);
+            g.pose().scale(BODY_SCALE, BODY_SCALE, 1);
+            g.drawString(font, Language.getInstance().getVisualOrder(flow.lines().get(i)), 0, 0, 0xFF3B2A1E, false);
+            g.pose().popPose();
+            ly += step;
         }
         if (more) {
-            int slot = top + (Math.max(1, part == 0 ? flow.first() : flow.rest()) - 1) * step;
+            int slot = Math.round(top + (Math.max(1, part == 0 ? flow.first() : flow.rest()) - 1) * step);
             continuedMark(g, x0 + w, slot + font.lineHeight / 2f, r, 1);
         }
     }
@@ -476,6 +703,8 @@ public class PageScreen extends Screen {
     }
 
     private static final float TITLE_SCALE = 1.35f;
+    /** The grimoire's running text, a size up from the game's own so it reads on the page without peering. */
+    private static final float BODY_SCALE = 1.2f;
 
     /**
      * An entry's title wrapped to the page: large on its first spread, as a small running head on the
@@ -489,20 +718,21 @@ public class PageScreen extends Screen {
         return Math.round(font.lineHeight * (first ? TITLE_SCALE : 1f) * Math.max(1, lines)) + 6;
     }
 
-    private static int linesBetween(int y0, float limit, int step) {
+    private static int linesBetween(int y0, float limit, float step) {
         return y0 > limit ? 0 : (int) ((limit - y0) / step) + 1;
     }
 
     /** Wraps an entry's text with the real font at the current page size; called every frame, so a resize or a new GUI scale or language lays it out again. */
     private Flow flow(String entry) {
         float r = bookRadius(), cy = height / 2f, limit = cy + r * 0.86f;
-        int w = Math.round(r * 1.6f), top = Math.round(cy - r * 0.8f), step = font.lineHeight + 1;
+        int w = Math.round(r * 1.6f), top = Math.round(cy - r * 0.8f);
+        float step = (font.lineHeight + 1) * BODY_SCALE;
         Component title = Component.translatable("glyph.witchsatelier." + entry);
         int first = linesBetween(top + headingHeight(heading(title, w, true).size(), true), limit, step);
         int rest = linesBetween(top + headingHeight(heading(title, w, false).size(), false), limit, step);
         List<FormattedText> lines = new ArrayList<>();
         List<Boolean> hard = new ArrayList<>();
-        font.getSplitter().splitLines(Component.translatable("glyph.witchsatelier." + entry + ".desc"), w, Style.EMPTY, (t, wrapped) -> {
+        font.getSplitter().splitLines(Component.translatable("glyph.witchsatelier." + entry + ".desc"), Math.round(w / BODY_SCALE), Style.EMPTY, (t, wrapped) -> {
             lines.add(t);
             hard.add(!wrapped);
         });
@@ -527,8 +757,11 @@ public class PageScreen extends Screen {
 
     /** Ink on soles worn by flight fades toward the sole's leather (SoleWear), up to most of the way at the end. */
     private int soleWorn(int argb) {
-        if (kind() != PageKind.BOOTS) return argb;
-        double f = com.fimkov.witchsatelier.item.attire.SoleWear.fade(stack());
+        if (kind() == PageKind.TOOL) return ToolInk.worn(argb, com.fimkov.witchsatelier.glyph.page.ToolGlyphs.fade(stack()));
+        PageKind k = kind();
+        if (k != PageKind.BOOTS && (k == null || !k.gear())) return argb;
+        double f = k == PageKind.BOOTS ? com.fimkov.witchsatelier.item.attire.SoleWear.fade(stack())
+                : com.fimkov.witchsatelier.item.attire.GearWear.fade(stack());
         if (f <= 0) return argb;
         int sole = 0xFFC9AB88, out = argb & 0xFF000000;
         for (int sh = 0; sh <= 16; sh += 8) {
@@ -701,6 +934,19 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        if (closing()) return true;
+        if (guideButton && x >= guideRect[0] && x < guideRect[2] && y >= guideRect[1] && y < guideRect[3]) {
+            toggleGuide();
+            return true;
+        }
+        if (kind() == PageKind.PALM_QUIRE && pageCount() > 0) {
+            boolean onSlip = x >= slipRect[0] && x < slipRect[2] && y >= slipRect[1] && y < slipRect[3];
+            if (button == 0 && onSlip) {
+                if (naming == null) startNaming();
+                return true;
+            }
+            if (naming != null) keepName();
+        }
         if (kind() == PageKind.WITCH_GRIMOIRE && !contents && titleBox != null) {
             if (titleBox.isMouseOver(x, y) || notesBox.isMouseOver(x, y)) return super.mouseClicked(x, y, button);
             setFocused(null);
@@ -733,23 +979,38 @@ public class PageScreen extends Screen {
                 }
             }
         }
-        if (button == 0 && kind() != null && kind().readOnly()) return true;
+        if (reading()) return true;
         if (button == 0) {
             drawing = true;
             count = 0;
             laid = false;
             imagining = false;
+            budget = penBudget();
+            dryWarned = false;
+            if (!pen().isEmpty()) pose(DrawingPoses.STROKING);
             addPoint(x, y);
-        } else if (button == 1 && kind() != null && kind().erasable) {
+        } else if (button == 1 && kind() != null && kind().erasable && !drawing) {
+            if (pen().isEmpty()) {
+                Minecraft.getInstance().player.displayClientMessage(Component.translatable("screen.witchsatelier.page.no_pen_rub"), true);
+                return true;
+            }
             erasing = true;
+            rubCount = 0;
+            rubFresh = 0;
+            rubLastX = x;
+            rubLastY = y;
+            setCursorHidden(true);
+            addRubPoint(x, y);
         }
         return true;
     }
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (closing()) return true;
         if (!drawing && getFocused() != null) return super.mouseDragged(x, y, button, dx, dy);
         if (button == 0 && drawing) addPoint(x, y);
+        if (button == 1 && erasing) addRubPoint(x, y);
         return true;
     }
 
@@ -758,20 +1019,54 @@ public class PageScreen extends Screen {
         if (button == 0 && drawing) {
             drawing = false;
             send();
+            if (!pen().isEmpty()) pose(DrawingPoses.OPEN);
         }
-        if (button == 1) erasing = false;
+        if (button == 1 && erasing) {
+            addRubPoint(x, y);
+            sendRub();
+            erasing = false;
+            // the rag is lifted: nothing is left to carry on from (see LiveRub)
+            rubCount = 0;
+            rubVersion++;
+            setCursorHidden(true);
+        }
         if (!drawing) super.mouseReleased(x, y, button);
         return true;
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double sx, double sy) {
-        if (sy != 0) turn(sy > 0 ? -1 : 1);
+        if (closing()) return true;
+        if (naming != null) keepName();
+        if (sy == 0) return true;
+        // with the rag down, or Shift held, the wheel sizes the rag rather than turning the page
+        if (erasing || (hasShiftDown() && kind() != null && kind().erasable && !reading() && !pen().isEmpty())) {
+            if (erasing) sendRub();
+            rubRadius = Mth.clamp(rubRadius * (sy > 0 ? 1.15f : 1 / 1.15f), RUB_SMALLEST, PageService.RUB_MAX);
+            sizedAt = Util.getMillis();
+            return true;
+        }
+        turn(sy > 0 ? -1 : 1);
         return true;
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (closing()) return true;
+        if (naming != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) naming = null;
+            else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) keepName();
+            else if (key == GLFW.GLFW_KEY_BACKSPACE && !naming.isEmpty()) naming = naming.substring(0, naming.length() - 1);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_H && guideButton) {
+            toggleGuide();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_N && kind() == PageKind.PALM_QUIRE && pageCount() > 0) {
+            startNaming();
+            return true;
+        }
         if (writing()) {
             if (key == GLFW.GLFW_KEY_ESCAPE) {
                 setFocused(null);
@@ -793,23 +1088,221 @@ public class PageScreen extends Screen {
     }
 
     @Override
+    public boolean charTyped(char c, int mods) {
+        if (closing()) return true;
+        if (naming == null) return super.charTyped(c, mods);
+        if (c >= ' ' && c != 127 && naming.length() < PageService.QUIRE_NAME_MAX) naming += c;
+        return true;
+    }
+
+    // ---- a palm quire page's name, on a paper slip tucked under the page ----
+
+    /** The name being written on the slip, or null when not writing. */
+    private String naming;
+    private final int[] slipRect = new int[4];
+
+    private void startNaming() {
+        naming = PageService.quireName(stack(), page);
+    }
+
+    private void keepName() {
+        String name = naming == null ? "" : naming.strip();
+        naming = null;
+        if (name.equals(PageService.quireName(stack(), page))) return;
+        PacketDistributor.sendToServer(new Payloads.PageNote(hand, page, name, ""));
+    }
+
+    private void renderNameSlip(GuiGraphics g, float cx, float cy, float r) {
+        // a paper slip tucked under the page, its lower part showing with the page's name written large on it
+        float top = cy + r * 0.84f, bottom = cy + r * 1.3f, half = r * 0.55f, inset = r * 0.03f;
+        slipRect[0] = Math.round(cx - half);
+        slipRect[1] = Math.round(cy + r * 0.98f);
+        slipRect[2] = Math.round(cx + half);
+        slipRect[3] = Math.round(bottom);
+        Matrix4f m = g.pose().last().pose();
+        VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
+        quad(vc, m, cx - half + 2, top + 3, cx - half + inset + 2, bottom + 3, cx + half - inset + 2, bottom + 3, cx + half + 2, top + 3, 0x50000000);
+        quad(vc, m, cx - half - 1, top - 1, cx - half + inset - 1, bottom + 1, cx + half - inset + 1, bottom + 1, cx + half + 1, top - 1, 0xFF8A5A32);
+        quad(vc, m, cx - half, top, cx - half + inset, bottom, cx + half - inset, bottom, cx + half, top, 0xFFF2E6C6);
+        g.flush();
+        String name = naming != null ? naming : PageService.quireName(stack(), page);
+        boolean caret = naming != null && (Util.getMillis() / 500) % 2 == 0;
+        String shown = name + (caret ? "|" : naming != null ? " " : "");
+        Component text = name.isEmpty() && naming == null ? Component.translatable("screen.witchsatelier.quire.name_hint") : Component.literal(shown);
+        int tw = font.width(name.isEmpty() && naming == null ? text.getString() : name);
+        float room = half * 1.8f;
+        float scale = Math.max(1f, Math.min(1.6f, Math.min(room / Math.max(1, tw), (bottom - cy - r * 1.02f) * 0.8f / font.lineHeight)));
+        float ty = cy + r * 1.02f + (bottom - cy - r * 1.02f - font.lineHeight * scale) / 2f;
+        int color = name.isEmpty() && naming == null ? 0xB06A4A30 : 0xFF2E1E12;
+        g.pose().pushPose();
+        g.pose().translate(cx - tw * scale / 2f, ty, 0);
+        g.pose().scale(scale, scale, 1);
+        g.drawString(font, text, 0, 0, color, false);
+        g.pose().popPose();
+        if (naming != null) g.fill(Math.round(cx - half * 0.75f), Math.round(ty + font.lineHeight * scale + 1), Math.round(cx + half * 0.75f), Math.round(ty + font.lineHeight * scale + 2), 0x803B2A1E);
+    }
+
+    @Override
     public void removed() {
+        if (naming != null) keepName();
         if (drawing) send();
+        if (erasing) sendRub();
+        erasing = false;
+        rubCount = 0;
+        pose(DrawingPoses.NONE);
         flushNotes();
         setCursorHidden(false);
     }
 
+    /** Tilts the pen cursor with the hand's sideways speed, as the held pen sways while drawing on the ground. */
+    private void updateLean(int mouseX) {
+        long now = System.nanoTime();
+        float dt = leanNanos == 0 ? 0.016f : Math.min(0.1f, (now - leanNanos) / 1e9f);
+        leanNanos = now;
+        if (dt <= 0) return;
+        float speed = (float) ((mouseX - leanX) / dt / Math.max(1f, radius() * 4));
+        leanX = mouseX;
+        lean += (Mth.clamp(speed, -1, 1) - lean) * (1 - (float) Math.exp(-dt * 7));
+    }
+
     private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY) {
-        var player = Minecraft.getInstance().player;
-        ItemStack pen = ClientDrawing.heldPen(player);
-        if (pen.isEmpty()) return;
-        float scale = 2.2f;
+        ItemStack pen = pen();
+        // with no pen the finger draws, where there is anything to draw on
+        PageKind k = kind();
+        // a book only read takes no pen: the cursor stays the plain arrow and no hand follows it
+        if (k == null || k.readOnly()) return;
         float press = drawing ? 1.5f : 0f;
+        DrawSurface.penHand(g, pen, mouseX + press, mouseY + press, drawing, lean, shown(), width, height);
+    }
+
+    /** The rag's radius in page units: the wheel sizes it (Shift, or with the rag down), kept from screen to screen. */
+    static float rubRadius = 0.09f;
+    private static final float RUB_SMALLEST = 0.045f;
+    private long sizedAt = -10_000;
+    /** The rag cursor's look, for the visual check's variants: 0 inked ring, 1 cloth, 2 smudge. */
+    public static int rubLook = 0;
+
+    /**
+     * The rag on the page: where it rubs, {@code r} the page's radius on screen, {@code alpha} how strongly it shows
+     * (a fading preview while it is sized). It sways a little with how far it has travelled, never shakes.
+     */
+    private void renderRubCursor(GuiGraphics g, int mouseX, int mouseY, float r, float alpha) {
+        float rr = rubRadius * r;
         g.pose().pushPose();
-        g.pose().translate(mouseX - 0.5f * scale + press, mouseY - 15.5f * scale + press, 300);
-        g.pose().scale(scale, scale, 1);
-        g.renderItem(pen, 0, 0);
+        g.pose().translate(0, 0, 300);
+        Matrix4f m = g.pose().last().pose();
+        VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
+        float sway = (float) Math.sin(rubTravel * 0.06f) * 0.12f;
+        switch (rubLook) {
+            case 1 -> cloth(vc, m, mouseX, mouseY, rr, sway, alpha);
+            case 2 -> smudge(vc, m, mouseX, mouseY, rr, alpha);
+            default -> inkedRing(vc, m, mouseX, mouseY, rr, sway, alpha);
+        }
+        g.flush();
         g.pose().popPose();
+    }
+
+    private static int a(int argb, float alpha) {
+        return Math.round(((argb >>> 24) & 0xFF) * alpha) << 24 | (argb & 0xFFFFFF);
+    }
+
+    /** A pen-drawn ring, its stroke swelling and thinning as a hand draws, a faint wash inside and a tick at the middle. */
+    private static void inkedRing(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float sway, float alpha) {
+        disc(vc, m, cx, cy, rr, a(0x14F2E6D0, alpha), 48);
+        int seg = 56;
+        for (int i = 0; i < seg; i++) {
+            double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
+            float w = 0.8f + 0.7f * (float) (0.5 + 0.5 * Math.sin(a0 * 2 + 0.6));
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            float r0 = rr - w / 2, r1 = rr + w / 2;
+            quad(vc, m, cx + c1 * r1, cy + s1 * r1, cx + c0 * r1, cy + s0 * r1, cx + c0 * r0, cy + s0 * r0, cx + c1 * r0, cy + s1 * r0, a(0xB03A2A1A, alpha));
+        }
+        rect(vc, m, cx - 1.5f, cy - 0.5f, cx + 1.5f, cy + 0.5f, a(0x903A2A1A, alpha));
+        rect(vc, m, cx - 0.5f, cy - 1.5f, cx + 0.5f, cy + 1.5f, a(0x903A2A1A, alpha));
+    }
+
+    /** A crumpled bit of linen the rag's size: an uneven edge, a shadow under it and two soft folds across it. */
+    private static void cloth(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float sway, float alpha) {
+        int seg = 40;
+        float[] edge = new float[seg + 1];
+        for (int i = 0; i <= seg; i++) {
+            double t = i * Math.PI * 2 / seg;
+            edge[i] = rr * (float) (1 + 0.07 * Math.sin(t * 5 + 1.3) + 0.05 * Math.sin(t * 3 - 0.4));
+        }
+        for (int pass = 0; pass < 2; pass++) {
+            float ox = pass == 0 ? 1.5f : 0, oy = pass == 0 ? 2f : 0;
+            int col = pass == 0 ? a(0x303A2A1A, alpha) : a(0xE8EFE6D6, alpha);
+            for (int i = 0; i < seg; i++) {
+                double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
+                quad(vc, m, cx + ox, cy + oy, cx + ox + (float) Math.cos(a1) * edge[i + 1], cy + oy + (float) Math.sin(a1) * edge[i + 1],
+                        cx + ox + (float) Math.cos(a0) * edge[i], cy + oy + (float) Math.sin(a0) * edge[i], cx + ox, cy + oy, col);
+            }
+        }
+        for (int i = 0; i < seg; i++) {
+            double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            float e0 = edge[i], e1 = edge[i + 1];
+            quad(vc, m, cx + c1 * e1, cy + s1 * e1, cx + c0 * e0, cy + s0 * e0, cx + c0 * (e0 - 1), cy + s0 * (e0 - 1),
+                    cx + c1 * (e1 - 1), cy + s1 * (e1 - 1), a(0x907A6A58, alpha));
+        }
+        // two folds: soft lines across the cloth, turned with its sway
+        for (int f = 0; f < 2; f++) {
+            double ang = sway + 0.5 + f * 1.1;
+            float dx = (float) Math.cos(ang), dy = (float) Math.sin(ang), off = (f == 0 ? -0.25f : 0.3f) * rr;
+            float px = -dy * off, py = dx * off, len = rr * 0.7f;
+            quad(vc, m, cx + px - dx * len, cy + py - dy * len, cx + px - dx * len - dy, cy + py - dy * len + dx,
+                    cx + px + dx * len - dy, cy + py + dy * len + dx, cx + px + dx * len, cy + py + dy * len, a(0x509A8A76, alpha));
+        }
+    }
+
+    /** A soft grey smudge, darkest at its rim, the look of ink half rubbed away, and a thin edge to aim by. */
+    private static void smudge(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float alpha) {
+        for (int k = 5; k >= 1; k--) disc(vc, m, cx, cy, rr * k / 5f, a(0x0C3A2A1A, alpha), 48);
+        ring(vc, m, cx, cy, rr, 0.75f, a(0x803A2A1A, alpha), 56);
+    }
+
+    /** Adds a point to the rub under way, sending what it has once it holds as much as one rub may. */
+    private void addRubPoint(double x, double y) {
+        rubTravel += (float) Math.hypot(x - rubLastX, y - rubLastY);
+        rubLastX = x;
+        rubLastY = y;
+        float[] p = toPage(x, y);
+        if (Math.hypot(p[0], p[1]) > RUB_REACH) return;
+        if (rubCount > 0 && rubPage != page) {
+            sendRub();
+            rubCount = 0;
+        }
+        if (rubCount > 0) {
+            float du = p[0] - rubPath[rubCount * 2 - 2], dv = p[1] - rubPath[rubCount * 2 - 1];
+            float step = rubRadius * 0.25f;
+            if (du * du + dv * dv < step * step) return;
+        }
+        rubPage = page;
+        rubPath[rubCount * 2] = p[0];
+        rubPath[rubCount * 2 + 1] = p[1];
+        rubCount++;
+        rubFresh++;
+        rubVersion++;
+        if (rubCount >= PageService.MAX_RUB_POINTS) sendRub();
+    }
+
+    /**
+     * Sends the rub under way and keeps it on show as rubbed until the page that comes back has it, as a stroke is
+     * kept on show (see {@link Pending}); the last point stays to start the next rub, so a long rub is one unbroken
+     * path.
+     */
+    private void sendRub() {
+        lastRub = Util.getMillis();
+        if (rubCount == 0 || rubFresh == 0) return;
+        float[] path = Arrays.copyOf(rubPath, rubCount * 2);
+        rubs.add(new Rub(rubPage, path, rubRadius, ++sent));
+        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetRub(sheet, rubRadius, path)
+                : new Payloads.PageRub(hand, rubPage, rubRadius, path));
+        rubPath[0] = path[path.length - 2];
+        rubPath[1] = path[path.length - 1];
+        rubCount = 1;
+        rubFresh = 0;
+        rubVersion++;
     }
 
     @Override
@@ -820,7 +1313,9 @@ public class PageScreen extends Screen {
             PacketDistributor.sendToServer(new Payloads.PageTurn(hand, page));
         }
         if (kind() == PageKind.WITCH_GRIMOIRE) makeNoteBoxes();
-        setCursorHidden(!ClientDrawing.heldPen(Minecraft.getInstance().player).isEmpty());
+        PageKind k = kind();
+        setCursorHidden(k != null && !k.readOnly());
+        if (k != null && !k.readOnly() && !pen().isEmpty()) pose(DrawingPoses.OPEN);
     }
 
     private static void setCursorHidden(boolean hidden) {
@@ -833,6 +1328,63 @@ public class PageScreen extends Screen {
 
     public void debugTurn(int d) {
         turn(d);
+    }
+
+    /** The hand the page is held in, or null for a Drawing Sheet lying on a block; for the reading pose ({@link BookAnim}). */
+    public InteractionHand heldHand() {
+        return sheet == null ? hand : null;
+    }
+
+    /** Where the cursor is, in page units of the page drawn on (-1..1 across it); for the reading pose. */
+    public float[] cursorPage() {
+        return toPage(mouseX, mouseY);
+    }
+
+    /** Whether a stroke is going down now; for the reading pose. */
+    public boolean strokeDown() {
+        return drawing;
+    }
+
+    /** Moves the cursor as a hand would, for the visual check; with {@code down} a stroke is under way there. */
+    public void debugCursor(float u, float v, boolean down) {
+        PageKind k = kind();
+        float r = radius(), cx = width / 2f;
+        if (k != null && k.book()) {
+            r = Math.min(r, width / 4.5f);
+            cx = width / 2f + r;
+        }
+        double x = cx + u * r, y = height / 2.0 - v * r;
+        if (down && !drawing) mouseClicked(x, y, 0);
+        else if (down) mouseDragged(x, y, 0, 0, 0);
+        else if (drawing) mouseReleased(x, y, 0);
+        debugMouseX = (int) Math.round(x);
+        debugMouseY = (int) Math.round(y);
+    }
+
+    private int debugMouseX = -1, debugMouseY;
+
+    /** Rubs along a path given in page units, as a right-drag does, and keeps the brush down at its end, for the visual check. */
+    public static void debugRubRadius(float r) {
+        rubRadius = r;
+    }
+
+    public void debugRub(float[] path) {
+        PageKind k = kind();
+        float r = radius(), cx = width / 2f;
+        if (k != null && k.book()) {
+            r = Math.min(r, width / 4.5f);
+            cx = width / 2f + r;
+        }
+        double px = 0, py = 0;
+        for (int i = 0; i + 1 < path.length; i += 2) {
+            double x = cx + path[i] * r, y = height / 2.0 - path[i + 1] * r;
+            if (i == 0) mouseClicked(x, y, 1);
+            else mouseDragged(x, y, 1, x - px, y - py);
+            px = x;
+            py = y;
+        }
+        debugMouseX = (int) Math.round(px);
+        debugMouseY = (int) Math.round(py);
     }
 
     /** Opens one spread of the current entry's text, for the visual check; false when the entry has no such spread. */
@@ -868,6 +1420,7 @@ public class PageScreen extends Screen {
      * and kept on the item); the spread is the screen's own and starts at the first one on reopening.
      */
     private void turn(int d) {
+        if (naming != null) keepName();
         if (Math.abs(d) != 1) {
             jump(Math.floorMod(page + d, Math.max(1, pageCount())));
             return;
@@ -914,6 +1467,7 @@ public class PageScreen extends Screen {
     private void flip(int d) {
         flipStart = Util.getMillis();
         flipDir = d;
+        if (sheet == null) BookAnim.turned(d);
         var pl = Minecraft.getInstance().player;
         if (pl != null) pl.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.5f, 0.9f + pl.getRandom().nextFloat() * 0.25f);
     }
@@ -1018,11 +1572,23 @@ public class PageScreen extends Screen {
             if (count > 0) send();
             return;
         }
+        double seg = 0;
         if (count > 0) {
             float du = p[0] - cur[(count - 1) * 2], dv = p[1] - cur[(count - 1) * 2 + 1];
-            if (du * du + dv * dv < 0.004f * 0.004f) return;
+            float step = STEP * kind().nib();
+            if (du * du + dv * dv < step * step) return;
+            seg = Math.sqrt(du * du + dv * dv);
         }
         if (imagining && count >= 4000) return;
+        double cost = seg * kind().scale * GlyphService.INK_PER_BLOCK;
+        if (cost > budget) {
+            if (!dryWarned) {
+                Minecraft.getInstance().player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
+                dryWarned = true;
+            }
+            return;
+        }
+        if (!imagining) budget -= cost;
         if (count * 2 + 2 > cur.length) cur = Arrays.copyOf(cur, cur.length * 2);
         cur[count * 2] = p[0];
         cur[count * 2 + 1] = p[1];
@@ -1031,17 +1597,22 @@ public class PageScreen extends Screen {
             double[] xy = new double[count * 2];
             for (int i = 0; i < xy.length; i++) xy[i] = cur[i];
             imagining = ImaginedRing.noticed(xy, count, 0.12, 1.3);
+            if (imagining) {
+                imaginedGuide = floats(ImaginedRing.guide(xy, count, 96));
+                budget = penBudget();
+            }
         }
         if (imagining && count % 3 == 0) {
             double[] xy = new double[count * 2];
             for (int i = 0; i < xy.length; i++) xy[i] = cur[i];
             if (ImaginedRing.circledTwice(xy, count)) layImaginedRing();
+            else imaginedGuide = floats(ImaginedRing.guide(xy, count, 96));
         }
 
-        if (Util.getMillis() - lastScratch > 140) {
+        if (Util.getMillis() - lastScratch > 120) {
             lastScratch = Util.getMillis();
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
-                    ModSounds.QUILL_SCRATCH.get(), 0.9f + (float) Math.random() * 0.2f, 0.35f));
+                    ModSounds.QUILL_SCRATCH.get(), 0.85f + (float) Math.random() * 0.3f, 0.35f));
         }
         if (count >= 2000 && !imagining) {
             float lu = cur[(count - 1) * 2], lv = cur[(count - 1) * 2 + 1];
@@ -1052,19 +1623,39 @@ public class PageScreen extends Screen {
         }
     }
 
+    /** The pen that draws here: carried anywhere, the off hand's first (see {@link com.fimkov.witchsatelier.item.InkPenItem#pagePenSlot}). */
+    private static ItemStack pen() {
+        return ClientDrawing.pagePen(Minecraft.getInstance().player);
+    }
+
+    /**
+     * The ink the pen can still lay down, less what the strokes still on their way will cost; without a pen the
+     * stroke is drawn and refused on release, as before.
+     */
+    private double penBudget() {
+        var player = Minecraft.getInstance().player;
+        ItemStack pen = pen();
+        if (pen.isEmpty()) return Double.MAX_VALUE;
+        double owed = 0;
+        for (Pending p : pending) owed += p.cost;
+        return Math.max(0, ClientDrawing.inkAvailable(player, pen) - owed);
+    }
+
     private void send() {
         if (count > 0) {
             var player = Minecraft.getInstance().player;
-            if (ClientDrawing.heldPen(player).isEmpty()) {
+            ItemStack pen = pen();
+            if (pen.isEmpty()) {
                 player.displayClientMessage(Component.translatable("screen.witchsatelier.page.no_pen"), true);
-            } else if (ClientDrawing.inkAvailable(player) <= 0) {
+            } else if (ClientDrawing.inkAvailable(player, pen) <= 0) {
                 player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
             } else {
-                PacketDistributor.sendToServer(new Payloads.PageStroke(hand, page, Arrays.copyOf(cur, count * 2)));
+                sendStroke(Arrays.copyOf(cur, count * 2), ClientDrawing.inkOf(pen));
             }
         }
         count = 0;
         imagining = false;
+        imaginedGuide = null;
     }
 
     private void layImaginedRing() {
@@ -1074,17 +1665,232 @@ public class PageScreen extends Screen {
         double[] ring = ImaginedRing.trueRing(xy, count, 0.12, 1.3, 0.07, 0.02);
         count = 0;
         imagining = false;
+        imaginedGuide = null;
         laid = true;
-        if (ring == null || ClientDrawing.heldPen(player).isEmpty() || ClientDrawing.inkAvailable(player) <= 0) return;
+        ItemStack pen = pen();
+        if (ring == null || pen.isEmpty() || ClientDrawing.inkAvailable(player, pen) <= 0) return;
         float[] pts = new float[ring.length];
         for (int i = 0; i < ring.length; i++) pts[i] = (float) ring[i];
         player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.4f, 1.7f);
-        PacketDistributor.sendToServer(new Payloads.PageStroke(hand, page, pts));
+        sendStroke(pts, ClientDrawing.inkOf(pen));
+    }
+
+    /**
+     * A finished stroke, sent and kept on show as drawn until the page that comes back holds it, so the ink never
+     * blinks out while the server takes it in. It goes when the server refuses it, when the page it was drawn on
+     * was spent with it (a cast turned or burned the page) once that page arrives, or, should no answer come,
+     * after a while, so no ghost ink stays.
+     */
+    private static final class Pending {
+        final int page;
+        final float[] pts;
+        final InkType ink;
+        final int key;
+        final double cost;
+        final int seq;
+        final long sentAt;
+        byte answer = -1;
+        long answeredAt;
+        GlyphPages answeredOn;
+
+        Pending(int page, float[] pts, InkType ink, double cost, int seq) {
+            this.page = page;
+            this.pts = pts;
+            this.ink = ink;
+            this.key = Payloads.StrokeAck.keyOf(pts);
+            this.cost = cost;
+            this.seq = seq;
+            this.sentAt = Util.getMillis();
+        }
+    }
+
+    /**
+     * A rub sent from this screen, kept on show as rubbed until the page that comes back has been rubbed by the
+     * server, in the same way as {@link Pending}: so the ink goes at once and does not blink back while the server
+     * works. It goes when the server answers that it took nothing, once the page after its answer arrives, or, should
+     * no answer come, after a while.
+     */
+    private static final class Rub {
+        final int page;
+        final float[] path;
+        final float radius;
+        final int key;
+        final int seq;
+        final long sentAt;
+        byte answer = -1;
+        long answeredAt;
+        GlyphPages answeredOn;
+
+        Rub(int page, float[] path, float radius, int seq) {
+            this.page = page;
+            this.path = path;
+            this.radius = radius;
+            this.key = Payloads.StrokeAck.keyOf(path);
+            this.seq = seq;
+            this.sentAt = Util.getMillis();
+        }
+    }
+
+    private final List<Rub> rubs = new ArrayList<>();
+    /** Strokes and rubs are numbered as they are sent, so a rub is shown over the strokes drawn before it only. */
+    private int sent;
+    /** Bumped whenever the rubs on show change, so the rubbed page is worked out again only then. */
+    private int rubVersion;
+    private GlyphPages.Page shownFrom, shown;
+    private int shownVersion = -1, shownOn = -1;
+    private boolean shownLive;
+    private static final long RUB_SEND_MS = 50;
+    /** How far off the page's middle a rub still counts, in page radii; the server takes points this far out. */
+    private static final double RUB_REACH = 1.5;
+
+    /** The open page as it is shown: the server's page, with the rubs not yet come back from it already done. */
+    private GlyphPages.Page shownPage(GlyphPages gp) {
+        GlyphPages.Page base = gp == null ? GlyphPages.Page.EMPTY : gp.page(page);
+        boolean live = LiveRub.shown(erasing, rubCount, rubPage, page);
+        boolean any = live;
+        for (Rub r : rubs) any |= r.page == page;
+        if (!any || base.isEmpty()) return base;
+        if (base == shownFrom && shownVersion == rubVersion && shownOn == page && shownLive == live) return shown;
+        GlyphPages.Page out = base;
+        for (Rub r : rubs) {
+            if (r.page != page) continue;
+            GlyphPages.Page next = PageService.rubbed(out, r.path, r.radius);
+            if (next != null) out = next;
+        }
+        if (live) {
+            GlyphPages.Page next = PageService.rubbed(out, Arrays.copyOf(rubPath, rubCount * 2), rubRadius);
+            if (next != null) out = next;
+        }
+        shownFrom = base;
+        shownLive = live;
+        shownVersion = rubVersion;
+        shownOn = page;
+        shown = out;
+        return out;
+    }
+
+    /** What is shown of a stroke on its way: rubbed by the rubs sent after it, as the server will rub it. */
+    private List<float[]> rubbedLater(Pending p) {
+        GlyphPages.Page left = null;
+        for (Rub r : rubs) {
+            if (r.page != p.page || r.seq < p.seq) continue;
+            GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left, r.path, r.radius);
+            if (next != null) left = next;
+        }
+        if (LiveRub.shown(erasing, rubCount, rubPage, p.page)) {
+            GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left,
+                    Arrays.copyOf(rubPath, rubCount * 2), rubRadius);
+            if (next != null) left = next;
+        }
+        if (left == null) return List.of(p.pts);
+        List<float[]> parts = new ArrayList<>();
+        for (GlyphPages.PageStroke s : left.strokes()) parts.add(s.pts());
+        return parts;
+    }
+
+    private final List<Pending> pending = new ArrayList<>();
+    /** How long an unanswered stroke stays: long with a server that answers (a lost answer only), short with one that does not. */
+    private static final long ANSWER_WAIT_MS = 8000, NO_ANSWER_MS = 2500;
+    /** How long a stroke the server kept, or spent with its page, waits for the page to come back. */
+    private static final long KEPT_WAIT_MS = 2500, TAKEN_WAIT_MS = 600;
+
+    private void sendStroke(float[] pts, InkType ink) {
+        PageKind k = kind();
+        double len = 0;
+        for (int i = 2; i + 1 < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+        double cost = Math.max(1, Math.ceil(len * (k == null ? 1 : k.scale) * GlyphService.INK_PER_BLOCK));
+        pending.add(new Pending(page, pts, ink, cost, ++sent));
+        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetStroke(sheet, pts) : new Payloads.PageStroke(hand, page, pts));
+    }
+
+    /** The server answered for a stroke sent from this screen. */
+    public void acked(int key, byte result) {
+        GlyphPages gp = stack().get(ModComponents.GLYPH_PAGES.get());
+        for (Pending p : pending) {
+            if (p.key != key || p.answer >= 0) continue;
+            p.answer = result;
+            p.answeredAt = Util.getMillis();
+            p.answeredOn = gp;
+            settle(gp);
+            return;
+        }
+        for (Rub r : rubs) {
+            if (r.key != key || r.answer >= 0) continue;
+            r.answer = result;
+            r.answeredAt = Util.getMillis();
+            r.answeredOn = gp;
+            break;
+        }
+        settle(gp);
+    }
+
+    /** Drops the strokes on show that the page now holds, or that will not come. */
+    private void settle(GlyphPages gp) {
+        settleRubs(gp);
+        if (pending.isEmpty()) return;
+        // the server takes strokes in the order they were sent: once it holds one, every earlier one has been answered
+        int last = -1;
+        for (int i = 0; i < pending.size(); i++) if (holds(gp, pending.get(i))) last = i;
+        if (last >= 0) pending.subList(0, last + 1).clear();
+        long now = Util.getMillis();
+        var conn = Minecraft.getInstance().getConnection();
+        long unanswered = conn != null && conn.hasChannel(Payloads.StrokeAck.TYPE) ? ANSWER_WAIT_MS : NO_ANSWER_MS;
+        pending.removeIf(p -> switch (p.answer) {
+            case Payloads.StrokeAck.REFUSED -> true;
+            // the page that came back after the answer no longer holds it (rubbed out, torn out), or never came
+            case Payloads.StrokeAck.KEPT -> gp != p.answeredOn || now - p.answeredAt > KEPT_WAIT_MS;
+            // spent with its page: it goes together with the rest of the page, when that page arrives
+            case Payloads.StrokeAck.TAKEN -> gp != p.answeredOn || now - p.answeredAt > TAKEN_WAIT_MS;
+            default -> now - p.sentAt > unanswered;
+        });
+    }
+
+    /** Drops the rubs on show that the page has now been rubbed by, or that will not come. */
+    private void settleRubs(GlyphPages gp) {
+        if (rubs.isEmpty()) return;
+        long now = Util.getMillis();
+        var conn = Minecraft.getInstance().getConnection();
+        long unanswered = conn != null && conn.hasChannel(Payloads.StrokeAck.TYPE) ? ANSWER_WAIT_MS : NO_ANSWER_MS;
+        boolean gone = rubs.removeIf(r -> switch (r.answer) {
+            // it took nothing: nothing of it is to come
+            case Payloads.StrokeAck.REFUSED -> true;
+            // the page sent after the answer has been rubbed by it
+            case Payloads.StrokeAck.KEPT -> gp != r.answeredOn || now - r.answeredAt > KEPT_WAIT_MS;
+            default -> now - r.sentAt > unanswered;
+        });
+        if (gone) rubVersion++;
+    }
+
+    private static boolean holds(GlyphPages gp, Pending p) {
+        if (gp == null || p.page >= gp.pages().size()) return false;
+        for (GlyphPages.PageStroke s : gp.page(p.page).strokes()) if (Arrays.equals(s.pts(), p.pts)) return true;
+        return false;
+    }
+
+    /** How ink of that kind shows on this page, as drawn and as kept alike, so a line does not change as it is taken in. */
+    private int inkColor(InkType ink) {
+        return soleWorn(faded(ink.invisible ? 0x70503A90 : ink.color | 0xFF000000));
     }
 
     private boolean laid;
 
     private boolean imagining;
+
+    /** The whole circle the ring being imagined is heading for, shown faintly to trace as on the ground; null when none. */
+    private float[] imaginedGuide;
+
+    private static float[] floats(double[] d) {
+        if (d == null) return null;
+        float[] f = new float[d.length];
+        for (int i = 0; i < d.length; i++) f[i] = (float) d[i];
+        return f;
+    }
+
+    /**
+     * The guide's glow and line widths in pen widths. A wide glow smeared a sign's small spiral and strokes into one
+     * blob, which could only be traced as a blob that reads as no sign at all.
+     */
+    private static final float GUIDE_GLOW = 1.7f, GUIDE_LINE = 0.6f;
 
     /** Draws the guide glyph; {@code soles} is the share of the page it spans when spread over a pair of soles, or 0 on a page. */
     private static void renderGuide(VertexConsumer vc, Matrix4f m, GlyphLibrary.Recipe guide, float cx, float cy, float r, float soles) {
@@ -1093,13 +1899,30 @@ public class PageScreen extends Screen {
         int a = (int) (60 + 30 * Math.sin(t * 2.2));
         for (var s : GlyphLibrary.fresh(guide).strokes()) {
             for (float[] part : soles > 0 ? PageKind.splitForSoles(s.pts(), soles) : List.of(s.pts())) {
-                line(vc, m, part, part.length / 2, cx, cy, r, w * 3.2f, (a / 4) << 24 | 0xE8C46A);
-                line(vc, m, part, part.length / 2, cx, cy, r, w * 0.9f, a << 24 | 0xB8862E);
+                line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_GLOW, (a / 4) << 24 | 0xE8C46A);
+                line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_LINE, a << 24 | 0xB8862E);
             }
         }
     }
 
-    private static void line(VertexConsumer vc, Matrix4f m, float[] pts, int n, float cx, float cy, float r, float w, int argb) {
+    /** A guide glyph on the soles, its ring {@code radius} round ({@code y}, 0) of the joined soles, split over the two. */
+    private static void renderSoleGuide(VertexConsumer vc, Matrix4f m, GlyphLibrary.Recipe guide, float cx, float cy, float r,
+                                        float radius, float y, float strength) {
+        float w = (float) (PageService.PAGE_INK * r) * (strength > 1 ? 0.8f : 1f);
+        double t = Util.getMillis() / 1000.0;
+        int a = Math.min(255, (int) ((60 + 30 * Math.sin(t * 2.2)) * strength));
+        float k = (float) (radius / GlyphLibrary.OUTER_RADIUS);
+        for (var s : GlyphLibrary.fresh(guide).strokes()) {
+            float[] p = s.pts().clone();
+            for (int i = 0; i + 1 < p.length; i += 2) { p[i] *= k; p[i + 1] = p[i + 1] * k + y; }
+            for (float[] part : PageKind.splitForSoles(p, 1)) {
+                line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_GLOW, (a / 4) << 24 | 0xE8C46A);
+                line(vc, m, part, part.length / 2, cx, cy, r, w * GUIDE_LINE, a << 24 | 0xB8862E);
+            }
+        }
+    }
+
+    static void line(VertexConsumer vc, Matrix4f m, float[] pts, int n, float cx, float cy, float r, float w, int argb) {
         float hw = Math.max(1f, w / 2);
 
         for (int i = 0; i < n; i++) disc(vc, m, cx + pts[i * 2] * r, cy - pts[i * 2 + 1] * r, hw, argb, 10);
@@ -1121,7 +1944,7 @@ public class PageScreen extends Screen {
         disc(vc, m, cx, cy, r, argb, 64);
     }
 
-    private static void disc(VertexConsumer vc, Matrix4f m, float cx, float cy, float r, int argb, int seg) {
+    static void disc(VertexConsumer vc, Matrix4f m, float cx, float cy, float r, int argb, int seg) {
         for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
             quad(vc, m, cx, cy, cx + (float) Math.cos(a1) * r, cy + (float) Math.sin(a1) * r,
@@ -1129,11 +1952,21 @@ public class PageScreen extends Screen {
         }
     }
 
+    /** A circle's outline {@code w} wide. */
+    private static void ring(VertexConsumer vc, Matrix4f m, float cx, float cy, float r, float w, int argb, int seg) {
+        float r0 = Math.max(0, r - w / 2), r1 = r + w / 2;
+        for (int i = 0; i < seg; i++) {
+            double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            quad(vc, m, cx + c1 * r1, cy + s1 * r1, cx + c0 * r1, cy + s0 * r1, cx + c0 * r0, cy + s0 * r0, cx + c1 * r0, cy + s1 * r0, argb);
+        }
+    }
+
     private static void rect(VertexConsumer vc, Matrix4f m, float x0, float y0, float x1, float y1, int argb) {
         quad(vc, m, x0, y0, x0, y1, x1, y1, x1, y0, argb);
     }
 
-    private static void quad(VertexConsumer vc, Matrix4f m, float ax, float ay, float bx, float by, float cx, float cy,
+    static void quad(VertexConsumer vc, Matrix4f m, float ax, float ay, float bx, float by, float cx, float cy,
                              float dx, float dy, int argb) {
         vc.addVertex(m, ax, ay, 0).setColor(argb);
         vc.addVertex(m, bx, by, 0).setColor(argb);

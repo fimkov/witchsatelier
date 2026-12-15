@@ -35,6 +35,7 @@ bin/
 ### Minecraft Modding ###
 run/
 run-gametest/
+run-gametest-create/
 run-smoke/
 run-smoke-client/
 run-shaders/

@@ -1,5 +1,283 @@
 # Changelog
 
+## 2.0.0: The Atelier Update
+
+A 2.0 server needs 2.0 clients: older clients are turned away when they join.
+
+### Sylph shoes
+- Each sole carries two seals, as in the manga: the forefoot seal holds you up, the heel seal drives you, faster the bigger it is drawn. The forefoot seal alone lets you hover and drift slowly; the heel seal alone throws you forward in a leap.
+- Worn shoes show their glyph, half on each sole. The heels click together on takeoff, the seals light up in flight with light running along their lines, and flash large underfoot on the click.
+- Flight drifts gently with no push and coasts after one. Sprint pushes you along your look with the heel seal, with a wind-up, a green wake and a gust. Pushing against your flight brakes you to a soft stop with a puff of air.
+- Three pushes, shown as small green marks under the crosshair, come back one by one. Three quick pushes make a rush.
+- At speed you lean into the wind, legs straight back and arms swept back; braking, you lean back with the heels forward.
+- Taking off out of a fall is one steady catch and climb. The pen lines of the takeoff gust spread along the ground they meet instead of sinking into it.
+- A sole glyph rolls for a misfire only on its first lift after it is drawn.
+
+### Hats
+- The Apprentice's Hat and the Witch's Hat are remade after the anime: narrow cones with a white cuff and a tassel.
+- New: the Brimhat's Hat, Coco's dark witch disguise, a soft wide brim fringed with tassels and a crown that curls into a hook. Brimhats sometimes drop it. Worn, it makes Brimhats take you for one of their own, as Coco passes among them in the manga; the Knights Moralis take you for one too.
+- Hats sway as you walk, jump and land, and lean with the wind (with Living Wind, its wind).
+- Brimhats would rather recruit you than kill you: their harm never leaves you below a heart, and at half health they catch you. The world goes dark, the Brimhat alone in the light, and asks you to join them. Say no twice and it leaves you be for a day. Say yes and it puts its hat on you for good (Curse of Binding), keeping your own hat for you, and gives you a forbidden page and blood ink to draw it with.
+
+### Magic
+- A page or quire page with a spell that goes off once (volleys, bursts, breaking stone) is kept: V fires it again a second later, for as long as its glyph is whole. Petrification, obliviation, curses and windows still spend their page.
+- Spell damage grows with power on a gentler curve: a page attack now hits about as hard as a diamond sword, and the biggest floor glyphs about twice that.
+- Hurried glyphs read better: a quick Crystal drawn as a lattice, rings drawn in pieces by an uneven hand, a hurried Wind without dots.
+- Glyph reading is about 1.6 times faster, with the same answers.
+- Every spell is drawn in ink: the Classic effect style is gone, with the Effect Style setting.
+- The ink flash is gone: big moments no longer turn the picture into a drawing for an instant.
+- Invisible ink stays hidden from others while its glyph is lit.
+- Glyphs on a Create Aeronautics (Sable) ship act where the ship is.
+- Glyphs can be drawn on armour and weapons, with a pen held in the other hand: a ring on the helmet's forehead, the chestplate's back or the thigh of the leggings, and a row of small linked rings along a sword or axe blade. They work as long as the piece is worn or held: a lasting spell stays lit, an attack fires at whoever a weapon hits or whoever strikes the wearer, after a short wait. They shine softly while at work, wear off with use (a weapon after about 120 firings, armour after about four hours lit), run in rain and wash off in water unless waterproof; a forbidden glyph on gear counts against the Pact each time it fires.
+
+### Earthworks
+- New grimoire volume, Earthworks: mining glyphs built from the same signs, read the same way in each. More Crush signs break harder rock (two for stone, three for deepslate ores, four for obsidian), each Column reaches four blocks deeper, a bigger ring opens a wider way.
+- Wall Breaker bores a walkway, passage or room straight into the wall it is drawn on, at most 64 blocks. Breaker's Stair digs a walkable stair down (or up) a wall or floor. Vein Unravelling follows one seam of ore through all it touches, up to 24 blocks. Shoring Seal packs sand, gravel and concrete powder round it into solid blocks. Boulder Stretch Rope stretches a stone ribbon across a gap for five minutes.
+- What they break drops as a plain pickaxe would take it (no Fortune, no Silk Touch); a Collection sign brings it to your feet. They never break chests or other block entities, bedrock or anything harder than their Crush signs allow, and ask claim mods first.
+- Draw an earthwork on the head of a pickaxe or shovel (pen in the other hand, Use in the air) and Use the tool on stone to fire it. The glyph shows on the tool, wears off after 120 uses, faster in rain, and water washes it off. Crouch to use the tool as it is.
+
+### Artifacts
+- The Mirror Mantle works as in the manga: crouch and keep still, draw it round you, and you take the look of the nearest animal for everyone to see; creatures lose you, and moving, striking or being hurt breaks the illusion. Rub its Mirror sign out with the rag and it instead turns you into a shape of shadow, as Euini wore his.
+- The Vapor Bubble is remade after the manga and anime: two loose saucers, one held below and one lifted above. Water is born on their seals, unrolls in a spiral and fills the space between them; look down and it pours in a steady stream that never runs out, into a cauldron or any tank under it (Create's included), the empty bottles you carry, or onto the ground. Let go and it is gone.
+
+### Drawing
+- Drawing screens show the thing you draw on, held close in your own arms: the paper, the quire, the sole of a shoe, the face of an artifact where its glyph goes, with the world blurred behind. Your hand holds the very pen you draw with and follows the stroke.
+- The guide on shoes and artifacts can be hidden (its button or H), so you can draw a different spell on your shoes.
+- Reading or drawing in a book is animated, in first and third person, with both hands: grimoires, the Palm Quire (now a round pad, as in the manga) and ordinary books. A grimoire's ribbon is tucked behind the cover as it opens and laid back before it shuts.
+- The rag in page screens is smaller, and the mouse wheel sizes it (while rubbing, or with Shift).
+- A Glyph Plate a player sets down starts switched off.
+- Drawing with the pen on blocks is lively: the pen winds up before it touches, follows through after a stroke and lifts between strokes, in first and third person.
+- Drawing on an item picks a pose to suit the place: in the hands, crouched with the item on the ground, on your belly, against a wall, at a table, sitting on a ledge, on one knee, cross-legged, hunched in rain or leaning back. You sit down and get up in steps, and walking off stands you up.
+- Ink will not take under water, as in the manga: come up to draw.
+- The Old Grimoire reads as a book to copy from, not a page to draw on.
+
+### Looks
+- The Palm Quire is a remade 3D book; the Witch's Grimoire is a 3D book; the Old Grimoire is held in a new way, and the Arcane Lens sits differently in the hand.
+- The Mirror Mantle is cloth that sways as you move.
+- The Light Tracer Bangle is worn on the wrist.
+- Glyph Plates are boards whose paper half lifts when they are switched off.
+- The Brimhats are remade after the manga: each wears one of three masks (a beast skull, a long-snouted animal mask or a veil from the brim) with its own hat trim, a cloak of real cloth, and moves on springs. The recruitment scene shows the one that caught you.
+- The Stranger is Iguin as in chapter one: a tall cone with one lidless eye, sitting cross-legged in a back alley beside an open trunk of books. It lights the ground under your steps with sparks, then hands you a book and a pen with a vial of ink capped on its top; use the pen in the air to pull the ink off.
+- The Knights Moralis wear the canon helmet with wings and a red cone, and come as squad knights, Easthies' dress or, rarely, a captain. They carry the Silver-White Capture Pennant, whose own long ribbon flies out to bind you; the rite of forgetting shows the Memory Erasure glyph at your face.
+- New Ink Pen icon. The Inkwell has a new squat model and an icon that shows how full it is.
+
+### Removed
+- The Witch's Shoes: any shoes fly.
+- The Apprentice's Capelet, the Witch's Mantle and the Palm Dragon Teacup. The Mirror Mantle takes a leather chestplate instead of the mantle.
+- The Beast Warding Tower, which is not from the manga. Removed items vanish from inventories, and placed teacups and towers vanish.
+- The Wingcloak, the Sealchair and the Fluttergram, which are not canon or add little. They vanish from inventories, placed Sealchairs vanish, and letters in flight are dropped.
+- Doorknob Doors, which are not from the manga. The knobs vanish from inventories, knobs on doors vanish, and the old saved list of door pairs is no longer read.
+- The Brimhat Mask and the Brimhat Mantle, which are not canon. They vanish from inventories and Brimhats no longer drop them; the Brimhat's Hat takes the Mask's place (Behind the Mask became Among Their Own).
+- Reinforced soles for sylph shoes, with the recipe and the wider sole to draw on. Shoes that had them keep flying; their glyph is judged on the one sole shape. Shoes still fly at most 20 blocks a second: 7.5 for any glyph, up to 6.25 more for a neat one and up to 6.25 more from the habit of the wind.
+
+### Fixes
+- Stolen Breath and the Water Cage now drown creatures over dry land, and a Whirlpool keeps taking breath from one flung above the surface; the undead, who do not breathe, are spared Stolen Breath.
+- Witch attire gives no bonuses, and its tooltip no longer says it makes you stronger.
+- Blocks raised by spells and the Tent Staff, Raincleaver pockets and Vapor Bubble water are saved with the world and put back after a crash, instead of standing for good. Conjured blocks drop nothing when broken, and stay conjured when a piston pushes them.
+- Claim mods are asked before ink is drawn or rubbed out, a window opens a gap, a Tent Staff raises its dome, or a drawing sheet is drawn on or picked up.
+- A glyph whose caster is offline or in another dimension no longer hurts players with pvp off, the caster's pets or villagers, and changes no blocks.
+- A palm quire with every page torn out no longer takes ink for nothing. The pen lent in the Starfall no longer leaves it in a chest, a bundle or on the cursor.
+- Ink behind an opened window no longer shows through it.
+- Mobs see players through open windows, and the rag rubs out the wall of a window too.
+- A window drawn on Twilight Forest's giant obsidian (or another giant block) no longer makes the rest of the giant block vanish and opens across its whole ring; the blocks a window hollows are not told they were removed.
+- Many fixes and speed-ups from a bug and performance audit: windows, far views, lasting beams and kept ink meshes cost less.
+
+## 1.8.2: Rite of Forgetting
+
+### Knights Moralis
+- The knights carry no swords and never fight in melee. They hold a palm quire and draw attack glyphs from Notes on Self-Defence in the air: their hand comes up, ink traces the ring, and the spell flies.
+- Every knight casts Water Bolts, and a gust of Hurling Gale throws back a witch who comes too close. Against a stronger witch they add the Stone Spear, and against the strongest Crystal Needles that go through.
+- What a knight casts, how many bolts and how often still follow the witch's gear and her Taboo, as their health and armour do.
+- Their spells keep the old rule: nothing of theirs leaves a witch below half a heart. Knights cast through each other's lines and never hit one another.
+- Armour softens a knight's spells, as it does a mob's arrow.
+- Nothing a knight throws a witch into kills her either: water, lava, fire, a wall or the void within half a minute of its blow leaves her at half a heart and puts her back where the blow found her, with her breath.
+- The binding light and Sinsinger's Talons are unchanged: a bound and worn-down witch is closed in on and taken alive.
+- The knights wear a new uniform: a beaked helmet with wings, a hood and long hair, a robe with a high collar, pauldrons and a cape that trails behind them as they move.
+- The rite of forgetting is now a scene. The knights rise into the air with the taken witch, as high as the sky over her allows; two more of them throw their pennants round her and hold her with ribbons. The knight of the rite raises the oval seal of memory erasure before her face, its eye draws out, and threads of light run from it into her eyes.
+- The taken witch watches the rite as a cutscene: she cannot move or act, and the camera is the scene's. Then her sight goes out like an old television switched off, stays dark, and slowly comes back with the knights gone.
+- Witches nearby see the rite from where they stand. Nothing harms the witch or the knights while it plays, and a witch who leaves the game during it goes through the rite at once.
+
+### Pyreball
+- In the Drawn style the Pyreball is one inked ball of flame wrapped round the food it cooks, as Coco's yams sit in the fire, instead of a spray of loose flame tongues. Its glyph shows a flat warm spot instead of a glowing dome. The Classic style keeps its flames.
+
+### Windowways
+- A window seen through another window's far side shows its own far side, so two windows facing each other open an endless corridor.
+- Stepping through a window no longer blinks: the far place is already drawn when you arrive.
+- Sounds from the far side are heard through an open window.
+
+### Drawing
+- After rubbing out ink on a Glyph Plate, page, notebook or Drawing Sheet, new ink drawn round the spot where the rub ended no longer stays hidden until the screen is opened again.
+
+## 1.8.1: Steady Hand
+
+### Knights Moralis
+- The knights never kill. Their blows, thrown pennants, binding light, spells and the fall after their knockback leave a witch at half a heart at least.
+- The rite of forgetting only takes a witch who is bound, by the pennant or by binding light. Until then the knights wear her down, and no blow of theirs leads to the rite.
+- In the rite the knight raises its arm and holds the seal before the witch's face.
+
+### Glyph shapes
+- The 1.8.0 change read some unchanged signs worse: the other drawn shapes of signs the canon pass did not change (Column, Levitation and others) are read again. Only the old shapes of signs the canon replaced are left out for new drawings.
+- A Repetition keeps its own circle: it is no longer taken for a frame and read as a Bolt.
+- A box round a cross reads as a Window, not as Vision, and not as an Earth when seen upside down.
+- The canon Wind's short side strokes no longer count as the dots of Aeriforms.
+- A strike drawn through a canon Column, whose top bar is nearly as wide, leaves the Column out as it should.
+- A puppet in the middle of a ring must be drawn as surely as one in the ring; a faint one gives way to the symbol it is closest to.
+- Signs that look the same turned end over end (Bolt, Crosshair, Eye, Bend, Diamond, Float) are never read as reversed, so a hand-drawn Bolt no longer flips its spell at random.
+- On a small ring, signs crowded into the sigil come out again: a Levitation's dash, a caret over a dash, an arrow with one arm.
+- A ring of two kinds of signs (Dispersions between Regions) no longer pulls the odd ones into the more common kind.
+- A Convergence's triangle among other Convergences is not taken for a Fire side sigil; a small smudge among full-sized signs is no sign.
+- A lune's seal drawn roughly still reads as its side sigil, not as a sign; an Apple is never read inside a framed core.
+- A Wind sigil cut where two boot soles meet reads as Wind, not Aeriforms.
+
+### README
+- The README describes the 1.8 spells, the Palm Quire, the forbidden library and the canon-only rule, and lists the mods Witch's Atelier works with.
+
+## 1.8.0: Combat Update
+
+### Attack spells (Notes on Self-Defence)
+- A new grimoire volume, Notes on Self-Defence, teaches a witch to defend herself with every element.
+- Water Bolts soak what they hit: fire goes out and no spell sets it alight while it drips, and it slows a little.
+- A Convergence sign draws a volley together: half the shots, each half again as heavy and reaching farther. Stone Spear (Earth, three Bolts, a Convergence) pins a creature with a wall at its back.
+- Crystal has its own spells now: Crystal Needles go through three creatures, Crystal Shard breaks out of the ground under everything in its ring, Crystal Lance cuts everything along it.
+- Sunlit Spill flashes every three seconds: mobs lose their target for five seconds and other witches are blinded for four.
+- Stone Breaker (Wall Breaker) strikes whatever stands before the wall and knocks it off its feet.
+
+### More attack spells
+- Flare Shot (Fire, three Bolts and a Convergence): one flare that sets its target alight and scorches what stands close by.
+- Hurling Gale (Wind, three Bolts and a Convergence): a gust that throws what it hits; flung into a wall, it is hurt by the wall.
+- Ember Rain (Fire with Rain signs): embers burn whatever stands under them.
+- Stifling Air (Aeriforms with Dispersions): friends in the ring breathe as under water, foes find no air and drown.
+- Sand Cage (Earth with Weave signs): the ground holds whoever stands in it to the waist.
+- Binding spells no longer hold the caster's own animals or villagers.
+
+### Notes on Self-Defence, Second Volume
+- A second volume of sixteen pages: one page of notes on lune reactions, then fifteen more attack spells.
+- Firewall (Fire with reversed Columns): a ring of fire around the glyph or the witch that burns whoever crosses it.
+- Firestorm (Fire with Pulls and Wind lunes): the pull's middle becomes a burning whirlwind that spins, lifts and burns.
+- Rising Wave (Water with Radial signs) and Spike Ring (Earth with Radial signs): a ring runs out along the ground again and again; the wave soaks and throws back, the spikes stab and toss up.
+- Water Whip (Water, Bend and Direction): two lashes a second that soak, the second drags the creature in. Gale Slash (Wind, the same signs): a crescent that cuts everything before the witch and knocks a raised shield aside.
+- Whirlpool (Water with Pulls): swimmers are dragged down and round and lose their breath.
+- Updraft (Wind with Levitation signs, from the hand): the creature under the aim is lifted high and held; reversed, Downdraft drives it into the ground.
+- Stoop (Wind Underfoot with Bolts, from the hand): the witch dives along her aim; what she strikes takes more the farther she fell, and she lands softly.
+- Light Beam (Light with Columns): a beam that burns and dazzles other witches.
+
+### Lune reactions
+- A lune that reacts is used up in the reaction and casts no spell of its own: Mud and Sandstorm build no walls.
+- Two elements in one glyph, the second in lunes, react: Fire with Wind makes a Firestorm, Water with Wind Rime (freezes, lays ice on water), Water with Earth Mud (bogs down), Earth with Wind a Sandstorm (a turning cloud of sand that hides what is in it, blinds, dazes and scours), Light with Crystal a Prism (the beam splits into three).
+
+### Older spells hit harder
+- Water Jet is now Watershot: it soaks and hurts. Wall of Wind hurts what it throws back. Gathering Wind from the hand is Grasping Wind: it pulls the creature under the aim to the witch, reversed the witch to it. A Bird of Light lures monsters after it. Crystal Ward is a Mirror Ward: arrows and fireballs fly back harder, as the witch's own.
+
+### The forbidden library
+- A Brimmed Cap's Notebook, dropped now and then by Brimhats, holds twelve forbidden curses drawn in blood ink: Spike, Scalewolf Curse, Creeping Blight, Stolen Breath, Marionette, Dread, Illusory Labyrinth, Time Reversal, Skin Glyph, Twin Bottle, Brittle Flesh and Leech.
+- A curse is two Eyes beside the sign of what it does. From the hand it falls on the creature under the aim, from a surface on everyone in the ring. None fits on a Glyph Plate.
+- Every curse adds Taboo by its weight: a Spike most, then Scalewolf and Time Reversal, then Blight and Marionette, the rest least. The heavier a witch's Taboo, the better armed the Knights Moralis who come for her.
+- A Skin Glyph inks the glyph from the other hand into the witch's arm: with no page in hand, the quick-close key casts it, once in thirty seconds. The knights' rite of forgetting takes it off.
+
+### Palm Quire
+- A palm quire takes up to 64 pages (a new one still has 16).
+- Each page can be named on a paper slip under it: click the slip or press N, Enter keeps the name. A torn-out page keeps its name.
+- With a quire in hand, the middle mouse button (rebindable) opens its spell menu: the drawn pages on a ring round the crosshair, by name and glyph, twelve at a time (the wheel shows more). Point at one and let go, or click it, to turn to that page and close its ring. Pick-block waits while a quire is held.
+
+### Glyph shapes
+- New drawings are read only with the canon shapes; glyphs drawn before 1.7.0 keep working. More ink added to an old glyph makes it a new drawing. Only the old shapes of signs the canon replaced are left out (see 1.8.1).
+
+### Glyph Plates
+- A plate switched off shows it the canon way: the gate of its ring, a short arc at the bottom, is slid out and raised, leaving the ring open; switched on, the ring is whole again.
+
+### Knights Moralis
+- Knights fly on sylph shoes: a witch on a pillar or across a drop is reached through the air.
+- A burrow no longer keeps them out: a knight that cannot reach its quarry breaks a way in (never through block entities or very hard stone) and puts every block back when it is gone.
+- They throw the binding pennant from farther off.
+- The memory erasure is shown as in the manga: the knight holds its black oval seal before the witch's eyes and the white glyph lights before her memory is rubbed out; others see the seal held to her face.
+- A fallen knight's binding light goes out with it.
+- A fallen knight is worth the fight: 15 to 25 experience, the capture pennant more often, and now and then a forbidden page taken from another witch.
+
+## 1.7.1
+
+- A rag now reaches the ring of an open window, so a window can be rubbed out again.
+- The ink flash shows only after a long fall (16 blocks or more) caught by the shoes, and a lift-off from the ground throws you about three and a half blocks up instead of one.
+- Fixed a crash on AMD graphics cards when a window first came into view; windows also draw their far side under shader packs.
+
+## 1.7.0
+
+### Canon shapes
+- The sigils are now drawn as in Witch Hat Atelier: Fire with its stem and side marks, Water with hooked ends, Earth as an open arrowhead, Wind and Aeriforms with spiral ends (Aeriforms with arrow fans and four dots), Light inside its square, Wind Underfoot as stacked spirals in open arcs, Crystal as a lattice.
+- Bend, Repetition, Rain and Bird signs take their canon shapes, and Dispersion, Pull, Collection, Billowing, Eye and Enlarge are corrected; Region is now a closed box on a stem.
+- The grimoire draws small signs (Column, Levitation, Direction) smaller than the large ones, as the canon does.
+- Nothing already drawn changes meaning: every page, plate, sole and wall glyph remembers the shapes it was drawn with and is read with them. New drawings accept both the canon and the old shapes, except the old Aeriforms, which was too close to Wind.
+
+### For addons
+- New `GlyphReadEvent` on the NeoForge bus: posted on the server each time a closed glyph is read, with the strokes, the reader's result and who drew it.
+
+### Spells in a fight
+- Every spell hit now belongs to its caster: kills are credited to the witch, and with pvp off on a server spells no longer hurt or burn other players.
+- Spells spare the caster, the caster's tamed animals and villagers.
+- Hits that land while a creature is still flinching are merged instead of lost, up to 2.5 times the first hit, so a volley of bolts counts.
+- Shoves and lifts respect knockback resistance, and bosses are never lifted or thrown.
+- Wind and lifts catch only the caster and their animals from a fall; enemies take their fall damage.
+- Spell fire no longer burns dropped items.
+
+- Drawing over a place you just rubbed out on a page or plate shows at once instead of staying invisible until the page is opened again.
+- The Knights Moralis no longer kill the witch they hunt: once she is bound and worn down, or a knight's blow would kill her, they take her and rub out her memory. Every forbidden glyph she carries is wiped, the hunt and the debt are over and nearby witnesses forget, and for three hours of her time online a forbidden glyph she completes only leaves a flower. Sinsinger's Talons end the same way.
+- The Knights Moralis are far tougher and come two to four at a time, sized to the hunted witch's armour and weapon (weaker against a beginner, much stronger against netherite); their binding light now stops you eating or drinking, and they leave almost no experience.
+- Glyph Plates keep their spells going on moving Create contraptions (bearings, pistons, gantries, carts, trains, elevators): a lantern plate lights the way as it goes and leaves no light behind. Plates already on a contraption start working once it is set down and moved again.
+- Hitting an opened window's wall from behind no longer crashes the game.
+- The Light glyph's lantern is drawn like a manga lamp: a soft glowing orb in hand-inked rings, a faint magic circle and fine rays, with a calm twinkle now and then, instead of flat discs and a swarm of stars.
+- Windowways keep their roles and partners across restarts even when a newer version reads their ink a little differently.
+- Crossing a Windowway no longer pushes you aside on landing when the far window faces away from the near one, and the crossing frames no longer flash ink.
+- A window seen through another window shows as its disc instead of a torn band.
+- Leaving a world lets go of Glyph Plate meshes at once.
+- The ink flash is held longer and drawn boldly enough to read on a bright shader-pack picture, and it comes every time the shoes catch a real fall (six blocks or more), never for a hop.
+- A page or palm quire page whose ring you closed wakes its spell again by itself when it comes back into your hand with its glyph unchanged (taken up again, the hotbar turned back, the hands swapped, the quire turned back to it, or after rejoining), with no need to press V; a rubbed or changed glyph still needs its ring closed anew, and volleys, bursts and broken stone still go off only once.
+- A palm quire's pages can be rubbed out with a right-drag, like paper.
+- Your own witch no longer sways from side to side in third person while soaring: the flight pose eases from frame to frame.
+
+## 1.6.2
+
+- Glyph Plates and ink are worked out once and kept on the graphics card instead of being rebuilt every frame, with the same look: rooms full of plate lamps and inked bases run up to half again as fast.
+
+1.6.0 and 1.6.1 were not released on their own; their changes come with this version:
+
+### 1.6.1
+
+- Spell visuals, spell birds and ink outside the view are no longer drawn, and glow and rings cost less to draw, with the same look: halls full of lamps and windows turn much more smoothly.
+- Storybook flight draws far fewer air strokes around the witch.
+
+### 1.6.0
+
+- Spell effects now default to a Storybook style: magic drawn in fine pen and ink that draws itself, with curling wind and water, hatched flames, sparkles, glyph rings that trace themselves in soft light, puffs of air from enchanted shoes (seen by others too), a takeoff that catches a fall with a gust, and an ink-flash moment on takeoff (can be turned off); Classic stays as an option.
+- Drawing Sheet: lay a practice page on a desk, draw and rub out glyphs where it lies, hear a chime when one reads, then copy it onto a blank page, torn page, Glyph Plate or Witch Grimoire.
+- Glyph Press (with Create): a press on rotation stamps the glyph of a template plate onto blank Glyph Plates on a depot or belt, using ink poured into it like an inkwell.
+- A glyph on a sheet of paper or a crumpled page holds its spell like a Glyph Plate: the page is not used up, and the spell lasts while the page is held and its glyph is whole. Put it away or rub it out and it stops; close the ring again (V) to wake it. A dropped page keeps its spell going where it lies until it is picked up. Volleys, bursts and broken stone still go off once and spend the page.
+- A palm quire's page holds its spell the same way: the page is not wiped, and the spell lasts while the quire is in hand, open at that page, and the glyph is unchanged. Turn the page or put the quire away and it stops; turn back and close the ring (V) to wake it. Volleys, bursts and broken stone still go off once, wipe the page and turn the quire to the next.
+- A Pull cast from the hand no longer drags the caster along; things come to within the caster's reach. A Gathering from the hand brings loose items to the caster's feet, a held lantern's light moves with the caster, and Wall Bend from a page raises the wall where you look.
+- Windowways:
+  - Hit, break and place blocks, hit creatures and use blocks through an opened window, as far as your reach goes counting both sides (same world, far side loaded).
+  - From behind, an opened window's wall is the wall it was: solid, breakable, drawn and lit like the blocks around it.
+  - Arrows, snowballs and other thrown things fly through an open pair and are drawn on the far side.
+  - Other players seen through a window walk and turn properly, and other players crossing a window walk through it instead of jumping.
+  - Name tags, glyph ink and glow, lamps and spell particles show through a window. A held torch lights the far side when a dynamic lights mod is installed.
+  - Several windows in view cost far less: off-screen and hidden windows are skipped and the far sides share one budget.
+  - Blocks set down through a turned pair of windows face the way you look through it, and blows struck through one knock back the way you see.
+  - Break, place and use blocks through a window whose far side is in another dimension or too far away to be loaded for you.
+  - Standing half way through a window no longer shows the inside of the wall.
+- A pen anywhere in your inventory now draws on pages, quires, plates and soles (the off hand's first), others see you writing, and ink stays put the moment the pen lifts.
+- Rubbing out on pages, plates, soles and the Drawing Sheet works like the rag: a right-drag rubs away only the ink under a round brush, shown by a small rubbing hand, instead of whole strokes.
+- Others watch your ink being drawn stroke by stroke instead of seeing the line pop in at once.
+- Drawing on pages and plates feels like drawing on the ground: the same pen pace and scratch, and a stroke stops where the pen runs dry instead of being lost. The drawing screens show the faint whole circle while you imagine a ring.
+- Levitation drawn as a caret with a separate dash, or with one arm running into its stem, reads as Levitation and no longer as a Column (a Pyreball no longer turns into a fire beam).
+- A glyph always reads the same way, whatever the strokes around it.
+- Fire held by a Glyph Plate or a dropped page burns creatures that come close but never sets the blocks around it alight.
+- Artifact awakening forgives one misread sign on glyphs of four signs or more, and the awakening guide is drawn thinner so its small signs can be traced.
+- Witch's attire can be enchanted at an enchanting table and an anvil like other armor.
+- The Wandering Trader sells conjuring ink, and now and then rarer inks.
+- Witch's Atelier's magic particles no longer show through walls (they set their own depth and blending, and keep the shader pack's particle program under Iris).
+- Only a rag rubs ink out of the world; a pen just draws (pages still rub out with a right-drag).
+- Quickening Soil hurries sugar cane and cactus too.
+
+1.5.2 was not released on its own; its changes are the last two lines above.
+
 ## 1.5.1
 
 - Windowways are seamless to cross: stepping through no longer pops the view up or forward, and on a server the window agrees with where the player's own game set them down instead of setting them back a moment later.

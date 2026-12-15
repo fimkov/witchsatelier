@@ -34,19 +34,19 @@ public final class GlyphSketch {
     }
 
     public GlyphSketch sigil(Sigil s, double size) {
-        var t = Templates.SIGILS.stream().filter(x -> x.sigil() == s).findFirst().orElseThrow();
+        var t = Templates.sigils().stream().filter(x -> x.sigil() == s).findFirst().orElseThrow();
         put(t.strokes(), center, size, 0);
         return this;
     }
 
     public GlyphSketch centerSign(SignType type, double size) {
-        var t = Templates.SIGNS.stream().filter(x -> x.sign() == type && !x.reversed()).findFirst().orElseThrow();
+        var t = Templates.signs().stream().filter(x -> x.sign() == type && !x.reversed()).findFirst().orElseThrow();
         put(t.strokes(), center, size, 0);
         return this;
     }
 
     public GlyphSketch signs(SignType type, int count, Orientation o, double size, double startDeg) {
-        var t = Templates.SIGNS.stream().filter(x -> x.sign() == type && !x.reversed()).findFirst().orElseThrow();
+        var t = Templates.signs().stream().filter(x -> x.sign() == type && !x.reversed()).findFirst().orElseThrow();
         for (int k = 0; k < count; k++) {
             double pos = Math.toRadians(startDeg + k * 360.0 / count);
             double rot = switch (o) {

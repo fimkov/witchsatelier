@@ -17,14 +17,18 @@ import java.util.Locale;
 public final class DrawingDump {
     private DrawingDump() {}
 
-    static void save(List<InkStroke> strokes, double upAngle, GlyphReading reading) {
+    static void save(List<InkStroke> strokes, double upAngle, GlyphReading reading, net.minecraft.server.level.ServerPlayer who, int version) {
         List<List<Pt>> pts = new ArrayList<>();
         for (InkStroke s : strokes) pts.add(s.points());
         savePoints(pts, GlyphService.INK_WIDTH, upAngle, reading, "");
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                new com.fimkov.witchsatelier.api.GlyphReadEvent(who, true, pts, GlyphService.INK_WIDTH, upAngle, reading, version));
     }
 
-    public static void savePage(List<List<Pt>> strokes, double inkWidth, GlyphReading reading) {
+    public static void savePage(List<List<Pt>> strokes, double inkWidth, GlyphReading reading, net.minecraft.server.level.ServerPlayer who, int version) {
         savePoints(strokes, inkWidth, Math.PI / 2, reading, "page_");
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                new com.fimkov.witchsatelier.api.GlyphReadEvent(who, false, strokes, inkWidth, Math.PI / 2, reading, version));
     }
 
     private static void savePoints(List<List<Pt>> strokes, double inkWidth, double upAngle, GlyphReading reading, String prefix) {

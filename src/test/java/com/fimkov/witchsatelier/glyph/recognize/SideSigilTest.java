@@ -10,6 +10,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.Tag("corpus")
 class SideSigilTest {
     private static GlyphReading mixed(Sigil middle, Sigil side) {
         double radius = 1.4, off = radius * 0.6;

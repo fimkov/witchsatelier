@@ -69,10 +69,13 @@ public final class SpellCompiler {
             }
         }
         boolean focused = r.has(SignType.CONVERGENCE);
+        // where the Direction signs agree to point, along the surface (a Breaker's Stair goes that way)
+        Vec3 steer = null;
         if (dirSigns > 0) {
             double agree = Math.hypot(px, py) / dirSigns;
             if (agree > 0.5) {
-                dir = normal.scale(0.5).add(plane.planeVector(px / dirSigns, py / dirSigns).normalize());
+                steer = plane.planeVector(px / dirSigns, py / dirSigns).normalize();
+                dir = normal.scale(0.5).add(steer);
             } else if (outward > inward) {
                 spread = true;
             } else if (inward > 0) {
@@ -87,8 +90,11 @@ public final class SpellCompiler {
         SignType center = r.centerSign();
         boolean inverted = majorityInverted(r);
         Form form;
+        SpellProgram.Curse curse = curseOf(element, center, r);
         if (element == null && center == null && r.signs().isEmpty() && r.unknown() == 0) {
             form = Form.BURST;
+        } else if (curse != null) {
+            form = Form.CURSE;
         } else if (element == null && center == SignType.VISION && r.has(SignType.PULL)) {
             form = Form.OBLIVION;
         } else if (element == null && center != null) {
@@ -102,7 +108,7 @@ public final class SpellCompiler {
         } else if (r.has(SignType.HORSE)) {
             form = Form.MANIFEST;
         } else if (r.has(SignType.CRUSH)) {
-            form = element == Sigil.EARTH ? (invertedOf(r, SignType.CRUSH) ? Form.RESTORE : Form.CRUSH) : Form.FIZZLE;
+            form = element == Sigil.EARTH ? (invertedOf(r, SignType.CRUSH) ? Form.RESTORE : Mining.formOf(r, steer != null)) : Form.FIZZLE;
         } else if (r.has(SignType.BOLT)) {
             form = Form.BOLTS;
         } else if (r.has(SignType.RAIN)) {
@@ -119,6 +125,10 @@ public final class SpellCompiler {
         } else if (r.has(SignType.PULL)) {
             form = Form.PULL;
             inverted = invertedOf(r, SignType.PULL);
+        } else if (element == Sigil.EARTH && r.count(SignType.CONVERGENCE) >= 2) {
+            form = Form.SHORE;
+        } else if (element == Sigil.EARTH && r.has(SignType.WEAVE) && r.count(SignType.WEAVE) <= 2) {
+            form = Form.ROPE;
         } else if (dirSigns > 0) {
             form = Form.BEAM;
         } else {
@@ -126,7 +136,12 @@ public final class SpellCompiler {
         }
 
         int bolts = (int) Math.max(1, Math.round(r.count(SignType.BOLT) * (1 + power / 20)));
-        int duration = duration(form, center, r, quality, radius, inkDuration, bolts);
+        // Convergence draws a volley together: half the shots, each heavier and farther (see ActiveSpell#bolts)
+        if (form == Form.BOLTS && r.has(SignType.CONVERGENCE)) bolts = Math.max(1, bolts / 2);
+        // earthworks carry their Crush and Column counts in place of a volley (see Mining#crushOf)
+        if (Mining.handles(form)) bolts = Mining.pack(r.count(SignType.CRUSH), r.count(SignType.COLUMN));
+        if (form == Form.STAIR) dir = steer;
+        int duration = form == Form.CURSE ? curseDuration(curse) : duration(form, center, r, quality, radius, inkDuration, bolts);
         boolean gentle = r.has(SignType.RADIAL);
         boolean hidden = r.has(SignType.EYE) || r.has(SignType.BEND);
         int birds = (int) r.count(SignType.BIRD) + (r.centerSign() == SignType.BIRD ? 1 : 0);
@@ -135,6 +150,7 @@ public final class SpellCompiler {
 
         SpellProgram main = new SpellProgram(element, center, form, inverted, origin, normal, dir, radius, power, duration,
                 focused, gentle, spread, vortex, bolts, misfire, hidden, birds).withMods(mods(r));
+        if (curse != null) return main.withCurse(curse);
 
         List<SpellProgram> layers = new ArrayList<>();
         if (element != null && SHAPEABLE.contains(form)) {
@@ -154,6 +170,7 @@ public final class SpellCompiler {
 
         for (Sigil side : new LinkedHashSet<>(r.sides())) {
             if (element == null || side == element || side == Sigil.APPLE || !SHAPEABLE.contains(form)) continue;
+            if (reacts(element, side)) continue; // a lune that reacts is used up in the reaction: no spell of its own
             layers.add(new SpellProgram(side, null, form, inverted, origin, normal, dir, radius, power * 0.6, duration,
                     focused, gentle, spread, vortex, bolts, misfire, hidden, 0));
         }
@@ -162,6 +179,12 @@ public final class SpellCompiler {
         if (layers.isEmpty()) return main.withMods(mods(r) | sideMods);
         return main.layered(element, radius, power * 0.85, duration, focused, birds, bolts, List.copyOf(layers), false)
                 .withMods(mods(r) | sideMods);
+    }
+
+    /** Whether a lune of that sigil beside that middle makes one of the reactions (Firestorm, Rime, Mud, Sandstorm, Prism). */
+    static boolean reacts(Sigil middle, Sigil side) {
+        return (middle == Sigil.FIRE && side == Sigil.WIND) || (middle == Sigil.WATER && (side == Sigil.WIND || side == Sigil.EARTH))
+                || (middle == Sigil.EARTH && side == Sigil.WIND) || (middle == Sigil.LIGHT && side == Sigil.CRYSTAL);
     }
 
     static int regionMods(GlyphReading r) {
@@ -195,6 +218,9 @@ public final class SpellCompiler {
         if (element == Sigil.WATER && r.has(SignType.HORSE)) m |= SpellProgram.STEED;
         if (element == Sigil.WIND && r.count(SignType.COLUMN) >= 2 && r.count(SignType.CONVERGENCE) >= 2) m |= SpellProgram.WALL;
         if (element == Sigil.EARTH && r.has(SignType.PULL) && dirSigns > 0) m |= SpellProgram.BEND;
+        // Water Whip and Gale Slash: a Bend with a Direction makes the beam lash
+        boolean lashing = element == Sigil.WATER || element == Sigil.WIND || element == Sigil.AERIFORMS;
+        if (lashing && r.has(SignType.BEND) && dirSigns > 0) m |= SpellProgram.LASH;
         return m;
     }
 
@@ -205,7 +231,47 @@ public final class SpellCompiler {
         if (airy && r.sides().contains(Sigil.WATER)) m |= SpellProgram.MIST;
         if (middle == Sigil.WATER && r.sides().contains(Sigil.FIRE)) m |= SpellProgram.DRY;
         if (r.sides().contains(Sigil.LIGHT) && middle != Sigil.LIGHT) m |= SpellProgram.REPEL;
+        // reactions: the middle sigil decides the pair's direction
+        if (middle == Sigil.FIRE && r.sides().contains(Sigil.WIND)) m |= SpellProgram.FIRESTORM;
+        if (middle == Sigil.WATER && r.sides().contains(Sigil.WIND)) m |= SpellProgram.RIME;
+        if (middle == Sigil.WATER && r.sides().contains(Sigil.EARTH)) m |= SpellProgram.MUD;
+        if (middle == Sigil.EARTH && r.sides().contains(Sigil.WIND)) m |= SpellProgram.SANDSTORM;
+        if (middle == Sigil.LIGHT && r.sides().contains(Sigil.CRYSTAL)) m |= SpellProgram.PRISM;
         return m;
+    }
+
+    /**
+     * The forbidden spell a glyph is, if any. Every one of them looks into a body or a place with two or more Eyes:
+     * a sign beside the Eyes, or the sigil they watch, names what is done there. Earth under Eyes alone is
+     * Petrification, which is older than this list and has its own form.
+     */
+    static SpellProgram.Curse curseOf(Sigil element, SignType center, GlyphReading r) {
+        if (r.count(SignType.EYE) < 2) return null;
+        if (r.has(SignType.HORSE)) return SpellProgram.Curse.SCALEWOLF;
+        if (r.has(SignType.REPETITION)) return SpellProgram.Curse.TIME_REVERSAL;
+        if (r.has(SignType.REGION)) return SpellProgram.Curse.LABYRINTH;
+        if (r.has(SignType.COLLECTION)) return SpellProgram.Curse.TWIN_BOTTLE;
+        if (r.has(SignType.WEAVE)) return SpellProgram.Curse.SKIN_GLYPH;
+        if (center == SignType.DANCING_PUPPET) return SpellProgram.Curse.MARIONETTE;
+        if (element == null) return null;
+        return switch (element) {
+            case EARTH -> r.has(SignType.BOLT) ? SpellProgram.Curse.SPIKE : null;
+            case FIRE -> SpellProgram.Curse.BLIGHT;
+            case AERIFORMS -> SpellProgram.Curse.STOLEN_BREATH;
+            case LIGHT -> SpellProgram.Curse.DREAD;
+            case CRYSTAL -> SpellProgram.Curse.BRITTLE;
+            case WATER -> SpellProgram.Curse.LEECH;
+            default -> null;
+        };
+    }
+
+    static int curseDuration(SpellProgram.Curse c) {
+        return switch (c) {
+            case LABYRINTH -> 300;
+            case TWIN_BOTTLE -> WHILE_WHOLE;
+            case SPIKE -> 12;
+            default -> 2;
+        };
     }
 
     private static final Set<Form> SHAPEABLE = EnumSet.of(Form.BEAM, Form.SPILL, Form.BOLTS, Form.LIFT, Form.PULL, Form.RAIN, Form.BIRD);
@@ -234,7 +300,10 @@ public final class SpellCompiler {
     private static SpellProgram nested(GlyphReading r, GlyphFrame plane, Vec3 origin, double scale, double inkPotency,
                                        double inkDuration, double inkMisfire) {
         SpellProgram core = compile(r.core(), plane, origin, scale, inkPotency, inkDuration, inkMisfire);
-        if (core.form() == Form.FIZZLE || core.form() == Form.BURST) return core;
+        if (core.form() == Form.FIZZLE || core.form() == Form.BURST || core.form() == Form.CURSE) return core;
+        // Time Reversal: Eyes in the core, the Repetitions that turn time back running round them in the band
+        if (r.has(SignType.REPETITION) && r.core().count(SignType.EYE) >= 2)
+            return core.withCurse(SpellProgram.Curse.TIME_REVERSAL, curseDuration(SpellProgram.Curse.TIME_REVERSAL));
         double outerR = r.ring().radius() * scale;
 
         double power = core.power() * Math.min(1.6, Math.pow(outerR / Math.max(0.1, core.radius()), 0.8));

@@ -2,7 +2,6 @@ package com.fimkov.witchsatelier.client.fx;
 
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.world.PassageStars;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -161,17 +160,13 @@ public final class PassageStarsSky {
         }
         MeshData mesh = bb.build();
         if (mesh == null) return;
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-        RenderSystem.depthMask(false);
+        FxGlState.additive();
+        FxGlState.depthTested(false);
         RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
         BufferUploader.drawWithShader(mesh);
-        RenderSystem.enableCull();
-        RenderSystem.depthMask(true);
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
+        FxGlState.settle();
     }
 
     private static void streak(BufferBuilder bb, Matrix4f m, double[] mt, double progress, float bright) {

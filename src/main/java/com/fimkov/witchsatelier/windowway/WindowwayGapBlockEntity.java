@@ -14,8 +14,14 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.model.data.ModelProperty;
 
+/** Keeps the block of wall a window opened, to put back when it closes and to show from behind meanwhile. */
 public class WindowwayGapBlockEntity extends BlockEntity {
+    /** The block it stands in for, handed to its model, which draws that block's faces from behind. */
+    public static final ModelProperty<BlockState> ORIGINAL = new ModelProperty<>();
+
     private BlockState original = Blocks.STONE.defaultBlockState();
 
     public WindowwayGapBlockEntity(BlockPos pos, BlockState state) {
@@ -39,6 +45,11 @@ public class WindowwayGapBlockEntity extends BlockEntity {
     }
 
     @Override
+    public ModelData getModelData() {
+        return ModelData.of(ORIGINAL, original);
+    }
+
+    @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         return saveWithoutMetadata(registries);
     }
@@ -58,5 +69,10 @@ public class WindowwayGapBlockEntity extends BlockEntity {
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         if (tag.contains("original")) original = NbtUtils.readBlockState(registries.lookupOrThrow(Registries.BLOCK), tag.getCompound("original"));
+        // the wall it stands in for came in: its section is built again, now with that wall's faces
+        if (level != null && level.isClientSide) {
+            requestModelDataUpdate();
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 8);
+        }
     }
 }

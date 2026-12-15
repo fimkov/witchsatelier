@@ -19,6 +19,7 @@ import com.fimkov.witchsatelier.glyph.recognize.RingFinder;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
 import com.fimkov.witchsatelier.windowway.WindowMark;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
+import com.fimkov.witchsatelier.glyph.surface.InkRub;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.fimkov.witchsatelier.glyph.surface.StrokeState;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
@@ -94,6 +95,17 @@ public final class GlyphService {
     public static final int WORN_FX = 1 << 20;
 
     public static final int WORN_SINKING = 1 << 21;
+    /** On a spell's fx: it is a Pyreball, whose ball the client draws (in the Drawn style) round what it cooks. */
+    public static final int PYRE_FX = 1 << 29;
+    /** Worn flight with no heel seal: she is held up on the air and rises and sinks, but only drifts across it. */
+    public static final int WORN_HOVER = 1 << 30;
+
+    /** On a spell's fx stream bits: clients spawn its beam's particles (body and flourish) themselves. */
+    public static final int STREAM_BEAM = 1;
+    /** The beam ends on a block (an earth beam throws grit there). */
+    public static final int STREAM_HIT = 2;
+    /** The spell is gentle (a gentle fire beam has only small flames). */
+    public static final int STREAM_GENTLE = 4;
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Map<ResourceKey<Level>, Map<Long, ActiveSpell>> ACTIVE = new HashMap<>();
@@ -114,7 +126,10 @@ public final class GlyphService {
 
     private static final Map<ResourceKey<Level>, ArrayDeque<Long>> RELIGHT = new HashMap<>();
     private static final Set<ResourceKey<Level>> RELIGHT_SCANNED = new HashSet<>();
-    private static int relightReading;
+    /** Lit strokes waiting to be read again until their chunk ticks, by chunk. */
+    private static final Map<ResourceKey<Level>, it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<it.unimi.dsi.fastutil.longs.LongArrayList>> RELIGHT_WAITING = new HashMap<>();
+    /** Relight reads in flight, per dimension (at most two at a time). Dropped with the level. */
+    private static final Map<ResourceKey<Level>, int[]> RELIGHT_READING = new HashMap<>();
 
     private static final Map<UUID, long[]> DRAW_BUDGET = new HashMap<>();
 
@@ -171,24 +186,26 @@ public final class GlyphService {
         return toPlot != null ? toPlot.apply(eye) : eye;
     }
 
-    public static void handleDraw(ServerPlayer player, SurfacePlane plane, double[] uv) {
+    /** Inks a stroke drawn on the world; false when nothing of it was drawn. */
+    public static boolean handleDraw(ServerPlayer player, SurfacePlane plane, double[] uv) {
         ServerLevel level = player.serverLevel();
         InkSupply supply = InkSupply.of(player);
-        if (supply == null || uv.length < 2 || uv.length % 2 != 0 || player.isSpectator() || !player.mayBuild()) return;
-        if (!withinBudget(player, uv.length / 2)) return;
+        if (supply == null || uv.length < 2 || uv.length % 2 != 0 || player.isSpectator() || !player.mayBuild()) return false;
+        if (!withinBudget(player, uv.length / 2)) return false;
+        if (Underwater.refuses(player)) return false;
         InkType ink = supply.ink;
         if (ink == InkType.BLOOD) Taboo.add(player, 1);
         int inkLeft = supply.available();
         if (inkLeft <= 0) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
-            return;
+            return false;
         }
 
         Witnesses.saw(player);
 
         List<double[]> pieces = new ArrayList<>();
         List<Double> cur = new ArrayList<>();
-        if (!Double.isFinite(uv[0]) || !Double.isFinite(uv[1])) return;
+        if (!Double.isFinite(uv[0]) || !Double.isFinite(uv[1])) return false;
         Vec3 eye = eyeFor(level, plane, uv[0], uv[1], player);
         Map<BlockPos, Boolean> allowed = new HashMap<>();
         double spent = 0;
@@ -196,7 +213,7 @@ public final class GlyphService {
             double u = uv[i], v = uv[i + 1];
             if (!Double.isFinite(u) || !Double.isFinite(v)) continue;
             boolean ok = plane.toWorld(u, v, 0).distanceTo(eye) <= REACH && isDrawable(level, plane, u, v)
-                    && allowed.computeIfAbsent(plane.blockAt(u, v), pos -> level.mayInteract(player, pos));
+                    && allowed.computeIfAbsent(plane.blockAt(u, v), pos -> com.fimkov.witchsatelier.util.Claims.mayMark(player, level, pos));
             double seg = 0;
             if (ok && !cur.isEmpty()) {
                 int n = cur.size();
@@ -218,11 +235,12 @@ public final class GlyphService {
             }
         }
         if (!cur.isEmpty()) pieces.add(toArray(cur));
-        if (pieces.isEmpty() || pieces.size() > MAX_PIECES) return;
+        if (pieces.isEmpty() || pieces.size() > MAX_PIECES) return false;
 
         supply.consume(Math.max(pieces.size(), (int) Math.ceil(spent * INK_PER_BLOCK)));
 
         inscribe(level, plane, pieces, ink, player);
+        return true;
     }
 
     public static List<InkStroke> inscribe(ServerLevel level, SurfacePlane plane, List<double[]> pieces, InkType ink, ServerPlayer caster) {
@@ -313,8 +331,9 @@ public final class GlyphService {
         ServerLevel level = player.serverLevel();
         boolean rag = player.getMainHandItem().getItem() instanceof RagItem
                 || player.getOffhandItem().getItem() instanceof RagItem;
-        if (!Double.isFinite(u) || !Double.isFinite(v) || !player.mayBuild() || (!rag && penHand(player) == null)) return;
-        if (plane.toWorld(u, v, 0).distanceTo(eyeFor(level, plane, u, v, player)) > REACH || !level.mayInteract(player, plane.blockAt(u, v))) return;
+        // only a rag rubs ink out of the world; a pen draws (pages are rubbed with a right-drag, see PageService.rubbed)
+        if (!Double.isFinite(u) || !Double.isFinite(v) || !player.mayBuild() || !rag) return;
+        if (plane.toWorld(u, v, 0).distanceTo(eyeFor(level, plane, u, v, player)) > REACH || !com.fimkov.witchsatelier.util.Claims.mayMark(player, level, plane.blockAt(u, v))) return;
         double r = rag ? Math.max(RAG_MIN, Math.min(RAG_MAX, wanted)) : PEN_ERASE_RADIUS;
         AppleShows.wiped(level, plane, u, v, r);
         GlyphLevelData data = GlyphLevelData.get(level);
@@ -322,8 +341,7 @@ public final class GlyphService {
         for (InkStroke s : data.near(plane, u, v, 1)) {
             boolean[] drop = null;
             for (int i = 0; i < s.size(); i++) {
-                double du = s.u(i) - u, dv = s.v(i) - v;
-                if (du * du + dv * dv < r * r) {
+                if (InkRub.under(s.u(i), s.v(i), u, v, r)) {
                     if (drop == null) drop = new boolean[s.size()];
                     drop[i] = true;
                 }
@@ -429,6 +447,7 @@ public final class GlyphService {
                 if ((i == s.size() || (i > 0 && rides[i] != rides[i - 1])) && !cur.isEmpty()) {
                     if (cur.size() >= 4 || s.size() == 1) {
                         InkStroke piece = InkStroke.of(data.newId(), toArray(cur), s.ink(), s.author(), st, 0);
+                        data.setVersion(piece.id(), data.version(s.id()));
                         pieces.computeIfAbsent(rides[i - 1] ? to : plane, k -> new ArrayList<>()).add(piece);
                     }
                     cur.clear();
@@ -501,6 +520,7 @@ public final class GlyphService {
                     if (cur.size() >= 4 || s.size() == 1) {
                         StrokeState st = s.state();
                         InkStroke piece = InkStroke.of(data.newId(), toArray(cur), s.ink(), s.author(), st, st == StrokeState.ACTIVE ? s.color() : 0);
+                        data.setVersion(piece.id(), data.version(s.id()));
                         pieces.computeIfAbsent(plane, k -> new ArrayList<>()).add(piece);
                         piecesOf.computeIfAbsent(s.id(), k -> new ArrayList<>()).add(piece.id());
                         if (worn != null && worn.length == s.size()) pieceWear.put(piece.id(), Arrays.copyOfRange(worn, from, i));
@@ -551,7 +571,7 @@ public final class GlyphService {
         }
     }
 
-    private record Snapshot(List<InkStroke> candidates, List<List<Pt>> pts, int focusIdx, Pt focusCentre, double up, boolean flat) {}
+    private record Snapshot(List<InkStroke> candidates, List<List<Pt>> pts, int focusIdx, Pt focusCentre, double up, boolean flat, int[] versions) {}
 
     private static Snapshot snapshot(ServerLevel level, SurfacePlane plane, InkStroke focus, ServerPlayer player) {
         GlyphLevelData data = GlyphLevelData.get(level);
@@ -567,7 +587,9 @@ public final class GlyphService {
             if (candidates.get(i).id() == focus.id()) focusIdx = i;
         }
         if (focusIdx < 0) return null;
-        return new Snapshot(List.copyOf(candidates), pts, focusIdx, focus.centroid(), upAngle(plane, player), Math.abs(plane.normal().y) >= 0.5);
+        int[] versions = new int[candidates.size()];
+        for (int i = 0; i < versions.length; i++) versions[i] = data.version(candidates.get(i).id());
+        return new Snapshot(List.copyOf(candidates), pts, focusIdx, focus.centroid(), upAngle(plane, player), Math.abs(plane.normal().y) >= 0.5, versions);
     }
 
     private static Found read(Snapshot snap) {
@@ -579,14 +601,17 @@ public final class GlyphService {
         if (best == null) return null;
         List<InkStroke> subset = new ArrayList<>();
         List<List<Pt>> subPts = new ArrayList<>();
+        int version = 1;
         for (int i = 0; i < snap.candidates().size(); i++) {
             InkStroke s = snap.candidates().get(i);
             if (best.strokes().contains(i) || s.centroid().dist(best.center()) < best.radius() * 1.02) {
                 subset.add(s);
                 subPts.add(snap.pts().get(i));
+                version = Math.max(version, snap.versions()[i]);
             }
         }
-        GlyphReading r = snap.flat() ? GlyphAnalyzer.analyzeFromAnySide(subPts, INK_WIDTH, snap.up()) : GlyphAnalyzer.analyze(subPts, INK_WIDTH, snap.up());
+        // a glyph read with older shapes only while all its strokes were drawn under them: new ink makes it a new drawing
+        GlyphReading r = snap.flat() ? GlyphAnalyzer.analyzeFromAnySide(subPts, INK_WIDTH, snap.up(), version) : GlyphAnalyzer.analyze(subPts, INK_WIDTH, snap.up(), version);
         return new Found(r, subset);
     }
 
@@ -617,6 +642,7 @@ public final class GlyphService {
         if (best == null) return null;
         double k = 0.85 / best.radius(), rot = Math.PI / 2 - upAngle(plane, player), c = Math.cos(rot), sn = Math.sin(rot);
         List<GlyphPages.PageStroke> out = new ArrayList<>();
+        int version = 1;
         for (int i = 0; i < candidates.size(); i++) {
             InkStroke s = candidates.get(i);
             if (!best.strokes().contains(i) && s.centroid().dist(best.center()) >= best.radius() * 1.02) continue;
@@ -627,8 +653,9 @@ public final class GlyphService {
                 f[j * 2 + 1] = (float) (x * sn + y * c);
             }
             out.add(new GlyphPages.PageStroke(f, s.ink()));
+            version = Math.max(version, data.version(s.id()));
         }
-        return out.isEmpty() ? null : new GlyphPages.Page(List.copyOf(out));
+        return out.isEmpty() ? null : new GlyphPages.Page(List.copyOf(out), version);
     }
 
     static double upAngle(SurfacePlane plane, ServerPlayer player) {
@@ -654,7 +681,14 @@ public final class GlyphService {
         }
         if (!readOffThread) {
             Found f = read(snap);
-            ActiveSpell r = apply(level, plane, focus, player, f, quiet);
+            ActiveSpell r;
+            try {
+                r = apply(level, plane, focus, player, f, quiet);
+            } catch (RuntimeException e) {
+                // the caller still hears back (a relight counts its reads in flight)
+                failed(then);
+                throw e;
+            }
             if (then != null) then.accept(r);
             return;
         }
@@ -678,11 +712,28 @@ public final class GlyphService {
                     else if (then != null) then.accept(null);
                     return;
                 }
-                ActiveSpell r = apply(lv, plane, focus, p, done, quiet);
+                ActiveSpell r;
+                try {
+                    r = apply(lv, plane, focus, p, done, quiet);
+                } catch (RuntimeException e) {
+                    // the caller still hears back (a relight counts its reads in flight)
+                    failed(then);
+                    throw e;
+                }
                 if (then != null) then.accept(r);
             });
             READS_PENDING.decrementAndGet();
         });
+    }
+
+    /** A reading's callback that tells a failed reading (it threw) from one that found no spell. */
+    private interface Reading extends java.util.function.Consumer<ActiveSpell> {
+        void failed();
+    }
+
+    private static void failed(java.util.function.Consumer<ActiveSpell> then) {
+        if (then instanceof Reading r) r.failed();
+        else if (then != null) then.accept(null);
     }
 
     private static void drainReads(ServerLevel level) {
@@ -780,18 +831,30 @@ public final class GlyphService {
         if (ArcaneLensBlock.near(level, program.origin()) || ArcaneLensBlock.near(level, plane.toWorld(r.ring().center(), -0.5))) {
             program = program.amplified(ArcaneLensBlock.AMPLIFY);
             if (player != null) MagicTrigger.fire(player, "cast_amplified");
-            level.sendParticles(ParticleTypes.END_ROD, program.origin().x, program.origin().y, program.origin().z, 12, 0.4, 0.4, 0.4, 0.03);
+            level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.star(), program.origin().x, program.origin().y, program.origin().z, 12, 0.4, 0.4, 0.4, 0.03);
         }
 
         boolean tooSmallToBurst = program.form() == SpellProgram.Form.BURST && r.ring().radius() < MIN_BURST_RADIUS;
         if (r.ring().radius() < MIN_GLYPH_RADIUS) return null;
-        if (!tooSmallToBurst) DrawingDump.save(f.strokes(), upAngle(plane, player), r);
+        if (!tooSmallToBurst) {
+            GlyphLevelData glyphs = GlyphLevelData.get(level);
+            int version = 1;
+            for (InkStroke s : f.strokes()) version = Math.max(version, glyphs.version(s.id()));
+            DrawingDump.save(f.strokes(), upAngle(plane, player), r, player, version);
+        }
         if (program.form() == SpellProgram.Form.FIZZLE || tooSmallToBurst) {
             if (running != null) stopSpell(level, running, false);
             if (!tooSmallToBurst) fizzle(level, plane.toWorld(r.ring().center(), 0.05), plane, r.ring().radius());
             if (player != null && !tooSmallToBurst) {
                 LOGGER.debug("[glyph] {}", describeOpen(r));
             }
+            return null;
+        }
+        if (!quiet && com.fimkov.witchsatelier.entity.MemoryFog.forgets(player, program)) {
+            // the rite of forgetting: in the fog a forbidden glyph slips from memory and leaves a flower
+            if (running != null) stopSpell(level, running, false);
+            com.fimkov.witchsatelier.entity.MemoryFog.bloom(level, plane.toWorld(r.ring().center(), 0.3));
+            eraseStrokes(level, ids);
             return null;
         }
         if (running != null && (running.program.form() != program.form() || running.program.has(SpellProgram.TREAD) != program.has(SpellProgram.TREAD))) {
@@ -833,7 +896,7 @@ public final class GlyphService {
                 if (!quiet) data.setKey(ids, spell.key);
             }
             setStates(level, ids, StrokeState.ACTIVE, litColor(program), program.has(SpellProgram.TREAD) ? 0 : spell.ticksLeft);
-            if (player != null && program.form() == SpellProgram.Form.PETRIFY && !quiet) Taboo.add(player, 40);
+            if (player != null && Taboo.forbidden(program) && !quiet) Taboo.add(player, Taboo.weight(program));
             if (player != null && !quiet) MagicTrigger.cast(player, program, "surface");
             if (player != null && !quiet) com.fimkov.witchsatelier.advancement.Feats.surfaceCast(player, program, r, copy.reading() != null, f.strokes(), inked);
             wakeLinked(level, plane, spell, r, player);
@@ -1017,7 +1080,7 @@ public final class GlyphService {
         for (int k = 0; k < 24; k++) {
             double a = k * Math.PI * 2 / 24;
             Vec3 p = at.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(radius));
-            level.sendParticles(ParticleTypes.SMOKE, p.x, p.y, p.z, 1, 0.02, 0.05, 0.02, 0.01);
+            level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.smoke(0.6f), p.x, p.y, p.z, 1, 0.02, 0.05, 0.02, 0.01);
             if (k % 3 == 0) level.sendParticles(ModParticles.spark(0xB0A0A0A8), p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0.02);
         }
     }
@@ -1086,7 +1149,7 @@ public final class GlyphService {
 
         Map<Long, boolean[]> cuts = new HashMap<>();
         for (Map.Entry<Long, byte[]> e : worn.entrySet()) {
-            data.setWear(e.getKey(), e.getValue());
+            data.noteWear(e.getKey(), e.getValue(), time);
             byte[] w = e.getValue();
             for (int i = 0; i < w.length; i++) {
                 if (InkWear.amount(w[i]) >= InkWear.CUT) cuts.computeIfAbsent(e.getKey(), k -> new boolean[w.length])[i] = true;
@@ -1133,7 +1196,7 @@ public final class GlyphService {
         }
         if (level.random.nextInt(3) == 0) {
             Vec3 p = s.plane.toWorld(st.u(at), st.v(at), 0.05);
-            level.sendParticles(ParticleTypes.SPLASH, p.x, p.y, p.z, 4, 0.1, 0.02, 0.1, 0.02);
+            level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.splash(), p.x, p.y, p.z, 4, 0.1, 0.02, 0.1, 0.02);
         }
     }
 
@@ -1202,7 +1265,7 @@ public final class GlyphService {
             boolean[] drop = exposure(level, plane, s);
             if (drop != null) cuts.put(id, drop);
         }
-        WASH_CURSOR.put(level.dimension(), start + WASH_BATCH);
+        WASH_CURSOR.put(level.dimension(), (start + WASH_BATCH) % ids.size());
         applyCuts(level, cuts);
     }
 
@@ -1278,19 +1341,79 @@ public final class GlyphService {
         Vec3 o = p.origin(), n = p.normal(), d = p.direction();
 
         Vec3 near = s.handheld ? o : Ships.seen(level, o.subtract(n.scale(0.2)));
-        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0);
-        Net.toNear(level, near, 96, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),
+        // a beam's particles reach 32 blocks round every point of it: the message goes as far
+        double reach = Math.max(96, s.fxLength + 32);
+        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0) | (s.pyre ? PYRE_FX : 0) | (s.worn && s.soleThrust <= 0 ? WORN_HOVER : 0);
+        // a spell in the hand or worn moves with its caster: its message goes every tick
+        boolean moves = s.handheld || s.worn;
+        fxTo(level, s, near, reach, moves, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),
                 s.handheld && !s.worn, s.caster == null ? InkStroke.NOBODY : s.caster, o.x, o.y, o.z, (float) n.x, (float) n.y, (float) n.z,
-                (float) d.x, (float) d.y, (float) d.z, (float) p.radius(), s.fxLength, s.fxWidth, ticksLeft, p.duration(), mods));
+                (float) d.x, (float) d.y, (float) d.z, (float) p.radius(), s.fxLength, s.fxWidth, ticksLeft, p.duration(), mods,
+                (byte) s.stream));
 
         for (int k = 0; k < p.layers().size(); k++) {
             SpellProgram l = p.layers().get(k);
             float len = k * 2 < s.layerFx.length ? s.layerFx[k * 2] : 0, wid = k * 2 + 1 < s.layerFx.length ? s.layerFx[k * 2 + 1] : 0;
             Vec3 ld = l.direction();
-            Net.toNear(level, near, 96, new Payloads.SpellFx(-(s.id * 8 + k + 1), ElementLook.color(l.element(), l.centerSign()), fxForm(l),
+            fxTo(level, s, near, Math.max(96, len + 32), moves, new Payloads.SpellFx(-(s.id * 8 + k + 1), ElementLook.color(l.element(), l.centerSign()), fxForm(l),
                     s.handheld && !s.worn, s.caster == null ? InkStroke.NOBODY : s.caster, o.x, o.y, o.z, (float) n.x, (float) n.y, (float) n.z,
-                    (float) ld.x, (float) ld.y, (float) ld.z, (float) l.radius(), len, wid, ticksLeft, p.duration(), 0));
+                    (float) ld.x, (float) ld.y, (float) ld.z, (float) l.radius(), len, wid, ticksLeft, p.duration(), 0,
+                    (byte) (k < s.layerStream.length ? s.layerStream[k] : 0)));
         }
+    }
+
+    /** Ticks between two sends of an unchanged spell's fx (the client lets one go after 40 ticks unheard). */
+    static final int FX_KEEP_ALIVE = 10;
+
+    /** What a spell's fx (or one layer's) last went out as, and to whom. */
+    public static final class SentFx {
+        Payloads.SpellFx last;
+        long at;
+        final Set<UUID> to = new HashSet<>();
+    }
+
+    /**
+     * Sends one fx message of a spell to the players within {@code reach} of {@code near}. A placed spell's look
+     * hardly ever changes, and the client moves its countdown on by itself, so the message goes to everyone in range
+     * only when something drawn changed, the countdown jumped, the spell ended, or as a keep-alive every
+     * {@link #FX_KEEP_ALIVE} ticks; a player who comes into range in between gets it at once. A spell that moves
+     * ({@code every}) goes out every tick.
+     */
+    private static void fxTo(ServerLevel level, ActiveSpell s, Vec3 near, double reach, boolean every, Payloads.SpellFx fx) {
+        SentFx m = s.sentFx.computeIfAbsent(fx.id(), k -> new SentFx());
+        long now = level.getGameTime();
+        double r2 = reach * reach;
+        boolean all = every || m.last == null || fx.ticksLeft() == 0 || now - m.at >= FX_KEEP_ALIVE || now < m.at
+                || fxChanged(m.last, now - m.at, fx);
+        if (all) {
+            m.to.clear();
+            for (ServerPlayer p : level.players()) {
+                if (p.position().distanceToSqr(near) > r2) continue;
+                Net.toPlayer(p, fx);
+                m.to.add(p.getUUID());
+            }
+            m.last = fx;
+            m.at = now;
+            return;
+        }
+        for (ServerPlayer p : level.players()) {
+            if (p.position().distanceToSqr(near) > r2 || m.to.contains(p.getUUID())) continue;
+            Net.toPlayer(p, fx);
+            m.to.add(p.getUUID());
+        }
+    }
+
+    /** Whether {@code b} draws differently from {@code a}, sent {@code ago} ticks before it. */
+    static boolean fxChanged(Payloads.SpellFx a, long ago, Payloads.SpellFx b) {
+        if (a.color() != b.color() || a.form() != b.form() || a.handheld() != b.handheld() || a.mods() != b.mods()
+                || a.stream() != b.stream() || a.duration() != b.duration() || !a.caster().equals(b.caster())) return true;
+        // the client counts down by itself: only a jump (a rearm, a renewal) needs telling
+        if (Math.abs(b.ticksLeft() - (a.ticksLeft() - ago)) > 2) return true;
+        double dx = a.ox() - b.ox(), dy = a.oy() - b.oy(), dz = a.oz() - b.oz();
+        if (dx * dx + dy * dy + dz * dz > 1e-6) return true;
+        if (Math.abs(a.nx() - b.nx()) > 1e-3 || Math.abs(a.ny() - b.ny()) > 1e-3 || Math.abs(a.nz() - b.nz()) > 1e-3) return true;
+        if (Math.abs(a.dx() - b.dx()) > 1e-3 || Math.abs(a.dy() - b.dy()) > 1e-3 || Math.abs(a.dz() - b.dz()) > 1e-3) return true;
+        return Math.abs(a.radius() - b.radius()) > 0.02 || Math.abs(a.length() - b.length()) > 0.02 || Math.abs(a.width() - b.width()) > 0.02;
     }
 
     private static void stopSpell(ServerLevel level, ActiveSpell spell, boolean spent) {
@@ -1310,6 +1433,14 @@ public final class GlyphService {
         for (long id : spell.strokes) if (data.get(id) != null) still.add(id);
         setStates(level, still, spent ? StrokeState.SPENT : StrokeState.IDLE, 0);
         spell.stop(level, reason);
+    }
+
+    private static Set<Long> strokesInSpells(ServerLevel level) {
+        Map<Long, ActiveSpell> spells = ACTIVE.get(level.dimension());
+        if (spells == null || spells.isEmpty()) return Set.of();
+        Set<Long> out = new HashSet<>();
+        for (ActiveSpell sp : spells.values()) out.addAll(sp.strokes);
+        return out;
     }
 
     private static ActiveSpell spellUsing(ServerLevel level, Collection<Long> ids) {
@@ -1412,7 +1543,9 @@ public final class GlyphService {
         REREAD.remove(dim);
         RELIGHT.remove(dim);
         RELIGHT_SCANNED.remove(dim);
+        RELIGHT_WAITING.remove(dim);
         READ_DONE.remove(dim);
+        RELIGHT_READING.remove(dim);
         WASH_CURSOR.remove(dim);
     }
 
@@ -1426,6 +1559,7 @@ public final class GlyphService {
     public static void rescanLitGlyphs(ServerLevel level) {
         RELIGHT_SCANNED.remove(level.dimension());
         RELIGHT.remove(level.dimension());
+        RELIGHT_WAITING.remove(level.dimension());
     }
 
     private static void relight(ServerLevel level) {
@@ -1439,25 +1573,54 @@ public final class GlyphService {
             }
             if (!q.isEmpty()) RELIGHT.put(dim, q);
         }
+        var waiting = RELIGHT_WAITING.get(dim);
+        // strokes in chunks that did not tick wait by chunk; every second the chunks that tick now go back in line
+        if (waiting != null && !waiting.isEmpty() && level.getGameTime() % 20 == 0) {
+            for (var it = waiting.long2ObjectEntrySet().fastIterator(); it.hasNext(); ) {
+                var en = it.next();
+                if (!level.shouldTickBlocksAt(en.getLongKey())) continue;
+                ArrayDeque<Long> back = RELIGHT.computeIfAbsent(dim, k -> new ArrayDeque<>());
+                for (long id : en.getValue()) back.add(id);
+                it.remove();
+            }
+        }
         ArrayDeque<Long> q = RELIGHT.get(dim);
         if (q == null || q.isEmpty()) return;
-        for (int n = Math.min(q.size(), 256); n > 0 && relightReading < 2; n--) {
+        int[] reading = RELIGHT_READING.computeIfAbsent(dim, k -> new int[1]);
+        // the strokes of every running spell, once for this tick's batch (not a walk of all spells per stroke)
+        Set<Long> used = null;
+        for (int n = Math.min(q.size(), 256); n > 0 && reading[0] < 2; n--) {
             long id = q.poll();
             InkStroke s = data.get(id);
             SurfacePlane plane = data.planeOf(id);
-            if (s == null || plane == null || s.size() == 0 || s.state() != StrokeState.ACTIVE || spellUsing(level, List.of(id)) != null) continue;
-            if (!level.shouldTickBlocksAt(plane.blockAt(s.u(0), s.v(0)))) {
-                q.add(id);
+            if (s == null || plane == null || s.size() == 0 || s.state() != StrokeState.ACTIVE) continue;
+            if (used == null) used = strokesInSpells(level);
+            if (used.contains(id)) continue;
+            BlockPos at = plane.blockAt(s.u(0), s.v(0));
+            if (!level.shouldTickBlocksAt(at)) {
+                if (waiting == null) RELIGHT_WAITING.put(dim, waiting = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>());
+                waiting.computeIfAbsent(net.minecraft.world.level.ChunkPos.asLong(at), k -> new it.unimi.dsi.fastutil.longs.LongArrayList()).add(id);
                 continue;
             }
-            relightReading++;
-            evaluate(level, plane, s, null, true, lit -> {
-                relightReading--;
-                InkStroke still = GlyphLevelData.get(level).get(id);
-                if (lit == null && still != null && still.state() == StrokeState.ACTIVE && spellUsing(level, List.of(id)) == null) {
-                    setStates(level, List.of(id), StrokeState.IDLE, 0);
+            reading[0]++;
+            evaluate(level, plane, s, null, true, new Reading() {
+                @Override
+                public void accept(ActiveSpell lit) {
+                    reading[0] = Math.max(0, reading[0] - 1);
+                    InkStroke still = GlyphLevelData.get(level).get(id);
+                    if (lit == null && still != null && still.state() == StrokeState.ACTIVE && spellUsing(level, List.of(id)) == null) {
+                        setStates(level, List.of(id), StrokeState.IDLE, 0);
+                    }
+                }
+
+                @Override
+                public void failed() {
+                    // the reading threw: free the slot, and leave the ink lit for the next load to try again
+                    reading[0] = Math.max(0, reading[0] - 1);
                 }
             }, 0);
+            // a reading done at once may have lit a spell holding strokes further down the line
+            used = null;
         }
     }
 

@@ -61,6 +61,27 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void strokeAck(Payloads.StrokeAck p) {
+        ClientDrawing.acked(p.key(), p.result());
+        if (Minecraft.getInstance().screen instanceof PageScreen screen) screen.acked(p.key(), p.result());
+    }
+
+    @Override
+    public void drawingPose(Payloads.DrawingPose p) {
+        PenPoses.accept(p);
+    }
+
+    @Override
+    public void inkLive(Payloads.InkLive p) {
+        LiveStrokes.accept(p);
+    }
+
+    @Override
+    public void inkLiveEnd(Payloads.InkLiveEnd p) {
+        LiveStrokes.end(p.drawer());
+    }
+
+    @Override
     public void strokesRemoved(Payloads.StrokesRemoved p) {
         for (long id : p.ids()) {
             strokes.remove(id);
@@ -88,8 +109,11 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     public void reset() {
         strokes.clear();
         wear.clear();
+        LiveStrokes.clear();
+        PenPoses.clear();
         SpellFxClient.clear();
         PennantRibbons.clear();
+        com.fimkov.witchsatelier.client.fx.ForgettingFade.clear();
         BadAppleShow.clear();
         WindowwayClient.accept(List.of(), List.of());
         TraceGuide.reset();
@@ -122,6 +146,11 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void windowwayCarried(Payloads.WindowwayCarried p) {
+        com.fimkov.witchsatelier.client.portal.WatchedCarry.carried(p);
+    }
+
+    @Override
     public void farView(Payloads.FarViewData p) {
         WindowwayClient.farView(p);
     }
@@ -132,6 +161,14 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void flightPuff(Payloads.FlightPuffFx p) {
+        com.fimkov.witchsatelier.client.fx.DrawnFx.flightPuff(p.kind(), p.x(), p.y(), p.z());
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (p.kind() != com.fimkov.witchsatelier.client.fx.TakeoffFx.LAND && level != null && level.getEntity(p.entity()) instanceof net.minecraft.world.entity.player.Player w)
+            SoleSeals.clicked(w);
+    }
+
+    @Override
     public void birdFx(Payloads.BirdFx p) {
         SpellFxClient.acceptBird(p);
     }
@@ -139,5 +176,21 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     @Override
     public void pennantFx(Payloads.PennantFx p) {
         PennantRibbons.add(p);
+    }
+
+    @Override
+    public void riteScene(Payloads.RiteScene p) {
+        com.fimkov.witchsatelier.client.fx.RiteScene.play(p);
+    }
+
+    @Override
+    public void riteFade(Payloads.RiteFade p) {
+        com.fimkov.witchsatelier.client.fx.ForgettingFade.start();
+    }
+
+    @Override
+    public void knightBound(Payloads.KnightBound p) {
+        var player = Minecraft.getInstance().player;
+        if (player != null) com.fimkov.witchsatelier.entity.KnightBinding.mark(player, p.ticks());
     }
 }

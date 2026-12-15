@@ -7,6 +7,7 @@ import com.fimkov.witchsatelier.glyph.recognize.ImaginedRing;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.recognize.RingFinder;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
+import com.fimkov.witchsatelier.glyph.surface.StrokeStream;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.item.InkwellItem;
@@ -19,6 +20,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -34,10 +36,14 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class ClientDrawing {
     private static final double MIN_STEP = 0.012;
+    /** The shortest pen move that adds a point, as a share of the line's width; page screens resample by the same rule. */
+    public static final double STEP_PER_WIDTH = MIN_STEP / GlyphService.INK_WIDTH;
     private static final int MAX_POINTS = InkStroke.MAX_POINTS - 8;
 
     private static SurfacePlane plane;
@@ -127,35 +133,78 @@ public final class ClientDrawing {
         LocalPlayer p = mc.player;
         if (p == null || plane != null) return null;
         if (!(p.getMainHandItem().getItem() instanceof RagItem || p.getOffhandItem().getItem() instanceof RagItem)) return null;
-        if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return null;
+        if (!(inkTarget(mc) instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return null;
         SurfacePlane pl = SurfacePlane.of(bh.getBlockPos(), bh.getDirection());
         planeOut[0] = pl;
         return pl.toUV(bh.getLocation());
     }
 
+    /**
+     * The face a pen or rag works on. An open window turns the wall it is drawn on into gaps, which the look passes
+     * through from the front, so the ring and the signs lying on those blocks outside the opening could not be reached:
+     * the rag found the block behind the wall instead. There the wall's face is taken, where the look meets it.
+     */
+    static HitResult inkTarget(Minecraft mc) {
+        HitResult hit = mc.hitResult;
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) return hit;
+        Vec3 eye = p.getEyePosition(1f), look = p.getViewVector(1f);
+        double reach = p.blockInteractionRange();
+        double best = hit != null && hit.getType() != HitResult.Type.MISS ? hit.getLocation().distanceTo(eye) : reach;
+        HitResult out = hit;
+        // a rag rubs the window's own wall, opening and all: its ring lies right at the edge of the opening, and a look
+        // a hair inside it went on through to the far side, so the rag rubbed there and the window was hard to wipe out
+        boolean rag = p.getMainHandItem().getItem() instanceof RagItem || p.getOffhandItem().getItem() instanceof RagItem;
+        for (com.fimkov.witchsatelier.windowway.PortalFrame f : com.fimkov.witchsatelier.client.portal.WindowwayClient.frames(mc.level)) {
+            Vec3 n = f.n();
+            double facing = look.dot(n);
+            if (facing >= -1e-4 || f.side(eye) <= 0) continue;
+            Vec3 wall = f.center().add(n.scale(0.05));
+            double t = wall.subtract(eye).dot(n) / facing;
+            if (t <= 0 || t > best) continue;
+            Vec3 at = eye.add(look.scale(t));
+            double r = f.inPlane(at);
+            if ((!rag && r <= f.discRadius()) || r > f.radius() + 2) continue;
+            BlockPos pos = BlockPos.containing(at.subtract(n.scale(0.25)));
+            if (!(mc.level.getBlockState(pos).getBlock() instanceof com.fimkov.witchsatelier.windowway.WindowwayGapBlock)) continue;
+            best = t;
+            out = new BlockHitResult(at, net.minecraft.core.Direction.getNearest(n.x, n.y, n.z), pos, false);
+        }
+        return out;
+    }
+
     static ItemStack heldPen(LocalPlayer p) {
         if (p == null) return ItemStack.EMPTY;
-        if (p.getMainHandItem().getItem() instanceof InkPenItem) return p.getMainHandItem();
-        if (p.getOffhandItem().getItem() instanceof InkPenItem) return p.getOffhandItem();
+        if (p.getMainHandItem().getItem() instanceof InkPenItem) return InkPenItem.inkAttached(p.getMainHandItem()) ? ItemStack.EMPTY : p.getMainHandItem();
+        if (p.getOffhandItem().getItem() instanceof InkPenItem) return InkPenItem.inkAttached(p.getOffhandItem()) ? ItemStack.EMPTY : p.getOffhandItem();
         return ItemStack.EMPTY;
     }
 
+    /** The pen that draws on a page held in a hand: carried anywhere, the off hand's first (see {@link InkPenItem#pagePenSlot}). */
+    static ItemStack pagePen(LocalPlayer p) {
+        return p == null ? ItemStack.EMPTY : InkPenItem.pagePen(p);
+    }
+
     static InkType currentInk() {
+        return inkOf(heldPen(Minecraft.getInstance().player));
+    }
+
+    /** The ink that pen lays down, by the local player's inkwells. */
+    static InkType inkOf(ItemStack pen) {
         LocalPlayer p = Minecraft.getInstance().player;
-        ItemStack pen = heldPen(p);
-        if (pen.isEmpty()) return InkType.CONJURING;
+        if (pen.isEmpty() || p == null) return InkType.CONJURING;
         InkPenItem tool = (InkPenItem) pen.getItem();
         return tool.selfInked() ? InkType.CHALK : tool.lineInk(InkPenItem.inkFor(p, pen));
     }
 
     private static boolean usingTool(LocalPlayer p) {
-        return p != null && p.isUsingItem() && (p.getUseItem().getItem() instanceof InkPenItem || p.getUseItem().getItem() instanceof RagItem);
+        return p != null && p.isUsingItem() && (InkPenItem.drawingPen(p.getUseItem()) || p.getUseItem().getItem() instanceof RagItem);
     }
 
     static void onInteract(InputEvent.InteractionKeyMappingTriggered e) {
         Minecraft mc = Minecraft.getInstance();
         if (!e.isUseItem() || mc.screen != null || e.getHand() != InteractionHand.MAIN_HAND) return;
-        if (heldPen(mc.player).isEmpty()) return;
+        if (pagePen(mc.player).isEmpty()) return;
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) return;
         if (ItemCanvas.findPage(mc.player) != null) {
             e.setCanceled(true);
@@ -174,19 +223,27 @@ public final class ClientDrawing {
             laid = false;
             imagined = null;
             hover = null;
+            STREAM.restart();
             return;
         }
         boolean using = mc.screen == null && usingTool(p);
         if (debugHold) return;
         if (!using) {
+            underwaterTold = false;
             if (plane != null) finish();
             return;
         }
         if (plane == null) {
-            if (mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
+            if (com.fimkov.witchsatelier.glyph.Underwater.eyesIn(p) && !(p.getUseItem().getItem() instanceof RagItem)) {
+                // no ink takes with the eyes under water: say so once a use, draw nothing
+                if (!underwaterTold) com.fimkov.witchsatelier.glyph.Underwater.refuses(p);
+                underwaterTold = true;
+                return;
+            }
+            if (inkTarget(mc) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
                 plane = SurfacePlane.of(bh.getBlockPos(), bh.getDirection());
                 planeBlock = bh.getBlockPos().immutable();
-                erasing = p.isShiftKeyDown() || p.getUseItem().getItem() instanceof RagItem;
+                erasing = p.getUseItem().getItem() instanceof RagItem; // only a rag rubs out; a pen draws
                 count = 0;
                 imagining = false;
                 laid = false;
@@ -202,6 +259,45 @@ public final class ClientDrawing {
                 eraseCooldown = 2;
             }
         }
+        if (plane != null && !erasing) stream();
+    }
+
+    private static boolean underwaterTold;
+
+    private static final StrokeStream STREAM = new StrokeStream();
+
+    /** Sends what is new of the stroke, which the server shows to the players nearby while it is drawn. */
+    private static void stream() {
+        if (imagining || laid) {
+            endLive();
+            return;
+        }
+        StrokeStream.Batch b = STREAM.tick(count);
+        if (b == null) return;
+        int au = 0, av = 0;
+        float[] rel = new float[(b.to() - b.from()) * 2];
+        if (!b.empty()) {
+            au = (int) Math.floor(u(b.from()));
+            av = (int) Math.floor(v(b.from()));
+            for (int i = b.from(); i < b.to(); i++) {
+                rel[(i - b.from()) * 2] = (float) (u(i) - au);
+                rel[(i - b.from()) * 2 + 1] = (float) (v(i) - av);
+            }
+        }
+        sendIfHeard(new Payloads.StrokeLive(plane, au, av, rel, b.fresh()));
+    }
+
+    /** Takes back the preview of a stroke that will not be sent whole (it turned into an imagined ring, or was dropped). */
+    private static void endLive() {
+        if (!STREAM.open()) return;
+        STREAM.restart();
+        sendIfHeard(new Payloads.StrokeLiveEnd());
+    }
+
+    /** Sends to a server that knows the payload; one without live strokes simply shows the finished line as before. */
+    private static void sendIfHeard(CustomPacketPayload payload) {
+        var conn = Minecraft.getInstance().getConnection();
+        if (conn != null && conn.hasChannel(payload)) PacketDistributor.sendToServer(payload);
     }
 
     static void sample(float partialTick) {
@@ -302,8 +398,12 @@ public final class ClientDrawing {
     }
 
     static double inkAvailable(LocalPlayer p) {
+        return inkAvailable(p, heldPen(p));
+    }
+
+    /** The ink units that pen can still lay down, by what is on its nib and in the player's inkwells. */
+    static double inkAvailable(LocalPlayer p, ItemStack pen) {
         if (p.getAbilities().instabuild) return Double.MAX_VALUE;
-        ItemStack pen = heldPen(p);
         if (pen.isEmpty()) return 0;
         if (((InkPenItem) pen.getItem()).selfInked()) return Math.max(0, (pen.getMaxDamage() - pen.getDamageValue()) * 4 - 2);
         InkType ink = InkPenItem.inkFor(p, pen);
@@ -335,6 +435,7 @@ public final class ClientDrawing {
 
     private static void finish() {
         if (!erasing && count > 0 && !laid) flush();
+        endLive();
         imagining = false;
         imagined = null;
         plane = null;
@@ -374,8 +475,16 @@ public final class ClientDrawing {
         }
     }
 
-    public record Sent(SurfacePlane plane, double[] uv, int n, int color, long until) {}
+    /**
+     * A finished stroke shown as drawn until the server has answered for every piece it went out in
+     * ({@code waiting}, the pieces' {@link Payloads.StrokeAck} keys): its ink arrives just before the answer, so
+     * the line never blinks out between the pen lifting and the ink coming back. A server that does not answer
+     * leaves it to {@link #arrived} and a short timeout, as before.
+     */
+    public record Sent(SurfacePlane plane, double[] uv, int n, int color, long until, Set<Integer> waiting) {}
     private static final List<Sent> SENT = new ArrayList<>();
+    /** How long a sent stroke may wait for its answer before it is dropped: a lost answer must not leave a ghost line. */
+    private static final long ANSWER_WAIT_MS = 8000, NO_ANSWER_MS = 1000;
 
     public static List<Sent> sent() {
         long now = Util.getMillis();
@@ -385,12 +494,27 @@ public final class ClientDrawing {
 
     static void arrived(SurfacePlane on, InkStroke s) {
         if (SENT.isEmpty() || s.size() == 0) return;
-        SENT.removeIf(x -> x.plane().equals(on) && Math.abs(x.uv()[0] - s.u(0)) < 0.01 && Math.abs(x.uv()[1] - s.v(0)) < 0.01);
+        SENT.removeIf(x -> x.waiting() == null && x.plane().equals(on)
+                && Math.abs(x.uv()[0] - s.u(0)) < 0.01 && Math.abs(x.uv()[1] - s.v(0)) < 0.01);
+    }
+
+    /** The server answered for one piece of a stroke: drawn (its ink came just before) or refused. Either way it now shows the truth. */
+    static void acked(int key, byte result) {
+        if (SENT.isEmpty()) return;
+        SENT.removeIf(x -> x.waiting() != null && x.waiting().remove(key) && x.waiting().isEmpty());
+    }
+
+    private static boolean answers() {
+        var conn = Minecraft.getInstance().getConnection();
+        return conn != null && conn.hasChannel(Payloads.StrokeAck.TYPE);
     }
 
     private static void flush() {
+        boolean answered = answers();
+        Set<Integer> waiting = answered ? new HashSet<>() : null;
         if (count > 0 && plane != null && !erasing) {
-            SENT.add(new Sent(plane, Arrays.copyOf(buf, count * 2), count, currentInk().color, Util.getMillis() + 1000));
+            SENT.add(new Sent(plane, Arrays.copyOf(buf, count * 2), count, currentInk().color,
+                    Util.getMillis() + (answered ? ANSWER_WAIT_MS : NO_ANSWER_MS), waiting));
         }
         if (count > 0 && plane != null && Minecraft.getInstance().getConnection() != null) {
             for (int start = 0; start < count; start += MAX_POINTS - 1) {
@@ -401,10 +525,12 @@ public final class ClientDrawing {
                     rel[(i - start) * 2] = (float) (buf[i * 2] - au);
                     rel[(i - start) * 2 + 1] = (float) (buf[i * 2 + 1] - av);
                 }
+                if (waiting != null) waiting.add(Payloads.StrokeAck.keyOf(au, av, rel));
                 PacketDistributor.sendToServer(new Payloads.DrawStroke(plane, au, av, rel));
                 if (end >= count) break;
             }
         }
         count = 0;
+        STREAM.restart(); // the server ends the preview once it has the whole stroke
     }
 }

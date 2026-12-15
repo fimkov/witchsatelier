@@ -46,6 +46,8 @@ public final class SpellFxClient {
     private static final class Fx {
         Payloads.SpellFx p;
         double born, seen, ended = -1;
+        /** A Light lantern's next sparkle (game time), 0 before the first is planned. */
+        long nextSparkle;
     }
 
     private static final Map<Long, Fx> FX = new HashMap<>();
@@ -58,6 +60,16 @@ public final class SpellFxClient {
                 return Math.max(0.2, p.length());
         }
         return 0;
+    }
+
+    /** Soaring with no heel seal: held up on the air, rising and sinking, but only drifting across it. */
+    public static boolean soarHover(Entity e) {
+        for (Fx fx : FX.values()) {
+            Payloads.SpellFx p = fx.p;
+            if (fx.ended >= 0 || !e.getUUID().equals(p.caster()) || (p.mods() & GlyphService.WORN_FX) == 0) continue;
+            if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT) return (p.mods() & GlyphService.WORN_HOVER) != 0;
+        }
+        return false;
     }
 
     public static boolean soaring(Entity e) {
@@ -92,6 +104,8 @@ public final class SpellFxClient {
     private static final Form[] FORMS = Form.values();
 
     private static final String OFF = System.getProperty("witchsatelier.fxoff", "");
+    /** The visual check hides the cloud underfoot for a look at the soles. */
+    public static boolean hideCloud;
 
     private SpellFxClient() {}
 
@@ -105,6 +119,9 @@ public final class SpellFxClient {
             fx.born = now;
             FX.put(p.id(), fx);
 
+            // one ring a spell (its layers come as their own payloads, without the worn flag)
+            if ((p.mods() & GlyphService.WORN_FX) == 0 && p.id() > 0)
+                DrawnFx.glyphRing(p.ox(), p.oy(), p.oz(), p.nx(), p.ny(), p.nz(), p.handheld() ? 0.32 : p.radius(), 0xFF000000 | p.color());
             var me = Minecraft.getInstance().player;
             if (me != null && p.handheld() && p.id() > 0 && me.getUUID().equals(p.caster())) {
                 boolean off = PageKind.of(me.getOffhandItem()) != null;
@@ -118,6 +135,194 @@ public final class SpellFxClient {
         if (p.ticksLeft() == 0 && fx.ended < 0) fx.ended = now;
     }
 
+    /**
+     * The moving parts of lasting spells, each tick: a Light lantern's rare sparkle (both styles), and in the Drawn
+     * style a water jet's curling spiral lines running along it and the curls of its splash where it ends.
+     */
+    public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || FX.isEmpty() || mc.isPaused()) return;
+        boolean drawn = DrawnFx.drawn();
+        long now = mc.level.getGameTime();
+        for (Fx fx : FX.values()) {
+            Payloads.SpellFx p = fx.p;
+            if (fx.ended >= 0 || (p.mods() & GlyphService.WORN_FX) != 0) continue;
+            if ((p.stream() & GlyphService.STREAM_BEAM) != 0 && now - fx.seen <= 40) beamParticles(mc, fx, now);
+            if (isLantern(p)) {
+                lanternSparkle(mc, fx, now, drawn);
+                continue;
+            }
+            if (!drawn || p.length() <= 0) continue;
+            if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] != Form.BEAM) continue;
+            if (((p.form() & 0xFF) >> 4) - 1 != Sigil.WATER.ordinal()) continue;
+            double len = p.length();
+            if (mc.player != null && mc.player.distanceToSqr(p.ox(), p.oy(), p.oz()) > 96 * 96) continue;
+            long k = now + p.id();
+            if (k % 2 == 0) {
+                double at = mc.level.random.nextDouble() * len * 0.8;
+                DrawnFx.spawn(StrokeParticle.Look.SPIRAL, p.ox() + p.dx() * at, p.oy() + p.dy() * at, p.oz() + p.dz() * at,
+                        p.dx() * 0.5, p.dy() * 0.5, p.dz() * 0.5, -1, (float) Math.max(0.8, Math.min(1.6, p.width() * 2)));
+            }
+            if (k % 4 == 0)
+                DrawnFx.spawn(StrokeParticle.Look.SPLASH, p.ox() + p.dx() * len, p.oy() + p.dy() * len, p.oz() + p.dz() * len,
+                        0, 0, 0, -1, 1.2f);
+        }
+    }
+
+    /**
+     * A lasting beam's particles, each tick, as the server sent them before 1.9.0 (ActiveSpell.beam and flourish): the
+     * same kinds, counts, spread and speeds, spawned through the same path a particle packet takes on arrival
+     * ({@link #emit}), so the 32-block limit and the particle setting apply as before. Only the network stream is gone.
+     */
+    private static void beamParticles(Minecraft mc, Fx fx, long now) {
+        Payloads.SpellFx p = fx.p;
+        double len = p.length(), width = p.width();
+        if (len <= 0) return;
+        var level = mc.level;
+        var rnd = level.random;
+        Vec3 from = new Vec3(p.ox(), p.oy(), p.oz()), n = new Vec3(p.nx(), p.ny(), p.nz()), dir = new Vec3(p.dx(), p.dy(), p.dz());
+        if (!p.handheld()) {
+            var onShip = Ships.toWorld(level, BlockPos.containing(from.subtract(n.scale(0.2))), 1);
+            if (onShip != null) {
+                Vec3 so = onShip.apply(from);
+                n = onShip.apply(from.add(n)).subtract(so).normalize();
+                dir = onShip.apply(from.add(dir)).subtract(so).normalize();
+                from = so;
+            }
+        }
+        // nothing of it within the particle range: skip the work (emit() would drop every one anyway)
+        Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
+        Vec3 rel = eye.subtract(from);
+        double along = Math.max(0, Math.min(len, rel.dot(dir)));
+        if (rel.subtract(dir.scale(along)).lengthSqr() > 40 * 40) return;
+
+        int el = ((p.form() & 0xFF) >> 4) - 1;
+        Sigil element = el >= 0 && el < Sigil.values().length ? Sigil.values()[el] : null;
+        if (element == null) return;
+        long age = (long) Math.max(0, now - fx.born);
+        boolean gentle = (p.stream() & GlyphService.STREAM_GENTLE) != 0, hit = (p.stream() & GlyphService.STREAM_HIT) != 0;
+        switch (element) {
+            case FIRE -> {
+                int flames = (int) Math.min(24, 4 + len * 0.8 + width * 4);
+                for (int i = 0; i < flames; i++) {
+                    double sp = 0.25 + rnd.nextDouble() * 0.5;
+                    Vec3 v = dir.scale(sp).add(rnd.nextGaussian() * 0.03 * width, rnd.nextGaussian() * 0.03 * width + 0.01, rnd.nextGaussian() * 0.03 * width);
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * Math.min(len, 3)));
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.flame(
+                            i % 3 == 0 ? 1f : 1.4f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+                }
+                if (age % 3 == 0) {
+                    Vec3 end = from.add(dir.scale(len));
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.smoke(1.6f), end.x, end.y, end.z, 1, width * 0.3, width * 0.3, width * 0.3, 0.02);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.burst(0.6f), end.x, end.y, end.z, rnd.nextInt(3) == 0 ? 1 : 0, 0.1, 0.1, 0.1, 0);
+                }
+            }
+            case WIND, WIND_UNDERFOOT, AERIFORMS -> {
+                if (age % 2 == 0) {
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.sickle(1.3f), at.x, at.y, at.z, 1, width * 0.3, width * 0.3, width * 0.3, 0);
+                }
+                for (int i = 0; i < 3; i++) {
+                    Vec3 v = dir.scale(0.6 + rnd.nextDouble() * 0.6);
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len * 0.3)).add(rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.3);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.streak(1.2f), at.x, at.y, at.z, 0, v.x * 0.5, v.y * 0.5, v.z * 0.5, 1);
+                }
+            }
+            case EARTH -> {
+                var mat = p.handheld() ? net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()
+                        : level.getBlockState(BlockPos.containing(from.subtract(n.scale(0.5))));
+                if (mat.isAir()) mat = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+                var grit = new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, mat);
+                Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
+                emit(mc, grit, at.x, at.y, at.z, 3, width * 0.3, width * 0.3, width * 0.3, 0.1);
+                if (hit && age % 4 == 0) {
+                    Vec3 h = from.add(dir.scale(len));
+                    emit(mc, grit, h.x, h.y, h.z, 8, 0.3, 0.3, 0.3, 0.15);
+                }
+            }
+            case LIGHT, CRYSTAL -> {
+                if (age % 3 == 0) {
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.star(element, 0.9f), at.x, at.y, at.z, 1, width * 0.25, width * 0.25, width * 0.25, 0.01);
+                }
+            }
+            default -> {}
+        }
+        var part = com.fimkov.witchsatelier.spell.ElementLook.particle(element);
+        int count = (int) Math.ceil(len * 0.8);
+        double s = width * 0.35;
+        for (int i = 0; i < count; i++) {
+            Vec3 at = from.add(dir.scale(len * rnd.nextDouble()));
+            emit(mc, part, at.x, at.y, at.z, 1, s, s, s, element == Sigil.WIND ? 0.05 : 0.01);
+        }
+    }
+
+    /**
+     * Spawns particles as a {@code ServerLevel.sendParticles} packet does when it arrives (ClientPacketListener
+     * .handleParticleEvent): with {@code count} 0 one particle at the point moving at {@code (dx, dy, dz) * speed};
+     * else {@code count} particles spread by a gaussian of {@code (dx, dy, dz)}, each moving at a gaussian of
+     * {@code speed}. The packet carries the spread and speed as floats, so they are rounded the same way.
+     */
+    static void emit(Minecraft mc, net.minecraft.core.particles.ParticleOptions part, double x, double y, double z, int count,
+                     double dx, double dy, double dz, double speed) {
+        var level = mc.level;
+        var rnd = level.random;
+        float fx = (float) dx, fy = (float) dy, fz = (float) dz, sp = (float) speed;
+        if (count == 0) {
+            level.addParticle(part, false, x, y, z, sp * fx, sp * fy, sp * fz);
+            return;
+        }
+        for (int i = 0; i < count; i++) {
+            double ox = rnd.nextGaussian() * fx, oy = rnd.nextGaussian() * fy, oz = rnd.nextGaussian() * fz;
+            double vx = rnd.nextGaussian() * sp, vy = rnd.nextGaussian() * sp, vz = rnd.nextGaussian() * sp;
+            level.addParticle(part, false, x + ox, y + oy, z + oz, vx, vy, vz);
+        }
+    }
+
+    /** Whether a spell is a Light lantern (Manifest with the Light sigil, no cage or steed): drawn by {@link #lantern}. */
+    private static boolean isLantern(Payloads.SpellFx p) {
+        return FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.MANIFEST
+                && ((p.form() & 0xFF) >> 4) - 1 == Sigil.LIGHT.ordinal()
+                && (p.mods() & (SpellProgram.CAGE | SpellProgram.STEED)) == 0;
+    }
+
+    /**
+     * A lantern's sparkle, one every 25 to 40 ticks, near its light and drifting up: a calm pen twinkle. Client side only, so lanterns send no particles over the network.
+     */
+    private static void lanternSparkle(Minecraft mc, Fx fx, long now, boolean drawn) {
+        var r = mc.level.random;
+        if (fx.nextSparkle == 0) {
+            fx.nextSparkle = now + 8 + r.nextInt(25);
+            return;
+        }
+        if (now < fx.nextSparkle) return;
+        fx.nextSparkle = now + 25 + r.nextInt(16);
+        LocalPlayer me = mc.player;
+        if (me == null) return;
+        Payloads.SpellFx p = fx.p;
+        Vec3 o = new Vec3(p.ox(), p.oy(), p.oz()), n = new Vec3(p.nx(), p.ny(), p.nz());
+        if (p.handheld() && me.getUUID().equals(p.caster())) {
+            // where draw() puts the witch's own lantern
+            Vec3 look = me.getViewVector(1);
+            o = me.getEyePosition(1).add(look.scale(0.9)).subtract(0, 0.25, 0);
+            n = look;
+        } else if (!p.handheld()) {
+            var onShip = Ships.toWorld(mc.level, BlockPos.containing(o.subtract(n.scale(0.2))), 1);
+            if (onShip != null) {
+                Vec3 so = onShip.apply(o);
+                n = onShip.apply(o.add(n)).subtract(so).normalize();
+                o = so;
+            }
+        }
+        if (me.distanceToSqr(o) > 48 * 48) return;
+        double sc = lanternScale(p);
+        Vec3 at = o.add(n.scale(LANTERN_LIFT * sc));
+        double a = r.nextDouble() * Math.PI * 2, d = (0.22 + r.nextDouble() * 0.3) * sc;
+        double x = at.x + Math.cos(a) * d, y = at.y + (0.05 + r.nextDouble() * 0.25) * sc, z = at.z + Math.sin(a) * d;
+        if (drawn) DrawnFx.spawn(StrokeParticle.Look.TWINKLE, x, y, z, 0, 0.012, 0, LANTERN_HALO, 0.5f);
+        else mc.level.addParticle(com.fimkov.witchsatelier.spell.ElementLook.particle(Sigil.LIGHT), x, y, z, 0, 0.004, 0);
+    }
+
     public static void clear() {
         FX.clear();
         BIRDS.clear();
@@ -127,22 +332,57 @@ public final class SpellFxClient {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER || (FX.isEmpty() && BIRDS.isEmpty())) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
-        float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        double time = mc.level.getGameTime() + pt;
-        Vec3 cam = e.getCamera().getPosition();
         PoseStack ps = e.getPoseStack();
-        Matrix4f m = ps.last().pose();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        frustum = e.getFrustum();
+        // the size of a pixel one block from the eye, for drawing round shapes with no more sides than can be seen
+        pixel = 2.0 / (Math.max(0.1f, e.getProjectionMatrix().m11()) * Math.max(1, mc.getWindow().getHeight()));
+        try {
+            draw(mc, e.getPartialTick().getGameTimeDeltaPartialTick(false), e.getCamera().getPosition(), ps.last().pose(),
+                    mc.renderBuffers().bufferSource(), e.getCamera(), null);
+        } finally {
+            frustum = null;
+            pixel = 0;
+        }
+    }
+
+    /** The level's view while drawing it (null through a window): spells wholly outside it are not drawn. */
+    private static net.minecraft.client.renderer.culling.Frustum frustum;
+    /** Blocks per pixel one block from the eye while drawing the level's view; 0 draws every shape at full detail. */
+    private static double pixel;
+
+    /** Whether a sphere round {@code c} (world space) may be seen in the level's view. */
+    private static boolean inView(Vec3 c, double r) {
+        return frustum == null || frustum.isVisible(new net.minecraft.world.phys.AABB(c.x - r, c.y - r, c.z - r, c.x + r, c.y + r, c.z + r));
+    }
+
+    /**
+     * The spells round the far window of a Windowway, drawn again into its far side: their rings, beams, lamps and
+     * clouds, as an eye looking out of the far window sees them.
+     */
+    public static void drawFar(com.fimkov.witchsatelier.client.portal.FarLook far) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || (FX.isEmpty() && BIRDS.isEmpty())) return;
+        draw(mc, far.partialTick(), far.eye(), new Matrix4f(), far.buffers(), far.camera(), far);
+    }
+
+    /** Draws the spells seen from {@code cam}; with {@code far}, only those round its far window, leaving the rest be. */
+    private static void draw(Minecraft mc, float pt, Vec3 cam, Matrix4f m, MultiBufferSource.BufferSource buffers, net.minecraft.client.Camera camera,
+                             com.fimkov.witchsatelier.client.portal.FarLook far) {
+        double time = mc.level.getGameTime() + pt;
         VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.GLOW);
         LocalPlayer me = mc.player;
-        List<Object[]> waterJets = new ArrayList<>(), rains = new ArrayList<>(), clouds = new ArrayList<>();
-        Vec3 camLook = new Vec3(e.getCamera().getLookVector());
+        List<Object[]> waterJets = new ArrayList<>(), rains = new ArrayList<>(), clouds = new ArrayList<>(), pyres = new ArrayList<>();
+        // the axes of the view's plane, for what faces the eye (a lantern's light)
+        Vec3 faceLeft = new Vec3(camera.getLeftVector()), faceUp = new Vec3(camera.getUpVector());
 
         for (Iterator<Fx> it = FX.values().iterator(); it.hasNext(); ) {
             Fx fx = it.next();
             Payloads.SpellFx p = fx.p;
             double fade = fx.ended < 0 ? 1 : 1 - (time - fx.ended) / 10.0;
-            if (fade <= 0 || (fx.ended < 0 && time - fx.seen > 40)) { it.remove(); continue; }
+            if (fade <= 0 || (fx.ended < 0 && time - fx.seen > 40)) {
+                if (far == null) it.remove();
+                continue;
+            }
             double left = p.duration() > 0 ? Math.max(0, (p.ticksLeft() - (time - fx.seen)) / p.duration()) : 1;
             double life = fx.ended < 0 ? 0.35 + 0.65 * left : 0.35;
             int color = p.color();
@@ -164,37 +404,46 @@ public final class SpellFxClient {
                 d = look.add(d.subtract(n)).normalize();
                 n = look;
             }
+            // through a window, only what lies round the far one; and not a window's own glyph, which would lie over the opening
+            if (far != null && (!far.shows(o) || far.onWindow(o))) continue;
+            double radius = p.handheld() ? 0.32 : p.radius();
+            // wholly outside the view: a sphere holding all it draws (rings, mods, beams, columns, rain clouds)
+            if (!mine && (p.mods() & GlyphService.WORN_FX) == 0
+                    && !inView(o, 7 + radius * 5.4 + Math.max(radius, p.length()) * 1.6 + p.width() * 2)) continue;
             Vec3 lo = o.subtract(cam);
             Vec3[] ab = basis(n);
-            double radius = p.handheld() ? 0.32 : p.radius();
             Vec3 ringAt = lo.add(n.scale(0.012));
             double age = Math.max(0, time - fx.born);
 
             boolean worn = (p.mods() & GlyphService.WORN_FX) != 0;
             if (worn) {
-                if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT && !OFF.contains("cloud")) {
+                if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT && !OFF.contains("cloud") && !hideCloud) {
                     var wearer = mc.level.getPlayerByUUID(p.caster());
                     Vec3 feet = wearer != null ? wearer.getPosition(pt).subtract(cam) : lo;
 
-                    clouds.add(new Object[]{feet.add(0, -0.36 * 1.5 * 0.55, 0), 0.36, color, life * fade, (double) p.id()});
+                    // faint, so the seals lit on the soles above it show through
+                    clouds.add(new Object[]{feet.add(0, -0.36 * 1.5 * 0.55, 0), 0.36, color, life * fade * 0.5, (double) p.id()});
                 }
                 continue;
             }
+            Form form = FORMS[Math.floorMod(p.form() & 15, FORMS.length)];
+            int el = ((p.form() & 0xFF) >> 4) - 1;
+            boolean lamp = isLantern(p);
             if (OFF.contains("rings")) {  } else if (age < 18) {
                 double f = Math.min(1, Math.max(0, age / 18.0));
                 ring(vc, m, ringAt, ab, radius * (0.85 + 0.75 * f), radius * (0.08 + 0.12 * (1 - f)), color, (1 - f) * 0.95, 1, 0);
             }
             double spin = time * 0.02;
             if (!OFF.contains("rings")) {
-                ring(vc, m, ringAt, ab, radius, radius * 0.035, color, 0.55 * life * fade, 4, spin);
+                // under a lantern the plate's ring steps back, so its light is what is seen
+                ring(vc, m, ringAt, ab, radius, radius * 0.035, color, (lamp ? 0.3 : 0.55) * life * fade, 4, spin);
                 // over an open Windowway the inner ring would lie across the far side, as if on glass: it stays off
-                if (!com.fimkov.witchsatelier.client.portal.WindowwayClient.openedAt(o))
+                if (!lamp && !com.fimkov.witchsatelier.client.portal.WindowwayClient.openedAt(o))
                     ring(vc, m, ringAt, ab, radius * 0.82, radius * 0.025, color, 0.4 * life * fade, 6, -spin * 1.4);
             }
 
-            Form form = FORMS[Math.floorMod(p.form() & 15, FORMS.length)];
-            if (!OFF.contains("mods")) mods(vc, m, lo, n, ab, radius, p, color, life * fade, time, form);
-            int el = ((p.form() & 0xFF) >> 4) - 1;
+            if (!OFF.contains("mods")) mods(vc, m, lo, n, ab, radius, p, color, life * fade, time);
+            if (lamp && !OFF.contains("lantern")) lantern(vc, m, lo, n, faceLeft, faceUp, lanternScale(p), life * fade, time, p.id());
             boolean water = el == Sigil.WATER.ordinal();
             double flicker = 0.82 + 0.18 * Math.sin(time * 1.3 + p.id());
             switch (form) {
@@ -205,6 +454,12 @@ public final class SpellFxClient {
                     }
                 }
                 case LIFT -> {
+                    if ((p.mods() & GlyphService.PYRE_FX) != 0) {
+                        // a Pyreball: no lift column or dome, a flat warm spot on the glyph and the inked ball round the food
+                        pyres.add(new Object[]{ringAt, n, radius, pyreBall(mc, p, o, n, d, pt).subtract(cam), (double) p.width(),
+                                life * fade, (double) p.id()});
+                        break;
+                    }
                     if (!OFF.contains("column")) column(vc, m, lo, n, p.width(), p.length(), color, 0.22 * life * fade);
                     if (!OFF.contains("cloud")) clouds.add(new Object[]{lo.add(n.scale(0.05)), Math.min(0.9, Math.max(0.4, radius * 0.45)), color, life * fade, (double) p.id()});
                 }
@@ -248,9 +503,22 @@ public final class SpellFxClient {
             Payloads.BirdFx p = b.p;
             double left = p.life() - p.age() - since;
             alpha *= Math.min(1, left / 12.0);
-            if (alpha <= 0.01) { it.remove(); continue; }
+            if (alpha <= 0.01) {
+                if (far == null) it.remove();
+                continue;
+            }
             Vec3 vel = new Vec3(p.vx(), p.vy(), p.vz());
             Vec3 at = new Vec3(p.x(), p.y(), p.z()).add(vel.scale(Math.min(since, 2)));
+            if (far != null && !far.shows(at)) continue;
+            if (frustum != null) {
+                // the bird and its whole trail
+                double x0 = at.x, y0 = at.y, z0 = at.z, x1 = at.x, y1 = at.y, z1 = at.z;
+                for (Vec3 q : b.trail) {
+                    x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); z0 = Math.min(z0, q.z);
+                    x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); z1 = Math.max(z1, q.z);
+                }
+                if (!frustum.isVisible(new net.minecraft.world.phys.AABB(x0 - 1, y0 - 1, z0 - 1, x1 + 1, y1 + 1, z1 + 1))) continue;
+            }
             bird(vc, m, at.subtract(cam), vel, p.color(), alpha, time + p.bird() * 7.3, p.age() + since);
 
             Vec3 prev = at;
@@ -267,14 +535,26 @@ public final class SpellFxClient {
         }
         buffers.endBatch(WitchRenderTypes.GLOW);
         if (!clouds.isEmpty()) {
-            Vec3 up = new Vec3(e.getCamera().getUpVector()), left = new Vec3(e.getCamera().getLeftVector());
-            if (glassShader != null && !OFF.contains("glass")) {
+            Vec3 up = new Vec3(camera.getUpVector()), left = new Vec3(camera.getLeftVector());
+            // the glass clouds bend the picture behind them, which is drawn by then; through a window they are plain
+            if (far == null && glassShader != null && !OFF.contains("glass")) {
                 glassClouds(mc, m, clouds, up, left, time);
             } else {
                 VertexConsumer cv = buffers.getBuffer(WitchRenderTypes.CLOUD);
                 for (Object[] c : clouds) liftCloud(cv, m, (Vec3) c[0], up, left, (double) c[1], (int) c[2], (double) c[3], (double) c[4], time);
                 buffers.endBatch(WitchRenderTypes.CLOUD);
             }
+        }
+        if (!pyres.isEmpty()) {
+            VertexConsumer veil = buffers.getBuffer(WitchRenderTypes.VEIL);
+            for (Object[] q : pyres) {
+                Vec3 spotAt = (Vec3) q[0], sn = (Vec3) q[1];
+                double alpha = (double) q[5];
+                warmSpot(veil, m, spotAt.add(sn.scale(0.01)), basis(sn), (double) q[2] * 0.75, alpha);
+                if (DrawnFx.drawn() && !OFF.contains("pyreball"))
+                    pyreball(veil, m, (Vec3) q[3], (double) q[4], alpha, time, (double) q[6]);
+            }
+            buffers.endBatch(WitchRenderTypes.VEIL);
         }
         if (!waterJets.isEmpty() || !rains.isEmpty()) {
             VertexConsumer veil = buffers.getBuffer(WitchRenderTypes.VEIL);
@@ -285,7 +565,7 @@ public final class SpellFxClient {
     }
 
     private static void mods(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3[] ab, double radius, Payloads.SpellFx p, int color,
-                             double alpha, double time, Form form) {
+                             double alpha, double time) {
         int mods = p.mods();
         double r = Math.max(2.5, radius * 2.2);
         if ((mods & SpellProgram.WARD) != 0) {
@@ -349,13 +629,103 @@ public final class SpellFxClient {
                 fan(vc, m, at.add(dir.scale(0.2)), at.add(dir.scale(0.5)), d, 0.02, 0.02, color, 0.7 * alpha, 0.7 * alpha);
             }
         }
-        if (form == Form.MANIFEST && ((p.form() & 0xFF) >> 4) - 1 == Sigil.LIGHT.ordinal()) {
-            Vec3 at = c.add(n.scale(0.9 + Math.sin(time * 0.06) * 0.08));
-            for (int k = 0; k < 3; k++) {
-                double rr = (0.18 + k * 0.16) * (1 + 0.05 * Math.sin(time * 0.3 + k));
-                Vec3[] b = basis(n.add(new Vec3(Math.sin(k), 0.3 * k, Math.cos(k))).normalize());
-                ring(vc, m, at, b, rr * 0.5, rr, k == 0 ? 0xFFFFFFFF : color, (0.5 - k * 0.12) * alpha, 1, 0);
+    }
+
+    // ------------------------------------------------------------------ the Light lantern
+
+    private static final double TAU = Math.PI * 2;
+    /** How far off its glyph, along the glyph's normal, a lantern's light floats. */
+    private static final double LANTERN_LIFT = 0.7;
+    /** The lantern's anime palette: near-white core, pale gold halo, warm cream pen lines and rays. */
+    private static final int LANTERN_CORE = 0xFFFFFBEA, LANTERN_HALO = 0xFFFFE9A8, LANTERN_INK = 0xFFFFF2C2, LANTERN_RAY = 0xFFFFF4D0;
+    /** The three hand-inked arcs round the light: radius, and where each starts (radians) so they overlap unevenly. */
+    private static final double[] INK_R = {0.33, 0.345, 0.355}, INK_FROM = {0, 2.2, 4.25};
+    /** The hatch rays' small, fixed turns off an even eighth, so they look drawn by hand. */
+    private static final double[] RAY_JIT = {0.05, -0.08, 0.03, 0.09, -0.04, 0.07, -0.06, 0.02};
+
+    /** A lantern held in the hand is drawn smaller than one standing on a glyph. */
+    private static double lanternScale(Payloads.SpellFx p) {
+        return p.handheld() ? 0.7 : 1;
+    }
+
+    /**
+     * A Light lantern, drawn like light in an ink illustration (both styles): a small soft orb facing the eye, bobbing
+     * and breathing slowly, ringed by three thin hand-inked arcs that turn, a larger dashed glyph circle with tick
+     * marks turning the other way, and eight fine hatch rays whose lengths breathe. All slow sines, nothing changes
+     * per tick, and only a little more than a hundred quads.
+     *
+     * @param c     the glyph's centre, from the eye
+     * @param left  the view's left axis
+     * @param up    the view's up axis
+     * @param sc    the size ({@link #lanternScale})
+     * @param alpha the spell's life and fade
+     */
+    private static void lantern(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3 left, Vec3 up, double sc, double alpha,
+                                double time, long seed) {
+        if (alpha <= 0.01) return;
+        double ph = Math.floorMod(seed, 97L) * 0.37;
+        Vec3 at = c.add(n.scale((LANTERN_LIFT + 0.05 * Math.sin(time * TAU / 100 + ph)) * sc));
+        double breath = Math.sin(time * TAU / 80 + ph);
+        double swell = 1 + 0.04 * breath, glow = alpha * (0.95 + 0.05 * breath);
+        Vec3[] face = {left, up};
+        puff(vc, m, at, n, face, 0.65 * sc * swell, LANTERN_HALO, 0.15 * glow);
+        puff(vc, m, at, n, face, 0.20 * sc * swell, LANTERN_CORE, 0.55 * glow);
+
+        // pen lines thinner than a pixel would shimmer: they keep about a pixel's width and dim to match instead
+        double px = pixel > 0 ? at.length() * pixel * 0.6 : 0;
+
+        // three broken inked arcs of about 100 degrees, one turn in 17 seconds
+        double turn = time * TAU / 340 + ph;
+        double inkW = Math.max(0.006 * sc, px), inkA = 0.5 * alpha * Math.min(1, 0.006 * sc / inkW);
+        for (int k = 0; k < 3; k++)
+            arc(vc, m, at, left, up, INK_R[k] * sc * swell, turn + INK_FROM[k], Math.toRadians(100 + 8 * k), inkW, LANTERN_INK, inkA, 8);
+
+        // the glyph circle: dashed, turning slowly the other way, with tick marks
+        double back = -time * TAU / 800 - ph;
+        double glyphR = 0.5 * sc;
+        double dashW = Math.max(0.004 * sc, px), dashA = 0.25 * alpha * Math.min(1, 0.004 * sc / dashW);
+        for (int k = 0; k < 12; k++) arc(vc, m, at, left, up, glyphR, back + k * TAU / 12, TAU / 12 * 0.62, dashW, LANTERN_INK, dashA, 2);
+        for (int k = 0; k < 6; k++) {
+            // in every other gap between dashes; every other one longer
+            double a = back + (k * 2 + 0.81) * TAU / 12;
+            Vec3 dir = left.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
+            Vec3 side = left.scale(-Math.sin(a)).add(up.scale(Math.cos(a)));
+            double reach = (k % 2 == 0 ? 0.045 : 0.025) * sc;
+            fan(vc, m, at.add(dir.scale(glyphR - reach)), at.add(dir.scale(glyphR + reach)), side, dashW, dashW * 0.4,
+                    LANTERN_INK, dashA * 1.2, dashA * 0.8);
+        }
+
+        // eight fine hatch rays, tapering out, each length breathing on its own slow sine
+        double rayW = Math.max(0.004 * sc, px), rayA = 0.25 * alpha * Math.min(1, 0.004 * sc / rayW);
+        for (int k = 0; k < 8; k++) {
+            double a = k * TAU / 8 + TAU / 16 + RAY_JIT[k];
+            Vec3 dir = left.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
+            Vec3 side = left.scale(-Math.sin(a)).add(up.scale(Math.cos(a)));
+            double reach = 0.55 + 0.15 * (0.5 + 0.5 * Math.sin(time * TAU / 120 + k * 1.7 + ph));
+            fan(vc, m, at.add(dir.scale(0.40 * sc * swell)), at.add(dir.scale(reach * sc)), side, rayW, 0, LANTERN_RAY, rayA, rayA * 0.15);
+        }
+    }
+
+    /**
+     * A pen arc of radius {@code r} round {@code c} in the plane of {@code (a, b)}, from angle {@code from} through
+     * {@code span}: {@code segs} soft-edged strokes, thin and faint at both ends as a pen lifts.
+     */
+    private static void arc(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 a, Vec3 b, double r, double from, double span, double w,
+                            int color, double alpha, int segs) {
+        Vec3 prev = null;
+        double prevW = 0, prevA = 0;
+        for (int i = 0; i <= segs; i++) {
+            double u = (double) i / segs, t = from + span * u, press = Math.sin(Math.PI * u);
+            Vec3 at = c.add(a.scale(Math.cos(t) * r)).add(b.scale(Math.sin(t) * r));
+            double wi = w * (0.3 + 0.7 * press), ai = alpha * (0.35 + 0.65 * press);
+            if (prev != null) {
+                double tm = from + span * (u - 0.5 / segs);
+                Vec3 side = a.scale(Math.cos(tm)).add(b.scale(Math.sin(tm)));
+                fan(vc, m, prev, at, side, prevW, wi, color, prevA, ai);
             }
+            prev = at;
+            prevW = wi;
+            prevA = ai;
         }
     }
 
@@ -461,17 +831,14 @@ public final class SpellFxClient {
         for (Object[] c : clouds) liftCloud(b, m, (Vec3) c[0], up, left, (double) c[1], (int) c[2], (double) c[3], (double) c[4], time);
         var mesh = b.build();
         if (mesh == null) return;
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(false);
+        FxGlState.translucent();
+        FxGlState.depthTested(false);
         RenderSystem.disableCull();
         RenderSystem.setShader(() -> glassShader);
         RenderSystem.setShaderTexture(0, CLOUD_TEXTURE);
         RenderSystem.setShaderTexture(1, sceneCopy.getColorTextureId());
         BufferUploader.drawWithShader(mesh);
-        RenderSystem.enableCull();
-        RenderSystem.depthMask(true);
+        FxGlState.settle();
     }
 
     private static int mixColor(int a, int b, double t) {
@@ -548,19 +915,53 @@ public final class SpellFxClient {
     private static void ring(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3[] ab, double r, double thick, int color,
                              double alpha, int dashes, double rotate) {
         if (alpha <= 0.01) return;
-        int seg = 64;
         double r0 = Math.max(0, r - thick / 2), r1 = r + thick / 2;
+        int seg = sides(c, r1, dashes);
         int a = (int) (Math.min(1, alpha) * 255);
+        // the same sums as with vectors, without making any; each corner's angle is worked out once for both sides
+        double cx = c.x, cy = c.y, cz = c.z;
+        double ax = ab[0].x, ay = ab[0].y, az = ab[0].z, bx = ab[1].x, by = ab[1].y, bz = ab[1].z;
+        int next = -1;
+        double nc = 0, ns = 0;
         for (int i = 0; i < seg; i++) {
             if (dashes > 1 && (i * dashes * 2 / seg) % 2 == 1) continue;
-            double t0 = rotate + i * Math.PI * 2 / seg, t1 = rotate + (i + 1) * Math.PI * 2 / seg;
-            Vec3 d0 = ab[0].scale(Math.cos(t0)).add(ab[1].scale(Math.sin(t0)));
-            Vec3 d1 = ab[0].scale(Math.cos(t1)).add(ab[1].scale(Math.sin(t1)));
-            v(vc, m, c.add(d0.scale(r0)), color, a);
-            v(vc, m, c.add(d0.scale(r1)), color, a);
-            v(vc, m, c.add(d1.scale(r1)), color, a);
-            v(vc, m, c.add(d1.scale(r0)), color, a);
+            double c0, s0;
+            if (next == i) {
+                c0 = nc;
+                s0 = ns;
+            } else {
+                double t0 = rotate + i * Math.PI * 2 / seg;
+                c0 = Math.cos(t0);
+                s0 = Math.sin(t0);
+            }
+            double t1 = rotate + (i + 1) * Math.PI * 2 / seg;
+            double c1 = Math.cos(t1), s1 = Math.sin(t1);
+            next = i + 1;
+            nc = c1;
+            ns = s1;
+            double d0x = ax * c0 + bx * s0, d0y = ay * c0 + by * s0, d0z = az * c0 + bz * s0;
+            double d1x = ax * c1 + bx * s1, d1y = ay * c1 + by * s1, d1z = az * c1 + bz * s1;
+            v(vc, m, cx + d0x * r0, cy + d0y * r0, cz + d0z * r0, color, a);
+            v(vc, m, cx + d0x * r1, cy + d0y * r1, cz + d0z * r1, color, a);
+            v(vc, m, cx + d1x * r1, cy + d1y * r1, cz + d1z * r1, color, a);
+            v(vc, m, cx + d1x * r0, cy + d1y * r0, cz + d1z * r0, color, a);
         }
+    }
+
+    /**
+     * How many sides a ring of outer radius {@code r} at {@code c} (from the eye) is drawn with: 64, or 32 or 16 when it
+     * is so small on screen that the straight sides lie within a quarter of a pixel of the true circle. Dashed rings
+     * keep 64 unless their dashes fall on the same sides (four dashes do).
+     */
+    private static int sides(Vec3 c, double r, int dashes) {
+        if (pixel <= 0 || (dashes > 1 && dashes != 4)) return 64;
+        double px = c.length() * pixel;
+        if (px <= 0) return 64;
+        double onScreen = r / px;
+        // the gap between a side and the circle is r(1 - cos(pi / sides)): 0.0048 r for 32 sides, 0.0192 r for 16
+        if (onScreen * 0.0192 <= 0.25) return 16;
+        if (onScreen * 0.0048 <= 0.25) return 32;
+        return 64;
     }
 
     private static void beam(VertexConsumer vc, Matrix4f m, Vec3 from, Vec3 dir, double len, double width, int color, double alpha, double time) {
@@ -605,10 +1006,11 @@ public final class SpellFxClient {
     private static void fan(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, Vec3 side, double wa, double wb, int color, double alphaA, double alphaB) {
         int aa = (int) (Math.min(1, alphaA) * 255), ab = (int) (Math.min(1, alphaB) * 255);
         for (int s = -1; s <= 1; s += 2) {
+            double kb = wb * s, ka = wa * s;
             v(vc, m, a, color, aa);
             v(vc, m, b, color, ab);
-            v(vc, m, b.add(side.scale(wb * s)), color, 0);
-            v(vc, m, a.add(side.scale(wa * s)), color, 0);
+            v(vc, m, b.x + side.x * kb, b.y + side.y * kb, b.z + side.z * kb, color, 0);
+            v(vc, m, a.x + side.x * ka, a.y + side.y * ka, a.z + side.z * ka, color, 0);
         }
     }
 
@@ -638,7 +1040,132 @@ public final class SpellFxClient {
         }
     }
 
+    /** A Pyreball's ball, in world space: as ActiveSpell#pyreball places it (above the glyph, or beside the caster's head). */
+    private static Vec3 pyreBall(Minecraft mc, Payloads.SpellFx p, Vec3 o, Vec3 n, Vec3 d, float pt) {
+        if (p.handheld()) {
+            var c = mc.level.getPlayerByUUID(p.caster());
+            if (c == null) return o;
+            Vec3 look = c.getViewVector(pt);
+            Vec3 right = look.cross(new Vec3(0, 1, 0));
+            right = right.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : right.normalize();
+            return c.getEyePosition(pt).add(right.scale(0.7)).add(0, 0.35, 0);
+        }
+        Vec3 lean = d.subtract(n.scale(d.dot(n)));
+        double height = 1.2 + p.radius() * 0.3;
+        Vec3 from = o.add(n.scale(0.3)), to = o.add(n.scale(height));
+        var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(from, to, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+        if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) to = hit.getLocation().subtract(n.scale(0.8));
+        if (to.distanceTo(o) < 0.6) to = o.add(n.scale(0.6));
+        return to.add(lean.scale(0.8));
+    }
+
+    static final int PYRE_FILL = 0xFFB347, PYRE_CORE = 0xFFF1D8, PYRE_PEN = 0x8A2C10, PYRE_PEN_HOT = 0xC2491A, PYRE_SPOT = 0xD6AA78;
+
+    /** The flat warm light a Pyreball casts on its glyph: one tone, no dome. */
+    private static void warmSpot(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3[] ab, double r, double alpha) {
+        int a = (int) (Math.min(1, alpha) * 0.42 * 255), seg = 24;
+        for (int i = 0; i < seg; i++) {
+            double t0 = i * Math.PI * 2 / seg, t1 = (i + 1) * Math.PI * 2 / seg;
+            v(vc, m, c, PYRE_SPOT, a);
+            v(vc, m, c, PYRE_SPOT, a);
+            v(vc, m, c.add(ab[0].scale(Math.cos(t1) * r)).add(ab[1].scale(Math.sin(t1) * r)), PYRE_SPOT, a);
+            v(vc, m, c.add(ab[0].scale(Math.cos(t0) * r)).add(ab[1].scale(Math.sin(t0) * r)), PYRE_SPOT, a);
+        }
+    }
+
+    /** The edge of the Pyreball's flame at angle {@code a} from the top: round below, two or three tips flickering above. */
+    static double pyreEdge(double a, double r, double f, int tips, double amp) {
+        double up = Math.cos(a);
+        if (up <= 0.1) return r;
+        double wave = Math.pow(Math.abs(Math.sin(a * tips + f * 0.9)), 3);
+        return r + r * (0.15 + amp * wave) * up * up;
+    }
+
+    /**
+     * The Pyreball in the Drawn style (approved mock D, 2026-12-06): one ball of flame wrapped round the food it cooks,
+     * flat warm fill, a warm pen line, a paper-pale middle where the food shows, and three thin flame lines drawn over
+     * the food. It faces the eye; the fill lies behind the ball's middle and the lines before it, so the food (an item
+     * entity, drawn first with depth) sits inside the fire.
+     */
+    private static void pyreball(VertexConsumer vc, Matrix4f m, Vec3 c, double size, double alpha, double time, double seed) {
+        if (alpha <= 0.01 || c.lengthSqr() < 0.04) return;
+        Vec3 away = c.normalize();
+        Vec3 right = away.cross(new Vec3(0, 1, 0));
+        right = right.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : right.normalize();
+        Vec3 up = right.cross(away).normalize();
+        double r = Math.max(0.3, size * 0.85);
+        double f = time / 3 + Math.floorMod((long) seed, 31L);
+        int a = (int) (Math.min(1, alpha) * 235);
+        int seg = 48;
+        // the outer flame, behind the food
+        Vec3 back = c.add(away.scale(0.34));
+        Vec3[] rim = new Vec3[seg];
+        for (int i = 0; i < seg; i++) {
+            double t = i * Math.PI * 2 / seg, rr = pyreEdge(t, r, f, 3, 0.8);
+            rim[i] = back.add(right.scale(Math.sin(t) * rr * 0.95)).add(up.scale(Math.cos(t) * rr));
+        }
+        for (int i = 0; i < seg; i++) {
+            v(vc, m, back, PYRE_FILL, a);
+            v(vc, m, back, PYRE_FILL, a);
+            v(vc, m, rim[(i + 1) % seg], PYRE_FILL, a);
+            v(vc, m, rim[i], PYRE_FILL, a);
+        }
+        // the pen line round it, a little nearer the eye than the fill
+        Vec3 nearer = away.scale(-0.02);
+        double pen = r * 0.045;
+        for (int i = 0; i < seg; i++) {
+            Vec3 p0 = rim[i].add(nearer), p1 = rim[(i + 1) % seg].add(nearer);
+            Vec3 side = p1.subtract(p0).cross(away);
+            side = side.lengthSqr() < 1e-9 ? up : side.normalize();
+            Vec3 o0 = side.scale(pen * 0.5);
+            v(vc, m, p0.subtract(o0), PYRE_PEN, a);
+            v(vc, m, p1.subtract(o0), PYRE_PEN, a);
+            v(vc, m, p1.add(o0), PYRE_PEN, a);
+            v(vc, m, p0.add(o0), PYRE_PEN, a);
+        }
+        // the paper-pale middle the food shows in
+        Vec3 core = c.add(away.scale(0.30)).add(up.scale(-r * 0.12));
+        double cr = r * 0.66;
+        Vec3 prev = null;
+        for (int i = 0; i <= seg; i++) {
+            double t = i * Math.PI * 2 / seg, rr = pyreEdge(t, cr, f + 2, 2, 0.4);
+            Vec3 q = core.add(right.scale(Math.sin(t) * rr * 0.95)).add(up.scale(Math.cos(t) * rr));
+            if (prev != null) {
+                v(vc, m, core, PYRE_CORE, a);
+                v(vc, m, core, PYRE_CORE, a);
+                v(vc, m, q, PYRE_CORE, a);
+                v(vc, m, prev, PYRE_CORE, a);
+            }
+            prev = q;
+        }
+        // three thin flame lines licking up over the food, before it
+        Vec3 front = c.add(away.scale(-0.34));
+        double lw = r * 0.022;
+        for (int k = -1; k <= 1; k++) {
+            Vec3 last = null;
+            for (int j = 0; j <= 8; j++) {
+                double u = j / 8.0;
+                double x = k * r * 0.28 + Math.sin(f * 0.9 + u * 3 + k) * r * 0.06;
+                Vec3 q = front.add(right.scale(x)).add(up.scale(r * (0.3 - 0.75 * u)).scale(-1));
+                if (last != null) {
+                    Vec3 o0 = right.scale(lw * (1 - u * 0.7));
+                    int la = (int) (a * (1 - u * 0.5));
+                    v(vc, m, last.subtract(o0), PYRE_PEN_HOT, la);
+                    v(vc, m, q.subtract(o0), PYRE_PEN_HOT, la);
+                    v(vc, m, q.add(o0), PYRE_PEN_HOT, la);
+                    v(vc, m, last.add(o0), PYRE_PEN_HOT, la);
+                }
+                last = q;
+            }
+        }
+    }
+
     private static void v(VertexConsumer vc, Matrix4f m, Vec3 p, int color, int alpha) {
         vc.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, alpha);
+    }
+
+    private static void v(VertexConsumer vc, Matrix4f m, double x, double y, double z, int color, int alpha) {
+        vc.addVertex(m, (float) x, (float) y, (float) z).setColor((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, alpha);
     }
 }

@@ -1,6 +1,111 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "witchsatelier:item/vapor_bubble"
+  "loader": "neoforge:separate_transforms",
+  "base": {
+    "parent": "minecraft:builtin/entity",
+    "gui_light": "front",
+    "textures": {
+      "particle": "witchsatelier:item/vapor_bubble"
+    },
+    "display": {
+      "thirdperson_righthand": {
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          2,
+          1
+        ],
+        "scale": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      "thirdperson_lefthand": {
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          2,
+          1
+        ],
+        "scale": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      "firstperson_righthand": {
+        "rotation": [
+          10,
+          -20,
+          0
+        ],
+        "translation": [
+          -1,
+          4,
+          -1
+        ],
+        "scale": [
+          0.45,
+          0.45,
+          0.45
+        ]
+      },
+      "firstperson_lefthand": {
+        "rotation": [
+          10,
+          20,
+          0
+        ],
+        "translation": [
+          1,
+          4,
+          -1
+        ],
+        "scale": [
+          0.45,
+          0.45,
+          0.45
+        ]
+      },
+      "head": {
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "translation": [
+          0,
+          13,
+          0
+        ],
+        "scale": [
+          0.8,
+          0.8,
+          0.8
+        ]
+      }
+    }
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/vapor_bubble"
+      }
+    },
+    "ground": {
+      "parent": "witchsatelier:item/gadget/vapor_closed"
+    },
+    "fixed": {
+      "parent": "witchsatelier:item/gadget/vapor_closed"
+    }
   }
 }

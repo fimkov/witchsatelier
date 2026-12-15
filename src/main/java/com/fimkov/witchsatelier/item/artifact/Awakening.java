@@ -32,26 +32,15 @@ public final class Awakening {
             new Entry(ModItems.WASHING_BARREL, glyph("washing_barrel", Sigil.WATER, SignType.REPETITION, 4)),
             new Entry(ModItems.GLOWSTONE_PATH, glyph("glowstone_path", Sigil.LIGHT, SignType.FLOAT, 4)),
             new Entry(ModItems.VOID_BASIN, centre("void_basin", SignType.WINDOW, SignType.PULL, 4)),
-            new Entry(ModItems.DRAGON_TEACUP, glyph("dragon_teacup", Sigil.WATER, SignType.COLUMN, 4)),
-            new Entry(ModItems.SEALCHAIR, glyph("sealchair", Sigil.WIND, SignType.FLOAT, 4)),
-            new Entry(ModItems.BEAST_WARDING_TOWER, centre("beast_warding_tower", SignType.DIAMOND, SignType.COLUMN, 4)),
             new Entry(ModItems.ARCANE_LENS, glyph("arcane_lens", Sigil.LIGHT, SignType.CONVERGENCE, 4)),
             new Entry(ModItems.SNUGSTONE, glyph("snugstone", Sigil.FIRE, SignType.RADIAL, 4)),
             new Entry(ModItems.RAINCLEAVER, glyph("raincleaver", Sigil.WATER, SignType.CRUSH, 4)),
             new Entry(ModItems.MIRROR_MANTLE, centre("mirror_mantle", SignType.VISION, SignType.WEAVE, 4)),
-            new Entry(ModItems.WINGCLOAK, glyph("wingcloak", Sigil.WIND_UNDERFOOT, null, 0)),
             new Entry(ModItems.TENT_STAFF, glyph("tent_staff", Sigil.EARTH, SignType.LEVITATION, 4)),
             new Entry(ModItems.CAPTURE_PENNANT, glyph("capture_pennant", Sigil.LIGHT, SignType.WEAVE, 4)),
             new Entry(ModItems.LIGHT_TRACER_BANGLE, glyph("light_tracer_bangle", Sigil.LIGHT, SignType.PULL, 4)),
             new Entry(ModItems.VAPOR_BUBBLE, glyph("vapor_bubble", Sigil.WATER, SignType.PULL, 4)),
-            new Entry(ModItems.DOORKNOB, centre("doorknob", SignType.WINDOW, SignType.DIRECTION, 4)),
-            new Entry(ModItems.GUIDANCE_ORB, glyph("guidance_orb", Sigil.LIGHT, SignType.DIRECTION, 4)),
-            new Entry(ModItems.FLUTTERGRAM, glyph("fluttergram", Sigil.WIND, SignType.BIRD, 2)));
-
-    /** Artifacts crafted several at a time that one drawing wakes together, instead of splitting one off the stack. */
-    public static boolean wakesAsStack(ItemStack stack) {
-        return dormant(stack) && (stack.is(ModItems.DOORKNOB.get()) || stack.is(ModItems.FLUTTERGRAM.get()));
-    }
+            new Entry(ModItems.GUIDANCE_ORB, glyph("guidance_orb", Sigil.LIGHT, SignType.DIRECTION, 4)));
 
     public static ItemStack dormantStack(Entry e) {
         ItemStack s = new ItemStack(e.artifact().get());

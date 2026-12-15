@@ -237,6 +237,17 @@ public final class WindowwayService {
         double radius = spell.program.radius();
         String mark = spell.windowMark == null ? "" : spell.windowMark;
         long passing = spell.id | TRANSIENT;
+        // a window waking with the world (lit ink read again, untouched since) is the window the network knows by its
+        // ink, whatever the reader makes of its signs now: a reader that changed with an update, or reads the strokes in
+        // another order, would otherwise forget it and enter it anew, and its mark's Sill and Kin would go to whichever
+        // of its windows woke first
+        if (spell.quiet && !spell.fromPage && !spell.strokes.isEmpty()) {
+            Station known = WindowwayNetwork.get(level.getServer()).station(GlyphLevelData.get(level).windowIdOf(spell.strokes));
+            if (known != null && !known.mark().equals(mark) && known.dim().equals(level.dimension()) && find(known.frameId()) == null) {
+                mark = known.mark();
+                spell.windowMark = mark;
+            }
+        }
 
         if (mark.isEmpty()) {
             Open me = new Open(spell, level, Kind.BARE, null, PortalFrame.of(passing, center, upFor(level, spell, n), n, radius, -1));
@@ -449,6 +460,17 @@ public final class WindowwayService {
         return false;
     }
 
+    private static boolean hollowing;
+
+    /**
+     * Whether a block of wall is being stood in for by a window's gap just now. The block is not told it is being
+     * removed then (see {@code LevelChunkHollowMixin}): the window only hollows it for a while, and a block that pulls
+     * down its fellows when one of them goes, as Twilight Forest's giant blocks do, would take the rest of the wall.
+     */
+    public static boolean hollowing() {
+        return hollowing;
+    }
+
     private static void openGaps(ServerLevel level, Open o) {
         PortalFrame f = o.frame;
         BlockPos c = BlockPos.containing(f.center().subtract(f.n().scale(0.5)));
@@ -457,14 +479,32 @@ public final class WindowwayService {
             if (!f.opens(Vec3.atCenterOf(p).add(f.n().scale(0.5)))) continue;
             BlockState st = level.getBlockState(p);
             if (st.isAir() || st.is(ModBlocks.WINDOWWAY_GAP.get()) || st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0) continue;
+            if (!gapAllowed(level, p, o.spell.caster)) continue;
             BlockPos at = p.immutable();
-            level.setBlock(at, ModBlocks.WINDOWWAY_GAP.get().defaultBlockState(), 2 | 16);
+            hollowing = true;
+            try {
+                level.setBlock(at, WindowwayGapBlock.facing(f.n()), 2 | 16);
+            } finally {
+                hollowing = false;
+            }
             if (level.getBlockEntity(at) instanceof WindowwayGapBlockEntity be) {
                 be.setOriginal(st);
                 level.sendBlockUpdated(at, st, level.getBlockState(at), 2);
             }
             o.gaps.add(at);
         }
+    }
+
+    /**
+     * Whether a window of {@code caster} may hollow the wall block at {@code pos}. With the author here, claim mods are
+     * asked through a place event (the gap is set in the wall's place). Not a break event: this mod's own break
+     * listener would take that for a real break and wipe the window's ink on that block. An author who is away is let through: the gap only lies under the window's own
+     * ink, which the claim mods were asked about when it was drawn (see {@link GlyphService#handleDraw}), and it puts
+     * the wall back by itself. Refusing would shut every station window whose author is offline.
+     */
+    private static boolean gapAllowed(ServerLevel level, BlockPos pos, UUID caster) {
+        if (caster == null || level.getPlayerByUUID(caster) == null) return true;
+        return com.fimkov.witchsatelier.spell.Earthworks.mayChange(level, pos, caster, false);
     }
 
     private static void closeGaps(ServerLevel level, Open o) {
@@ -475,6 +515,34 @@ public final class WindowwayService {
             }
         }
         o.gaps.clear();
+    }
+
+    /**
+     * Every open window that looks out at {@code pos} in {@code level}: its far window there is joined back to it, not
+     * shut, and neither end drawn in blood (a private window keeps its sounds too), with {@code pos} in front of that
+     * far window and within {@code reach} of it. Hands on the window and the far window it looks out of.
+     */
+    /** What {@link #lookingAt} hands on: the near window, the level it stands in, and the far window it looks out of. */
+    interface Looking {
+        void accept(ServerLevel nearLevel, PortalFrame near, PortalFrame far);
+    }
+
+    static void lookingAt(ServerLevel level, Vec3 pos, double reach, Looking each) {
+        MinecraftServer server = level.getServer();
+        for (Map<Long, Open> m : OPEN.values()) {
+            for (Open o : m.values()) {
+                PortalFrame f = o.frame;
+                if (f == null || f.link() < 0 || f.has(PortalFrame.SHUT)) continue;
+                Dest d = dest(server, f.link());
+                if (d == null || d.level() != level || !d.live()) continue;
+                PortalFrame far = d.frame();
+                if (far.has(PortalFrame.SHUT) || far.side(pos) <= 0 || far.center().distanceToSqr(pos) > reach * reach) continue;
+                if (d.station() != null && d.station().blood()) continue;
+                Station mine = WindowwayNetwork.get(server).byFrame(f.id());
+                if (mine != null && mine.blood()) continue;
+                each.accept(o.level, f, far);
+            }
+        }
     }
 
     /** Where a link leads, or null when nothing is there any more. */
@@ -590,7 +658,11 @@ public final class WindowwayService {
         if (to == null) return;
         PortalFrame f = o.frame;
         AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2);
-        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, box.inflate(FAST), p -> p.isAlive() && !p.isPassenger() && !p.isSpectator())) {
+        // one search of the box for players and everything else (two before)
+        List<Entity> around = level.getEntities((Entity) null, box.inflate(FAST), Entity::isAlive);
+        if (around.isEmpty()) return;
+        for (Entity en : around) {
+            if (!(en instanceof ServerPlayer p) || !p.isAlive() || p.isPassenger() || p.isSpectator()) continue;
             Vec3 cur = p.position().add(0, p.getBbHeight() / 2, 0);
             Vec3 prev = stepped(p, cur, now);
             Vec3 was = awaited(f, p, cur, now);
@@ -602,7 +674,8 @@ public final class WindowwayService {
             if (prev == null || (cd != null && now - cd < 6) || prev.distanceTo(cur) > FAST || !crossed(f, prev, cur)) continue;
             if (!await(f, p, prev, now)) crossBare(level, p, o, to, prev);
         }
-        for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger())) {
+        for (Entity e : around) {
+            if (e instanceof Player || !e.isAlive() || e.isPassenger() || !near(e, box)) continue;
             Long cd = COOLDOWN.get(e.getUUID());
             if (cd != null && now - cd < 4) continue;
             Vec3 prev = new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo);
@@ -619,7 +692,11 @@ public final class WindowwayService {
         AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2);
         // wide enough to have seen, the tick before, whoever comes in falling or flying as fast as anyone can
         AABB wide = box.inflate(FAST);
-        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, wide, p -> p.isAlive() && !p.isPassenger() && !p.isSpectator())) {
+        // one search of the box for players, their mounts and everything else (three before)
+        List<Entity> around = level.getEntities((Entity) null, wide, Entity::isAlive);
+        if (around.isEmpty()) return;
+        for (Entity en : around) {
+            if (!(en instanceof ServerPlayer p) || !p.isAlive() || p.isPassenger() || p.isSpectator()) continue;
             Vec3 cur = p.position().add(0, p.getBbHeight() / 2, 0);
             Vec3 prev = stepped(p, cur, now);
             Vec3 was = awaited(f, p, cur, now);
@@ -644,8 +721,8 @@ public final class WindowwayService {
             else if (back != null && crossedBack(f, back, prev.add(lead), cur.add(lead)) && !takes(level, o, p, now)) refusedBehind(level, o, p, back, prev);
         }
         // a mount carries no one across, so one that bears someone the window turns away is turned away with her
-        for (Entity v : level.getEntities((Entity) null, wide, e -> e.isAlive() && e.isVehicle() && !e.isPassenger()
-                && e.getPassengersAndSelf().anyMatch(r -> r instanceof ServerPlayer))) {
+        for (Entity v : around) {
+            if (!v.isAlive() || !v.isVehicle() || v.isPassenger() || v.getPassengersAndSelf().noneMatch(r -> r instanceof ServerPlayer)) continue;
             Vec3 cur = v.position().add(0, v.getBbHeight() / 2, 0);
             Vec3 prev = stepped(v, cur, now);
             Vec3 lead = f.n().normalize().scale(clear(f, v) - (CLEAR - 0.3));
@@ -672,7 +749,8 @@ public final class WindowwayService {
         }
         Station from = o.wid == null ? null : WindowwayNetwork.get(level.getServer()).station(o.wid);
         boolean shut = from != null && from.blood();
-        for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player) && e.isAlive() && !e.isPassenger() && !e.isVehicle())) {
+        for (Entity e : around) {
+            if (e instanceof Player || !e.isAlive() || e.isPassenger() || e.isVehicle() || !near(e, box)) continue;
             Long cd = COOLDOWN.get(e.getUUID());
             if (cd != null && now - cd < 4) continue;
             Vec3 prev = new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo);
@@ -702,9 +780,11 @@ public final class WindowwayService {
                 continue;
             }
             COOLDOWN.put(e.getUUID(), now);
-            float[] yp = PortalFrame.look(f, d.frame(), e.getLookAngle());
             Vec3 vel = PortalFrame.mapDir(f, d.frame(), e.getDeltaMovement());
+            float[] yp = thrown && vel.lengthSqr() > 1e-8 ? ThrownThrough.flightRot(vel) : PortalFrame.look(f, d.frame(), e.getLookAngle());
             if (d.level() == level) {
+                // thrown things and items each client carries itself; creatures it is told of
+                if (!thrown && !(e instanceof net.minecraft.world.entity.item.ItemEntity)) WatchedCrossing.tell(level, e, f, d.frame());
                 place(e, feet, yp, vel);
             } else {
                 later.add(() -> {
@@ -718,6 +798,15 @@ public final class WindowwayService {
         }
     }
 
+    /**
+     * Whether a thing is near enough a window for it to look whether it went through. A thing in flight may have gone
+     * a few blocks past the plane in its tick, flying on into the hole (see {@link ThrownThrough}): it is looked for
+     * as far off as anyone falling.
+     */
+    private static boolean near(Entity e, AABB box) {
+        return e instanceof Projectile || e.getBoundingBox().intersects(box);
+    }
+
     /** Asks for the far end to be loaded before anyone is set down there. */
     private static void arriving(ServerLevel level, Vec3 at, int who) {
         ChunkPos cp = new ChunkPos(BlockPos.containing(at));
@@ -725,13 +814,20 @@ public final class WindowwayService {
         level.getChunk(cp.x, cp.z);
     }
 
+    /**
+     * Sets a thing down past a window, its look and speed turned with it. Its new place goes out to clients at once:
+     * arrows and thrown things are otherwise told where they are only once a second, and would fly on from the wall.
+     */
     private static void place(Entity e, Vec3 feet, float[] yp, Vec3 vel) {
+        // a thing in flight faces the way it flies, kept another way than a creature's look
+        if (e instanceof Projectile && vel.lengthSqr() > 1e-8) yp = ThrownThrough.flightRot(vel);
         e.teleportTo(feet.x, feet.y, feet.z);
         e.setYRot(yp[0]);
         e.setXRot(yp[1]);
         e.setYHeadRot(yp[0]);
         e.setDeltaMovement(vel);
         e.hurtMarked = true;
+        e.hasImpulse = true;
         e.setOldPosAndRot();
     }
 
@@ -1139,6 +1235,7 @@ public final class WindowwayService {
         double into = v.dot(n);
         e.setDeltaMovement(e instanceof Projectile ? v.subtract(n.scale(2 * into)).scale(0.5) : v.subtract(n.scale(into)));
         e.hurtMarked = true;
+        e.hasImpulse = true;
         seen(e, prevMid, now);
         if (e.getControllingPassenger() instanceof ServerPlayer driver) driver.connection.send(new ClientboundMoveVehiclePacket(e));
         thud(level, o, now);
@@ -1201,6 +1298,7 @@ public final class WindowwayService {
         boolean quiet = agreed != null;
         logSetDown(player, f, carried, report, feet, quiet);
         if (quiet) feet = agreed;
+        WatchedCrossing.tell(level, player, f, to.frame);
         setDown(level, level, player, feet, yp, quiet);
         seen(player, feet.add(0, h, 0), now);
         player.setDeltaMovement(vel);
@@ -1279,6 +1377,7 @@ public final class WindowwayService {
         boolean quiet = agreed != null;
         logSetDown(player, f, carried, report, feet, quiet);
         if (quiet) feet = agreed;
+        if (there == level) WatchedCrossing.tell(level, player, f, d.frame());
         setDown(level, there, player, feet, yp, quiet);
         seen(player, feet.add(0, h, 0), now);
         player.setDeltaMovement(vel);

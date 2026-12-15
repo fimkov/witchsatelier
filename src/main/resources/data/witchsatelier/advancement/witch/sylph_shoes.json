@@ -1,7 +1,7 @@
 {
   "display": {
     "icon": {
-      "id": "witchsatelier:witch_boots"
+      "id": "minecraft:leather_boots"
     },
     "title": {
       "translate": "advancements.witchsatelier.sylph_shoes.title"

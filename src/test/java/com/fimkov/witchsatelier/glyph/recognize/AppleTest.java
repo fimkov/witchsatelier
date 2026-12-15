@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.Tag("corpus")
 class AppleTest {
     static final GlyphLibrary.Recipe APPLE = new GlyphLibrary.Recipe("apple", Sigil.APPLE, 0.6, List.of());
 

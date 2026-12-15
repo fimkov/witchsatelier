@@ -27,9 +27,22 @@ public final class GlyphLevelData extends SavedData {
     private long nextId = 1;
 
     private final Map<Long, byte[]> wear = new HashMap<>();
+    /** The template version each stroke was drawn under (see Templates.CURRENT); strokes saved before versions read as 1. */
+    private final Map<Long, Integer> versions = new HashMap<>();
+
+    public int version(long id) {
+        return versions.getOrDefault(id, com.fimkov.witchsatelier.glyph.recognize.Templates.CURRENT);
+    }
+
+    public void setVersion(long id, int version) {
+        versions.put(id, version);
+        setDirty();
+    }
+
+    private static final SavedData.Factory<GlyphLevelData> FACTORY = new SavedData.Factory<>(GlyphLevelData::new, GlyphLevelData::load);
 
     public static GlyphLevelData get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(GlyphLevelData::new, GlyphLevelData::load), NAME);
+        return level.getDataStorage().computeIfAbsent(FACTORY, NAME);
     }
 
     public long newId() {
@@ -65,6 +78,7 @@ public final class GlyphLevelData extends SavedData {
         InkStroke s = m.remove(id);
         if (m.isEmpty()) cells.remove(c);
         wear.remove(id);
+        versions.remove(id);
         keys.remove(id);
         windowIds.remove(id);
         setDirty();
@@ -88,6 +102,9 @@ public final class GlyphLevelData extends SavedData {
                 if (m != null) out.addAll(m.values());
             }
         }
+        // in the order they were drawn: a glyph's reading may lean on the order of its strokes, and neither the hash
+        // order of their ids nor how the glyph falls across cells should change what it reads as
+        out.sort(java.util.Comparator.comparingLong(InkStroke::id));
         return out;
     }
 
@@ -107,6 +124,42 @@ public final class GlyphLevelData extends SavedData {
         if (w == null) wear.remove(id);
         else if (index.containsKey(id)) wear.put(id, w);
         setDirty();
+    }
+
+    /** Game time when wear alone last asked for a save (see {@link #noteWear}). */
+    private long wearSavedAt = Long.MIN_VALUE / 2;
+    /** Wear alone asks for a save at most this often: half an hour of play. */
+    static final long WEAR_SAVE_TICKS = 20 * 60 * 30;
+
+    /**
+     * Wear from rain and feet, a little at a time. It is kept at once, but asks for the whole file to be written at
+     * most every {@link #WEAR_SAVE_TICKS} (rain on one glyph would otherwise make every autosave write every stroke of
+     * the dimension). Wear is only a look until it cuts the ink, and a cut changes the strokes, which saves them. A
+     * crash loses at most that half hour of wear; any other change saves it with the rest.
+     */
+    public void noteWear(long id, byte[] w, long now) {
+        if (w == null) wear.remove(id);
+        else if (index.containsKey(id)) wear.put(id, w);
+        if (now - wearSavedAt >= WEAR_SAVE_TICKS || now < wearSavedAt) {
+            wearSavedAt = now;
+            setDirty();
+        } else {
+            wearPending = true;
+        }
+    }
+
+    private boolean wearPending;
+
+    /** On a clean stop, before the world is saved: wear not yet asked for is saved too. */
+    public void flushWear() {
+        if (wearPending) setDirty();
+        wearPending = false;
+    }
+
+    @Override
+    public void setDirty() {
+        super.setDirty();
+        wearPending = false;
     }
 
     public Map<Long, byte[]> allWear() {
@@ -168,6 +221,7 @@ public final class GlyphLevelData extends SavedData {
             ListTag strokes = new ListTag();
             for (InkStroke s : e.getValue()) {
                 CompoundTag st = s.save();
+                st.putInt("v", version(s.id()));
                 byte[] w = wear.get(s.id());
                 if (w != null) st.putByteArray("wear", w);
                 java.util.UUID key = keys.get(s.id());
@@ -196,6 +250,7 @@ public final class GlyphLevelData extends SavedData {
                 InkStroke s = InkStroke.load(st);
                 if (s.size() == 0) continue;
                 d.add(plane, s);
+                d.versions.put(s.id(), st.contains("v") ? st.getInt("v") : 1);
                 byte[] w = st.getByteArray("wear");
                 if (w.length == s.size()) d.wear.put(s.id(), w);
                 if (st.hasUUID("key")) d.keys.put(s.id(), st.getUUID("key"));

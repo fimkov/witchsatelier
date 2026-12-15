@@ -4,7 +4,9 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.windowway.ExitCheck;
 import com.fimkov.witchsatelier.windowway.FarFrame;
+import com.fimkov.witchsatelier.windowway.GapSide;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
+import com.fimkov.witchsatelier.windowway.ThrownThrough;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -25,6 +27,9 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.resources.ResourceKey;
@@ -46,6 +51,7 @@ import org.lwjgl.opengl.GL30;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -210,6 +216,11 @@ public final class WindowwayClient {
         return mc.level == null ? 0 : mc.level.getGameTime();
     }
 
+    /** A window of this client's level, by its id; null if it knows of none. */
+    static PortalFrame frame(long id) {
+        return PORTALS.get(id);
+    }
+
     /** Where a window leads: one of the windows here, else the far end the server told of. */
     static Dest dest(PortalFrame f) {
         if (f == null || f.link() < 0) return null;
@@ -274,25 +285,54 @@ public final class WindowwayClient {
     private record Shown(PortalFrame far, SnapshotLevel snap) {}
 
     /**
-     * Whether the eye stands in a window's hole: behind its plane, within its disc. That happens for the moments
-     * after stepping through, while the eye is still carried out of the far window's hole; nothing of that window
-     * (its disc from behind, the stand-in blocks of its wall) may be drawn then, or the view through it would flash.
+     * Whether the eye stands in a window's hole: behind its plane, within its disc, coming out of that window. For the
+     * moments after stepping through the eye is still carried out of the far window's hole, and one who stops half way
+     * out stands in it as long as she likes; its disc, seen from behind, may not be drawn then, or she would look at
+     * the back of the window as from inside the wall. Anyone else behind a window's plane is behind its wall, and sees
+     * the wall.
      */
     static boolean inTunnel(PortalFrame f, Vec3 eye) {
+        if (f.id() != tunnelWindow) return false;
         double side = f.side(eye);
         return side <= 0.01 && side > -TUNNEL && f.inPlane(eye) < f.discRadius();
     }
 
     private static final double TUNNEL = 1.8;
+    /**
+     * The window this client last stepped her out of (or the server set her down in, a step short of out), while her
+     * eye is still in its hole; and until when it counts as in there whatever the eye's place, the frames after a
+     * crossing that still go on from where she was.
+     */
+    private static long tunnelWindow = -1, tunnelUntil = Long.MIN_VALUE;
+    /** Where her eye was at the end of the last tick, to tell being set down in a window's hole from stepping into it. */
+    private static Vec3 lastEye;
 
-    /** Whether the stand-in block of a window's wall at {@code pos} is hidden now, the eye being in that window's hole. */
-    public static boolean hidesGap(BlockPos pos, Vec3 eye) {
-        if (eye == null || inPortalPass) return false;
-        for (PortalFrame f : PORTALS.values()) {
-            if (inTunnel(f, eye) && f.opens(Vec3.atCenterOf(pos).add(f.n().scale(0.5)))) return true;
+    /**
+     * Keeps the eye's window while she is still in its hole, however long she stands there half way out, and lets go
+     * once she is out. Set down in a hole by the server (a crossing her client could not make itself, a step short of
+     * out), she is in that window's hole as well; one who walks into a hole from the front is not.
+     */
+    private static void trackTunnel(LocalPlayer p) {
+        Vec3 eye = p.getEyePosition();
+        PortalFrame t = tunnelWindow < 0 ? null : PORTALS.get(tunnelWindow);
+        // the frames of the coming tick go from where the eye was to where it is: out of the hole only once both are
+        if (t == null || (now() > tunnelUntil && !GapSide.inHole(t, eye) && (lastEye == null || !GapSide.inHole(t, lastEye)))) tunnelWindow = -1;
+        if (tunnelWindow < 0) {
+            for (PortalFrame f : PORTALS.values()) {
+                if (!GapSide.setDownIn(f, lastEye, eye)) continue;
+                tunnelWindow = f.id();
+                tunnelUntil = now();
+                break;
+            }
         }
-        return false;
+        lastEye = eye;
     }
+
+    /**
+     * How deep in the far window's hole the eye may start the frames after a crossing: within the opened block. From
+     * deeper in, the back of the wall the hole was opened in would stand between her eye and the way out.
+     */
+    private static final double HOLE_DEPTH = 0.9;
 
     /** A disc whose far side was drawn into the world, and how far its iris was open. */
     private record Opened(PortalFrame frame, double open) {}
@@ -309,24 +349,68 @@ public final class WindowwayClient {
         PortalFrame partner = inPortalPass ? viewPartnerFrame : null;
         if (partner != null && Math.abs(partner.side(p)) < 0.2 && partner.inPlane(p) < 0.25) return true;
         for (Opened o : openedLast) if (Math.abs(o.frame().side(p)) < 0.2 && o.frame().inPlane(p) < 0.25) return true;
-        return false;
+        PortalFrame hole = hole();
+        return hole != null && Math.abs(hole.side(p)) < 0.2 && hole.inPlane(p) < 0.25;
     }
 
     /**
-     * The crosshair's target, stopped at an opened window: past its disc the eye sees the far side, while the game
-     * would pick the near side's wall or ground behind it (outlined over the picture, and breakable unseen). A pick
-     * that crosses a disc drawn open last frame is a miss there instead.
+     * The window whose hole the eye of the level's own view stands in, just come out of it; null when none. Its disc
+     * is not drawn then, but neither is the wall it opened: what is drawn on that wall inside the disc (the ink of its
+     * glyph, a spell's inner ring) would lie right before her eyes, seen from behind, the frames after a crossing.
      */
-    public static net.minecraft.world.phys.HitResult stopAtWindows(Vec3 eye, net.minecraft.world.phys.HitResult hit) {
-        if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return hit;
+    private static PortalFrame hole() {
+        if (inPortalPass || tunnelWindow < 0) return null;
+        PortalFrame t = PORTALS.get(tunnelWindow);
+        return t != null && inTunnel(t, Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) ? t : null;
+    }
+
+    /**
+     * The crosshair's target, carried through an opened window: past its disc the eye sees the far side, while the
+     * game would pick the near side's wall or ground behind it (outlined over the picture, and breakable unseen). A
+     * look through a disc drawn open last frame picks on into the far side where that is drawn from this client's own
+     * level ({@link FarPick}), with what is left of her reach; elsewhere (a snapshot, fog) it is a miss at the disc,
+     * a snapshot's block picked behind it for {@link FarHandsClient}.
+     */
+    public static net.minecraft.world.phys.HitResult pickThrough(Entity camera, float pt, net.minecraft.world.phys.HitResult hit) {
+        FarPick.clear();
+        Minecraft mc = Minecraft.getInstance();
+        if (hit == null || openedLast.isEmpty() || mc.player == null || mc.level == null) return hit;
+        Vec3 eye = camera.getEyePosition(pt), look = camera.getViewVector(pt);
+        double blockReach = mc.player.blockInteractionRange(), entityReach = mc.player.entityInteractionRange();
+        Vec3 end = eye.add(look.scale(Math.max(blockReach, entityReach)));
+        Opened through = null;
+        Vec3 at = null;
         for (Opened o : openedLast) {
-            PortalFrame f = o.frame();
-            Vec3 at = f.crossing(eye, hit.getLocation(), Math.min(1.0, o.open()));
-            if (at == null) continue;
-            net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(f.n().x, f.n().y, f.n().z);
-            return net.minecraft.world.phys.BlockHitResult.miss(at, face, BlockPos.containing(at));
+            Vec3 c = o.frame().crossing(eye, end, Math.min(1.0, o.open()));
+            if (c != null && (at == null || c.distanceToSqr(eye) < at.distanceToSqr(eye))) {
+                through = o;
+                at = c;
+            }
         }
-        return hit;
+        // the look meets something before the disc, or in its face (a block the window could not open)
+        if (through == null || (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && through.frame().side(hit.getLocation()) > -0.01)) return hit;
+        PortalFrame f = through.frame();
+        double t = mc.level.getGameTime() + pt;
+        Dest to = shown(f, t);
+        if (camera.level() == mc.level && live(mc, f, to, t)) {
+            double d = at.distanceTo(eye);
+            var far = FarPick.pick(mc.level, camera, f, to.frame(), at, look, blockReach - d, entityReach - d);
+            if (far != null) return far;
+        }
+        // a far side drawn from a snapshot: its blocks are picked among the snapshot's, and broken or used by payloads
+        // of our own; the game itself is shown a miss at the disc, its blocks being none of this level's
+        SnapshotLevel snap = to == null || f.has(PortalFrame.SHUT) || camera != mc.player ? null : FarSnapshots.get(f.id(), to.frame().id());
+        if (snap != null) FarPick.pickSnapshot(snap, camera, f, to.frame(), at, look, blockReach - at.distanceTo(eye));
+        net.minecraft.core.Direction face = net.minecraft.core.Direction.getNearest(f.n().x, f.n().y, f.n().z);
+        return net.minecraft.world.phys.BlockHitResult.miss(at, face, BlockPos.containing(at));
+    }
+
+    /**
+     * The pair of windows {@code hit} was picked through, when it is the crosshair's target this frame and lies on a
+     * window's far side ({@link FarPick}); null otherwise.
+     */
+    public static com.fimkov.witchsatelier.windowway.ReachThrough.Turn pickedThrough(net.minecraft.world.phys.HitResult hit) {
+        return hit != null && hit == Minecraft.getInstance().hitResult ? FarPick.turn() : null;
     }
 
     public static boolean hidesInk(com.fimkov.witchsatelier.glyph.surface.SurfacePlane plane, double[] uv, int n) {
@@ -343,7 +427,29 @@ public final class WindowwayClient {
             }
             return false;
         }
+        PortalFrame hole = hole();
+        if (hole != null) {
+            double r = hole.discRadius() * 0.97;
+            boolean all = true;
+            for (int i = 0; i < n && all; i++) {
+                Vec3 p = plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0);
+                all = Math.abs(hole.side(p)) < 0.1 && hole.inPlane(p) < r;
+            }
+            if (all) return true;
+        }
         if (openedLast.isEmpty()) return false;
+        // ink behind an opened window, seen through its disc: the far side stands there now, but ink is drawn after
+        // it and only its depth would hide the ink, so a glyph a few blocks behind the wall showed over a far side
+        // further off, as if it stood in that place
+        Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        for (Opened o : openedLast) {
+            PortalFrame f = o.frame();
+            if (f.side(eye) <= 0) continue;
+            double open = Math.min(1.0, o.open());
+            for (int i = 0; i < n; i++) {
+                if (f.crossing(eye, plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0), open) != null) return true;
+            }
+        }
         for (Opened o : openedLast) {
             PortalFrame f = o.frame();
             double r = f.discRadius() * o.open() * 0.97;
@@ -383,6 +489,21 @@ public final class WindowwayClient {
         return inPortalPass ? CAMERA.getPosition() : given.getPosition();
     }
 
+    /** With a shader pack the frame is finished only after its last pass: the far side's air goes on before the gui. */
+    public static void onGuiPre(net.neoforged.neoforge.client.event.RenderGuiEvent.Pre e) {
+        if (!FarAtmosphere.afterPack()) return;
+        FarAtmosphere.draw();
+        FarTunnel.capture();
+    }
+
+    /** The same with the gui hidden, when nothing is drawn after the frame. */
+    public static void onFramePost(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
+        if (!FarAtmosphere.afterPack()) return;
+        FarAtmosphere.draw();
+        // with the gui shown the picture was taken before it; taken now it would hold the gui
+        if (Minecraft.getInstance().options.hideGui) FarTunnel.capture();
+    }
+
     public static void registerShaders(RegisterShadersEvent e) {
         try {
             e.registerShader(new ShaderInstance(e.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "portal_view"),
@@ -390,6 +511,10 @@ public final class WindowwayClient {
         } catch (IOException ex) {
             throw new RuntimeException(ex);
         }
+        FarSide.PunchProgram.register(e);
+        FarSide.MaskProgram.register(e);
+        FarAtmosphere.register(e);
+        FarTunnel.register(e);
     }
 
     /** How near the eye may come to a wall window's disc before she is stepped through: past the camera's near plane. */
@@ -399,6 +524,8 @@ public final class WindowwayClient {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) return;
+        carryThrown(mc);
+        trackTunnel(p);
         if (settleHold(mc)) return;
         if (PORTALS.isEmpty() || p.isPassenger()) return;
         double h = p.getBbHeight() / 2;
@@ -419,9 +546,63 @@ public final class WindowwayClient {
             if (!crossed && feet == null) continue;
             PacketDistributor.sendToServer(new Payloads.PortalCross(f.id(), f.link(), feet != null, Optional.of(cur),
                     Optional.of(p.getDeltaMovement()), Optional.ofNullable(feet)));
-            if (feet != null) carry(p, f, to.frame(), feet);
-            else if (open) startHold(mc, p, f, to);
+            if (feet != null) {
+                carry(p, f, to.frame(), feet);
+                FarSide.steppedThrough(f, to.frame());
+            }
+            // whatever keeps this client from stepping her through itself (a marked window that turned back toward
+            // where she came from a moment ago, no room to land, the far side not here), she is held at the disc until
+            // the server takes her or turns her away: left to walk on, her eye went through the opened wall for a tick
+            // and showed the street behind it before the server moved her
+            else if (to != null && !f.has(PortalFrame.SHUT)) startHold(mc, p, f, to);
             return;
+        }
+    }
+
+    /** The windows of this client's own level, as it knows them, for {@link ThrownThrough}. */
+    public static Collection<PortalFrame> frames(Level level) {
+        Minecraft mc = Minecraft.getInstance();
+        return level == mc.level && !PORTALS.isEmpty() ? List.copyOf(PORTALS.values()) : List.of();
+    }
+
+    /** How far past a window's plane a thing in flight may be found the tick it went in: as far as anyone falls. */
+    private static final double THROWN_REACH = 5;
+
+    /**
+     * Arrows, thrown things and dropped items this client moves itself go through a window here ahead of the server,
+     * as she does, and fly on out of the far one. Left to the server they would hang in the wall behind the hole until
+     * its word of the crossing came in, and an arrow there sticks fast. The server carries them all the same and puts
+     * right whatever this client guessed wrong.
+     */
+    private static void carryThrown(Minecraft mc) {
+        if (mc.level == null || PORTALS.isEmpty()) return;
+        long now = now();
+        for (PortalFrame f : List.copyOf(PORTALS.values())) {
+            if (f.link() < 0 || f.has(PortalFrame.SHUT) || !settled(f, now)) continue;
+            Dest to = dest(f);
+            if (to == null || !to.here()) continue;
+            AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2 + THROWN_REACH);
+            for (Entity e : mc.level.getEntities((Entity) null, box, x -> (x instanceof Projectile || x instanceof ItemEntity)
+                    && x.isAlive() && !x.isPassenger() && !x.getType().is(WindowwayService.BLOCKED))) {
+                double h = e.getBbHeight() / 2;
+                Vec3 prev = new Vec3(e.xo, e.yo + h, e.zo), cur = e.position().add(0, h, 0);
+                if (!WindowwayService.crossed(f, prev, cur)) continue;
+                Vec3 feet = ExitCheck.find(mc.level, e, ExitCheck.arrival(f, to.frame(), cur, e.getBbHeight()), to.frame().n());
+                if (feet == null) continue;
+                Vec3 old = PortalFrame.mapPoint(f, to.frame(), prev).subtract(0, h, 0);
+                Vec3 vel = PortalFrame.mapDir(f, to.frame(), e.getDeltaMovement());
+                e.setPos(feet);
+                e.xo = old.x; e.yo = old.y; e.zo = old.z;
+                e.xOld = old.x; e.yOld = old.y; e.zOld = old.z;
+                e.setDeltaMovement(vel);
+                if (e instanceof Projectile && vel.lengthSqr() > 1e-8) {
+                    float[] r = ThrownThrough.flightRot(vel);
+                    e.setYRot(r[0]);
+                    e.setXRot(r[1]);
+                    e.yRotO = r[0];
+                    e.xRotO = r[1];
+                }
+            }
         }
     }
 
@@ -462,6 +643,10 @@ public final class WindowwayClient {
     private static void carry(LocalPlayer p, PortalFrame from, PortalFrame to, Vec3 feet) {
         double h = p.getBbHeight() / 2;
         Vec3 old = PortalFrame.mapPoint(from, to, new Vec3(p.xo, p.yo + h, p.zo)).subtract(0, h, 0);
+        double deep = -to.side(old.add(0, p.getEyeHeight(), 0)) - HOLE_DEPTH;
+        if (deep > 0) old = old.add(to.n().scale(deep));
+        tunnelWindow = to.id();
+        tunnelUntil = now() + 2;
         float[] yp = PortalFrame.look(from, to, p.getViewVector(1));
         float[] ypOld = PortalFrame.look(from, to, p.getViewVector(0));
         float dYaw = yp[0] - p.getYRot();
@@ -570,7 +755,13 @@ public final class WindowwayClient {
     /** Draws the landing, if there is one. */
     private static void land(RenderLevelStageEvent e) {
         Minecraft mc = Minecraft.getInstance();
+        try {
+            FarSide.drawStepped(e);
+        } catch (Throwable ex) {
+            WitchsAtelier.LOGGER.warn("windowway stand-in failed", ex);
+        }
         settleHold(mc);
+        if (hold != null && hold.snap() != null) FarSide.prepareLanding(hold.snap(), hold.far());
         if (landing == null) return;
         boolean more;
         try {
@@ -592,6 +783,7 @@ public final class WindowwayClient {
         // lips left over from a pass that stopped short would otherwise be drawn with the next pass' camera
         LIPS.clear();
         FarSide.endFrame();
+        FarAtmosphere.beginFrame();
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || PORTALS.isEmpty() || lastProjection == null || mc.noRender) return;
         if (System.getProperty("witchsatelier.fxoff", "").contains("portalpass") || inline()) return;
@@ -646,9 +838,10 @@ public final class WindowwayClient {
         try {
             if (!System.getProperty("witchsatelier.fxoff", "").contains("noswap")) graph.swapIn(lr);
             lr.prepareCullFrustum(vEye, modelView, lastProjection);
+            SeenThrough.around(mc.level, partner, FarSide.RADIUS);
             RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
             if (!System.getProperty("witchsatelier.fxoff", "").contains("portalrender"))
-                lr.renderLevel(e.getPartialTick(), false, CAMERA, mc.gameRenderer, mc.gameRenderer.lightTexture(), modelView, projection);
+                lr.renderLevel(e.getPartialTick(), FarPick.active() && !mc.options.hideGui, CAMERA, mc.gameRenderer, mc.gameRenderer.lightTexture(), modelView, projection);
         } catch (Throwable t) {
             WitchsAtelier.LOGGER.warn("windowway view failed", t);
         } finally {
@@ -728,11 +921,22 @@ public final class WindowwayClient {
     }
 
     public static void onRenderLevel(RenderLevelStageEvent e) {
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            // without a shader pack the frame is finished here, before the hand
+            if (!inPortalPass && !FarAtmosphere.afterPack()) {
+                FarAtmosphere.draw();
+                FarTunnel.capture();
+            }
+            return;
+        }
         boolean inline = inline();
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
             if (!FarSide.shadowPass() && !inPortalPass) {
                 try {
                     FarSide.drawTranslucent();
+                    // a far block picked through a disc, outlined where it shows behind the disc; a picture draws its own
+                    if (inline) FarPick.draw(e);
+                    FarPick.drawSnapshot(e);
                 } catch (Throwable ex) {
                     WitchsAtelier.LOGGER.warn("windowway far side failed", ex);
                 }
@@ -758,11 +962,14 @@ public final class WindowwayClient {
         Minecraft mc = Minecraft.getInstance();
         long time = mc.level == null ? 0 : mc.level.getGameTime();
         double t = time + e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Map<Long, Shown> open = inPortalPass ? Map.of() : opened(mc, cam, viewFrustum(e, cam), t, inline);
+        Frustum onScreen = inPortalPass ? null : viewFrustum(e, cam);
+        Map<Long, Shown> open = inPortalPass ? Map.of() : opened(mc, cam, onScreen, t, inline);
         List<Opened> drawnNow = new ArrayList<>();
 
         for (PortalFrame f : PORTALS.values()) {
             if (f.center().distanceTo(cam) > 128) continue;
+            // off screen: nothing of it shows, its lip and rim among it (a hall of windows behind her cost as much as in front)
+            if (onScreen != null && !onScreen.isVisible(new AABB(f.center(), f.center()).inflate(f.radius() + 0.5))) continue;
             boolean front = f.side(cam) > 0;
 
             if (inPortalPass && f.id() == viewPartner) continue;
@@ -856,12 +1063,16 @@ public final class WindowwayClient {
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         var b = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lightning());
         int flash = lerp(pair, 0xFFFFFF, 0.55);
+        // stepping up to the disc (from two and a half blocks) its glow thins out: up close it would fill the view
+        // with a haze that is gone the frame she is through, a flash at every crossing
+        double k = Math.max(0, Math.min(1, (Math.abs(f.side(cam)) - 0.3) / 2.2));
+        k = k * k * (3 - 2 * k);
         for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
             double sw0 = Math.sin(time * 0.08 + i * 0.35) * 0.5 + 0.5, sw1 = Math.sin(time * 0.08 + (i + 1) * 0.35) * 0.5 + 0.5;
-            ring(b, c, f, a0, a1, r * inner, r * 1.0, lerp(pair, 0xFFFFFF, 0.25), (int) (base + swing * sw0), (int) (base + swing * sw1), 0);
-            ring(b, c, f, a0, a1, r * 1.0, r * 1.06, edge, (int) (150 + 100 * sw0), (int) (150 + 100 * sw1), 1);
-            if (marked) ring(b, c, f, a0, a1, r * 1.06, r * 1.16, pair, (int) (60 + 40 * sw0), (int) (60 + 40 * sw1), 1);
+            ring(b, c, f, a0, a1, r * inner, r * 1.0, lerp(pair, 0xFFFFFF, 0.25), (int) ((base + swing * sw0) * k), (int) ((base + swing * sw1) * k), 0);
+            ring(b, c, f, a0, a1, r * 1.0, r * 1.06, edge, (int) ((150 + 100 * sw0) * k), (int) ((150 + 100 * sw1) * k), 1);
+            if (marked) ring(b, c, f, a0, a1, r * 1.06, r * 1.16, pair, (int) ((60 + 40 * sw0) * k), (int) ((60 + 40 * sw1) * k), 1);
             if (dim > 0) {
                 // turning someone away, the window flashes pale from its edge inward, over the far side
                 band(b, c, f, a0, a1, 0, r * 0.45, flash, (int) (70 * dim), (int) (110 * dim));
@@ -1075,7 +1286,16 @@ public final class WindowwayClient {
         return (y << 16) | (y << 8) | y;
     }
 
-    private static final int DARK = 0x07050F;
+    static final int DARK = 0x07050F;
+
+    /**
+     * The colour at the edge of the plain disc of {@code f} (segment {@code i}, at angle {@code a}), as a window shows
+     * it where nothing is seen through it; its middle is {@link #DARK}. For a window standing in a far side.
+     */
+    static int plainEdge(PortalFrame f, int i, double a, double time) {
+        Face face = dest(f) != null ? Face.JOINED : Face.IDLE;
+        return shade(face, f, pairColour(f), f.has(PortalFrame.SHUT), i, a, 1, time, 1);
+    }
 
     /**
      * Draws a disc whose iris is {@code open} of the way open: past the iris the wall itself shows, with a bright lip
@@ -1096,7 +1316,9 @@ public final class WindowwayClient {
         RenderSystem.disableCull();
         RenderSystem.disableBlend();
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-        for (int i = 0; i < seg; i++) {
+        if (!picture && rings == 1) {
+            plainDisc(b, f, c, r, face, pair, shut, time, lit, open, cam);
+        } else for (int i = 0; i < seg; i++) {
             double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
             if (picture) {
                 Vec3 p0 = c.add(f.u().scale(Math.cos(a0) * r)).add(f.v().scale(Math.sin(a0) * r));
@@ -1141,6 +1363,56 @@ public final class WindowwayClient {
         }
         BufferUploader.drawWithShader(b.buildOrThrow());
         RenderSystem.enableCull();
+    }
+
+    private static final int DISC_SEG = 64;
+    private static final float[] DISC_COS = new float[DISC_SEG + 1], DISC_SIN = new float[DISC_SEG + 1];
+
+    static {
+        for (int i = 0; i <= DISC_SEG; i++) {
+            DISC_COS[i] = (float) Math.cos(i * Math.PI * 2 / DISC_SEG);
+            DISC_SIN[i] = (float) Math.sin(i * Math.PI * 2 / DISC_SEG);
+        }
+    }
+
+    /**
+     * The plain disc, one ring from a dark middle out to the rim's colour, and the lip of a turning iris: the colour of
+     * each piece of rim is worked out once (it changes round the rim, not across it), the corners from a table.
+     */
+    private static void plainDisc(BufferBuilder b, PortalFrame f, Vec3 c, double r, Face face, int pair, boolean shut, double time, double lit,
+                                  double open, Vec3 cam) {
+        float cx = (float) c.x, cy = (float) c.y, cz = (float) c.z;
+        float ux = (float) f.u().x, uy = (float) f.u().y, uz = (float) f.u().z, vx = (float) f.v().x, vy = (float) f.v().y, vz = (float) f.v().z;
+        float rr = (float) r;
+        int middle = shade(face, f, pair, shut, 0, 0, 0, time, lit);
+        boolean lip = open < 0.999;
+        int lipColour = scale(lerp(pair, 0xFFFFFF, 0.6), lit);
+        float l0 = (float) Math.max(0, r - Math.min(0.08, r * 0.5));
+        float lift = f.side(cam) > 0 ? 0.001f : -0.001f;
+        float nx = (float) f.n().x * lift, ny = (float) f.n().y * lift, nz = (float) f.n().z * lift;
+        for (int i = 0; i < DISC_SEG; i++) {
+            int edge = shade(face, f, pair, shut, i, 0, 1, time, lit);
+            float c0 = DISC_COS[i], s0 = DISC_SIN[i], c1 = DISC_COS[i + 1], s1 = DISC_SIN[i + 1];
+            float o0x = cx + (ux * c0 + vx * s0) * rr, o0y = cy + (uy * c0 + vy * s0) * rr, o0z = cz + (uz * c0 + vz * s0) * rr;
+            float o1x = cx + (ux * c1 + vx * s1) * rr, o1y = cy + (uy * c1 + vy * s1) * rr, o1z = cz + (uz * c1 + vz * s1) * rr;
+            colour(b.addVertex(o0x, o0y, o0z), edge);
+            colour(b.addVertex(o1x, o1y, o1z), edge);
+            colour(b.addVertex(cx, cy, cz), middle);
+            if (!lip) continue;
+            // the lip of the iris
+            float i0x = cx + nx + (ux * c0 + vx * s0) * l0, i0y = cy + ny + (uy * c0 + vy * s0) * l0, i0z = cz + nz + (uz * c0 + vz * s0) * l0;
+            float i1x = cx + nx + (ux * c1 + vx * s1) * l0, i1y = cy + ny + (uy * c1 + vy * s1) * l0, i1z = cz + nz + (uz * c1 + vz * s1) * l0;
+            colour(b.addVertex(o0x + nx, o0y + ny, o0z + nz), lipColour);
+            colour(b.addVertex(o1x + nx, o1y + ny, o1z + nz), lipColour);
+            colour(b.addVertex(i1x, i1y, i1z), lipColour);
+            colour(b.addVertex(o0x + nx, o0y + ny, o0z + nz), lipColour);
+            colour(b.addVertex(i1x, i1y, i1z), lipColour);
+            colour(b.addVertex(i0x, i0y, i0z), lipColour);
+        }
+    }
+
+    private static void colour(com.mojang.blaze3d.vertex.VertexConsumer v, int rgb) {
+        v.setColor((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
     }
 
     /** The colour of a disc at angle {@code a} and {@code q} of the way out from its centre. */

@@ -1,0 +1,8 @@
+{
+  "parent": "create:block/mechanical_press/block",
+  "textures": {
+    "4": "witchsatelier:block/glyph_press_side",
+    "particle": "witchsatelier:block/glyph_press_side",
+    "mechanical_press_top": "witchsatelier:block/glyph_press_top"
+  }
+}

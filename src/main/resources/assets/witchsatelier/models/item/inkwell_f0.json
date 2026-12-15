@@ -1,0 +1,16 @@
+{
+ "loader": "neoforge:separate_transforms",
+ "gui_light": "front",
+ "base": {
+  "parent": "witchsatelier:item/inkwell_f0_3d"
+ },
+ "perspectives": {
+  "gui": {
+   "parent": "minecraft:item/generated",
+   "textures": {
+    "layer0": "witchsatelier:item/inkwell_base_f0",
+    "layer1": "witchsatelier:item/inkwell_glints"
+   }
+  }
+ }
+}

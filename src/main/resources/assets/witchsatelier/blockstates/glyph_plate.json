@@ -17,45 +17,41 @@
     },
     "face=wall,facing=north": {
       "model": "witchsatelier:block/glyph_plate",
-      "x": 90,
-      "uvlock": true
+      "x": 270,
+      "y": 180
     },
     "face=wall,facing=east": {
       "model": "witchsatelier:block/glyph_plate",
-      "x": 90,
-      "y": 90,
-      "uvlock": true
+      "x": 270,
+      "y": 270
     },
     "face=wall,facing=south": {
       "model": "witchsatelier:block/glyph_plate",
-      "x": 90,
-      "y": 180,
-      "uvlock": true
+      "x": 270
     },
     "face=wall,facing=west": {
       "model": "witchsatelier:block/glyph_plate",
-      "x": 90,
-      "y": 270,
-      "uvlock": true
+      "x": 270,
+      "y": 90
     },
     "face=ceiling,facing=north": {
       "model": "witchsatelier:block/glyph_plate",
-      "x": 180,
-      "y": 180
+      "x": 180
     },
     "face=ceiling,facing=east": {
       "model": "witchsatelier:block/glyph_plate",
       "x": 180,
-      "y": 270
+      "y": 90
     },
     "face=ceiling,facing=south": {
       "model": "witchsatelier:block/glyph_plate",
-      "x": 180
+      "x": 180,
+      "y": 180
     },
     "face=ceiling,facing=west": {
       "model": "witchsatelier:block/glyph_plate",
       "x": 180,
-      "y": 90
+      "y": 270
     }
   }
 }

@@ -3,7 +3,6 @@ package com.fimkov.witchsatelier.gametest;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.advancement.Feats;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
-import com.fimkov.witchsatelier.block.sealed.BeastWardingTowerBlock;
 import com.fimkov.witchsatelier.entity.Taboo;
 import com.fimkov.witchsatelier.entity.Witnesses;
 import com.fimkov.witchsatelier.glyph.GlyphService;
@@ -62,7 +61,7 @@ public final class WorldGameTests {
     private WorldGameTests() {}
 
     private static final List<String> ADVANCEMENTS = List.of("passage_stars", "behind_the_curtains", "many_small_seals", "three_rings_deep",
-            "read_it_twice", "steam_and_silence", "river_to_sand", "the_bell_tolls", "forgiven_by_time", "ward_on_the_road");
+            "read_it_twice", "steam_and_silence", "river_to_sand", "the_bell_tolls", "forgiven_by_time");
 
     private static void floor(GameTestHelper h) {
         for (int x = 0; x <= 10; x++) for (int z = 0; z <= 10; z++) h.setBlock(x, 0, z, Blocks.STONE);
@@ -329,21 +328,4 @@ public final class WorldGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
-    public static void reInkingADarkWardingTower(GameTestHelper h) {
-        floor(h);
-        ServerPlayer p = survivor(h, new Vec3(5.5, 1, 3.5));
-        var well = new ItemStack(ModItems.INKWELL.get());
-        InkwellItem.setContents(well, new LoadedInk(InkType.CONJURING, 2048));
-        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.INK_PEN.get()));
-        p.setItemInHand(InteractionHand.OFF_HAND, well);
-        BlockPos at = new BlockPos(5, 1, 6);
-        h.setBlock(at, ModBlocks.WARDING_TOWER.get());
-        var tower = (BeastWardingTowerBlock.Entity) h.getLevel().getBlockEntity(h.absolutePos(at));
-        if (tower == null || tower.charge() != 0) h.fail("setup: the tower should start dark");
-        h.useBlock(at, p);
-        if (tower.charge() <= 0) h.fail("the ink should wake the tower");
-        if (!has(p, "ward_on_the_road")) h.fail("re-inking a dark tower should count");
-        h.succeed();
-    }
 }

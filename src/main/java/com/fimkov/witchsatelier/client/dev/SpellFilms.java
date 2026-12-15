@@ -56,7 +56,7 @@ final class SpellFilms {
     private static final Vec3 EYE = new Vec3(0.5, 224.8, 7.0);
     private static final int CLOSE_AT = 30, LENGTH = 200;
 
-    private record Glyph(SurfacePlane plane, List<double[]> open, List<double[]> closer) {}
+    record Glyph(SurfacePlane plane, List<double[]> open, List<double[]> closer) {}
 
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
@@ -73,6 +73,7 @@ final class SpellFilms {
         }
         out.add(voidBasinFilm());
         out.add(bootsFilm());
+        for (int look = 0; look < 4; look++) out.add(soleSealsFilm(look));
         out.add(integrationFilm());
         out.add(chainFilm());
         out.add(arrowFilm());
@@ -80,13 +81,348 @@ final class SpellFilms {
         out.add(wearFilm());
         out.add(sketchFilm("empty_ring", 1.4, g -> g, LENGTH, false));
         out.add(passageStarsFilm());
-        out.add(doorknobFilm());
-        out.add(fluttergramFilm());
         out.add(guidanceOrbFilm());
+        out.add(knightsFilm());
+        out.add(riteBaseFilm());
+        out.add(riteSideFilm());
 
         VisualCheck.Shot apple = sketchFilm("apple", 1.5, g -> g.sigil(Sigil.APPLE, 1.0), 500, false);
         out.add(new VisualCheck.Shot(apple.name(), apple.delay(), apple.setup(), new Vec3(0.5, 224.6, 3.4), 180, 52, false, apple.film(), apple.during()));
         return out;
+    }
+
+    /**
+     * The Drawn (storybook) effect style: takeoff out of a fall, a lift-off from the ground, fast flight with a turn
+     * and a landing, fire bolts striking a ceiling, a water jet, a wall of wind and glyphs closing ({@code wha_*}), and a crowded scene timed with and without the
+     * drawings ({@code wha_stress}, {@code wha_stress_off}).
+     */
+    static List<VisualCheck.Shot> styleShots() {
+        List<VisualCheck.Shot> out = new ArrayList<>();
+        List<GlyphLibrary.Recipe> all = new ArrayList<>(GlyphLibrary.ALL);
+        all.addAll(GlyphLibrary.FORBIDDEN);
+        boolean drawn = true;
+        out.add(styled(takeoffFilm(), "wha_takeoff", drawn));
+        out.add(styled(takeoffFilm(true), "wha_takeoff_low", drawn));
+        out.add(styled(liftFilm(), "wha_liftoff", drawn));
+        out.add(styled(flightFilm(), "wha_flight", drawn));
+        out.add(styled(flightFilm(true), "wha_wake_night", drawn));
+        out.add(styled(flightFilm(false), "wha_wake_day", drawn));
+        out.add(styled(flightFilm(false, true), "wha_push_up", drawn));
+        out.add(styled(brakeFilm(false), "wha_flight_brake", drawn));
+        out.add(styled(brakeFilm(true), "wha_flight_charges_hud", drawn));
+        for (String name : List.of("fire_bolts", "water_jet", "wall_of_wind", "lantern", "pillar_of_flame", "spilling_water")) {
+            var r = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
+            if (r == null) continue;
+            VisualCheck.Shot f = name.equals("fire_bolts") ? ceilingFilm(r) : recipeFilm(r);
+            out.add(styled(f, "wha_" + name, drawn));
+        }
+        out.add(styled(stressFilm(true), "wha_stress", drawn));
+        out.add(styled(stressFilm(false), "wha_stress_off", drawn));
+        return out;
+    }
+
+    private static VisualCheck.Shot styled(VisualCheck.Shot s, String name, boolean style) {
+        Consumer<ServerLevel> setup = l -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                com.fimkov.witchsatelier.client.fx.DrawnFx.devPlain = !style;
+            });
+            s.setup().accept(l);
+        };
+        return new VisualCheck.Shot(name, s.delay(), setup, s.eye(), s.yaw(), s.pitch(), s.firstPerson(), s.film(), s.during());
+    }
+
+    /** Fire bolts from a glyph on a west wall across to an east wall, filmed from the side: the flight and the landings. */
+    private static VisualCheck.Shot ceilingFilm(GlyphLibrary.Recipe r) {
+        Glyph[] glyph = new Glyph[1];
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            for (int y = 1; y <= 5; y++) for (int z = -3; z <= 2; z++) {
+                l.setBlock(B.offset(-5, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+                l.setBlock(B.offset(5, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            }
+            BlockPos at = B.offset(-5, 3, 0);
+            SurfacePlane plane = SurfacePlane.of(at, Direction.EAST);
+            glyph[0] = page(r, plane, plane.toUV(Vec3.atCenterOf(at).add(0.5, 0, 0)), 1.4, new Vec3(0, 1, 0));
+            GlyphService.inscribe(l, glyph[0].plane(), glyph[0].open(), null);
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            if (t == CLOSE_AT) GlyphService.inscribe(l, glyph[0].plane(), glyph[0].closer(), null);
+        };
+        return new VisualCheck.Shot("film_" + r.name(), 10, setup, new Vec3(0.5, 223.6, 7.5), 180, 8, false, 150, during);
+    }
+
+    /** Standing on the platform, then lifting off on the shoes with jump held. */
+    private static VisualCheck.Shot liftFilm() {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        int joinAt = 14, jumpAt = 30;
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            if (t == 4) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                p.teleportTo(0.5, B.getY() + 1, 0.5);
+            }
+            if (t == joinAt) PageService.handleBootsJoin(p);
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                mc.player.setXRot(18);
+                mc.player.xRotO = 18;
+                mc.options.keyJump.setDown(t >= jumpAt && t < jumpAt + 14);
+            });
+        };
+        return new VisualCheck.Shot("film_liftoff", 10, setup, new Vec3(0.5, 222.6, 6.5), 180, 18, false, 90, during);
+    }
+
+    private static final java.util.Random STRESS = new java.util.Random(7);
+
+    /**
+     * A crowded scene for timing: every tick two glyph rings, three gusts, four flames, three wind curves, two water
+     * spirals, four sparkles and two bursts round the platform ({@code on}), or nothing but the platform; the frame
+     * times and the strokes' own drawing time go to the log.
+     */
+    private static VisualCheck.Shot stressFilm(boolean on) {
+        Consumer<ServerLevel> setup = l -> stage(l, false);
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) mc.execute(() -> stressStart(on ? "wha_stress" : "wha_stress_off"));
+            if (!on || t < 4) return;
+            mc.execute(() -> {
+                for (int i = 0; i < 20; i++) {
+                    var look = switch (i) {
+                        case 0, 1 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.RING_TRACE;
+                        case 2, 3, 4 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.AIR_BURST;
+                        case 5, 6, 7, 8 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.FLAME;
+                        case 9, 10, 11 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.SICKLE;
+                        case 12, 13 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.SPIRAL;
+                        case 14, 15, 16, 17 -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.STAR;
+                        default -> com.fimkov.witchsatelier.client.fx.StrokeParticle.Look.BURST;
+                    };
+                    double x = B.getX() + 0.5 + (STRESS.nextDouble() - 0.5) * 16, z = B.getZ() + 0.5 - STRESS.nextDouble() * 12;
+                    double y = B.getY() + 1.1 + STRESS.nextDouble() * 2;
+                    boolean ring = i < 2;
+                    com.fimkov.witchsatelier.client.fx.DrawnFx.spawn(look, x, ring ? B.getY() + 1.02 : y, z, 0, ring ? 2 : 0.3, 0,
+                            ring ? 0xFFFFB347 : -1, 1.2f);
+                }
+            });
+        };
+        return new VisualCheck.Shot(on ? "film_stress" : "film_stress_off", 10, setup, new Vec3(0.5, 223.5, 8.5), 180, 20, false, 200, during);
+    }
+
+    private static String stressName;
+    private static int stressFrames;
+    private static long stressNs, stressMax, strokeNs;
+
+    private static void stressStart(String name) {
+        stressName = name;
+        stressFrames = 0;
+        stressNs = 0;
+        stressMax = 0;
+        strokeNs = 0;
+        com.fimkov.witchsatelier.client.fx.StrokeParticle.profileNs = 0;
+        com.fimkov.witchsatelier.client.fx.StrokeParticle.profile = true;
+    }
+
+    /** Each drawn frame of a stress film (after the scene fills, from its 60th tick): the frame time; at its end, the log line. */
+    static void stressFrame(String shot, int filmTick, int length, long dt) {
+        if (stressName == null || !shot.equals(stressName)) return;
+        if (filmTick < 60) {
+            com.fimkov.witchsatelier.client.fx.StrokeParticle.profileNs = 0;
+            return;
+        }
+        stressFrames++;
+        stressNs += dt;
+        stressMax = Math.max(stressMax, dt);
+        if (filmTick >= length - 2) {
+            Minecraft mc = Minecraft.getInstance();
+            long strokes = com.fimkov.witchsatelier.client.fx.StrokeParticle.profileNs;
+            WitchsAtelier.LOGGER.info("[visualcheck] {}: {} frames, mean {} ms, worst {} ms, stroke drawing {} ms a frame, particles {}",
+                    stressName, stressFrames, String.format(java.util.Locale.ROOT, "%.2f", stressNs / 1e6 / Math.max(1, stressFrames)),
+                    String.format(java.util.Locale.ROOT, "%.2f", stressMax / 1e6),
+                    String.format(java.util.Locale.ROOT, "%.3f", strokes / 1e6 / Math.max(1, stressFrames)), mc.particleEngine.countParticles());
+            com.fimkov.witchsatelier.client.fx.StrokeParticle.profile = false;
+            stressName = null;
+        }
+    }
+
+    /** Falling, then the shoes take hold mid-fall (jump held): the takeoff curve and gust. */
+    private static VisualCheck.Shot takeoffFilm() {
+        return takeoffFilm(false);
+    }
+
+    /** {@code low}: a long fall caught just over the floor, for the gust's lines meeting the ground. */
+    private static VisualCheck.Shot takeoffFilm(boolean low) {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        int fallAt = 16, joinAt = low ? 37 : 30;
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            if (t == fallAt) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+            }
+            if (t == joinAt) {
+                WitchsAtelier.LOGGER.info("[visualcheck] takeoff: shoes take hold at y {} falling {}", p.getY(), p.getDeltaMovement().y);
+                PageService.handleBootsJoin(p);
+            }
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                float pitch = low ? 30 : 12;
+                mc.player.setXRot(pitch);
+                mc.player.xRotO = pitch;
+                mc.options.keyJump.setDown(t >= joinAt && t < joinAt + 36);
+                if (t >= 150) mc.options.keyJump.setDown(false);
+            });
+            if (t > joinAt && t < joinAt + 24 && t % 2 == 0)
+                WitchsAtelier.LOGGER.info("[visualcheck] takeoff t+{}: y {}", t - joinAt, String.format(java.util.Locale.ROOT, "%.2f", p.getY()));
+        };
+        return new VisualCheck.Shot(low ? "film_takeoff_low" : "film_takeoff", 10, setup,
+                new Vec3(0.5, low ? 244.6 : 240.5, 6.5), 180, low ? 30 : 12, false, 150, during);
+    }
+
+    /** Leather shoes with both seals neatly drawn on the soles: the flight seal under the forefoot, the drive on the heels. */
+    private static void flightShoes(net.minecraft.server.level.ServerPlayer p) {
+        var boots = new ItemStack(Items.LEATHER_BOOTS);
+        List<GlyphPages.PageStroke> halves = new ArrayList<>();
+        for (float[] part : com.fimkov.witchsatelier.gametest.SoleSketches.twoSeals(true, true))
+            halves.add(new GlyphPages.PageStroke(part, InkType.CONJURING));
+        boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1)
+                .withPage(0, new GlyphPages.Page(List.copyOf(halves))));
+        p.setItemSlot(EquipmentSlot.FEET, boots);
+    }
+
+    /**
+     * Fast flight on enchanted shoes: soaring from a hover, straight ahead, a sharp turn, then sinking fast onto the
+     * platform (a hard landing): the speed lines, the turn burst and the landing burst.
+     */
+    private static VisualCheck.Shot flightFilm() {
+        return flightFilm(false);
+    }
+
+    private static VisualCheck.Shot flightFilm(boolean night) {
+        return flightFilm(night, false);
+    }
+
+    /** {@code up}: she looks steeply up as she pushes off at t30, for the push straight up. */
+    private static VisualCheck.Shot flightFilm(boolean night, boolean up) {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, night);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        int joinAt = 12, turnAt = 40, sinkAt = 54;
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            if (t == joinAt - 2) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+            }
+            if (t == joinAt) PageService.handleBootsJoin(p);
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                float yaw = t < turnAt ? 180 : t < turnAt + 3 ? 180 + (t - turnAt + 1) * 30 : 270;
+                mc.player.setYRot(yaw);
+                mc.player.yRotO = yaw;
+                float pitch = up && t >= 27 && t < 50 ? -38 : 5;
+                mc.player.setXRot(pitch);
+                mc.player.xRotO = pitch;
+                mc.options.keyUp.setDown(t > joinAt && t < sinkAt + 12);
+                mc.options.keyShift.setDown(t >= sinkAt && t < sinkAt + 12);
+                mc.options.keyJump.setDown(t >= 26 && t < 36);
+                mc.options.keySprint.setDown(t == 30 || t == 31 || t == 50 || t == 51);
+            });
+            if (t > joinAt && t < 90)
+                WitchsAtelier.LOGGER.info("[visualcheck] flight t{}: y {} vy {} speed {}", t,
+                        String.format(java.util.Locale.ROOT, "%.2f", p.getY()),
+                        String.format(java.util.Locale.ROOT, "%.3f", mc.player == null ? 0 : mc.player.getDeltaMovement().y),
+                        String.format(java.util.Locale.ROOT, "%.2f", mc.player == null ? 0 : mc.player.getDeltaMovement().horizontalDistance()));
+        };
+        return new VisualCheck.Shot("film_flight", 10, setup, new Vec3(0.5, 224.5, 12.5), 180, 15, false, 110, during);
+    }
+
+    /**
+     * Push, coast and a hard stop, seen from the side by a still camera: the lean into a fast push, the coast easing
+     * off, then back held against the way she goes: the brake's puff, thrown back heels first, swung upright again.
+     */
+    /** {@code hud}: in her own eyes with the HUD on, for the push charges under the crosshair. */
+    private static VisualCheck.Shot brakeFilm(boolean hud) {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        int joinAt = 12;
+        net.minecraft.world.entity.decoration.ArmorStand[] cam = new net.minecraft.world.entity.decoration.ArmorStand[1];
+        // counted from when her client sees her soaring, which lands a few ticks late or early from run to run
+        int[] from = {-1};
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == joinAt - 2) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+            }
+            if (t == joinAt) PageService.handleBootsJoin(p);
+            mc.execute(() -> {
+                if (mc.player == null || mc.level == null) return;
+                if (t == 1 && !hud) {
+                    // a still camera off to the side, looking across her path
+                    var c = new net.minecraft.world.entity.decoration.ArmorStand(mc.level, B.getX() + 14.5, 222.0, B.getZ() - 6.5);
+                    c.moveTo(B.getX() + 8, 222.4, 14.5, 90, 4);
+                    c.setOldPosAndRot();
+                    c.yHeadRot = 90; c.yHeadRotO = 90;
+                    c.setInvisible(true);
+                    cam[0] = c;
+                    mc.setCameraEntity(c);
+                }
+                if (cam[0] != null) {
+                    // the camera runs alongside her, a little behind her pace, so the floor slides past
+                    var c = cam[0];
+                    double z = c.getZ() + (mc.player.getZ() + (mc.player.getZ() - mc.player.zo) * 2.5 - c.getZ()) * 0.5;
+                    c.setOldPosAndRot();
+                    c.setPos(mc.player.getX() + 8.5, c.getY() + (mc.player.getY() - 1.6 - c.getY()) * 0.3, z);
+                    if (t == 2) mc.options.fov().set(50);
+                    if (t == 212) mc.options.fov().set(70);
+                }
+                mc.player.setYRot(180);
+                mc.player.yRotO = 180;
+                mc.player.setXRot(4);
+                mc.player.xRotO = 4;
+                if (from[0] < 0 && com.fimkov.witchsatelier.client.fx.SpellFxClient.soaring(mc.player)) from[0] = t;
+                int k = from[0] < 0 ? -1 : t - from[0];
+                // one push, a coast, then three struck fast for a rush, a coast, and a hard brake
+                mc.options.keyUp.setDown(k >= 0 && k < 150);
+                // up well clear of the hills round the stage first
+                mc.options.keyJump.setDown(k >= 0 && k < 34);
+                mc.options.keyDown.setDown(k >= 150 && k < 166);
+                mc.options.keySprint.setDown(k == 36 || k == 37 || k == 92 || k == 93 || k == 97 || k == 98 || k == 102 || k == 103);
+                if (t == 213) mc.setCameraEntity(mc.player);
+            });
+            if (t > joinAt && t < 212)
+                WitchsAtelier.LOGGER.info("[visualcheck] brake t{}: z {} speed {} {}", t,
+                        String.format(java.util.Locale.ROOT, "%.2f", p.getZ()),
+                        String.format(java.util.Locale.ROOT, "%.2f", mc.player == null ? 0 : mc.player.getDeltaMovement().horizontalDistance()),
+                        (mc.player == null ? "-" : com.fimkov.witchsatelier.client.FlightTilt.debug(mc.player))
+                                + String.format(java.util.Locale.ROOT, " charges %.2f rush %s", com.fimkov.witchsatelier.client.SoaringClient.charges(), com.fimkov.witchsatelier.client.SoaringClient.rushing()));
+        };
+        return new VisualCheck.Shot(hud ? "film_flight_charges_hud" : "film_flight_brake", 10, setup, new Vec3(0.5, 224.5, 14.5), 180, 4, hud, 215, during);
     }
 
     private static VisualCheck.Shot recipeFilm(GlyphLibrary.Recipe r) {
@@ -147,59 +483,235 @@ final class SpellFilms {
         return new VisualCheck.Shot("film_passage_stars", 10, setup, new Vec3(0.5, 222.62, 4.5), 180, -60, false, 400, during);
     }
 
-    private static void door(ServerLevel l, BlockPos at) {
-        var door = Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.FACING, Direction.SOUTH)
-                .setValue(net.minecraft.world.level.block.DoorBlock.OPEN, true);
-        l.setBlock(at, door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER), 3);
-        l.setBlock(at.above(), door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 3);
-        for (int y = 0; y < 3; y++) for (int x = -1; x <= 1; x += 2) l.setBlock(at.offset(x, y, 0), Blocks.STONE_BRICKS.defaultBlockState(), 3);
-        l.setBlock(at.above(2), Blocks.STONE_BRICKS.defaultBlockState(), 3);
-    }
+    /**
+     * Knights Moralis come for the filming player (in the skin of {@code -Pskin}): they fight with spells only, bind
+     * them, and take them alive; the rite is seen through the player's eyes, then from behind as the knights leave.
+     * Over the shoulder while they fight, first person from the rite, over the shoulder again once the picture is back.
+     */
+    private static final net.minecraft.resources.ResourceLocation FILM_IRON =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("witchsatelier", "film_iron");
 
-    private static VisualCheck.Shot doorknobFilm() {
-        BlockPos a = B.offset(-3, 1, -2), b = B.offset(3, 1, -2);
-        Pig[] pig = new Pig[1];
+    private static VisualCheck.Shot knightsFilm() {
+        Vec3 stand = new Vec3(B.getX() + 0.5, B.getY() + 1, B.getZ() + 3.5);
+        long[] taken = {-1};
+        java.util.List<com.fimkov.witchsatelier.entity.KnightMoralisEntity> knights = new java.util.ArrayList<>();
         Consumer<ServerLevel> setup = l -> {
             stage(l, false);
-            door(l, a);
-            door(l, b);
-            var p = filmer(l);
-            if (p != null) {
-                var knobs = new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.DOORKNOB.get(), 2);
-                knobs.set(com.fimkov.witchsatelier.registry.ModComponents.BOND.get(), java.util.UUID.randomUUID());
-                com.fimkov.witchsatelier.item.artifact.Doorknobs.attach(l, p, a, knobs);
-                com.fimkov.witchsatelier.item.artifact.Doorknobs.attach(l, p, b, knobs);
-            }
-            pig[0] = EntityType.PIG.create(l);
-            if (pig[0] != null) {
-                pig[0].moveTo(a.getX() + 0.5, a.getY(), a.getZ() + 2.5, 180, 0);
-                pig[0].setNoAi(true);
-                l.addFreshEntity(pig[0]);
-            }
+            knights.clear();
+            taken[0] = -1;
+            // the test world keeps the last run's end: should she have died then, she comes back first
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (mc.player != null && mc.player.isDeadOrDying()) {
+                    mc.player.respawn();
+                    mc.setScreen(null);
+                }
+            });
         };
-        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
-            if (pig[0] != null && pig[0].isAlive() && t >= 40 && t < 140 && pig[0].getX() < B.getX()) {
-                pig[0].setPos(pig[0].getX(), pig[0].getY(), pig[0].getZ() - 0.08);
-                pig[0].setYRot(180);
-            }
-        };
-        return new VisualCheck.Shot("film_doorknob_doors", 10, setup, new Vec3(0.5, 223.4, 2.6), 180, 12, false, 240, during);
-    }
-
-    private static VisualCheck.Shot fluttergramFilm() {
-        Consumer<ServerLevel> setup = l -> stage(l, false);
         BiConsumer<ServerLevel, Integer> during = (l, t) -> {
             var p = filmer(l);
             if (p == null) return;
-            if (t == 20 || t == 60) {
-                var bird = new com.fimkov.witchsatelier.entity.FluttergramEntity(com.fimkov.witchsatelier.registry.ModEntities.FLUTTERGRAM.get(), l);
-                bird.moveTo(B.getX() + 0.5 + (t == 60 ? 1.2 : -1.2), B.getY() + 2.4, B.getZ() + 1.5);
-                bird.setDeltaMovement(t == 60 ? 0.04 : -0.04, 0.02, -0.06);
-                l.addFreshEntity(bird);
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) {
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                p.teleportTo(l, stand.x, stand.y, stand.z, 180, 5);
+                p.setHealth(p.getMaxHealth());
+                p.getFoodData().setFoodLevel(20);
+                p.removeAllEffects();
+                // iron's worth of armour without the armour pieces, so the fight lasts and her own skin shows; her
+                // feet stay put, so no gust throws her off the platform
+                var armor = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+                var steady = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE);
+                if (armor != null && !armor.hasModifier(FILM_IRON)) armor.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                        FILM_IRON, 15, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+                if (steady != null && !steady.hasModifier(FILM_IRON)) steady.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                        FILM_IRON, 1, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+                com.fimkov.witchsatelier.entity.Taboo.add(p, 70);
+                p.getPersistentData().putLong(com.fimkov.witchsatelier.entity.Taboo.HUNT, 4242);
+                mc.execute(() -> {
+                    FilmSkin.apply(mc);
+                    mc.options.hideGui = true;
+                    mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                });
             }
-            if (t == 140) com.fimkov.witchsatelier.entity.FluttergramEntity.arrive(l, p);
+            if (t == 20) {
+                for (int k = 0; k < 3; k++) {
+                    double a = Math.PI + (k - 1) * 0.55;
+                    Vec3 at = stand.add(Math.sin(a) * 8, 0, Math.cos(a) * 8);
+                    var kn = com.fimkov.witchsatelier.registry.ModEntities.KNIGHT_MORALIS.get().spawn(l, BlockPos.containing(at), MobSpawnType.EVENT);
+                    if (kn == null) continue;
+                    kn.hunt(p, 4242);
+                    kn.fitTo(Math.min(1, com.fimkov.witchsatelier.entity.KnightMoralisEntity.gearScore(p) + 0.1));
+                    com.fimkov.witchsatelier.entity.KnightMoralisEntity.arrive(l, kn.position());
+                    knights.add(kn);
+                }
+            }
+            if (t > 1 && taken[0] < 0 && p.isAlive()) {
+                // the witch stands her ground, facing the knights' middle
+                Vec3 mid = Vec3.ZERO;
+                int n = 0;
+                for (var kn : knights) if (kn.isAlive()) { mid = mid.add(kn.position()); n++; }
+                if (n > 0) {
+                    mid = mid.scale(1.0 / n);
+                    float yaw = (float) Math.toDegrees(Math.atan2(-(mid.x - p.getX()), mid.z - p.getZ()));
+                    float pitch = 8;
+                    p.setYRot(yaw);
+                    p.setYHeadRot(yaw);
+                    mc.execute(() -> { if (mc.player != null) { mc.player.setYRot(yaw); mc.player.setXRot(pitch); mc.player.setYHeadRot(yaw); } });
+                }
+            }
+            // never off the platform: a push that carries her too far puts her back where she stood
+            if (t > 1 && t < 880 && (p.getY() < stand.y - 0.6 || Math.hypot(p.getX() - stand.x, p.getZ() - stand.z) > 3.5)) {
+                p.teleportTo(l, stand.x, stand.y, stand.z, p.getYRot(), p.getXRot());
+                p.setDeltaMovement(Vec3.ZERO);
+                p.fallDistance = 0;
+            }
+            // taken: the hunt is over (the rite clears it); seen from her own eyes, facing the knight that took her
+            if (t > 20 && taken[0] < 0 && com.fimkov.witchsatelier.entity.Taboo.huntOf(p) == 0) {
+                taken[0] = t;
+                com.fimkov.witchsatelier.entity.KnightMoralisEntity near = null;
+                for (var kn : knights) if (kn.isAlive() && (near == null || kn.distanceTo(p) < near.distanceTo(p))) near = kn;
+                Vec3 face = near == null ? p.getEyePosition().add(0, 0, -1) : near.getEyePosition();
+                Vec3 to = face.subtract(p.getEyePosition());
+                float yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
+                float pitch = (float) -Math.toDegrees(Math.atan2(to.y, Math.hypot(to.x, to.z)));
+                mc.execute(() -> {
+                    mc.options.setCameraType(CameraType.FIRST_PERSON);
+                    if (mc.player != null) { mc.player.setYRot(yaw); mc.player.setXRot(pitch); mc.player.setYHeadRot(yaw); }
+                });
+            }
+            if (taken[0] > 0 && t == taken[0] + 110) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            // should the knights not have taken her by now, they bind her once more so the film reaches the rite
+            if (taken[0] < 0 && t == 520) {
+                p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 200, 4));
+                p.setHealth(Math.min(p.getHealth(), p.getMaxHealth() * 0.4f));
+            }
+            if (t == 899) {
+                mc.execute(() -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+                var armor = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+                var steady = p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE);
+                if (armor != null) armor.removeModifier(FILM_IRON);
+                if (steady != null) steady.removeModifier(FILM_IRON);
+            }
         };
-        return new VisualCheck.Shot("film_fluttergram", 10, setup, new Vec3(0.5, 223.0, 4.5), 180, 8, false, 300, during);
+        return new VisualCheck.Shot("film_knights_fimkov", 10, setup, stand.add(0, 1.62, 0), 180, 5, false, 900, during);
+    }
+
+    /**
+     * Stills for the rite cutscene mock: the witch (in the film skin) from behind her shoulder, a knight before her
+     * that raises its palm quire at tick 40; from tick 80 the camera looks down from higher.
+     */
+    private static VisualCheck.Shot riteBaseFilm() {
+        Vec3 stand = new Vec3(B.getX() + 0.5, B.getY() + 1, B.getZ() + 3.5);
+        int[] id = {-1};
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (mc.player != null && mc.player.isDeadOrDying()) {
+                    mc.player.respawn();
+                    mc.setScreen(null);
+                }
+            });
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = filmer(l);
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) {
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                p.setItemSlot(EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
+                p.teleportTo(l, stand.x, stand.y, stand.z, 180, 0);
+                p.removeAllEffects();
+                var k = stillKnight(l, stand.add(-1.0, 0, -1.3), stand.add(0, 0, 0));
+                id[0] = k.getId();
+                mc.execute(() -> {
+                    FilmSkin.apply(mc);
+                    mc.options.hideGui = true;
+                    mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                    mc.options.fov().set(40);
+                });
+            }
+            if (t >= 40 && t % 8 == 0 && id[0] >= 0 && l.getEntity(id[0]) != null)
+                l.broadcastEntityEvent(l.getEntity(id[0]), com.fimkov.witchsatelier.entity.KnightMoralisEntity.CAST_EVENT);
+            float pitch = t >= 80 ? 24 : 8;
+            float yaw = 160;
+            p.teleportTo(l, stand.x, stand.y, stand.z, yaw, pitch);
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                mc.player.setYRot(yaw); mc.player.yRotO = yaw; mc.player.setXRot(pitch); mc.player.xRotO = pitch;
+                mc.player.setYHeadRot(yaw); mc.player.yBodyRot = yaw;
+                if (t == 119) mc.options.fov().set(70);
+            });
+        };
+        return new VisualCheck.Shot("film_rite_base", 10, setup, stand.add(0, 1.62, 0), 180, 4, false, 120, during);
+    }
+
+    /**
+     * The rite of forgetting as the taken witch sees it, shot frame by frame: she stands on the platform with the knight
+     * of the rite before her; the server takes her into the rite ({@link com.fimkov.witchsatelier.entity.RiteSession}),
+     * the scene plays as her cutscene (the pennant knights are the scene's stand-ins), her sight goes out like an old
+     * television's and comes back with the knights gone. The scene and the server's rite both run by the film's clock.
+     */
+    private static VisualCheck.Shot riteSideFilm() {
+        Vec3 stand = new Vec3(B.getX() + 0.5, B.getY() + 1, B.getZ() + 3.5);
+        boolean[] begun = {false};
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            begun[0] = false;
+            var p = filmer(l);
+            if (p != null) {
+                p.removeAllEffects();
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.setHealth(p.getMaxHealth());
+                p.teleportTo(l, stand.x, stand.y, stand.z, 180, 0);
+            }
+            // a knight with its wits about it, so that it goes when the rite is done
+            stillKnight(l, stand.add(0, 0, -2.6), stand).setNoAi(false);
+            com.fimkov.witchsatelier.client.fx.RiteScene.filmClock = FilmRecorder::clock;
+            com.fimkov.witchsatelier.entity.RiteSession.filmTicks = () -> com.fimkov.witchsatelier.client.fx.RiteScene.running()
+                    || com.fimkov.witchsatelier.client.fx.TvOff.active()
+                    ? (int) (com.fimkov.witchsatelier.client.fx.RiteScene.clock() * 20) : 0;
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (mc.player != null && mc.player.isDeadOrDying()) {
+                    mc.player.respawn();
+                    mc.setScreen(null);
+                }
+                FilmSkin.apply(mc);
+                mc.options.hideGui = true;
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                float total = com.fimkov.witchsatelier.client.fx.RiteScene.ERASE + com.fimkov.witchsatelier.client.fx.TvOff.OFF
+                        + com.fimkov.witchsatelier.client.fx.TvOff.DARK + com.fimkov.witchsatelier.client.fx.TvOff.BACK + 0.3f;
+                FilmRecorder.fixedFrames = (int) (total * FilmRecorder.FPS);
+            });
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = filmer(l);
+            if (p == null || begun[0]) return;
+            begun[0] = true;
+            var knight = l.getEntitiesOfClass(com.fimkov.witchsatelier.entity.KnightMoralisEntity.class, p.getBoundingBox().inflate(6))
+                    .stream().findFirst().orElse(null);
+            com.fimkov.witchsatelier.entity.RiteSession.begin(p, knight);
+        };
+        return new VisualCheck.Shot("film_rite_side", 10, setup, stand.add(0, 1.62, 0), 180, 0, true, 2400, during);
+    }
+
+    /** A knight standing still at {@code at}, looking towards {@code look}, in its gear. */
+    private static com.fimkov.witchsatelier.entity.KnightMoralisEntity stillKnight(ServerLevel l, Vec3 at, Vec3 look) {
+        var k = com.fimkov.witchsatelier.registry.ModEntities.KNIGHT_MORALIS.get().create(l);
+        float yaw = (float) Math.toDegrees(Math.atan2(-(look.x - at.x), look.z - at.z));
+        k.moveTo(at.x, at.y, at.z, yaw, 0);
+        k.finalizeSpawn(l, l.getCurrentDifficultyAt(BlockPos.containing(at)), net.minecraft.world.entity.MobSpawnType.COMMAND, null);
+        k.setNoAi(true);
+        k.setYHeadRot(yaw);
+        k.setYBodyRot(yaw);
+        l.addFreshEntity(k);
+        return k;
     }
 
     private static VisualCheck.Shot guidanceOrbFilm() {
@@ -320,6 +832,44 @@ final class SpellFilms {
         };
 
         return new VisualCheck.Shot("film_flying_ship", 10, setup, new Vec3(0.5, 222.0, 4.5), 180, -55, false, 440, during);
+    }
+
+    /**
+     * The seals on the soles lighting up, seen from in front and below: the heels click as the shoes come on, a hop up,
+     * flight ahead, a hover, then down onto the platform. {@code look}: {@link com.fimkov.witchsatelier.client.SoleSeals#look}.
+     */
+    private static VisualCheck.Shot soleSealsFilm(int look) {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) flightShoes(p);
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (t == 1) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                com.fimkov.witchsatelier.client.SoleSeals.look = look == 3 ? 1 : Math.min(look, 2);
+                com.fimkov.witchsatelier.client.fx.SpellFxClient.hideCloud = look == 3;
+                // the clean close-up: no wind strokes in the way of the soles
+                com.fimkov.witchsatelier.client.fx.DrawnFx.devPlain = look == 3;
+                mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+            }
+            if (t == 12) PageService.handleBootsJoin(p);
+            mc.execute(() -> {
+                if (mc.player == null || t < 12) return;
+                mc.player.setYRot(180);
+                mc.player.yRotO = 180;
+                mc.player.setXRot(72);
+                mc.player.xRotO = 72;
+                var o = mc.options;
+                o.keyJump.setDown(t >= 34 && t < 36);
+            });
+        };
+        return new VisualCheck.Shot("film_sole_seals_" + new String[]{"glow", "trace", "ring", "nocloud"}[look], 10, setup,
+                new Vec3(0.5, 222.62, 6.5), 180, 38, false, 100, during);
     }
 
     private static VisualCheck.Shot bootsFilm() {
@@ -707,7 +1257,7 @@ final class SpellFilms {
         WitchsAtelier.LOGGER.info("[visualcheck] film {}: {}", name, running.isEmpty() ? "no spell running" : String.join(" + ", running));
     }
 
-    private static Glyph page(GlyphLibrary.Recipe r, SurfacePlane plane, Pt c, double radius, Vec3 up) {
+    static Glyph page(GlyphLibrary.Recipe r, SurfacePlane plane, Pt c, double radius, Vec3 up) {
         var page = GlyphLibrary.draw(r, RandomSource.create(r.name().hashCode()), true, InkType.CONJURING);
         List<List<Pt>> st = GlyphLibrary.strokesOf(page);
         double k = radius / 0.85, rot = turn(plane, up);

@@ -1,7 +1,6 @@
 package com.fimkov.witchsatelier.client.fx;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -25,8 +24,12 @@ public final class WitchRenderTypes extends RenderType {
                     .setCullState(NO_CULL)
                     .createCompositeState(false));
 
+    /**
+     * Additive light that never writes depth: the sum is the same in any order, so its quads are not sorted by
+     * distance on upload (sorting thousands of ring and beam quads each frame cost more than drawing them).
+     */
     public static final RenderType GLOW = create("witchsatelier_glow", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
-            4096, false, true, CompositeState.builder()
+            4096, false, false, CompositeState.builder()
                     .setShaderState(POSITION_COLOR_SHADER)
                     .setTransparencyState(LIGHTNING_TRANSPARENCY)
                     .setWriteMaskState(COLOR_WRITE)
@@ -41,20 +44,105 @@ public final class WitchRenderTypes extends RenderType {
                     .setCullState(NO_CULL)
                     .createCompositeState(false));
 
+    /**
+     * Additive glow motes. The particle engine turns depth testing on once per pass, then runs every sheet's
+     * {@code begin} in turn, so a sheet drawn earlier in the same pass (the pack's other mods add their own) can
+     * leave depth testing off or the depth function changed; this sheet sets its whole depth and blend state
+     * itself. It does not set the shader: the engine sets it just before {@code begin}, and under Iris that is
+     * the shader pack's translucent particle program, which a second call here would replace with the opaque one.
+     */
     public static final ParticleRenderType GLOW_PARTICLES = new ParticleRenderType() {
         @Override
         public BufferBuilder begin(Tesselator t, TextureManager tm) {
-            RenderSystem.enableBlend();
-            RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-            RenderSystem.depthMask(true);
-            RenderSystem.setShader(GameRenderer::getParticleShader);
+            FxGlState.depthTested(true);
+            FxGlState.additive();
             RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
             return t.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+
+        /** Drawn with the translucent particles, after translucent terrain (NeoForge and Iris both split on this). */
+        @Override
+        public boolean isTranslucent() {
+            return true;
         }
 
         @Override
         public String toString() {
             return "witchsatelier:glow";
+        }
+    };
+
+    /**
+     * The Drawn style's ink strokes: plain alpha blending over opaque flat-coloured ribbons, depth tested and
+     * written, so a stroke hides what is behind it as a cutout does and its dark ink edge survives (an additive sheet
+     * cannot darken). Like {@link #GLOW_PARTICLES} it sets its own depth and blend state and leaves the shader to
+     * the engine (under Iris, the shader pack's particle program), and it is drawn in the translucent pass.
+     */
+    public static final ParticleRenderType CEL_PARTICLES = new ParticleRenderType() {
+        @Override
+        public BufferBuilder begin(Tesselator t, TextureManager tm) {
+            FxGlState.depthTested(true);
+            FxGlState.translucent();
+            RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+            return t.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+
+        @Override
+        public boolean isTranslucent() {
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return "witchsatelier:ink";
+        }
+    };
+
+    /**
+     * The soft light under the Drawn style's glyph lines, sparkles and flames: additive, depth tested but never
+     * written (a clear fringe must not hide what lies behind it), drawn with the translucent particles.
+     */
+    public static final ParticleRenderType HALO_PARTICLES = new ParticleRenderType() {
+        @Override
+        public BufferBuilder begin(Tesselator t, TextureManager tm) {
+            FxGlState.depthTested(false);
+            FxGlState.additive();
+            RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+            return t.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+
+        @Override
+        public boolean isTranslucent() {
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return "witchsatelier:halo";
+        }
+    };
+
+    /**
+     * A wash of haze ({@link HazeParticle}): plain alpha blending, depth tested but never written, so a wash never
+     * hides the strokes behind it; drawn with the translucent particles.
+     */
+    public static final ParticleRenderType HAZE_PARTICLES = new ParticleRenderType() {
+        @Override
+        public BufferBuilder begin(Tesselator t, TextureManager tm) {
+            FxGlState.depthTested(false);
+            FxGlState.translucent();
+            RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
+            return t.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+        }
+
+        @Override
+        public boolean isTranslucent() {
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return "witchsatelier:haze";
         }
     };
 

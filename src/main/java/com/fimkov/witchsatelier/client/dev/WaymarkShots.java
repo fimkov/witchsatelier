@@ -90,6 +90,9 @@ final class WaymarkShots {
         // 1200 blocks off and in the Nether (held at the disc, set down by the server, the snapshot standing in round
         // her until the place is built). No frame should show the wall's inside, a dark disc, a loading screen or sky.
         out.add(new VisualCheck.Shot("waymark_cross_near", 60, WaymarkShots::crossNearStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 120, WaymarkShots::report));
+        // the same, and straight back: turned round four ticks after coming out, she walks into the window she came out
+        // of while it is still turning back toward where she came from (no frame may show the street behind its wall)
+        out.add(new VisualCheck.Shot("waymark_cross_back", 60, WaymarkShots::crossNearStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 120, WaymarkShots::report));
         out.add(new VisualCheck.Shot("waymark_cross_far", 120, WaymarkShots::crossFarStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 140, WaymarkShots::report));
         out.add(new VisualCheck.Shot("waymark_cross_nether", 120, WaymarkShots::crossNetherStage, new Vec3(1.5, 222.62, 0.5), 90, 0, true, 160, WaymarkShots::report));
         // a plain pair on facing walls, the far one drawn lower over its floor and half a block along: stepping through
@@ -304,8 +307,9 @@ final class WaymarkShots {
         l.setBlock(FAR1200.offset(0, 1, 3), Blocks.OAK_LOG.defaultBlockState(), 3);
         l.setBlock(FAR1200.offset(0, 2, 3), Blocks.OAK_LEAVES.defaultBlockState(), 3);
         force(l, FAR1200, true);
-        window(l, FAR1200.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES);
-        later(10, () -> window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES));
+        // written once the forced chunk ticks: ink on a chunk that is only loaded is never read
+        later(5, () -> window(l, FAR1200.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES));
+        later(15, () -> window(l, BASE.offset(-6, 2, 0), Direction.EAST, me, InkType.CONJURING, EYES));
         later(30, () -> report(l, 0));
     }
 
@@ -527,6 +531,10 @@ final class WaymarkShots {
             plainTick(mc, filmTick, now.film(), now.name().endsWith("_sprint") ? 0.28 : 0.22);
             return;
         }
+        if (now.name().equals("waymark_cross_back") && mc.player != null) {
+            crossBackTick(mc, filmTick);
+            return;
+        }
         if (now.name().startsWith("waymark_cross") && mc.player != null) {
             crossTick(mc, filmTick);
             return;
@@ -586,7 +594,39 @@ final class WaymarkShots {
 
     private static boolean walkingIn;
     private static double lastX;
-    private static int crossedAt = -1;
+    private static int crossedAt = -1, crossedBackAt = -1;
+
+    /** A walk through, a turn round, and a walk straight back through the window she came out of. */
+    private static void crossBackTick(Minecraft mc, int filmTick) {
+        var p = mc.player;
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        if (filmTick < 0) {
+            crossedAt = crossedBackAt = -1;
+            lastX = p.getX();
+            return;
+        }
+        double x = p.getX();
+        if (Math.abs(x - lastX) > 2) {
+            if (crossedAt < 0) crossedAt = filmTick;
+            else if (crossedBackAt < 0) crossedBackAt = filmTick;
+        }
+        lastX = x;
+        if (crossedAt >= 0 && filmTick == crossedAt + 4) {
+            float yaw = p.getYRot() + 180;
+            p.setYRot(yaw);
+            p.yRotO = yaw;
+            p.setYHeadRot(yaw);
+        }
+        boolean walking = filmTick >= 20 && (crossedAt < 0 || filmTick >= crossedAt + 5) && (crossedBackAt < 0 || filmTick - crossedBackAt < 15);
+        if (walking) {
+            Vec3 look = p.getLookAngle();
+            double h = Math.hypot(look.x, look.z);
+            if (h > 1e-3) p.setDeltaMovement(look.x / h * 0.22, p.getDeltaMovement().y, look.z / h * 0.22);
+        }
+        if (filmTick >= 20 && (crossedBackAt < 0 || filmTick - crossedBackAt < 12))
+            WitchsAtelier.LOGGER.info("[visualcheck] cross t={} eye {} yaw {}{}{}", filmTick, String.format("%.3f %.3f %.3f", p.getX(), p.getEyeY(), p.getZ()),
+                    String.format("%.1f", p.getYRot()), crossedAt == filmTick ? " CROSSED" : "", crossedBackAt == filmTick ? " CROSSED BACK" : "");
+    }
 
     /**
      * A crossing film: a steady walk west into the window from 6.5 blocks out, first person, and on out of the far

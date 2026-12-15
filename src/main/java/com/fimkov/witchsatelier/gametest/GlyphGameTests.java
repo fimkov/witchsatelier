@@ -1,17 +1,16 @@
 package com.fimkov.witchsatelier.gametest;
 
+import com.fimkov.witchsatelier.entity.StrangerEntity;
+
 import com.fimkov.witchsatelier.WitchsAtelier;
-import com.fimkov.witchsatelier.block.DragonTeacupBlock;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
 import com.fimkov.witchsatelier.block.PlantedRaincleaverBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
-import com.fimkov.witchsatelier.block.sealed.BeastWardingTowerBlock;
 import com.fimkov.witchsatelier.block.sealed.WashingBarrelBlock;
 import com.fimkov.witchsatelier.entity.BrimhatEntity;
 import com.fimkov.witchsatelier.entity.GlyphArrow;
 import com.fimkov.witchsatelier.entity.KnightMoralisEntity;
-import com.fimkov.witchsatelier.entity.SealchairEntity;
 import com.fimkov.witchsatelier.entity.Taboo;
 import com.fimkov.witchsatelier.entity.Witnesses;
 import com.fimkov.witchsatelier.glyph.GlyphService;
@@ -433,7 +432,8 @@ public final class GlyphGameTests {
                     if (mine.size() != 1) h.fail("quick close should cast one spell, got " + mine.size());
                     if (!mine.get(0).handheld || mine.get(0).program.element() != Sigil.FIRE) h.fail("cast " + mine.get(0).program.summary());
                     var after = player.getOffhandItem().get(ModComponents.GLYPH_PAGES.get());
-                    if (after == null || !after.page(0).isEmpty() || after.current() != 1) h.fail("the used page should be burnt and turned");
+                    if (after == null || after.page(0).isEmpty() || after.current() != 0) h.fail("a lasting spell should keep its page open, glyph and all");
+                    if (mine.get(0).heldPage == null || !mine.get(0).heldPage.equals(after.page(0))) h.fail("the spell should be held by the quire's page");
                 })
                 .thenSucceed();
     }
@@ -687,6 +687,58 @@ public final class GlyphGameTests {
                 .thenSucceed();
     }
 
+    /**
+     * The wall a window opened is a hole only from in front: from behind it stands as it was. And an arrow shot into the
+     * window flies through it, though the wall behind the opened blocks lies within its one tick's flight.
+     */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void windowwayWallStandsBehindAndArrowsFlyThrough(GameTestHelper h) {
+        floor(h);
+        for (int y = 1; y <= 4; y++) for (int z = 2; z <= 8; z++) { h.setBlock(1, y, z, Blocks.STONE); h.setBlock(9, y, z, Blocks.STONE); }
+        BlockPos a = h.absolutePos(new BlockPos(1, 2, 5)), b = h.absolutePos(new BlockPos(9, 2, 5));
+        SurfacePlane pa = SurfacePlane.of(a, Direction.EAST), pb = SurfacePlane.of(b, Direction.WEST);
+        Pt ca = pa.toUV(Vec3.atCenterOf(a).add(0.5, 0, 0)), cb = pb.toUV(Vec3.atCenterOf(b).add(-0.5, 0, 0));
+        GlyphService.inscribe(h.getLevel(), pa, new GlyphSketch(ca, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+        GlyphService.inscribe(h.getLevel(), pb, new GlyphSketch(cb, 2.0).ring(0, 362).centerSign(SignType.WINDOW, 1.1).strokes, null);
+        var arrow = new Arrow(EntityType.ARROW, h.getLevel());
+        double[] best = {Double.NaN};
+
+        h.startSequence()
+                .thenExecuteAfter(3, () -> {
+                    BlockPos gap = new BlockPos(1, 2, 5);
+                    h.assertBlockPresent(ModBlocks.WINDOWWAY_GAP.get(), gap);
+                    var probe = new ItemEntity(h.getLevel(), 0, 0, 0, new ItemStack(Items.FEATHER));
+                    var state = h.getBlockState(gap);
+                    Vec3 front = h.absoluteVec(new Vec3(2.4, 2.5, 5.5)), back = h.absoluteVec(new Vec3(0.6, 2.5, 5.5));
+                    probe.setPos(front.x, front.y, front.z);
+                    if (!state.getCollisionShape(h.getLevel(), h.absolutePos(gap), net.minecraft.world.phys.shapes.CollisionContext.of(probe)).isEmpty())
+                        h.fail("from in front the opened wall should be a hole");
+                    probe.setPos(back.x, back.y, back.z);
+                    if (state.getCollisionShape(h.getLevel(), h.absolutePos(gap), net.minecraft.world.phys.shapes.CollisionContext.of(probe)).isEmpty())
+                        h.fail("from behind the opened wall should stand as it was");
+                    // a second layer of wall behind the opened one, within the arrow's first step
+                    for (int y = 1; y <= 4; y++) for (int z = 2; z <= 8; z++) h.setBlock(0, y, z, Blocks.STONE);
+
+                    Vec3 start = h.absoluteVec(new Vec3(3.4, 2.5, 5.5));
+                    arrow.setPos(start.x, start.y, start.z);
+                    arrow.setNoGravity(true);
+                    arrow.setDeltaMovement(-2.5, 0, 0);
+                    h.getLevel().addFreshEntity(arrow);
+                })
+                .thenWaitUntil(() -> {
+                    Vec3 rel = arrow.position().subtract(h.absoluteVec(Vec3.ZERO));
+                    if (rel.x > 3.5 && rel.x < 9) best[0] = rel.x;
+                    if (Double.isNaN(best[0])) h.fail("the arrow should come out of the east window flying on, it is at " + rel
+                            + (arrow.isRemoved() ? " (gone)" : "") + ", v=" + arrow.getDeltaMovement());
+                })
+                .thenExecute(() -> {
+                    for (var s : spellsOn(h, pa)) GlyphService.stop(h.getLevel(), s);
+                    for (var s : spellsOn(h, pb)) GlyphService.stop(h.getLevel(), s);
+                    arrow.discard();
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void windowwayMathIsAHalfTurn(GameTestHelper h) {
         var A = PortalFrame.of(1, new Vec3(3, 2.5, 5.5), new Vec3(0, 1, 0), new Vec3(1, 0, 0), 1.5, 2);
@@ -782,20 +834,60 @@ public final class GlyphGameTests {
         return all;
     }
 
-    @GameTest(template = "empty", timeoutTicks = 40)
-    public static void strangerGivesAGrimoireOnceThenTrades(GameTestHelper h) {
+    private static int kit(ServerPlayer p) {
+        var inv = p.getInventory();
+        int books = inv.countItem(ModItems.GRIMOIRE.get()), pens = 0;
+        for (ItemStack st : inv.items) if (com.fimkov.witchsatelier.item.InkPenItem.inkAttached(st)) pens++;
+        return books + pens;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void strangerShowsTheMagicThenGivesTheBookOnce(GameTestHelper h) {
         floor(h);
         ServerPlayer player = mockPlayer(h);
+        Vec3 at = h.absoluteVec(new Vec3(5.5, 1, 7.5));
+        player.moveTo(at.x, at.y, at.z, 180, 0);
         var stranger = h.spawn(ModEntities.STRANGER.get(), new BlockPos(5, 1, 5));
         stranger.mobInteract(player, InteractionHand.MAIN_HAND);
-        var inv = player.getInventory();
-        if (inv.countItem(ModItems.GRIMOIRE.get()) != 1) h.fail("no grimoire given");
-        if (!inv.contains(new ItemStack(ModItems.INK_PEN.get()))) h.fail("no pen given");
-        int books = inv.countItem(ModItems.GRIMOIRE.get());
-        stranger.mobInteract(player, InteractionHand.MAIN_HAND);
-        if (inv.countItem(ModItems.GRIMOIRE.get()) != books) h.fail("the gift comes only once");
-        if (stranger.getOffers().isEmpty()) h.fail("the stranger should have things to trade");
-        h.succeed();
+        if (kit(player) != 0) h.fail("nothing should be given before the magic is shown");
+        h.runAfterDelay(StrangerEntity.FETCH_END - 10, () -> {
+            stranger.mobInteract(player, InteractionHand.MAIN_HAND);
+            if (kit(player) != 0) h.fail("a click during the showing should not cut it short");
+        });
+        h.runAfterDelay(StrangerEntity.FETCH_END + 6, () -> {
+            var inv = player.getInventory();
+            if (inv.countItem(ModItems.GRIMOIRE.get()) != 1) h.fail("the book should be handed over when the showing ends");
+            int capped = 0;
+            for (ItemStack st : inv.items) if (com.fimkov.witchsatelier.item.InkPenItem.inkAttached(st)) capped++;
+            if (capped != 1) h.fail("the pen with its ink capped on should come with the book");
+            if (inv.countItem(ModItems.CONJURING_INK.get()) != 0) h.fail("no separate bottle of ink comes with the book");
+            if (!player.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG)) h.fail("the gift should be remembered");
+            stranger.mobInteract(player, InteractionHand.MAIN_HAND);
+        });
+        h.runAfterDelay(StrangerEntity.FETCH_END + 40, () -> {
+            if (kit(player) != 2) h.fail("the book comes only once, got " + kit(player) + " pieces of the kit");
+            if (stranger.getOffers().isEmpty()) h.fail("the stranger should have things to trade");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void strangerShowsTheMagicToOneWhoComesNear(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = mockPlayer(h);
+        Vec3 far = h.absoluteVec(new Vec3(5.5, 1, 5.5)).add(0, 0, 20);
+        player.moveTo(far.x, far.y, far.z, 180, 0);
+        var stranger = h.spawn(ModEntities.STRANGER.get(), new BlockPos(5, 1, 5));
+        h.runAfterDelay(12, () -> {
+            if (stranger.showTarget() != null) h.fail("nobody near, nothing should be shown");
+            Vec3 near = h.absoluteVec(new Vec3(5.5, 1, 8.5));
+            player.moveTo(near.x, near.y, near.z, 180, 0);
+        });
+        h.runAfterDelay(30, () -> {
+            if (stranger.showTarget() != player) h.fail("one who comes near should be shown the magic");
+            if (kit(player) != 0) h.fail("coming near asks for nothing: no book until it is asked for");
+            h.succeed();
+        });
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -839,11 +931,6 @@ public final class GlyphGameTests {
         h.setBlock(6, 1, 2, ModBlocks.VOID_BASIN.get());
         var junk = h.spawnItem(Items.DIRT, new Vec3(6.5, 1.6, 2.5));
 
-        h.setBlock(5, 1, 7, ModBlocks.WARDING_TOWER.get());
-        var tower = (BeastWardingTowerBlock.Entity) level.getBlockEntity(h.absolutePos(new BlockPos(5, 1, 7)));
-        tower.addCharge(48000, 192000);
-        var zombie = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(7, 1, 7));
-        double startDist = zombie.position().distanceTo(Vec3.atCenterOf(h.absolutePos(new BlockPos(5, 1, 7))));
         h.startSequence()
                 .thenExecuteAfter(1, () -> {
                     if (barrel.held().isEmpty()) h.fail("the barrel should take the pickaxe");
@@ -851,8 +938,6 @@ public final class GlyphGameTests {
                 .thenExecuteAfter(60, () -> {
                     if (barrel.held().getDamageValue() >= 200) h.fail("the barrel should mend it, damage " + barrel.held().getDamageValue());
                     if (junk.isAlive()) h.fail("the void basin should swallow the dirt");
-                    double d = zombie.position().distanceTo(Vec3.atCenterOf(h.absolutePos(new BlockPos(5, 1, 7))));
-                    if (d < startDist + 1) h.fail("the tower should drive the zombie off: " + startDist + " -> " + d);
                 })
                 .thenSucceed();
     }
@@ -1330,10 +1415,12 @@ public final class GlyphGameTests {
                 })
                 .thenExecuteAfter(25, () -> {
                     if (!pig.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)) h.fail("the binding threads should hold the pig");
-                    var mask = new ItemStack(ModItems.BRIMHAT_MASK.get());
                     ServerPlayer p = mockPlayer(h);
-                    p.setItemSlot(EquipmentSlot.HEAD, mask);
-                    if (!BrimhatEntity.wearsMask(p)) h.fail("the mask should pass as a Brimhat");
+                    if (BrimhatEntity.wearsBrimhatHat(p)) h.fail("a bare head should not pass as a Brimhat");
+                    p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.BRIMHAT_HAT.get()));
+                    if (!BrimhatEntity.wearsBrimhatHat(p)) h.fail("the Brimhat Hat should pass as a Brimhat");
+                    p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.WITCH_HAT.get()));
+                    if (BrimhatEntity.wearsBrimhatHat(p)) h.fail("a plain witch hat should not pass as a Brimhat");
                 })
                 .thenSucceed();
     }
@@ -1343,32 +1430,13 @@ public final class GlyphGameTests {
         floor(h);
         h.setBlock(3, 1, 3, ModBlocks.GLOWSTONE_PATH.get());
         var pig = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
-        h.setBlock(6, 1, 6, ModBlocks.DRAGON_TEACUP.get());
-        ServerPlayer player = mockPlayer(h);
-        h.useBlock(new BlockPos(6, 1, 6), player);
-        h.setBlock(8, 1, 3, ModBlocks.SEALCHAIR.get().defaultBlockState());
         h.startSequence()
                 .thenExecuteAfter(10, () -> {
                     if (!h.getBlockState(new BlockPos(3, 1, 3)).getValue(GlowstonePathBlock.LIT)) h.fail("the path should glow under a step");
-                    if (!h.getBlockState(new BlockPos(6, 1, 6)).getValue(DragonTeacupBlock.DANCING)) h.fail("the tea dragon should rise");
-
-                    h.useBlock(new BlockPos(8, 1, 3), player);
-                    if (!(player.getVehicle() instanceof SealchairEntity chair) || chair.getControllingPassenger() != player)
-                        h.fail("the sealchair should get up and carry its rider");
-                    else if (!h.getBlockState(new BlockPos(8, 1, 3)).isAir()) h.fail("the chair should leave its spot when it gets up");
                     pig.discard();
                 })
                 .thenExecuteAfter(60, () -> {
                     if (h.getBlockState(new BlockPos(3, 1, 3)).getValue(GlowstonePathBlock.LIT)) h.fail("the path should go dark again");
-                    player.stopRiding();
-                })
-                .thenExecuteAfter(3, () -> {
-                    if (!h.getLevel().getEntitiesOfClass(SealchairEntity.class, new AABB(h.absolutePos(new BlockPos(8, 1, 3))).inflate(4)).isEmpty())
-                        h.fail("an empty sealchair should not stay up and about");
-                    boolean block = false;
-                    for (BlockPos p : BlockPos.betweenClosed(new BlockPos(5, 0, 0), new BlockPos(10, 3, 6)))
-                        block |= h.getBlockState(p).is(ModBlocks.SEALCHAIR.get());
-                    if (!block) h.fail("the sealchair should settle back into a block");
                 })
                 .thenSucceed();
     }
@@ -1426,6 +1494,43 @@ public final class GlyphGameTests {
         int earth = 0;
         for (BlockPos p : BlockPos.betweenClosed(g.offset(-4, 1, -4), g.offset(4, 4, 4))) if (h.getLevel().getBlockState(p).is(Blocks.DIRT)) earth++;
         if (earth < 30) h.fail("the tent should rise around the staff, got " + earth + " blocks");
+        h.succeed();
+    }
+
+    /** A stand-in claim mod for tests: refuses place events inside {@link #CLAIMED} (null: no claim). */
+    private static volatile net.minecraft.world.phys.AABB CLAIMED;
+    private static final java.util.concurrent.atomic.AtomicBoolean CLAIM_MOD = new java.util.concurrent.atomic.AtomicBoolean();
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void tentStaffAsksClaimMods(GameTestHelper h) {
+        if (CLAIM_MOD.compareAndSet(false, true)) {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent e) -> {
+                var box = CLAIMED;
+                if (box != null && box.contains(Vec3.atCenterOf(e.getPos()))) e.setCanceled(true);
+            });
+        }
+        floor(h);
+        for (int x = 0; x <= 10; x++) for (int z = 0; z <= 10; z++) h.setBlock(x, 0, z, Blocks.DIRT);
+        ServerPlayer player = mockPlayer(h);
+        var staff = new ItemStack(ModItems.TENT_STAFF.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, staff);
+        BlockPos g = h.absolutePos(new BlockPos(5, 0, 5));
+        // the east half of the tent lies in someone else's claim
+        CLAIMED = new net.minecraft.world.phys.AABB(g.getX() + 1, g.getY() + 1, g.getZ() - 4, g.getX() + 5, g.getY() + 5, g.getZ() + 5);
+        try {
+            staff.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(g).add(0, 0.5, 0), Direction.UP, g, false)));
+        } finally {
+            CLAIMED = null;
+        }
+        int west = 0, east = 0;
+        for (BlockPos p : BlockPos.betweenClosed(g.offset(-4, 1, -4), g.offset(4, 4, 4))) {
+            if (!h.getLevel().getBlockState(p).is(Blocks.DIRT)) continue;
+            if (p.getX() > g.getX()) east++;
+            else west++;
+        }
+        if (east != 0) h.fail("no earth should rise in the claim, got " + east + " blocks");
+        if (west < 12) h.fail("the rest of the tent should still rise, got " + west + " blocks");
         h.succeed();
     }
 

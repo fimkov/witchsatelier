@@ -25,5 +25,13 @@
         "layer1": "witchsatelier:item/ink_pen_nib"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "witchsatelier:ink_attached": 1
+      },
+      "model": "witchsatelier:item/ink_pen_vial"
+    }
+  ]
 }

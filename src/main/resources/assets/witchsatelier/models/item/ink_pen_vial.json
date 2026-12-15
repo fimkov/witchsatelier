@@ -1,0 +1,32 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "base": {
+    "parent": "witchsatelier:item/ink_pen_vial_3d"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/ink_pen",
+        "layer1": "witchsatelier:item/ink_pen_nib",
+        "layer2": "witchsatelier:item/ink_pen_vial"
+      }
+    },
+    "ground": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/ink_pen",
+        "layer1": "witchsatelier:item/ink_pen_nib",
+        "layer2": "witchsatelier:item/ink_pen_vial"
+      }
+    },
+    "fixed": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "witchsatelier:item/ink_pen",
+        "layer1": "witchsatelier:item/ink_pen_nib",
+        "layer2": "witchsatelier:item/ink_pen_vial"
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.registry;
 
 import com.mojang.serialization.MapCodec;
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.fx.StyledParticleOption;
 import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.Registries;
@@ -20,6 +21,33 @@ public final class ModParticles {
     public static final DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> DROPLET = colored("droplet");
 
     public static final DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> MIST = colored("mist");
+    /** A large soft wash of haze in a colour (a Sandstorm's dust). */
+    public static final DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> HAZE = colored("haze");
+
+    // The ink-stroke gestures spell particles are drawn as (the ids are older than the look).
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_FLAME = styled("cel_flame");
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_BURST = styled("cel_burst");
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_PUFF = styled("cel_puff");
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_SPLASH = styled("cel_splash");
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_DROP = styled("cel_drop");
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_SICKLE = styled("cel_sickle");
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_STREAK = styled("cel_streak");
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_STAR = styled("cel_star");
+    public static final DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_BOLT = styled("cel_bolt");
+
+    private static DeferredHolder<ParticleType<?>, ParticleType<StyledParticleOption>> styled(String name) {
+        return TYPES.register(name, () -> new ParticleType<StyledParticleOption>(false) {
+            @Override
+            public MapCodec<StyledParticleOption> codec() {
+                return StyledParticleOption.codec(this);
+            }
+
+            @Override
+            public StreamCodec<? super RegistryFriendlyByteBuf, StyledParticleOption> streamCodec() {
+                return StyledParticleOption.streamCodec(this);
+            }
+        });
+    }
 
     private static DeferredHolder<ParticleType<?>, ParticleType<ColorParticleOption>> colored(String name) {
         return TYPES.register(name, () -> new ParticleType<ColorParticleOption>(false) {
