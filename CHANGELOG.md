@@ -28,6 +28,7 @@ A 2.0 server needs 2.0 clients: older clients are turned away when they join.
 - The ink flash is gone: big moments no longer turn the picture into a drawing for an instant.
 - Invisible ink stays hidden from others while its glyph is lit.
 - Glyphs on a Create Aeronautics (Sable) ship act where the ship is.
+- Glyphs can be drawn on armour and weapons, with a pen held in the other hand: a ring on the helmet's forehead, the chestplate's back or the thigh of the leggings, and a row of small linked rings along a sword or axe blade. They work as long as the piece is worn or held: a lasting spell stays lit, an attack fires at whoever a weapon hits or whoever strikes the wearer, after a short wait. They shine softly while at work, wear off with use (a weapon after about 120 firings, armour after about four hours lit), run in rain and wash off in water unless waterproof; a forbidden glyph on gear counts against the Pact each time it fires.
 
 ### Earthworks
 - New grimoire volume, Earthworks: mining glyphs built from the same signs, read the same way in each. More Crush signs break harder rock (two for stone, three for deepslate ores, four for obsidian), each Column reaches four blocks deeper, a bigger ring opens a wider way.

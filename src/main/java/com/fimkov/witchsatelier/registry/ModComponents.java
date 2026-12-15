@@ -82,6 +82,10 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> TOOL_WEAR =
             COMPONENTS.registerComponentType("tool_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    /** Steps of wear on the glyph drawn on armour or a weapon ({@link com.fimkov.witchsatelier.item.attire.GearWear}). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> GEAR_WEAR =
+            COMPONENTS.registerComponentType("gear_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     /**
      * Marks of the glyphs on a page (or on a palm quire's pages) whose ring was closed and that held their spell: such a
      * page wakes its spell again by itself when it comes back into the hand with the glyph unchanged

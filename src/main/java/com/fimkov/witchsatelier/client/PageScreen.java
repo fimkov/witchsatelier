@@ -157,7 +157,10 @@ public class PageScreen extends Screen {
     }
 
     private float radius() {
-        return Math.min(width, height) * 0.36f;
+        PageKind k = kind();
+        // armour and weapons are held a little further off, so the whole piece shows round the ring
+        float fit = k == PageKind.HELMET ? 0.5f : k == PageKind.CHESTPLATE ? 0.45f : k == PageKind.LEGGINGS ? 0.42f : k == PageKind.BLADE ? 0.62f : 1;
+        return Math.min(width, height) * 0.36f * fit;
     }
 
     private float[] toPage(double mx, double my) {
@@ -174,6 +177,8 @@ public class PageScreen extends Screen {
         PageKind k = kind();
         if (k == null || pageCount() == 0) return false;
         if (k == PageKind.BOOTS) return PageKind.Soles.PLAIN.contains(p[0], p[1]);
+        // anywhere on the flat of the blade, so a stroke may run from one small ring into the next and link them
+        if (k == PageKind.BLADE) return Math.abs(p[1]) <= 0.56f && Math.abs(p[0]) <= 1.56f;
         return k.round ? p[0] * p[0] + p[1] * p[1] <= 1.0f : Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1;
     }
 
@@ -273,6 +278,10 @@ public class PageScreen extends Screen {
             ArtifactFaces.Face face = ToolFaces.render(g, stack(), cx, cy, r);
             holdX = cx + face.holdU() * r;
             holdY = cy - face.holdV() * r;
+        } else if (k.gear()) {
+            GearFaces.Face face = GearFaces.render(g, stack(), k, cx, cy, r);
+            holdX = cx + face.holdU() * r;
+            holdY = cy - face.holdV() * r;
         } else {
             ResourceLocation texLoc = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/gui/" + tex + ".png");
             // the pages still to come show as the page's thickness; the quire's are under it, not a bar at its side
@@ -309,7 +318,7 @@ public class PageScreen extends Screen {
         if (k == PageKind.GRIMOIRE && isBasics()) renderAnatomy(g, vc, m, cx, cy, r);
         if (k == PageKind.GRIMOIRE && isEntry(GlyphLibrary.IMAGINED_RING)) renderImaginedDiagram(g, vc, m, cx, cy, r);
 
-        float w = (float) (PageService.PAGE_INK * r);
+        float w = (float) (PageService.PAGE_INK * r * k.nib());
         GlyphPages gp = stack().get(ModComponents.GLYPH_PAGES.get());
         settle(gp);
         DrawingSheetBlockEntity onSheet = sheetEntity();
@@ -318,7 +327,7 @@ public class PageScreen extends Screen {
             int wash = (onSheet.glow() & 0xFFFFFF) | 0x50000000;
             for (GlyphPages.PageStroke s : shown.strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f, wash);
         }
-        boolean paper = k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.PLATE && k != PageKind.TOOL;
+        boolean paper = k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.PLATE && k != PageKind.TOOL && !k.gear();
         for (GlyphPages.PageStroke s : shown.strokes()) {
             DrawSurface.inkLine(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()), paper);
         }
@@ -716,8 +725,10 @@ public class PageScreen extends Screen {
     /** Ink on soles worn by flight fades toward the sole's leather (SoleWear), up to most of the way at the end. */
     private int soleWorn(int argb) {
         if (kind() == PageKind.TOOL) return ToolInk.worn(argb, com.fimkov.witchsatelier.glyph.page.ToolGlyphs.fade(stack()));
-        if (kind() != PageKind.BOOTS) return argb;
-        double f = com.fimkov.witchsatelier.item.attire.SoleWear.fade(stack());
+        PageKind k = kind();
+        if (k != PageKind.BOOTS && (k == null || !k.gear())) return argb;
+        double f = k == PageKind.BOOTS ? com.fimkov.witchsatelier.item.attire.SoleWear.fade(stack())
+                : com.fimkov.witchsatelier.item.attire.GearWear.fade(stack());
         if (f <= 0) return argb;
         int sole = 0xFFC9AB88, out = argb & 0xFF000000;
         for (int sh = 0; sh <= 16; sh += 8) {
@@ -1530,7 +1541,8 @@ public class PageScreen extends Screen {
         double seg = 0;
         if (count > 0) {
             float du = p[0] - cur[(count - 1) * 2], dv = p[1] - cur[(count - 1) * 2 + 1];
-            if (du * du + dv * dv < STEP * STEP) return;
+            float step = STEP * kind().nib();
+            if (du * du + dv * dv < step * step) return;
             seg = Math.sqrt(du * du + dv * dv);
         }
         if (imagining && count >= 4000) return;

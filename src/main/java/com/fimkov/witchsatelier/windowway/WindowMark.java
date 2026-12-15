@@ -79,7 +79,7 @@ public final class WindowMark {
     public static String ofStack(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return "";
         PageKind kind = PageKind.of(stack);
-        if (kind == null || kind == PageKind.BOOTS || kind == PageKind.ARTIFACT || kind == PageKind.TOOL) return "";
+        if (kind == null || kind == PageKind.BOOTS || kind == PageKind.ARTIFACT || kind == PageKind.TOOL || kind.gear()) return "";
         GlyphPages gp = PageService.pages(stack, kind);
         return ofPage(gp.page(gp.current()));
     }

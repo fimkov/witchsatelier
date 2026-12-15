@@ -264,13 +264,16 @@ public final class ClientSetup {
                 e.getToolTip().add(Component.translatable(desc).withStyle(ChatFormatting.GRAY));
             windHabitLine(e.getItemStack(), e.getToolTip());
             soleLines(e.getItemStack(), e.getToolTip());
+            if (com.fimkov.witchsatelier.item.attire.GearWear.of(e.getItemStack()) > 0)
+                e.getToolTip().add(Component.translatable("tooltip.witchsatelier.gear_wear",
+                        Math.round(100 * com.fimkov.witchsatelier.item.attire.GearWear.fade(e.getItemStack()))).withStyle(ChatFormatting.GRAY));
             if (Awakening.dormant(e.getItemStack()))
                 e.getToolTip().add(Math.min(1, e.getToolTip().size()), Component.translatable("tooltip.witchsatelier.dormant")
                         .withStyle(ChatFormatting.GOLD, ChatFormatting.ITALIC));
         });
         modBus.addListener((EntityRenderersEvent.AddLayers e) -> {
             for (var skin : e.getSkins()) {
-                if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) pr.addLayer(new SoleSeals<>(pr));
+                if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) { pr.addLayer(new SoleSeals<>(pr)); pr.addLayer(new GearSeals<>(pr)); }
             }
 
         });
