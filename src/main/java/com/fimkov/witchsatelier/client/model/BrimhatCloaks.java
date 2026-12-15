@@ -13,35 +13,7 @@ import net.minecraft.client.model.geom.ModelPart;
 public final class BrimhatCloaks {
     private BrimhatCloaks() {}
 
-    static final Shape BRIMHAT_CLOAK_1 = new Shape("brimhat_cloak_1", 128, 64, new Group[]{
-            new Group(0f, new float[]{5.6f, 5.6f, 5.6f, 5.6f}, 1f, 1f, true, false, new Col[]{
-                    new Col(9f, 0.15f, 1.5708f, 0.08f, 12.15f, 0.95f, 1, new float[]{6.3f, 6.3f, 6.3f, 6.3f}, new int[]{0, 0, 16, 0, 32, 0, 48, 0}),
-                    new Col(6.2f, 3f, 0f, 0.05f, 6.2f, 0.28f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{64, 0, 80, 0, 96, 0, 112, 0}),
-                    new Col(0f, 3f, 0f, 0.05f, 0f, 0f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{0, 8, 16, 8, 32, 8, 48, 8}),
-                    new Col(-6.2f, 3f, 0f, 0.05f, -6.2f, -0.28f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{64, 8, 80, 8, 96, 8, 112, 8}),
-                    new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f, 6.3f, 6.3f}, new int[]{0, 16, 16, 16, 32, 16, 48, 16}),
-            }),
-            new Group(-0.3f, new float[]{5f}, 1f, 0.35f, true, false, new Col[]{
-                    new Col(10.1f, 0.35f, 1.5708f, 0.3f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{64, 16}),
-                    new Col(6.9333f, 4.1f, 0f, 0.3f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{84, 16}),
-                    new Col(0f, 4.1f, 0f, 0.3f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{101, 16}),
-                    new Col(-6.9333f, 4.1f, 0f, 0.3f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{0, 24}),
-                    new Col(-10.1f, 0.35f, -1.5708f, 0.3f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{17, 24}),
-                    new Col(-6.9333f, -3.4f, 3.1416f, 0.3f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{37, 24}),
-                    new Col(0f, -3.4f, 3.1416f, 0.3f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{54, 24}),
-                    new Col(6.9333f, -3.4f, 3.1416f, 0.3f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{71, 24}),
-            }),
-    }, new Rigid[]{
-            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 88, 24),
-            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 35),
-            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 31, 35),
-            new Rigid("hood_bag", 2, -4f, 0f, 0.2f, 8f, 6f, 2.2f, 52, 35),
-            new Rigid("hood_rim", 2, -4.5f, -1.1f, -0.4f, 9f, 1.5f, 3.2f, 74, 35),
-            new Rigid("hood_tip", 2, -2f, 6f, 0.6f, 4f, 2f, 1.6f, 100, 35),
-            new Rigid("clasp", 0, -1f, 0.6f, -3.7f, 2f, 2f, 0.6f, 113, 35),
-    }, new float[]{0f, -0.6f, 4.5f});
-
-    static final Shape BRIMHAT_CLOAK_2 = new Shape("brimhat_cloak_2", 128, 128, new Group[]{
+    static final Shape BRIMHAT_CLOAK_1 = new Shape("brimhat_cloak_1", 128, 128, new Group[]{
             new Group(0f, new float[]{6f, 6f, 6f}, 1f, 1f, true, false, new Col[]{
                     new Col(9f, 0.15f, 1.5708f, 0.08f, 12.15f, 0.95f, 1, new float[]{6.3f, 6.3f, 6.3f}, new int[]{0, 0, 16, 0, 32, 0}),
                     new Col(6.2f, 3f, 0f, 0.05f, 6.2f, 0.28f, 0, new float[]{6.2f, 6.2f, 6.2f}, new int[]{48, 0, 64, 0, 80, 0}),
@@ -49,67 +21,93 @@ public final class BrimhatCloaks {
                     new Col(-6.2f, 3f, 0f, 0.05f, -6.2f, -0.28f, 0, new float[]{6.2f, 6.2f, 6.2f}, new int[]{16, 8, 32, 8, 48, 8}),
                     new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f, 6.3f}, new int[]{64, 8, 80, 8, 96, 8}),
             }),
-            new Group(2.4f, new float[]{5.5f}, 1f, 0.5f, true, false, new Col[]{
+            new Group(2.4f, new float[]{5f}, 1f, 0.5f, true, false, new Col[]{
                     new Col(11f, 0.35f, 1.5708f, 0.26f, 15.95f, 0.95f, 1, new float[]{9.9f}, new int[]{0, 16}),
                     new Col(7.5333f, 5f, 0f, 0.26f, 7.5333f, 0.28f, 0, new float[]{7.5333f}, new int[]{23, 16}),
                     new Col(0f, 5f, 0f, 0.26f, 0f, 0f, 0, new float[]{7.5333f}, new int[]{42, 16}),
                     new Col(-7.5333f, 5f, 0f, 0.26f, -7.5333f, -0.28f, 0, new float[]{7.5333f}, new int[]{61, 16}),
                     new Col(-11f, 0.35f, -1.5708f, 0.26f, -15.95f, -0.95f, 1, new float[]{9.9f}, new int[]{80, 16}),
                     new Col(-7.5333f, -4.3f, 3.1416f, 0.26f, -7.5333f, 0f, 2, new float[]{7.5333f}, new int[]{103, 16}),
-                    new Col(0f, -4.3f, 3.1416f, 0.26f, 0f, 0f, 2, new float[]{7.5333f}, new int[]{0, 24}),
-                    new Col(7.5333f, -4.3f, 3.1416f, 0.26f, 7.5333f, 0f, 2, new float[]{7.5333f}, new int[]{19, 24}),
+                    new Col(0f, -4.3f, 3.1416f, 0.26f, 0f, 0f, 2, new float[]{7.5333f}, new int[]{0, 23}),
+                    new Col(7.5333f, -4.3f, 3.1416f, 0.26f, 7.5333f, 0f, 2, new float[]{7.5333f}, new int[]{19, 23}),
             }),
             new Group(-0.3f, new float[]{4.5f}, 1f, 0.35f, true, false, new Col[]{
-                    new Col(10.1f, 0.35f, 1.5708f, 0.32f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{38, 24}),
-                    new Col(6.9333f, 4.1f, 0f, 0.32f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{58, 24}),
-                    new Col(0f, 4.1f, 0f, 0.32f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{75, 24}),
-                    new Col(-6.9333f, 4.1f, 0f, 0.32f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{92, 24}),
-                    new Col(-10.1f, 0.35f, -1.5708f, 0.32f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{0, 32}),
-                    new Col(-6.9333f, -3.4f, 3.1416f, 0.32f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{20, 32}),
-                    new Col(0f, -3.4f, 3.1416f, 0.32f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{37, 32}),
-                    new Col(6.9333f, -3.4f, 3.1416f, 0.32f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{54, 32}),
+                    new Col(10.1f, 0.35f, 1.5708f, 0.32f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{38, 23}),
+                    new Col(6.9333f, 4.1f, 0f, 0.32f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{58, 23}),
+                    new Col(0f, 4.1f, 0f, 0.32f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{75, 23}),
+                    new Col(-6.9333f, 4.1f, 0f, 0.32f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{92, 23}),
+                    new Col(-10.1f, 0.35f, -1.5708f, 0.32f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{0, 30}),
+                    new Col(-6.9333f, -3.4f, 3.1416f, 0.32f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{20, 30}),
+                    new Col(0f, -3.4f, 3.1416f, 0.32f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{37, 30}),
+                    new Col(6.9333f, -3.4f, 3.1416f, 0.32f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{54, 30}),
             }),
     }, new Rigid[]{
-            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 71, 32),
-            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 43),
-            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 31, 43),
-            new Rigid("collar_f", 0, -4.6f, -2.2f, -3.1f, 9.2f, 2.2f, 0.6f, 52, 43),
-            new Rigid("collar_b", 0, -4.6f, -3f, 4.4f, 9.2f, 3f, 0.6f, 73, 43),
-            new Rigid("collar_l", 0, 4.4f, -2.6f, -3.1f, 0.6f, 2.6f, 7.9f, 94, 43),
-            new Rigid("collar_r", 0, -5f, -2.6f, -3.1f, 0.6f, 2.6f, 7.9f, 0, 55),
-            new Rigid("clasp", 0, -1f, 0.4f, -3.7f, 2f, 2f, 0.6f, 18, 55),
+            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 71, 30),
+            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 41),
+            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 31, 41),
+            new Rigid("ruff_f", 0, -5f, -1.6f, -3.4f, 10f, 2.4f, 1f, 52, 41),
+            new Rigid("ruff_b", 0, -5f, -2f, 3.4f, 10f, 2.8f, 1.2f, 75, 41),
+            new Rigid("ruff_l", 0, 4.2f, -2f, -3.4f, 1.4f, 2.8f, 8f, 99, 41),
+            new Rigid("ruff_r", 0, -5.6f, -2f, -3.4f, 1.4f, 2.8f, 8f, 0, 53),
     }, null);
 
-    static final Shape BRIMHAT_CLOAK_3 = new Shape("brimhat_cloak_3", 128, 64, new Group[]{
-            new Group(0f, new float[]{6.5f, 6.5f, 5.5f, 5f, 4.5f}, 1f, 1f, true, false, new Col[]{
-                    new Col(9f, 0.15f, 1.5708f, 0.08f, 12.15f, 0.95f, 1, new float[]{6.3f, 6.3f}, new int[]{0, 0, 16, 0}),
-                    new Col(6.975f, 3f, 0f, 0.05f, 6.975f, 0.315f, 0, new float[]{4.65f, 4.65f}, new int[]{32, 0, 45, 0}),
-                    new Col(2.325f, 3f, 0f, 0.05f, 2.325f, 0.105f, 0, new float[]{4.65f, 4.65f, 4f, 3f, 2f}, new int[]{58, 0, 71, 0, 84, 0, 95, 0, 104, 0}),
-                    new Col(-2.325f, 3f, 0f, 0.05f, -2.325f, -0.105f, 0, new float[]{4.65f, 4.65f, 4f, 3f, 2f}, new int[]{111, 0, 0, 9, 13, 9, 24, 9, 33, 9}),
-                    new Col(-6.975f, 3f, 0f, 0.05f, -6.975f, -0.315f, 0, new float[]{4.65f, 4.65f}, new int[]{40, 9, 53, 9}),
-                    new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f}, new int[]{66, 9, 82, 9}),
-            }),
-            new Group(-0.3f, new float[]{4.5f}, 1f, 0.35f, true, false, new Col[]{
-                    new Col(10.1f, 0.35f, 1.5708f, 0.3f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{98, 9}),
-                    new Col(6.9333f, 4.1f, 0f, 0.3f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{0, 18}),
-                    new Col(0f, 4.1f, 0f, 0.3f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{17, 18}),
-                    new Col(-6.9333f, 4.1f, 0f, 0.3f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{34, 18}),
-                    new Col(-10.1f, 0.35f, -1.5708f, 0.3f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{51, 18}),
-                    new Col(-6.9333f, -3.4f, 3.1416f, 0.3f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{71, 18}),
-                    new Col(0f, -3.4f, 3.1416f, 0.3f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{88, 18}),
-                    new Col(6.9333f, -3.4f, 3.1416f, 0.3f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{105, 18}),
+    static final Shape BRIMHAT_CLOAK_2 = new Shape("brimhat_cloak_2", 128, 64, new Group[]{
+            new Group(0f, new float[]{5.6f, 5.6f, 5.6f, 5.6f}, 1f, 1f, true, false, new Col[]{
+                    new Col(9.6f, 0.25f, 1.5708f, 0.14f, 12.85f, 0.95f, 1, new float[]{6.5f, 6.5f, 6.5f, 6.5f}, new int[]{0, 0, 16, 0, 32, 0, 48, 0}),
+                    new Col(6.6f, 3.2f, 0f, 0.1f, 6.6f, 0.28f, 0, new float[]{6.6f, 6.6f, 6.6f, 6.6f}, new int[]{64, 0, 81, 0, 98, 0, 0, 8}),
+                    new Col(0f, 3.2f, 0f, 0.1f, 0f, 0f, 0, new float[]{6.6f, 6.6f, 6.6f, 6.6f}, new int[]{17, 8, 34, 8, 51, 8, 68, 8}),
+                    new Col(-6.6f, 3.2f, 0f, 0.1f, -6.6f, -0.28f, 0, new float[]{6.6f, 6.6f, 6.6f, 6.6f}, new int[]{85, 8, 102, 8, 0, 16, 17, 16}),
+                    new Col(-9.6f, 0.25f, -1.5708f, 0.14f, -12.85f, -0.95f, 1, new float[]{6.5f, 6.5f, 6.5f, 6.5f}, new int[]{34, 16, 50, 16, 66, 16, 82, 16}),
             }),
     }, new Rigid[]{
-            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 25),
-            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 31, 25),
-            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 62, 25),
-            new Rigid("hood_bag", 2, -4f, 0f, 0.2f, 8f, 6f, 2.2f, 83, 25),
-            new Rigid("hood_rim", 2, -4.5f, -1.1f, -0.4f, 9f, 1.5f, 3.2f, 0, 36),
-            new Rigid("hood_tip", 2, -2f, 6f, 0.6f, 4f, 2f, 1.6f, 26, 36),
-            new Rigid("scarf", 0, -4.8f, -0.5f, -2.9f, 9.6f, 2.2f, 5.8f, 39, 36),
-            new Rigid("scarf_tail", 0, -1.6f, 1.6f, -3.2f, 3.2f, 4f, 0.6f, 71, 36),
-            new Rigid("clasp", 0, -1f, 0.9f, -3.6f, 2f, 2f, 0.6f, 80, 36),
+            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 24),
+            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 31, 24),
+            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 62, 24),
+            new Rigid("hood_bag", 2, -4f, 0f, 0.2f, 8f, 6f, 2.2f, 83, 24),
+            new Rigid("hood_rim", 2, -4.5f, -1.1f, -0.4f, 9f, 1.5f, 3.2f, 0, 35),
+            new Rigid("hood_tip", 2, -2f, 6f, 0.6f, 4f, 2f, 1.6f, 26, 35),
+            new Rigid("scarf", 0, -4.8f, -0.6f, -2.9f, 9.6f, 2.4f, 5.8f, 39, 35),
+            new Rigid("scarf_tail", 0, 1.2f, 1.4f, 2.6f, 3f, 7f, 0.6f, 71, 35),
     }, new float[]{0f, -0.6f, 4.5f});
+
+    static final Shape BRIMHAT_CLOAK_3 = new Shape("brimhat_cloak_3", 128, 64, new Group[]{
+            new Group(0f, new float[]{5.6f, 5.6f, 5.6f, 5.6f}, 1f, 1f, true, false, new Col[]{
+                    new Col(9f, 0.15f, 1.5708f, 0.08f, 12.15f, 0.95f, 1, new float[]{6.3f, 6.3f, 6.3f, 6.3f}, new int[]{0, 0, 16, 0, 32, 0, 48, 0}),
+                    new Col(6.2f, 3f, 0f, 0.05f, 6.2f, 0.28f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{64, 0, 80, 0, 96, 0, 112, 0}),
+                    new Col(0f, 3f, 0f, 0.05f, 0f, 0f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{0, 8, 16, 8, 32, 8, 48, 8}),
+                    new Col(-6.2f, 3f, 0f, 0.05f, -6.2f, -0.28f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{64, 8, 80, 8, 96, 8, 112, 8}),
+                    new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f, 6.3f, 6.3f}, new int[]{0, 16, 16, 16, 32, 16, 48, 16}),
+            }),
+            new Group(2.4f, new float[]{5.5f}, 1f, 0.5f, true, false, new Col[]{
+                    new Col(11f, 0.35f, 1.5708f, 0.26f, 15.95f, 0.95f, 1, new float[]{9.9f}, new int[]{64, 16}),
+                    new Col(7.5333f, 5f, 0f, 0.26f, 7.5333f, 0.28f, 0, new float[]{7.5333f}, new int[]{87, 16}),
+                    new Col(0f, 5f, 0f, 0.26f, 0f, 0f, 0, new float[]{7.5333f}, new int[]{106, 16}),
+                    new Col(-7.5333f, 5f, 0f, 0.26f, -7.5333f, -0.28f, 0, new float[]{7.5333f}, new int[]{0, 24}),
+                    new Col(-11f, 0.35f, -1.5708f, 0.26f, -15.95f, -0.95f, 1, new float[]{9.9f}, new int[]{19, 24}),
+                    new Col(-7.5333f, -4.3f, 3.1416f, 0.26f, -7.5333f, 0f, 2, new float[]{7.5333f}, new int[]{42, 24}),
+                    new Col(0f, -4.3f, 3.1416f, 0.26f, 0f, 0f, 2, new float[]{7.5333f}, new int[]{61, 24}),
+                    new Col(7.5333f, -4.3f, 3.1416f, 0.26f, 7.5333f, 0f, 2, new float[]{7.5333f}, new int[]{80, 24}),
+            }),
+            new Group(-0.3f, new float[]{4.5f}, 1f, 0.35f, true, false, new Col[]{
+                    new Col(10.1f, 0.35f, 1.5708f, 0.32f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{99, 24}),
+                    new Col(6.9333f, 4.1f, 0f, 0.32f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{0, 32}),
+                    new Col(0f, 4.1f, 0f, 0.32f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{17, 32}),
+                    new Col(-6.9333f, 4.1f, 0f, 0.32f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{34, 32}),
+                    new Col(-10.1f, 0.35f, -1.5708f, 0.32f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{51, 32}),
+                    new Col(-6.9333f, -3.4f, 3.1416f, 0.32f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{71, 32}),
+                    new Col(0f, -3.4f, 3.1416f, 0.32f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{88, 32}),
+                    new Col(6.9333f, -3.4f, 3.1416f, 0.32f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{105, 32}),
+            }),
+    }, new Rigid[]{
+            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 39),
+            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 31, 39),
+            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 62, 39),
+            new Rigid("collar_f", 0, -4.6f, -2.2f, -3.1f, 9.2f, 2.2f, 0.6f, 83, 39),
+            new Rigid("collar_b", 0, -4.6f, -3f, 4.4f, 9.2f, 3f, 0.6f, 104, 39),
+            new Rigid("collar_l", 0, 4.4f, -2.6f, -3.1f, 0.6f, 2.6f, 7.9f, 0, 50),
+            new Rigid("collar_r", 0, -5f, -2.6f, -3.1f, 0.6f, 2.6f, 7.9f, 18, 50),
+            new Rigid("clasp", 0, -1f, 0.4f, -3.7f, 2f, 2f, 0.6f, 36, 50),
+    }, null);
 
     private static final Shape[] LOOKS = {BRIMHAT_CLOAK_1, BRIMHAT_CLOAK_2, BRIMHAT_CLOAK_3};
     private static final ModelPart[] BAKED = new ModelPart[LOOKS.length];

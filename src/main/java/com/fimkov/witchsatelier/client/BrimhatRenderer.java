@@ -39,8 +39,10 @@ import java.util.WeakHashMap;
  * stepping out of the air elsewhere it lands crouched with its cloak thrown open and rises; dying it staggers, sinks to
  * its knees and topples.
  * <p>
- * Three looks for now (the mock round): 1 the Lidless (long hooded cloak, ivory mask with one painted eye), 2 the Veiled
- * (layered capelets, black lacquer mask and gauze veil), 3 the Tattered (swallowtail cloak, scarf, bone half-mask).
+ * Three looks for now (the mock round), three of the canon Brimhats' mask types (none of them Iguin's one-eyed mask):
+ * 1 the Skull-mask (beast skull, fleece ruff, earth-brown knee cloak under a fleece capelet), 2 the Snout-mask (long-snouted
+ * animal mask with ears, black scarf, long ragged black cloak), 3 the Veiled brim (a gauze veil hung from the brim all
+ * round, deep indigo layered cloak with a high collar).
  */
 public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatRenderer.Model> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "brimhat"), "main");
@@ -70,16 +72,21 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
         PartDefinition root = mesh.getRoot();
         root.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO);
         PartDefinition head = root.getChild("head");
-        // the masks sit a pixel before the face, their tops tucked under the brim
-        head.addOrReplaceChild("mask_1", CubeListBuilder.create().texOffs(0, 32).addBox(-4.5f, -7f, -5f, 9, 9, 1), PartPose.ZERO);
-        head.addOrReplaceChild("mask_2", CubeListBuilder.create().texOffs(20, 32).addBox(-4.5f, -7f, -5f, 9, 10, 1), PartPose.ZERO);
-        head.addOrReplaceChild("veil_2", CubeListBuilder.create().texOffs(40, 32).addBox(-4f, 0f, -0.5f, 8, 5, 1),
-                PartPose.offsetAndRotation(0, 2.2f, -4.3f, 0.12f, 0, 0));
-        head.addOrReplaceChild("mask_3", CubeListBuilder.create().texOffs(0, 44).addBox(-4.5f, -6f, -5f, 9, 5, 1)
-                .texOffs(20, 44).addBox(-3.2f, -4.6f, -5.8f, 2, 2, 1).texOffs(20, 44).addBox(1.2f, -4.6f, -5.8f, 2, 2, 1), PartPose.ZERO);
+        // the masks sit before the face, their tops tucked under the brim; the veil hangs from the brim all round
+        head.addOrReplaceChild("skull", CubeListBuilder.create().texOffs(0, 32).addBox(-4.5f, -6.5f, -5.5f, 9, 7, 1)
+                .texOffs(20, 32).addBox(-2f, -3f, -9.5f, 4, 3, 4), PartPose.ZERO);
+        head.addOrReplaceChild("snout", CubeListBuilder.create().texOffs(0, 40).addBox(-4f, -6.5f, -5f, 8, 7, 1)
+                .texOffs(18, 40).addBox(-1.5f, -3.5f, -10f, 3, 3, 5), PartPose.ZERO);
+        head.addOrReplaceChild("ear_l", CubeListBuilder.create().texOffs(36, 40).addBox(0, -2f, -0.5f, 2, 2, 1),
+                PartPose.offsetAndRotation(4f, -4.5f, -4.6f, 0, 0, -0.6f));
+        head.addOrReplaceChild("ear_r", CubeListBuilder.create().texOffs(36, 40).mirror().addBox(-2f, -2f, -0.5f, 2, 2, 1),
+                PartPose.offsetAndRotation(-4f, -4.5f, -4.6f, 0, 0, 0.6f));
+        for (int i = 0; i < 4; i++)
+            head.addOrReplaceChild("veil_" + i, CubeListBuilder.create().texOffs(0, 48).addBox(-7f, -5.6f, -7.2f, 14, 8, 0),
+                    PartPose.rotation(0, i * Mth.HALF_PI, 0));
         PartDefinition body = root.getChild("body");
-        body.addOrReplaceChild("pouch", CubeListBuilder.create().texOffs(40, 40).addBox(1.2f, 9.2f, -3f, 3, 3, 2), PartPose.ZERO);
-        body.addOrReplaceChild("vial", CubeListBuilder.create().texOffs(52, 40).addBox(-3.6f, 8.8f, -2.7f, 1, 2, 1), PartPose.ZERO);
+        body.addOrReplaceChild("pouch", CubeListBuilder.create().texOffs(40, 58).addBox(1.2f, 9.2f, -3f, 3, 3, 2), PartPose.ZERO);
+        body.addOrReplaceChild("vial", CubeListBuilder.create().texOffs(52, 58).addBox(-3.6f, 8.8f, -2.7f, 1, 2, 1), PartPose.ZERO);
         return LayerDefinition.create(mesh, 64, 64);
     }
 
@@ -307,7 +314,8 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
 
         public Model(ModelPart root) {
             super(root);
-            masks = new ModelPart[]{head.getChild("mask_1"), head.getChild("mask_2"), head.getChild("veil_2"), head.getChild("mask_3")};
+            masks = new ModelPart[]{head.getChild("skull"), head.getChild("snout"), head.getChild("ear_l"), head.getChild("ear_r"),
+                    head.getChild("veil_0"), head.getChild("veil_1"), head.getChild("veil_2"), head.getChild("veil_3")};
         }
 
         @Override
@@ -315,8 +323,8 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
             super.setupAnim(e, limbSwing, limbSwingAmount, age, yaw, pitch);
             int lk = lookIndex();
             masks[0].visible = lk == 0;
-            masks[1].visible = masks[2].visible = lk == 1;
-            masks[3].visible = lk == 2;
+            masks[1].visible = masks[2].visible = masks[3].visible = lk == 1;
+            for (int i = 4; i < 8; i++) masks[i].visible = lk == 2;
             hat.visible = false;
 
             Motion m = Motion.of(e);
