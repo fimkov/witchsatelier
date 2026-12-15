@@ -378,19 +378,23 @@ final class ArtifactFaces {
         return mul(c, k * lit(u, v, 2));
     }
 
-    /** Capture Pennant: the silver-white banner off its gold staff, the seal on its round emblem. */
+    /**
+     * Capture Pennant: the round glyph disc on its silver-white ribbon, the ribbon hung over the bar of the gold head,
+     * the diagonal of the open triangle behind it running back down to the plain gold shaft at the left.
+     */
     private static int pennant(double u, double v) {
-        if (u >= -2.1 && u <= -1.88) {
-            if (v > 1.3) return rgb(232, 190, 80);
-            int c = ((int) Math.floor((v + 2) * 2.4)) % 3 == 0 ? rgb(176, 128, 44) : rgb(224, 176, 64);
-            return mul(c, 0.8 + 0.3 * Math.cos((u + 1.99) / 0.11 * Math.PI / 2));
-        }
-        if (u < -1.88 || Math.abs(v) > 1.28) return 0;
         double d = Math.hypot(u, v);
         if (d <= 1.04) return mul(rgb(214, 224, 246), lit(u, v, 1.5));
-        if (d <= 1.15) return rgb(62, 92, 172);
-        int c = Math.abs(v) > 1.14 ? rgb(226, 186, 82) : rgb(232, 234, 242);
-        return mul(c, 1 + 0.07 * Math.sin(u * 2.6 + v * 0.7));
+        if (d <= 1.15) return mul(rgb(150, 160, 182), 0.95 + 0.1 * Math.sin(Math.atan2(v, u) * 3));
+        if (u >= -2.1 && u <= -1.94) return mul(rgb(224, 176, 64), 0.8 + 0.3 * Math.cos((u + 2.02) / 0.08 * Math.PI / 2));
+        if (v >= 1.3 && v <= 1.44 && u > -1.94 && u <= 0.75) return v > 1.38 ? rgb(240, 204, 110) : rgb(190, 138, 42);
+        if (Math.abs(u) <= 0.5 && v < 1.3 && v > -1.5) {
+            int c = Math.abs(u) > 0.42 ? rgb(200, 206, 218) : rgb(232, 234, 242);
+            return mul(c, 1 + 0.05 * Math.sin(v * 3.1));
+        }
+        double t = (u - 0.75) / (-1.94 - 0.75);
+        if (t >= 0 && t <= 1 && Math.abs(v - (1.37 - 1.97 * t)) < 0.08) return rgb(190, 138, 42);
+        return 0;
     }
 
     /**

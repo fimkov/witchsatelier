@@ -1,6 +1,5 @@
 package com.fimkov.witchsatelier.client;
 
-import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.item.artifact.CapturePennantItem;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -10,10 +9,7 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
@@ -24,12 +20,18 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The capture pennant's binding as everyone near sees it: the pennant's own ribbon unspools from its head, flies to the
+ * quarry in an arc, winds three times round them from the shoulders down and holds them; when the binding ends it winds
+ * back onto the pennant. A shot that hits nothing flies out and winds back. While the ribbon is out the pennant in the
+ * hand has none ({@link #out}).
+ */
 public final class PennantRibbons {
     private PennantRibbons() {}
 
-    private static final ResourceLocation SILK = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/entity/capture_pennant_ribbon.png");
-    private static final int UNFURL = 7, LET_GO = 22, LET_GO_TIME = 8, MISS = 18;
-    private static final float WIDTH = 0.3f;
+    private static final int UNFURL = 7, REWIND = 10, MISS = 18;
+    /** The ribbon's width: three texels. */
+    private static final float WIDTH = 3 / 16f;
 
     private record Ribbon(int caster, int target, Vec3 end, int hold, long start, Vec3[] last) {}
     private static final List<Ribbon> RIBBONS = new ArrayList<>();
@@ -44,6 +46,20 @@ public final class PennantRibbons {
         RIBBONS.clear();
     }
 
+    /** How much of this one's pennant ribbon is out (0 to 1) at {@code now} (game time with the partial tick). */
+    public static float out(int caster, double now) {
+        float most = 0;
+        for (Ribbon r : RIBBONS) if (r.caster == caster) most = Math.max(most, (float) shown(r, now - r.start));
+        return most;
+    }
+
+    /** The share of the ribbon's way that is out at this age: unspooling, held, winding back in. */
+    private static double shown(Ribbon r, double age) {
+        double life = r.target >= 0 ? r.hold : MISS;
+        if (age < 0 || age > life) return 0;
+        return Math.min(Mth.clamp(age / UNFURL, 0, 1), Mth.clamp((life - age) / REWIND, 0, 1));
+    }
+
     static void onRenderLevel(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || RIBBONS.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
@@ -52,34 +68,34 @@ public final class PennantRibbons {
         double now = mc.level.getGameTime() + pt;
         Vec3 cam = com.fimkov.witchsatelier.client.portal.WindowwayClient.eye(e.getCamera());
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        RenderType type = RenderType.entityTranslucent(SILK);
+        RenderType type = RenderType.entityCutoutNoCull(PennantItemRenderer.TEX);
         VertexConsumer vc = buffers.getBuffer(type);
         PoseStack ps = e.getPoseStack();
         ps.pushPose();
         ps.translate(-cam.x, -cam.y, -cam.z);
-        PoseStack.Pose pose = ps.last();
-        RIBBONS.removeIf(r -> !draw(vc, pose, mc, r, now, pt));
+        RIBBONS.removeIf(r -> !draw(vc, ps, mc, r, now, pt, cam));
         ps.popPose();
         buffers.endBatch(type);
     }
 
-    private static boolean draw(VertexConsumer vc, PoseStack.Pose pose, Minecraft mc, Ribbon r, double now, float pt) {
+    private static boolean draw(VertexConsumer vc, PoseStack ps, Minecraft mc, Ribbon r, double now, float pt, Vec3 cam) {
         double age = now - r.start;
         boolean hit = r.target >= 0;
         double life = hit ? r.hold : MISS;
         if (age > life || age < -5) return false;
 
         Entity caster = mc.level.getEntity(r.caster);
-        Vec3 from = caster != null ? tip(mc, caster, pt) : r.last[0];
+        Vec3 from = caster == null ? r.last[0] : PennantItemRenderer.head(caster, now);
+        if (from == null && caster != null) from = tip(mc, caster, pt);
         if (from == null) from = r.end;
         r.last[0] = from;
         Entity target = hit ? mc.level.getEntity(r.target) : null;
         Vec3 at = target != null ? target.getPosition(pt) : r.last[1] != null ? r.last[1] : r.end;
         r.last[1] = at;
+        float scale = caster instanceof LivingEntity le ? le.getScale() : 1;
 
         List<Vec3> path = new ArrayList<>();
         List<Vec3> across = new ArrayList<>();
-        int wrapFrom;
         double tw = now * 0.35;
         if (hit) {
             float bw = target != null ? target.getBbWidth() : 0.6f, bh = target != null ? target.getBbHeight() : 1.8f;
@@ -88,72 +104,36 @@ public final class PennantRibbons {
             double a0 = Math.atan2(toCaster.z, toCaster.x);
             Vec3 first = at.add(Math.cos(a0) * rad, bh * 0.78, Math.sin(a0) * rad);
             stream(path, across, from, first, now, 34);
-            wrapFrom = path.size();
             int turns = 3, steps = 72;
             for (int i = 1; i <= steps; i++) {
                 double s = (double) i / steps;
                 double a = a0 + s * turns * Math.PI * 2;
                 double y = bh * (0.78 - 0.62 * s) + 0.03 * Math.sin(a * 2 + tw);
-                double rr = rad * (1 + 0.04 * Math.sin(now * 0.2 + s * 9));
-                path.add(at.add(Math.cos(a) * rr, y, Math.sin(a) * rr));
-                across.add(new Vec3(0, 1, 0).scale(0.8));
+                path.add(at.add(Math.cos(a) * rad, y, Math.sin(a) * rad));
+                across.add(new Vec3(0, 1, 0));
             }
         } else {
             stream(path, across, from, r.end, now, 40);
-            wrapFrom = path.size();
         }
 
         double total = 0;
-        double[] at_ = new double[path.size()];
-        for (int i = 1; i < path.size(); i++) at_[i] = total += path.get(i).distanceTo(path.get(i - 1));
-        double head = total * Mth.clamp(age / UNFURL, 0, 1);
-        double tail = 0;
-        if (!hit && age > MISS - 8) head = total * Mth.clamp((MISS - age) / 8, 0, 1);
-
-        if (hit && age > LET_GO) tail = at_[Math.max(0, wrapFrom - 1)] * Mth.clamp((age - LET_GO) / LET_GO_TIME, 0, 1);
-        float alpha = 1;
-        if (hit && age > life - 12) alpha = (float) Mth.clamp((life - age) / 12, 0, 1);
-
-        if (mc.level.random.nextFloat() < 0.6f && head < total && head > 0) {
-            Vec3 h = pointAt(path, at_, head);
-            mc.level.addParticle(ParticleTypes.END_ROD, h.x, h.y, h.z, 0, 0.01, 0);
-        }
-        if (hit && alpha < 1 && wrapFrom < path.size() && mc.level.random.nextFloat() < 0.4f) {
-            Vec3 h = path.get(wrapFrom + mc.level.random.nextInt(path.size() - wrapFrom));
-            mc.level.addParticle(ParticleTypes.END_ROD, h.x, h.y, h.z, 0, 0.03, 0);
-        }
-
-        int a = (int) (alpha * 255);
-        Vec3 prevL = null, prevR = null;
-        double prevV = 0;
-        int prevLight = 0;
-        Vec3 prevN = null;
-        for (int i = 0; i < path.size(); i++) {
-            if (at_[i] > head) break;
-            if (at_[i] < tail) { prevL = null; continue; }
-            Vec3 p = path.get(i);
-            Vec3 t = path.get(Math.min(path.size() - 1, i + 1)).subtract(path.get(Math.max(0, i - 1))).normalize();
-            Vec3 w = across.get(i);
-
-            w = w.subtract(t.scale(w.dot(t)));
-            if (w.lengthSqr() < 1e-6) w = t.cross(new Vec3(0, 1, 0));
-            w = w.normalize().scale(WIDTH / 2);
-            Vec3 n = t.cross(w).normalize();
-            Vec3 l = p.subtract(w), rr = p.add(w);
-            double v = at_[i] / (WIDTH * 4);
-            BlockPos bp = BlockPos.containing(p);
-            int packed = LevelRenderer.getLightColor(mc.level, bp);
-
-            int light = LightTexture.pack(Math.max(LightTexture.block(packed), 9), LightTexture.sky(packed));
-            if (prevL != null) {
-                vertex(vc, pose, prevL, 0, prevV, a, prevLight, prevN);
-                vertex(vc, pose, prevR, 1, prevV, a, prevLight, prevN);
-                vertex(vc, pose, rr, 1, v, a, light, n);
-                vertex(vc, pose, l, 0, v, a, light, n);
-            }
-            prevL = l; prevR = rr; prevV = v; prevLight = light; prevN = n;
-        }
+        for (int i = 1; i < path.size(); i++) total += path.get(i).distanceTo(path.get(i - 1));
+        double head = total * shown(r, age);
+        int packed = LevelRenderer.getLightColor(mc.level, BlockPos.containing(at.add(0, 1, 0)));
+        int light = LightTexture.pack(Math.max(LightTexture.block(packed), 9), LightTexture.sky(packed));
+        PennantItemRenderer.ribbonAlong(vc, ps, path, across, head, WIDTH * scale, cam, tint(caster), light);
         return true;
+    }
+
+    /** The pennant's dye (the black pennant of Sinsinger's Talons), or white. */
+    private static int tint(Entity caster) {
+        if (!(caster instanceof LivingEntity le)) return -1;
+        for (net.minecraft.world.item.ItemStack s : new net.minecraft.world.item.ItemStack[] {le.getOffhandItem(), le.getMainHandItem()}) {
+            if (!(s.getItem() instanceof CapturePennantItem)) continue;
+            var dyed = s.get(net.minecraft.core.component.DataComponents.DYED_COLOR);
+            return dyed == null ? -1 : 0xFF000000 | dyed.rgb();
+        }
+        return -1;
     }
 
     private static void stream(List<Vec3> path, List<Vec3> across, Vec3 from, Vec3 to, double now, int steps) {
@@ -177,11 +157,6 @@ public final class PennantRibbons {
         }
     }
 
-    private static Vec3 pointAt(List<Vec3> path, double[] at, double d) {
-        for (int i = 1; i < path.size(); i++) if (at[i] >= d) return path.get(i);
-        return path.get(path.size() - 1);
-    }
-
     private static Vec3 tip(Minecraft mc, Entity e, float pt) {
         if (e == mc.player && mc.options.getCameraType().isFirstPerson()) {
             Vec3 eye = e.getEyePosition(pt), look = e.getViewVector(pt);
@@ -200,8 +175,4 @@ public final class PennantRibbons {
         return e.getPosition(pt).add(0, e.getBbHeight() * 0.62 + 0.9, 0).add(right.scale(0.4)).add(fwd.scale(0.9));
     }
 
-    private static void vertex(VertexConsumer vc, PoseStack.Pose pose, Vec3 p, float u, double v, int a, int light, Vec3 n) {
-        vc.addVertex(pose, (float) p.x, (float) p.y, (float) p.z).setColor(255, 255, 255, a).setUv(u, (float) v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, (float) n.x, (float) n.y, (float) n.z);
-    }
 }

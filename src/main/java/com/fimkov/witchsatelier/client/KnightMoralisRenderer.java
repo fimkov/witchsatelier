@@ -134,9 +134,9 @@ public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEnti
             float hold = 1 - Math.min(1, bind);
             if (hold > 0 && e.getOffhandItem().getItem() instanceof com.fimkov.witchsatelier.item.artifact.CapturePennantItem) {
                 ModelPart arm = e.isLeftHanded() ? rightArm : leftArm;
-                arm.xRot = Mth.lerp(hold, arm.xRot, -0.2f);
+                arm.xRot = Mth.lerp(hold, arm.xRot, com.fimkov.witchsatelier.client.PennantItemRenderer.ARM_X);
                 arm.yRot = Mth.lerp(hold, arm.yRot, 0);
-                arm.zRot = Mth.lerp(hold, arm.zRot, 0);
+                arm.zRot = Mth.lerp(hold, arm.zRot, com.fimkov.witchsatelier.client.PennantItemRenderer.armZ(!e.isLeftHanded()));
             }
 
             if (e.deathTime > 0) {

@@ -51,7 +51,7 @@ final class KnightShots {
             out.add(new VisualCheck.Shot("film_" + n + "_cast", 10, l -> stage(l, look), castEye, 180, 8, false, 210,
                     (l, t) -> { camera(l, t, 210, 48, castEye, 8); cast(l, t); }));
         }
-        for (int ps = 1; ps <= 3; ps++) out.addAll(pennant(ps));
+        out.addAll(pennant());
         // the rites last: each plays to its end before the next shot sets its scene
         for (int lk = 1; lk <= KnightUniform.LOOKS; lk++) out.add(rite(lk));
         return out;
@@ -127,16 +127,16 @@ final class KnightShots {
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // the capture pennant, in each style of PennantItemRenderer
+    // the capture pennant
 
     private static net.minecraft.world.item.ItemStack heldBefore = net.minecraft.world.item.ItemStack.EMPTY;
 
-    private static List<VisualCheck.Shot> pennant(int style) {
+    private static List<VisualCheck.Shot> pennant() {
         List<VisualCheck.Shot> out = new ArrayList<>();
-        String n = "pennant_" + style;
+        String n = "pennant";
         Vec3 near = new Vec3(1.3, B.getY() + 2.0, 3.4);
         out.add(new VisualCheck.Shot(n + "_knight", 40, l -> {
-            stagePennant(l, style);
+            stagePennant(l);
             spawn(l, SPOT, 20);
             var drop = new net.minecraft.world.entity.item.ItemEntity(l, 1.7, B.getY() + 1.05, 2.0,
                     new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.CAPTURE_PENNANT.get()));
@@ -146,11 +146,11 @@ final class KnightShots {
             l.addFreshEntity(drop);
         }, near, 165, 12, false));
         Vec3 filmEye = new Vec3(0.8, B.getY() + 2.3, 5.0);
-        out.add(new VisualCheck.Shot("film_" + n + "_knight", 10, l -> stagePennant(l, style), filmEye, 180, 4, false, 230,
+        out.add(new VisualCheck.Shot("film_" + n + "_knight", 10, l -> stagePennant(l), filmEye, 180, 4, false, 230,
                 (l, t) -> { camera(l, t, 230, 62, filmEye, 4); pennantKnight(l, t); if (t >= 227) com.fimkov.witchsatelier.client.PennantItemRenderer.debugLog = false; }));
         Vec3 handEye = new Vec3(0.5, B.getY() + 1 + 1.62, 4.5);
         out.add(new VisualCheck.Shot("film_" + n + "_hand", 10, l -> {
-            stagePennant(l, style);
+            stagePennant(l);
             var p = VisualCheck.player(l.getServer());
             if (p != null) {
                 heldBefore = p.getMainHandItem().copy();
@@ -158,12 +158,14 @@ final class KnightShots {
                         new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.CAPTURE_PENNANT.get()));
             }
         }, handEye, 180, 0, true, 240, (l, t) -> pennantHand(l, t, 240)));
+        Vec3 bindEye = new Vec3(4.2, B.getY() + 2.4, 3.6);
+        out.add(new VisualCheck.Shot("film_" + n + "_bind", 10, l -> stagePennant(l), bindEye, 135, 8, false, 150,
+                (l, t) -> { camera(l, t, 150, 60, bindEye, 8); pennantBind(l, t); }));
         return out;
     }
 
-    private static void stagePennant(ServerLevel l, int style) {
+    private static void stagePennant(ServerLevel l) {
         stage(l, 2);
-        com.fimkov.witchsatelier.client.PennantItemRenderer.style = style;
     }
 
     /** A knight walks in for three seconds and stops, turns, takes off, sweeps out and back, and lands. */
@@ -194,9 +196,36 @@ final class KnightShots {
         knight.setNoGravity(false);
     }
 
+    private static net.minecraft.world.entity.Mob quarry;
+
+    /** A knight binds a stand-in quarry with its pennant's ribbon, holds it, and the ribbon winds back in. */
+    private static void pennantBind(ServerLevel l, int t) {
+        double ground = B.getY() + 1;
+        if (t == 1) {
+            knight = spawn(l, new Vec3(-1.5, ground, 0.5), -90);
+            quarry = net.minecraft.world.entity.EntityType.VILLAGER.create(l);
+            if (quarry != null) {
+                quarry.moveTo(2.5, ground, 0.5, 90, 0);
+                quarry.setNoAi(true);
+                l.addFreshEntity(quarry);
+            }
+        }
+        if (knight == null || quarry == null) return;
+        place(knight, new Vec3(-1.5, ground, 0.5), -90, true);
+        if (t == 30) {
+            var p = new com.fimkov.witchsatelier.network.Payloads.PennantFx(knight.getId(), quarry.getId(),
+                    (float) quarry.getX(), (float) quarry.getY(), (float) quarry.getZ(), 80);
+            Minecraft.getInstance().execute(() -> com.fimkov.witchsatelier.client.PennantRibbons.add(p));
+        }
+        if (t >= 147) {
+            quarry.discard();
+            quarry = null;
+        }
+    }
+
     private static void debug(int t) {
         com.fimkov.witchsatelier.client.PennantItemRenderer.debugTick = t;
-        com.fimkov.witchsatelier.client.PennantItemRenderer.debugLog = com.fimkov.witchsatelier.client.PennantItemRenderer.style == 3;
+        com.fimkov.witchsatelier.client.PennantItemRenderer.debugLog = true;
     }
 
     /**
@@ -226,7 +255,7 @@ final class KnightShots {
                 mc.options.keyUp.setDown(false);
                 mc.options.setCameraType(CameraType.FIRST_PERSON);
             });
-            if (!heldBefore.isEmpty()) p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, heldBefore);
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, heldBefore);
             heldBefore = net.minecraft.world.item.ItemStack.EMPTY;
             com.fimkov.witchsatelier.client.PennantItemRenderer.debugLog = false;
         }
