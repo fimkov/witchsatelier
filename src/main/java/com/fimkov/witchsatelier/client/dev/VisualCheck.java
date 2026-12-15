@@ -835,6 +835,7 @@ public final class VisualCheck {
         SHOTS.addAll(GearShots.shots());
         SHOTS.addAll(GadgetShots.shots());
         SHOTS.addAll(VaporShots.shots());
+        SHOTS.addAll(PenAnimShots.shots());
         String want = System.getProperty("witchsatelier.visualcheck", "all");
         if (want.equals("all")) {
             SHOTS.removeIf(s -> s.film() > 0 || ItemShots.owns(s));
@@ -1082,6 +1083,7 @@ public final class VisualCheck {
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (DrawScreenShots.owns(now)) DrawScreenShots.clientTick(mc, now, timer);
         if (DrawFilms.owns(now)) DrawFilms.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (PenAnimShots.owns(now)) PenAnimShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (GearShots.owns(now)) GearShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
         if (InkwellShots.owns(now)) InkwellShots.clientTick(mc, now, timer);
@@ -1179,6 +1181,7 @@ public final class VisualCheck {
         WaymarkShots.finish(mc);
         RemoteShots.finish(mc);
         VaporShots.finish(mc);
+        PenAnimShots.finish(mc);
         mc.options.hideGui = !s.firstPerson();
         server.execute(() -> {
             ServerLevel l = server.overworld();

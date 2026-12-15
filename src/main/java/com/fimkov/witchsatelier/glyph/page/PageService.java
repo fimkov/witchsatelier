@@ -85,6 +85,7 @@ public final class PageService {
             LOGGER.debug("[page] stroke rejected: kind={} pen={} hand={} pts={}", kind, supply != null, hand, pts.length);
             return;
         }
+        if (com.fimkov.witchsatelier.glyph.Underwater.refuses(player)) return;
         Witnesses.saw(player);
         double len = strokeLength(pts);
         if (len < 0) return;

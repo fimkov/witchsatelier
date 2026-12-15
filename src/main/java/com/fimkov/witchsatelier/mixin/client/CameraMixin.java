@@ -31,6 +31,12 @@ public abstract class CameraMixin {
             setPosition(com.fimkov.witchsatelier.client.fx.RecruitScene.cameraAt());
             return;
         }
+        if (com.fimkov.witchsatelier.client.PenMotion.debugCamAt != null) {
+            this.detached = true;
+            setRotation(com.fimkov.witchsatelier.client.PenMotion.debugCamYaw, com.fimkov.witchsatelier.client.PenMotion.debugCamPitch);
+            setPosition(com.fimkov.witchsatelier.client.PenMotion.debugCamAt);
+            return;
+        }
         if (!RiteScene.directing()) return;
         this.detached = true;
         setRotation(RiteScene.cameraYaw(), RiteScene.cameraPitch());

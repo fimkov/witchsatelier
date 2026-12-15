@@ -28,6 +28,11 @@ public final class LiveStrokes {
         live.append(p.au(), p.av(), p.rel(), now);
     }
 
+    /** The stroke that player is drawing now, or null. */
+    static LivePreview of(int drawer) {
+        return LIVE.get(drawer);
+    }
+
     static void end(int drawer) {
         LIVE.remove(drawer);
     }

@@ -27,6 +27,7 @@ public final class ItemCanvas {
 
     public static void open(LocalPlayer p) {
         InteractionHand hand = findPage(p);
+        if (hand != null && com.fimkov.witchsatelier.glyph.Underwater.refuses(p)) return;
         if (hand != null) Minecraft.getInstance().setScreen(new PageScreen(hand));
     }
 }

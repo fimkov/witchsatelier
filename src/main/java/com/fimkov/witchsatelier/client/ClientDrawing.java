@@ -229,10 +229,17 @@ public final class ClientDrawing {
         boolean using = mc.screen == null && usingTool(p);
         if (debugHold) return;
         if (!using) {
+            underwaterTold = false;
             if (plane != null) finish();
             return;
         }
         if (plane == null) {
+            if (com.fimkov.witchsatelier.glyph.Underwater.eyesIn(p) && !(p.getUseItem().getItem() instanceof RagItem)) {
+                // no ink takes with the eyes under water: say so once a use, draw nothing
+                if (!underwaterTold) com.fimkov.witchsatelier.glyph.Underwater.refuses(p);
+                underwaterTold = true;
+                return;
+            }
             if (inkTarget(mc) instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) {
                 plane = SurfacePlane.of(bh.getBlockPos(), bh.getDirection());
                 planeBlock = bh.getBlockPos().immutable();
@@ -254,6 +261,8 @@ public final class ClientDrawing {
         }
         if (plane != null && !erasing) stream();
     }
+
+    private static boolean underwaterTold;
 
     private static final StrokeStream STREAM = new StrokeStream();
 

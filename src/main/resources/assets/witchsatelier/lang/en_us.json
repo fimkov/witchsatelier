@@ -22,6 +22,7 @@
   "key.categories.witchsatelier": "Witch's Atelier",
   "key.witchsatelier.close_ring": "Close the ring (cast prepared page)",
   "message.witchsatelier.pen_dry": "The pen is dry — dip it in an inkwell or carry one",
+  "message.witchsatelier.no_drawing_underwater": "Ink will not take under water. Come up to draw.",
   "message.witchsatelier.page_full": "There is no room left on this page",
   "message.witchsatelier.rite_of_forgetting": "The Knights Moralis rub out what you knew of forbidden magic",
   "message.witchsatelier.ring_broken": "The ring is broken — the spell fades",
