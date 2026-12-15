@@ -181,6 +181,19 @@ public final class HatSway {
 
     // ---- wind ----
 
+    private static final Map<LivingEntity, State> WIND = new WeakHashMap<>();
+
+    /**
+     * The wind at someone, in their frame, for other cloth to follow (see MantleCloth): out[0] how far it would lean the
+     * cloth back (a wind in the face is positive), out[1] how far to the side. The same wind the hats feel.
+     */
+    public static void wind(LivingEntity e, float yawRad, float t, float[] out) {
+        State s = WIND.computeIfAbsent(e, k -> new State());
+        wind(s, e, yawRad, t);
+        out[0] = s.windFwd;
+        out[1] = s.windSide;
+    }
+
     private static MethodHandle windX, windZ;
     private static boolean looked;
 

@@ -235,7 +235,7 @@ final class RecruitBinding {
 
         Vec3 neck = herL.add(0, NECK, 0);
         oldHatGoing(mc, ps, buffers, cam, neck, yaw, s);
-        newHat(ps, buffers, cam, neck, yaw, s);
+        newHat(ps, buffers, cam, neck, yaw, s, himE instanceof com.fimkov.witchsatelier.entity.BrimhatEntity b ? b.look() : 2);
 
         VertexConsumer vc = buffers.getBuffer(ink);
         PoseStack.Pose pose = ps.last();
@@ -384,8 +384,10 @@ final class RecruitBinding {
         }
     }
 
-    private static final ResourceLocation BRIM_TEX = ResourceLocation.fromNamespaceAndPath(com.fimkov.witchsatelier.WitchsAtelier.MODID,
-            "textures/models/armor/brimhat_hat.png");
+    /** The new hat comes in the catching Brimhat's own trim, as the bound hat she is given has it. */
+    private static ResourceLocation brimTex(int look) {
+        return ResourceLocation.fromNamespaceAndPath(com.fimkov.witchsatelier.WitchsAtelier.MODID, WitchAttireItem.brimHatTexture(look));
+    }
 
     /** Where the new hat's neck is: in the ring as it forms, falling with its weight, a small bounce on her head. */
     private static Vec3 newHatNeck(Vec3 neck, float s) {
@@ -400,7 +402,7 @@ final class RecruitBinding {
     }
 
     /** The Brimhat's Hat: taking shape out of the ring, then on her head. */
-    private static void newHat(PoseStack ps, MultiBufferSource.BufferSource buffers, Vec3 cam, Vec3 neck, float yaw, float s) {
+    private static void newHat(PoseStack ps, MultiBufferSource.BufferSource buffers, Vec3 cam, Vec3 neck, float yaw, float s, int look) {
         if (s < FORM || eyes) return;
         ModelPart h = head(WitchModels.BRIMHAT_HAT);
         h.getAllParts().forEach(ModelPart::resetPose);
@@ -445,7 +447,7 @@ final class RecruitBinding {
         // landing: a squash and back
         float squash = s < LAND ? 1 : 1 - 0.1f * (float) (Math.exp(-7 * (s - LAND)) * Math.cos(11 * (s - LAND)));
         float appear = smoother(seg(s, FORM, FORM + 0.3f));
-        hatAt(ps, buffers, cam, h, BRIM_TEX, newHatNeck(neck, s), yaw, 0, 0, squash, appear);
+        hatAt(ps, buffers, cam, h, brimTex(look), newHatNeck(neck, s), yaw, 0, 0, squash, appear);
     }
 
     // the ink ------------------------------------------------------------------------------------------------------
