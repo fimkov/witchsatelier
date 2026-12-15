@@ -82,7 +82,7 @@ public final class BookHands {
     }
 
     /** The arm with its hand at {@code hand} (eye space), coming from the shoulder; {@code roll} turns it about itself. */
-    private static void arm(PoseStack ps, MultiBufferSource buf, int light, AbstractClientPlayer p, HumanoidArm side,
+    static void arm(PoseStack ps, MultiBufferSource buf, int light, AbstractClientPlayer p, HumanoidArm side,
                             Vector3f hand, Vector3f shoulder, float roll) {
         Vector3f d = new Vector3f(hand).sub(shoulder).normalize();
         Vector3f toEye = new Vector3f(hand).negate().normalize();

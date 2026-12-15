@@ -373,101 +373,14 @@ public final class DrawSurface {
 
     // ---- hands ----------------------------------------------------------------------------------------------------
 
-    /**
-     * The hand that holds the thing at its left edge: the player's own arm from below at the left, the thumb laid over the
-     * face and the tips of the curled fingers showing round the edge under it, all in the skin's own hand pixels.
-     */
-    static void holdingHand(GuiGraphics g, float edgeX, float edgeY, float r, int w, int h) {
-        float dx = 0.5f, dy = -1, len = (float) Math.hypot(dx, dy);
-        arm(g, false, edgeX - r * 0.1f, edgeY + r * 0.16f, dx / len, dy / len, r * 0.95f, 420, -25, w, h);
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) return;
-        PlayerSkin skin = mc.player.getSkin();
-        boolean slim = skin.model() == PlayerSkin.Model.SLIM;
-        // the left hand's front face, its lowest four rows: the hand itself
-        int hu = 36, hv = 60, hw = slim ? 3 : 4;
-        float fw = r * 0.085f;
-        for (int i = 0; i < 3; i++) {
-            // fingertips curled round the edge, one under another below the thumb
-            finger(g, skin.texture(), hu, hv, hw, edgeX - fw * 0.4f, edgeY + fw * (1.1f + i * 1.05f), fw * 1.5f, fw, -4 + i * 6);
-        }
-        finger(g, skin.texture(), hu, hv, hw, edgeX - fw * 0.6f, edgeY - fw * 0.1f, r * 0.21f, fw * 1.15f, -28);
+    /** The hand that holds the thing by its edge at ({@code edgeX}, {@code edgeY}): the player's whole arm from below. */
+    static void holdingHand(GuiGraphics g, float edgeX, float edgeY, int w, int h) {
+        DrawArms.holding(g, edgeX, edgeY, w, h);
     }
 
-    /** One finger or the thumb: a block of the skin's hand pixels with a dark outline, from (x, y) along {@code deg}. */
-    private static void finger(GuiGraphics g, ResourceLocation skin, int u, int v, int uw, float x, float y, float len, float wide, float deg) {
-        PoseStack ps = g.pose();
-        ps.pushPose();
-        ps.translate(x, y, 440);
-        ps.mulPose(Axis.ZP.rotationDegrees(deg));
-        RenderSystem.enableBlend();
-        RenderSystem.disableDepthTest();
-        int l = Math.round(len), half = Math.max(1, Math.round(wide / 2));
-        g.fill(-1, -half - 1, l + 1, half + 1, 0xFF2A1C14);
-        g.blit(skin, 0, -half, l, half * 2, u, v, uw, 4, 64, 64);
-        // the nail: a lighter block at the tip
-        int nail = Math.max(1, Math.round(wide * 0.35f));
-        g.fill(l - nail - 1, -half + 1, l - 1, half - 1, 0x40FFFFFF);
-        ps.popPose();
-        RenderSystem.enableDepthTest();
-    }
-
-    /** The pen hand: the player's right arm coming in from the lower right, its hand on the pen at the cursor. */
-    static void penHand(GuiGraphics g, float tipX, float tipY, float penScale, float r, int w, int h) {
-        // the pen lies from its nib at the cursor down to the right; the fist closes on it just behind the nib
-        float gx = tipX + 16 * penScale * 0.3f, gy = tipY + 16 * penScale * 0.3f;
-        float sx = w * 1.02f + (tipX - w / 2f) * 0.3f, sy = h * 1.3f;
-        float dx = gx - sx, dy = gy - sy, len = (float) Math.hypot(dx, dy);
-        arm(g, true, gx, gy, dx / len, dy / len, r * 0.95f, 420, 35, w, h);
-    }
-
-    private static void arm(GuiGraphics g, boolean right, float hx, float hy, float dirX, float dirY, float scale, float z, float twist, int w, int h) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) return;
-        AbstractClientPlayer p = mc.player;
-        PlayerRenderer pr = (PlayerRenderer) mc.getEntityRenderDispatcher().<AbstractClientPlayer>getRenderer(p);
-        PlayerModel<AbstractClientPlayer> model = pr.getModel();
-        boolean slim = p.getSkin().model() == PlayerSkin.Model.SLIM;
-        ModelPart armPart = right ? model.rightArm : model.leftArm, sleeve = right ? model.rightSleeve : model.leftSleeve;
-        float ex = right ? (slim ? -0.5f : -1f) : (slim ? 0.5f : 1f);
-        PartPose armPose = armPart.storePose(), sleevePose = sleeve.storePose();
-        boolean armVis = armPart.visible, sleeveVis = sleeve.visible;
-        armPart.loadPose(PartPose.ZERO);
-        sleeve.loadPose(PartPose.ZERO);
-        armPart.visible = true;
-
-        PoseStack ps = g.pose();
-        ps.pushPose();
-        ps.translate(hx, hy, z);
-        ps.mulPose(Axis.ZP.rotation((float) Math.atan2(-dirX, dirY)));
-        ps.mulPose(Axis.YP.rotationDegrees(twist));
-        ps.scale(scale, scale, scale);
-        ps.translate(-ex / 16f, -10 / 16f, 0);
-        RenderSystem.enableDepthTest();
-        Lighting.setupForEntityInInventory();
-        ResourceLocation skin = p.getSkin().texture();
-        var buf = g.bufferSource();
-        armPart.render(ps, buf.getBuffer(RenderType.entitySolid(skin)), 0xF000F0, OverlayTexture.NO_OVERLAY);
-        if (sleeveVis) sleeve.render(ps, buf.getBuffer(RenderType.entityTranslucent(skin)), 0xF000F0, OverlayTexture.NO_OVERLAY);
-        g.flush();
-        // the rest of the arm runs on out of sight: the same arm again behind it, drawn out long so only its upper
-        // part, the sleeve, shows past the first
-        float need = (float) Math.hypot(Math.max(hx, w - hx), h - hy) + scale;
-        float stretch = need / (scale * 0.75f);
-        if (stretch > 1) {
-            ps.translate(0, -6 / 16f, -0.4f / 16f);
-            ps.translate(0, 10 / 16f, 0);
-            ps.scale(0.97f, stretch, 0.97f);
-            ps.translate(0, -10 / 16f, 0);
-            armPart.render(ps, buf.getBuffer(RenderType.entitySolid(skin)), 0xF000F0, OverlayTexture.NO_OVERLAY);
-            if (sleeveVis) sleeve.render(ps, buf.getBuffer(RenderType.entityTranslucent(skin)), 0xF000F0, OverlayTexture.NO_OVERLAY);
-        }
-        g.flush();
-        Lighting.setupFor3DItems();
-        ps.popPose();
-        armPart.loadPose(armPose);
-        sleeve.loadPose(sleevePose);
-        armPart.visible = armVis;
+    /** The pen arm, the nib at the cursor. */
+    static void penHand(GuiGraphics g, ItemStack pen, float tipX, float tipY, boolean down, float lean, float shown, int w, int h) {
+        DrawArms.pen(g, pen, tipX, tipY, down, lean, shown, w, h);
     }
 
     // ---- ink ------------------------------------------------------------------------------------------------------

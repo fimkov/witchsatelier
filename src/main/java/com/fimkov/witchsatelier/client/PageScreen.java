@@ -275,8 +275,8 @@ public class PageScreen extends Screen {
             if (!k.book()) DrawSurface.underPage(g, texLoc, cx, cy, r, Math.min(6, Math.max(0, pageCount() - 1 - page) / 3));
             g.blit(texLoc, Math.round(cx - r), Math.round(cy - r), size, size, 0, 0, 256, 256, 256, 256);
             if (k.book()) {
-                holdX = width / 2f - 2 * r;
-                holdY = cy + r * 0.72f;
+                holdX = width / 2f - 1.97f * r;
+                holdY = cy + r * 0.66f;
             } else if (sheet == null) {
                 holdX = cx - r * (k.round ? 0.94f : 1f);
                 holdY = cy + r * (k.round ? 0.34f : 0.55f);
@@ -336,7 +336,7 @@ public class PageScreen extends Screen {
         }
         g.flush();
         g.pose().popPose();
-        if (!Float.isNaN(holdX)) DrawSurface.holdingHand(g, holdX, holdY, r, width, height);
+        if (!Float.isNaN(holdX)) DrawSurface.holdingHand(g, holdX, holdY, width, height);
         if (guideButton) renderGuideButton(g, k, cx, cy, r, mouseX, mouseY);
         updateLean(mouseX);
         if (erasing) renderRubCursor(g, mouseX, mouseY, r, 1);
@@ -1119,16 +1119,8 @@ public class PageScreen extends Screen {
     private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY) {
         ItemStack pen = pen();
         if (pen.isEmpty()) return;
-        float scale = 2.2f;
         float press = drawing ? 1.5f : 0f;
-        DrawSurface.penHand(g, mouseX + press, mouseY + press, scale, radius(), width, height);
-        g.pose().pushPose();
-        g.pose().translate(mouseX + press, mouseY + press, 300);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(-lean * 8f));
-        g.pose().scale(scale, scale, 1);
-        g.pose().translate(-0.5f, -15.5f, 0);
-        g.renderItem(pen, 0, 0);
-        g.pose().popPose();
+        DrawSurface.penHand(g, pen, mouseX + press, mouseY + press, drawing, lean, shown(), width, height);
     }
 
     /** The rag's radius in page units: the wheel sizes it (Shift, or with the rag down), kept from screen to screen. */
