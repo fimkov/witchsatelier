@@ -56,7 +56,7 @@ A 2.0 server needs 2.0 clients: older clients are turned away when they join.
 - Reinforced soles for sylph shoes, with the recipe and the wider sole to draw on. Shoes that had them keep flying; their glyph is judged on the one sole shape. Shoes still fly at most 20 blocks a second: 7.5 for any glyph, up to 6.25 more for a neat one and up to 6.25 more from the habit of the wind.
 
 ### Fixes
-- Stolen Breath now drowns creatures on dry land; the undead, who do not breathe, are spared.
+- Stolen Breath and the Water Cage now drown creatures over dry land, and a Whirlpool keeps taking breath from one flung above the surface; the undead, who do not breathe, are spared Stolen Breath.
 - Witch attire gives no bonuses, and its tooltip no longer says it makes you stronger.
 - Blocks raised by spells and the Tent Staff, Raincleaver pockets and Vapor Bubble water are saved with the world and put back after a crash, instead of standing for good. Conjured blocks drop nothing when broken, and stay conjured when a piston pushes them.
 - Claim mods are asked before ink is drawn or rubbed out, a window opens a gap, a Tent Staff raises its dome, or a drawing sheet is drawn on or picked up.
