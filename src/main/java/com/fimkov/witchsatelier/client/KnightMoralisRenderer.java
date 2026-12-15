@@ -129,6 +129,16 @@ public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEnti
 
             cast(e, s, pt);
 
+            // the pennant hand stays on the staff, which stands plumb beside the knight (PennantItemRenderer), except
+            // while it points the binding light
+            float hold = 1 - Math.min(1, bind);
+            if (hold > 0 && e.getOffhandItem().getItem() instanceof com.fimkov.witchsatelier.item.artifact.CapturePennantItem) {
+                ModelPart arm = e.isLeftHanded() ? rightArm : leftArm;
+                arm.xRot = Mth.lerp(hold, arm.xRot, -0.2f);
+                arm.yRot = Mth.lerp(hold, arm.yRot, 0);
+                arm.zRot = Mth.lerp(hold, arm.zRot, 0);
+            }
+
             if (e.deathTime > 0) {
                 float d = Math.min(1, (e.deathTime + pt) / 10f);
                 d = d * d * (3 - 2 * d);

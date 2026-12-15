@@ -145,9 +145,9 @@ final class KnightShots {
             drop.setDeltaMovement(Vec3.ZERO);
             l.addFreshEntity(drop);
         }, near, 165, 12, false));
-        Vec3 filmEye = new Vec3(0.0, B.getY() + 2.7, 6.5);
+        Vec3 filmEye = new Vec3(0.8, B.getY() + 2.3, 5.0);
         out.add(new VisualCheck.Shot("film_" + n + "_knight", 10, l -> stagePennant(l, style), filmEye, 180, 4, false, 230,
-                (l, t) -> { camera(l, t, 230, 50, filmEye, 4); pennantKnight(l, t); }));
+                (l, t) -> { camera(l, t, 230, 62, filmEye, 4); pennantKnight(l, t); if (t >= 227) com.fimkov.witchsatelier.client.PennantItemRenderer.debugLog = false; }));
         Vec3 handEye = new Vec3(0.5, B.getY() + 1 + 1.62, 4.5);
         out.add(new VisualCheck.Shot("film_" + n + "_hand", 10, l -> {
             stagePennant(l, style);
@@ -166,36 +166,45 @@ final class KnightShots {
         com.fimkov.witchsatelier.client.PennantItemRenderer.style = style;
     }
 
-    /** A knight walks in, stops, takes off, sweeps out and back, and lands. */
+    /** A knight walks in for three seconds and stops, turns, takes off, sweeps out and back, and lands. */
     private static void pennantKnight(ServerLevel l, int t) {
+        debug(t);
         double ground = B.getY() + 1;
-        if (t == 1) knight = spawn(l, new Vec3(-3.5, ground, 0.5), -90);
+        // walking right to left, so the pennant hand (its left) is the side toward the camera
+        if (t == 1) knight = spawn(l, new Vec3(3.5, ground, 0.5), 90);
         if (knight == null) return;
         double x = knight.getX();
-        if (t < 90) {
-            if (t >= 15 && t < 55) x += 0.09;
-            float yaw = t < 60 ? -90 : -90 + 60 * ease((t - 60) / 15f);
+        if (t < 100) {
+            if (t >= 15 && t < 75) x -= 0.09;
+            float yaw = t < 80 ? 90 : 90 - 60 * ease((t - 80) / 15f);
             place(knight, new Vec3(x, ground, 0.5), yaw, true);
             return;
         }
-        if (t == 90) knight.setNoGravity(true);
+        if (t == 100) knight.setNoGravity(true);
         if (t < 200) {
-            float u = (t - 90) / 110f;
+            float u = (t - 100) / 100f;
             float ang = Mth.TWO_PI * ease(u);
-            double px = 0.1 + 3.0 * Mth.sin(ang), pz = 0.5 - 2.5 * (1 - Mth.cos(ang)), py = ground + 1.8 * Mth.sin(Mth.PI * ease(u));
+            double x0 = -1.9;
+            double px = x0 + 3.0 * Mth.sin(ang), pz = 0.5 - 2.5 * (1 - Mth.cos(ang)), py = ground + 1.8 * Mth.sin(Mth.PI * ease(u));
             double dx = 3.0 * Mth.cos(ang), dz = -2.5 * Mth.sin(ang);
             place(knight, new Vec3(px, py, pz), (float) Math.toDegrees(Math.atan2(-dx, dz)), false);
             return;
         }
-        place(knight, new Vec3(0.1, ground, 0.5), knight.getYRot(), true);
+        place(knight, new Vec3(-1.9, ground, 0.5), knight.getYRot(), true);
         knight.setNoGravity(false);
     }
 
+    private static void debug(int t) {
+        com.fimkov.witchsatelier.client.PennantItemRenderer.debugTick = t;
+        com.fimkov.witchsatelier.client.PennantItemRenderer.debugLog = com.fimkov.witchsatelier.client.PennantItemRenderer.style == 3;
+    }
+
     /**
-     * The witch holds the pennant: stands, walks forward and stops (first person), then the camera goes round to the
-     * front and they walk and stop again.
+     * The witch holds the pennant and really walks (the forward key held, so the view bobs and the legs swing): in
+     * first person she stands, walks for three seconds and stops; then from the front in third person, the same.
      */
     private static void pennantHand(ServerLevel l, int t, int film) {
+        debug(t);
         var p = VisualCheck.player(l.getServer());
         Minecraft mc = Minecraft.getInstance();
         if (p == null) return;
@@ -205,15 +214,21 @@ final class KnightShots {
             p.onUpdateAbilities();
             mc.execute(() -> mc.options.fov().set(70));
         }
-        double z = p.getZ();
-        if ((t >= 50 && t < 100) || (t >= 150 && t < 195)) z -= 0.11;
-        p.teleportTo(l, 0.5, ground, z, 180, t < 120 ? 0 : 10);
-        p.setDeltaMovement(Vec3.ZERO);
+        boolean walking = (t >= 30 && t < 90) || (t >= 150 && t < 210);
+        mc.execute(() -> mc.options.keyUp.setDown(walking));
+        if (t <= 2 || t == 120) {
+            p.teleportTo(l, 0.5, ground, 4.5, 180, t < 120 ? 0 : 10);
+            p.setDeltaMovement(Vec3.ZERO);
+        }
         if (t == 120) mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
         if (t >= film - 3) {
-            mc.execute(() -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+            mc.execute(() -> {
+                mc.options.keyUp.setDown(false);
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+            });
             if (!heldBefore.isEmpty()) p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, heldBefore);
             heldBefore = net.minecraft.world.item.ItemStack.EMPTY;
+            com.fimkov.witchsatelier.client.PennantItemRenderer.debugLog = false;
         }
     }
 

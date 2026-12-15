@@ -65,6 +65,17 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
         super(Minecraft.getInstance().getBlockEntityRenderDispatcher(), Minecraft.getInstance().getEntityModels());
     }
 
+    /** For the visual check: log the staff's angle from the vertical once each tick of {@link #debugTick}. */
+    public static volatile boolean debugLog;
+    public static volatile int debugTick;
+    private static final Map<String, Integer> LOGGED = new java.util.HashMap<>();
+
+    /**
+     * The staff: its foot at 0, its top at {@code STAFF_TOP} (texels), tall enough that the banner flies above the
+     * holder's head (so it never hides their face from the side); the hand grips it about a quarter of the way up.
+     */
+    private static final float STAFF_FOOT = 2, STAFF_TOP = 54, GRIP = 13;
+
     @Override
     public void renderByItem(ItemStack stack, ItemDisplayContext ctx, PoseStack ps, MultiBufferSource buffers, int light, int overlay) {
         Minecraft mc = Minecraft.getInstance();
@@ -75,9 +86,123 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
             unfurled = 1 - mc.player.getCooldowns().getCooldownPercent(stack.getItem(), pt);
         int st = Mth.clamp(style, 1, 3);
         boolean left = ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || ctx == ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
+        LivingEntity who = ctx.firstPerson() ? mc.player : holder;
 
         ps.pushPose();
-        // drawn in code, so the left hand needs its own mirror: the display transform only mirrors a model's pose
+        // the pennant's own frame: its foot at the origin, the staff up +y, +z the holder's forward, +x their left;
+        // in texels. In the hand of someone in the world it stands in the world, plumb, beside them; in first person
+        // it stands upright at the side of the view
+        String where;
+        if (ctx.firstPerson() && who != null) {
+            firstPersonFrame(ps, mc, left, pt);
+            where = "1p";
+        } else if (!ctx.firstPerson() && who != null && who.deathTime == 0 && worldFrame(ps, who, left, pt)) {
+            where = who instanceof net.minecraft.world.entity.player.Player ? "3p" : "knight";
+        } else {
+            handFrame(ps, ctx, left);
+            where = "hand";
+        }
+        PoseStack.Pose pose = ps.last();
+        if (debugLog) logAngle(pose, where, who);
+
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX));
+        // the texture's staff is 32 texels long: the lower part and the upper part each take their own run of it
+        staff(vc, pose, STAFF_FOOT, STAFF_FOOT + 24, light, overlay);
+        staff(vc, pose, STAFF_FOOT + 24, STAFF_TOP, light, overlay);
+        // the ring at the foot, standing across the staff's foot
+        ps.pushPose();
+        ps.mulPose(Axis.YP.rotationDegrees(90));
+        extrude(vc, ps.last(), 16, 14, 5, 5, -2.5f, -0.5f, 1, light, overlay);
+        ps.popPose();
+
+        DyedItemColor dyed = stack.get(DataComponents.DYED_COLOR);
+        int tint = dyed == null ? -1 : 0xFF000000 | dyed.rgb();
+        float outer = left ? 1 : -1;
+        if (st == 3) {
+            // the crossbar along the holder's forward, the banner hanging from it on the outer side, edge-on to them
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(90));
+            extrude(vc, ps.last(), 34, 0, 13, 7, -6.5f, STAFF_TOP - 4, 2, light, overlay);
+            ps.popPose();
+            if (unfurled > 0.04f)
+                gonfalon(vc, pose, who, ctx.firstPerson(), left, outer * 1.6f, STAFF_TOP - 2, time, pt, unfurled, tint, light, overlay);
+        } else {
+            // the first two styles keep their earlier cloth, turned to stream behind
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(90));
+            ps.translate(0, STAFF_TOP - 24, 0);
+            PoseStack.Pose p2 = ps.last();
+            if (st == 1) {
+                extrude(vc, p2, 16, 0, 7, 11, -3.5f, 24, 1, light, overlay);
+                ps.pushPose();
+                ps.mulPose(Axis.YP.rotationDegrees(90));
+                extrude(vc, ps.last(), 16, 0, 7, 11, -3.5f, 24, 1, light, overlay);
+                ps.popPose();
+            } else {
+                extrude(vc, p2, 24, 0, 9, 13, -4.5f, 22, 1, light, overlay);
+            }
+            if (unfurled > 0.04f) {
+                int slot = (ctx.firstPerson() ? 2 : 0) + (left ? 1 : 0);
+                List<Cloth> cloths = CLOTHS[st - 1];
+                for (int i = 0; i < cloths.size(); i++)
+                    cloth(vc, p2, cloths.get(i), who, slot * 4 + i, ctx.firstPerson(), time, unfurled, tint, light, overlay);
+            }
+            ps.popPose();
+        }
+        ps.popPose();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // where it stands
+
+    /**
+     * Stands the pennant in the world beside its holder, as a standard bearer holds a staff: plumb, its foot level
+     * with their feet, at their side a hand's width forward, turned with their body. The pose given is thrown away
+     * (it follows the swinging arm); the arm is posed to reach the staff instead ({@link #poseArms}). False where the
+     * pose given is not in the world about the camera (a figure in a screen), so the caller keeps to the hand.
+     */
+    private static boolean worldFrame(PoseStack ps, LivingEntity who, boolean left, float pt) {
+        Minecraft mc = Minecraft.getInstance();
+        Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+        Vec3 at = who.getPosition(pt);
+        float yaw = Mth.rotLerp(pt, who.yBodyRotO, who.yBodyRot) * Mth.DEG_TO_RAD;
+        float scale = who.getScale();
+        double side = (left ? 6 : -6) / 16.0 * scale, fwd = 2 / 16.0 * scale;
+        double lx = Mth.cos(yaw), lz = Mth.sin(yaw), fx = -Mth.sin(yaw), fz = Mth.cos(yaw);
+        float rx = (float) (at.x + lx * side + fx * fwd - cam.x), ry = (float) (at.y - cam.y), rz = (float) (at.z + lz * side + fz * fwd - cam.z);
+        Vector3f hand = ps.last().pose().transformPosition(0.5f, 0.5f, 0.5f, new Vector3f());
+        if (hand.distanceSquared(rx, ry + GRIP / 16f * scale, rz) > 2.5f * 2.5f) return false;
+        ps.last().pose().identity().translate(rx, ry, rz).rotateY(-yaw).scale(scale / 16f);
+        ps.last().normal().identity().rotateY(-yaw);
+        return true;
+    }
+
+    /**
+     * First person: upright at the side of the view, a quarter of the way in from its edge, from below the bottom up to
+     * the finial in the top third, square to the screen, turned a little so the banner shows nearly edge-on. It moves
+     * with the view's bob as vanilla's held items do, and with nothing else.
+     */
+    private static void firstPersonFrame(PoseStack ps, Minecraft mc, boolean left, float pt) {
+        Matrix4f m = new Matrix4f();
+        if (mc.options.bobView().get() && mc.getCameraEntity() instanceof net.minecraft.world.entity.player.Player player) {
+            float f = player.walkDist - player.walkDistO;
+            float f1 = -(player.walkDist + f * pt);
+            float f2 = Mth.lerp(pt, player.oBob, player.bob);
+            m.translate(Mth.sin(f1 * Mth.PI) * f2 * 0.5f, -Math.abs(Mth.cos(f1 * Mth.PI) * f2), 0);
+            m.rotateZ(Mth.sin(f1 * Mth.PI) * f2 * 3.0f * Mth.DEG_TO_RAD);
+            m.rotateX(Math.abs(Mth.cos(f1 * Mth.PI - 0.2f) * f2) * 5.0f * Mth.DEG_TO_RAD);
+        }
+        float k = 0.020f;
+        m.translate(left ? -0.56f : 0.56f, -0.95f, -1.0f);
+        // edge-on is along the line of sight to it (about 29 degrees off straight ahead); turned 7 degrees from that
+        m.rotateY(Mth.PI + (left ? 1 : -1) * 22 * Mth.DEG_TO_RAD);
+        Matrix4f full = new Matrix4f(m).scale(k);
+        ps.last().pose().set(full);
+        ps.last().normal().set(new org.joml.Matrix3f(m).normal());
+    }
+
+    /** Anywhere else drawn from the hand (a screen's figure, a falling body): the staff along the item's diagonal. */
+    private static void handFrame(PoseStack ps, ItemDisplayContext ctx, boolean left) {
         if (left) {
             ps.translate(1, 0, 0);
             ps.scale(-1, 1, 1);
@@ -88,62 +213,104 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
             ps.scale(0.45f, 0.45f, 0.45f);
         }
         ps.mulPose(Axis.ZP.rotationDegrees(-45));
-        if (!ctx.firstPerson() && holder instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity knight) {
-            // a knight holds it upright at its side whatever its arm does (most of the way: a little of the arm's
-            // swing shows), except when it points the pennant to bind; and it stands taller than they do
-            float bind = Mth.clamp(KnightMotion.of(knight).pos[KnightMotion.BIND], 0, 1);
-            upright(ps, 0.8f * (1 - bind));
-            ps.translate(0, 0.1, 0);
-            ps.scale(1.15f, 1.15f, 1.15f);
-            ps.translate(0, -0.1, 0);
-        }
         ps.scale(1 / 16f, 1 / 16f, 1 / 16f);
-
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX));
-        PoseStack.Pose pose = ps.last();
-        staff(vc, pose, -7, 24, light, overlay);
-        // the ring at the foot, and the finial
-        extrude(vc, pose, 16, 14, 5, 5, -2.5f, -12, 1, light, overlay);
-        switch (st) {
-            case 1 -> {
-                extrude(vc, pose, 16, 0, 7, 11, -3.5f, 24, 1, light, overlay);
-                ps.pushPose();
-                ps.mulPose(Axis.YP.rotationDegrees(90));
-                extrude(vc, ps.last(), 16, 0, 7, 11, -3.5f, 24, 1, light, overlay);
-                ps.popPose();
-            }
-            case 2 -> extrude(vc, pose, 24, 0, 9, 13, -4.5f, 22, 1, light, overlay);
-            default -> extrude(vc, pose, 34, 0, 13, 7, -6.5f, 20, 2, light, overlay);
-        }
-
-        if (unfurled > 0.04f) {
-            DyedItemColor dyed = stack.get(DataComponents.DYED_COLOR);
-            int tint = dyed == null ? -1 : 0xFF000000 | dyed.rgb();
-            int slot = (ctx.firstPerson() ? 2 : 0) + (left ? 1 : 0);
-            LivingEntity who = ctx.firstPerson() ? mc.player : holder;
-            List<Cloth> cloths = CLOTHS[st - 1];
-            for (int i = 0; i < cloths.size(); i++)
-                cloth(vc, pose, cloths.get(i), who, slot * 4 + i, ctx.firstPerson(), time, unfurled, tint, light, overlay);
-        }
-        ps.popPose();
+        ps.translate(0, -GRIP, 0);
     }
 
+    /** Poses the arm that holds a pennant to reach its staff, and keeps it there however its holder walks. */
+    public static void poseArms(LivingEntity e, net.minecraft.client.model.geom.ModelPart right, net.minecraft.client.model.geom.ModelPart left) {
+        for (net.minecraft.world.InteractionHand hand : net.minecraft.world.InteractionHand.values()) {
+            if (!(e.getItemInHand(hand).getItem() instanceof com.fimkov.witchsatelier.item.artifact.CapturePennantItem)) continue;
+            net.minecraft.world.entity.HumanoidArm side = hand == net.minecraft.world.InteractionHand.MAIN_HAND ? e.getMainArm() : e.getMainArm().getOpposite();
+            net.minecraft.client.model.geom.ModelPart arm = side == net.minecraft.world.entity.HumanoidArm.LEFT ? left : right;
+            arm.xRot = -0.2f;
+            arm.yRot = 0;
+            arm.zRot = 0;
+        }
+    }
+
+    private static void logAngle(PoseStack.Pose pose, String where, LivingEntity who) {
+        int tick = debugTick;
+        String key = where + (who == null ? "" : who.getId());
+        Integer last = LOGGED.get(key);
+        if (last != null && last == tick) return;
+        LOGGED.put(key, tick);
+        Vector3f d = pose.pose().transformDirection(0, 1, 0, new Vector3f()).normalize();
+        double deg = Math.toDegrees(Math.acos(Mth.clamp(d.y, -1, 1)));
+        WitchsAtelier.LOGGER.info("[pennantdbg] t={} where={} angle={}", tick, where, String.format(java.util.Locale.ROOT, "%.2f", deg));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // the banner from the crossbar (style 3): rigid strips of whole texel rows, hinged one under the next
+
+    private static final int ROWS = 9, ROW_TEXELS = 2, BANNER_W = 12;
+
+    private static final class Banner {
+        final float[] phi = new float[ROWS], vel = new float[ROWS];
+        double t = Double.NaN, lx, lz, vx, vz;
+    }
+
+    private static final Map<LivingEntity, Banner[]> BANNERS = new WeakHashMap<>();
+
     /**
-     * Turns the staff toward the world's up about its grip, by {@code amount} (0 to 1). In third person the pose is in
-     * world axes about the camera, so the staff's direction there is its direction in the world.
+     * The banner hangs down from the crossbar in its own plane (the holder's forward and up) and only ever swings in that
+     * plane, so it never turns its face round. Its rows trail back by the air the holder moves through, against the
+     * wind: a little at a walk, up to about 60 degrees in fast flight, each row a critically damped spring, the lower
+     * rows a little slower and trailing a little further, so it curves as it goes and settles without swinging back.
      */
-    private static void upright(PoseStack ps, float amount) {
-        if (amount <= 0) return;
-        PoseStack.Pose p = ps.last();
-        Vector3f grip = p.pose().transformPosition(0, 0.1f, 0, new Vector3f());
-        Vector3f dir = p.pose().transformDirection(0, 1, 0, new Vector3f());
-        if (dir.lengthSquared() < 1e-8f) return;
-        dir.normalize();
-        Quaternionf q = new Quaternionf().rotationTo(dir, new Vector3f(0, 1, 0));
-        q = new Quaternionf().slerp(q, amount);
-        Matrix4f turn = new Matrix4f().translation(grip).rotate(q).translate(-grip.x, -grip.y, -grip.z);
-        p.pose().mulLocal(turn);
-        p.normal().mulLocal(new org.joml.Matrix3f().set(q));
+    private static void gonfalon(VertexConsumer vc, PoseStack.Pose p, LivingEntity who, boolean firstPerson, boolean left, float x,
+                                 float top, double time, float pt, float unfurled, int tint, int light, int overlay) {
+        float[] phi = new float[ROWS];
+        if (who != null) {
+            Banner[] all = BANNERS.computeIfAbsent(who, k -> new Banner[4]);
+            int slot = (firstPerson ? 2 : 0) + (left ? 1 : 0);
+            if (all[slot] == null) all[slot] = new Banner();
+            Banner b = all[slot];
+            Vec3 at = who.getPosition(pt);
+            if (Double.isNaN(b.t) || time < b.t || time - b.t > 10) {
+                b.t = time; b.lx = at.x; b.lz = at.z; b.vx = b.vz = 0;
+            } else if (time > b.t) {
+                double dt = time - b.t;
+                double k = 1 - Math.exp(-dt / 3);
+                b.vx += ((at.x - b.lx) / dt - b.vx) * k;
+                b.vz += ((at.z - b.lz) / dt - b.vz) * k;
+                b.lx = at.x; b.lz = at.z;
+                float yaw = (firstPerson ? who.getViewYRot(pt) : Mth.rotLerp(pt, who.yBodyRotO, who.yBodyRot)) * Mth.DEG_TO_RAD;
+                double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);
+                double[] w = wind(who, time);
+                double back = (b.vx - w[0]) * fx + (b.vz - w[2]) * fz;
+                double target = Math.signum(back) * Math.toRadians(62) * (1 - Math.exp(-Math.abs(back) / 0.6));
+                int steps = (int) Math.min(40, Math.ceil(dt / 0.25));
+                double h = dt / steps;
+                for (int n = 0; n < steps; n++) {
+                    for (int i = 1; i < ROWS; i++) {
+                        double om = (9 - 0.45 * i) / 20.0;
+                        double goal = target * (0.6 + 0.4 * i / (ROWS - 1.0));
+                        double acc = om * om * (goal - b.phi[i]) - 2 * om * b.vel[i];
+                        b.vel[i] += (float) (acc * h);
+                        b.phi[i] += (float) (b.vel[i] * h);
+                    }
+                }
+                b.t = time;
+            }
+            System.arraycopy(b.phi, 0, phi, 0, ROWS);
+        }
+        int rows = Math.max(1, Math.min(ROWS, (int) Math.ceil(ROWS * unfurled)));
+        // the pivot of each row is the middle of its top edge; a row swings about the line across the banner's face
+        float py = top, pz = 0;
+        for (int i = 0; i < rows; i++) {
+            float c = Mth.cos(phi[i]), s = Mth.sin(phi[i]);
+            // down the row and across it, in the banner's plane (y up, z forward); trailing swings the foot back (-z)
+            float dy = -c * ROW_TEXELS, dz = -s * ROW_TEXELS, ay = -s, az = c;
+            float hw = BANNER_W / 2f;
+            float v0 = (32 + i * ROW_TEXELS) * T, v1 = (32 + (i + 1) * ROW_TEXELS) * T, u0 = 32 * T, u1 = (32 + BANNER_W) * T;
+            float tly = py - ay * hw, tlz = pz - az * hw, try_ = py + ay * hw, trz = pz + az * hw;
+            float bly = tly + dy, blz = tlz + dz, bry = try_ + dy, brz = trz + dz;
+            float nx = left ? 1 : -1;
+            quad(vc, p, x, bly, blz, x, bry, brz, x, try_, trz, x, tly, tlz, u0, u1, v1, v0, nx, 0, 0, tint, light, overlay);
+            py += dy;
+            pz += dz;
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------
