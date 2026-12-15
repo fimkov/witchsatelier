@@ -35,6 +35,9 @@ public final class MantleCloth {
         boolean gliding;
         /** How far a Mirror Mantle is drawn round its wearer (see BorrowshadeClient): its sides come round to the front. */
         float wrap;
+        /** Whether the wind blows this cloth, and whether the next step should take up the wearer's place afresh. */
+        boolean windOn, resync;
+        final float[] wind = new float[2];
     }
 
     private static final Map<LivingEntity, State> STATES = new WeakHashMap<>();
@@ -42,9 +45,16 @@ public final class MantleCloth {
     private static final Map<ModelPart, Shape> SHAPE_OF = new WeakHashMap<>();
 
     public static void apply(HumanoidModel<?> m, Shape shape, LivingEntity e, float limbSwing, float amount, float partialTick, float age) {
+        apply(m, shape, e, limbSwing, amount, partialTick, age, false);
+    }
+
+    /** As above; with wind, the cloth also streams with the wind where the wearer stands (as the hats do, see HatSway). */
+    public static void apply(HumanoidModel<?> m, Shape shape, LivingEntity e, float limbSwing, float amount, float partialTick, float age,
+                             boolean wind) {
         if (e == null) return;
         ModelPart[][][] parts = parts(m, shape);
         State s = STATES.computeIfAbsent(e, k -> new State());
+        s.windOn = wind;
         step(s, m, shape, e, limbSwing, amount, partialTick, age);
 
         boolean cowl = shape.hasCowl() && e.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
@@ -59,6 +69,19 @@ public final class MantleCloth {
         Colliders col = Colliders.of(m);
         s.wrap = Mth.clamp(com.fimkov.witchsatelier.client.BorrowshadeClient.wrap(e, partialTick), -0.3f, 1.15f);
         for (int g = 0; g < shape.groups().length; g++) pose(parts[g], shape.groups()[g], s, g, col, age);
+    }
+
+    /**
+     * Throws a wearer's cloth up and out at once, as when it steps out of the air somewhere else: every row is given a push
+     * that the springs then let down, the lower rows most. The jump in place itself is not taken as speed.
+     */
+    public static void kick(LivingEntity e, float lift) {
+        State s = STATES.get(e);
+        if (s == null) return;
+        s.resync = true;
+        for (int g = 0; g < GROUPS; g++)
+            for (int i = 0; i < ROWS; i++) s.vel[g][i] += lift * (0.6f + 0.15f * i);
+        s.sideV += lift * 0.4f;
     }
 
     private static ModelPart[][][] parts(HumanoidModel<?> m, Shape shape) {
@@ -89,6 +112,11 @@ public final class MantleCloth {
                 for (int i = 0; i < shape.groups()[g].lengths().length; i++) s.ang[g][i] = rest(i);
             return;
         }
+        if (s.resync) {
+            s.resync = false;
+            s.lastT = t; s.lx = x; s.ly = y; s.lz = z; s.lastYaw = yaw;
+            return;
+        }
         double dtTicks = t - s.lastT;
         if (dtTicks <= 1e-4) return;
         float dt = (float) Math.min(dtTicks, 4) / 20f;
@@ -106,6 +134,14 @@ public final class MantleCloth {
         boolean glide = e.isFallFlying();
         if (glide && !s.gliding) s.openV = -2.6f;    // the cloak gathers in before it opens
         s.gliding = glide;
+
+        float windBack = 0, windSide = 0;
+        if (s.windOn) {
+            HatSway.wind(e, r, t, s.wind);
+            float gust = 0.75f + 0.25f * Mth.sin(t * 0.05f) * Mth.sin(t * 0.021f + 1.3f);
+            windBack = s.wind[0] * gust;
+            windSide = s.wind[1] * gust;
+        }
 
         int sub = Math.max(1, (int) Math.ceil(dt / 0.01f));
         float h = dt / sub;
@@ -125,7 +161,9 @@ public final class MantleCloth {
                 } else {
                     dyn = Mth.clamp(fwd, -2, 9) * 0.04f * reach
                             + (s.vy < 0 ? Math.min(1.1f, -s.vy * 0.075f) * reach : -Math.min(0.22f, s.vy * 0.035f))
-                            + Mth.sin(t * 0.05f + i) * 0.008f;
+                            + Mth.sin(t * 0.05f + i) * 0.008f
+                            + windBack * 0.9f * reach + Math.abs(windSide) * 0.25f * reach
+                            + (windBack != 0 ? Mth.sin(t * 0.17f - i * 0.8f) * 0.03f * reach : 0);
                 }
                 float goal = rest(i) + grav + dyn * gr.resp();
                 if (i > 0) goal += 0.5f * (a[i - 1] - prevGoal);
@@ -138,7 +176,7 @@ public final class MantleCloth {
                 a[i] = Mth.clamp(a[i], -0.8f, 1.5f);
             }
         }
-        float sideGoal = Mth.clamp(-side * 0.06f - s.turn * 0.0018f, -0.35f, 0.35f) + Mth.sin(limbSwing * 0.6662f) * 0.04f * Math.min(1, amount);
+        float sideGoal = Mth.clamp(-side * 0.06f - s.turn * 0.0018f - windSide * 0.6f, -0.35f, 0.35f) + Mth.sin(limbSwing * 0.6662f) * 0.04f * Math.min(1, amount);
         float ws = Mth.TWO_PI * 1.2f;
         float openGoal = glide ? 1 : 0, wo = Mth.TWO_PI * 1.5f;
         for (int j = 0; j < sub; j++) {
