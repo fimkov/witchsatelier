@@ -15,98 +15,60 @@ final class StrangerData {
     private StrangerData() {}
 
     static final Shape CLOAK_1 = new Shape("stranger_cloak_1", 128, 64, new Group[]{
-            new Group(0f, new float[]{5.6f, 5.6f, 5.6f, 5.6f}, 1f, 1f, true, false, new Col[]{
+            new Group(0f, new float[]{5.6f, 5.6f, 5.6f, 5.4f}, 1f, 1f, true, false, new Col[]{
                     new Col(9f, 0.15f, 1.5708f, 0.08f, 12.15f, 0.95f, 1, new float[]{6.3f, 6.3f, 6.3f, 6.3f}, new int[]{0, 0, 16, 0, 32, 0, 48, 0}),
                     new Col(6.2f, 3f, 0f, 0.05f, 6.2f, 0.28f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{64, 0, 80, 0, 96, 0, 112, 0}),
                     new Col(0f, 3f, 0f, 0.05f, 0f, 0f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{0, 8, 16, 8, 32, 8, 48, 8}),
                     new Col(-6.2f, 3f, 0f, 0.05f, -6.2f, -0.28f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{64, 8, 80, 8, 96, 8, 112, 8}),
                     new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f, 6.3f, 6.3f}, new int[]{0, 16, 16, 16, 32, 16, 48, 16}),
             }),
-            new Group(-0.3f, new float[]{5f}, 1f, 0.35f, true, false, new Col[]{
-                    new Col(10.1f, 0.35f, 1.5708f, 0.3f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{64, 16}),
-                    new Col(6.9333f, 4.1f, 0f, 0.3f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{84, 16}),
-                    new Col(0f, 4.1f, 0f, 0.3f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{101, 16}),
-                    new Col(-6.9333f, 4.1f, 0f, 0.3f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{0, 24}),
-                    new Col(-10.1f, 0.35f, -1.5708f, 0.3f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{17, 24}),
-                    new Col(-6.9333f, -3.4f, 3.1416f, 0.3f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{37, 24}),
-                    new Col(0f, -3.4f, 3.1416f, 0.3f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{54, 24}),
-                    new Col(6.9333f, -3.4f, 3.1416f, 0.3f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{71, 24}),
+            new Group(-0.6f, new float[]{5f}, 1f, 0.35f, true, false, new Col[]{
+                    new Col(10.1f, 0.35f, 1.5708f, 0.14f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{64, 16}),
+                    new Col(6.9333f, 4.1f, 0f, 0.14f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{84, 16}),
+                    new Col(0f, 4.1f, 0f, 0.14f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{101, 16}),
+                    new Col(-6.9333f, 4.1f, 0f, 0.14f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{0, 24}),
+                    new Col(-10.1f, 0.35f, -1.5708f, 0.14f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{17, 24}),
+                    new Col(-6.9333f, -3.4f, 3.1416f, 0.14f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{37, 24}),
+                    new Col(0f, -3.4f, 3.1416f, 0.14f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{54, 24}),
+                    new Col(6.9333f, -3.4f, 3.1416f, 0.14f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{71, 24}),
             }),
     }, new Rigid[]{
             new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 88, 24),
             new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 35),
             new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 31, 35),
-            new Rigid("hood_bag", 2, -4f, 0f, 0.2f, 8f, 6f, 2.2f, 52, 35),
-            new Rigid("hood_rim", 2, -4.5f, -1.1f, -0.4f, 9f, 1.5f, 3.2f, 74, 35),
-            new Rigid("hood_tip", 2, -2f, 6f, 0.6f, 4f, 2f, 1.6f, 100, 35),
-            new Rigid("clasp", 0, -1.2f, 0.6f, -3.7f, 2.4f, 2.4f, 0.6f, 113, 35),
-            new Rigid("tome", 0, -1f, 8.6f, -3.9f, 4f, 5f, 1f, 0, 46),
-            new Rigid("strap", 0, -4.3f, 8f, -2.5f, 8.6f, 1f, 5f, 11, 46),
-    }, new float[]{0f, -0.6f, 4.5f});
-
-    static final Shape CLOAK_2 = new Shape("stranger_cloak_2", 128, 64, new Group[]{
-            new Group(0f, new float[]{6f, 6f, 6f}, 1f, 1f, true, false, new Col[]{
-                    new Col(9f, 0.15f, 1.5708f, 0.08f, 12.15f, 0.95f, 1, new float[]{6.3f, 6.3f, 6.3f}, new int[]{0, 0, 16, 0, 32, 0}),
-                    new Col(6.2f, 3f, 0f, 0.05f, 6.2f, 0.28f, 0, new float[]{6.2f, 6.2f, 6.2f}, new int[]{48, 0, 64, 0, 80, 0}),
-                    new Col(0f, 3f, 0f, 0.05f, 0f, 0f, 0, new float[]{6.2f, 6.2f, 6.2f}, new int[]{96, 0, 112, 0, 0, 8}),
-                    new Col(-6.2f, 3f, 0f, 0.05f, -6.2f, -0.28f, 0, new float[]{6.2f, 6.2f, 6.2f}, new int[]{16, 8, 32, 8, 48, 8}),
-                    new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f, 6.3f}, new int[]{64, 8, 80, 8, 96, 8}),
-            }),
-            new Group(2.4f, new float[]{5.5f}, 1f, 0.5f, true, false, new Col[]{
-                    new Col(11f, 0.35f, 1.5708f, 0.26f, 15.95f, 0.95f, 1, new float[]{9.9f}, new int[]{0, 16}),
-                    new Col(7.5333f, 5f, 0f, 0.26f, 7.5333f, 0.28f, 0, new float[]{7.5333f}, new int[]{23, 16}),
-                    new Col(0f, 5f, 0f, 0.26f, 0f, 0f, 0, new float[]{7.5333f}, new int[]{42, 16}),
-                    new Col(-7.5333f, 5f, 0f, 0.26f, -7.5333f, -0.28f, 0, new float[]{7.5333f}, new int[]{61, 16}),
-                    new Col(-11f, 0.35f, -1.5708f, 0.26f, -15.95f, -0.95f, 1, new float[]{9.9f}, new int[]{80, 16}),
-                    new Col(-7.5333f, -4.3f, 3.1416f, 0.26f, -7.5333f, 0f, 2, new float[]{7.5333f}, new int[]{103, 16}),
-                    new Col(0f, -4.3f, 3.1416f, 0.26f, 0f, 0f, 2, new float[]{7.5333f}, new int[]{0, 24}),
-                    new Col(7.5333f, -4.3f, 3.1416f, 0.26f, 7.5333f, 0f, 2, new float[]{7.5333f}, new int[]{19, 24}),
-            }),
-            new Group(-0.3f, new float[]{4.5f}, 1f, 0.35f, true, false, new Col[]{
-                    new Col(10.1f, 0.35f, 1.5708f, 0.32f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{38, 24}),
-                    new Col(6.9333f, 4.1f, 0f, 0.32f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{58, 24}),
-                    new Col(0f, 4.1f, 0f, 0.32f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{75, 24}),
-                    new Col(-6.9333f, 4.1f, 0f, 0.32f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{92, 24}),
-                    new Col(-10.1f, 0.35f, -1.5708f, 0.32f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{0, 32}),
-                    new Col(-6.9333f, -3.4f, 3.1416f, 0.32f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{20, 32}),
-                    new Col(0f, -3.4f, 3.1416f, 0.32f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{37, 32}),
-                    new Col(6.9333f, -3.4f, 3.1416f, 0.32f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{54, 32}),
-            }),
-    }, new Rigid[]{
-            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 71, 32),
-            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 43),
-            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 31, 43),
-            new Rigid("clasp", 0, -1.2f, 0.4f, -3.7f, 2.4f, 2.4f, 0.6f, 52, 43),
+            new Rigid("bead_l", 0, 4.5f, 3f, -6f, 2f, 2f, 2f, 52, 35),
+            new Rigid("tassel_l", 0, 4.5f, 5f, -5.5f, 2f, 5f, 1f, 61, 35),
+            new Rigid("bead_r", 0, -6.5f, 3f, -6f, 2f, 2f, 2f, 68, 35),
+            new Rigid("tassel_r", 0, -6.5f, 5f, -5.5f, 2f, 5f, 1f, 77, 35),
     }, null);
 
-    static final Shape CLOAK_3 = new Shape("stranger_cloak_3", 128, 64, new Group[]{
-            new Group(0f, new float[]{6.5f, 6.5f, 5.5f, 5f, 4.5f}, 1f, 1f, true, false, new Col[]{
-                    new Col(9f, 0.15f, 1.5708f, 0.08f, 12.15f, 0.95f, 1, new float[]{6.3f, 6.3f}, new int[]{0, 0, 16, 0}),
-                    new Col(6.975f, 3f, 0f, 0.05f, 6.975f, 0.315f, 0, new float[]{4.65f, 4.65f}, new int[]{32, 0, 45, 0}),
-                    new Col(2.325f, 3f, 0f, 0.05f, 2.325f, 0.105f, 0, new float[]{4.65f, 4.65f, 4f, 3f, 2f}, new int[]{58, 0, 71, 0, 84, 0, 95, 0, 104, 0}),
-                    new Col(-2.325f, 3f, 0f, 0.05f, -2.325f, -0.105f, 0, new float[]{4.65f, 4.65f, 4f, 3f, 2f}, new int[]{111, 0, 0, 9, 13, 9, 24, 9, 33, 9}),
-                    new Col(-6.975f, 3f, 0f, 0.05f, -6.975f, -0.315f, 0, new float[]{4.65f, 4.65f}, new int[]{40, 9, 53, 9}),
-                    new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f}, new int[]{66, 9, 82, 9}),
+    static final Shape CLOAK_2 = new Shape("stranger_cloak_2", 128, 64, new Group[]{
+            new Group(0f, new float[]{5.6f, 5.6f, 5.6f, 5.4f}, 1f, 1f, true, false, new Col[]{
+                    new Col(9f, 0.15f, 1.5708f, 0.08f, 12.15f, 0.95f, 1, new float[]{6.3f, 6.3f, 6.3f, 6.3f}, new int[]{0, 0, 16, 0, 32, 0, 48, 0}),
+                    new Col(6.2f, 3f, 0f, 0.05f, 6.2f, 0.28f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{64, 0, 80, 0, 96, 0, 112, 0}),
+                    new Col(0f, 3f, 0f, 0.05f, 0f, 0f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{0, 8, 16, 8, 32, 8, 48, 8}),
+                    new Col(-6.2f, 3f, 0f, 0.05f, -6.2f, -0.28f, 0, new float[]{6.2f, 6.2f, 6.2f, 6.2f}, new int[]{64, 8, 80, 8, 96, 8, 112, 8}),
+                    new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f, 6.3f, 6.3f}, new int[]{0, 16, 16, 16, 32, 16, 48, 16}),
             }),
-            new Group(-0.3f, new float[]{4.5f}, 1f, 0.35f, true, false, new Col[]{
-                    new Col(10.1f, 0.35f, 1.5708f, 0.3f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{98, 9}),
-                    new Col(6.9333f, 4.1f, 0f, 0.3f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{0, 18}),
-                    new Col(0f, 4.1f, 0f, 0.3f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{17, 18}),
-                    new Col(-6.9333f, 4.1f, 0f, 0.3f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{34, 18}),
-                    new Col(-10.1f, 0.35f, -1.5708f, 0.3f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{51, 18}),
-                    new Col(-6.9333f, -3.4f, 3.1416f, 0.3f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{71, 18}),
-                    new Col(0f, -3.4f, 3.1416f, 0.3f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{88, 18}),
-                    new Col(6.9333f, -3.4f, 3.1416f, 0.3f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{105, 18}),
+            new Group(-0.6f, new float[]{5f}, 1f, 0.35f, true, false, new Col[]{
+                    new Col(10.1f, 0.35f, 1.5708f, 0.14f, 14.15f, 0.95f, 1, new float[]{8.1f}, new int[]{64, 16}),
+                    new Col(6.9333f, 4.1f, 0f, 0.14f, 6.9333f, 0.28f, 0, new float[]{6.9333f}, new int[]{84, 16}),
+                    new Col(0f, 4.1f, 0f, 0.14f, 0f, 0f, 0, new float[]{6.9333f}, new int[]{101, 16}),
+                    new Col(-6.9333f, 4.1f, 0f, 0.14f, -6.9333f, -0.28f, 0, new float[]{6.9333f}, new int[]{0, 24}),
+                    new Col(-10.1f, 0.35f, -1.5708f, 0.14f, -14.15f, -0.95f, 1, new float[]{8.1f}, new int[]{17, 24}),
+                    new Col(-6.9333f, -3.4f, 3.1416f, 0.14f, -6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{37, 24}),
+                    new Col(0f, -3.4f, 3.1416f, 0.14f, 0f, 0f, 2, new float[]{6.9333f}, new int[]{54, 24}),
+                    new Col(6.9333f, -3.4f, 3.1416f, 0.14f, 6.9333f, 0f, 2, new float[]{6.9333f}, new int[]{71, 24}),
             }),
     }, new Rigid[]{
-            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 25),
-            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 31, 25),
-            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 62, 25),
-            new Rigid("hood_bag", 2, -4f, 0f, 0.2f, 8f, 6f, 2.2f, 83, 25),
-            new Rigid("hood_rim", 2, -4.5f, -1.1f, -0.4f, 9f, 1.5f, 3.2f, 0, 36),
-            new Rigid("hood_tip", 2, -2f, 6f, 0.6f, 4f, 2f, 1.6f, 26, 36),
-            new Rigid("clasp", 0, -1f, 0.6f, -3.7f, 2f, 2f, 0.6f, 39, 36),
-    }, new float[]{0f, -0.6f, 4.5f});
+            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 88, 24),
+            new Rigid("roof_r", 0, -10.6f, -0.9f, -3.9f, 6.4f, 0.6f, 8.5f, 0, 35),
+            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 31, 35),
+            new Rigid("bead_l", 0, 4.5f, 3f, -6f, 2f, 2f, 2f, 52, 35),
+            new Rigid("tassel_l", 0, 4.5f, 5f, -5.5f, 2f, 5f, 1f, 61, 35),
+            new Rigid("bead_r", 0, -6.5f, 3f, -6f, 2f, 2f, 2f, 68, 35),
+            new Rigid("tassel_r", 0, -6.5f, 5f, -5.5f, 2f, 5f, 1f, 77, 35),
+    }, null);
 
     private static MeshDefinition emptyHumanoid() {
         MeshDefinition mesh = new MeshDefinition();
@@ -125,49 +87,49 @@ final class StrangerData {
         MeshDefinition mesh = emptyHumanoid();
         PartDefinition head = mesh.getRoot().getChild("head");
         PartDefinition hat_root = head.addOrReplaceChild("hat_root", CubeListBuilder.create(), PartPose.offset(0, -8f, 0));
-        PartDefinition brim_core = hat_root.addOrReplaceChild("brim_core", CubeListBuilder.create().texOffs(0, 0).addBox(-5f, 1.5f, -5f, 10f, 1f, 10f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition brim_ring = hat_root.addOrReplaceChild("brim_ring", CubeListBuilder.create(), PartPose.offset(0f, 2.1f, 0f));
-        PartDefinition brim_front = brim_ring.addOrReplaceChild("brim_front", CubeListBuilder.create().texOffs(40, 0).addBox(-10f, 0f, -5f, 20f, 1f, 5f), PartPose.offsetAndRotation(0f, 0f, -5f, 0f, 0, 0f));
-        PartDefinition brim_back = brim_ring.addOrReplaceChild("brim_back", CubeListBuilder.create().texOffs(0, 11).addBox(-10f, 0f, 0f, 20f, 1f, 5f), PartPose.offsetAndRotation(0f, 0f, 5f, 0f, 0, 0f));
-        PartDefinition brim_left = brim_ring.addOrReplaceChild("brim_left", CubeListBuilder.create().texOffs(50, 11).addBox(0f, 0.03f, -6f, 5f, 1f, 12f), PartPose.offsetAndRotation(5f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition brim_right = brim_ring.addOrReplaceChild("brim_right", CubeListBuilder.create().texOffs(84, 11).addBox(-5f, 0.03f, -6f, 5f, 1f, 12f), PartPose.offsetAndRotation(-5f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition cuff = hat_root.addOrReplaceChild("cuff", CubeListBuilder.create().texOffs(0, 24).addBox(-5f, 0.6f, -5f, 10f, 1f, 10f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition crown_0 = hat_root.addOrReplaceChild("crown_0", CubeListBuilder.create().texOffs(40, 24).addBox(-4.5f, -3f, -4.5f, 9f, 3f, 9f), PartPose.offsetAndRotation(0f, 0.6f, 0f, 0f, 0, 0f));
-        PartDefinition crown_1 = crown_0.addOrReplaceChild("crown_1", CubeListBuilder.create().texOffs(76, 24).addBox(-4f, -2f, -4f, 8f, 2f, 8f), PartPose.offsetAndRotation(0f, -3f, 0.1f, -0.05f, 0, 0.02f));
-        PartDefinition crown_2 = crown_1.addOrReplaceChild("crown_2", CubeListBuilder.create().texOffs(0, 36).addBox(-3.5f, -2f, -3.5f, 7f, 2f, 7f), PartPose.offsetAndRotation(0f, -2f, 0f, -0.02f, 0, -0.03f));
-        PartDefinition crown_3 = crown_2.addOrReplaceChild("crown_3", CubeListBuilder.create().texOffs(28, 36).addBox(-3f, -2f, -3f, 6f, 2f, 6f), PartPose.offsetAndRotation(0f, -2f, -0.1f, 0.08f, 0, 0.03f));
-        PartDefinition crown_4 = crown_3.addOrReplaceChild("crown_4", CubeListBuilder.create().texOffs(52, 36).addBox(-2.5f, -2f, -2.5f, 5f, 2f, 5f), PartPose.offsetAndRotation(0f, -2f, -0.1f, 0.16f, 0, 0.02f));
-        PartDefinition crown_5 = crown_4.addOrReplaceChild("crown_5", CubeListBuilder.create().texOffs(72, 36).addBox(-2f, -2f, -2f, 4f, 2f, 4f), PartPose.offsetAndRotation(0f, -2f, 0f, 0.26f, 0, 0.03f));
-        PartDefinition crown_6 = crown_5.addOrReplaceChild("crown_6", CubeListBuilder.create().texOffs(88, 36).addBox(-1.5f, -2f, -1.5f, 3f, 2f, 3f), PartPose.offsetAndRotation(0f, -2f, 0f, 0.38f, 0, 0f));
-        PartDefinition crown_7 = crown_6.addOrReplaceChild("crown_7", CubeListBuilder.create().texOffs(100, 36).addBox(-1f, -1f, -1f, 2f, 1f, 2f), PartPose.offsetAndRotation(0f, -2f, 0f, 0.5f, 0, 0f));
-        PartDefinition fringe_0 = brim_front.addOrReplaceChild("fringe_0", CubeListBuilder.create().texOffs(108, 36).addBox(-4f, 0f, -0.5f, 8f, 7f, 1f), PartPose.offsetAndRotation(0f, 1f, -0.6f, 0f, 0, 0f));
-        PartDefinition fringe_1 = brim_front.addOrReplaceChild("fringe_1", CubeListBuilder.create().texOffs(0, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-9f, 1f, -4.5f, 0f, 0, 0f));
-        PartDefinition fringe_2 = brim_front.addOrReplaceChild("fringe_2", CubeListBuilder.create().texOffs(4, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-6.75f, 1f, -4.5f, 0f, 0, 0f));
-        PartDefinition fringe_3 = brim_front.addOrReplaceChild("fringe_3", CubeListBuilder.create().texOffs(8, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(6.75f, 1f, -4.5f, 0f, 0, 0f));
-        PartDefinition fringe_4 = brim_front.addOrReplaceChild("fringe_4", CubeListBuilder.create().texOffs(12, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(9f, 1f, -4.5f, 0f, 0, 0f));
-        PartDefinition fringe_5 = brim_back.addOrReplaceChild("fringe_5", CubeListBuilder.create().texOffs(16, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-9f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_6 = brim_back.addOrReplaceChild("fringe_6", CubeListBuilder.create().texOffs(20, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-6.75f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_7 = brim_back.addOrReplaceChild("fringe_7", CubeListBuilder.create().texOffs(24, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-4.5f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_8 = brim_back.addOrReplaceChild("fringe_8", CubeListBuilder.create().texOffs(28, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-2.25f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_9 = brim_back.addOrReplaceChild("fringe_9", CubeListBuilder.create().texOffs(32, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(0f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_10 = brim_back.addOrReplaceChild("fringe_10", CubeListBuilder.create().texOffs(36, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(2.25f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_11 = brim_back.addOrReplaceChild("fringe_11", CubeListBuilder.create().texOffs(40, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(4.5f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_12 = brim_back.addOrReplaceChild("fringe_12", CubeListBuilder.create().texOffs(44, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(6.75f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_13 = brim_back.addOrReplaceChild("fringe_13", CubeListBuilder.create().texOffs(48, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(9f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_14 = brim_left.addOrReplaceChild("fringe_14", CubeListBuilder.create().texOffs(52, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(4.5f, 1f, -6.75f, 0f, 0, 0f));
-        PartDefinition fringe_15 = brim_left.addOrReplaceChild("fringe_15", CubeListBuilder.create().texOffs(56, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(4.5f, 1f, -4.5f, 0f, 0, 0f));
-        PartDefinition fringe_16 = brim_left.addOrReplaceChild("fringe_16", CubeListBuilder.create().texOffs(60, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(4.5f, 1f, -2.25f, 0f, 0, 0f));
-        PartDefinition fringe_17 = brim_left.addOrReplaceChild("fringe_17", CubeListBuilder.create().texOffs(64, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(4.5f, 1f, 0f, 0f, 0, 0f));
-        PartDefinition fringe_18 = brim_left.addOrReplaceChild("fringe_18", CubeListBuilder.create().texOffs(68, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(4.5f, 1f, 2.25f, 0f, 0, 0f));
-        PartDefinition fringe_19 = brim_left.addOrReplaceChild("fringe_19", CubeListBuilder.create().texOffs(72, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(4.5f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_20 = brim_left.addOrReplaceChild("fringe_20", CubeListBuilder.create().texOffs(76, 45).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(4.5f, 1f, 6.75f, 0f, 0, 0f));
-        PartDefinition fringe_21 = brim_right.addOrReplaceChild("fringe_21", CubeListBuilder.create().texOffs(80, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-4.5f, 1f, -6.75f, 0f, 0, 0f));
-        PartDefinition fringe_22 = brim_right.addOrReplaceChild("fringe_22", CubeListBuilder.create().texOffs(84, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-4.5f, 1f, -4.5f, 0f, 0, 0f));
-        PartDefinition fringe_23 = brim_right.addOrReplaceChild("fringe_23", CubeListBuilder.create().texOffs(88, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-4.5f, 1f, -2.25f, 0f, 0, 0f));
-        PartDefinition fringe_24 = brim_right.addOrReplaceChild("fringe_24", CubeListBuilder.create().texOffs(92, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-4.5f, 1f, 0f, 0f, 0, 0f));
-        PartDefinition fringe_25 = brim_right.addOrReplaceChild("fringe_25", CubeListBuilder.create().texOffs(96, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-4.5f, 1f, 2.25f, 0f, 0, 0f));
-        PartDefinition fringe_26 = brim_right.addOrReplaceChild("fringe_26", CubeListBuilder.create().texOffs(100, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-4.5f, 1f, 4.5f, 0f, 0, 0f));
-        PartDefinition fringe_27 = brim_right.addOrReplaceChild("fringe_27", CubeListBuilder.create().texOffs(104, 45).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-4.5f, 1f, 6.75f, 0f, 0, 0f));
+        PartDefinition brim_core = hat_root.addOrReplaceChild("brim_core", CubeListBuilder.create().texOffs(0, 0).addBox(-5f, 7.4f, -5f, 10f, 1f, 10f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
+        PartDefinition brim_ring = hat_root.addOrReplaceChild("brim_ring", CubeListBuilder.create(), PartPose.offset(0f, 8f, 0f));
+        PartDefinition brim_front = brim_ring.addOrReplaceChild("brim_front", CubeListBuilder.create().texOffs(40, 0).addBox(-6f, 0f, -1f, 12f, 1f, 1f), PartPose.offsetAndRotation(0f, 0f, -5f, 0f, 0, 0f));
+        PartDefinition brim_back = brim_ring.addOrReplaceChild("brim_back", CubeListBuilder.create().texOffs(66, 0).addBox(-6f, 0f, 0f, 12f, 1f, 1f), PartPose.offsetAndRotation(0f, 0f, 5f, 0f, 0, 0f));
+        PartDefinition brim_left = brim_ring.addOrReplaceChild("brim_left", CubeListBuilder.create().texOffs(92, 0).addBox(0f, 0.03f, -6f, 1f, 1f, 12f), PartPose.offsetAndRotation(5f, 0f, 0f, 0f, 0, 0f));
+        PartDefinition brim_right = brim_ring.addOrReplaceChild("brim_right", CubeListBuilder.create().texOffs(0, 13).addBox(-1f, 0.03f, -6f, 1f, 1f, 12f), PartPose.offsetAndRotation(-5f, 0f, 0f, 0f, 0, 0f));
+        PartDefinition crown_0 = hat_root.addOrReplaceChild("crown_0", CubeListBuilder.create().texOffs(26, 13).addBox(-5f, -6f, -5f, 10f, 6f, 10f), PartPose.offsetAndRotation(0f, 8f, 0f, 0f, 0, 0f));
+        PartDefinition crown_1 = crown_0.addOrReplaceChild("crown_1", CubeListBuilder.create().texOffs(66, 13).addBox(-4.5f, -2f, -4.5f, 9f, 2f, 9f), PartPose.offsetAndRotation(0f, -6f, 0f, 0f, 0, 0f));
+        PartDefinition crown_2 = crown_1.addOrReplaceChild("crown_2", CubeListBuilder.create().texOffs(0, 29).addBox(-4f, -2f, -4f, 8f, 2f, 8f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_3 = crown_2.addOrReplaceChild("crown_3", CubeListBuilder.create().texOffs(32, 29).addBox(-3.5f, -2f, -3.5f, 7f, 2f, 7f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_4 = crown_3.addOrReplaceChild("crown_4", CubeListBuilder.create().texOffs(60, 29).addBox(-3f, -2f, -3f, 6f, 2f, 6f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_5 = crown_4.addOrReplaceChild("crown_5", CubeListBuilder.create().texOffs(84, 29).addBox(-2.5f, -2f, -2.5f, 5f, 2f, 5f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_6 = crown_5.addOrReplaceChild("crown_6", CubeListBuilder.create().texOffs(104, 29).addBox(-2f, -2f, -2f, 4f, 2f, 4f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_7 = crown_6.addOrReplaceChild("crown_7", CubeListBuilder.create().texOffs(0, 39).addBox(-1.5f, -2f, -1.5f, 3f, 2f, 3f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_8 = crown_7.addOrReplaceChild("crown_8", CubeListBuilder.create().texOffs(12, 39).addBox(-1f, -2f, -1f, 2f, 2f, 2f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_9 = crown_8.addOrReplaceChild("crown_9", CubeListBuilder.create().texOffs(20, 39).addBox(-0.5f, -2f, -0.5f, 1f, 2f, 1f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition mask = hat_root.addOrReplaceChild("mask", CubeListBuilder.create().texOffs(24, 39).addBox(-4f, 1.4f, -6f, 8f, 6f, 1f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
+        PartDefinition cord = crown_9.addOrReplaceChild("cord", CubeListBuilder.create().texOffs(42, 39).addBox(-1f, 0f, -0.5f, 2f, 5f, 1f), PartPose.offsetAndRotation(0f, -1.5f, 0f, 0f, 0, 0f));
+        PartDefinition rib_1 = cord.addOrReplaceChild("rib_1", CubeListBuilder.create().texOffs(48, 39).addBox(-1f, 0f, -0.5f, 2f, 5f, 1f), PartPose.offsetAndRotation(0f, 5f, 0f, -0.25f, 0, 0f));
+        PartDefinition rib_2 = rib_1.addOrReplaceChild("rib_2", CubeListBuilder.create().texOffs(54, 39).addBox(-1f, 0f, -0.5f, 2f, 5f, 1f), PartPose.offsetAndRotation(0f, 5f, 0f, -0.25f, 0, 0.05f));
+        PartDefinition rib_3 = rib_2.addOrReplaceChild("rib_3", CubeListBuilder.create().texOffs(60, 39).addBox(-1.5f, 0f, -0.5f, 3f, 4f, 1f), PartPose.offsetAndRotation(0f, 5f, 0f, -0.15f, 0, 0f));
+        PartDefinition fringe_0 = brim_front.addOrReplaceChild("fringe_0", CubeListBuilder.create().texOffs(68, 39).addBox(-0.5f, 0f, -0.5f, 1f, 6f, 1f), PartPose.offsetAndRotation(-3.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_1 = brim_front.addOrReplaceChild("fringe_1", CubeListBuilder.create().texOffs(72, 39).addBox(-0.5f, 0f, -0.5f, 1f, 7f, 1f), PartPose.offsetAndRotation(-2.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_2 = brim_front.addOrReplaceChild("fringe_2", CubeListBuilder.create().texOffs(76, 39).addBox(-0.5f, 0f, -0.5f, 1f, 8f, 1f), PartPose.offsetAndRotation(-1.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_3 = brim_front.addOrReplaceChild("fringe_3", CubeListBuilder.create().texOffs(80, 39).addBox(-0.5f, 0f, -0.5f, 1f, 8f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_4 = brim_front.addOrReplaceChild("fringe_4", CubeListBuilder.create().texOffs(84, 39).addBox(-0.5f, 0f, -0.5f, 1f, 8f, 1f), PartPose.offsetAndRotation(0.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_5 = brim_front.addOrReplaceChild("fringe_5", CubeListBuilder.create().texOffs(88, 39).addBox(-0.5f, 0f, -0.5f, 1f, 8f, 1f), PartPose.offsetAndRotation(1.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_6 = brim_front.addOrReplaceChild("fringe_6", CubeListBuilder.create().texOffs(92, 39).addBox(-0.5f, 0f, -0.5f, 1f, 7f, 1f), PartPose.offsetAndRotation(2.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_7 = brim_front.addOrReplaceChild("fringe_7", CubeListBuilder.create().texOffs(96, 39).addBox(-0.5f, 0f, -0.5f, 1f, 6f, 1f), PartPose.offsetAndRotation(3.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_8 = brim_left.addOrReplaceChild("fringe_8", CubeListBuilder.create().texOffs(100, 39).addBox(-0.5f, 0f, -0.5f, 1f, 5f, 1f), PartPose.offsetAndRotation(0.5f, 1f, -3.5f, 0f, 0, 0f));
+        PartDefinition fringe_9 = brim_left.addOrReplaceChild("fringe_9", CubeListBuilder.create().texOffs(104, 39).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(0.5f, 1f, -2.3f, 0f, 0, 0f));
+        PartDefinition fringe_10 = brim_left.addOrReplaceChild("fringe_10", CubeListBuilder.create().texOffs(108, 39).addBox(-0.5f, 0f, -0.5f, 1f, 5f, 1f), PartPose.offsetAndRotation(0.5f, 1f, -1.1f, 0f, 0, 0f));
+        PartDefinition fringe_11 = brim_left.addOrReplaceChild("fringe_11", CubeListBuilder.create().texOffs(112, 39).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(0.5f, 1f, 0.1f, 0f, 0, 0f));
+        PartDefinition fringe_12 = brim_left.addOrReplaceChild("fringe_12", CubeListBuilder.create().texOffs(116, 39).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(0.5f, 1f, 1.3f, 0f, 0, 0f));
+        PartDefinition fringe_13 = brim_left.addOrReplaceChild("fringe_13", CubeListBuilder.create().texOffs(120, 39).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(0.5f, 1f, 2.5f, 0f, 0, 0f));
+        PartDefinition fringe_14 = brim_left.addOrReplaceChild("fringe_14", CubeListBuilder.create().texOffs(124, 39).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(0.5f, 1f, 3.7f, 0f, 0, 0f));
+        PartDefinition fringe_15 = brim_right.addOrReplaceChild("fringe_15", CubeListBuilder.create().texOffs(0, 48).addBox(-0.5f, 0f, -0.5f, 1f, 5f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, -3.5f, 0f, 0, 0f));
+        PartDefinition fringe_16 = brim_right.addOrReplaceChild("fringe_16", CubeListBuilder.create().texOffs(4, 48).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, -2.3f, 0f, 0, 0f));
+        PartDefinition fringe_17 = brim_right.addOrReplaceChild("fringe_17", CubeListBuilder.create().texOffs(8, 48).addBox(-0.5f, 0f, -0.5f, 1f, 5f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, -1.1f, 0f, 0, 0f));
+        PartDefinition fringe_18 = brim_right.addOrReplaceChild("fringe_18", CubeListBuilder.create().texOffs(12, 48).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, 0.1f, 0f, 0, 0f));
+        PartDefinition fringe_19 = brim_right.addOrReplaceChild("fringe_19", CubeListBuilder.create().texOffs(16, 48).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, 1.3f, 0f, 0, 0f));
+        PartDefinition fringe_20 = brim_right.addOrReplaceChild("fringe_20", CubeListBuilder.create().texOffs(20, 48).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, 2.5f, 0f, 0, 0f));
+        PartDefinition fringe_21 = brim_right.addOrReplaceChild("fringe_21", CubeListBuilder.create().texOffs(24, 48).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, 3.7f, 0f, 0, 0f));
         return LayerDefinition.create(mesh, 128, 128);
     }
 
@@ -175,82 +137,49 @@ final class StrangerData {
         MeshDefinition mesh = emptyHumanoid();
         PartDefinition head = mesh.getRoot().getChild("head");
         PartDefinition hat_root = head.addOrReplaceChild("hat_root", CubeListBuilder.create(), PartPose.offset(0, -8f, 0));
-        PartDefinition brim_core = hat_root.addOrReplaceChild("brim_core", CubeListBuilder.create().texOffs(0, 0).addBox(-4f, 1f, -4f, 8f, 1f, 8f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition brim_ring = hat_root.addOrReplaceChild("brim_ring", CubeListBuilder.create(), PartPose.offset(0f, 1.6f, 0f));
-        PartDefinition brim_front = brim_ring.addOrReplaceChild("brim_front", CubeListBuilder.create().texOffs(32, 0).addBox(-8f, 0f, -4f, 16f, 1f, 4f), PartPose.offsetAndRotation(0f, 0f, -4f, 0f, 0, 0f));
-        PartDefinition brim_back = brim_ring.addOrReplaceChild("brim_back", CubeListBuilder.create().texOffs(72, 0).addBox(-8f, 0f, 0f, 16f, 1f, 4f), PartPose.offsetAndRotation(0f, 0f, 4f, 0f, 0, 0f));
-        PartDefinition brim_left = brim_ring.addOrReplaceChild("brim_left", CubeListBuilder.create().texOffs(0, 9).addBox(0f, 0.03f, -5f, 4f, 1f, 10f), PartPose.offsetAndRotation(4f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition brim_right = brim_ring.addOrReplaceChild("brim_right", CubeListBuilder.create().texOffs(28, 9).addBox(-4f, 0.03f, -5f, 4f, 1f, 10f), PartPose.offsetAndRotation(-4f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition cuff = hat_root.addOrReplaceChild("cuff", CubeListBuilder.create().texOffs(56, 9).addBox(-5f, -1f, -5f, 10f, 2f, 10f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition crown_0 = hat_root.addOrReplaceChild("crown_0", CubeListBuilder.create().texOffs(0, 21).addBox(-4.5f, -3f, -4.5f, 9f, 3f, 9f), PartPose.offsetAndRotation(0f, -1f, 0f, 0f, 0, 0f));
-        PartDefinition crown_1 = crown_0.addOrReplaceChild("crown_1", CubeListBuilder.create().texOffs(36, 21).addBox(-4f, -3f, -4f, 8f, 3f, 8f), PartPose.offsetAndRotation(0f, -3f, 0.2f, -0.06f, 0, 0.02f));
-        PartDefinition crown_2 = crown_1.addOrReplaceChild("crown_2", CubeListBuilder.create().texOffs(68, 21).addBox(-3.5f, -3f, -3.5f, 7f, 3f, 7f), PartPose.offsetAndRotation(0f, -3f, 0.2f, -0.08f, 0, -0.04f));
-        PartDefinition crown_3 = crown_2.addOrReplaceChild("crown_3", CubeListBuilder.create().texOffs(96, 21).addBox(-3f, -3f, -3f, 6f, 3f, 6f), PartPose.offsetAndRotation(0f, -3f, 0.2f, -0.1f, 0, 0.05f));
-        PartDefinition crown_4 = crown_3.addOrReplaceChild("crown_4", CubeListBuilder.create().texOffs(0, 33).addBox(-2.5f, -2f, -2.5f, 5f, 2f, 5f), PartPose.offsetAndRotation(0f, -3f, 0.1f, -0.14f, 0, 0.06f));
-        PartDefinition crown_5 = crown_4.addOrReplaceChild("crown_5", CubeListBuilder.create().texOffs(20, 33).addBox(-2f, -2f, -2f, 4f, 2f, 4f), PartPose.offsetAndRotation(0f, -2f, 0f, -0.18f, 0, 0.06f));
-        PartDefinition crown_6 = crown_5.addOrReplaceChild("crown_6", CubeListBuilder.create().texOffs(36, 33).addBox(-1.5f, -2f, -1.5f, 3f, 2f, 3f), PartPose.offsetAndRotation(0f, -2f, 0f, -0.24f, 0, 0.07f));
-        PartDefinition crown_7 = crown_6.addOrReplaceChild("crown_7", CubeListBuilder.create().texOffs(48, 33).addBox(-1f, -2f, -1f, 2f, 2f, 2f), PartPose.offsetAndRotation(0f, -2f, 0f, -0.32f, 0, 0.08f));
-        PartDefinition crown_8 = crown_7.addOrReplaceChild("crown_8", CubeListBuilder.create().texOffs(56, 33).addBox(-1f, -2f, -1f, 2f, 2f, 2f), PartPose.offsetAndRotation(0f, -2f, 0f, -0.42f, 0, 0.06f));
-        PartDefinition crown_9 = crown_8.addOrReplaceChild("crown_9", CubeListBuilder.create().texOffs(64, 33).addBox(-0.5f, -2f, -0.5f, 1f, 2f, 1f), PartPose.offsetAndRotation(0f, -2f, 0f, -0.55f, 0, 0.04f));
-        PartDefinition crown_10 = crown_9.addOrReplaceChild("crown_10", CubeListBuilder.create().texOffs(68, 33).addBox(-0.5f, -2f, -0.5f, 1f, 2f, 1f), PartPose.offsetAndRotation(0f, -2f, 0f, -0.7f, 0, 0f));
-        PartDefinition beak = brim_front.addOrReplaceChild("beak", CubeListBuilder.create().texOffs(72, 33).addBox(-3f, 0f, -4f, 6f, 1f, 4f), PartPose.offsetAndRotation(0f, 0f, -3.5f, 0.35f, 0, 0f));
-        PartDefinition mask = hat_root.addOrReplaceChild("mask", CubeListBuilder.create().texOffs(92, 33).addBox(-4f, 0.5f, -5.2f, 8f, 8f, 1f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition fringe_0 = brim_back.addOrReplaceChild("fringe_0", CubeListBuilder.create().texOffs(110, 33).addBox(-0.5f, 0f, -0.5f, 1f, 9f, 1f), PartPose.offsetAndRotation(-2.5f, 1f, 3.5f, 0f, 0, 0f));
-        PartDefinition fringe_1 = brim_back.addOrReplaceChild("fringe_1", CubeListBuilder.create().texOffs(114, 33).addBox(-0.5f, 0f, -0.5f, 1f, 9f, 1f), PartPose.offsetAndRotation(2.5f, 1f, 3.5f, 0f, 0, 0f));
-        return LayerDefinition.create(mesh, 128, 128);
-    }
-
-    static LayerDefinition hat3() {
-        MeshDefinition mesh = emptyHumanoid();
-        PartDefinition head = mesh.getRoot().getChild("head");
-        PartDefinition hat_root = head.addOrReplaceChild("hat_root", CubeListBuilder.create(), PartPose.offset(0, -8f, 0));
-        PartDefinition brim_core = hat_root.addOrReplaceChild("brim_core", CubeListBuilder.create().texOffs(0, 0).addBox(-5f, 1.2f, -5f, 10f, 1f, 10f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition brim_ring = hat_root.addOrReplaceChild("brim_ring", CubeListBuilder.create(), PartPose.offset(0f, 1.8f, 0f));
-        PartDefinition brim_front = brim_ring.addOrReplaceChild("brim_front", CubeListBuilder.create().texOffs(40, 0).addBox(-12f, 0f, -7f, 24f, 1f, 7f), PartPose.offsetAndRotation(0f, 0f, -5f, 0f, 0, 0f));
-        PartDefinition brim_back = brim_ring.addOrReplaceChild("brim_back", CubeListBuilder.create().texOffs(0, 11).addBox(-12f, 0f, 0f, 24f, 1f, 7f), PartPose.offsetAndRotation(0f, 0f, 5f, 0f, 0, 0f));
-        PartDefinition brim_left = brim_ring.addOrReplaceChild("brim_left", CubeListBuilder.create().texOffs(62, 11).addBox(0f, 0.03f, -6f, 7f, 1f, 12f), PartPose.offsetAndRotation(5f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition brim_right = brim_ring.addOrReplaceChild("brim_right", CubeListBuilder.create().texOffs(0, 24).addBox(-7f, 0.03f, -6f, 7f, 1f, 12f), PartPose.offsetAndRotation(-5f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition cuff = hat_root.addOrReplaceChild("cuff", CubeListBuilder.create().texOffs(38, 24).addBox(-5f, 0.2f, -5f, 10f, 1f, 10f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
-        PartDefinition crown_0 = hat_root.addOrReplaceChild("crown_0", CubeListBuilder.create().texOffs(78, 24).addBox(-5f, -2f, -5f, 10f, 2f, 10f), PartPose.offsetAndRotation(0f, 0.2f, 0f, 0f, 0, 0f));
-        PartDefinition crown_1 = crown_0.addOrReplaceChild("crown_1", CubeListBuilder.create().texOffs(0, 37).addBox(-4f, -2f, -4f, 8f, 2f, 8f), PartPose.offsetAndRotation(0f, -2f, 0f, -0.02f, 0, 0f));
-        PartDefinition crown_2 = crown_1.addOrReplaceChild("crown_2", CubeListBuilder.create().texOffs(32, 37).addBox(-2.5f, -1f, -2.5f, 5f, 1f, 5f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
-        PartDefinition crown_3 = crown_2.addOrReplaceChild("crown_3", CubeListBuilder.create().texOffs(52, 37).addBox(-1f, -1f, -1f, 2f, 1f, 2f), PartPose.offsetAndRotation(0f, -1f, 0f, 0f, 0, 0f));
-        PartDefinition fringe_0 = brim_front.addOrReplaceChild("fringe_0", CubeListBuilder.create().texOffs(60, 37).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(-11f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_1 = brim_front.addOrReplaceChild("fringe_1", CubeListBuilder.create().texOffs(66, 37).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-8.8f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_2 = brim_front.addOrReplaceChild("fringe_2", CubeListBuilder.create().texOffs(72, 37).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-6.6f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_3 = brim_front.addOrReplaceChild("fringe_3", CubeListBuilder.create().texOffs(78, 37).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(-4.4f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_4 = brim_front.addOrReplaceChild("fringe_4", CubeListBuilder.create().texOffs(84, 37).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-2.2f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_5 = brim_front.addOrReplaceChild("fringe_5", CubeListBuilder.create().texOffs(90, 37).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(0f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_6 = brim_front.addOrReplaceChild("fringe_6", CubeListBuilder.create().texOffs(96, 37).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(2.2f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_7 = brim_front.addOrReplaceChild("fringe_7", CubeListBuilder.create().texOffs(102, 37).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(4.4f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_8 = brim_front.addOrReplaceChild("fringe_8", CubeListBuilder.create().texOffs(108, 37).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(6.6f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_9 = brim_front.addOrReplaceChild("fringe_9", CubeListBuilder.create().texOffs(114, 37).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(8.8f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_10 = brim_front.addOrReplaceChild("fringe_10", CubeListBuilder.create().texOffs(120, 37).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(11f, 1f, -6.5f, 0f, 0, 0f));
-        PartDefinition fringe_11 = brim_back.addOrReplaceChild("fringe_11", CubeListBuilder.create().texOffs(0, 47).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(-11f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_12 = brim_back.addOrReplaceChild("fringe_12", CubeListBuilder.create().texOffs(6, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-8.8f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_13 = brim_back.addOrReplaceChild("fringe_13", CubeListBuilder.create().texOffs(12, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-6.6f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_14 = brim_back.addOrReplaceChild("fringe_14", CubeListBuilder.create().texOffs(18, 47).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(-4.4f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_15 = brim_back.addOrReplaceChild("fringe_15", CubeListBuilder.create().texOffs(24, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-2.2f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_16 = brim_back.addOrReplaceChild("fringe_16", CubeListBuilder.create().texOffs(30, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(0f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_17 = brim_back.addOrReplaceChild("fringe_17", CubeListBuilder.create().texOffs(36, 47).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(2.2f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_18 = brim_back.addOrReplaceChild("fringe_18", CubeListBuilder.create().texOffs(42, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(4.4f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_19 = brim_back.addOrReplaceChild("fringe_19", CubeListBuilder.create().texOffs(48, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(6.6f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_20 = brim_back.addOrReplaceChild("fringe_20", CubeListBuilder.create().texOffs(54, 47).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(8.8f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_21 = brim_back.addOrReplaceChild("fringe_21", CubeListBuilder.create().texOffs(60, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(11f, 1f, 6.5f, 0f, 0, 0f));
-        PartDefinition fringe_22 = brim_left.addOrReplaceChild("fringe_22", CubeListBuilder.create().texOffs(66, 47).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(6.5f, 1f, -8.25f, 0f, 0, 0f));
-        PartDefinition fringe_23 = brim_left.addOrReplaceChild("fringe_23", CubeListBuilder.create().texOffs(72, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(6.5f, 1f, -5.5f, 0f, 0, 0f));
-        PartDefinition fringe_24 = brim_left.addOrReplaceChild("fringe_24", CubeListBuilder.create().texOffs(78, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(6.5f, 1f, -2.75f, 0f, 0, 0f));
-        PartDefinition fringe_25 = brim_left.addOrReplaceChild("fringe_25", CubeListBuilder.create().texOffs(84, 47).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(6.5f, 1f, 0f, 0f, 0, 0f));
-        PartDefinition fringe_26 = brim_left.addOrReplaceChild("fringe_26", CubeListBuilder.create().texOffs(90, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(6.5f, 1f, 2.75f, 0f, 0, 0f));
-        PartDefinition fringe_27 = brim_left.addOrReplaceChild("fringe_27", CubeListBuilder.create().texOffs(96, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(6.5f, 1f, 5.5f, 0f, 0, 0f));
-        PartDefinition fringe_28 = brim_left.addOrReplaceChild("fringe_28", CubeListBuilder.create().texOffs(102, 47).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(6.5f, 1f, 8.25f, 0f, 0, 0f));
-        PartDefinition fringe_29 = brim_right.addOrReplaceChild("fringe_29", CubeListBuilder.create().texOffs(108, 47).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(-6.5f, 1f, -8.25f, 0f, 0, 0f));
-        PartDefinition fringe_30 = brim_right.addOrReplaceChild("fringe_30", CubeListBuilder.create().texOffs(114, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-6.5f, 1f, -5.5f, 0f, 0, 0f));
-        PartDefinition fringe_31 = brim_right.addOrReplaceChild("fringe_31", CubeListBuilder.create().texOffs(120, 47).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-6.5f, 1f, -2.75f, 0f, 0, 0f));
-        PartDefinition fringe_32 = brim_right.addOrReplaceChild("fringe_32", CubeListBuilder.create().texOffs(0, 56).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(-6.5f, 1f, 0f, 0f, 0, 0f));
-        PartDefinition fringe_33 = brim_right.addOrReplaceChild("fringe_33", CubeListBuilder.create().texOffs(6, 56).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-6.5f, 1f, 2.75f, 0f, 0, 0f));
-        PartDefinition fringe_34 = brim_right.addOrReplaceChild("fringe_34", CubeListBuilder.create().texOffs(12, 56).addBox(-1f, 0f, -0.5f, 2f, 8f, 1f), PartPose.offsetAndRotation(-6.5f, 1f, 5.5f, 0f, 0, 0f));
-        PartDefinition fringe_35 = brim_right.addOrReplaceChild("fringe_35", CubeListBuilder.create().texOffs(18, 56).addBox(-1f, 0f, -0.5f, 2f, 7f, 1f), PartPose.offsetAndRotation(-6.5f, 1f, 8.25f, 0f, 0, 0f));
+        PartDefinition brim_core = hat_root.addOrReplaceChild("brim_core", CubeListBuilder.create().texOffs(0, 0).addBox(-5f, 7.4f, -5f, 10f, 1f, 10f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
+        PartDefinition brim_ring = hat_root.addOrReplaceChild("brim_ring", CubeListBuilder.create(), PartPose.offset(0f, 8f, 0f));
+        PartDefinition brim_front = brim_ring.addOrReplaceChild("brim_front", CubeListBuilder.create().texOffs(40, 0).addBox(-6f, 0f, -1f, 12f, 1f, 1f), PartPose.offsetAndRotation(0f, 0f, -5f, 0f, 0, 0f));
+        PartDefinition brim_back = brim_ring.addOrReplaceChild("brim_back", CubeListBuilder.create().texOffs(66, 0).addBox(-6f, 0f, 0f, 12f, 1f, 1f), PartPose.offsetAndRotation(0f, 0f, 5f, 0f, 0, 0f));
+        PartDefinition brim_left = brim_ring.addOrReplaceChild("brim_left", CubeListBuilder.create().texOffs(92, 0).addBox(0f, 0.03f, -6f, 1f, 1f, 12f), PartPose.offsetAndRotation(5f, 0f, 0f, 0f, 0, 0f));
+        PartDefinition brim_right = brim_ring.addOrReplaceChild("brim_right", CubeListBuilder.create().texOffs(0, 13).addBox(-1f, 0.03f, -6f, 1f, 1f, 12f), PartPose.offsetAndRotation(-5f, 0f, 0f, 0f, 0, 0f));
+        PartDefinition crown_0 = hat_root.addOrReplaceChild("crown_0", CubeListBuilder.create().texOffs(26, 13).addBox(-5f, -6f, -5f, 10f, 6f, 10f), PartPose.offsetAndRotation(0f, 8f, 0f, 0f, 0, 0f));
+        PartDefinition crown_1 = crown_0.addOrReplaceChild("crown_1", CubeListBuilder.create().texOffs(66, 13).addBox(-4.5f, -2f, -4.5f, 9f, 2f, 9f), PartPose.offsetAndRotation(0f, -6f, 0f, 0f, 0, 0f));
+        PartDefinition crown_2 = crown_1.addOrReplaceChild("crown_2", CubeListBuilder.create().texOffs(0, 29).addBox(-4f, -2f, -4f, 8f, 2f, 8f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_3 = crown_2.addOrReplaceChild("crown_3", CubeListBuilder.create().texOffs(32, 29).addBox(-3.5f, -2f, -3.5f, 7f, 2f, 7f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_4 = crown_3.addOrReplaceChild("crown_4", CubeListBuilder.create().texOffs(60, 29).addBox(-3f, -2f, -3f, 6f, 2f, 6f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_5 = crown_4.addOrReplaceChild("crown_5", CubeListBuilder.create().texOffs(84, 29).addBox(-2.5f, -2f, -2.5f, 5f, 2f, 5f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_6 = crown_5.addOrReplaceChild("crown_6", CubeListBuilder.create().texOffs(104, 29).addBox(-2f, -2f, -2f, 4f, 2f, 4f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_7 = crown_6.addOrReplaceChild("crown_7", CubeListBuilder.create().texOffs(0, 39).addBox(-1.5f, -2f, -1.5f, 3f, 2f, 3f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_8 = crown_7.addOrReplaceChild("crown_8", CubeListBuilder.create().texOffs(12, 39).addBox(-1f, -2f, -1f, 2f, 2f, 2f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition crown_9 = crown_8.addOrReplaceChild("crown_9", CubeListBuilder.create().texOffs(20, 39).addBox(-0.5f, -2f, -0.5f, 1f, 2f, 1f), PartPose.offsetAndRotation(0f, -2f, 0f, 0f, 0, 0f));
+        PartDefinition mask = hat_root.addOrReplaceChild("mask", CubeListBuilder.create().texOffs(24, 39).addBox(-4f, 1.4f, -6f, 8f, 6f, 1f), PartPose.offsetAndRotation(0f, 0f, 0f, 0f, 0, 0f));
+        PartDefinition cord = crown_9.addOrReplaceChild("cord", CubeListBuilder.create().texOffs(42, 39).addBox(-1f, 0f, -0.5f, 2f, 5f, 1f), PartPose.offsetAndRotation(0f, -1.5f, 0f, 0f, 0, 0f));
+        PartDefinition rib_1 = cord.addOrReplaceChild("rib_1", CubeListBuilder.create().texOffs(48, 39).addBox(-1f, 0f, -0.5f, 2f, 5f, 1f), PartPose.offsetAndRotation(0f, 5f, 0f, -0.25f, 0, 0f));
+        PartDefinition rib_2 = rib_1.addOrReplaceChild("rib_2", CubeListBuilder.create().texOffs(54, 39).addBox(-1f, 0f, -0.5f, 2f, 5f, 1f), PartPose.offsetAndRotation(0f, 5f, 0f, -0.25f, 0, 0.05f));
+        PartDefinition rib_3 = rib_2.addOrReplaceChild("rib_3", CubeListBuilder.create().texOffs(60, 39).addBox(-1.5f, 0f, -0.5f, 3f, 4f, 1f), PartPose.offsetAndRotation(0f, 5f, 0f, -0.15f, 0, 0f));
+        PartDefinition fringe_0 = brim_front.addOrReplaceChild("fringe_0", CubeListBuilder.create().texOffs(68, 39).addBox(-0.5f, 0f, -0.5f, 1f, 6f, 1f), PartPose.offsetAndRotation(-3.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_1 = brim_front.addOrReplaceChild("fringe_1", CubeListBuilder.create().texOffs(72, 39).addBox(-0.5f, 0f, -0.5f, 1f, 7f, 1f), PartPose.offsetAndRotation(-2.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_2 = brim_front.addOrReplaceChild("fringe_2", CubeListBuilder.create().texOffs(76, 39).addBox(-0.5f, 0f, -0.5f, 1f, 8f, 1f), PartPose.offsetAndRotation(-1.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_3 = brim_front.addOrReplaceChild("fringe_3", CubeListBuilder.create().texOffs(80, 39).addBox(-0.5f, 0f, -0.5f, 1f, 8f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_4 = brim_front.addOrReplaceChild("fringe_4", CubeListBuilder.create().texOffs(84, 39).addBox(-0.5f, 0f, -0.5f, 1f, 8f, 1f), PartPose.offsetAndRotation(0.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_5 = brim_front.addOrReplaceChild("fringe_5", CubeListBuilder.create().texOffs(88, 39).addBox(-0.5f, 0f, -0.5f, 1f, 8f, 1f), PartPose.offsetAndRotation(1.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_6 = brim_front.addOrReplaceChild("fringe_6", CubeListBuilder.create().texOffs(92, 39).addBox(-0.5f, 0f, -0.5f, 1f, 7f, 1f), PartPose.offsetAndRotation(2.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_7 = brim_front.addOrReplaceChild("fringe_7", CubeListBuilder.create().texOffs(96, 39).addBox(-0.5f, 0f, -0.5f, 1f, 6f, 1f), PartPose.offsetAndRotation(3.5f, 1f, -0.5f, 0f, 0, 0f));
+        PartDefinition fringe_8 = brim_left.addOrReplaceChild("fringe_8", CubeListBuilder.create().texOffs(100, 39).addBox(-0.5f, 0f, -0.5f, 1f, 5f, 1f), PartPose.offsetAndRotation(0.5f, 1f, -3.5f, 0f, 0, 0f));
+        PartDefinition fringe_9 = brim_left.addOrReplaceChild("fringe_9", CubeListBuilder.create().texOffs(104, 39).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(0.5f, 1f, -2.3f, 0f, 0, 0f));
+        PartDefinition fringe_10 = brim_left.addOrReplaceChild("fringe_10", CubeListBuilder.create().texOffs(108, 39).addBox(-0.5f, 0f, -0.5f, 1f, 5f, 1f), PartPose.offsetAndRotation(0.5f, 1f, -1.1f, 0f, 0, 0f));
+        PartDefinition fringe_11 = brim_left.addOrReplaceChild("fringe_11", CubeListBuilder.create().texOffs(112, 39).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(0.5f, 1f, 0.1f, 0f, 0, 0f));
+        PartDefinition fringe_12 = brim_left.addOrReplaceChild("fringe_12", CubeListBuilder.create().texOffs(116, 39).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(0.5f, 1f, 1.3f, 0f, 0, 0f));
+        PartDefinition fringe_13 = brim_left.addOrReplaceChild("fringe_13", CubeListBuilder.create().texOffs(120, 39).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(0.5f, 1f, 2.5f, 0f, 0, 0f));
+        PartDefinition fringe_14 = brim_left.addOrReplaceChild("fringe_14", CubeListBuilder.create().texOffs(124, 39).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(0.5f, 1f, 3.7f, 0f, 0, 0f));
+        PartDefinition fringe_15 = brim_right.addOrReplaceChild("fringe_15", CubeListBuilder.create().texOffs(0, 48).addBox(-0.5f, 0f, -0.5f, 1f, 5f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, -3.5f, 0f, 0, 0f));
+        PartDefinition fringe_16 = brim_right.addOrReplaceChild("fringe_16", CubeListBuilder.create().texOffs(4, 48).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, -2.3f, 0f, 0, 0f));
+        PartDefinition fringe_17 = brim_right.addOrReplaceChild("fringe_17", CubeListBuilder.create().texOffs(8, 48).addBox(-0.5f, 0f, -0.5f, 1f, 5f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, -1.1f, 0f, 0, 0f));
+        PartDefinition fringe_18 = brim_right.addOrReplaceChild("fringe_18", CubeListBuilder.create().texOffs(12, 48).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, 0.1f, 0f, 0, 0f));
+        PartDefinition fringe_19 = brim_right.addOrReplaceChild("fringe_19", CubeListBuilder.create().texOffs(16, 48).addBox(-0.5f, 0f, -0.5f, 1f, 4f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, 1.3f, 0f, 0, 0f));
+        PartDefinition fringe_20 = brim_right.addOrReplaceChild("fringe_20", CubeListBuilder.create().texOffs(20, 48).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, 2.5f, 0f, 0, 0f));
+        PartDefinition fringe_21 = brim_right.addOrReplaceChild("fringe_21", CubeListBuilder.create().texOffs(24, 48).addBox(-0.5f, 0f, -0.5f, 1f, 3f, 1f), PartPose.offsetAndRotation(-0.5f, 1f, 3.7f, 0f, 0, 0f));
         return LayerDefinition.create(mesh, 128, 128);
     }
 

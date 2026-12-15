@@ -8,14 +8,14 @@ import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
- * The Stranger's looks (mock round): each a cloth cloak moved by {@link MantleCloth} and a hat moved by
+ * The Stranger's looks, both Iguin as in canon (1 the manga's, 2 the anime's colours): each a cloth cloak moved by {@link MantleCloth} and a hat moved by
  * {@link HatSway}, from {@link StrangerData}. Look 0 is the old one, kept only to compare against.
  */
 public final class StrangerLooks {
     private StrangerLooks() {}
 
-    public static final int COUNT = 3;
-    private static final MantleModels.Shape[] CLOAKS = {StrangerData.CLOAK_1, StrangerData.CLOAK_2, StrangerData.CLOAK_3};
+    public static final int COUNT = 2;
+    private static final MantleModels.Shape[] CLOAKS = {StrangerData.CLOAK_1, StrangerData.CLOAK_2};
 
     private static ModelLayerLocation loc(String name) {
         return new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, name), "main");
@@ -36,7 +36,6 @@ public final class StrangerLooks {
         }
         e.registerLayerDefinition(hatLayer(1), StrangerData::hat1);
         e.registerLayerDefinition(hatLayer(2), StrangerData::hat2);
-        e.registerLayerDefinition(hatLayer(3), StrangerData::hat3);
     }
 
     public static void moveCloak(HumanoidModel<?> m, int look, LivingEntity e, float limbSwing, float amount, float partialTick, float age) {

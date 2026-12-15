@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client.dev;
 
 import com.fimkov.witchsatelier.client.StrangerRenderer;
+import com.fimkov.witchsatelier.client.model.StrangerLooks;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import net.minecraft.client.Minecraft;
@@ -32,7 +33,7 @@ final class StrangerShots {
 
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
-        for (int n = 0; n <= 3; n++) {
+        for (int n = 1; n <= StrangerLooks.COUNT; n++) {
             final int look = n;
             String p = "stranger_v" + n;
             out.add(new VisualCheck.Shot(p + "_views", 40, l -> views(l, look), new Vec3(0.5, GROUND + 1.25, 5.6), 180, 5, false));

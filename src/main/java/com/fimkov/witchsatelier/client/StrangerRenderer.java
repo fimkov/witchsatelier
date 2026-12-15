@@ -30,16 +30,16 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
- * The Stranger: the masked Brimmed Cap who sold Coco the picture book at the festival. A cloth cloak and a hat that
+ * The Stranger: Iguin, the masked Brimmed Cap who sold Coco the picture book at the festival. A cloth cloak and a hat that
  * sway on springs, and a body that moves with wind-up and follow-through: hands folded at rest, now and then a touch
- * to the brim; a hip bow into the walk and a deeper lean when it runs; a recoil when hurt; the giving of the gift (a
+ * to the hat; a hip bow into the walk and a deeper lean when it runs; a recoil when hurt; the giving of the gift (a
  * small circle drawn in the air, then the book held out with a bow); a turn in the cloak when it leaves; a stagger and
  * a fall when it dies.
  * Mock round: {@link #look} picks one of the looks in {@link StrangerLooks} (0 is the old one, to compare).
  */
 public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, StrangerRenderer.Model> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "stranger"), "main");
-    /** Which look is drawn: 1 to 3, or 0 for the old one. */
+    /** Which look is drawn: 1 (manga) or 2 (anime colours), or 0 for the old one. */
     public static int look = 1;
 
     private static final ResourceLocation OLD_SKIN = tex("stranger");
@@ -219,7 +219,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             // the hip bow: into the walk, more into the run, and a breath at rest
             float bow = 0.05f * amount + 0.16f * run + still * 0.012f * Mth.sin(age * 0.07f + seed);
 
-            // now and then, at rest, a touch to the brim: the hand comes up, the head dips, a beat, and down again
+            // now and then, at rest, a touch to the hat: the hand comes up, the head dips, a beat, and down again
             float cycle = (age + seed * 40) % 260;
             if (still > 0 && cycle < 44) {
                 float up = smooth(cycle / 12) - smooth((cycle - 26) / 16);
