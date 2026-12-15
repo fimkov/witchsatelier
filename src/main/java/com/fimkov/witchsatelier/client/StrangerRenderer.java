@@ -1,9 +1,8 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
-import com.fimkov.witchsatelier.client.model.ClothMotion;
 import com.fimkov.witchsatelier.client.model.HatSway;
-import com.fimkov.witchsatelier.client.model.StrangerLooks;
+import com.fimkov.witchsatelier.client.model.StrangerAttire;
 import com.fimkov.witchsatelier.client.model.WitchModels;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
 import com.fimkov.witchsatelier.registry.ModItems;
@@ -30,67 +29,43 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
- * The Stranger: Iguin, the masked Brimmed Cap who sold Coco the picture book at the festival. A cloth cloak and a hat that
- * sway on springs, and a body that moves with wind-up and follow-through: hands folded at rest, now and then a touch
- * to the hat; a hip bow into the walk and a deeper lean when it runs; a recoil when hurt; the giving of the gift (a
- * small circle drawn in the air, then the book held out with a bow); a turn in the cloak when it leaves; a stagger and
- * a fall when it dies.
- * Mock round: {@link #look} picks one of the looks in {@link StrangerLooks} (0 is the old one, to compare).
+ * The Stranger: Iguin, the masked Brimmed Cap who sold Coco the picture book at the festival, in the anime's colours
+ * ({@link StrangerAttire}). A cloth cloak under a feather ruff and a tall cone that sway on springs, and a body that
+ * moves with wind-up and follow-through: hands folded at rest, now and then a slow tilt of the cone to one side as if
+ * listening; a hip bow into the walk and a deeper lean when it runs; a recoil when hurt; the giving of the gift (a
+ * small circle drawn in the air, then the book held out at the chest with a bow from the hips); a turn in the cloak
+ * when it leaves; a stagger and a fall when it dies.
  */
 public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, StrangerRenderer.Model> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "stranger"), "main");
-    /** Which look is drawn: 1 (manga) or 2 (anime colours), or 0 for the old one. */
-    public static int look = 1;
-
-    private static final ResourceLocation OLD_SKIN = tex("stranger");
-    private static final ResourceLocation[] SKINS = new ResourceLocation[StrangerLooks.COUNT + 1];
-    private static final ResourceLocation[] CLOAKS = new ResourceLocation[StrangerLooks.COUNT + 1];
-    private static final ResourceLocation[] HATS = new ResourceLocation[StrangerLooks.COUNT + 1];
-    private static final RenderType[] HAT_GLOW = new RenderType[StrangerLooks.COUNT + 1];
-    private static final RenderType[] EYES = new RenderType[StrangerLooks.COUNT + 1];
-
-    static {
-        EYES[0] = RenderType.eyes(tex("stranger_eyes"));
-        for (int i = 1; i <= StrangerLooks.COUNT; i++) {
-            SKINS[i] = tex("stranger_" + i);
-            CLOAKS[i] = tex("stranger_cloak_" + i);
-            HATS[i] = tex("stranger_hat_" + i);
-            HAT_GLOW[i] = RenderType.eyes(tex("stranger_hat_" + i + "_glow"));
-            EYES[i] = RenderType.eyes(tex("stranger_eyes_" + i));
-        }
-    }
+    private static final ResourceLocation SKIN = tex("stranger");
+    private static final ResourceLocation CLOAK = tex("stranger_cloak");
+    private static final ResourceLocation HAT = tex("stranger_hat");
 
     public static LayerDefinition layer() {
         return LayerDefinition.create(HumanoidModel.createMesh(CubeDeformation.NONE, 0), 64, 64);
     }
 
-    /** The body's layer and the looks' cloaks and hats. */
+    /** The body's layer, the cloak's and the hat's. */
     public static void registerLayers(EntityRenderersEvent.RegisterLayerDefinitions e) {
         e.registerLayerDefinition(LAYER, StrangerRenderer::layer);
-        StrangerLooks.registerLayers(e);
+        StrangerAttire.registerLayers(e);
     }
 
     private static ResourceLocation tex(String name) {
         return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/entity/" + name + ".png");
     }
 
-    private static int look() {
-        return Mth.clamp(look, 0, StrangerLooks.COUNT);
-    }
-
     public StrangerRenderer(EntityRendererProvider.Context ctx) {
         super(ctx, new Model(ctx.bakeLayer(LAYER)), 0.5f);
-        addLayer(new OldAttire(this, WitchModels.MANTLE, tex("stranger_mantle")));
-        addLayer(new OldAttire(this, WitchModels.HAT, tex("stranger_hat")));
         addLayer(new Cloak(this));
         addLayer(new Hat(this));
-        addLayer(new Eyes(this));
         addLayer(new Gift(this, ctx.getItemInHandRenderer()));
     }
 
     @Override
     public ResourceLocation getTextureLocation(StrangerEntity entity) {
-        return look() == 0 ? OLD_SKIN : SKINS[look()];
+        return SKIN;
     }
 
     @Override
@@ -166,13 +141,13 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         /** Key poses of the giving: tick, hip bow, right arm x/y/z, left arm x/y/z, head x. */
         private static final float[][] GIFT = {
                 {0, 0, -0.6f, -0.55f, 0, -0.6f, 0.55f, 0, 0},
-                // gathering in: a lean back, the book drawn to the chest, the other hand rising
-                {9, -0.1f, -1.15f, -0.75f, 0, -1.55f, 0.15f, 0, -0.05f},
-                // the small circle in the air (the circle itself is laid over the left arm below)
-                {28, -0.06f, -1.1f, -0.7f, 0, -1.6f, 0.25f, 0, 0.15f},
-                // held out with a bow, the free hand swept open
-                {34, 0.42f, -1.55f, -0.08f, 0, -0.35f, 0.2f, -0.75f, 0.2f},
-                {39, 0.34f, -1.45f, -0.1f, 0, -0.25f, 0.15f, -0.6f, 0.12f},
+                // gathering in: a lean back, the book drawn in low against the chest, the other hand rising beside it
+                {9, -0.08f, -0.7f, -0.7f, 0, -1.15f, 0.55f, -0.1f, -0.04f},
+                // the small circle in the air, off to the side of the rods (laid over the left arm below)
+                {28, -0.05f, -0.72f, -0.65f, 0, -1.2f, 0.6f, -0.15f, 0.06f},
+                // held out at the chest with a bow from the hips, the free hand swept open and down
+                {34, 0.26f, -1.15f, -0.1f, 0, -0.3f, 0.2f, -0.7f, 0.1f},
+                {39, 0.22f, -1.1f, -0.12f, 0, -0.22f, 0.15f, -0.55f, 0.06f},
                 // up again, a little past upright, and settled
                 {47, -0.05f, -0.7f, -0.45f, 0, -0.5f, 0.45f, -0.1f, -0.04f},
                 {56, 0, -0.6f, -0.55f, 0, -0.6f, 0.55f, 0, 0}};
@@ -219,17 +194,15 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             // the hip bow: into the walk, more into the run, and a breath at rest
             float bow = 0.05f * amount + 0.16f * run + still * 0.012f * Mth.sin(age * 0.07f + seed);
 
-            // now and then, at rest, a touch to the hat: the hand comes up, the head dips, a beat, and down again
+            // now and then, at rest, a slow tilt of the cone to one side as if listening: a small dip the other way
+            // first, over and held, then back past upright and settled (the hat's springs trail the tip and ribbon)
             float cycle = (age + seed * 40) % 260;
-            if (still > 0 && cycle < 44) {
-                float up = smooth(cycle / 12) - smooth((cycle - 26) / 16);
-                float dip = smooth((cycle - 8) / 8) - smooth((cycle - 24) / 14);
-                float k = still * up;
-                rightArm.xRot = Mth.lerp(k, rightArm.xRot, -2.55f);
-                rightArm.yRot = Mth.lerp(k, rightArm.yRot, -0.35f);
-                rightArm.zRot = Mth.lerp(k, rightArm.zRot, 0.15f);
-                head.xRot += still * dip * 0.28f;
-                bow += still * dip * 0.06f;
+            if (still > 0 && cycle < 70) {
+                float side = ((int) ((age + seed * 40) / 260) & 1) == 0 ? 1 : -1;
+                float tilt = -0.05f * Mth.sin(Mth.clamp(cycle / 8, 0, 1) * Mth.PI)
+                        + 0.24f * (smooth((cycle - 4) / 18) - spring(Mth.clamp((cycle - 40) / 30, 0, 1)));
+                head.zRot += still * side * tilt;
+                head.xRot += still * 0.06f * (smooth((cycle - 6) / 18) - smooth((cycle - 40) / 20));
             }
 
             // the giving
@@ -318,9 +291,9 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
     // ------------------------------------------------------------------------------------------------- layers
 
-    /** The cloth cloak of the chosen look. */
+    /** The cloth cloak under the feather ruff. */
     private static final class Cloak extends RenderLayer<StrangerEntity, Model> {
-        private final HumanoidModel<?>[] models = new HumanoidModel<?>[StrangerLooks.COUNT + 1];
+        private HumanoidModel<StrangerEntity> model;
 
         Cloak(RenderLayerParent<StrangerEntity, Model> parent) {
             super(parent);
@@ -330,20 +303,17 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         @SuppressWarnings("unchecked")
         public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float amount,
                            float partialTick, float age, float yaw, float pitch) {
-            int l = look();
-            if (l == 0) return;
-            if (models[l] == null) models[l] = WitchModels.bake(StrangerLooks.cloakLayer(l));
-            HumanoidModel<StrangerEntity> m = (HumanoidModel<StrangerEntity>) models[l];
-            getParentModel().copyPropertiesTo(m);
-            m.setAllVisible(true);
-            StrangerLooks.moveCloak(m, l, e, limbSwing, amount, partialTick, age);
-            m.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(CLOAKS[l])), light, LivingEntityRenderer.getOverlayCoords(e, 0));
+            if (model == null) model = (HumanoidModel<StrangerEntity>) WitchModels.bake(StrangerAttire.CLOAK);
+            getParentModel().copyPropertiesTo(model);
+            model.setAllVisible(true);
+            StrangerAttire.moveCloak(model, e, limbSwing, amount, partialTick, age);
+            model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(CLOAK)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
         }
     }
 
-    /** The hat of the chosen look, on springs, and whatever of it glows. */
+    /** The cone with the eye, the rods and the ribbon, on springs. */
     private static final class Hat extends RenderLayer<StrangerEntity, Model> {
-        private final HumanoidModel<?>[] models = new HumanoidModel<?>[StrangerLooks.COUNT + 1];
+        private HumanoidModel<StrangerEntity> model;
 
         Hat(RenderLayerParent<StrangerEntity, Model> parent) {
             super(parent);
@@ -353,31 +323,12 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         @SuppressWarnings("unchecked")
         public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float amount,
                            float partialTick, float age, float yaw, float pitch) {
-            int l = look();
-            if (l == 0) return;
-            if (models[l] == null) models[l] = WitchModels.bake(StrangerLooks.hatLayer(l));
-            HumanoidModel<StrangerEntity> m = (HumanoidModel<StrangerEntity>) models[l];
-            getParentModel().copyPropertiesTo(m);
-            m.setAllVisible(false);
-            m.head.visible = true;
-            HatSway.apply(m, e, partialTick, age);
-            int overlay = LivingEntityRenderer.getOverlayCoords(e, 0);
-            m.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(HATS[l])), light, overlay);
-            if (e.deathTime == 0) m.renderToBuffer(pose, buffers.getBuffer(HAT_GLOW[l]), 0xF000F0, overlay);
-        }
-    }
-
-    /** Glints in the shadow of the face. */
-    private static final class Eyes extends RenderLayer<StrangerEntity, Model> {
-        Eyes(RenderLayerParent<StrangerEntity, Model> parent) {
-            super(parent);
-        }
-
-        @Override
-        public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float amount,
-                           float partialTick, float age, float yaw, float pitch) {
-            if (e.deathTime > 0) return;
-            getParentModel().renderToBuffer(pose, buffers.getBuffer(EYES[look()]), 0xF000F0, LivingEntityRenderer.getOverlayCoords(e, 0));
+            if (model == null) model = (HumanoidModel<StrangerEntity>) WitchModels.bake(StrangerAttire.HAT);
+            getParentModel().copyPropertiesTo(model);
+            model.setAllVisible(false);
+            model.head.visible = true;
+            HatSway.apply(model, e, partialTick, age);
+            model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(HAT)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
         }
     }
 
@@ -404,32 +355,6 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             pose.translate(1 / 16f, 0.125f, -0.625f);
             items.renderItem(e, book, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, false, pose, buffers, light);
             pose.popPose();
-        }
-    }
-
-    /** The old look (look 0): the shared mantle and pointed hat models in the Stranger's colours. */
-    private static final class OldAttire extends RenderLayer<StrangerEntity, Model> {
-        private final ModelLayerLocation loc;
-        private final ResourceLocation texture;
-        private HumanoidModel<StrangerEntity> model;
-
-        OldAttire(RenderLayerParent<StrangerEntity, Model> parent, ModelLayerLocation loc, ResourceLocation texture) {
-            super(parent);
-            this.loc = loc;
-            this.texture = texture;
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float limbSwingAmount,
-                           float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
-            if (look() != 0) return;
-            if (model == null) model = (HumanoidModel<StrangerEntity>) WitchModels.bake(loc);
-            getParentModel().copyPropertiesTo(model);
-            model.setAllVisible(true);
-            ClothMotion.apply(model, e, limbSwing, limbSwingAmount, ageInTicks, 0);
-            model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(texture)), light,
-                    LivingEntityRenderer.getOverlayCoords(e, 0));
         }
     }
 }

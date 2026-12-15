@@ -1,7 +1,5 @@
 package com.fimkov.witchsatelier.client.dev;
 
-import com.fimkov.witchsatelier.client.StrangerRenderer;
-import com.fimkov.witchsatelier.client.model.StrangerLooks;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import net.minecraft.client.Minecraft;
@@ -15,11 +13,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The Stranger's looks (mock round): for each look ({@link StrangerRenderer#look}, 0 the old one) a still of three
- * standing side by side, front, side and back ({@code stranger_v<n>_views}), a close look at the head
- * ({@code stranger_v<n>_close}), and films of a walk with a stop and a run ({@code film_stranger_v<n>_walk}), the
- * giving of the book ({@code _gift}), a hurt and the flight from it ({@code _hurt}), a death ({@code _death}) and the
- * leaving ({@code _vanish}). The films drive a Stranger that lives only on the client, so every step is exact.
+ * The Stranger: a still of three standing side by side, front, side and back ({@code stranger_views}), a close look at
+ * the head ({@code stranger_close}), and films of a walk with a stop and a run ({@code film_stranger_walk}), standing
+ * idle long enough for the tilt of the cone ({@code _idle}), the giving of the book ({@code _gift}), a hurt and the
+ * flight from it ({@code _hurt}), a death ({@code _death}) and the leaving ({@code _vanish}). The films drive a Stranger that lives only on the client, so every step is exact.
  */
 final class StrangerShots {
     private StrangerShots() {}
@@ -28,33 +25,28 @@ final class StrangerShots {
     private static final double GROUND = B.getY() + 1;
 
     static boolean owns(VisualCheck.Shot s) {
-        return s.name().startsWith("stranger_v") || s.name().startsWith("film_stranger_v");
+        return s.name().startsWith("stranger_") || s.name().startsWith("film_stranger_");
     }
 
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
-        for (int n = 1; n <= StrangerLooks.COUNT; n++) {
-            final int look = n;
-            String p = "stranger_v" + n;
-            out.add(new VisualCheck.Shot(p + "_views", 40, l -> views(l, look), new Vec3(0.5, GROUND + 1.25, 5.6), 180, 5, false));
-            out.add(new VisualCheck.Shot(p + "_close", 40, l -> close(l, look), new Vec3(0.5, GROUND + 1.55, 2.9), 180, 2, false));
-            out.add(new VisualCheck.Shot("film_" + p + "_walk", 20, l -> stage(l, look), new Vec3(-2.4, GROUND + 1.2, 5.4), 180, 3, false, 200,
-                    (l, t) -> drive(t, look, StrangerShots::walk)));
-            if (n == 0) continue;
-            out.add(new VisualCheck.Shot("film_" + p + "_gift", 20, l -> stage(l, look), new Vec3(1.9, GROUND + 1.3, 3.4), 152, 4, false, 90,
-                    (l, t) -> drive(t, look, StrangerShots::gift)));
-            out.add(new VisualCheck.Shot("film_" + p + "_hurt", 20, l -> stage(l, look), new Vec3(-3.0, GROUND + 1.2, 5.0), 180, 3, false, 110,
-                    (l, t) -> drive(t, look, StrangerShots::hurt)));
-            out.add(new VisualCheck.Shot("film_" + p + "_death", 20, l -> stage(l, look), new Vec3(2.9, GROUND + 1.6, 4.4), 140, 12, false, 60,
-                    (l, t) -> drive(t, look, StrangerShots::death)));
-            out.add(new VisualCheck.Shot("film_" + p + "_vanish", 20, l -> stage(l, look), new Vec3(1.9, GROUND + 1.3, 3.4), 152, 4, false, 70,
-                    (l, t) -> drive(t, look, StrangerShots::vanish)));
-        }
+        out.add(new VisualCheck.Shot("stranger_views", 40, StrangerShots::views, new Vec3(0.5, GROUND + 1.25, 5.6), 180, 5, false));
+        out.add(new VisualCheck.Shot("stranger_close", 40, StrangerShots::close, new Vec3(0.5, GROUND + 1.55, 2.9), 180, 2, false));
+        out.add(film("walk", new Vec3(-2.4, GROUND + 1.2, 5.4), 180, 3, 200, StrangerShots::walk));
+        out.add(film("idle", new Vec3(1.9, GROUND + 1.3, 3.4), 152, 4, 280, StrangerShots::idle));
+        out.add(film("gift", new Vec3(1.9, GROUND + 1.3, 3.4), 152, 4, 90, StrangerShots::gift));
+        out.add(film("hurt", new Vec3(-3.0, GROUND + 1.2, 5.0), 180, 3, 110, StrangerShots::hurt));
+        out.add(film("death", new Vec3(2.9, GROUND + 1.6, 4.4), 140, 12, 60, StrangerShots::death));
+        out.add(film("vanish", new Vec3(1.9, GROUND + 1.3, 3.4), 152, 4, 70, StrangerShots::vanish));
         return out;
     }
 
-    private static void ground(ServerLevel l, int look) {
-        StrangerRenderer.look = look;
+    private static VisualCheck.Shot film(String name, Vec3 eye, float yaw, float pitch, int ticks, Script script) {
+        return new VisualCheck.Shot("film_stranger_" + name, 20, StrangerShots::ground, eye, yaw, pitch, false, ticks,
+                (l, t) -> drive(t, script));
+    }
+
+    private static void ground(ServerLevel l) {
         VisualCheck.clear(l, B, 20);
         // and anything left standing further out, which would show on the skyline
         for (int x = -48; x <= 48; x++) for (int z = -48; z <= 48; z++) for (int y = 1; y <= 30; y++) {
@@ -88,20 +80,16 @@ final class StrangerShots {
     }
 
     /** Front, side and back, side by side. */
-    private static void views(ServerLevel l, int look) {
-        ground(l, look);
+    private static void views(ServerLevel l) {
+        ground(l);
         standing(l, -1.3, 0.5, 0);
         standing(l, 0.5, 0.5, -90);
         standing(l, 2.3, 0.5, 180);
     }
 
-    private static void close(ServerLevel l, int look) {
-        ground(l, look);
+    private static void close(ServerLevel l) {
+        ground(l);
         standing(l, 0.5, 0.5, -20);
-    }
-
-    private static void stage(ServerLevel l, int look) {
-        ground(l, look);
     }
 
     // ------------------------------------------------------------------------------------------------- the films
@@ -136,6 +124,12 @@ final class StrangerShots {
         return new Beat(x, b.z, yaw, Beat.NONE);
     }
 
+    /** Faces the camera and stands. */
+    private static Beat idle(int t, Beat b) {
+        if (t == 1) return new Beat(0.5, 0.5, -30, Beat.NONE);
+        return b;
+    }
+
     /** Faces the camera and gives the book. */
     private static Beat gift(int t, Beat b) {
         if (t == 1) return new Beat(0.5, 0.5, -30, Beat.NONE);
@@ -166,12 +160,11 @@ final class StrangerShots {
         actor = null;
     }
 
-    private static void drive(int t, int look, Script script) {
+    private static void drive(int t, Script script) {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             if (mc.level == null) return;
             if (t == 1) {
-                StrangerRenderer.look = look;
                 gone(mc);
                 beat = script.at(1, null);
                 actor = ModEntities.STRANGER.get().create(mc.level);
