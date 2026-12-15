@@ -198,7 +198,7 @@ public class PageScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        float shown = shown();
+        float shown = shown() * debugDim;
         DrawSurface.blur(shown, partialTick);
         DrawSurface.background(g, width, height, shown);
     }
@@ -234,6 +234,8 @@ public class PageScreen extends Screen {
 
     /** For the visual check's films: a call each frame before the screen is drawn, to move the pen as a hand would. */
     public static java.util.function.Consumer<PageScreen> debugFrame;
+    /** For the harness: how much of the dimming and blur behind the screen is kept (1 in play). */
+    public static float debugDim = 1f;
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {

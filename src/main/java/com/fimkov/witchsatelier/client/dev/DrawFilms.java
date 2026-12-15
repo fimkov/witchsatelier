@@ -93,11 +93,12 @@ final class DrawFilms {
     /** A film for the store gallery: the scene's own staging, then {@code world} dresses the surroundings. */
     static VisualCheck.Shot showcase(String name, String scene, boolean shoes, java.util.function.Consumer<net.minecraft.server.level.ServerLevel> world,
                                      float yaw, float pitch) {
-        List<Sample> line = timeline(shoes ? shoes(GlyphLibrary.byName("wind_underfoot"), true) : glyph("fire_bolts", 12));
+        List<Sample> line = human(shoes ? shoes(GlyphLibrary.byName("wind_underfoot"), true) : glyph("fire_bolts", 12));
         float len = OPEN_AT + SETTLE + drawn(line) + 1.6f;
         Film f = new Film(name, scene, Kind.DRAW, line, len, null);
         FILMS.add(f);
         return new VisualCheck.Shot(name, 50, l -> {
+            PageScreen.debugDim = 0.35f;
             stage(l, f);
             world.accept(l);
         }, EYE, yaw, pitch, true, Math.round(len * 20) + 4, null);
@@ -170,6 +171,88 @@ final class DrawFilms {
             for (float[] s : glyph(GlyphLibrary.SYLPH_HEEL, 32, kh, soles.heelCentre())) out.addAll(PageKind.splitForSoles(s, 1));
         }
         return out;
+    }
+
+    private static float[] wobble(float[] s, java.util.Random r) {
+        float[] o = s.clone();
+        float p1 = r.nextFloat() * 6, p2 = r.nextFloat() * 6, a = (0.010f + r.nextFloat() * 0.006f) * (s.length > 80 ? 1f : 0.3f);
+        for (int i = 0; i + 1 < o.length; i += 2) {
+            int k = i / 2;
+            o[i] += a * (float) (Math.sin(p1 + k * 0.14) + 0.6 * Math.sin(p2 + k * 0.37)) + (r.nextFloat() - 0.5f) * 0.004f;
+            o[i + 1] += a * (float) (Math.cos(p1 + k * 0.17) + 0.6 * Math.sin(p2 + k * 0.41)) + (r.nextFloat() - 0.5f) * 0.004f;
+        }
+        return o;
+    }
+
+    /** A hand's way through the strokes: long strokes in two overlapping arcs, wobble, eased speed, lifted arcs between strokes. */
+    private static List<Sample> human(List<float[]> strokes) {
+        java.util.Random r = new java.util.Random(7);
+        List<float[]> parts = new ArrayList<>();
+        for (float[] s : strokes) {
+            int n = s.length / 2;
+            if (n > 40) {
+                int a = (int) (n * 0.58), b = (int) (n * 0.46);
+                parts.add(java.util.Arrays.copyOfRange(s, 0, a * 2));
+                float[] second = java.util.Arrays.copyOfRange(s, b * 2, n * 2);
+                for (int i = 0; i + 1 < second.length; i += 2) { second[i] *= 1.012f; second[i + 1] *= 1.012f; }
+                parts.add(second);
+            } else parts.add(s);
+        }
+        List<Sample> out = new ArrayList<>();
+        float t = 0, u = 0.95f, v = -0.95f;
+        final float dt = 1 / 90f;
+        out.add(new Sample(0, u, v, false));
+        for (float[] raw : parts) {
+            float[] s = wobble(raw, r);
+            int n = s.length / 2;
+            if (n < 2) continue;
+            // lifted, to the start, along an arc, then a small settle
+            float d = (float) Math.hypot(s[0] - u, s[1] - v), dur = Math.max(0.3f, d / 2.6f);
+            float nx = -(s[1] - v) / Math.max(d, 1e-3f), ny = (s[0] - u) / Math.max(d, 1e-3f), bulge = 0.12f * d + 0.02f;
+            for (float x = dt; x < dur; x += dt) {
+                float e = x / dur; e = e * e * (3 - 2 * e);
+                float arc = (float) Math.sin(Math.PI * e) * bulge;
+                out.add(new Sample(t + x, u + (s[0] - u) * e + nx * arc, v + (s[1] - v) * e + ny * arc, false));
+            }
+            t += dur;
+            out.add(new Sample(t, s[0], s[1], false));
+            t += 0.12f + r.nextFloat() * 0.14f;
+            out.add(new Sample(t, s[0], s[1], true));
+            float[] cum = new float[n];
+            for (int i = 1; i < n; i++) cum[i] = cum[i - 1] + (float) Math.hypot(s[i * 2] - s[i * 2 - 2], s[i * 2 + 1] - s[i * 2 - 1]);
+            float len = cum[n - 1], speed = n > 40 ? 2.2f : 2.8f, total = Math.max(0.25f, len / speed);
+            int j = 1;
+            for (float x = dt; x < total; x += dt) {
+                float e = x / total; e = e * e * (3 - 2 * e);
+                float at = e * len;
+                while (j < n - 1 && cum[j] < at) j++;
+                float f = (at - cum[j - 1]) / Math.max(1e-4f, cum[j] - cum[j - 1]);
+                out.add(new Sample(t + x, s[j * 2 - 2] + (s[j * 2] - s[j * 2 - 2]) * f, s[j * 2 - 1] + (s[j * 2 + 1] - s[j * 2 - 1]) * f, true));
+            }
+            t += total;
+            u = s[n * 2 - 2]; v = s[n * 2 - 1];
+            out.add(new Sample(t, u, v, true));
+            t += 0.05f;
+            out.add(new Sample(t, u, v, false));
+            t += 0.08f + r.nextFloat() * 0.12f; // a breath before the next
+            out.add(new Sample(t, u, v, false));
+        }
+        float ru = 1.05f, rv = -0.7f;
+        for (float x = dt; x < 0.5f; x += dt) {
+            float e = x / 0.5f; e = e * e * (3 - 2 * e);
+            out.add(new Sample(t + x, u + (ru - u) * e, v + (rv - v) * e, false));
+        }
+        float limit = 9.5f;
+        if (t > limit) {
+            float k = limit / (t + 0.5f);
+            List<Sample> quick = new ArrayList<>();
+            for (Sample p : out) quick.add(new Sample(p.t() * k, p.u(), p.v(), p.down()));
+            return quick;
+        }
+        // the hand breathes: a slow bob on everything
+        List<Sample> bob = new ArrayList<>();
+        for (Sample p : out) bob.add(new Sample(p.t(), p.u() + 0.004f * (float) Math.sin(p.t() * 2.0), p.v() + 0.005f * (float) Math.cos(p.t() * 1.7), p.down()));
+        return bob;
     }
 
     /**

@@ -64,6 +64,8 @@ final class ShowcaseShots {
                 (l, t) -> vapor(t)));
         out.add(new VisualCheck.Shot("showcase_stranger", 40, l -> scene(l, 5), new Vec3(3.8, B.getY() + 1.9, 6.6), 148, 1, false, 240,
                 (l, t) -> StrangerShots.drive(t, StrangerShots::sceneSide)));
+        out.add(new VisualCheck.Shot("showcase_stone_outside", 60, l -> scene(l, 6), new Vec3(-9.0, B.getY() + 4.5, 11.0), -138, 5, false, 250,
+                ShowcaseShots::stoneOut));
         out.add(new VisualCheck.Shot("showcase_stone_house", 60, l -> scene(l, 3), new Vec3(3.4, B.getY() + 2.62, 3.4), 135, 15, false, 240,
                 ShowcaseShots::stone));
         return out;
@@ -275,7 +277,7 @@ final class ShowcaseShots {
         mc.execute(() -> {
             FilmSkin.apply(mc);
             mc.options.hideGui = true;
-            mc.options.fov().set(n == 3 ? 72 : n == 4 ? 52 : n == 5 ? 44 : 70);
+            mc.options.fov().set(n == 3 ? 72 : n == 6 ? 62 : n == 4 ? 52 : n == 5 ? 44 : 70);
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             StrangerShots.dress = n == 5;
             gone(mc);
@@ -284,7 +286,7 @@ final class ShowcaseShots {
         if (n >= 4) mow(l);
         switch (n) {
             case 1, 2 -> outdoors(l, n);
-            case 3 -> stoneHouse(l);
+            case 3, 6 -> stoneHouse(l, n == 6 ? 2.2 : 1.6);
             case 4 -> garden(l);
             case 5 -> alley(l);
             default -> {
@@ -363,7 +365,7 @@ final class ShowcaseShots {
 
     private static SpellFilms.Glyph glyph;
 
-    private static void stoneHouse(ServerLevel l) {
+    private static void stoneHouse(ServerLevel l, double radius) {
         house(l, -4, -4, 4, 4, 5, true, Direction.SOUTH, Blocks.OAK_PLANKS);
         // a larger window to the west, where the sun comes in, and a skylight's worth of panes
         for (int z = -2; z <= 2; z++) for (int y = 2; y <= 4; y++) set(l, -4, y, z, Blocks.GLASS_PANE);
@@ -414,8 +416,12 @@ final class ShowcaseShots {
             c.setYBodyRot(220);
         }
         var plane = SurfacePlane.of(B, Direction.UP);
-        glyph = SpellFilms.page(GlyphLibrary.byName("petrification"), plane, plane.toUV(Vec3.atCenterOf(B).add(0, 0.5, 0)), 1.6, new Vec3(0, 0, -1));
+        glyph = SpellFilms.page(GlyphLibrary.byName("petrification"), plane, plane.toUV(Vec3.atCenterOf(B).add(0, 0.5, 0)), radius, new Vec3(0, 0, -1));
         GlyphService.inscribe(l, glyph.plane(), glyph.open(), null);
+    }
+
+    private static void stoneOut(ServerLevel l, int t) {
+        if (t == 40 && glyph != null) GlyphService.inscribe(l, glyph.plane(), glyph.closer(), null);
     }
 
     private static void stone(ServerLevel l, int t) {
