@@ -69,6 +69,9 @@ final class DrawScreenShots {
                 l -> GlyphLibrary.grimoireBook(RandomSource.create(5), 4, "lantern", "pillar_of_flame"), false));
         SCENES.add(new Scene("grimoire_basics", InteractionHand.MAIN_HAND, 0, false,
                 l -> GlyphLibrary.grimoireBook(RandomSource.create(5), 4, "lantern", "pillar_of_flame"), false));
+        // an old volume read with a pen carried: the clicks of a stroke go in and must lay no ink, nor show a pen hand
+        SCENES.add(new Scene("grimoire_rings", InteractionHand.MAIN_HAND, 1, false, DrawScreenShots::rings, false));
+        SCENES.add(new Scene("grimoire_rings_pen", InteractionHand.MAIN_HAND, 1, true, DrawScreenShots::rings, true));
         SCENES.add(new Scene("witch_grimoire", InteractionHand.MAIN_HAND, 2, true, DrawScreenShots::witchGrimoire, true));
         SCENES.add(new Scene("plate", InteractionHand.MAIN_HAND, 0, true, l -> new ItemStack(ModItems.GLYPH_PLATE.get()), true));
         SCENES.add(new Scene("sheet", null, 0, true, l -> ItemStack.EMPTY, true));
@@ -100,6 +103,12 @@ final class DrawScreenShots {
                 .withCurrent(2);
         q.set(ModComponents.GLYPH_PAGES.get(), gp);
         return q;
+    }
+
+    private static ItemStack rings(ServerLevel l) {
+        for (GlyphLibrary.Volume v : GlyphLibrary.VOLUMES)
+            if (v.id().equals("rings_within_rings")) return GlyphLibrary.volumeBook(v, RandomSource.create(6));
+        return ItemStack.EMPTY;
     }
 
     private static ItemStack witchGrimoire(ServerLevel l) {

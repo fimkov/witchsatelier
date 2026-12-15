@@ -47,14 +47,23 @@ final class DrawArms {
     static void holding(GuiGraphics g, float px, float py, int w, int h) {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) return;
+        holding(g, px, py, w, h, p.getMainArm().getOpposite(), false);
+    }
+
+    /**
+     * The {@code side} arm holding the thing at the screen point ({@code px}, {@code py}) of its edge; {@code rightEdge}
+     * when that is the thing's right edge, so the fingers come over it from the right.
+     */
+    static void holding(GuiGraphics g, float px, float py, int w, int h, HumanoidArm side, boolean rightEdge) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) return;
         Vector3f at = g.pose().last().pose().transformPosition(new Vector3f(px, py, 0));
         float t = (p.tickCount + Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)) * 0.05f;
         // breathing: the held thing and its hand rise and settle a hair
         // the fingers come over the edge onto the face, the arm under it
-        Vector3f hand = eye(at.x, at.y, DEPTH, w, h).add(0.06f, 0.035f + Mth.sin(t) * 0.003f, 0.03f);
-        HumanoidArm side = p.getMainArm().getOpposite();
+        Vector3f hand = eye(at.x, at.y, DEPTH, w, h).add(rightEdge ? -0.06f : 0.06f, 0.035f + Mth.sin(t) * 0.003f, 0.03f);
         begin(g, w, h);
-        twoBone(g, p, side, hand, side == HumanoidArm.RIGHT ? SHOULDER_R : SHOULDER_L, -18);
+        twoBone(g, p, side, hand, side == HumanoidArm.RIGHT ? SHOULDER_R : SHOULDER_L, rightEdge ? 18 : -18);
         end(g);
     }
 

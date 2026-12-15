@@ -378,6 +378,12 @@ public final class DrawSurface {
         DrawArms.holding(g, edgeX, edgeY, w, h);
     }
 
+    /** A book held open to read, as at the chest: a hand on each outer edge, no pen. */
+    static void readingHands(GuiGraphics g, float leftX, float rightX, float edgeY, int w, int h) {
+        DrawArms.holding(g, leftX, edgeY, w, h, net.minecraft.world.entity.HumanoidArm.LEFT, false);
+        DrawArms.holding(g, rightX, edgeY, w, h, net.minecraft.world.entity.HumanoidArm.RIGHT, true);
+    }
+
     /** The pen arm, the nib at the cursor. */
     static void penHand(GuiGraphics g, ItemStack pen, float tipX, float tipY, boolean down, float lean, float shown, int w, int h) {
         DrawArms.pen(g, pen, tipX, tipY, down, lean, shown, w, h);
