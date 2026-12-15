@@ -306,7 +306,7 @@ public final class Recruitment {
                 }
                 case BINDING -> {
                     if (s.age == HAT_OFF) hatOff(p);
-                    if (s.age == HAT_ON) hatOn(p);
+                    if (s.age == HAT_ON) hatOn(p, s.brimhat.look());
                     if (s.age == GIFT) gift(p);
                     if (s.age >= BIND_END) {
                         it.remove();
@@ -392,16 +392,22 @@ public final class Recruitment {
     }
 
     /** The Brimhat's Hat goes on, bound: Curse of Binding, and a line in its tooltip to say who put it there. */
-    static void hatOn(ServerPlayer p) {
+    static void hatOn(ServerPlayer p, int look) {
         hatOff(p);
-        p.setItemSlot(EquipmentSlot.HEAD, boundHat(p.serverLevel()));
+        p.setItemSlot(EquipmentSlot.HEAD, boundHat(p.serverLevel(), look));
         ServerLevel sl = p.serverLevel();
         sl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 1f, 0.8f);
         sl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.PLAYERS, 0.5f, 1.6f);
     }
 
     public static ItemStack boundHat(ServerLevel sl) {
+        return boundHat(sl, BrimhatEntity.LOOKS - 1);
+    }
+
+    /** The hat a Brimhat draws for her: his own hat's trim ({@link BrimhatEntity#look}), bound to her head. */
+    public static ItemStack boundHat(ServerLevel sl, int look) {
         ItemStack hat = new ItemStack(ModItems.BRIMHAT_HAT.get());
+        com.fimkov.witchsatelier.item.attire.WitchAttireItem.setBrimTrim(hat, look);
         hat.enchant(sl.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.BINDING_CURSE), 1);
         hat.set(DataComponents.LORE, new ItemLore(List.of(Component.translatable("item.witchsatelier.brimhat_hat.bound")
                 .withStyle(Style.EMPTY.withItalic(false).withColor(0x9A3040)))));

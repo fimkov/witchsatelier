@@ -1,6 +1,5 @@
 package com.fimkov.witchsatelier.client.dev;
 
-import com.fimkov.witchsatelier.client.BrimhatRenderer;
 import com.fimkov.witchsatelier.client.fx.RecruitScene;
 import com.fimkov.witchsatelier.client.model.HatSway;
 import com.fimkov.witchsatelier.entity.BrimhatEntity;
@@ -22,10 +21,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The Brimhat's looks (the mock round), each with {@link BrimhatRenderer#look} set: stills from the front, three
- * quarters, the side and the back ({@code brimhat_<look>_front|quarter|side|back}), and films of it walking, running,
- * jumping and standing in a wind ({@code film_brimhat_<look>_walk}), casting at a stand and taking blows
- * ({@code _cast}), and stepping out of the air twice and dying ({@code _special}).
+ * The Brimhats, each with its own look ({@link BrimhatEntity#look}, picked at spawn; set here so every look is seen):
+ * stills of each look from the front, three quarters, the side and the back ({@code brimhat_<look>_front|quarter|side|back}),
+ * and films: three of them walking together, running back with a jump and standing in a wind
+ * ({@code film_brimhat_group_walk}), one casting at a stand and taking blows ({@code film_brimhat_cast}), and one
+ * stepping out of the air twice and dying ({@code film_brimhat_teleport}). The asking scene per look is in
+ * {@link RecruitShots}.
  */
 final class BrimhatShots {
     private BrimhatShots() {}
@@ -36,7 +37,7 @@ final class BrimhatShots {
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         for (int look = 1; look <= 3; look++) {
-            int lk = look;
+            int lk = look - 1;
             String n = "brimhat_" + look;
             Vec3 eye = new Vec3(0.5, GY + 1.35, 4.6);
             float[] yaws = {0, 35, 90, 180};
@@ -45,18 +46,17 @@ final class BrimhatShots {
                 float y = yaws[i];
                 out.add(new VisualCheck.Shot(n + "_" + names[i], 40, l -> still(l, lk, y), eye, 180, 0, false));
             }
-            out.add(new VisualCheck.Shot("film_" + n + "_walk", 10, l -> stage(l, lk), new Vec3(0.5, GY + 1.3, 7.4), 180, 3, false, 215,
-                    (l, t) -> { during(t >= 214 ? 160 : 0); walk(l, t); }));
-            out.add(new VisualCheck.Shot("film_" + n + "_cast", 10, l -> stage(l, lk), new Vec3(5.6, GY + 1.45, 4.1), 125, 5, false, 160,
-                    (l, t) -> { during(t >= 159 ? 160 : 0); cast(l, t); }));
-            out.add(new VisualCheck.Shot("film_" + n + "_special", 10, l -> stage(l, lk), new Vec3(0.5, GY + 1.25, 6.4), 180, 5, false, 165,
-                    (l, t) -> { during(t >= 164 ? 160 : 0); special(l, t); }));
         }
+        out.add(new VisualCheck.Shot("film_brimhat_group_walk", 10, BrimhatShots::stage, new Vec3(0.5, GY + 1.6, 6.0), 180, 6, false, 230,
+                (l, t) -> { during(t >= 229 ? 160 : 0); groupWalk(l, t); }));
+        out.add(new VisualCheck.Shot("film_brimhat_cast", 10, BrimhatShots::stage, new Vec3(5.6, GY + 1.45, 4.1), 125, 5, false, 160,
+                (l, t) -> { during(t >= 159 ? 160 : 0); cast(l, t); }));
+        out.add(new VisualCheck.Shot("film_brimhat_teleport", 10, BrimhatShots::stage, new Vec3(0.5, GY + 1.25, 6.4), 180, 5, false, 165,
+                (l, t) -> { during(t >= 164 ? 160 : 0); special(l, t); }));
         return out;
     }
 
-    private static void stage(ServerLevel l, int look) {
-        BrimhatRenderer.look = look;
+    private static void stage(ServerLevel l) {
         HatSway.testWind = null;
         // the asking scene's shots may have run just before: end its cutscene
         Recruitment.clear();
@@ -76,6 +76,7 @@ final class BrimhatShots {
         l.setWeatherParameters(12000, 0, false, false);
         l.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, l.getServer());
         actor = null;
+        group = new BrimhatEntity[0];
     }
 
     /** No hud, no hand, a narrower lens so the figure fills the frame. */
@@ -93,11 +94,12 @@ final class BrimhatShots {
         });
     }
 
-    private static BrimhatEntity spawn(ServerLevel l, double x, double z, float yaw, boolean ai) {
+    private static BrimhatEntity spawn(ServerLevel l, double x, double z, float yaw, boolean ai, int look) {
         BrimhatEntity b = ModEntities.BRIMHAT.get().create(l);
         if (b == null) return null;
         b.moveTo(x, GY, z, yaw, 0);
         b.finalizeSpawn(l, l.getCurrentDifficultyAt(BlockPos.containing(x, GY, z)), MobSpawnType.COMMAND, null);
+        b.setLook(look);
         b.setYHeadRot(yaw);
         b.setYBodyRot(yaw);
         b.setPersistenceRequired();
@@ -109,8 +111,8 @@ final class BrimhatShots {
     }
 
     private static void still(ServerLevel l, int look, float yaw) {
-        stage(l, look);
-        spawn(l, 0.5, 0.5, yaw, false);
+        stage(l);
+        spawn(l, 0.5, 0.5, yaw, false, look);
     }
 
     private static BrimhatEntity actor;
@@ -122,23 +124,34 @@ final class BrimhatShots {
         b.setYHeadRot(yaw);
     }
 
-    /** Walks right, stops, runs back left with a jump, stands in a gust, then walks up to the camera. */
-    private static void walk(ServerLevel l, int t) {
-        if (t == 1) actor = spawn(l, -4.0, 0.5, -90, true);
-        BrimhatEntity b = actor;
-        if (b == null) return;
-        if (t >= 8 && t < 70) b.getMoveControl().setWantedPosition(3.5, GY, 0.5, 0.75);
-        if (t >= 92 && t < 140) b.getMoveControl().setWantedPosition(-4.0, GY, 0.5, 1.4);
-        if (t == 116) b.getJumpControl().jump();
-        if (t == 145) HatSway.testWind = new Vec3(0.9, 0, -0.3);
-        if (t == 180) HatSway.testWind = null;
-        if (t >= 182 && t < 214) b.getMoveControl().setWantedPosition(0.5, GY, 3.0, 0.75);
+    private static BrimhatEntity[] group = new BrimhatEntity[0];
+
+    /** Three of them abreast, one of each look, walk up towards the camera a little out of step, turn and run back
+     * with a jump each, stand in a gust, then come up again and stop. */
+    private static void groupWalk(ServerLevel l, int t) {
+        double[] x = {-1.7, 0.5, 2.7};
+        int[] lag = {0, 7, 3};
+        if (t == 1) {
+            group = new BrimhatEntity[3];
+            for (int i = 0; i < 3; i++) group[i] = spawn(l, x[i], -6.0 - (i == 1 ? 0.8 : 0), 0, true, i);
+        }
+        for (int i = 0; i < group.length; i++) {
+            BrimhatEntity b = group[i];
+            if (b == null) continue;
+            int u = t - lag[i];
+            if (u >= 8 && u < 80) b.getMoveControl().setWantedPosition(x[i], GY, 1.5 - (i == 1 ? 0.8 : 0), 0.75);
+            if (u >= 95 && u < 145) b.getMoveControl().setWantedPosition(x[i], GY, -6.5, 1.4);
+            if (u == 112 + i * 5) b.getJumpControl().jump();
+            if (u >= 188 && u < 228) b.getMoveControl().setWantedPosition(x[i], GY, 2.0 - (i == 1 ? 0.8 : 0), 0.7);
+        }
+        if (t == 150) HatSway.testWind = new Vec3(0.9, 0, -0.3);
+        if (t == 185) HatSway.testWind = null;
     }
 
     /** Casts at a stand off to its right twice, then takes two blows. */
     private static void cast(ServerLevel l, int t) {
         if (t == 1) {
-            actor = spawn(l, 0.5, 0.5, 0, false);
+            actor = spawn(l, 0.5, 0.5, 0, false, 0);
             stand = EntityType.ARMOR_STAND.create(l);
             if (stand != null) {
                 stand.moveTo(6.5, GY, -1.5, 0, 0);
@@ -156,7 +169,7 @@ final class BrimhatShots {
 
     /** Steps out of the air twice (as its STEP does, smoke and all), then dies. */
     private static void special(ServerLevel l, int t) {
-        if (t == 1) actor = spawn(l, -2.0, 0.5, 0, false);
+        if (t == 1) actor = spawn(l, -2.0, 0.5, 0, false, 2);
         BrimhatEntity b = actor;
         if (b == null) return;
         if (t == 25) step(l, b, 1.5, -0.5, 0);

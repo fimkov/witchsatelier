@@ -1,6 +1,8 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import com.fimkov.witchsatelier.item.attire.WitchAttireItem;
 import com.fimkov.witchsatelier.client.model.BrimhatCloaks;
 import com.fimkov.witchsatelier.client.model.HatSway;
 import com.fimkov.witchsatelier.client.model.MantleCloth;
@@ -23,7 +25,6 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
-import net.minecraft.client.renderer.entity.layers.EyesLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -39,26 +40,25 @@ import java.util.WeakHashMap;
  * stepping out of the air elsewhere it lands crouched with its cloak thrown open and rises; dying it staggers, sinks to
  * its knees and topples.
  * <p>
- * Three looks for now (the mock round), three of the canon Brimhats' mask types (none of them Iguin's one-eyed mask):
+ * Three looks, picked per Brimhat at spawn ({@link BrimhatEntity#look}), like different people in one group: the canon Brimhats' mask types (none of them Iguin's one-eyed mask):
  * 1 the Skull-mask (beast skull, fleece ruff, earth-brown knee cloak under a fleece capelet), 2 the Snout-mask (long-snouted
  * animal mask with ears, black scarf, long ragged black cloak), 3 the Veiled brim (a gauze veil hung from the brim all
  * round, deep indigo layered cloak with a high collar).
  */
 public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatRenderer.Model> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "brimhat"), "main");
-    /** The old hat's layer, still registered; the Brimhat now wears the Brimhat's Hat's own model. */
-    public static final ModelLayerLocation HAT = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "brimhat"), "hat");
-    private static final ResourceLocation HAT_TEX = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/models/armor/brimhat_hat.png");
-
-    /** Which look is drawn, 1 to 3 (for the harness while the user picks). */
-    public static int look = 1;
+    /** Each look's hat: the Brimhat's Hat in its own trim (bone, ash, gold). */
+    private static final ResourceLocation[] HAT_TEX = {
+            ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, WitchAttireItem.brimHatTexture(0)),
+            ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, WitchAttireItem.brimHatTexture(1)),
+            ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, WitchAttireItem.brimHatTexture(2))};
 
     static ResourceLocation tex(String name) {
         return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/entity/" + name + ".png");
     }
 
-    private static int lookIndex() {
-        return Math.floorMod(look - 1, 3);
+    private static int lookIndex(BrimhatEntity e) {
+        return e.look();
     }
 
     private static final ResourceLocation[] SKINS = {tex("brimhat_1"), tex("brimhat_2"), tex("brimhat_3")};
@@ -75,14 +75,17 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
         // the masks sit before the face, their tops tucked under the brim; the veil hangs from the brim all round
         head.addOrReplaceChild("skull", CubeListBuilder.create().texOffs(0, 32).addBox(-4.5f, -6.5f, -5.5f, 9, 7, 1)
                 .texOffs(20, 32).addBox(-2f, -3f, -9.5f, 4, 3, 4), PartPose.ZERO);
+        // the snout runs out past the brim's fringe at mouth height; the ears sweep out and back under the brim, their
+        // pale insides to the front, the tips past the brim's edge
         head.addOrReplaceChild("snout", CubeListBuilder.create().texOffs(0, 40).addBox(-4f, -6.5f, -5f, 8, 7, 1)
-                .texOffs(18, 40).addBox(-1.5f, -3.5f, -10f, 3, 3, 5), PartPose.ZERO);
-        head.addOrReplaceChild("ear_l", CubeListBuilder.create().texOffs(36, 40).addBox(0, -2f, -0.5f, 2, 2, 1),
-                PartPose.offsetAndRotation(4f, -4.5f, -4.6f, 0, 0, -0.6f));
-        head.addOrReplaceChild("ear_r", CubeListBuilder.create().texOffs(36, 40).mirror().addBox(-2f, -2f, -0.5f, 2, 2, 1),
-                PartPose.offsetAndRotation(-4f, -4.5f, -4.6f, 0, 0, 0.6f));
+                .texOffs(36, 32).addBox(-1.5f, -2.5f, -12f, 3, 3, 7), PartPose.ZERO);
+        head.addOrReplaceChild("ear_l", CubeListBuilder.create().texOffs(40, 42).addBox(0, -1f, -0.5f, 7, 2, 1),
+                PartPose.offsetAndRotation(3.6f, -1.8f, -3.2f, 0, -0.55f, -0.38f));
+        head.addOrReplaceChild("ear_r", CubeListBuilder.create().texOffs(40, 42).mirror().addBox(-7f, -1f, -0.5f, 7, 2, 1),
+                PartPose.offsetAndRotation(-3.6f, -1.8f, -3.2f, 0, 0.55f, 0.38f));
+        // the veil: the front sheet carries the eyes' glow, the sides and back are plain gauze
         for (int i = 0; i < 4; i++)
-            head.addOrReplaceChild("veil_" + i, CubeListBuilder.create().texOffs(0, 48).addBox(-7f, -5.6f, -7.2f, 14, 8, 0),
+            head.addOrReplaceChild("veil_" + i, CubeListBuilder.create().texOffs(0, i == 0 ? 48 : 56).addBox(-7f, -5.6f, -7.2f, 14, 8, 0),
                     PartPose.rotation(0, i * Mth.HALF_PI, 0));
         PartDefinition body = root.getChild("body");
         body.addOrReplaceChild("pouch", CubeListBuilder.create().texOffs(40, 58).addBox(1.2f, 9.2f, -3f, 3, 3, 2), PartPose.ZERO);
@@ -90,26 +93,22 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
         return LayerDefinition.create(mesh, 64, 64);
     }
 
-    /** Kept registered for the old layer location; nothing draws it now. */
-    public static LayerDefinition hat() {
-        return LayerDefinition.create(HumanoidModel.createMesh(CubeDeformation.NONE, 0), 64, 64);
-    }
-
     public BrimhatRenderer(EntityRendererProvider.Context ctx) {
         super(ctx, new Model(ctx.bakeLayer(LAYER)), 0.5f);
         addLayer(new CloakLayer(this));
         addLayer(new HatLayer(this));
-        addLayer(new EyesLayer<>(this) {
+        addLayer(new RenderLayer<>(this) {
             @Override
-            public RenderType renderType() {
-                return EYES[lookIndex()];
+            public void render(PoseStack pose, MultiBufferSource buffers, int light, BrimhatEntity e, float limbSwing, float limbSwingAmount,
+                               float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
+                getParentModel().renderToBuffer(pose, buffers.getBuffer(EYES[lookIndex(e)]), 15728640, OverlayTexture.NO_OVERLAY);
             }
         });
     }
 
     @Override
     public ResourceLocation getTextureLocation(BrimhatEntity e) {
-        return SKINS[lookIndex()];
+        return SKINS[lookIndex(e)];
     }
 
     @Override
@@ -239,7 +238,7 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
             if (wasAir && !air && dy <= 0) crouch.vel += 3.5f;    // a landing gives at the knees
             wasAir = air;
 
-            int lk = lookIndex();
+            int lk = lookIndex(e);
             float[] leanAt = {0.04f, 0.0f, 0.13f}, walkLean = {0.12f, 0.08f, 0.2f}, runLean = {0.22f, 0.16f, 0.3f};
             float move = Mth.clamp(speed / 2.2f, 0, 1), run = Mth.clamp((speed - 2.8f) / 1.6f, 0, 1);
             float leanGoal = leanAt[lk] + walkLean[lk] * move + (runLean[lk] - walkLean[lk]) * run;
@@ -321,7 +320,7 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
         @Override
         public void setupAnim(BrimhatEntity e, float limbSwing, float limbSwingAmount, float age, float yaw, float pitch) {
             super.setupAnim(e, limbSwing, limbSwingAmount, age, yaw, pitch);
-            int lk = lookIndex();
+            int lk = lookIndex(e);
             masks[0].visible = lk == 0;
             masks[1].visible = masks[2].visible = masks[3].visible = lk == 1;
             for (int i = 4; i < 8; i++) masks[i].visible = lk == 2;
@@ -386,7 +385,7 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
         @Override
         public void render(PoseStack pose, MultiBufferSource buffers, int light, BrimhatEntity e, float limbSwing, float limbSwingAmount,
                            float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
-            int i = lookIndex();
+            int i = lookIndex(e);
             if (models[i] == null) models[i] = new HumanoidModel<>(BrimhatCloaks.root(i + 1));
             HumanoidModel<BrimhatEntity> m = models[i];
             getParentModel().copyPropertiesTo(m);
@@ -413,7 +412,7 @@ public class BrimhatRenderer extends HumanoidMobRenderer<BrimhatEntity, BrimhatR
             hat.setAllVisible(false);
             hat.head.visible = true;
             HatSway.apply(hat, e, partialTick, ageInTicks);
-            hat.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(HAT_TEX)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
+            hat.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(HAT_TEX[lookIndex(e)])), light, LivingEntityRenderer.getOverlayCoords(e, 0));
         }
     }
 }

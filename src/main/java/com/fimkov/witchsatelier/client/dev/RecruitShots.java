@@ -78,7 +78,23 @@ final class RecruitShots {
         out.add(answerFilm("film_recruit_yes", true, false));
         out.add(answerFilm("film_recruit_yes_fp", true, true));
         out.add(onlookerFilm());
+        // the whole scene once per look: the catch, a no given twice, a yes from aside and from her eyes
+        for (int look = 1; look <= 3; look++) {
+            String n = "film_recruit_" + look + "_";
+            out.add(withLook(catchFilm(), n + "catch", look - 1));
+            out.add(withLook(answerFilm("x", false, false), n + "no", look - 1));
+            out.add(withLook(answerFilm("x", true, false), n + "yes", look - 1));
+            out.add(withLook(answerFilm("x", true, true), n + "yes_fp", look - 1));
+        }
         return out;
+    }
+
+    /** Which look the Brimhats these shots spawn wear; -1 leaves it to chance, as in the game. */
+    private static int look = -1;
+
+    private static VisualCheck.Shot withLook(VisualCheck.Shot s, String name, int lk) {
+        return new VisualCheck.Shot(name, s.delay(), l -> { look = lk; s.setup().accept(l); }, s.eye(), s.yaw(), s.pitch(), s.firstPerson(),
+                s.film(), s.during());
     }
 
     static boolean owns(VisualCheck.Shot s) {
@@ -88,6 +104,7 @@ final class RecruitShots {
     /** The platform, a wall of shelves behind him for the world to be seen going dark, her hat, and a still Brimhat before her. */
     private static BrimhatEntity stage(ServerLevel l, String head, boolean awake) {
         Recruitment.clear();
+        com.fimkov.witchsatelier.client.model.HatSway.testWind = null;
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             RecruitScene.finish();
@@ -126,6 +143,7 @@ final class RecruitShots {
         BrimhatEntity b = ModEntities.BRIMHAT.get().create(l);
         b.moveTo(at.x, at.y, at.z, 0, 0);
         b.finalizeSpawn(l, l.getCurrentDifficultyAt(BlockPos.containing(at)), MobSpawnType.COMMAND, null);
+        if (look >= 0) b.setLook(look);
         b.setNoAi(!awake);
         b.setYHeadRot(0);
         b.setYBodyRot(0);
@@ -200,7 +218,7 @@ final class RecruitShots {
             if (t == 1) {
                 survive(p);
                 p.setHealth(13);
-                BrimhatEntity b = brimhatAt(l, STAND.add(0.5, 0, -8), true);
+                BrimhatEntity b = brimhatAt(l, STAND.add(0.5, 0, -6), true);
                 b.setTarget(p);
                 Recruitment.noteFight(p, b, Recruitment.CATCH_DELAY);
             }

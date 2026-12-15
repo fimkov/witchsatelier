@@ -51,6 +51,9 @@ import java.util.EnumSet;
 
 public class BrimhatEntity extends Monster {
     private static final EntityDataAccessor<Integer> CASTING = SynchedEntityData.defineId(BrimhatEntity.class, EntityDataSerializers.INT);
+    /** Which of the Brimhats this one is (0 skull-mask, 1 snout-mask, 2 veiled brim): picked at spawn, kept in the save. */
+    private static final EntityDataAccessor<Integer> LOOK = SynchedEntityData.defineId(BrimhatEntity.class, EntityDataSerializers.INT);
+    public static final int LOOKS = 3;
 
     public BrimhatEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -66,6 +69,15 @@ public class BrimhatEntity extends Monster {
     protected void defineSynchedData(SynchedEntityData.Builder b) {
         super.defineSynchedData(b);
         b.define(CASTING, 0);
+        b.define(LOOK, 0);
+    }
+
+    public int look() {
+        return Math.floorMod(entityData.get(LOOK), LOOKS);
+    }
+
+    public void setLook(int look) {
+        entityData.set(LOOK, Math.floorMod(look, LOOKS));
     }
 
     public int casting() {
@@ -93,6 +105,7 @@ public class BrimhatEntity extends Monster {
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType type, SpawnGroupData data) {
         setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.INK_PEN.get()));
         setDropChance(EquipmentSlot.MAINHAND, 0.08f);
+        setLook(level.getRandom().nextInt(LOOKS));
         return super.finalizeSpawn(level, difficulty, type, data);
     }
 
@@ -238,6 +251,13 @@ public class BrimhatEntity extends Monster {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putInt("Look", look());
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("Look")) setLook(tag.getInt("Look"));
     }
 
     @Override

@@ -49,7 +49,33 @@ public class WitchAttireItem extends ArmorItem {
     @Override
     public ResourceLocation getArmorTexture(ItemStack stack, Entity entity, EquipmentSlot slot, ArmorMaterial.Layer layer, boolean inner) {
         if (style.texture == null) return null;
-        return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/models/armor/" + style.texture + ".png");
+        return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/models/armor/" + style.texture + trimSuffix(stack) + ".png");
+    }
+
+    /** The Brimhat's Hat in the trim of one of the Brimhats' looks (0 bone, 1 ash; 2, the gold, is the plain hat). */
+    public static void setBrimTrim(ItemStack hat, int look) {
+        if (look < 0 || look >= 2) return;
+        net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
+        t.putInt("BrimTrim", look);
+        hat.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(t));
+    }
+
+    public static int brimTrim(ItemStack hat) {
+        var d = hat.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        if (d == null) return 2;
+        var t = d.copyTag();
+        return t.contains("BrimTrim") ? Math.floorMod(t.getInt("BrimTrim"), 3) : 2;
+    }
+
+    /** The texture of the Brimhat's Hat for a look: brimhat_hat_1 (bone), brimhat_hat_2 (ash), brimhat_hat (gold). */
+    public static String brimHatTexture(int look) {
+        return look == 0 || look == 1 ? "textures/models/armor/brimhat_hat_" + (look + 1) + ".png" : "textures/models/armor/brimhat_hat.png";
+    }
+
+    private String trimSuffix(ItemStack stack) {
+        if (style != Style.BRIMHAT_HAT) return "";
+        int t = brimTrim(stack);
+        return t < 2 ? "_" + (t + 1) : "";
     }
 
     @Override

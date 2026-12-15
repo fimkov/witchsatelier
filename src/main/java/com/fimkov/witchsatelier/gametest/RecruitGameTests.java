@@ -140,6 +140,7 @@ public final class RecruitGameTests {
         floor(h);
         ServerPlayer witch = witchAt(h, 5.5, 2.5);
         BrimhatEntity b = brimhat(h, 5, 8);
+        b.setLook(1);
         h.startSequence()
                 .thenExecuteAfter(2, () -> {
                     witch.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.WITCH_HAT.get()));
@@ -153,6 +154,8 @@ public final class RecruitGameTests {
                     if (!head.is(ModItems.BRIMHAT_HAT.get())) h.fail("she should wear the Brimhat's Hat, not " + head);
                     if (!EnchantmentHelper.has(head, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)) h.fail("the hat should be bound");
                     if (!BrimhatEntity.wearsBrimhatHat(witch)) h.fail("she should pass as one of them");
+                    if (com.fimkov.witchsatelier.item.attire.WitchAttireItem.brimTrim(head) != 1)
+                        h.fail("her hat should have the trim of the Brimhat who caught her, not " + com.fimkov.witchsatelier.item.attire.WitchAttireItem.brimTrim(head));
                     var inv = witch.getInventory();
                     boolean oldHat = false, page = false, ink = false;
                     for (int i = 0; i < inv.getContainerSize(); i++) {
@@ -169,6 +172,37 @@ public final class RecruitGameTests {
                     leave(h, witch);
                 })
                 .thenSucceed();
+    }
+
+    /** Each Brimhat is one of three looks, picked at spawn: different from one Brimhat to the next, kept in the save. */
+    @GameTest(template = "empty", timeoutTicks = 20, batch = "recruit")
+    public static void aBrimhatsLookDiffersAndIsKept(GameTestHelper h) {
+        var l = h.getLevel();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i < 40; i++) {
+            BrimhatEntity b = ModEntities.BRIMHAT.get().create(l);
+            if (b == null) throw new IllegalStateException("no brimhat");
+            BlockPos at = h.absolutePos(new BlockPos(1, 1, 1));
+            b.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0, 0);
+            b.finalizeSpawn(l, l.getCurrentDifficultyAt(at), net.minecraft.world.entity.MobSpawnType.NATURAL, null);
+            seen.add(b.look());
+            b.discard();
+        }
+        if (seen.size() != BrimhatEntity.LOOKS) h.fail("forty spawns should show every look, saw " + seen);
+        for (int look = 0; look < BrimhatEntity.LOOKS; look++) {
+            BrimhatEntity b = ModEntities.BRIMHAT.get().create(l);
+            if (b == null) throw new IllegalStateException("no brimhat");
+            b.setLook(look);
+            net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+            b.saveWithoutId(tag);
+            BrimhatEntity back = ModEntities.BRIMHAT.get().create(l);
+            if (back == null) throw new IllegalStateException("no brimhat");
+            back.load(tag);
+            if (back.look() != look) h.fail("look " + look + " should come back from the save, came " + back.look());
+            b.discard();
+            back.discard();
+        }
+        h.succeed();
     }
 
     /** The given hat cannot be taken off: not from the armour slot, not by putting on another hat from the hand. */
