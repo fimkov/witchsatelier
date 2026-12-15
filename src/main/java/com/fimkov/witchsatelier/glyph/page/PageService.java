@@ -286,7 +286,7 @@ public final class PageService {
 
     private static boolean castable(ItemStack stack) {
         PageKind k = PageKind.of(stack);
-        return k != null && !k.readOnly() && k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.WITCH_GRIMOIRE;
+        return k != null && !k.readOnly() && k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.WITCH_GRIMOIRE && !k.gear();
     }
 
     /**
@@ -311,6 +311,11 @@ public final class PageService {
 
     private static void evaluate(ServerPlayer player, InteractionHand hand, ItemStack stack, PageKind kind, int page, boolean resume) {
         if (kind == PageKind.WITCH_GRIMOIRE) return;
+        // armour and weapons are never cast by hand: their glyph works while worn or held (see GearGlyphs)
+        if (kind.gear()) {
+            com.fimkov.witchsatelier.item.attire.GearGlyphs.drawn(player, stack);
+            return;
+        }
         GlyphPages gp = pages(stack, kind);
         Page pg = gp.page(page);
 
@@ -599,6 +604,7 @@ public final class PageService {
         stack.set(ModComponents.GLYPH_PAGES.get(), gp);
         HeldPages.prune(stack, gp);
         if (kind == PageKind.BOOTS && !any) com.fimkov.witchsatelier.item.attire.SoleWear.reset(stack);
+        if (kind != null && kind.gear() && !any) com.fimkov.witchsatelier.item.attire.GearWear.reset(stack);
         if (kind == PageKind.PAPER || kind == PageKind.BOOK || kind == PageKind.BOOTS || kind == PageKind.PLATE) {
             if (any) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
             else stack.remove(DataComponents.ENCHANTMENT_GLINT_OVERRIDE);

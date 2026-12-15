@@ -29,7 +29,22 @@ public enum PageKind {
     PLATE(1, 1, 0.9, false, true),
 
     /** A Drawing Sheet laid on a block: drawn on in place, never cast; costs ink as a paper page does. */
-    SHEET(1, 1, 0.9, false, true);
+    SHEET(1, 1, 0.9, false, true),
+
+    /** A helmet: one ring on the forehead, as on the Cosmetic Mask (see {@link com.fimkov.witchsatelier.item.attire.GearGlyphs}). */
+    HELMET(1, 1, 0.6, true, true),
+
+    /** A chestplate: one ring on the back, as Sasaran's cloak carries its glyph. */
+    CHESTPLATE(1, 1, 0.9, true, true),
+
+    /** Leggings: one ring on the outer thigh. */
+    LEGGINGS(1, 1, 0.7, true, true),
+
+    /**
+     * A sword or an axe: a row of {@link #BLADE_SLOTS} small rings along the flat of the blade, as the Raincleaver carries
+     * its many tiny linked glyphs. Each slot is read as a glyph of its own; {@link #scale} is one small ring's.
+     */
+    BLADE(1, 1, 0.5, false, true);
 
     public final int pages;
     public final int maxPages;
@@ -46,6 +61,30 @@ public enum PageKind {
     }
 
     public static final float SOLE_GAP = 0.14f;
+
+    /** The small rings along a blade: their middles across the page (they sit on its middle line) and their radius. */
+    public static final float[] BLADE_SLOTS = {-1.0f, 0f, 1.0f};
+    public static final float BLADE_SLOT_R = 0.46f;
+
+    /**
+     * How fine the pen draws on this kind against a page: the tiny rings on a blade take a nib half as wide, so a glyph
+     * drawn in one is, against its ring, as a glyph drawn on a page.
+     */
+    public float nib() {
+        return this == BLADE ? 0.5f : 1f;
+    }
+
+    /** Armour or a weapon: one of the kinds whose glyph works while it is worn or held (never closed by hand). */
+    public boolean gear() {
+        return this == HELMET || this == CHESTPLATE || this == LEGGINGS || this == BLADE;
+    }
+
+    /** Which blade slot a point of the page lies in, or -1. */
+    public static int bladeSlot(float x, float y) {
+        for (int i = 0; i < BLADE_SLOTS.length; i++)
+            if (Math.hypot(x - BLADE_SLOTS[i], y) <= BLADE_SLOT_R * 1.08) return i;
+        return -1;
+    }
 
     /**
      * The outline of a pair of soles on the boots' drawing screen, in page units: each sole is centred at
@@ -162,6 +201,33 @@ public enum PageKind {
         if (stack.is(ModItems.TORN_PAGE.get())) return TORN_PAGE;
         if (stack.is(ModItems.GLYPH_PLATE.get())) return PLATE;
         if (stack.getItem() instanceof ArmorItem a && a.getType() == ArmorItem.Type.BOOTS) return BOOTS;
+        return gearOf(stack);
+    }
+
+    private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> HEAD = itemTag("head_armor"),
+            CHEST = itemTag("chest_armor"), LEGS = itemTag("leg_armor");
+
+    private static net.minecraft.tags.TagKey<net.minecraft.world.item.Item> itemTag(String path) {
+        return net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+                net.minecraft.resources.ResourceLocation.withDefaultNamespace(path));
+    }
+
+    /**
+     * The gear a glyph may be drawn on: any helmet, chestplate or leggings, vanilla or another mod's (by the armour
+     * tags, or as armour of that slot), any sword or axe. The mod's own things are left out: they carry their own
+     * glyphs (the Raincleaver, the Mirror Mantle) or none (the hats).
+     */
+    private static PageKind gearOf(ItemStack stack) {
+        if (stack.isEmpty() || com.fimkov.witchsatelier.WitchsAtelier.MODID.equals(
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace())) return null;
+        var item = stack.getItem();
+        ArmorItem.Type type = item instanceof ArmorItem a ? a.getType() : null;
+        if (type == ArmorItem.Type.HELMET || (type == null && stack.is(HEAD))) return HELMET;
+        if (type == ArmorItem.Type.CHESTPLATE || (type == null && stack.is(CHEST))) return CHESTPLATE;
+        if (type == ArmorItem.Type.LEGGINGS || (type == null && stack.is(LEGS))) return LEGGINGS;
+        if (type != null) return null;
+        if (stack.is(net.minecraft.tags.ItemTags.SWORDS) || stack.is(net.minecraft.tags.ItemTags.AXES)
+                || item instanceof net.minecraft.world.item.SwordItem || item instanceof net.minecraft.world.item.AxeItem) return BLADE;
         return null;
     }
 }

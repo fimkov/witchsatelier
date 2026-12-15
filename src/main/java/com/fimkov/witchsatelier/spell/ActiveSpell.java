@@ -207,6 +207,14 @@ public final class ActiveSpell {
     public com.fimkov.witchsatelier.glyph.page.GlyphPages.Page heldPage;
 
     /**
+     * For a spell from a glyph on armour or a weapon ({@link com.fimkov.witchsatelier.item.attire.GearGlyphs}): it runs
+     * while this holds of its caster, and points at {@link #aimAt} while that lives (what the weapon struck, or who struck
+     * the wearer). Null for any other spell.
+     */
+    public java.util.function.Predicate<LivingEntity> keepWhile;
+    public Entity aimAt;
+
+    /**
      * Set for spells a Glyph Plate or a dropped page keeps going: they run unwatched for as long as the glyph is whole, so they burn
      * creatures that come close but never set the blocks around them alight.
      */
@@ -558,8 +566,12 @@ public final class ActiveSpell {
         LivingEntity p = casterEntity(level);
         if (p == null || !p.isAlive()) return false;
         if (heldPage != null && !com.fimkov.witchsatelier.glyph.page.HeldPages.holds(p, heldPage)) return false;
+        if (keepWhile != null && !keepWhile.test(p)) return false;
         Vec3 look = p.getLookAngle();
-        if (p instanceof Mob m && m.getTarget() != null) {
+        if (aimAt != null && aimAt.isAlive() && aimAt.level() == p.level()) {
+            Vec3 to = aimAt.getBoundingBox().getCenter().subtract(p.getEyePosition());
+            if (to.lengthSqr() > 1e-4) look = to.normalize();
+        } else if (p instanceof Mob m && m.getTarget() != null) {
             look = m.getTarget().getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
         }
         if (worn) {

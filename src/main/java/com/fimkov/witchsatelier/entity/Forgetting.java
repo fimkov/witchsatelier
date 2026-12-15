@@ -273,6 +273,7 @@ public final class Forgetting {
     /** Whether the glyph drawn on a page reads as forbidden magic (the Pact's own test, {@link Taboo#forbidden}). */
     public static boolean forbidden(Page page, @Nullable PageKind kind) {
         if (page == null || page.isEmpty()) return false;
+        if (kind != null && kind.gear()) return com.fimkov.witchsatelier.item.attire.GearGlyphs.forbidden(page, kind);
         // a pair of soles carries two seals, and either may be the forbidden one
         if (kind == PageKind.BOOTS)
             return forbiddenRead(PageKind.joinSoles(PageService.pointsOf(PageService.toeSeal(page))), page.version())

@@ -59,6 +59,7 @@ public final class WitchsAtelier {
         modBus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(PageDispensing::register));
         modBus.addListener(ModEntities::spawnPlacements);
         NeoForge.EVENT_BUS.addListener(Taboo::onPlayerTick);
+        com.fimkov.witchsatelier.item.attire.GearGlyphs.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.windowway.SoundThrough::onSoundAt);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.windowway.SoundThrough::onSoundAtEntity);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.spell.SpellHits::onChangeTarget);
