@@ -1,7 +1,6 @@
 package com.fimkov.witchsatelier.client.dev;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
-import com.fimkov.witchsatelier.client.GearSeals;
 import com.fimkov.witchsatelier.client.PageScreen;
 import com.fimkov.witchsatelier.gametest.GearGameTests;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
@@ -41,12 +40,11 @@ import java.util.UUID;
 /**
  * Glyphs on armour and weapons for review ({@code gear_...} shots, made only when asked for by name):
  * <ul>
- * <li>{@code gear_draw_<helmet|chestplate|leggings|sword|axe>}: each drawing screen with a glyph nearly finished, the
- * pen on its last stroke;</li>
- * <li>for each look {@code v} of {@link GearSeals#look}: {@code gear_v<v>_armour} three witches in glyphed armour at
- * dusk, seen from the front, the back and the side; {@code gear_v<v>_sword_1p} and {@code _axe_1p} the glyphed weapon in
- * the hand; {@code gear_v<v>_flash_1p} the sword a moment after its glyph fired; and the film {@code film_gear_fight_v<v>},
- * a glyphed witch trading blows with a zombie;</li>
+ * <li>{@code gear_draw_<helmet|chestplate|leggings|sword|sword_iron|axe|axe_iron>}: each drawing screen with a glyph
+ * nearly finished, the pen on its last stroke;</li>
+ * <li>{@code gear_armour} three witches in glyphed armour at dusk, seen from the front, the back and the side;
+ * {@code gear_sword_1p} and {@code gear_axe_1p} the glyphed weapon in the hand; {@code gear_flash_1p} the sword a moment
+ * after its glyph fired; and the film {@code film_gear_fight}, a glyphed witch trading blows with a zombie;</li>
  * <li>films {@code film_gear_sword} (three linked rings drawn on a sword, then a fight) and {@code film_gear_helmet} (a
  * Lantern drawn on a helmet, put on at night).</li>
  * </ul>
@@ -56,7 +54,7 @@ final class GearShots {
 
     private static final BlockPos BASE = VisualCheck.BASE;
     private static final Vec3 EYE = new Vec3(0.5, 222.62, 0.5);
-    private static final String[] DRAWN = {"helmet", "chestplate", "leggings", "sword", "axe"};
+    private static final String[] DRAWN = {"helmet", "chestplate", "leggings", "sword", "sword_iron", "axe", "axe_iron"};
 
     private static final List<ServerPlayer> WEARERS = new ArrayList<>();
     private static Zombie zombie;
@@ -78,14 +76,12 @@ final class GearShots {
         }
         for (String k : DRAWN)
             out.add(new VisualCheck.Shot("gear_draw_" + k, 60, l -> stageDraw(l, k), EYE, 180, 10, true));
-        for (int v = 1; v <= 3; v++) {
-            out.add(new VisualCheck.Shot("gear_v" + v + "_armour", 50, l -> stageArmour(l), new Vec3(0.5, 222.75, 5.2), 180, 6, false));
-            out.add(new VisualCheck.Shot("gear_v" + v + "_sword_1p", 40, l -> stageHeld(l, sword(), false), EYE, 180, 10, true));
-            out.add(new VisualCheck.Shot("gear_v" + v + "_axe_1p", 40, l -> stageHeld(l, axe(), false), EYE, 180, 10, true));
-            out.add(new VisualCheck.Shot("gear_v" + v + "_flash_1p", 40, l -> stageHeld(l, sword(), true), EYE, 180, 10, true));
-            out.add(new VisualCheck.Shot("film_gear_fight_v" + v, 30, l -> stageFight(l), new Vec3(2.9, 222.9, 3.9), 145, 12, false, 170,
-                    (l, t) -> fight(t)));
-        }
+        out.add(new VisualCheck.Shot("gear_armour", 50, l -> stageArmour(l), new Vec3(0.5, 222.75, 5.2), 180, 6, false));
+        out.add(new VisualCheck.Shot("gear_sword_1p", 40, l -> stageHeld(l, sword(), false), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("gear_axe_1p", 40, l -> stageHeld(l, axe(), false), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("gear_flash_1p", 40, l -> stageHeld(l, sword(), true), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("film_gear_fight", 30, l -> stageFight(l), new Vec3(2.9, 222.9, 3.9), 145, 12, false, 170,
+                (l, t) -> fight(t)));
         out.add(new VisualCheck.Shot("film_gear_sword", 30, l -> stageFilm(l, true), EYE, 180, 10, true,
                 Math.round((OPEN_AT + SETTLE + drawnLength(SWORD_LINE) + 1.2f + 7.5f) * 20), null));
         out.add(new VisualCheck.Shot("film_gear_helmet", 30, l -> stageFilm(l, false), EYE, 180, 10, true,
@@ -123,7 +119,9 @@ final class GearShots {
             case "helmet" -> Items.IRON_HELMET;
             case "chestplate" -> Items.GOLDEN_CHESTPLATE;
             case "leggings" -> Items.LEATHER_LEGGINGS;
-            case "sword" -> Items.IRON_SWORD;
+            case "sword" -> Items.DIAMOND_SWORD;
+            case "sword_iron" -> Items.IRON_SWORD;
+            case "axe_iron" -> Items.IRON_AXE;
             default -> Items.DIAMOND_AXE;
         };
     }
@@ -135,7 +133,7 @@ final class GearShots {
             case "helmet" -> GearGameTests.drawn("lantern");
             case "chestplate" -> GearGameTests.drawn("fire_bolts");
             case "leggings" -> GearGameTests.drawn("feather_fall");
-            case "sword" -> GearGameTests.blade("fire_bolts", 3, true);
+            case "sword", "sword_iron" -> GearGameTests.blade("fire_bolts", 3, true);
             default -> GearGameTests.blade("gale_slash", 2, true);
         };
         for (var s : pg.strokes()) out.add(s.pts().clone());
@@ -389,16 +387,6 @@ final class GearShots {
     private static float drawStart;
     private static boolean opened, put, worn;
 
-    private static int lookOf(String name) {
-        int i = name.indexOf("_v");
-        if (i < 0) return 1;
-        try {
-            return Integer.parseInt(name.substring(i + 2, i + 3));
-        } catch (RuntimeException e) {
-            return 1;
-        }
-    }
-
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int timer, int filmTick) {
         String n = now.name();
         mc.getToasts().clear();
@@ -408,7 +396,6 @@ final class GearShots {
             opened = put = worn = false;
             line = null;
             PageScreen.debugFrame = null;
-            GearSeals.look = lookOf(n);
             mc.options.fov().set(n.endsWith("_armour") ? 40 : n.startsWith("film_gear_fight") ? 50 : 70);
         }
         if (n.startsWith("gear_draw_")) {

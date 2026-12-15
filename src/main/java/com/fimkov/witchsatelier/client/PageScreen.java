@@ -158,8 +158,8 @@ public class PageScreen extends Screen {
 
     private float radius() {
         PageKind k = kind();
-        // a piece of armour is held a little further off, so the whole of it shows round the ring
-        float fit = k == PageKind.HELMET ? 0.5f : k == PageKind.CHESTPLATE ? 0.45f : k == PageKind.LEGGINGS ? 0.42f : 1;
+        // armour and weapons are held a little further off, so the whole piece shows round the ring
+        float fit = k == PageKind.HELMET ? 0.5f : k == PageKind.CHESTPLATE ? 0.45f : k == PageKind.LEGGINGS ? 0.42f : k == PageKind.BLADE ? 0.62f : 1;
         return Math.min(width, height) * 0.36f * fit;
     }
 

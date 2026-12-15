@@ -33,17 +33,16 @@ import java.util.Map;
  * The glyph drawn on worn armour and on a held sword or axe, in ink on the piece where it was drawn: on the helmet's
  * forehead, the chestplate's back, the outer thigh of the leggings, and as a row of small rings along the blade. While
  * the glyph is at work it shines in its spell's colour, and it flashes when it fires (seen as its wear going up a step).
- * <p>
- * Three looks for the visual check ({@link #look}): 1 thin ink lines glowing faintly and steadily; 2 ink with light
- * running along its lines, as on the sylph soles; 3 plain ink that only lights when it fires (a lasting spell breathes
- * faintly).
+ * The ink is thin and glows faintly and steadily while its spell is at work, a lasting spell a little more than an
+ * attack's.
  */
 public final class GearSeals<T extends LivingEntity, M extends HumanoidModel<T>> extends RenderLayer<T, M> {
     public GearSeals(RenderLayerParent<T, M> parent) {
         super(parent);
     }
 
-    public static int look = 1;
+    /** While the drawing screen draws the weapon itself: its glyph is drawn by the screen, not on the model. */
+    public static boolean onScreen;
 
     /** What a piece's glyph does and its spell's colour, by the read it came from. */
     private record Shine(GearGlyphs.Use use, int color) {}
@@ -92,8 +91,8 @@ public final class GearSeals<T extends LivingEntity, M extends HumanoidModel<T>>
     private static float glow(Shine s, float since) {
         float flash = since < 14 ? (float) Math.sin(Math.PI * Math.min(1, (since + 2) / 16f)) : 0;
         float idle = switch (s.use()) {
-            case STEADY -> look == 3 ? 0.08f + 0.05f * (float) Math.sin(now() * 0.08f) : look == 1 ? 0.32f : 0.5f;
-            case STRIKE -> look == 3 ? 0 : look == 1 ? 0.18f : 0.3f;
+            case STEADY -> 0.32f;
+            case STRIKE -> 0.18f;
             case NONE -> 0;
         };
         return Math.min(1, idle + flash);
@@ -142,7 +141,6 @@ public final class GearSeals<T extends LivingEntity, M extends HumanoidModel<T>>
         Shine s = read == null ? new Shine(GearGlyphs.Use.NONE, 0) : shine(read);
         double wear = GearWear.fade(st);
         float since = sinceFired(st, page), g = read == null ? 0 : glow(s, since);
-        float t = now();
         VertexConsumer ink = buffers.getBuffer(RenderType.debugQuads());
         for (GlyphPages.PageStroke ps : page.strokes()) {
             if (ps.ink().invisible) continue;
@@ -156,22 +154,9 @@ public final class GearSeals<T extends LivingEntity, M extends HumanoidModel<T>>
         int lit = lighter(rgb);
         for (GlyphPages.PageStroke ps : page.strokes()) {
             if (ps.ink().invisible) continue;
-            float[] p = ps.pts();
-            float[] at = along(p);
-            float total = at[at.length - 1];
-            strokes(m, glow, p, kind, f, w * 0.85f, ring, i -> {
-                float wave = look == 2 ? 0.35f + 0.65f * (float) Math.max(0, Math.sin(at[i] * 7 - t * 0.25f)) : 1;
-                float a = Math.min(1, g * wave);
-                return (Math.round(a * 230) << 24) | lit;
-            }, 0.02f);
+            int c = (Math.round(Math.min(1, g) * 230) << 24) | lit;
+            strokes(m, glow, ps.pts(), kind, f, w * 0.85f, ring, i -> c, 0.02f);
         }
-    }
-
-    private static float[] along(float[] p) {
-        int n = p.length / 2;
-        float[] at = new float[Math.max(1, n)];
-        for (int i = 1; i < n; i++) at[i] = at[i - 1] + (float) Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
-        return at;
     }
 
     private interface Colour {
@@ -251,30 +236,22 @@ public final class GearSeals<T extends LivingEntity, M extends HumanoidModel<T>>
 
     // ---- on a held weapon ---------------------------------------------------------------------------------------
 
-    /**
-     * The flat of a sword's blade on its item picture, in the picture's 16 pixels (y up, the item's model space times
-     * 16): the blade runs up and to the right, corner to corner. Each small ring is drawn round its own middle on it.
-     */
-    private static final Face SWORD_FRONT = new Face(new Vector3f(10.9f, 10.9f, 8.5f), new Vector3f(1.84f, 1.84f, 0), new Vector3f(-1.46f, 1.46f, 0), new Vector3f(0, 0, 1));
-    private static final Face SWORD_BACK = new Face(new Vector3f(10.9f, 10.9f, 7.5f), new Vector3f(1.84f, 1.84f, 0), new Vector3f(-1.46f, 1.46f, 0), new Vector3f(0, 0, -1));
-    /** An axe's head on its item picture, across the top of the haft. */
-    private static final Face AXE_FRONT = new Face(new Vector3f(9.6f, 12.0f, 8.5f), new Vector3f(1.35f, -1.35f, 0), new Vector3f(1.07f, 1.07f, 0), new Vector3f(0, 0, 1));
-    private static final Face AXE_BACK = new Face(new Vector3f(9.6f, 12.0f, 7.5f), new Vector3f(1.35f, -1.35f, 0), new Vector3f(1.07f, 1.07f, 0), new Vector3f(0, 0, -1));
-
     /** Called as an item is drawn, its model's transforms on the pose and its picture in the unit box. */
     public static void onItem(ItemStack st, ItemDisplayContext ctx, PoseStack pose, MultiBufferSource buffers) {
-        if (ctx == ItemDisplayContext.GUI || st.isEmpty()) return;
+        if (onScreen || ctx == ItemDisplayContext.GUI || st.isEmpty()) return;
         PageKind kind = PageKind.of(st);
         if (kind != PageKind.BLADE) return;
         GlyphPages gp = st.get(ModComponents.GLYPH_PAGES.get());
         if (gp == null || gp.pages().isEmpty() || gp.page(0).isEmpty()) return;
-        boolean axe = st.is(net.minecraft.tags.ItemTags.AXES) || st.getItem() instanceof net.minecraft.world.item.AxeItem;
+        // the row of rings where the drawing screen showed it, on both flats of the picture, each ring a little inside
+        // the blade's edges
+        BladeLayout l = BladeLayout.of(st);
+        Vector3f x = new Vector3f(l.ax(), l.ay(), 0).mul(l.unit()), y = new Vector3f(-l.ay(), l.ax(), 0).mul(l.unit());
         pose.pushPose();
         pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
         Matrix4f m = pose.last().pose();
-        float ring = 1f;
-        draw(m, buffers, st, gp.page(0), kind, axe ? AXE_FRONT : SWORD_FRONT, 0.13f, ring);
-        draw(m, buffers, st, gp.page(0), kind, axe ? AXE_BACK : SWORD_BACK, 0.13f, ring);
+        draw(m, buffers, st, gp.page(0), kind, new Face(new Vector3f(l.cx(), l.cy(), 8.5f), x, y, new Vector3f(0, 0, 1)), 0.13f, 0.85f);
+        draw(m, buffers, st, gp.page(0), kind, new Face(new Vector3f(l.cx(), l.cy(), 7.5f), x, y, new Vector3f(0, 0, -1)), 0.13f, 0.85f);
         pose.popPose();
     }
 }

@@ -68,13 +68,7 @@ final class GearFaces {
                 u0 = -1.6f; u1 = 1.6f; v0 = -5.6f; v1 = 3.0f; hu = -1.25f; hv = -1.6f;
                 p = (u, v) -> legs(s, u, v);
             }
-            default -> {
-                Palette pal = palette(stack);
-                boolean axe = stack.is(net.minecraft.tags.ItemTags.AXES) || stack.getItem() instanceof net.minecraft.world.item.AxeItem;
-                u0 = -2.45f; u1 = 2.45f; v0 = -1.6f; v1 = 1.6f;
-                if (axe) { hu = -1.55f; hv = -1.45f; p = (u, v) -> slots(axe(pal, u, v), u, v); }
-                else { hu = -2.1f; hv = -0.05f; p = (u, v) -> slots(sword(pal, u, v), u, v); }
-            }
+            default -> throw new IllegalArgumentException("not armour: " + kind);
         }
         int w = Math.round((u1 - u0) * K), h = Math.round((v1 - v0) * K);
         ResourceLocation loc = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID,
@@ -87,6 +81,7 @@ final class GearFaces {
 
     /** Draws the piece, its ring's middle at (cx, cy), r to a page radius. */
     static Face render(GuiGraphics g, ItemStack stack, PageKind kind, float cx, float cy, float r) {
+        if (kind == PageKind.BLADE) return blade(g, stack, cx, cy, r);
         Face f = face(stack, kind);
         RenderSystem.enableBlend();
         int x0 = Math.round(cx + f.u0() * r), y0 = Math.round(cy - f.v1() * r);
@@ -259,97 +254,48 @@ final class GearFaces {
 
     // ---- weapons, coloured from their own item picture -----------------------------------------------------------
 
-    /** A weapon's colours: its head (blade) light, mid and dark, its guard, and its grip. */
-    private record Palette(int light, int mid, int dark, int guard, int grip) {}
+    // ---- a weapon: its own item model ---------------------------------------------------------------------------
 
-    private static Palette palette(ItemStack stack) {
-        List<Integer> head = new ArrayList<>(), wood = new ArrayList<>();
+    /**
+     * A sword or axe drawn by its own item model, the picture's pixels standing out as they do in the hand, laid so the
+     * row of small rings ({@link BladeLayout}) runs across the screen with the middle ring at (cx, cy); the ring slots
+     * are scratched lightly into the blade.
+     */
+    private static Face blade(GuiGraphics g, ItemStack stack, float cx, float cy, float r) {
+        BladeLayout l = BladeLayout.of(stack);
+        float k = r / l.unit();
+        var ps = g.pose();
+        ps.pushPose();
+        ps.translate(cx, cy, 120);
+        ps.scale(k, -k, k);
+        ps.mulPose(com.mojang.math.Axis.ZP.rotation(-l.angle()));
+        // the item renderer sets the model's middle at the origin
+        ps.translate(8 - l.cx(), 8 - l.cy(), 0);
+        ps.scale(16, 16, 16);
+        com.mojang.blaze3d.platform.Lighting.setupForFlatItems();
+        GearSeals.onScreen = true;
         try {
-            var sprite = Minecraft.getInstance().getItemRenderer().getModel(stack, null, null, 0).getParticleIcon();
-            ResourceLocation name = sprite.contents().name();
-            ResourceLocation file = ResourceLocation.fromNamespaceAndPath(name.getNamespace(), "textures/" + name.getPath() + ".png");
-            try (InputStream in = Minecraft.getInstance().getResourceManager().open(file); NativeImage im = NativeImage.read(in)) {
-                int n = Math.min(im.getWidth(), im.getHeight());
-                for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
-                    int c = abgr(im.getPixelRGBA(x, y));
-                    if ((c >>> 24) < 128) continue;
-                    if (woody(c)) wood.add(c); else head.add(c);
-                }
-            }
-        } catch (Exception ignored) {
+            Minecraft.getInstance().getItemRenderer().renderStatic(stack, net.minecraft.world.item.ItemDisplayContext.NONE, 0xF000F0,
+                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, ps, g.bufferSource(), null, 0);
+            g.flush();
+        } finally {
+            GearSeals.onScreen = false;
         }
-        if (head.isEmpty()) head = wood;
-        if (head.isEmpty()) head = List.of(0xFFB8BCC4, 0xFF8A8E96, 0xFF5E626A);
-        head.sort((a, b) -> Integer.compare(lum(a), lum(b)));
-        int dark = head.get(head.size() / 6), mid = head.get(head.size() / 2), light = head.get(Math.min(head.size() - 1, head.size() * 9 / 10));
-        int grip = wood.isEmpty() ? 0xFF5A3A22 : wood.get(wood.size() / 2);
-        return new Palette(light, mid, dark, ArtifactFaces.mul(mid, 0.8), grip);
-    }
-
-    /** Whether a pixel is wood: brown, warm and not bright (gold is warm but bright). */
-    private static boolean woody(int c) {
-        int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
-        return r > g && g > b && r - b > 30 && lum(c) < 150 && r < 200;
-    }
-
-    private static int lum(int c) {
-        return ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10;
-    }
-
-    private static int mix(int a, int b, double t) {
-        t = Math.max(0, Math.min(1, t));
-        int r = (int) ((a >> 16 & 255) + ((b >> 16 & 255) - (a >> 16 & 255)) * t);
-        int g = (int) ((a >> 8 & 255) + ((b >> 8 & 255) - (a >> 8 & 255)) * t);
-        int bl = (int) ((a & 255) + ((b & 255) - (a & 255)) * t);
-        return ArtifactFaces.rgb(r, g, bl);
-    }
-
-    /** A sword laid flat, tip to the right: the grip in the hand at the left, the guard, the broad flat of the blade. */
-    private static int sword(Palette p, double u, double v) {
-        double a = Math.abs(v), half = 0.58, tipFrom = 1.62, tip = 2.38;
-        if (u >= -1.62 && u <= tip) {
-            double w = u <= tipFrom ? half : half * (tip - u) / (tip - tipFrom);
-            if (a > w) return 0;
-            int c;
-            if (a < 0.05) c = p.dark();
-            else if (a > w - 0.1) c = p.light();
-            else c = mix(p.mid(), p.light(), 0.25 + 0.35 * (a / w));
-            return ArtifactFaces.mul(c, lit(u, v, 2.4));
-        }
-        if (u >= -1.82 && u < -1.62) return a > 0.9 ? 0 : ArtifactFaces.mul(p.guard(), 0.95 - 0.2 * a);
-        if (u >= -2.45 && u < -1.82) {
-            if (a > 0.17) return 0;
-            int c = ((int) Math.floor((u + v * 0.6) * K / 3)) % 2 == 0 ? p.grip() : ArtifactFaces.mul(p.grip(), 0.82);
-            return ArtifactFaces.mul(c, 0.85 + 0.15 * Math.cos(a / 0.17 * Math.PI / 2));
-        }
-        return 0;
-    }
-
-    /** An axe's head seen on its cheek: the haft upright through its eye at the left, the bearded edge to the right. */
-    private static int axe(Palette p, double u, double v) {
-        double eye = -1.55;
-        if (u >= -1.5 && u <= 1.62) {
-            double t = (u + 1.5) / 3.12;
-            double h = 0.6 + 0.55 * t * t;
-            double up = h + 0.02, down = -h - 0.1 * t;
-            if (v > up || v < down) return 0;
-            int c = u > 1.62 - 0.12 ? p.light() : mix(p.mid(), p.light(), 0.15 + 0.3 * t);
-            return ArtifactFaces.mul(c, lit(u, v, 2.4));
-        }
-        if (Math.abs(u - eye) <= 0.22 && v >= -1.6 && v <= 0.95) {
-            int c = ((int) Math.floor((v + u * 0.4) * K / 3)) % 2 == 0 ? p.grip() : ArtifactFaces.mul(p.grip(), 0.85);
-            return ArtifactFaces.mul(c, 0.8 + 0.2 * Math.cos((u - eye) / 0.22 * Math.PI / 2));
-        }
-        return 0;
-    }
-
-    /** The small ring slots along the blade, scratched lightly into it where each little glyph goes. */
-    private static int slots(int c, double u, double v) {
-        if ((c >>> 24) == 0) return c;
+        com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
+        ps.popPose();
+        // the slots, faint, where each small glyph goes
+        ps.pushPose();
+        ps.translate(0, 0, 300);
         for (float x : PageKind.BLADE_SLOTS) {
-            double d = Math.hypot(u - x, v);
-            if (Math.abs(d - PageKind.BLADE_SLOT_R) < 0.6 / K) return ArtifactFaces.mul(c, 0.8);
+            int n = 90;
+            float rr = PageKind.BLADE_SLOT_R * r;
+            for (int i = 0; i < n; i++) {
+                double a = Math.PI * 2 * i / n;
+                float px = cx + x * r + (float) Math.cos(a) * rr, py = cy - (float) Math.sin(a) * rr;
+                g.fill(Math.round(px - 0.5f), Math.round(py - 0.5f), Math.round(px + 0.5f), Math.round(py + 0.5f), 0x38000000);
+            }
         }
-        return c;
+        ps.popPose();
+        return new Face(null, 0, 0, 0, 0, 0, 0, l.holdU(), l.holdV());
     }
 }
