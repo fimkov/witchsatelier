@@ -93,6 +93,7 @@ public final class PenPoses {
      */
     public static void pose(LivingEntity e, ModelPart rightArm, ModelPart leftArm, float age, float headPitch, boolean crouching) {
         if (age == 0) return; // the first-person hand is set up with every angle at zero: leave it as it is
+        if (PenDetach.pose(e, rightArm, leftArm, age)) return;
         Drawing d = of(e);
         if (d == null || BookAnim.of(e) != null || e.isSleeping() || e.isFallFlying() || e.isVisuallySwimming() || e.getPose() == Pose.SPIN_ATTACK) return;
         HumanoidArm penArm = drawingArm(e, d);

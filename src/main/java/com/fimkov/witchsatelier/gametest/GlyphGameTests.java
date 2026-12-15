@@ -1,5 +1,7 @@
 package com.fimkov.witchsatelier.gametest;
 
+import com.fimkov.witchsatelier.entity.StrangerEntity;
+
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
@@ -832,20 +834,60 @@ public final class GlyphGameTests {
         return all;
     }
 
-    @GameTest(template = "empty", timeoutTicks = 40)
-    public static void strangerGivesAGrimoireOnceThenTrades(GameTestHelper h) {
+    private static int kit(ServerPlayer p) {
+        var inv = p.getInventory();
+        int books = inv.countItem(ModItems.GRIMOIRE.get()), pens = 0;
+        for (ItemStack st : inv.items) if (com.fimkov.witchsatelier.item.InkPenItem.inkAttached(st)) pens++;
+        return books + pens;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void strangerShowsTheMagicThenGivesTheBookOnce(GameTestHelper h) {
         floor(h);
         ServerPlayer player = mockPlayer(h);
+        Vec3 at = h.absoluteVec(new Vec3(5.5, 1, 7.5));
+        player.moveTo(at.x, at.y, at.z, 180, 0);
         var stranger = h.spawn(ModEntities.STRANGER.get(), new BlockPos(5, 1, 5));
         stranger.mobInteract(player, InteractionHand.MAIN_HAND);
-        var inv = player.getInventory();
-        if (inv.countItem(ModItems.GRIMOIRE.get()) != 1) h.fail("no grimoire given");
-        if (!inv.contains(new ItemStack(ModItems.INK_PEN.get()))) h.fail("no pen given");
-        int books = inv.countItem(ModItems.GRIMOIRE.get());
-        stranger.mobInteract(player, InteractionHand.MAIN_HAND);
-        if (inv.countItem(ModItems.GRIMOIRE.get()) != books) h.fail("the gift comes only once");
-        if (stranger.getOffers().isEmpty()) h.fail("the stranger should have things to trade");
-        h.succeed();
+        if (kit(player) != 0) h.fail("nothing should be given before the magic is shown");
+        h.runAfterDelay(StrangerEntity.FETCH_END - 10, () -> {
+            stranger.mobInteract(player, InteractionHand.MAIN_HAND);
+            if (kit(player) != 0) h.fail("a click during the showing should not cut it short");
+        });
+        h.runAfterDelay(StrangerEntity.FETCH_END + 6, () -> {
+            var inv = player.getInventory();
+            if (inv.countItem(ModItems.GRIMOIRE.get()) != 1) h.fail("the book should be handed over when the showing ends");
+            int capped = 0;
+            for (ItemStack st : inv.items) if (com.fimkov.witchsatelier.item.InkPenItem.inkAttached(st)) capped++;
+            if (capped != 1) h.fail("the pen with its ink capped on should come with the book");
+            if (inv.countItem(ModItems.CONJURING_INK.get()) != 0) h.fail("no separate bottle of ink comes with the book");
+            if (!player.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG)) h.fail("the gift should be remembered");
+            stranger.mobInteract(player, InteractionHand.MAIN_HAND);
+        });
+        h.runAfterDelay(StrangerEntity.FETCH_END + 40, () -> {
+            if (kit(player) != 2) h.fail("the book comes only once, got " + kit(player) + " pieces of the kit");
+            if (stranger.getOffers().isEmpty()) h.fail("the stranger should have things to trade");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void strangerShowsTheMagicToOneWhoComesNear(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = mockPlayer(h);
+        Vec3 far = h.absoluteVec(new Vec3(5.5, 1, 5.5)).add(0, 0, 20);
+        player.moveTo(far.x, far.y, far.z, 180, 0);
+        var stranger = h.spawn(ModEntities.STRANGER.get(), new BlockPos(5, 1, 5));
+        h.runAfterDelay(12, () -> {
+            if (stranger.showTarget() != null) h.fail("nobody near, nothing should be shown");
+            Vec3 near = h.absoluteVec(new Vec3(5.5, 1, 8.5));
+            player.moveTo(near.x, near.y, near.z, 180, 0);
+        });
+        h.runAfterDelay(30, () -> {
+            if (stranger.showTarget() != player) h.fail("one who comes near should be shown the magic");
+            if (kit(player) != 0) h.fail("coming near asks for nothing: no book until it is asked for");
+            h.succeed();
+        });
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)

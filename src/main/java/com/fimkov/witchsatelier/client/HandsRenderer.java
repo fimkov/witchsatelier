@@ -64,10 +64,23 @@ public final class HandsRenderer {
         ItemStack stack = e.getItemStack();
         boolean right = (e.getHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
         HumanoidArm arm = right ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
+        if (e.getHand() == InteractionHand.OFF_HAND) {
+            if (main.getItem() instanceof InkPenItem && PenDetach.phase(player, e.getPartialTick()) != null) {
+                // the vial just pulled off the pen: the free hand is drawn with the pen hand until it has gone down
+                e.setCanceled(true);
+                offHidden = true;
+                return;
+            }
+            if (offHidden) {
+                // and then comes back up the usual way, with what it holds now
+                offHidden = false;
+                mc.gameRenderer.itemInHandRenderer.itemUsed(InteractionHand.OFF_HAND);
+            }
+        }
         if (e.getHand() == InteractionHand.OFF_HAND && stack.getItem() instanceof InkPenItem) {
             // a pen carried in the off hand is held in a hand too, the way the drawing hand holds it, not left floating
             e.setCanceled(true);
-            renderArmWithItem(e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), player, arm, stack, e.getEquipProgress());
+            renderArmWithItem(e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), player, arm, stack, e.getEquipProgress(), 0);
             return;
         }
         if (!(main.getItem() instanceof InkPenItem)) return;
@@ -96,8 +109,20 @@ public final class HandsRenderer {
                 ps.translate(side * DIP_X * go, DIP_Y * go - dunk, 0);
                 ps.mulPose(Axis.ZP.rotationDegrees(side * 18f * go));
             }
-            renderArmWithItem(ps, e.getMultiBufferSource(), e.getPackedLight(), player, arm, stack, e.getEquipProgress());
+            PenDetach.Phase ph = PenDetach.phase(player, pt);
+            float flip = 0;
+            if (ph != null) {
+                // the pen hand comes up toward the middle and the pen is turned over in the fingers, its capped top
+                // up to the free hand; it gives a little at the pop
+                float h = ph.hold();
+                ps.translate(side * DETACH_PEN[0] * h, DETACH_PEN[1] * h - 0.05f * ph.recoil(), DETACH_PEN[2] * h);
+                ps.mulPose(Axis.ZP.rotationDegrees(side * (DETACH_PEN[3] * h + 6f * ph.twist())));
+                ps.mulPose(Axis.XP.rotationDegrees(DETACH_PEN[4] * h + 8f * ph.recoil()));
+                flip = ph.flip();
+            }
+            renderArmWithItem(ps, e.getMultiBufferSource(), e.getPackedLight(), player, arm, stack, ph != null ? 0 : e.getEquipProgress(), flip);
             ps.popPose();
+            if (ph != null) freeHand(ps, e.getMultiBufferSource(), e.getPackedLight(), player, arm.getOpposite(), ph);
         } else if (stack.getItem() instanceof InkwellItem) {
             e.setCanceled(true);
             float lift = dipTick >= 0 ? Mth.sin((dipTick + pt) / DIP_TICKS * Mth.PI) : 0;
@@ -117,6 +142,36 @@ public final class HandsRenderer {
         }
     }
 
+    /** Pen hand while the vial comes off: x, y, z offset (toward the middle, up, in), roll and pitch at full hold. */
+    /** The off hand was hidden for the free hand's part in pulling a vial off. */
+    private static boolean offHidden;
+
+    static final float[] DETACH_PEN = {-0.12f, 0.12f, -0.04f, 14f, -12f};
+    /** Free hand at the vial: x, y, z offset from its own side (toward the middle, up, in) and its roll. */
+    static final float[] DETACH_FREE = {-0.55f, 0.2f, -0.12f, 12f};
+    /** Where in the hand frame the pen turns over (y, z): end over end in the fingers, its capped top up to the free hand. */
+    static final float[] FLIP_GRIP = {0f, 0f};
+
+    /**
+     * The free hand pulling the vial off: it comes in from its side to the pen's top, twists with it, tightens, and at
+     * the pop draws away down and out, carrying the vial when it went to that hand.
+     */
+    private static void freeHand(PoseStack ps, MultiBufferSource buffers, int light, LocalPlayer player, HumanoidArm arm, PenDetach.Phase ph) {
+        InteractionHand hand = arm == player.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+        ItemStack held = player.getItemInHand(hand);
+        boolean carries = ph.fling() > 0 || ph.recoil() > 0 ? held.getItem() instanceof com.fimkov.witchsatelier.item.InkBottleItem : false;
+        if (!held.isEmpty() && !carries) return; // a hand already full does not help: the pen hand does it alone
+        float f = arm == HumanoidArm.RIGHT ? 1 : -1;
+        float h = ph.hold(), fl = ph.fling();
+        ps.pushPose();
+        ps.translate(f * (DETACH_FREE[0] * h + 0.25f * fl), DETACH_FREE[1] * h - 0.03f * ph.tight() - 0.55f * fl - 0.9f * ph.drop() + 0.02f * ph.twist(),
+                DETACH_FREE[2] * h);
+        ps.mulPose(Axis.ZP.rotationDegrees(f * (DETACH_FREE[3] * h - 9f * ph.twist() + 20f * fl)));
+        if (carries) renderArmWithItem(ps, buffers, light, player, arm, held, 0, 0);
+        else renderArm(ps, buffers, light, player, arm, 0);
+        ps.popPose();
+    }
+
     private static void renderArm(PoseStack ps, MultiBufferSource buffers, int light, AbstractClientPlayer player, HumanoidArm arm, float equip) {
         Minecraft mc = Minecraft.getInstance();
         boolean right = arm == HumanoidArm.RIGHT;
@@ -134,7 +189,7 @@ public final class HandsRenderer {
     }
 
     private static void renderArmWithItem(PoseStack ps, MultiBufferSource buffers, int light, AbstractClientPlayer player,
-                                          HumanoidArm arm, ItemStack stack, float equip) {
+                                          HumanoidArm arm, ItemStack stack, float equip, float flip) {
         Minecraft mc = Minecraft.getInstance();
         boolean right = arm == HumanoidArm.RIGHT;
         float f = right ? 1 : -1;
@@ -155,6 +210,12 @@ public final class HandsRenderer {
         ps.mulPose(Axis.XP.rotationDegrees(-90f));
         ps.mulPose(Axis.YP.rotationDegrees(180f));
         ps.translate(f / 16f, 0.125f, -0.625f);
+        if (flip != 0) {
+            // turned over about the grip, a little up the pen from the hand
+            ps.translate(0, FLIP_GRIP[0], FLIP_GRIP[1]);
+            ps.mulPose(Axis.ZP.rotationDegrees(-f * 180 * flip));
+            ps.translate(0, -FLIP_GRIP[0], -FLIP_GRIP[1]);
+        }
         mc.getItemRenderer().renderStatic(player, stack, right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
                 !right, ps, buffers, player.level(), light, OverlayTexture.NO_OVERLAY, player.getId());
         ps.popPose();

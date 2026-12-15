@@ -52,6 +52,10 @@ public abstract class SealedBlock extends BaseEntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (!(stack.getItem() instanceof InkPenItem)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (InkPenItem.inkAttached(stack)) {
+            if (!level.isClientSide) InkPenItem.refuse(player);
+            return ItemInteractionResult.FAIL;
+        }
         if (level.isClientSide) return ItemInteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof SealedBlockEntity be) || !(player instanceof ServerPlayer sp)) return ItemInteractionResult.FAIL;
         InkSupply ink = InkSupply.of(sp);

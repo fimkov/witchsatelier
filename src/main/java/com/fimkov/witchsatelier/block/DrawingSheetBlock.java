@@ -108,6 +108,10 @@ public class DrawingSheetBlock extends HorizontalDirectionalBlock implements Ent
             if (player instanceof ServerPlayer sp) SheetService.copyOut(sp, pos, hand);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
+        if (InkPenItem.inkAttached(stack)) {
+            if (!level.isClientSide) InkPenItem.refuse(player);
+            return ItemInteractionResult.FAIL;
+        }
         if (stack.getItem() instanceof InkPenItem) {
             if (level.isClientSide) clientOpener.accept(pos);
             return ItemInteractionResult.sidedSuccess(level.isClientSide);

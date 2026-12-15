@@ -175,8 +175,8 @@ public final class ClientDrawing {
 
     static ItemStack heldPen(LocalPlayer p) {
         if (p == null) return ItemStack.EMPTY;
-        if (p.getMainHandItem().getItem() instanceof InkPenItem) return p.getMainHandItem();
-        if (p.getOffhandItem().getItem() instanceof InkPenItem) return p.getOffhandItem();
+        if (p.getMainHandItem().getItem() instanceof InkPenItem) return InkPenItem.inkAttached(p.getMainHandItem()) ? ItemStack.EMPTY : p.getMainHandItem();
+        if (p.getOffhandItem().getItem() instanceof InkPenItem) return InkPenItem.inkAttached(p.getOffhandItem()) ? ItemStack.EMPTY : p.getOffhandItem();
         return ItemStack.EMPTY;
     }
 
@@ -198,7 +198,7 @@ public final class ClientDrawing {
     }
 
     private static boolean usingTool(LocalPlayer p) {
-        return p != null && p.isUsingItem() && (p.getUseItem().getItem() instanceof InkPenItem || p.getUseItem().getItem() instanceof RagItem);
+        return p != null && p.isUsingItem() && (InkPenItem.drawingPen(p.getUseItem()) || p.getUseItem().getItem() instanceof RagItem);
     }
 
     static void onInteract(InputEvent.InteractionKeyMappingTriggered e) {

@@ -227,5 +227,18 @@
         "stream": true
       }
     ]
+  },
+  "cork_pop": {
+    "subtitle": "subtitles.witchsatelier.cork_pop",
+    "sounds": [
+      {
+        "name": "witchsatelier:cork_pop_0",
+        "volume": 0.7
+      },
+      {
+        "name": "witchsatelier:cork_pop_1",
+        "volume": 0.7
+      }
+    ]
   }
 }

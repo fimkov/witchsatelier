@@ -9,7 +9,9 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 public final class StrangerSpawner {
@@ -28,20 +30,54 @@ public final class StrangerSpawner {
         }
     }
 
+    /**
+     * Sets the Stranger's stall down near the player: by preference on a path in a quiet lane beside a house wall,
+     * with their back to the wall, as Coco found Iguin in a back alley off the festival; failing that, on any open
+     * flat ground, facing the player.
+     */
     public static StrangerEntity trySpawn(ServerLevel level, ServerPlayer near) {
-        for (int attempt = 0; attempt < 10; attempt++) {
-            double a = level.random.nextDouble() * Math.PI * 2, d = 12 + level.random.nextDouble() * 14;
+        BlockPos best = null;
+        float bestYaw = 0;
+        int bestScore = -1;
+        for (int attempt = 0; attempt < 48; attempt++) {
+            double a = level.random.nextDouble() * Math.PI * 2, d = 10 + level.random.nextDouble() * 16;
             int x = (int) Math.floor(near.getX() + Math.cos(a) * d), z = (int) Math.floor(near.getZ() + Math.sin(a) * d);
             BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(x, 0, z));
-            if (!level.getBlockState(top.below()).isFaceSturdy(level, top.below(), Direction.UP)) continue;
-            if (!level.getBlockState(top).isAir() || !level.getBlockState(top.above()).isAir()) continue;
-            StrangerEntity s = ModEntities.STRANGER.get().spawn(level, top, MobSpawnType.EVENT);
-            if (s == null) continue;
-            s.setDespawnDelay(24000);
-            s.setWanderTarget(near.blockPosition());
-            s.restrictTo(near.blockPosition(), 16);
-            return s;
+            if (!open(level, top)) continue;
+            int score = 0;
+            if (level.getBlockState(top.below()).is(Blocks.DIRT_PATH)) score += 2;
+            // a wall at the back: solid at body height one or two blocks off, open ground on the other side
+            Direction wall = null;
+            for (Direction dir : Direction.Plane.HORIZONTAL) {
+                for (int k = 1; k <= 2 && wall == null; k++) {
+                    BlockPos w = top.relative(dir, k);
+                    if (level.getBlockState(w).isFaceSturdy(level, w, dir.getOpposite())
+                            && level.getBlockState(w.above()).isFaceSturdy(level, w.above(), dir.getOpposite())
+                            && open(level, top.relative(dir.getOpposite()))) wall = dir;
+                }
+            }
+            if (wall != null) score += 3;
+            if (score < bestScore || score == bestScore && level.random.nextBoolean()) continue;
+            bestScore = score;
+            best = top;
+            bestYaw = wall != null ? wall.getOpposite().toYRot()
+                    : (float) (Math.atan2(near.getZ() - (z + 0.5), near.getX() - (x + 0.5)) * 180 / Math.PI) - 90;
         }
-        return null;
+        if (best == null) return null;
+        StrangerEntity s = ModEntities.STRANGER.get().spawn(level, best, MobSpawnType.EVENT);
+        if (s == null) return null;
+        s.setDespawnDelay(24000);
+        BlockPos floor = best.below();
+        double y = floor.getY() + level.getBlockState(floor).getCollisionShape(level, floor).max(Direction.Axis.Y);
+        s.sitAt(new Vec3(best.getX() + 0.5, y, best.getZ() + 0.5), bestYaw);
+        return s;
+    }
+
+    /** Room to sit with the trunk beside: sturdy ground and air above it here and on every side. */
+    private static boolean open(ServerLevel level, BlockPos top) {
+        BlockPos floor = top.below();
+        if (!level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) && !level.getBlockState(floor).is(Blocks.DIRT_PATH)) return false;
+        if (!level.getBlockState(top).isAir() || !level.getBlockState(top.above()).isAir()) return false;
+        return level.getBlockState(top).getFluidState().isEmpty();
     }
 }

@@ -54,8 +54,11 @@ public final class InkSupply {
 
     /** The pen held in a hand, the main hand first: drawing on the world, inking a seal. Null without one. */
     public static InkSupply of(ServerPlayer player) {
-        if (player.getMainHandItem().getItem() instanceof InkPenItem) return new InkSupply(player, player.getInventory().selected);
-        if (player.getOffhandItem().getItem() instanceof InkPenItem) return new InkSupply(player, Inventory.SLOT_OFFHAND);
+        // a pen still capped with its vial draws nothing
+        if (player.getMainHandItem().getItem() instanceof InkPenItem)
+            return InkPenItem.inkAttached(player.getMainHandItem()) ? null : new InkSupply(player, player.getInventory().selected);
+        if (player.getOffhandItem().getItem() instanceof InkPenItem)
+            return InkPenItem.inkAttached(player.getOffhandItem()) ? null : new InkSupply(player, Inventory.SLOT_OFFHAND);
         return null;
     }
 
