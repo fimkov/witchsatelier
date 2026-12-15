@@ -145,6 +145,19 @@ final class DrawScreenShots {
         }
     }
 
+    /** Stages the named scene (for the films, which use the same scenes). */
+    static void stageScene(ServerLevel l, String name) {
+        for (Scene sc : SCENES) if (sc.name().equals(name)) stage(l, sc);
+    }
+
+    /** The screen the named scene opens, made as the game makes it when the thing is used. */
+    static PageScreen screenFor(String name) {
+        for (Scene sc : SCENES)
+            if (sc.name().equals(name))
+                return sc.hand() == null ? new PageScreen(SHEET) : sc.page() > 0 || sc.name().startsWith("grimoire") ? new PageScreen(sc.hand(), sc.page()) : new PageScreen(sc.hand());
+        return null;
+    }
+
     private static void stageWorld(ServerLevel l) {
         VisualCheck.clear(l, BASE, 10);
         VisualCheck.platform(l, BASE, 8);
@@ -189,6 +202,7 @@ final class DrawScreenShots {
         Scene sc = sceneOf(now);
         if (sc == null) return;
         // the guide hidden for the _noguide shots, shown for the rest
+        if (t == 10) PageScreen.debugFrame = null;
         if (t == 10) for (PageKind k : new PageKind[]{PageKind.BOOTS, PageKind.ARTIFACT})
             if (GuideToggle.shown(k) == sc.name().endsWith("_noguide")) GuideToggle.toggle(k);
         if (t == 10 && !(mc.screen instanceof PageScreen)) {

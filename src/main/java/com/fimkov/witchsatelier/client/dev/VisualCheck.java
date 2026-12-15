@@ -830,6 +830,7 @@ public final class VisualCheck {
         SHOTS.addAll(BookShots.shots());
         SHOTS.addAll(BookAnimShots.shots());
         SHOTS.addAll(DrawScreenShots.shots());
+        SHOTS.addAll(DrawFilms.shots());
         SHOTS.addAll(GadgetShots.shots());
         SHOTS.addAll(VaporShots.shots());
         String want = System.getProperty("witchsatelier.visualcheck", "all");
@@ -1075,6 +1076,7 @@ public final class VisualCheck {
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (DrawScreenShots.owns(now)) DrawScreenShots.clientTick(mc, now, timer);
+        if (DrawFilms.owns(now)) DrawFilms.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
         if (BookAnimShots.owns(now)) BookAnimShots.clientTick(mc, now, timer);

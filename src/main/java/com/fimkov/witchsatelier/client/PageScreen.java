@@ -148,6 +148,10 @@ public class PageScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (closing() && Util.getMillis() - closingAt >= CLOSE_MS) {
+            super.onClose();
+            return;
+        }
         var player = Minecraft.getInstance().player;
         if (sheet != null && (player == null || sheetEntity() == null || !player.canInteractWithBlock(sheet, 1.0))) onClose();
     }
@@ -180,9 +184,42 @@ public class PageScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBlurredBackground(partialTick);
-        DrawSurface.background(g, width, height);
+        float shown = shown();
+        DrawSurface.blur(shown, partialTick);
+        DrawSurface.background(g, width, height, shown);
     }
+
+    // ---- coming up and going away ------------------------------------------------------------------------------
+
+    private static final float OPEN_MS = 340, CLOSE_MS = 260;
+    private long openedAt = -1, closingAt = -1;
+
+    /**
+     * How far the screen is up, 0..1: the thing is lifted into view from below and the world behind softens as it comes,
+     * and both go back the same way when it is put away.
+     */
+    private float shown() {
+        long now = Util.getMillis();
+        if (openedAt < 0) openedAt = now;
+        float up = Mth.clamp((now - openedAt) / OPEN_MS, 0, 1);
+        up = 1 - (1 - up) * (1 - up) * (1 - up);
+        if (closingAt < 0) return up;
+        float down = Mth.clamp((now - closingAt) / CLOSE_MS, 0, 1);
+        return Math.min(up, 1 - down * down);
+    }
+
+    private boolean closing() {
+        return closingAt >= 0;
+    }
+
+    @Override
+    public void onClose() {
+        if (closing()) return;
+        closingAt = Util.getMillis();
+    }
+
+    /** For the visual check's films: a call each frame before the screen is drawn, to move the pen as a hand would. */
+    public static java.util.function.Consumer<PageScreen> debugFrame;
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
@@ -193,8 +230,16 @@ public class PageScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
         this.mouseX = mouseX;
         this.mouseY = mouseY;
+        if (debugFrame != null && !closing()) debugFrame.accept(this);
         PageKind k = kind();
+        // gone from the hand, or woken and no longer a thing to draw on: the screen goes away over the world
         if (k == null) { onClose(); return; }
+        float up = shown();
+        g.pose().pushPose();
+        float sc = 0.9f + 0.1f * up;
+        g.pose().translate(width / 2f, height / 2f + (1 - up) * height * 0.55f, 0);
+        g.pose().scale(sc, sc, 1);
+        g.pose().translate(-width / 2f, -height / 2f, 0);
         if (erasing && rubFresh > 0 && Util.getMillis() - lastRub > RUB_SEND_MS) sendRub();
         // a rub or stroke on show lets go once the page has it, not only when the next answer comes: else a rub whose
         // answer came before its page kept rubbing out, on screen, what was drawn over the same place afterwards
@@ -310,6 +355,7 @@ public class PageScreen extends Screen {
             renderBookmark(g, k.book() ? cx - r * 1.6f : cx, cy, r, page + 1);
         }
         renderFlip(g, k, cx, cy, r);
+        g.pose().popPose();
     }
 
     /** Whether the open thing has a guide to hide or show, and where its button is (x0, y0, x1, y1). */
@@ -347,6 +393,11 @@ public class PageScreen extends Screen {
         g.flush();
         g.pose().popPose();
         if (over) g.renderTooltip(font, Component.translatable(on ? "screen.witchsatelier.guide.hide" : "screen.witchsatelier.guide.show"), mouseX, mouseY);
+    }
+
+    /** The guide switch's middle on screen, or null when there is none (for the visual check's films). */
+    public int[] debugGuideButton() {
+        return guideButton ? new int[]{(guideRect[0] + guideRect[2]) / 2, (guideRect[1] + guideRect[3]) / 2} : null;
     }
 
     private void toggleGuide() {
@@ -834,6 +885,7 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        if (closing()) return true;
         if (guideButton && x >= guideRect[0] && x < guideRect[2] && y >= guideRect[1] && y < guideRect[3]) {
             toggleGuide();
             return true;
@@ -906,6 +958,7 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (closing()) return true;
         if (!drawing && getFocused() != null) return super.mouseDragged(x, y, button, dx, dy);
         if (button == 0 && drawing) addPoint(x, y);
         if (button == 1 && erasing) addRubPoint(x, y);
@@ -934,6 +987,7 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double sx, double sy) {
+        if (closing()) return true;
         if (naming != null) keepName();
         if (sy == 0) return true;
         // with the rag down, or Shift held, the wheel sizes the rag rather than turning the page
@@ -949,6 +1003,7 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (closing()) return true;
         if (naming != null) {
             if (key == GLFW.GLFW_KEY_ESCAPE) naming = null;
             else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) keepName();
@@ -985,6 +1040,7 @@ public class PageScreen extends Screen {
 
     @Override
     public boolean charTyped(char c, int mods) {
+        if (closing()) return true;
         if (naming == null) return super.charTyped(c, mods);
         if (c >= ' ' && c != 127 && naming.length() < PageService.QUIRE_NAME_MAX) naming += c;
         return true;

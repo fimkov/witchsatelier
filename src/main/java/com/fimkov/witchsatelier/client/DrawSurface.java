@@ -85,11 +85,46 @@ public final class DrawSurface {
     // ---- the world behind ----------------------------------------------------------------------------------------
 
     /** Behind the object: the world softened (the screen blurs it before this) and dimmed towards the corners. */
-    static void background(GuiGraphics g, int w, int h) {
+    static void background(GuiGraphics g, int w, int h, float shown) {
         make();
         RenderSystem.enableBlend();
-        g.fill(0, 0, w, h, 0x40140C08);
-        vignette(g, w / 2f, h / 2f, w * 0.7f, h * 0.8f, 0x00000000, 0x9A0A0604);
+        g.fill(0, 0, w, h, Math.round(0x40 * shown) << 24 | 0x140C08);
+        vignette(g, w / 2f, h / 2f, w * 0.7f, h * 0.8f, 0x00000000, Math.round(0x9A * shown) << 24 | 0x0A0604);
+    }
+
+    private static java.lang.reflect.Field blurField;
+    private static boolean blurLooked;
+
+    /**
+     * The world behind softened by {@code amount} of the player's menu blur, so it blurs in as the screen comes up rather
+     * than all at once: the game's own blur pass, its radius scaled.
+     */
+    static void blur(float amount, float partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        float radius = mc.options.getMenuBackgroundBlurriness() * amount;
+        if (radius < 1) return;
+        if (!blurLooked) {
+            blurLooked = true;
+            try {
+                blurField = net.minecraft.client.renderer.GameRenderer.class.getDeclaredField("blurEffect");
+                blurField.setAccessible(true);
+            } catch (Exception e) {
+                blurField = null;
+            }
+        }
+        RenderSystem.disableDepthTest();
+        net.minecraft.client.renderer.PostChain chain = null;
+        try {
+            if (blurField != null) chain = (net.minecraft.client.renderer.PostChain) blurField.get(mc.gameRenderer);
+        } catch (Exception ignored) {
+        }
+        if (chain != null) {
+            chain.setUniform("Radius", radius);
+            chain.process(partialTick);
+        } else if (amount >= 1) {
+            mc.gameRenderer.processBlurEffect(partialTick);
+        }
+        mc.getMainRenderTarget().bindWrite(false);
     }
 
     /** A soft ellipse shading from {@code inner} at its middle to {@code outer} at its rim and beyond, to the corners. */
