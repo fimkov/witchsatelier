@@ -29,7 +29,7 @@ final class DrawArms {
     /** How far from the eye the thing drawn on is taken to be held, in blocks: it sets the arms' size on screen. */
     private static final float DEPTH = 0.95f;
     /** The pen drawn larger than in a held book, to be seen at all over the page. */
-    private static final float PEN = 1.5f;
+    private static final float PEN = 1.4f;
     /** One bone of the arm, upper arm or forearm, as {@link BookHands} draws an arm (12 pixels at its scale). */
     private static final float BONE = 0.75f * 0.72f;
     private static final Vector3f SHOULDER_R = new Vector3f(0.62f, -0.72f, -0.18f), SHOULDER_L = new Vector3f(-0.62f, -0.72f, -0.18f);
@@ -73,11 +73,24 @@ final class DrawArms {
         // the nib stays on the cursor; lifted, it is nearer the eye
         Vector3f nib = eye(px, py, DEPTH - 0.025f * lift, w, h);
         nib.y -= (1 - shown) * 0.3f;
-        Vector3f dir = new Vector3f(0.5f + leanNow * 0.2f, -0.62f, 0.45f).normalize();
-        Vector3f hand = new Vector3f(nib).add(new Vector3f(dir).mul(BookPoses.PEN_GRIP * PEN));
         HumanoidArm side = p.getMainArm();
+        Vector3f shoulder = side == HumanoidArm.RIGHT ? SHOULDER_R : SHOULDER_L;
         begin(g, w, h);
-        twoBone(g, p, side, hand, side == HumanoidArm.RIGHT ? SHOULDER_R : SHOULDER_L, 0);
+        if (pen.isEmpty()) {
+            // no pen: the fingertip on the page, the hand just behind it
+            twoBone(g, p, side, new Vector3f(nib).add(0.03f, -0.02f, 0.02f), shoulder, 0);
+            end(g);
+            return;
+        }
+        // held as a pen is: pinched a little way up from the nib, the shaft rising out over the knuckles between thumb
+        // and finger, back and up towards the eye, tipped along the stroke. The item's own model stands on its nib
+        // (see BookPoses.renderPen), so laying it along this line puts its nib on the cursor whatever the tool.
+        float sx = side == HumanoidArm.RIGHT ? 1 : -1;
+        Vector3f dir = new Vector3f(sx * (0.5f + leanNow * 0.2f), 0.5f, 0.6f).normalize();
+        Vector3f grip = new Vector3f(nib).add(new Vector3f(dir).mul(BookPoses.PEN_GRIP * PEN * 1.15f));
+        // the fist closes below and behind the shaft, so the shaft shows above it
+        Vector3f hand = new Vector3f(grip).add(sx * 0.03f, -0.03f, -0.012f);
+        twoBone(g, p, side, hand, shoulder, 0);
         PoseStack ps = new PoseStack();
         ps.translate(nib.x, nib.y, nib.z);
         ps.scale(PEN, PEN, PEN);
@@ -104,12 +117,34 @@ final class DrawArms {
         }
         MultiBufferSource buf = g.bufferSource();
         PoseStack ps = new PoseStack();
-        // the upper arm first, laid the other way round: its hand end down at the shoulder out of sight, its shoulder
-        // end at the elbow, under the forearm's end
-        Vector3f up = new Vector3f(s).sub(elbow).normalize();
-        Vector3f low = new Vector3f(elbow).add(new Vector3f(up).mul(BONE - 0.04f));
-        BookHands.arm(ps, buf, 0xF000F0, p, side, low, elbow, 0);
+        // the upper arm first, laid the other way round and drawn out to reach the shoulder: its hand end down there out
+        // of sight, its shoulder end at the elbow, under the forearm's end
+        float reach = new Vector3f(s).distance(elbow) + 0.04f;
+        upperArm(ps, buf, p, side, s, elbow, reach / BONE);
         BookHands.arm(ps, buf, 0xF000F0, p, side, hand, elbow, roll);
+    }
+
+    /** {@link BookHands#arm}, drawn {@code stretch} times as long, its hand end at {@code end}, coming from {@code from}. */
+    private static void upperArm(PoseStack ps, MultiBufferSource buf, LocalPlayer p, HumanoidArm side, Vector3f end, Vector3f from, float stretch) {
+        Vector3f d = new Vector3f(end).sub(from).normalize();
+        Vector3f toEye = new Vector3f(end).negate().normalize();
+        Vector3f z = new Vector3f(toEye).sub(new Vector3f(d).mul(toEye.dot(d)));
+        if (z.lengthSquared() < 1e-6f) z.set(0, 0, 1);
+        z.normalize();
+        Vector3f x = new Vector3f(d).cross(z).normalize();
+        boolean slim = p.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
+        boolean right = side == HumanoidArm.RIGHT;
+        float cx = (right ? -1 : 1) * (slim ? 5.5f : 6f) / 16f;
+        ps.pushPose();
+        ps.translate(end.x, end.y, end.z);
+        ps.mulPose(new org.joml.Quaternionf().setFromNormalized(new org.joml.Matrix3f(x, d, z)));
+        ps.scale(0.72f * 0.98f, 0.72f * stretch, 0.72f * 0.98f);
+        ps.translate(-cx, -0.72f, 0);
+        var pr = (net.minecraft.client.renderer.entity.player.PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher()
+                .<net.minecraft.client.player.AbstractClientPlayer>getRenderer(p);
+        if (right) pr.renderRightHand(ps, buf, 0xF000F0, p);
+        else pr.renderLeftHand(ps, buf, 0xF000F0, p);
+        ps.popPose();
     }
 
     private static Matrix4f savedProjection;

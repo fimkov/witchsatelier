@@ -979,7 +979,7 @@ public class PageScreen extends Screen {
             // the rag is lifted: nothing is left to carry on from (see LiveRub)
             rubCount = 0;
             rubVersion++;
-            setCursorHidden(!pen().isEmpty());
+            setCursorHidden(true);
         }
         if (!drawing) super.mouseReleased(x, y, button);
         return true;
@@ -1118,7 +1118,9 @@ public class PageScreen extends Screen {
 
     private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY) {
         ItemStack pen = pen();
-        if (pen.isEmpty()) return;
+        // with no pen the finger draws, where there is anything to draw on
+        PageKind k = kind();
+        if (pen.isEmpty() && (k == null || k.readOnly())) return;
         float press = drawing ? 1.5f : 0f;
         DrawSurface.penHand(g, pen, mouseX + press, mouseY + press, drawing, lean, shown(), width, height);
     }
@@ -1261,7 +1263,7 @@ public class PageScreen extends Screen {
             PacketDistributor.sendToServer(new Payloads.PageTurn(hand, page));
         }
         if (kind() == PageKind.WITCH_GRIMOIRE) makeNoteBoxes();
-        setCursorHidden(!pen().isEmpty());
+        setCursorHidden(kind() != null && !kind().readOnly() || !pen().isEmpty());
         PageKind k = kind();
         if (k != null && !k.readOnly() && !pen().isEmpty()) pose(DrawingPoses.OPEN);
     }

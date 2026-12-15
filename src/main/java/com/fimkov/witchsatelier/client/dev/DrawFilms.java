@@ -33,7 +33,8 @@ final class DrawFilms {
     private enum Kind { DRAW, READ, SHOES_OWN }
 
     /** One film: the scene it stages, what is drawn (page units, in drawing order), and its own timeline. */
-    private record Film(String name, String scene, Kind kind, List<Sample> line, float length) {}
+    /** {@code tool}: the pen to draw with instead of the scene's ink pen ("none" for the bare finger), or null. */
+    private record Film(String name, String scene, Kind kind, List<Sample> line, float length, String tool) {}
 
     /** Where the pen is at a moment of the drawing, seconds from when it starts, and whether it is on the page. */
     private record Sample(float t, float u, float v, boolean down) {}
@@ -53,13 +54,21 @@ final class DrawFilms {
         add("old_grimoire", "grimoire_basics", Kind.READ, List.of());
         add("glyph_plate", "plate", Kind.DRAW, glyph("lantern", 14));
         add("drawing_sheet", "sheet", Kind.DRAW, glyph("lantern", 15));
+        // the hand holds whatever the player draws with
+        add("pen_woodcruor_wand", "paper", Kind.DRAW, glyph("lantern", 16), "woodcruor_wand");
+        add("pen_searneedle", "paper", Kind.DRAW, glyph("lantern", 17), "searneedle");
+        add("pen_finger", "paper", Kind.DRAW, glyph("lantern", 18), "none");
     }
 
     private static void add(String name, String scene, Kind kind, List<float[]> strokes) {
+        add(name, scene, kind, strokes, null);
+    }
+
+    private static void add(String name, String scene, Kind kind, List<float[]> strokes, String tool) {
         List<Sample> line = kind == Kind.READ ? List.of() : timeline(strokes);
         float drawn = drawn(line);
         float extra = kind == Kind.SHOES_OWN ? 1.2f + 1.1f : 0; // the switch before drawing, the guide shown again after
-        FILMS.add(new Film("drawfilm_" + name, scene, kind, line, OPEN_AT + SETTLE + drawn + extra + AFTER + GONE));
+        FILMS.add(new Film("drawfilm_" + name, scene, kind, line, OPEN_AT + SETTLE + drawn + extra + AFTER + GONE, tool));
     }
 
     /** How long the drawing takes; reading takes a fixed while. */
@@ -91,6 +100,15 @@ final class DrawFilms {
         var well = new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.INKWELL.get());
         com.fimkov.witchsatelier.item.InkwellItem.setContents(well, new com.fimkov.witchsatelier.glyph.ink.LoadedInk(InkType.CONJURING, 4096));
         p.getInventory().setItem(20, well);
+        if (f.tool() != null) {
+            var tool = net.minecraft.world.item.ItemStack.EMPTY;
+            if (!f.tool().equals("none")) {
+                tool = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, f.tool())));
+                com.fimkov.witchsatelier.item.InkPenItem.setLoaded(tool, InkType.CONJURING, com.fimkov.witchsatelier.item.InkPenItem.NIB_CAPACITY);
+            }
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, tool);
+        }
     }
 
     // ---- what is drawn --------------------------------------------------------------------------------------------
