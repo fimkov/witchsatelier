@@ -78,6 +78,10 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOLE_WEAR =
             COMPONENTS.registerComponentType("sole_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    /** Casts the earthwork glyph on this pickaxe or shovel head has worn ({@link com.fimkov.witchsatelier.glyph.page.ToolGlyphs}). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> TOOL_WEAR =
+            COMPONENTS.registerComponentType("tool_wear", b -> b.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     /**
      * Marks of the glyphs on a page (or on a palm quire's pages) whose ring was closed and that held their spell: such a
      * page wakes its spell again by itself when it comes back into the hand with the glyph unchanged

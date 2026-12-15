@@ -133,7 +133,22 @@ public record SpellProgram(
         OBLIVION,
 
         /** Forbidden magic on bodies, time and space; which one is {@link #curse()}. */
-        CURSE
+        CURSE,
+
+        /** Earthworks (see {@link Mining}): the Wall Breaker's bore, straight into what it is drawn on. */
+        BORE,
+
+        /** Earthworks: a Wall Breaker steered by a Direction, a stair. */
+        STAIR,
+
+        /** Earthworks: crushing that follows one kind of block through a seam. */
+        VEIN,
+
+        /** Earthworks: loose grains packed rigid round the glyph. */
+        SHORE,
+
+        /** Earthworks: the stone stretched out as a ribbon (Boulder Stretch Rope). */
+        ROPE
     }
 
     /** The forbidden spells (see {@link Curses}); each is cast once and leaves its mark on what it took. */

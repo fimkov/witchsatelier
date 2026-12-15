@@ -286,7 +286,7 @@ public final class PageService {
 
     private static boolean castable(ItemStack stack) {
         PageKind k = PageKind.of(stack);
-        return k != null && !k.readOnly() && k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.WITCH_GRIMOIRE;
+        return k != null && !k.readOnly() && k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.WITCH_GRIMOIRE && k != PageKind.TOOL;
     }
 
     /**
@@ -338,7 +338,7 @@ public final class PageService {
         }
         if (len == 0) { len = 1; pot = 1; dur = 1; }
         ServerLevel level = player.serverLevel();
-        if (kind == PageKind.BOOTS || kind == PageKind.PLATE) {
+        if (kind == PageKind.BOOTS || kind == PageKind.PLATE || kind == PageKind.TOOL) {
             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8f, 1.8f);
             return;
         }
@@ -352,7 +352,7 @@ public final class PageService {
             return;
         }
 
-        boolean needsSurface = program.form() == Form.CRUSH || program.form() == Form.RESTORE
+        boolean needsSurface = com.fimkov.witchsatelier.spell.Mining.onSurface(program.form()) || program.form() == Form.RESTORE
                 || (program.form() == Form.PULL && program.has(SpellProgram.BEND));
         if (program.element() == Sigil.EARTH && program.form() == Form.BEAM) program = program.withForm(Form.BOLTS);
         // what goes off once is fired again from the same page, but not what takes a mind or a body (petrification,
@@ -514,7 +514,7 @@ public final class PageService {
         SpellProgram program = SpellCompiler.compile(r, ActiveSpell.wornFrame(right, fwd), feet, PageKind.BOOTS.scale,
                 pot / len, dur / len, mis / len);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 1f, 1.6f);
-        if (program.form() == Form.FIZZLE || program.form() == Form.CRUSH || program.form() == Form.RESTORE) {
+        if (program.form() == Form.FIZZLE || com.fimkov.witchsatelier.spell.Mining.onSurface(program.form()) || program.form() == Form.RESTORE) {
             GlyphService.fizzle(level, feet, ActiveSpell.wornFrame(right, fwd), 0.3);
             return;
         }
@@ -599,6 +599,7 @@ public final class PageService {
         stack.set(ModComponents.GLYPH_PAGES.get(), gp);
         HeldPages.prune(stack, gp);
         if (kind == PageKind.BOOTS && !any) com.fimkov.witchsatelier.item.attire.SoleWear.reset(stack);
+        if (kind == PageKind.TOOL && !any) ToolGlyphs.reset(stack);
         if (kind == PageKind.PAPER || kind == PageKind.BOOK || kind == PageKind.BOOTS || kind == PageKind.PLATE) {
             if (any) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
             else stack.remove(DataComponents.ENCHANTMENT_GLINT_OVERRIDE);

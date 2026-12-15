@@ -520,6 +520,9 @@ public final class ActiveSpell {
         } else if (program.form() == Form.CRUSH) {
             onShipBlocks(() -> Earthworks.crush(level, this));
             ticksLeft = 1;
+        } else if (Mining.handles(program.form())) {
+            onShipBlocks(() -> Mining.cast(level, this));
+            ticksLeft = 1;
         } else if (program.form() == Form.RESTORE) {
             onShipBlocks(() -> Earthworks.restore(level, program.origin(), program.radius() * 2 + 4 + program.power() * 0.1));
 
