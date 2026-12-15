@@ -30,7 +30,7 @@ public class InkwellBlock extends BaseEntityBlock {
     public static final MapCodec<InkwellBlock> CODEC = simpleCodec(InkwellBlock::new);
     public static final IntegerProperty FILL = IntegerProperty.create("fill", 0, 3);
     public static final EnumProperty<InkType> INK = EnumProperty.create("ink", InkType.class);
-    private static final VoxelShape SHAPE = Block.box(5, 0, 5, 11, 6, 11);
+    private static final VoxelShape SHAPE = Block.box(4, 0, 4, 12, 10, 12);
 
     public InkwellBlock(Properties props) {
         super(props);
