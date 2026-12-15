@@ -93,6 +93,19 @@ public final class ClientSetup {
         };
     }
 
+    /** The ink as the glass shows it: lit, not the deep pen colour, so a dark ink still reads as a body of colour. */
+    static int inkGlow(InkType t) {
+        return switch (t) {
+            case CONJURING -> 0xFF7656E0;
+            case WATERPROOF -> 0xFF2FB4C6;
+            case INVISIBLE -> 0xFFE4DEFF;
+            case LASTING -> 0xFFE59A34;
+            case BLOOD -> 0xFFDC3040;
+            case CHALK -> 0xFFEBDDF3;
+            case SEARED -> 0xFF9A6A3C;
+        };
+    }
+
     static int inkTint(InkType t) {
         return switch (t) {
             case CONJURING -> 0xFF2A1858;
@@ -199,16 +212,18 @@ public final class ClientSetup {
         game.addListener(HandsRenderer::onRenderHand);
         BookAnim.init(modBus, game);
         modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
-                (state, level, pos, tint) -> tint == 0 ? inkTint(state.getValue(InkwellBlock.INK)) : -1,
+                (state, level, pos, tint) -> tint == 0 ? inkGlow(state.getValue(InkwellBlock.INK)) : -1,
                 ModBlocks.INKWELL.get()));
         modBus.addListener(GapModel::colours);
         modBus.addListener(GapModel::wrap);
+        modBus.addListener(InkwellModels::registerAdditional);
+        modBus.addListener(InkwellModels::wrap);
         Gadgets.register(modBus);
         com.fimkov.witchsatelier.windowway.ThrownThrough.clientFrames = WindowwayClient::frames;
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
             if (tint != 0) return -1;
             var c = InkwellItem.contents(stack);
-            return inkTint(c == null ? InkType.CONJURING : c.type());
+            return c == null ? -1 : inkGlow(c.type());
         }, ModItems.INKWELL.get()));
 
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
