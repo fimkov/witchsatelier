@@ -1908,7 +1908,7 @@ public class PageScreen extends Screen {
     /** A guide glyph on the soles, its ring {@code radius} round ({@code y}, 0) of the joined soles, split over the two. */
     private static void renderSoleGuide(VertexConsumer vc, Matrix4f m, GlyphLibrary.Recipe guide, float cx, float cy, float r,
                                         float radius, float y, float strength) {
-        float w = (float) (PageService.PAGE_INK * r) * (strength > 1 ? 1.25f : 1f);
+        float w = (float) (PageService.PAGE_INK * r) * (strength > 1 ? 0.8f : 1f);
         double t = Util.getMillis() / 1000.0;
         int a = Math.min(255, (int) ((60 + 30 * Math.sin(t * 2.2)) * strength));
         float k = (float) (radius / GlyphLibrary.OUTER_RADIUS);

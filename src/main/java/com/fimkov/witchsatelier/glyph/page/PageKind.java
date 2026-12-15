@@ -95,14 +95,15 @@ public enum PageKind {
      * narrowing to {@code heel} at the heel and pinched by {@code waist} under the arch.
      */
     public record Soles(float centre, float reach, float width, float heel, float waist, float guideScale) {
-        public static final Soles PLAIN = new Soles(0.5f, 0.98f, 0.47f, 0.40f, 0.2f, 0.82f);
+        public static final Soles PLAIN = new Soles(0.5f, 0.98f, 0.47f, 0.44f, 0.2f, 0.82f);
 
         /** Half the width of a sole at height {@code y}; 0 off its ends. */
         public float halfWidth(float y) {
             if (y > reach || y < -reach) return 0;
             double t = (y + reach) / (2 * reach);
             double w = t > 0.8 ? Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.8) / 0.2, 2))) * width : width;
-            if (t < 0.18) w = Math.sqrt(Math.max(0, 1 - Math.pow((0.18 - t) / 0.18, 2))) * heel;
+            // a blunt, nearly square heel (a squared ellipse), so the heel seal's ring runs on leather right down to its base
+            if (t < 0.18) w = Math.cbrt(Math.max(0, 1 - Math.pow((0.18 - t) / 0.18, 3))) * heel;
             double arch = Math.exp(-Math.pow((t - 0.42) / 0.12, 2));
             w *= 1 - waist * arch;
             if (t >= 0.18 && t < 0.3) w = heel + (w - heel) * (t - 0.18) / 0.12;
@@ -115,7 +116,7 @@ public enum PageKind {
          * small one on the heels that drives her through it; a stroke wholly below this line belongs to the heel seal.
          */
         public float heelTop() {
-            return -0.55f * reach / PLAIN.reach;
+            return -0.5f * reach / PLAIN.reach;
         }
 
         /** The forefoot seal's middle (its height on the page; across, it sits where the soles meet) and its guide radius. */
@@ -129,11 +130,11 @@ public enum PageKind {
 
         /** The heel seal's middle and its guide radius. */
         public float heelCentre() {
-            return (heelTop() - reach) / 2;
+            return (heelTop() - reach) / 2 + 0.04f * reach / PLAIN.reach;
         }
 
         public float heelRadius() {
-            return (reach + heelTop()) / 2 * 0.8f;
+            return (reach + heelTop()) / 2 * 0.75f;
         }
 
         /** Whether a stroke (x, y pairs in page units) lies wholly on the heels. */

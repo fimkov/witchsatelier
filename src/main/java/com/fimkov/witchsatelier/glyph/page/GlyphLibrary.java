@@ -199,7 +199,7 @@ public final class GlyphLibrary {
      * The small seal on the heels of sylph shoes, the one that drives its witch through the air: a ring round the sigil
      * of wind. Not a page of the library; the shoes' drawing screen shows it as a guide on the heels.
      */
-    public static final Recipe SYLPH_HEEL = new Recipe("sylph_heel", Sigil.WIND, 0.62, List.of());
+    public static final Recipe SYLPH_HEEL = new Recipe("sylph_heel", Sigil.WIND, 0.7, List.of());
 
     public static double bandRatio(Recipe r) {
         return r.bands().size() > 1 ? 0.68 : 0.6;

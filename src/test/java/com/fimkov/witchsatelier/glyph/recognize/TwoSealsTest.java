@@ -59,4 +59,26 @@ class TwoSealsTest {
             assertTrue(stray == 0, stray + " forefoot strokes fell to the heels");
         }
     }
+
+    @Test
+    void heelGuideLiesWhollyOnTheSoles() {
+        PageKind.Soles soles = PageKind.Soles.PLAIN;
+        double k = soles.heelRadius() / GlyphLibrary.OUTER_RADIUS;
+        int bad = 0, n = 0;
+        for (var st : GlyphLibrary.fresh(GlyphLibrary.SYLPH_HEEL).strokes()) {
+            float[] p = new float[st.pts().length];
+            for (int i = 0; i + 1 < p.length; i += 2) { p[i] = (float) (st.pts()[i] * k); p[i + 1] = (float) (st.pts()[i + 1] * k + soles.heelCentre()); }
+            for (float[] part : PageKind.splitForSoles(p, 1)) {
+                assertTrue(soles.onHeel(part), "a heel guide stroke rises above the heel line");
+                for (int i = 0; i + 1 < part.length; i += 2) { n++; if (!soles.contains(part[i], part[i + 1])) bad++; }
+            }
+        }
+        assertTrue(n > 0 && bad == 0, bad + "/" + n + " heel guide points are off the soles");
+        // the ring itself, walked all the way round
+        for (int a = 0; a < 360; a += 3) {
+            float x = (float) (Math.cos(Math.toRadians(a)) * soles.heelRadius()), y = (float) (Math.sin(Math.toRadians(a)) * soles.heelRadius() + soles.heelCentre());
+            float sx = x + Math.signum(x == 0 ? 1 : x) * PageKind.SOLE_GAP;
+            assertTrue(soles.contains(sx, y), "heel ring point at " + a + " degrees is off the soles");
+        }
+    }
 }
