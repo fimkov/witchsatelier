@@ -23,9 +23,10 @@ import java.util.List;
 
 /**
  * Films of drawing with a pen ("penanim_" shots). On blocks: a ring with signs drawn on the floor, a wall and a ceiling
- * overhead, in each look of {@link PenMotion}, seen in first person and from outside, from the side and the front; the
- * look is aimed point by point along the glyph as a hand would, the use key held while a stroke goes down. On a held
- * page: each stance of {@link DrawStances}, from settling in through drawing to getting up.
+ * overhead, seen in first person and from outside, from the side and the front; the look is aimed point by point along
+ * the glyph as a hand would, the use key held while a stroke goes down. On a held page: each stance of
+ * {@link DrawStances}, from getting down through drawing to getting up, from the side and three-quarters on; and one
+ * where the player walks off mid-drawing.
  */
 final class PenAnimShots {
     private PenAnimShots() {}
@@ -34,9 +35,9 @@ final class PenAnimShots {
 
     private enum Surface { FLOOR, WALL, AIR }
 
-    private enum View { FP, SIDE, FRONT }
+    private enum View { FP, SIDE, FRONT, QUARTER }
 
-    private record Film(String name, int look, Surface surface, View view, DrawStances.Stance stance) {}
+    private record Film(String name, Surface surface, View view, DrawStances.Stance stance, boolean walkOff) {}
 
     private static final List<Film> FILMS = new ArrayList<>();
 
@@ -49,13 +50,15 @@ final class PenAnimShots {
     }
 
     static {
-        for (int look = 1; look <= 3; look++)
-            for (Surface s : Surface.values())
-                for (View v : View.values())
-                    FILMS.add(new Film("penanim_l" + look + "_" + s.name().toLowerCase() + "_" + v.name().toLowerCase(), look, s, v, null));
-        for (DrawStances.Stance st : DrawStances.Stance.values())
-            FILMS.add(new Film("penanim_stance_" + st.name().toLowerCase(), 1, null, View.FRONT, st));
-        FILMS.add(new Film("penanim_stance_auto", 1, null, View.FRONT, null));
+        for (Surface s : Surface.values())
+            for (View v : new View[]{View.FP, View.SIDE, View.FRONT})
+                FILMS.add(new Film("penanim_" + s.name().toLowerCase() + "_" + v.name().toLowerCase(), s, v, null, false));
+        for (DrawStances.Stance st : DrawStances.Stance.values()) {
+            if (st == DrawStances.Stance.HANDS) continue;
+            for (View v : new View[]{View.SIDE, View.QUARTER})
+                FILMS.add(new Film("penanim_stance_" + st.name().toLowerCase() + "_" + v.name().toLowerCase(), null, v, st, false));
+        }
+        FILMS.add(new Film("penanim_stance_walkoff_quarter", null, View.QUARTER, DrawStances.Stance.CROSS_LEGGED, true));
     }
 
     static boolean owns(VisualCheck.Shot s) {
@@ -73,7 +76,7 @@ final class PenAnimShots {
         for (Film f : FILMS) {
             boolean stance = f.surface() == null;
             Vec3 ft = stance ? new Vec3(0.5, 221, 0.5) : feet(f.surface());
-            int len = stance ? 220 : Math.round((LEAD + total(f.surface()) + TAIL) * 20) + 4;
+            int len = stance ? 230 : Math.round((LEAD + total(f.surface()) + TAIL) * 20) + 4;
             out.add(new VisualCheck.Shot(f.name(), 40, l -> stage(l, f), ft.add(0, 1.62, 0), 180, 30, f.view() == View.FP && !stance, len, null));
         }
         WitchsAtelier.LOGGER.info("[visualcheck] pen films: {}", out.size());
@@ -90,8 +93,9 @@ final class PenAnimShots {
         p.setItemSlot(EquipmentSlot.MAINHAND, pen);
         l.setDayTime(6000);
         p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.WITCH_HAT.get()));
-        // the mantle on the stances (it must follow them); off for the pen arm's films, where it would hide the arm
-        p.setItemSlot(EquipmentSlot.CHEST, f.surface() == null ? new ItemStack(ModItems.MIRROR_MANTLE.get()) : ItemStack.EMPTY);
+        // the mantle on the stances seen three-quarters on (it must follow them); off from the side, where it would hide
+        // the legs, and for the pen arm's films, where it would hide the arm
+        p.setItemSlot(EquipmentSlot.CHEST, f.surface() == null && f.view() == View.QUARTER ? new ItemStack(ModItems.MIRROR_MANTLE.get()) : ItemStack.EMPTY);
         if (f.surface() != null) {
             p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(ModItems.PALM_QUIRE.get()));
             if (f.surface() == Surface.WALL)
@@ -134,7 +138,7 @@ final class PenAnimShots {
         float[] hook = arc(200, 340, 0.2f, 8);
         for (int i = 0; i < hook.length; i += 2) hook[i] += 0.6f;
         out.add(hook);
-        out.add(arc(395, 465, 1, 10));
+        // the ring is left open: closed, the glyph would be cast at the end of the film
         return out;
     }
 
@@ -210,7 +214,6 @@ final class PenAnimShots {
     static void finish(Minecraft mc) {
         PenMotion.debugCamAt = null;
         DrawStances.force = null;
-        PenMotion.look = 1;
         mc.options.keyUse.setDown(false);
         if (current != null) mc.options.fov().set(90);
         current = null;
@@ -224,7 +227,6 @@ final class PenAnimShots {
             current = f;
             line = f.surface() == null ? null : timeline(f.surface());
         }
-        PenMotion.look = f.look();
         mc.options.fov().set(70);
         // on the ground, as anyone drawing would be (flying also widens the view)
         if (mc.player.getAbilities().flying) {
@@ -278,12 +280,23 @@ final class PenAnimShots {
         Vec3 at;
         Vec3 look = eye.add(0, -0.5, -0.35);
         if (f.surface() == null) {
-            boolean lowDown = f.stance() == DrawStances.Stance.BELLY || f.stance() == DrawStances.Stance.CROUCH || f.stance() == DrawStances.Stance.CROSS_LEGGED;
-            at = eye.add(1.9, -0.4, -1.7);
-            look = eye.add(0, lowDown ? -1.0 : -0.6, -0.4);
-            if (f.stance() == DrawStances.Stance.SIT_EDGE) at = eye.add(2.4, -1.0, -1.2);
-            if (f.stance() == DrawStances.Stance.WALL) at = eye.add(1.9, -0.1, -0.38);
-            if (f.stance() == DrawStances.Stance.BELLY) at = eye.add(2.4, -0.6, -0.6);
+            // the player faces north (-z); the side is east of it, three-quarters is ahead and to the east
+            DrawStances.Stance st = f.stance();
+            boolean low = st == DrawStances.Stance.BELLY || st == DrawStances.Stance.CROUCH || st == DrawStances.Stance.CROSS_LEGGED
+                    || st == DrawStances.Stance.KNEEL || st == DrawStances.Stance.SIT_EDGE;
+            look = eye.add(0, low ? -1.05 : -0.75, st == DrawStances.Stance.BELLY ? -0.35 : -0.15);
+            if (f.view() == View.SIDE) at = eye.add(3.0, low ? -0.8 : -0.5, look.z - eye.z);
+            else at = eye.add(2.2, low ? -0.55 : -0.35, -2.2);
+            if (st == DrawStances.Stance.SIT_EDGE) {
+                look = eye.add(0, -1.2, -0.45);
+                at = f.view() == View.SIDE ? eye.add(3.0, -1.4, -0.45) : eye.add(2.2, -1.2, -2.3);
+            }
+            // the wall is ahead: the page pressed to it is seen past the shoulder from just off the wall, on the pen side
+            if (st == DrawStances.Stance.WALL) {
+                look = eye.add(0.15, -0.35, -0.42);
+                at = f.view() == View.QUARTER ? eye.add(1.5, 0.35, -0.2) : eye.add(2.2, -0.3, -0.33);
+            }
+            if (f.walkOff()) at = eye.add(2.6, -0.5, -2.6);
         } else if (f.view() == View.SIDE) {
             at = eye.add(2.2, -0.3, -0.35);
             if (f.surface() == Surface.AIR) at = eye.add(2.2, -0.5, -0.35);
@@ -318,11 +331,18 @@ final class PenAnimShots {
             p.onUpdateAbilities();
         }
         if (filmTick < 0) {
+            p.setPos(0.5, 221, 0.5);
             PenPoses.debugLocal(InteractionHand.OFF_HAND, null);
             return;
         }
         float t = filmTick / 20f;
-        if (t < 1 || t >= 8) {
+        if (f.walkOff() && t > 5) {
+            // walks off to the east mid-drawing, the screen still open: up quickly, and the pose let go
+            double x = 0.5 + Math.min(1.6, (t - 5) * 1.2);
+            p.setPos(x, 221, 0.5);
+            p.setDeltaMovement((t - 5) * 1.2 < 1.6 ? 0.06 : 0, 0, 0);
+        }
+        if (t < 1 || t >= 7.5) {
             PenPoses.debugLocal(InteractionHand.OFF_HAND, null);
         } else {
             float k = (t - 2) % 1.8f;

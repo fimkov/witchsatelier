@@ -109,12 +109,17 @@ public final class MantleCloth {
 
         int sub = Math.max(1, (int) Math.ceil(dt / 0.01f));
         float h = dt / sub;
-        float grav = glide ? 0 : -m.body.xRot;
+        // a body bent over whole (drawing, see PenMotion) hangs its cloth from where the shoulders now are
+        float[] bend = com.fimkov.witchsatelier.client.PenMotion.bend(e);
+        float bp = bend == null ? 0 : bend[1], bd = bend == null ? 0 : bend[2];
+        float grav = glide ? 0 : -m.body.xRot - bp;
         for (int g = 0; g < shape.groups().length; g++) {
             Group gr = shape.groups()[g];
             int n = gr.lengths().length;
             float[] a = s.ang[g], v = s.vel[g];
             float prevGoal = 0;
+            // how high each row's top is over the ground, for a hem that lies down on it rather than through it
+            float px = 0.9375f / 16, hy = (0.70f - bd) + ((24 - gr.hingeY()) * px - 0.70f) * Mth.cos(bp);
             for (int i = 0; i < n; i++) {
                 float depth = n == 1 ? 1 : i / (float) (n - 1);
                 float reach = 0.45f + 0.55f * depth;
@@ -130,12 +135,15 @@ public final class MantleCloth {
                 float goal = rest(i) + grav + dyn * gr.resp();
                 if (i > 0) goal += 0.5f * (a[i - 1] - prevGoal);
                 prevGoal = goal;
+                float len = gr.lengths()[i] * px;
+                if (bend != null && hy - 0.03f < len) goal = Math.max(goal, (float) Math.acos(Mth.clamp((hy - 0.03f) / len, -1, 1)) - bp);
+                hy -= len * Mth.cos(a[i] + bp);
                 float w = Mth.TWO_PI * (1.8f - 0.75f * depth), zeta = 0.5f;
                 for (int j = 0; j < sub; j++) {
                     v[i] += (w * w * (goal - a[i]) - 2 * zeta * w * v[i]) * h;
                     a[i] += v[i] * h;
                 }
-                a[i] = Mth.clamp(a[i], -0.8f, 1.5f);
+                a[i] = Mth.clamp(a[i], -0.8f - bp, 1.5f);
             }
         }
         float sideGoal = Mth.clamp(-side * 0.06f - s.turn * 0.0018f, -0.35f, 0.35f) + Mth.sin(limbSwing * 0.6662f) * 0.04f * Math.min(1, amount);

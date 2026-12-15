@@ -39,12 +39,6 @@ import java.util.Map;
 public final class PenMotion {
     private PenMotion() {}
 
-    /**
-     * The look being tried (mock round): 1 a steady pen hand, 2 a lively one with more wind-up and follow-through and the
-     * off hand joining in, 3 the pen held upright like a brush, arm well out.
-     */
-    public static int look = 1;
-
     /** For the harness: a still camera looking on from outside, or null for the game's own. */
     public static Vec3 debugCamAt;
     public static float debugCamYaw, debugCamPitch;
@@ -228,12 +222,11 @@ public final class PenMotion {
             t.penArm = p.getUsedItemHand() == InteractionHand.MAIN_HAND ? p.getMainArm() : p.getMainArm().getOpposite();
         }
         if (!drawing || pen.isEmpty()) t.down = false;
-        boolean lively = look == 2;
-        t.reach.step(drawing ? 1 : 0, dt, drawing ? 2.4f : 1.6f, lively ? 0.6f : 0.85f);
+        t.reach.step(drawing ? 1 : 0, dt, drawing ? 2.4f : 1.6f, 0.6f);
         // contact: lands with a small dip past the surface and settles; lifts briskly
-        if (t.down && !t.wasDown && lively) t.contact.v -= 2.5f; // a wind-up: up a hair before coming down
+        if (t.down && !t.wasDown) t.contact.v -= 2.5f; // a wind-up: up a hair before coming down
         t.wasDown = t.down;
-        t.contact.step(t.down ? 1 : 0, dt, t.down ? 4.5f : 6f, lively ? 0.42f : 0.65f);
+        t.contact.step(t.down ? 1 : 0, dt, t.down ? 4.5f : 6f, 0.42f);
         if (drawing) {
             if (t.prevTarget != null && dt > 0) {
                 Vector3f v = new Vector3f(tgt).sub(t.prevTarget).div(dt);
@@ -242,8 +235,8 @@ public final class PenMotion {
             }
             t.prevTarget = new Vector3f(tgt);
             // on the surface the nib keeps to the line; lifted it trails a little behind the look
-            float f = t.down ? (lively ? 9f : 14f) : (lively ? 3.5f : 5f);
-            t.nibNow = t.nib.step(tgt, dt, f, lively ? 0.55f : 0.9f);
+            float f = t.down ? 9f : 3.5f;
+            t.nibNow = t.nib.step(tgt, dt, f, 0.55f);
             if (t.down) {
                 // the ink is where the nib is: never let the eased point fall far behind it
                 Vector3f lag = new Vector3f(t.nibNow).sub(tgt);
@@ -267,9 +260,19 @@ public final class PenMotion {
     static final float PIV = 0.70f, ARM = 9.5f / 16 * 0.9375f;
 
     static Matrix4f bodyMatrix(float yawRad, float pitch, float drop, float fwd) {
+        return bodyMatrix(yawRad, pitch, drop, fwd, 0);
+    }
+
+    /** The body bent at the hips: lowered, moved forward, leaning forward and to the right (roll), about the hips. */
+    static Matrix4f bodyMatrix(float yawRad, float pitch, float drop, float fwd, float roll) {
         float fx = -Mth.sin(yawRad), fz = Mth.cos(yawRad);
         return new Matrix4f().translate(fx * fwd, -drop, fz * fwd).translate(0, PIV, 0)
-                .rotateY(-yawRad).rotateX(pitch).rotateY(yawRad).translate(0, -PIV, 0);
+                .rotateY(-yawRad).rotateX(pitch).rotateZ(roll).rotateY(yawRad).translate(0, -PIV, 0);
+    }
+
+    /** Model space to the world round the feet for this frame's bend: {yaw, pitch, drop, forward, roll}. */
+    static Matrix4f frameModel(float[] f) {
+        return modelMatrix(f[0], bodyMatrix(f[0], f[1], f[2], f[3], f.length > 4 ? f[4] : 0));
     }
 
     /** Model space (pixels, as the parts are laid out) to the world round the entity's feet, as the renderer draws it. */
@@ -311,7 +314,7 @@ public final class PenMotion {
         // only a floor low down asks for a bend: a wall or a ceiling is reached with the arm, never by leaning into it
         if (nib.y > origin.y + 0.85f || normal.y < 0.5f) return new float[]{0, 0};
         int steps = 6;
-        float maxPitch = look == 3 ? 0.85f : 0.7f, maxDrop = look == 3 ? 0.5f : 0.4f;
+        float maxPitch = 0.7f, maxDrop = 0.4f;
         for (int i = 0; i <= steps; i++) {
             float k = i / (float) steps;
             float pitch = maxPitch * k, drop = maxDrop * k;
@@ -324,16 +327,12 @@ public final class PenMotion {
         return new float[]{maxPitch * 0.6f * below, maxDrop * 0.5f * below};
     }
 
-    /** The pen's lean from the nib back to the fist, by the look: trailing the stroke, or upright like a brush. */
+    /** The pen's lean from the nib back to the fist: back to the body, out to the side, trailing the stroke. */
     private static Vector3f lean(Vector3f normal, Vector3f toBody, Vector3f side, Vector3f vel, float lift) {
         Vector3f u;
         Vector3f v = new Vector3f(vel);
         if (v.length() > 1) v.normalize();
-        switch (look) {
-            case 3 -> u = new Vector3f(normal).mul(1f).add(new Vector3f(toBody).mul(0.18f)).sub(new Vector3f(v).mul(0.12f));
-            case 2 -> u = new Vector3f(normal).mul(0.6f).add(new Vector3f(toBody).mul(0.6f)).add(new Vector3f(side).mul(0.25f)).sub(new Vector3f(v).mul(0.45f));
-            default -> u = new Vector3f(normal).mul(0.55f).add(new Vector3f(toBody).mul(0.65f)).add(new Vector3f(side).mul(0.2f)).sub(new Vector3f(v).mul(0.22f));
-        }
+        u = new Vector3f(normal).mul(0.6f).add(new Vector3f(toBody).mul(0.6f)).add(new Vector3f(side).mul(0.25f)).sub(new Vector3f(v).mul(0.45f));
         return u.normalize();
     }
 
@@ -347,20 +346,25 @@ public final class PenMotion {
         DrawStances.Body st = DrawStances.update(p, pt);
         if (t == null && st == null) return;
         float yawDeg = Mth.rotLerp(pt, p.yBodyRotO, p.yBodyRot);
+        // in a stance the body keeps the way it faced when it sat down, whatever the body's own turning does meanwhile
+        Float locked = st != null ? DrawStances.yaw(p) : null;
+        float turn = locked != null ? Mth.wrapDegrees(yawDeg - locked) : 0;
+        if (locked != null) yawDeg = locked;
         float yaw = yawDeg * Mth.DEG_TO_RAD;
         Vec3 o = p.getPosition(pt);
         Vector3f origin = new Vector3f((float) o.x, (float) o.y, (float) o.z);
-        float pitch = 0, drop = 0, fwd = 0;
+        float pitch = 0, drop = 0, fwd = 0, roll = 0;
         if (st != null) {
             pitch += st.pitch();
             drop += st.drop();
             fwd += st.fwd();
+            roll = st.roll();
         }
         if (t != null) {
             float r = Mth.clamp(t.reach.x, 0, 1.2f);
             float[] bend = r > 0.01f && t.prevTarget != null ? bendFor(yaw, origin, t.nibNow, t.normal, t.penArm) : new float[]{0, 0};
-            t.pitch.step(bend[0], t.dt, look == 2 ? 1.6f : 1.9f, look == 2 ? 0.55f : 0.8f);
-            t.drop.step(bend[1], t.dt, look == 2 ? 1.6f : 1.9f, look == 2 ? 0.55f : 0.8f);
+            t.pitch.step(bend[0], t.dt, 1.6f, 0.55f);
+            t.drop.step(bend[1], t.dt, 1.6f, 0.55f);
             t.bodyPitch = t.pitch.x * Mth.clamp(r, 0, 1);
             t.bodyDrop = t.drop.x * Mth.clamp(r, 0, 1);
             pitch += t.bodyPitch;
@@ -371,7 +375,7 @@ public final class PenMotion {
             Vector3f s = shoulder(model, t.penArm).add(origin);
             Vector3f nib = new Vector3f(t.nibNow);
             float lift = 1 - Mth.clamp(t.contact.x, 0, 1.3f);
-            nib.add(new Vector3f(t.normal).mul(lift * (look == 2 ? 0.14f : 0.09f)));
+            nib.add(new Vector3f(t.normal).mul(lift * 0.14f));
             // a press past the surface shows in the fist, not the nib: it stays on the line
             Vector3f toBody = new Vector3f(s).sub(nib);
             toBody.sub(new Vector3f(t.normal).mul(toBody.dot(t.normal)));
@@ -399,14 +403,19 @@ public final class PenMotion {
         if (st == null && Math.abs(pitch) < 1e-4f && drop < 1e-4f && Math.abs(fwd) < 1e-4f) return;
         PoseStack ps = e.getPoseStack();
         ps.pushPose();
-        ps.mulPose(bodyMatrix(yaw, pitch, drop, fwd));
+        ps.mulPose(bodyMatrix(yaw, pitch, drop, fwd, roll).rotateY(turn * Mth.DEG_TO_RAD));
         PUSHED.add(p.getId());
-        FRAME.put(p.getId(), new float[]{yaw, pitch, drop, fwd});
+        FRAME.put(p.getId(), new float[]{yaw, pitch, drop, fwd, roll});
     }
 
     private static final java.util.Set<Integer> PUSHED = new java.util.HashSet<>();
     /** This frame's body bend per player, for the model's own posing: {yaw, pitch, drop, forward}. */
     private static final Map<Integer, float[]> FRAME = new HashMap<>();
+
+    /** This frame's whole-body bend of a player drawing, {yaw, pitch, drop, forward, roll}, or null: for what hangs off it. */
+    public static float[] bend(LivingEntity e) {
+        return FRAME.get(e.getId());
+    }
 
     static float[] frameOf(LivingEntity e) {
         return FRAME.get(e.getId());
@@ -414,9 +423,10 @@ public final class PenMotion {
 
     private static void onPost(RenderLivingEvent.Post<?, ?> e) {
         if (PUSHED.remove(e.getEntity().getId())) e.getPoseStack().popPose();
-        FRAME.remove(e.getEntity().getId());
+        float[] frame = FRAME.remove(e.getEntity().getId());
         if (!(e.getEntity() instanceof Player p)) return;
-        DrawStances.renderPlaced(p, e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), e.getPartialTick());
+        if (e.getRenderer().getModel() instanceof PlayerModel<?> pm)
+            DrawStances.render(p, pm, frame, e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), e.getPartialTick());
         Track t = TRACKS.get(p.getId());
         if (t == null || t.nibShown == null || t.reach.x < 0.3f || t.pen.isEmpty()) return;
         PoseStack ps = e.getPoseStack();
@@ -446,7 +456,7 @@ public final class PenMotion {
         Track t = TRACKS.get(e.getId());
         if (t != null && t.hand != null && f != null) {
             float r = Mth.clamp(t.reach.x, 0, 1);
-            Matrix4f model = modelMatrix(f[0], bodyMatrix(f[0], f[1], f[2], f[3]));
+            Matrix4f model = frameModel(f);
             Matrix4f inv = new Matrix4f(model).invert();
             Vector3f origin = new Vector3f((float) t.origin.x, (float) t.origin.y, (float) t.origin.z);
             Vector3f dirW = new Vector3f(t.hand).sub(t.shoulder);
@@ -461,13 +471,8 @@ public final class PenMotion {
             // the other arm: a steadying hand by the body, out to balance as the body bends
             float bend = f[1];
             float breathe = Mth.sin(age * 0.08f) * 0.03f;
-            float ox, oz;
-            switch (look) {
-                case 2 -> { ox = -0.55f - bend * 0.9f + breathe; oz = in * (0.35f + bend * 0.5f); }
-                case 3 -> { ox = -bend * 1.1f + 0.1f + breathe; oz = in * (0.12f + bend * 0.3f); }
-                default -> { ox = -0.35f - bend * 0.8f + breathe; oz = in * (0.18f + bend * 0.25f); }
-            }
-            if (!e.getItemInHand(t.penArm == e.getMainArm() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND).isEmpty() && look != 3) {
+            float ox = -0.55f - bend * 0.9f + breathe, oz = in * (0.35f + bend * 0.5f);
+            if (!e.getItemInHand(t.penArm == e.getMainArm() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND).isEmpty()) {
                 // something held in it (the palm quire): up and in, as if keeping it to hand
                 ox = -0.75f - bend * 0.6f + breathe;
                 oz = in * 0.1f;
@@ -475,8 +480,8 @@ public final class PenMotion {
             other.xRot = Mth.lerp(r, other.xRot, ox);
             other.yRot = Mth.lerp(r, other.yRot, in * 0.1f);
             other.zRot = Mth.lerp(r, other.zRot, oz);
-            // the head bows to the nib a little more than the look, in the lively look
-            if (look == 2) m.head.xRot += 0.12f * r;
+            // the head bows to the nib a little more than the look
+            m.head.xRot += 0.12f * r;
         }
         if (f != null) {
             // legs and head stay as they were in the world under a bent body: the head looks where it looked, the legs
@@ -553,16 +558,15 @@ public final class PenMotion {
         float depth = Mth.clamp(0.58f + 0.07f * dist, 0.62f, 0.86f);
         float lift = 1 - Mth.clamp(t.contact.x, 0, 1);
         float press = Math.max(0, t.contact.x - 1);
-        boolean lively = look == 2;
         // at rest the nib sits low at the side; drawing, on the crosshair, lifted off the surface between strokes
         Vector3f rest = new Vector3f(sx * 0.42f, -0.46f, -0.72f);
         Vector3f on = new Vector3f(0, 0, -depth)
-                .add(new Vector3f(nCam).mul(lift * (lively ? 0.07f : 0.045f)))
+                .add(new Vector3f(nCam).mul(lift * 0.07f))
                 .add(sx * 0.01f * lift, 0.012f * lift, 0);
         // lifted, the nib lags the turning view a little and catches up (the stroke itself never lags)
         on.add(-ClientDrawing.swayX * 0.03f * lift, ClientDrawing.swayY * 0.03f * lift, 0);
         Vector3f nibT = new Vector3f(rest).lerp(on, Mth.clamp(r, 0, 1));
-        Vector3f nib = FP_NIB.step(nibT, t.dt, t.down ? 30f : (lively ? 5f : 7f), lively ? 0.55f : 0.85f);
+        Vector3f nib = FP_NIB.step(nibT, t.dt, t.down ? 30f : 5f, 0.55f);
         if (t.down && r > 0.95f) nib = new Vector3f(on).lerp(nib, 0.15f);
 
         Vector3f toEye = new Vector3f(nib).negate().normalize();
@@ -572,11 +576,7 @@ public final class PenMotion {
         // the view's turning is the stroke's way across the screen
         v.add(ClientDrawing.swayX * 0.8f, -ClientDrawing.swayY * 0.8f, 0);
         Vector3f u;
-        switch (look) {
-            case 3 -> u = new Vector3f(nCam).mul(0.9f).add(new Vector3f(toEye).mul(0.35f)).add(side.mul(0.25f)).add(0, 0.2f, 0).sub(new Vector3f(v).mul(0.12f));
-            case 2 -> u = new Vector3f(nCam).mul(0.35f).add(new Vector3f(toEye).mul(0.55f)).add(side.mul(0.5f)).add(0, 0.35f, 0).sub(new Vector3f(v).mul(0.45f));
-            default -> u = new Vector3f(nCam).mul(0.3f).add(new Vector3f(toEye).mul(0.6f)).add(side.mul(0.45f)).add(0, 0.35f, 0).sub(new Vector3f(v).mul(0.2f));
-        }
+        u = new Vector3f(nCam).mul(0.35f).add(new Vector3f(toEye).mul(0.55f)).add(side.mul(0.5f)).add(0, 0.35f, 0).sub(new Vector3f(v).mul(0.45f));
         u.normalize();
         Vector3f restDir = new Vector3f(sx * 0.15f, 1, 0.35f).normalize();
         Vector3f dir = new Vector3f(restDir).lerp(u, Mth.clamp(r, 0, 1)).normalize();
@@ -586,7 +586,7 @@ public final class PenMotion {
         grip.add(0, -press * 0.05f, -press * 0.02f);
         Vector3f hand = new Vector3f(grip).add(sx * 0.03f, -0.035f, -0.01f);
         // the wrist rolls a little with the stroke's way across
-        float roll = FP_ROLL.step(Mth.clamp(v.x, -1, 1) * (lively ? 14 : 7), t.dt, 2.5f, lively ? 0.5f : 0.8f);
+        float roll = FP_ROLL.step(Mth.clamp(v.x, -1, 1) * 14, t.dt, 2.5f, 0.5f);
         twoBone(ps, e.getMultiBufferSource(), e.getPackedLight(), p, penArm, hand, roll);
         ps.pushPose();
         ps.translate(nib.x, nib.y, nib.z);
@@ -599,7 +599,7 @@ public final class PenMotion {
     private static Track FP_TRACK;
     private static final Spring FP_OFF = new Spring(0);
 
-    /** The other hand while drawing: a held thing brought in and steadied (lively look), or tucked lower out of the way. */
+    /** The other hand while drawing: a held thing brought in and steadied. */
     private static void offHand(RenderHandEvent e, Track t, float r) {
         float k = FP_OFF.step(r > 0.05f ? 1 : 0, t.dt, 1.8f, 0.7f);
         if (k < 0.01f) return;
@@ -607,15 +607,9 @@ public final class PenMotion {
         float sx = t.penArm == HumanoidArm.RIGHT ? -1 : 1;
         float breathe = Mth.sin((Minecraft.getInstance().player.tickCount + e.getPartialTick()) * 0.08f) * 0.006f;
         // no push: the hands' stack is popped by the game once both are drawn, and this hand is the last
-        switch (look) {
-            case 2 -> {
-                ps.translate(-sx * 0.12f * k, (0.06f + breathe) * k, -0.04f * k);
-                ps.mulPose(Axis.ZP.rotationDegrees(-sx * 10 * k));
-                ps.mulPose(Axis.XP.rotationDegrees(-8 * k));
-            }
-            case 3 -> ps.translate(0, (-0.12f + breathe) * k, 0.04f * k);
-            default -> ps.translate(-sx * 0.04f * k, (-0.05f + breathe) * k, 0);
-        }
+        ps.translate(-sx * 0.12f * k, (0.06f + breathe) * k, -0.04f * k);
+        ps.mulPose(Axis.ZP.rotationDegrees(-sx * 10 * k));
+        ps.mulPose(Axis.XP.rotationDegrees(-8 * k));
     }
 
     /** The arm in two bones (see {@link DrawArms}): the forearm to the hand from an elbow bent down and out. */

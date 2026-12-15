@@ -192,6 +192,7 @@ public final class GlyphService {
         InkSupply supply = InkSupply.of(player);
         if (supply == null || uv.length < 2 || uv.length % 2 != 0 || player.isSpectator() || !player.mayBuild()) return false;
         if (!withinBudget(player, uv.length / 2)) return false;
+        if (Underwater.refuses(player)) return false;
         InkType ink = supply.ink;
         if (ink == InkType.BLOOD) Taboo.add(player, 1);
         int inkLeft = supply.available();
