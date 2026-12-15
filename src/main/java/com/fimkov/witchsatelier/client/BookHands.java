@@ -46,6 +46,11 @@ public final class BookHands {
 
     static void onRenderHand(RenderHandEvent e) {
         Minecraft mc = Minecraft.getInstance();
+        // a page screen up draws the arms itself, over the world: the world's own hands would be a second pair
+        if (mc.screen instanceof PageScreen page && page.shown() > 0.4f) {
+            e.setCanceled(true);
+            return;
+        }
         LocalPlayer p = mc.player;
         if (p == null || p.isInvisible()) return;
         BookAnim.Anim a = BookAnim.of(p);
@@ -82,7 +87,7 @@ public final class BookHands {
     }
 
     /** The arm with its hand at {@code hand} (eye space), coming from the shoulder; {@code roll} turns it about itself. */
-    private static void arm(PoseStack ps, MultiBufferSource buf, int light, AbstractClientPlayer p, HumanoidArm side,
+    static void arm(PoseStack ps, MultiBufferSource buf, int light, AbstractClientPlayer p, HumanoidArm side,
                             Vector3f hand, Vector3f shoulder, float roll) {
         Vector3f d = new Vector3f(hand).sub(shoulder).normalize();
         Vector3f toEye = new Vector3f(hand).negate().normalize();
