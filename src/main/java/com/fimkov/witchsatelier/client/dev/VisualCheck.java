@@ -841,6 +841,7 @@ public final class VisualCheck {
             return;
         }
         SHOTS.addAll(MantleShots.shots());
+        SHOTS.addAll(ObsidianShots.shots());
         SHOTS.addAll(MirrorShots.shots());
         SHOTS.addAll(RecruitShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
@@ -1149,7 +1150,7 @@ public final class VisualCheck {
         for (var c : screen.children()) {
             if (!(c instanceof Button b)) continue;
             String t = b.getMessage().getString().toLowerCase(Locale.ROOT);
-            if (t.contains("without backup") || t.contains("proceed") || t.contains("continue") || t.equals("yes") || t.contains("load anyway")) {
+            if (t.contains("without backup") || t.contains("proceed") || t.contains("continue") || t.equals("yes") || t.contains("load anyway") || t.contains("know what")) {
                 WitchsAtelier.LOGGER.info("[visualcheck] pressing '{}'", b.getMessage().getString());
                 b.onPress();
                 return;
