@@ -198,6 +198,7 @@ public final class ClientSetup {
         BorrowshadeClient.register(game, modBus);
         game.addListener(HandsRenderer::onRenderHand);
         BookAnim.init(modBus, game);
+        PenMotion.init(game);
         modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
                 (state, level, pos, tint) -> tint == 0 ? inkTint(state.getValue(InkwellBlock.INK)) : -1,
                 ModBlocks.INKWELL.get()));

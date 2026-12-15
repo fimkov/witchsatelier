@@ -29,6 +29,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> {
         boolean book = com.fimkov.witchsatelier.client.BookPoses.pose(entity, self, age);
         com.fimkov.witchsatelier.client.BorrowshadeClient.pose(entity, self.rightArm, self.leftArm);
         PenPoses.pose(entity, self.rightArm, self.leftArm, age, headPitch, self.crouching);
+        com.fimkov.witchsatelier.client.PenMotion.pose(entity, self, age);
         if (book || rx != self.rightArm.xRot || ry != self.rightArm.yRot || lx != self.leftArm.xRot || ly != self.leftArm.yRot) {
             rightSleeve.copyFrom(self.rightArm);
             leftSleeve.copyFrom(self.leftArm);
