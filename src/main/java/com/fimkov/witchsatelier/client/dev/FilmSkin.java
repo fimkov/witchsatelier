@@ -22,6 +22,8 @@ final class FilmSkin {
 
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "dev/film_skin");
     private static boolean done;
+    /** The skin once applied, for stand-in players that should look alike. */
+    static PlayerSkin skin;
 
     static void apply(Minecraft mc) {
         if (done || mc.player == null || mc.getConnection() == null) return;
@@ -34,6 +36,7 @@ final class FilmSkin {
             PlayerSkin skin = new PlayerSkin(TEXTURE, null, null, null, PlayerSkin.Model.SLIM, true);
             var field = PlayerInfo.class.getDeclaredField("skinLookup");
             field.setAccessible(true);
+            FilmSkin.skin = skin;
             field.set(info, (Supplier<PlayerSkin>) () -> skin);
             done = true;
             WitchsAtelier.LOGGER.info("[visualcheck] film skin from {}", file);

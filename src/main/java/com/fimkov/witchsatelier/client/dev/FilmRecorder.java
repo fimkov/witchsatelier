@@ -92,7 +92,8 @@ final class FilmRecorder {
         h = height;
         buf = new byte[w * h * 4];
         ffmpeg = new ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", w + "x" + h,
-                "-r", String.valueOf(FPS), "-i", "-", "-vf", "scale=1280:-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-r", String.valueOf(FPS), "-i", "-", "-vf", "scale=" + System.getenv().getOrDefault("WITCHSATELIER_FILMW", "1280") + ":-2", "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", System.getenv().containsKey("WITCHSATELIER_FILMW") ? "15" : "23",
                 "-pix_fmt", "yuv420p", "-movflags", "+faststart", file.getAbsolutePath())
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.INHERIT).start();
         out = new BufferedOutputStream(ffmpeg.getOutputStream(), 1 << 22);

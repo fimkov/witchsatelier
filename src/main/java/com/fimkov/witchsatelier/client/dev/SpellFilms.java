@@ -56,7 +56,7 @@ final class SpellFilms {
     private static final Vec3 EYE = new Vec3(0.5, 224.8, 7.0);
     private static final int CLOSE_AT = 30, LENGTH = 200;
 
-    private record Glyph(SurfacePlane plane, List<double[]> open, List<double[]> closer) {}
+    record Glyph(SurfacePlane plane, List<double[]> open, List<double[]> closer) {}
 
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
@@ -1257,7 +1257,7 @@ final class SpellFilms {
         WitchsAtelier.LOGGER.info("[visualcheck] film {}: {}", name, running.isEmpty() ? "no spell running" : String.join(" + ", running));
     }
 
-    private static Glyph page(GlyphLibrary.Recipe r, SurfacePlane plane, Pt c, double radius, Vec3 up) {
+    static Glyph page(GlyphLibrary.Recipe r, SurfacePlane plane, Pt c, double radius, Vec3 up) {
         var page = GlyphLibrary.draw(r, RandomSource.create(r.name().hashCode()), true, InkType.CONJURING);
         List<List<Pt>> st = GlyphLibrary.strokesOf(page);
         double k = radius / 0.85, rot = turn(plane, up);

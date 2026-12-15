@@ -77,7 +77,7 @@ final class StrangerShots {
                 (l, t) -> drive(t, script));
     }
 
-    private static void ground(ServerLevel l) {
+    static void ground(ServerLevel l) {
         VisualCheck.clear(l, B, 20);
         // and anything left standing further out, which would show on the skyline
         for (int x = -48; x <= 48; x++) for (int z = -48; z <= 48; z++) for (int y = 1; y <= 30; y++) {
@@ -164,7 +164,7 @@ final class StrangerShots {
      * Where the Stranger is on one tick, which way it and its head face, what happens to it this tick, and where the
      * stand-in visitor is (NaN for none).
      */
-    private record Beat(double x, double z, float yaw, float head, float pitch, int event, double vx, double vz, float vyaw) {
+    record Beat(double x, double z, float yaw, float head, float pitch, int event, double vx, double vz, float vyaw) {
         static final int NONE = 0, GIFT = 1, HURT = 2, DIE = 3, VANISH = 4, REMOVE = 5, SHOW = 6, FETCH = 7, RETURN = 8,
                 SIT = 9, STAND = 10, STARTLE = 11, SEATED = 12, STANDING = 13;
 
@@ -185,10 +185,12 @@ final class StrangerShots {
         }
     }
 
-    private interface Script {
+    interface Script {
         Beat at(int t, Beat last);
     }
 
+    /** The gallery shots: the stand-in visitor is a witch in a hat. */
+    static boolean dress;
     private static StrangerEntity actor;
     private static RemotePlayer visitor;
     private static Beat beat;
@@ -226,7 +228,7 @@ final class StrangerShots {
     }
 
     /** From the side: a stand-in visitor walks up, is shown the magic stepping on the lit ground, and takes the book. */
-    private static Beat sceneSide(int t, Beat b) {
+    static Beat sceneSide(int t, Beat b) {
         if (t == 1) return new Beat(0.5, 0.5, 0, Beat.SEATED).visitor(0.5, 6.5, 180);
         double z = glide(t, 2, 30, 6.5, 2.7);
         z += 0.3 * (glide(t, 56, 62, 0, -1) + glide(t, 76, 82, 0, 1));
@@ -237,7 +239,7 @@ final class StrangerShots {
     }
 
     /** Close, at three quarters: the book fetched from the trunk (the magic seen already), held out, and taken. */
-    private static Beat offer(int t, Beat b) {
+    static Beat offer(int t, Beat b) {
         if (t == 1) return new Beat(0.5, 0.5, 0, Beat.SEATED);
         return b.with(t == 10 ? Beat.FETCH : t == 70 ? Beat.GIFT : Beat.NONE).look(10, -12);
     }
@@ -293,7 +295,7 @@ final class StrangerShots {
         return b.with(t == 10 ? Beat.STAND : t == v ? Beat.VANISH : t == v + StrangerEntity.VANISH_TICKS ? Beat.REMOVE : Beat.NONE);
     }
 
-    private static void gone(Minecraft mc) {
+    static void gone(Minecraft mc) {
         if (mc.level != null) {
             if (actor != null) mc.level.removeEntity(actor.getId(), Entity.RemovalReason.DISCARDED);
             if (visitor != null) mc.level.removeEntity(visitor.getId(), Entity.RemovalReason.DISCARDED);
@@ -302,7 +304,7 @@ final class StrangerShots {
         visitor = null;
     }
 
-    private static void drive(int t, Script script) {
+    static void drive(int t, Script script) {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             if (mc.level == null) return;
@@ -320,7 +322,7 @@ final class StrangerShots {
                 else actor.debugSeat(StrangerEntity.STANDING, true);
                 mc.level.addEntity(actor);
                 if (!Double.isNaN(beat.vx)) {
-                    visitor = new RemotePlayer(mc.level, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("strangervisitor".getBytes()), "Visitor"));
+                    visitor = dress ? ShowcaseShots.witch(mc.level, "strangervisitor") : new RemotePlayer(mc.level, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("strangervisitor".getBytes()), "Visitor"));
                     visitor.setId(Integer.MAX_VALUE - 141);
                     visitor.moveTo(beat.vx, GROUND, beat.vz, beat.vyaw, 0);
                     visitor.xo = beat.vx; visitor.yo = GROUND; visitor.zo = beat.vz;

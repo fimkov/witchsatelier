@@ -77,7 +77,7 @@ final class DrawFilms {
     }
 
     static boolean owns(VisualCheck.Shot s) {
-        return s.name().startsWith("drawfilm_");
+        return s.name().startsWith("drawfilm_") || s.name().startsWith("showcase_draw");
     }
 
     static List<VisualCheck.Shot> shots() {
@@ -88,6 +88,19 @@ final class DrawFilms {
                     Math.round(f.length() * 20) + 4, null));
         WitchsAtelier.LOGGER.info("[visualcheck] draw films: {}", out.size());
         return out;
+    }
+
+    /** A film for the store gallery: the scene's own staging, then {@code world} dresses the surroundings. */
+    static VisualCheck.Shot showcase(String name, String scene, boolean shoes, java.util.function.Consumer<net.minecraft.server.level.ServerLevel> world,
+                                     float yaw, float pitch) {
+        List<Sample> line = timeline(shoes ? shoes(GlyphLibrary.byName("wind_underfoot"), true) : glyph("fire_bolts", 12));
+        float len = OPEN_AT + SETTLE + drawn(line) + 1.6f;
+        Film f = new Film(name, scene, Kind.DRAW, line, len, null);
+        FILMS.add(f);
+        return new VisualCheck.Shot(name, 50, l -> {
+            stage(l, f);
+            world.accept(l);
+        }, EYE, yaw, pitch, true, Math.round(len * 20) + 4, null);
     }
 
     /** The scene, and an inkwell carried so the pen does not run dry over a whole glyph. */
