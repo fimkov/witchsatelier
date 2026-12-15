@@ -90,6 +90,10 @@ public class InkwellBlock extends BaseEntityBlock {
         }
         if (stack.getItem() instanceof InkPenItem pen) {
             if (pen.selfInked()) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            if (InkPenItem.inkAttached(stack)) {
+                if (!level.isClientSide) InkPenItem.refuse(player);
+                return ItemInteractionResult.FAIL;
+            }
             if (level.isClientSide) return ItemInteractionResult.SUCCESS;
             if (well.amount() <= 0) return ItemInteractionResult.CONSUME;
             var nib = InkPenItem.loaded(stack);

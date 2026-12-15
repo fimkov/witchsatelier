@@ -58,6 +58,52 @@ public final class PenGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 40)
+    public static void aPenCappedWithItsInkCannotDraw(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        ItemStack capped = InkPenItem.withInkAttached();
+        // with ink to hand, and in either hand, the capped pen still draws nothing
+        player.getInventory().setItem(5, new ItemStack(ModItems.INKWELL.get()));
+        player.setItemInHand(InteractionHand.MAIN_HAND, capped);
+        if (InkSupply.of(player) != null) h.fail("a capped pen should give no ink to draw on the world");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.PAPER));
+        if (InkPenItem.pagePenSlot(player) >= 0) h.fail("a capped pen should not be the page's pen");
+        if (InkSupply.forPage(player) != null) h.fail("a capped pen should give no ink to draw on a page");
+        PageService.handleStroke(player, InteractionHand.OFF_HAND, 0, LINE);
+        GlyphPages gp = player.getOffhandItem().get(ModComponents.GLYPH_PAGES.get());
+        if (gp != null && !gp.page(0).strokes().isEmpty()) h.fail("a capped pen should draw no stroke on a page");
+        var hit = new net.minecraft.world.phys.BlockHitResult(h.absoluteVec(new Vec3(2.5, 1, 2.5)), net.minecraft.core.Direction.UP,
+                h.absolutePos(new net.minecraft.core.BlockPos(2, 0, 2)), false);
+        var result = capped.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        if (result != net.minecraft.world.InteractionResult.FAIL || player.isUsingItem()) h.fail("a capped pen should refuse to draw on a surface");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void pullingTheInkOffGivesThePenAndOneInk(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        ItemStack capped = InkPenItem.withInkAttached();
+        player.setItemInHand(InteractionHand.MAIN_HAND, capped);
+        var use = capped.use(h.getLevel(), player, InteractionHand.MAIN_HAND);
+        if (!use.getResult().consumesAction() || !player.isUsingItem()) h.fail("using a capped pen in the air should start pulling the ink off");
+        if (capped.getUseDuration(player) != InkPenItem.DETACH_TICKS) h.fail("the pull should take " + InkPenItem.DETACH_TICKS + " ticks");
+        ItemStack left = capped.finishUsingItem(h.getLevel(), player);
+        player.stopUsingItem();
+        if (InkPenItem.inkAttached(left) || InkPenItem.inkAttached(player.getMainHandItem())) h.fail("the pen should be plain once the ink is off");
+        if (!(player.getMainHandItem().getItem() instanceof InkPenItem)) h.fail("the pen should stay in the hand");
+        if (!player.getOffhandItem().is(ModItems.CONJURING_INK.get()) || player.getOffhandItem().getCount() != 1)
+            h.fail("one conjuring ink should come into the free hand, got " + player.getOffhandItem());
+        int inks = player.getInventory().countItem(ModItems.CONJURING_INK.get());
+        if (inks != 1) h.fail("exactly one ink should come off, got " + inks);
+        if (InkSupply.of(player) == null) h.fail("the plain pen should draw again");
+        // with the other hand full, the vial goes into the inventory
+        ItemStack again = InkPenItem.withInkAttached();
+        player.setItemInHand(InteractionHand.MAIN_HAND, again);
+        InkPenItem.detach(player, again);
+        if (player.getInventory().countItem(ModItems.CONJURING_INK.get()) != 2) h.fail("a second vial should go into the inventory");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
     public static void aCarriedPenDrawsTheOffHandsFirst(GameTestHelper h) {
         ServerPlayer player = witch(h);
         Inventory inv = player.getInventory();

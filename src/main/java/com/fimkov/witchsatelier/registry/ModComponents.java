@@ -22,6 +22,10 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GlyphPages>> GLYPH_PAGES =
             COMPONENTS.registerComponentType("glyph_pages", b -> b.persistent(GlyphPages.CODEC).networkSynchronized(GlyphPages.STREAM_CODEC));
 
+    /** A pen with its ink vial still capped on its top end, as the Stranger gives it: it draws nothing until the vial is pulled off. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> INK_ATTACHED =
+            COMPONENTS.registerComponentType("ink_attached", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<LoadedInk>> INKWELL_INK =
             COMPONENTS.registerComponentType("inkwell_ink", b -> b.persistent(LoadedInk.CODEC).networkSynchronized(LoadedInk.STREAM_CODEC));
 

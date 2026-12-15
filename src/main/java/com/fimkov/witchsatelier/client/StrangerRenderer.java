@@ -21,32 +21,37 @@ import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
  * The Stranger: Iguin, the masked Brimmed Cap who sold Coco the picture book at the festival, in the anime's colours
- * ({@link StrangerAttire}). A cloth cloak under a feather ruff and a tall cone that sway on springs, and a body that
- * moves with wind-up and follow-through: hands folded at rest, now and then a slow tilt of the cone to one side as if
- * listening; a hip bow into the walk and a deeper lean when it runs; a recoil when hurt; the giving of the gift (a
- * small circle drawn in the air, then the book held out at the chest with a bow from the hips); a turn in the cloak
- * when it leaves; a stagger and a fall when it dies.
+ * ({@link StrangerAttire}). Mostly seated at the stall: cross-legged on the ground, the cloak spread round, an open
+ * trunk of books at the right hand and a bowl in front. Sitting down and getting up are staged: a hand down to the
+ * ground, the hips lowered onto it, the legs swung forward and crossed (and back the other way). The showing: a look up
+ * and a slow beckon, the hand held out over the visitor's lit-up steps, then a book fetched from the trunk and held
+ * out in both hands, below the eye; handed over with a small push and a nod, or put back. Standing it walks with a hip
+ * bow, recoils when hurt, turns in its cloak when it leaves, and falls when it dies.
  */
 public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, StrangerRenderer.Model> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "stranger"), "main");
     private static final ResourceLocation SKIN = tex("stranger");
     private static final ResourceLocation CLOAK = tex("stranger_cloak");
     private static final ResourceLocation HAT = tex("stranger_hat");
+    private static final ResourceLocation STALL = tex("stranger_stall");
+
+    private final ModelPart stall;
 
     public static LayerDefinition layer() {
         return LayerDefinition.create(HumanoidModel.createMesh(CubeDeformation.NONE, 0), 64, 64);
     }
 
-    /** The body's layer, the cloak's and the hat's. */
+    /** The body's layer, the cloak's, the hat's and the stall's. */
     public static void registerLayers(EntityRenderersEvent.RegisterLayerDefinitions e) {
         e.registerLayerDefinition(LAYER, StrangerRenderer::layer);
         StrangerAttire.registerLayers(e);
@@ -58,9 +63,10 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
     public StrangerRenderer(EntityRendererProvider.Context ctx) {
         super(ctx, new Model(ctx.bakeLayer(LAYER)), 0.5f);
+        stall = ctx.bakeLayer(StrangerAttire.STALL);
         addLayer(new Cloak(this));
         addLayer(new Hat(this));
-        addLayer(new Gift(this, ctx.getItemInHandRenderer()));
+        addLayer(new Book(this, ctx.getItemInHandRenderer()));
     }
 
     @Override
@@ -69,8 +75,35 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
     }
 
     @Override
+    public void render(StrangerEntity e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (e.hasStall()) renderStall(e, partialTick, pose, buffers, light);
+        super.render(e, yaw, partialTick, pose, buffers, light);
+    }
+
+    /** The trunk and the bowl, where the stall was set down: they stay there if the Stranger gets up and walks off. */
+    private void renderStall(StrangerEntity e, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+        float sink = 1;
+        float v = e.vanishTime(partialTick);
+        if (v >= 0 && v < StrangerEntity.VANISH_TICKS) sink = 1 - smooth((v - 14) / (StrangerEntity.VANISH_TICKS - 18));
+        else if (v >= StrangerEntity.VANISH_TICKS) sink = smooth((v - StrangerEntity.VANISH_TICKS) / 14f);
+        if (sink <= 0.01f) return;
+        Vec3 at = e.stall();
+        double x = at.x - Mth.lerp(partialTick, e.xo, e.getX());
+        double y = at.y - Mth.lerp(partialTick, e.yo, e.getY());
+        double z = at.z - Mth.lerp(partialTick, e.zo, e.getZ());
+        pose.pushPose();
+        pose.translate(x, y, z);
+        pose.mulPose(Axis.YP.rotationDegrees(180 - e.stallYaw()));
+        // gone with the Stranger: it shrinks down into the ground
+        pose.scale(sink, sink, sink);
+        pose.scale(-1.04f, -1.06f, 1.04f);
+        pose.translate(0, -1.501f, 0);
+        stall.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(STALL)), light, OverlayTexture.NO_OVERLAY);
+        pose.popPose();
+    }
+
+    @Override
     protected void scale(StrangerEntity e, PoseStack pose, float partialTick) {
-        float s = 1;
         float v = e.vanishTime(partialTick);
         float w = 1, h = 1;
         if (v >= 0) {
@@ -85,7 +118,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
                 w = h = spring(back);
             }
         }
-        pose.scale(1.04f * s * w, 1.06f * s * h, 1.04f * s * w);
+        pose.scale(1.04f * w, 1.06f * h, 1.04f * w);
     }
 
     @Override
@@ -131,6 +164,11 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         return Mth.sin(age * 0.021f + seed) * 0.6f + Mth.sin(age * 0.0137f + seed * 2.3f) * 0.4f;
     }
 
+    /** One hump from 0 up to 1 and back over [a, b]. */
+    static float hump(float t, float a, float b) {
+        return Mth.sin(Mth.clamp((t - a) / (b - a), 0, 1) * Mth.PI);
+    }
+
     // ------------------------------------------------------------------------------------------------- model
 
     public static class Model extends HumanoidModel<StrangerEntity> {
@@ -138,31 +176,64 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             super(root);
         }
 
-        /** Key poses of the giving: tick, hip bow, right arm x/y/z, left arm x/y/z, head x. */
-        private static final float[][] GIFT = {
-                {0, 0, -0.6f, -0.55f, 0, -0.6f, 0.55f, 0, 0},
-                // gathering in: a lean back, the book drawn in low against the chest, the other hand rising beside it
-                {9, -0.08f, -0.7f, -0.7f, 0, -1.15f, 0.55f, -0.1f, -0.04f},
-                // the small circle in the air, off to the side of the rods (laid over the left arm below)
-                {28, -0.05f, -0.72f, -0.65f, 0, -1.2f, 0.6f, -0.15f, 0.06f},
-                // held out at the chest with a bow from the hips, the free hand swept open and down
-                {34, 0.26f, -1.15f, -0.1f, 0, -0.3f, 0.2f, -0.7f, 0.1f},
-                {39, 0.22f, -1.1f, -0.12f, 0, -0.22f, 0.15f, -0.55f, 0.06f},
-                // up again, a little past upright, and settled
-                {47, -0.05f, -0.7f, -0.45f, 0, -0.5f, 0.45f, -0.1f, -0.04f},
-                {56, 0, -0.6f, -0.55f, 0, -0.6f, 0.55f, 0, 0}};
+        /** How seated the figure is this frame, 0 standing to 1 on the ground, for the cloak. */
+        float seated;
+        /** Where the book is drawn this frame (model space, pixels), its tilt back, which hold, and its scale. */
+        float bookX, bookY, bookZ, bookTilt, bookScale;
+        int bookMode;
 
-        private static float[] key(float t) {
-            float[] out = new float[GIFT[0].length - 1];
-            for (int i = 0; i + 1 < GIFT.length; i++) {
-                float[] a = GIFT[i], b = GIFT[i + 1];
-                if (t > b[0] && i + 2 < GIFT.length) continue;
-                float u = smooth((t - a[0]) / (b[0] - a[0]));
-                for (int k = 0; k < out.length; k++) out[k] = Mth.lerp(u, a[k + 1], b[k + 1]);
-                return out;
+        /** The seat's staging: hips lowered (px), legs forward, legs crossed, hip bow, right hand down to the ground. */
+        private static float[] seat(StrangerEntity e, float partial) {
+            byte s = e.seat();
+            float t = e.seatTime(partial);
+            if (s == StrangerEntity.SEATED) {
+                float u = Mth.clamp(t / StrangerEntity.SIT_TICKS, 0, 1);
+                float hand = smooth(u / 0.25f) * (1 - smooth((u - 0.62f) / 0.25f));
+                float bow = Mth.lerp(smooth((u - 0.5f) / 0.35f), 0.42f * smooth(u / 0.28f), 0.16f);
+                // a hand down to the ground first, the hips lowered onto it, a small settle when down
+                float lower = 1.5f * smooth(u / 0.25f) + 8.5f * smooth((u - 0.25f) / 0.38f) + 0.5f * hump(u, 0.84f, 1f);
+                float fwd = smooth((u - 0.22f) / 0.4f);
+                float cross = spring((u - 0.6f) / 0.4f);
+                return new float[]{lower, fwd, cross, bow, hand};
             }
-            return out;
+            if (t > 1000) return new float[]{0, 0, 0, 0, 0};
+            if (s == StrangerEntity.STARTLED) {
+                float v = Mth.clamp(t / StrangerEntity.STARTLE_TICKS, 0, 1);
+                return new float[]{10 * (1 - smooth(v / 0.7f)), 1 - smooth(v / 0.6f), 1 - smooth(v / 0.3f),
+                        0.16f * (1 - smooth(v / 0.5f)) - 0.12f * hump(v, 0.2f, 1f), 0};
+            }
+            float v = Mth.clamp(t / StrangerEntity.STAND_TICKS, 0, 1);
+            // the legs uncrossed, a hand down, the weight forward over the feet, pushed up, and straightened past upright
+            float cross = 1 - smooth(v / 0.25f);
+            float hand = smooth(v / 0.2f) * (1 - smooth((v - 0.55f) / 0.25f));
+            float bow = Mth.lerp(smooth((v - 0.35f) / 0.4f), 0.16f + 0.32f * smooth(v / 0.25f), 0) - 0.06f * hump(v, 0.75f, 1f);
+            float lower = 10 * (1 - smooth((v - 0.2f) / 0.45f));
+            float fwd = 1 - smooth((v - 0.2f) / 0.4f);
+            return new float[]{lower, fwd, cross, bow, hand};
         }
+
+        /** Arm angles (x, z) that point an arm from its shoulder toward a point, both in model space. */
+        private static void aimAt(ModelPart arm, float x, float y, float z, float w) {
+            float dx = x - arm.x, dy = y - arm.y, dz = z - arm.z;
+            float len = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+            dx /= len; dy /= len; dz /= len;
+            // the arm hangs along +y; x then z rotation turns (0, 1, 0) into (-sin z cos x, cos z cos x, sin x)
+            float xr = (float) Math.asin(Mth.clamp(dz, -1, 1));
+            float zr = (float) Mth.atan2(-dx, dy);
+            arm.xRot = Mth.lerp(w, arm.xRot, xr);
+            arm.yRot = Mth.lerp(w, arm.yRot, 0);
+            arm.zRot = Mth.lerp(w, arm.zRot, zr);
+        }
+
+        /** The hand's point (9.5 down the arm), model space. */
+        private static float[] hand(ModelPart a) {
+            float vx = Mth.sin(a.xRot) * Mth.sin(a.yRot), vy = Mth.cos(a.xRot), vz = Mth.sin(a.xRot) * Mth.cos(a.yRot);
+            float wx = vx * Mth.cos(a.zRot) - vy * Mth.sin(a.zRot), wy = vx * Mth.sin(a.zRot) + vy * Mth.cos(a.zRot);
+            return new float[]{a.x + 9.5f * wx, a.y + 9.5f * wy, a.z + 9.5f * vz};
+        }
+
+        /** Model-space places the seated hands go to: the trunk's opening, the hold out in front, the lap. */
+        static final float[] TRUNK = {-11.5f, 16.5f, -9f}, HOLD = {3.4f, 17f, -9.6f}, LAP = {2.2f, 19.5f, -6.5f};
 
         @Override
         public void setupAnim(StrangerEntity e, float limbSwing, float amount, float age, float yaw, float pitch) {
@@ -173,8 +244,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             float run = Mth.clamp((amount - 0.55f) / 0.35f, 0, 1);
             float seed = (e.getId() % 97) * 0.37f;
 
-            // walking: a soft arm swing kept close in, hands drifting back toward the fold as the stride shortens;
-            // running: arms pumping wider
+            // walking: a soft arm swing kept close in; running: arms pumping wider
             float swing = Mth.lerp(run, 0.45f, 0.9f);
             rightArm.xRot *= swing;
             leftArm.xRot *= swing;
@@ -183,21 +253,22 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
             // at rest the hands are folded in front, the breath lifting them a little
             float breath = Mth.sin(age * 0.07f + seed) * 0.03f;
-            rightArm.xRot = Mth.lerp(still, rightArm.xRot, -0.6f + breath);
-            leftArm.xRot = Mth.lerp(still, leftArm.xRot, -0.6f + breath);
+            rightArm.xRot = Mth.lerp(still, rightArm.xRot, -0.42f + breath);
+            leftArm.xRot = Mth.lerp(still, leftArm.xRot, -0.42f + breath);
             rightArm.yRot = Mth.lerp(still, rightArm.yRot, -0.55f);
             leftArm.yRot = Mth.lerp(still, leftArm.yRot, 0.55f);
             // set outright: the base model never resets the head's roll
             head.zRot = still * 0.1f * drift(age, seed);
             head.xRot += still * 0.04f * drift(age * 0.7f, seed + 1);
 
-            // the hip bow: into the walk, more into the run, and a breath at rest
             float bow = 0.05f * amount + 0.16f * run + still * 0.012f * Mth.sin(age * 0.07f + seed);
 
-            // now and then, at rest, a slow tilt of the cone to one side as if listening: a small dip the other way
-            // first, over and held, then back past upright and settled (the hat's springs trail the tip and ribbon)
+            float show = e.showTime(partial), gift = e.giftTime(partial), back = e.returnTime(partial);
+            boolean busy = show >= 0 || gift >= 0 || back >= 0;
+
+            // now and then, at rest and not showing, a slow tilt of the cone to one side as if listening
             float cycle = (age + seed * 40) % 260;
-            if (still > 0 && cycle < 70) {
+            if (still > 0 && !busy && cycle < 70) {
                 float side = ((int) ((age + seed * 40) / 260) & 1) == 0 ? 1 : -1;
                 float tilt = -0.05f * Mth.sin(Mth.clamp(cycle / 8, 0, 1) * Mth.PI)
                         + 0.24f * (smooth((cycle - 4) / 18) - spring(Mth.clamp((cycle - 40) / 30, 0, 1)));
@@ -205,27 +276,10 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
                 head.xRot += still * 0.06f * (smooth((cycle - 6) / 18) - smooth((cycle - 40) / 20));
             }
 
-            // the giving
-            float g = e.giftTime(partial);
-            if (g >= 0) {
-                float[] k = key(g);
-                float w = smooth(g / 4) * (1 - smooth((g - 50) / 6));
-                bow = Mth.lerp(w, bow, k[0]);
-                rightArm.xRot = Mth.lerp(w, rightArm.xRot, k[1]);
-                rightArm.yRot = Mth.lerp(w, rightArm.yRot, k[2]);
-                rightArm.zRot = Mth.lerp(w, rightArm.zRot, k[3]);
-                leftArm.xRot = Mth.lerp(w, leftArm.xRot, k[4]);
-                leftArm.yRot = Mth.lerp(w, leftArm.yRot, k[5]);
-                leftArm.zRot = Mth.lerp(w, leftArm.zRot, k[6]);
-                head.xRot = Mth.lerp(w, head.xRot, k[7]);
-                if (g > 9 && g < 30) {
-                    // one slow circle drawn with the fingertip, easing in and out
-                    float c = smooth((g - 9) / 19) * Mth.TWO_PI;
-                    float r = Mth.sin(smooth((g - 9) / 19) * Mth.PI);
-                    leftArm.xRot += Mth.cos(c) * 0.28f * r;
-                    leftArm.yRot += Mth.sin(c) * 0.32f * r;
-                }
-            }
+            float[] st = seat(e, partial);
+            float lower = st[0], fwd = st[1], cross = st[2], hand = st[4];
+            seated = Mth.clamp(lower / 10, 0, 1);
+            bow = Mth.lerp(seated, bow, 0) + st[3] + seated * 0.006f * Mth.sin(age * 0.07f + seed);
 
             // the leaving: arms drawn across, wrapping the cloak round, the head down
             float v = e.vanishTime(partial);
@@ -264,8 +318,130 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
                 bow = Mth.lerp(fling, bow, -0.15f);
             }
 
+            // the showing's leans: forward over the lit ground, toward the trunk for the book, a nod giving it
+            if (show >= 0) {
+                bow += 0.08f * smooth((show - StrangerEntity.CALL_END) / 10) * (1 - smooth((show - StrangerEntity.MAGIC_END) / 8))
+                        + 0.2f * hump(show, StrangerEntity.MAGIC_END, StrangerEntity.FETCH_END - 4) + 0.06f * smooth((show - 92) / 8);
+            }
+            if (gift >= 0) bow += 0.06f * (1 - smooth((gift - 6) / 14)) + 0.06f * hump(gift, 0, 10);
+            if (back >= 0) bow += 0.2f * hump(back, 0, 18);
+
             hipBow(bow);
+            lowerBy(lower);
+            legs(fwd, cross);
+
+            // seated, the hands rest in the lap; the right one goes down to the ground while sitting or rising
+            float lap = seated * (1 - (busy ? 1 : 0));
+            if (lap > 0) {
+                aimAt(rightArm, -LAP[0], LAP[1] + 0.5f * Mth.sin(age * 0.07f + seed), LAP[2], lap);
+                aimAt(leftArm, LAP[0], LAP[1] + 0.5f * Mth.sin(age * 0.07f + seed), LAP[2], lap);
+                rightArm.yRot = -0.25f * lap;
+                leftArm.yRot = 0.25f * lap;
+            }
+            if (hand > 0) aimAt(rightArm, -9f, 24.5f, -1f, hand);
+
+            bookMode = 0;
+            bookScale = 0;
+            if (busy) showing(e, show, gift, back, age, seed);
             hat.copyFrom(head);
+        }
+
+        /** The showing, the giving and the putting back, seated: hands placed in model space, arms aimed at them. */
+        private void showing(StrangerEntity e, float t, float g, float r, float age, float seed) {
+            float breathe = 0.4f * Mth.sin(age * 0.07f + seed);
+            float[] lapR = {-LAP[0], LAP[1], LAP[2]}, lapL = {LAP[0], LAP[1], LAP[2]};
+            float[] holdR = {-HOLD[0], HOLD[1] + breathe, HOLD[2]}, holdL = {HOLD[0], HOLD[1] + breathe, HOLD[2]};
+            float[] rh = lapR.clone(), lh = lapL.clone();
+            int mode = 0;
+            float scale = 0;
+            if (t >= 0) {
+                // the call: a small dip, then the hand comes up open with one slow beckon, the cone perking up
+                float up = smooth((t - 2) / 7) * (1 - smooth((t - StrangerEntity.CALL_END) / 8));
+                float[] call = {-6.5f, 9.5f - 1.5f * hump(t, 8, 16), -10.5f + 2f * hump(t, 8, 16)};
+                rh = mix(rh, call, up);
+                rh[1] += 0.8f * hump(t, 0, 3);
+                head.xRot -= 0.14f * smooth(t / 6) * (1 - smooth((t - StrangerEntity.CALL_END) / 10));
+                // the magic: the hand held out low toward the visitor's feet, sweeping once, slowly
+                float m = smooth((t - StrangerEntity.CALL_END + 2) / 8) * (1 - smooth((t - StrangerEntity.MAGIC_END) / 6));
+                float sweep = Mth.sin(Mth.clamp((t - StrangerEntity.CALL_END) / 60f, 0, 1) * Mth.TWO_PI) * 2.5f;
+                rh = mix(rh, new float[]{-4.5f + sweep, 17f, -13f}, m);
+                head.xRot += 0.1f * m;
+                // the fetch: the head to the trunk, the right hand down into it, out with a book, both hands to the hold
+                int f0 = StrangerEntity.MAGIC_END;
+                float look = smooth((t - f0) / 6) * (1 - smooth((t - f0 - 18) / 6));
+                head.yRot = Mth.lerp(look, head.yRot, 0.55f);
+                head.xRot = Mth.lerp(look, head.xRot, 0.3f);
+                float reach = smooth((t - f0 - 3) / 8) * (1 - smooth((t - f0 - 14) / 8));
+                float[] in = {TRUNK[0], TRUNK[1] + 1.8f * hump(t, f0 + 10, f0 + 16), TRUNK[2]};
+                rh = mix(rh, in, reach);
+                float hold = smooth((t - f0 - 16) / 9);
+                rh = mix(rh, holdR, hold);
+                lh = mix(lh, holdL, smooth((t - f0 - 18) / 8));
+                if (t > f0 + 13) {
+                    mode = t < f0 + 22 ? 1 : 2;
+                    scale = smooth((t - f0 - 13) / 2);
+                }
+            }
+            if (g >= 0) {
+                // taken: a small push forward and a nod as it goes, then the hands back to the lap
+                float push = hump(g, 0, 8);
+                float home = spring((g - 6) / 18);
+                rh = mix(new float[]{holdR[0], holdR[1], holdR[2] - 1.5f * push}, lapR, home);
+                lh = mix(new float[]{holdL[0], holdL[1], holdL[2] - 1.5f * push}, lapL, home);
+                head.xRot += 0.22f * hump(g, 1, 14);
+                mode = 2;
+                scale = 1 - smooth((g - 3) / 4);
+            }
+            if (r >= 0) {
+                // not taken: carried back to the trunk in the right hand and laid in, then back to the lap
+                float go = smooth(r / 8) * (1 - smooth((r - 11) / 9));
+                float[] at = mix(holdR, TRUNK, smooth(r / 9));
+                rh = mix(lapR, at, Math.max(go, 1 - smooth(r / 2)));
+                lh = mix(holdL, lapL, smooth(r / 8));
+                head.yRot = Mth.lerp(go, head.yRot, 0.6f);
+                mode = 1;
+                scale = 1 - smooth((r - 8) / 3);
+            }
+            aimAt(rightArm, rh[0], rh[1], rh[2], 1);
+            aimAt(leftArm, lh[0], lh[1], lh[2], 1);
+            if (mode != 0 && scale > 0.01f) {
+                float[] a = hand(rightArm), b = hand(leftArm);
+                bookMode = mode;
+                bookScale = scale;
+                if (mode == 1) {
+                    bookX = a[0] + 0.5f; bookY = a[1] - 2.8f; bookZ = a[2] - 1.2f; bookTilt = 10;
+                } else {
+                    // held up by its lower corners, the cover to the visitor, standing in front of the rods
+                    bookX = (a[0] + b[0]) / 2; bookY = (a[1] + b[1]) / 2 - 3.2f; bookZ = Math.min(a[2], b[2]) - 1.2f; bookTilt = 8;
+                }
+            }
+        }
+
+        private static float[] mix(float[] a, float[] b, float w) {
+            return new float[]{Mth.lerp(w, a[0], b[0]), Mth.lerp(w, a[1], b[1]), Mth.lerp(w, a[2], b[2])};
+        }
+
+        /** Lowers everything above the hips by l pixels: seated, the hips sit on the ground. */
+        private void lowerBy(float l) {
+            body.y += l;
+            head.y += l;
+            rightArm.y += l;
+            leftArm.y += l;
+            rightLeg.y = 12 + l;
+            leftLeg.y = 12 + l;
+        }
+
+        /** The legs swung forward (f) and crossed at the shins (c), the right over the left. */
+        private void legs(float f, float c) {
+            if (f <= 0 && c <= 0) return;
+            rightLeg.xRot = Mth.lerp(f, rightLeg.xRot, -1.48f);
+            leftLeg.xRot = Mth.lerp(f, leftLeg.xRot, -1.48f);
+            rightLeg.yRot = -0.62f * c;
+            leftLeg.yRot = 0.62f * c;
+            rightLeg.zRot = Mth.lerp(f, rightLeg.zRot, 0);
+            leftLeg.zRot = Mth.lerp(f, leftLeg.zRot, 0);
+            rightLeg.y -= 1.3f * c;
+            rightLeg.z -= 0.5f * c;
         }
 
         /**
@@ -291,7 +467,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
     // ------------------------------------------------------------------------------------------------- layers
 
-    /** The cloth cloak under the feather ruff. */
+    /** The cloth cloak under the feather ruff; seated, spread on the ground round the figure. */
     private static final class Cloak extends RenderLayer<StrangerEntity, Model> {
         private HumanoidModel<StrangerEntity> model;
 
@@ -306,7 +482,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             if (model == null) model = (HumanoidModel<StrangerEntity>) WitchModels.bake(StrangerAttire.CLOAK);
             getParentModel().copyPropertiesTo(model);
             model.setAllVisible(true);
-            StrangerAttire.moveCloak(model, e, limbSwing, amount, partialTick, age);
+            StrangerAttire.moveCloak(model, e, limbSwing, amount, partialTick, age, getParentModel().seated);
             model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(CLOAK)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
         }
     }
@@ -332,12 +508,12 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         }
     }
 
-    /** The book in the hand while it is being given (only when the hand is empty: a trader may hold a potion). */
-    private static final class Gift extends RenderLayer<StrangerEntity, Model> {
+    /** The book from the trunk, drawn where the model put it: in the right hand, or held out in both. */
+    private static final class Book extends RenderLayer<StrangerEntity, Model> {
         private final ItemInHandRenderer items;
         private ItemStack book;
 
-        Gift(RenderLayerParent<StrangerEntity, Model> parent, ItemInHandRenderer items) {
+        Book(RenderLayerParent<StrangerEntity, Model> parent, ItemInHandRenderer items) {
             super(parent);
             this.items = items;
         }
@@ -345,15 +521,17 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         @Override
         public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float amount,
                            float partialTick, float age, float yaw, float pitch) {
-            float g = e.giftTime(partialTick);
-            if (g < 0 || g > 36 || !e.getMainHandItem().isEmpty()) return;
+            Model m = getParentModel();
+            if (m.bookMode == 0 || m.bookScale <= 0.01f) return;
             if (book == null) book = new ItemStack(ModItems.GRIMOIRE.get());
             pose.pushPose();
-            getParentModel().translateToHand(HumanoidArm.RIGHT, pose);
-            pose.mulPose(Axis.XP.rotationDegrees(-90));
-            pose.mulPose(Axis.YP.rotationDegrees(180));
-            pose.translate(1 / 16f, 0.125f, -0.625f);
-            items.renderItem(e, book, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, false, pose, buffers, light);
+            pose.translate(m.bookX / 16f, m.bookY / 16f, m.bookZ / 16f);
+            // model space has y down: turn it the right way up, the cover toward the front
+            pose.mulPose(Axis.ZP.rotationDegrees(180));
+            if (m.bookTilt != 0) pose.mulPose(Axis.XP.rotationDegrees(m.bookTilt));
+            float sc = 0.5f * m.bookScale;
+            pose.scale(sc, sc, sc);
+            items.renderItem(e, book, ItemDisplayContext.FIXED, false, pose, buffers, light);
             pose.popPose();
         }
     }

@@ -195,6 +195,7 @@ public final class ClientSetup {
         modBus.addListener(WindowwayClient::registerShaders);
         modBus.addListener(SpellFxClient::registerShaders);
         game.addListener(HandsRenderer::onClientTick);
+        PenDetach.init(modBus);
         BorrowshadeClient.register(game, modBus);
         game.addListener(HandsRenderer::onRenderHand);
         BookAnim.init(modBus, game);

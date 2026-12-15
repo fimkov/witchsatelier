@@ -6,7 +6,13 @@ import com.fimkov.witchsatelier.registry.ModComponents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.registry.ModSounds;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -20,6 +26,8 @@ import java.util.List;
 
 public class InkPenItem extends Item {
     public static final int NIB_CAPACITY = 256;
+    /** How long pulling the capped vial off takes: a grip, a twist and the pop. */
+    public static final int DETACH_TICKS = 18;
 
     public InkPenItem(Properties props) {
         super(props.stacksTo(1));
@@ -28,8 +36,68 @@ public class InkPenItem extends Item {
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
         Player player = ctx.getPlayer();
+        if (inkAttached(ctx.getItemInHand())) {
+            // the vial still caps the pen: it draws nothing until it is pulled off, which is done in the air
+            if (player != null && !ctx.getLevel().isClientSide) refuse(player);
+            return InteractionResult.FAIL;
+        }
         if (player != null) player.startUsingItem(ctx.getHand());
         return InteractionResult.CONSUME;
+    }
+
+    /** Used in the air, a pen still capped with its vial has the vial pulled off; any other pen does nothing here. */
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!inkAttached(stack)) return super.use(level, player, hand);
+        player.startUsingItem(hand);
+        return InteractionResultHolder.consume(stack);
+    }
+
+    /** Ticks the pen rests after the vial comes off. */
+    static final int AFTER_POP = 8;
+
+    @Override
+    public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
+        if (inkAttached(stack) && entity instanceof Player p) {
+            // a moment's pause before the pen answers the key again, on both sides: a key still held must not start
+            // another pull of the pen, still capped on the client until the server's word of the pop arrives
+            p.getCooldowns().addCooldown(this, AFTER_POP);
+            if (!level.isClientSide) detach(p, stack);
+        }
+        return stack;
+    }
+
+    /** True while the ink vial is still capped on the pen's top end. */
+    public static boolean inkAttached(ItemStack pen) {
+        return pen.getItem() instanceof InkPenItem && Boolean.TRUE.equals(pen.get(ModComponents.INK_ATTACHED.get()));
+    }
+
+    /** An ink pen with a vial of conjuring ink capped on its top end, as the Stranger gives it. */
+    public static ItemStack withInkAttached() {
+        ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
+        pen.set(ModComponents.INK_ATTACHED.get(), true);
+        return pen;
+    }
+
+    /**
+     * Pulls the vial off: the pen is left plain in the hand, and the vial goes to the other hand if it is free,
+     * else into the inventory, else to the ground. A soft cork pop.
+     */
+    public static void detach(Player player, ItemStack pen) {
+        if (!inkAttached(pen)) return;
+        pen.remove(ModComponents.INK_ATTACHED.get());
+        ItemStack ink = new ItemStack(ModItems.CONJURING_INK.get());
+        InteractionHand other = player.getMainHandItem() == pen ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        if (player.getItemInHand(other).isEmpty()) player.setItemInHand(other, ink);
+        else if (!player.getInventory().add(ink)) player.drop(ink, false);
+        player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(), ModSounds.CORK_POP.get(), SoundSource.PLAYERS, 0.8f,
+                0.95f + player.getRandom().nextFloat() * 0.1f);
+    }
+
+    /** Tells the player the capped pen cannot draw yet. */
+    public static void refuse(Player player) {
+        player.displayClientMessage(Component.translatable("item.witchsatelier.ink_pen.ink_attached_hint"), true);
     }
 
     /** Sneaking at a placed inkwell still dips the pen: that is how another ink on its nib is washed off for this one. */
@@ -45,7 +113,7 @@ public class InkPenItem extends Item {
 
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return 72000;
+        return inkAttached(stack) ? DETACH_TICKS : 72000;
     }
 
     @Override
@@ -93,12 +161,17 @@ public class InkPenItem extends Item {
      */
     public static int pagePenSlot(Player player) {
         Inventory inv = player.getInventory();
-        if (inv.offhand.get(0).getItem() instanceof InkPenItem) return Inventory.SLOT_OFFHAND;
-        if (Inventory.isHotbarSlot(inv.selected) && inv.items.get(inv.selected).getItem() instanceof InkPenItem) return inv.selected;
+        if (drawingPen(inv.offhand.get(0))) return Inventory.SLOT_OFFHAND;
+        if (Inventory.isHotbarSlot(inv.selected) && drawingPen(inv.items.get(inv.selected))) return inv.selected;
         for (int i = 0; i < inv.items.size(); i++) {
-            if (i != inv.selected && inv.items.get(i).getItem() instanceof InkPenItem) return i;
+            if (i != inv.selected && drawingPen(inv.items.get(i))) return i;
         }
         return -1;
+    }
+
+    /** A pen that can draw: any pen but one still capped with its vial. */
+    public static boolean drawingPen(ItemStack st) {
+        return st.getItem() instanceof InkPenItem && !inkAttached(st);
     }
 
     /** The pen {@link #pagePenSlot} finds, or empty. */
@@ -142,6 +215,11 @@ public class InkPenItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
+        if (inkAttached(stack)) {
+            lines.add(Component.translatable("item.witchsatelier.ink_pen.ink_attached").withStyle(ChatFormatting.DARK_PURPLE));
+            lines.add(Component.translatable("item.witchsatelier.ink_pen.hint_detach").withStyle(ChatFormatting.GRAY));
+            return;
+        }
         LoadedInk l = loaded(stack);
         if (l == null) {
             lines.add(Component.translatable("item.witchsatelier.ink_pen.dry").withStyle(ChatFormatting.GRAY));
