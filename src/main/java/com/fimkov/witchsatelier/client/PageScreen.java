@@ -117,6 +117,15 @@ public class PageScreen extends Screen {
         return PageKind.of(stack());
     }
 
+    /**
+     * A book only read here (an old grimoire): its glyphs are lasting ink, copied by tracing them in the world, so the
+     * screen shows it held open to read, with no pen hand, rag, drawing cursor or stroke.
+     */
+    private boolean reading() {
+        PageKind k = kind();
+        return k != null && k.readOnly();
+    }
+
     private GlyphPages.Page sheetPage;
     private ItemStack sheetStack = ItemStack.EMPTY;
 
@@ -349,10 +358,14 @@ public class PageScreen extends Screen {
         }
         g.flush();
         g.pose().popPose();
-        if (!Float.isNaN(holdX)) DrawSurface.holdingHand(g, holdX, holdY, width, height);
+        // a book only read is held by both lower corners, under the text and the glyph, as at the chest
+        if (reading() && !Float.isNaN(holdX)) DrawSurface.readingHands(g, holdX, width / 2f + 1.97f * r, cy + r * 1.06f, width, height);
+        else if (!Float.isNaN(holdX)) DrawSurface.holdingHand(g, holdX, holdY, width, height);
         if (guideButton) renderGuideButton(g, k, cx, cy, r, mouseX, mouseY);
         updateLean(mouseX);
-        if (erasing) renderRubCursor(g, mouseX, mouseY, r, 1);
+        if (reading()) {
+            // read, not drawn in: no pen, no rag
+        } else if (erasing) renderRubCursor(g, mouseX, mouseY, r, 1);
         else {
             renderPenCursor(g, mouseX, mouseY);
             // just sized, or Shift held to size it: the rag's circle shows under the pen, fading out
@@ -368,7 +381,25 @@ public class PageScreen extends Screen {
             renderBookmark(g, k.book() ? cx - r * 1.6f : cx, cy, r, page + 1);
         }
         renderFlip(g, k, cx, cy, r);
+        if (reading()) renderReadingHint(g, cy, r, up);
         g.pose().popPose();
+    }
+
+    /**
+     * The line over a book only read here: its glyphs are not drawn on in the screen but copied by tracing them in the
+     * world, the book held with a pen in the other hand. Above the book, or under it where there is no room above.
+     */
+    private void renderReadingHint(GuiGraphics g, float cy, float r, float up) {
+        int maxW = Math.max(120, Math.min(width - 16, Math.round(4.2f * r)));
+        List<FormattedCharSequence> lines = font.split(Component.translatable("screen.witchsatelier.grimoire.read_only"), maxW);
+        int step = font.lineHeight + 1, h = lines.size() * step;
+        int y = Math.round(cy - 1.1f * r) - 4 - h;
+        if (y < 2) y = Math.min(height - h - 2, Math.round(cy + 1.15f * r) + 4);
+        int alpha = Math.max(4, Math.round(0xE0 * up));
+        for (FormattedCharSequence line : lines) {
+            g.drawString(font, line, Math.round(width / 2f - font.width(line) / 2f), y, alpha << 24 | 0xF2E6CC, true);
+            y += step;
+        }
     }
 
     /** Whether the open thing has a guide to hide or show, and where its button is (x0, y0, x1, y1). */
@@ -946,7 +977,7 @@ public class PageScreen extends Screen {
                 }
             }
         }
-        if (button == 0 && kind() != null && kind().readOnly()) return true;
+        if (reading()) return true;
         if (button == 0) {
             drawing = true;
             count = 0;
@@ -1007,7 +1038,7 @@ public class PageScreen extends Screen {
         if (naming != null) keepName();
         if (sy == 0) return true;
         // with the rag down, or Shift held, the wheel sizes the rag rather than turning the page
-        if (erasing || (hasShiftDown() && kind() != null && kind().erasable && !pen().isEmpty())) {
+        if (erasing || (hasShiftDown() && kind() != null && kind().erasable && !reading() && !pen().isEmpty())) {
             if (erasing) sendRub();
             rubRadius = Mth.clamp(rubRadius * (sy > 0 ? 1.15f : 1 / 1.15f), RUB_SMALLEST, PageService.RUB_MAX);
             sizedAt = Util.getMillis();
@@ -1136,7 +1167,8 @@ public class PageScreen extends Screen {
         ItemStack pen = pen();
         // with no pen the finger draws, where there is anything to draw on
         PageKind k = kind();
-        if (pen.isEmpty() && (k == null || k.readOnly())) return;
+        // a book only read takes no pen: the cursor stays the plain arrow and no hand follows it
+        if (k == null || k.readOnly()) return;
         float press = drawing ? 1.5f : 0f;
         DrawSurface.penHand(g, pen, mouseX + press, mouseY + press, drawing, lean, shown(), width, height);
     }
@@ -1279,8 +1311,8 @@ public class PageScreen extends Screen {
             PacketDistributor.sendToServer(new Payloads.PageTurn(hand, page));
         }
         if (kind() == PageKind.WITCH_GRIMOIRE) makeNoteBoxes();
-        setCursorHidden(kind() != null && !kind().readOnly() || !pen().isEmpty());
         PageKind k = kind();
+        setCursorHidden(k != null && !k.readOnly());
         if (k != null && !k.readOnly() && !pen().isEmpty()) pose(DrawingPoses.OPEN);
     }
 

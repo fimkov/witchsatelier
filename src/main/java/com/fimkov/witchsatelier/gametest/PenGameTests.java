@@ -149,4 +149,31 @@ public final class PenGameTests {
         if (DrawingPoses.state(player) != null) h.fail("a sheet of paper is not read like a book");
         h.succeed();
     }
+    /**
+     * An old grimoire is only read: a stroke or a rub sent from its screen with a pen carried lays and takes no ink, and
+     * the pen is not raised over it; holding it open is reading.
+     */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void anOldGrimoireIsReadNotDrawnIn(GameTestHelper h) {
+        ServerPlayer player = witch(h);
+        ItemStack book = com.fimkov.witchsatelier.glyph.page.GlyphLibrary.grimoireBook(net.minecraft.util.RandomSource.create(5), 3, "lantern");
+        player.setItemInHand(InteractionHand.MAIN_HAND, book);
+        ItemStack pen = pen(InkType.CONJURING);
+        player.setItemInHand(InteractionHand.OFF_HAND, pen);
+        GlyphPages before = player.getMainHandItem().get(ModComponents.GLYPH_PAGES.get());
+        PageService.handleStroke(player, InteractionHand.MAIN_HAND, 0, LINE);
+        PageService.handleStroke(player, InteractionHand.MAIN_HAND, 1, LINE);
+        PageService.handleRub(player, InteractionHand.MAIN_HAND, 0, LINE, PageService.RUB_RADIUS);
+        if (!java.util.Objects.equals(before, player.getMainHandItem().get(ModComponents.GLYPH_PAGES.get())))
+            h.fail("a click or a rub on an old grimoire's page should change nothing on it");
+        if (nib(player.getOffhandItem()) != InkPenItem.NIB_CAPACITY) h.fail("the pen should spend no ink on an old grimoire");
+        DrawingPoses.handle(player, InteractionHand.MAIN_HAND, DrawingPoses.STROKING);
+        Byte s = DrawingPoses.state(player);
+        if (s != null) h.fail("no one should be seen drawing in an old grimoire, got " + s);
+        DrawingPoses.handle(player, InteractionHand.MAIN_HAND, DrawingPoses.READING);
+        s = DrawingPoses.state(player);
+        if (s == null || s != DrawingPoses.READING) h.fail("an old grimoire held open should be read");
+        DrawingPoses.handle(player, InteractionHand.MAIN_HAND, DrawingPoses.NONE);
+        h.succeed();
+    }
 }

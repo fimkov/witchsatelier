@@ -390,6 +390,7 @@
   "item.witchsatelier.witch_grimoire.hint": "Use to open · draw with a pen carried anywhere, right-drag to rub ink out where the brush passes · sneak + use on a glyph to copy it in, or with an old grimoire in the other hand to copy its open page · craft it with blank ones to copy it",
   "item.witchsatelier.witch_grimoire.keeper": "Kept by %s",
   "item.witchsatelier.witch_grimoire.filled": "%s pages drawn",
+  "screen.witchsatelier.grimoire.read_only": "Glyphs in lasting ink, for reading. To copy one, hold the book with a pen in the other hand and trace it in the world.",
   "screen.witchsatelier.grimoire.title": "Page name",
   "screen.witchsatelier.grimoire.title_hint": "Name this page...",
   "screen.witchsatelier.grimoire.notes": "Notes",
