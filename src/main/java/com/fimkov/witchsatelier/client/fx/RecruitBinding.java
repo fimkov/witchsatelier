@@ -324,6 +324,7 @@ final class RecruitBinding {
             case APPRENTICE_HAT -> WitchModels.HAT;
             case WITCH_HAT -> WitchModels.WITCH_HAT;
             case BRIMHAT_HAT -> WitchModels.BRIMHAT_HAT;
+            case IGUIN_HAT -> com.fimkov.witchsatelier.client.model.StrangerAttire.HAT;
             default -> null;
         };
     }

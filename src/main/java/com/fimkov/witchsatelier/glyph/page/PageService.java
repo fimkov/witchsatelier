@@ -78,6 +78,10 @@ public final class PageService {
     }
 
     public static void handleStroke(ServerPlayer player, InteractionHand hand, int page, float[] pts) {
+        handleStroke(player, hand, page, pts, PageStroke.LEGACY_WIDTH);
+    }
+
+    public static void handleStroke(ServerPlayer player, InteractionHand hand, int page, float[] pts, int width) {
         ItemStack stack = player.getItemInHand(hand);
         PageKind kind = PageKind.of(stack);
         InkSupply supply = InkSupply.forPage(player);
@@ -108,7 +112,7 @@ public final class PageService {
         GlyphPages gp = pages(stack, kind);
         if (gp.pages().isEmpty()) return;
         int p = Math.floorMod(page, gp.pages().size());
-        gp = gp.withPage(p, gp.page(p).with(new PageStroke(pts, supply.ink))).withCurrent(p);
+        gp = gp.withPage(p, gp.page(p).with(new PageStroke(pts, supply.ink, width))).withCurrent(p);
         save(stack, kind, gp);
         evaluate(player, hand, stack, kind, p, false);
     }
@@ -156,7 +160,7 @@ public final class PageService {
                 continue;
             }
             touched = true;
-            for (float[] piece : left) keep.add(new PageStroke(piece, s.ink()));
+            for (float[] piece : left) keep.add(new PageStroke(piece, s.ink(), s.width()));
         }
         if (!touched) return null;
         // a page holds so many strokes at most: cut into more, the strokes the brush touched go whole instead
@@ -278,7 +282,7 @@ public final class PageService {
                 var ink = supply != null ? supply.ink : gp.page(p).strokes().get(0).ink();
                 if (pageFull(gp.page(p), arc.length / 2)) return;
                 stack = single(player, hand, stack);
-                gp = gp.withPage(p, gp.page(p).with(new PageStroke(arc, ink)));
+                gp = gp.withPage(p, gp.page(p).with(new PageStroke(arc, ink, gp.page(p).strokes().getLast().width())));
                 save(stack, kind, gp);
             }
         }

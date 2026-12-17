@@ -8,6 +8,10 @@ import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.minecraft.client.model.Model;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 
 /**
  * The Stranger's attire, Iguin as in the anime's first episode: a cloth cloak under a feather ruff moved by
@@ -29,6 +33,26 @@ public final class StrangerAttire {
         e.registerLayerDefinition(CLOAK, () -> MantleModels.build(StrangerData.CLOAK));
         e.registerLayerDefinition(HAT, StrangerData::hat);
         e.registerLayerDefinition(STALL, StrangerStallData::stall);
+    }
+
+    public static IClientItemExtensions cloakExtension() {
+        return new IClientItemExtensions() {
+            private HumanoidModel<?> cloak;
+
+            @Override
+            public HumanoidModel<?> getHumanoidArmorModel(LivingEntity entity, ItemStack stack,
+                    EquipmentSlot slot, HumanoidModel<?> original) {
+                if (cloak == null) cloak = WitchModels.bake(CLOAK);
+                return cloak;
+            }
+
+            @Override
+            public void setupModelAnimations(LivingEntity entity, ItemStack stack,
+                    EquipmentSlot slot, Model model,
+                    float limbSwing, float amount, float partialTick, float age, float yaw, float pitch) {
+                if (model instanceof HumanoidModel<?> humanoid) moveCloak(humanoid, entity, limbSwing, amount, partialTick, age);
+            }
+        };
     }
 
     /**

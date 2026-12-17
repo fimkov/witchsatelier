@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.StrokeWidth;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.recognize.ImaginedRing;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
@@ -50,6 +51,7 @@ public final class ClientDrawing {
     private static boolean erasing;
     private static double[] buf = new double[256];
     private static int count;
+    private static int strokeWidth = BrushSize.width();
     private static int eraseCooldown;
     private static Pt hover;
 
@@ -79,6 +81,7 @@ public final class ClientDrawing {
 
     public static void debugImagine(SurfacePlane on, double[] uv) {
         plane = on;
+        strokeWidth = BrushSize.width();
         erasing = false;
         buf = Arrays.copyOf(uv, Math.max(uv.length, 256));
         count = uv.length / 2;
@@ -105,6 +108,7 @@ public final class ClientDrawing {
         return imagined;
     }
     public static int pointCount() { return count; }
+    static int strokeWidth() { return strokeWidth; }
     public static double u(int i) { return buf[i * 2]; }
     public static double v(int i) { return buf[i * 2 + 1]; }
     public static Pt hover() { return hover; }
@@ -122,10 +126,16 @@ public final class ClientDrawing {
     static void onScroll(InputEvent.MouseScrollingEvent e) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || mc.screen != null || !p.isShiftKeyDown()) return;
-        if (!(p.getMainHandItem().getItem() instanceof RagItem || p.getOffhandItem().getItem() instanceof RagItem)) return;
-        ragRadius = Mth.clamp(ragRadius * (e.getScrollDeltaY() > 0 ? 1.15 : 1 / 1.15), GlyphService.RAG_MIN, GlyphService.RAG_MAX);
-        e.setCanceled(true);
+        double delta = e.getScrollDeltaY();
+        if (p == null || mc.screen != null || delta == 0) return;
+        if (p.isUsingItem() && InkPenItem.drawingPen(p.getUseItem())) {
+            BrushSize.scroll(delta);
+            if (count == 0) strokeWidth = BrushSize.width();
+            e.setCanceled(true);
+        } else if (p.isShiftKeyDown() && (p.getMainHandItem().getItem() instanceof RagItem || p.getOffhandItem().getItem() instanceof RagItem)) {
+            ragRadius = Mth.clamp(ragRadius * (delta > 0 ? 1.15 : 1 / 1.15), GlyphService.RAG_MIN, GlyphService.RAG_MAX);
+            e.setCanceled(true);
+        }
     }
 
     static Pt ragHover(SurfacePlane[] planeOut) {
@@ -245,6 +255,7 @@ public final class ClientDrawing {
                 planeBlock = bh.getBlockPos().immutable();
                 erasing = p.getUseItem().getItem() instanceof RagItem; // only a rag rubs out; a pen draws
                 count = 0;
+                strokeWidth = BrushSize.width();
                 imagining = false;
                 laid = false;
                 imagined = null;
@@ -284,7 +295,7 @@ public final class ClientDrawing {
                 rel[(i - b.from()) * 2 + 1] = (float) (v(i) - av);
             }
         }
-        sendIfHeard(new Payloads.StrokeLive(plane, au, av, rel, b.fresh()));
+        sendIfHeard(new Payloads.StrokeLive(plane, au, av, rel, b.fresh(), strokeWidth));
     }
 
     /** Takes back the preview of a stroke that will not be sent whole (it turned into an imagined ring, or was dropped). */
@@ -335,7 +346,8 @@ public final class ClientDrawing {
         double seg = 0;
         if (count > 0) {
             double du = at.x() - u(count - 1), dv = at.y() - v(count - 1);
-            if (du * du + dv * dv < MIN_STEP * MIN_STEP) return;
+            double minStep = MIN_STEP * StrokeWidth.scale(strokeWidth);
+            if (du * du + dv * dv < minStep * minStep) return;
             seg = Math.sqrt(du * du + dv * dv);
         }
 
@@ -481,7 +493,7 @@ public final class ClientDrawing {
      * the line never blinks out between the pen lifting and the ink coming back. A server that does not answer
      * leaves it to {@link #arrived} and a short timeout, as before.
      */
-    public record Sent(SurfacePlane plane, double[] uv, int n, int color, long until, Set<Integer> waiting) {}
+    public record Sent(SurfacePlane plane, double[] uv, int n, int color, int width, long until, Set<Integer> waiting) {}
     private static final List<Sent> SENT = new ArrayList<>();
     /** How long a sent stroke may wait for its answer before it is dropped: a lost answer must not leave a ghost line. */
     private static final long ANSWER_WAIT_MS = 8000, NO_ANSWER_MS = 1000;
@@ -513,7 +525,7 @@ public final class ClientDrawing {
         boolean answered = answers();
         Set<Integer> waiting = answered ? new HashSet<>() : null;
         if (count > 0 && plane != null && !erasing) {
-            SENT.add(new Sent(plane, Arrays.copyOf(buf, count * 2), count, currentInk().color,
+            SENT.add(new Sent(plane, Arrays.copyOf(buf, count * 2), count, currentInk().color, strokeWidth,
                     Util.getMillis() + (answered ? ANSWER_WAIT_MS : NO_ANSWER_MS), waiting));
         }
         if (count > 0 && plane != null && Minecraft.getInstance().getConnection() != null) {
@@ -526,7 +538,7 @@ public final class ClientDrawing {
                     rel[(i - start) * 2 + 1] = (float) (buf[i * 2 + 1] - av);
                 }
                 if (waiting != null) waiting.add(Payloads.StrokeAck.keyOf(au, av, rel));
-                PacketDistributor.sendToServer(new Payloads.DrawStroke(plane, au, av, rel));
+                PacketDistributor.sendToServer(new Payloads.DrawStroke(plane, au, av, rel, strokeWidth));
                 if (end >= count) break;
             }
         }

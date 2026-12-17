@@ -231,13 +231,16 @@ public final class BootsFlightGameTests {
     public static void bothSealsFlyAndDrive(GameTestHelper h) {
         flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.twoSeals(true, true)), s -> {
             if (!(s.soleThrust >= 0.6)) h.fail("the heel seal should drive the flight, thrust " + s.soleThrust);
+            expectSpeed(h, s, SoaringSpeed.blocksPerTick(s.soleNeatness, 0), "the forefoot seal with working heels");
+            if (Math.abs(s.fxWidth - s.soleThrust) > TOLERANCE) h.fail("the client should get the heel thrust separately");
         });
     }
 
     @GameTest(template = "empty", timeoutTicks = 60, batch = "boots_flight")
     public static void forefootSealAloneOnlyHolds(GameTestHelper h) {
         flyAndCheck(h, shoes(new ItemStack(Items.LEATHER_BOOTS), SoleSketches.twoSeals(true, false)), s -> {
-            if (s.soleThrust > 0) h.fail("with no heel seal nothing should drive her, thrust " + s.soleThrust);
+            if (s.soleThrust > 0 || s.fxWidth != 0) h.fail("with no heel seal nothing should drive her, thrust " + s.soleThrust);
+            expectSpeed(h, s, SoaringSpeed.blocksPerTick(s.soleNeatness, 0), "the forefoot seal alone");
         });
     }
 

@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.mixin.client;
 
+import com.fimkov.witchsatelier.client.StrangerShow;
 import com.fimkov.witchsatelier.client.fx.RiteScene;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
@@ -23,6 +24,15 @@ public abstract class CameraMixin {
     @Shadow
     protected abstract void setRotation(float yaw, float pitch);
 
+    @Shadow
+    public abstract Vec3 getPosition();
+
+    @Shadow
+    public abstract float getYRot();
+
+    @Shadow
+    public abstract float getXRot();
+
     @Inject(method = "setup", at = @At("TAIL"))
     private void witchsatelier$riteCamera(BlockGetter level, Entity entity, boolean detached, boolean mirror, float partial, CallbackInfo ci) {
         if (com.fimkov.witchsatelier.client.fx.RecruitScene.directing()) {
@@ -37,9 +47,13 @@ public abstract class CameraMixin {
             setPosition(com.fimkov.witchsatelier.client.PenMotion.debugCamAt);
             return;
         }
-        if (!RiteScene.directing()) return;
-        this.detached = true;
-        setRotation(RiteScene.cameraYaw(), RiteScene.cameraPitch());
-        setPosition(RiteScene.cameraAt());
+        if (RiteScene.directing()) {
+            this.detached = true;
+            setRotation(RiteScene.cameraYaw(), RiteScene.cameraPitch());
+            setPosition(RiteScene.cameraAt());
+            return;
+        }
+        StrangerShow.Look look = StrangerShow.camera(entity, getPosition(), getYRot(), getXRot(), partial);
+        if (look != null) setRotation(look.yaw(), look.pitch());
     }
 }

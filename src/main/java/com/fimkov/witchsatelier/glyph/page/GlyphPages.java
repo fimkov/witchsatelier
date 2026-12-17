@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.recognize.Templates;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
+import com.fimkov.witchsatelier.glyph.StrokeWidth;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
@@ -15,7 +16,22 @@ import java.util.Arrays;
 import java.util.List;
 
 public record GlyphPages(List<Page> pages, int current) {
-    public record PageStroke(float[] pts, InkType ink) {
+    public record PageStroke(float[] pts, InkType ink, int width) {
+        public static final int LEGACY_WIDTH = StrokeWidth.FULL;
+        public static final int MIN_WIDTH = StrokeWidth.MIN, MAX_WIDTH = StrokeWidth.FULL;
+
+        public PageStroke {
+            width = StrokeWidth.clamp(width);
+        }
+
+        public PageStroke(float[] pts, InkType ink) {
+            this(pts, ink, LEGACY_WIDTH);
+        }
+
+        public float widthScale() {
+            return StrokeWidth.scale(width);
+        }
+
         static final Codec<float[]> FLOATS = Codec.FLOAT.listOf().xmap(l -> {
             float[] f = new float[l.size()];
             for (int i = 0; i < f.length; i++) f[i] = l.get(i);
@@ -27,11 +43,16 @@ public record GlyphPages(List<Page> pages, int current) {
         });
         public static final Codec<PageStroke> CODEC = RecordCodecBuilder.create(i -> i.group(
                 FLOATS.fieldOf("pts").forGetter(PageStroke::pts),
-                InkType.CODEC.fieldOf("ink").forGetter(PageStroke::ink)
+                InkType.CODEC.fieldOf("ink").forGetter(PageStroke::ink),
+                Codec.intRange(MIN_WIDTH, MAX_WIDTH).optionalFieldOf("width", LEGACY_WIDTH).forGetter(PageStroke::width)
         ).apply(i, PageStroke::new));
         public static final StreamCodec<ByteBuf, PageStroke> STREAM_CODEC = StreamCodec.of(
-                (buf, s) -> { InkStroke.writeFloats(buf, s.pts); InkType.STREAM_CODEC.encode(buf, s.ink); },
-                buf -> new PageStroke(InkStroke.readFloats(buf), InkType.STREAM_CODEC.decode(buf)));
+                (buf, s) -> {
+                    InkStroke.writeFloats(buf, s.pts);
+                    InkType.STREAM_CODEC.encode(buf, s.ink);
+                    buf.writeByte(s.width);
+                },
+                buf -> new PageStroke(InkStroke.readFloats(buf), InkType.STREAM_CODEC.decode(buf), buf.readUnsignedByte()));
 
         public List<Pt> points() {
             List<Pt> out = new ArrayList<>(pts.length / 2);
@@ -46,11 +67,11 @@ public record GlyphPages(List<Page> pages, int current) {
         }
 
         @Override public boolean equals(Object o) {
-            return o instanceof PageStroke p && p.ink == ink && Arrays.equals(p.pts, pts);
+            return o instanceof PageStroke p && p.ink == ink && p.width == width && Arrays.equals(p.pts, pts);
         }
 
         @Override public int hashCode() {
-            return Arrays.hashCode(pts) * 31 + ink.hashCode();
+            return (Arrays.hashCode(pts) * 31 + ink.hashCode()) * 31 + width;
         }
     }
 

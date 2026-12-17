@@ -3,8 +3,10 @@ package com.fimkov.witchsatelier.entity;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.item.InkPenItem;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.network.StrangerPayloads;
+import com.fimkov.witchsatelier.registry.ModEffects;
 import com.fimkov.witchsatelier.registry.ModItems;
-import com.fimkov.witchsatelier.registry.ModParticles;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -13,6 +15,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -20,6 +23,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -45,14 +49,14 @@ import java.util.UUID;
 /**
  * The Stranger: Iguin as Coco met them at the festival. They sit cross-legged in a quiet spot by the houses, the cloak
  * spread round them, an open trunk of books at their side and a little bowl in front. When someone who has not had the
- * book yet comes near (or speaks to them) they look up and call, and show what magic is: the ground under the
- * visitor's feet lights up in gold with every step. Then they take a book from the trunk and hold it out, seated; it is
- * taken with a click (one made during the showing is kept and the book handed over when it ends), and with it the pen
- * whose top is capped with its vial of ink. They get up only when hurt or when it is time to leave. Someone who has had
+ * book yet comes near (or speaks to them) they bring a butterfly to life and draw it back toward their book.
+ * The visitor can accept the book and its capped pen or let the Stranger put them away. For five minutes after the gift,
+ * light catches beneath the visitor's footsteps. They get up only when hurt or when it is time to leave. Someone who has had
  * the book trades with them as with any wandering trader.
  */
 public class StrangerEntity extends WanderingTrader {
     public static final String GIFT_TAG = "witchsatelier_stranger_gift";
+    public static final String REFUSED_TAG = "witchsatelier_stranger_refused";
     /**
      * Entity events: the book is handed over, the Stranger is leaving, a showing begins (or begins at the fetching of
      * the book, the magic already seen), the book held out is put back.
@@ -60,7 +64,8 @@ public class StrangerEntity extends WanderingTrader {
     public static final byte GIFT_EVENT = 90, VANISH_EVENT = 91, SHOW_EVENT = 92, FETCH_EVENT = 93, RETURN_EVENT = 94;
     public static final int VANISH_TICKS = 40;
     /** The showing, in ticks from its start: the call, the magic, the book fetched from the trunk and held out. */
-    public static final int CALL_END = 14, MAGIC_END = 74, FETCH_END = 100;
+    public static final int CALL_END = 17, MAGIC_END = 246, FETCH_END = 277;
+    public static final int FESTIVAL_LIGHT_TICKS = 5 * 60 * 20;
     /** How long a book is held out for one who does not take it, the handing over, and the putting back. */
     public static final int OFFER_WAIT = 600, GIVE_TICKS = 24, RETURN_TICKS = 22;
     /** Sitting down, getting up calmly, getting up startled. */
@@ -81,13 +86,11 @@ public class StrangerEntity extends WanderingTrader {
     /** Client side: the ticks the showing, the giving, the putting back and the leaving began on. */
     private int showAt = -10000, giftAt = -10000, returnAt = -10000, vanishAt = -10000;
     private boolean showOn;
-    /** Client side: where the visitor's feet last lit up. */
-    private Vec3 lastStep;
 
-    /** Server side: whom the showing is for, when it began, and whether they have asked for the book already. */
+    /** Server side: the visitor, the start of the scene and the outstanding offer, if any. */
     private UUID showFor;
     private int showStart;
-    private boolean asked;
+    private long offerToken;
     private int lastHurt = -10000;
     private final Map<UUID, Long> shownAt = new HashMap<>();
 
@@ -246,45 +249,77 @@ public class StrangerEntity extends WanderingTrader {
         return at != null && level().getGameTime() - at < AGAIN;
     }
 
-    private void startShow(Player p, boolean ask, boolean skipMagic) {
+    private void startShow(Player p, boolean skipMagic) {
         showFor = p.getUUID();
         showStart = tickCount - (skipMagic ? MAGIC_END : 0);
-        asked = ask;
+        offerToken = 0;
         entityData.set(TARGET, p.getId());
         level().broadcastEntityEvent(this, skipMagic ? FETCH_EVENT : SHOW_EVENT);
         playSound(ModSounds.CLOTH_RUSTLE.get(), 0.5f, 0.8f);
     }
 
-    private void endShow(Player p, boolean given) {
+    private void endShow(Player p, boolean putBack) {
         if (p != null) shownAt.put(p.getUUID(), level().getGameTime());
-        if (!given) level().broadcastEntityEvent(this, RETURN_EVENT);
+        if (offerToken != 0 && p instanceof ServerPlayer visitor)
+            Net.toPlayer(visitor, new StrangerPayloads.Offer(getId(), offerToken, false));
+        if (putBack) level().broadcastEntityEvent(this, RETURN_EVENT);
         showFor = null;
-        asked = false;
+        offerToken = 0;
         entityData.set(TARGET, -1);
+    }
+
+    private void offerBook(ServerPlayer visitor) {
+        if (offerToken == 0) offerToken = random.nextLong() | 1L;
+        Net.toPlayer(visitor, new StrangerPayloads.Offer(getId(), offerToken, true));
+    }
+
+    public void answerOffer(ServerPlayer visitor, long token, byte choice) {
+        int age = tickCount - showStart;
+        if (!isAlive() || offerToken == 0 || token != offerToken || !visitor.getUUID().equals(showFor)
+                || seat() != SEATED || age < FETCH_END || age >= FETCH_END + OFFER_WAIT) return;
+        if (!canShowTo(visitor) || choice == StrangerPayloads.CLOSE) {
+            endShow(visitor, true);
+        } else if (choice == StrangerPayloads.REFUSE) {
+            visitor.getPersistentData().putBoolean(REFUSED_TAG, true);
+            level().broadcastEntityEvent(this, VANISH_EVENT);
+            endShow(visitor, false);
+            getNavigation().stop();
+            setDespawnDelay(VANISH_TICKS);
+        } else if (choice == StrangerPayloads.TAKE) {
+            handOver(visitor);
+        }
+    }
+
+    private static boolean decided(Player visitor) {
+        return visitor.getPersistentData().getBoolean(GIFT_TAG) || visitor.getPersistentData().getBoolean(REFUSED_TAG);
+    }
+
+    private boolean canShowTo(Player visitor) {
+        return visitor.isAlive() && !visitor.isSpectator() && !decided(visitor)
+                && visitor.distanceToSqr(this) <= 12 * 12;
     }
 
     private void handOver(Player player) {
         player.getPersistentData().putBoolean(GIFT_TAG, true);
         give(player, GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, random));
         give(player, InkPenItem.withInkAttached());
+        player.addEffect(new MobEffectInstance(ModEffects.FESTIVAL_LIGHT, FESTIVAL_LIGHT_TICKS, 0, true, false, false));
         level().playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.NEUTRAL, 0.8f, 0.7f);
         level().broadcastEntityEvent(this, GIFT_EVENT);
         MagicTrigger.fire(player, "stranger_gift");
-        endShow(player, true);
+        endShow(player, false);
     }
 
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (level().isClientSide || player.getPersistentData().getBoolean(GIFT_TAG)) return super.mobInteract(player, hand);
+        if (player.getPersistentData().getBoolean(REFUSED_TAG)) return InteractionResult.CONSUME;
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (seat() != SEATED || getDespawnDelay() > 0 && getDespawnDelay() <= VANISH_TICKS + STAND_TICKS) return InteractionResult.CONSUME;
         if (!showing()) {
-            // the magic is shown once in a while; asked again soon after, the book is simply fetched
-            startShow(player, true, shownRecently(player));
-        } else if (player.getUUID().equals(showFor)) {
-            // a click during the showing does not cut it short: the book is handed over when it has been shown
-            asked = true;
-            if (tickCount - showStart >= FETCH_END) handOver(player);
+            startShow(player, shownRecently(player));
+        } else if (player.getUUID().equals(showFor) && offerToken != 0 && player instanceof ServerPlayer visitor) {
+            offerBook(visitor);
         }
         return InteractionResult.SUCCESS;
     }
@@ -294,7 +329,7 @@ public class StrangerEntity extends WanderingTrader {
         boolean hit = super.hurt(source, amount);
         if (hit && !level().isClientSide) {
             lastHurt = tickCount;
-            if (showing()) endShow(level().getPlayerByUUID(showFor), false);
+            if (showing()) endShow(level().getPlayerByUUID(showFor), true);
             if (seat() == SEATED) setSeat(STARTLED);
         }
         return hit;
@@ -304,9 +339,9 @@ public class StrangerEntity extends WanderingTrader {
     public void handleEntityEvent(byte id) {
         switch (id) {
             case GIFT_EVENT -> { if (showOn) giftAt = tickCount; showOn = false; }
-            case VANISH_EVENT -> vanishAt = tickCount;
-            case SHOW_EVENT -> { showAt = tickCount; showOn = true; lastStep = null; }
-            case FETCH_EVENT -> { showAt = tickCount - MAGIC_END; showOn = true; lastStep = null; }
+            case VANISH_EVENT -> { vanishAt = tickCount; showOn = false; }
+            case SHOW_EVENT -> { showAt = tickCount; showOn = true; }
+            case FETCH_EVENT -> { showAt = tickCount - MAGIC_END; showOn = true; }
             case RETURN_EVENT -> { if (showOn) returnAt = tickCount; showOn = false; }
             default -> super.handleEntityEvent(id);
         }
@@ -339,17 +374,24 @@ public class StrangerEntity extends WanderingTrader {
         if (showing()) {
             Player p = level().getPlayerByUUID(showFor);
             int t = tickCount - showStart;
-            if (p == null || !p.isAlive() || p.isSpectator() || p.distanceToSqr(this) > 12 * 12 || seat() != SEATED) {
-                endShow(p, false);
+            if (p == null || !canShowTo(p) || seat() != SEATED) {
+                endShow(p, true);
             } else {
                 look(p);
-                if (t == CALL_END) playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.9f, 1.4f);
-                if (t > CALL_END && t < MAGIC_END && t % 9 == 0)
-                    level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL,
-                            0.5f, 1.2f + random.nextFloat() * 0.5f);
+                if (t == CALL_END || t == 48 || t == 102 || t == 165 || t == 226) {
+                    float note = switch (t) {
+                        case 48 -> 1.0f;
+                        case 102 -> 1.26f;
+                        case 165 -> 1.5f;
+                        case 226 -> 0.75f;
+                        default -> 0.84f;
+                    };
+                    level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                            SoundSource.NEUTRAL, t == 165 ? 0.82f : 0.60f, note);
+                }
                 if (t == MAGIC_END + 4) playSound(ModSounds.CLOTH_RUSTLE.get(), 0.5f, 1f);
-                if (t >= FETCH_END && asked) handOver(p);
-                else if (t >= FETCH_END + OFFER_WAIT) endShow(p, false);
+                if (t >= FETCH_END + OFFER_WAIT) endShow(p, true);
+                else if (t >= FETCH_END && offerToken == 0 && p instanceof ServerPlayer visitor) offerBook(visitor);
             }
         } else if (seat() == SEATED) {
             Player near = level().getNearestPlayer(this, 8);
@@ -358,9 +400,9 @@ public class StrangerEntity extends WanderingTrader {
         }
         if (!showing() && seat() == SEATED && !leaving && tickCount % 5 == 0) {
             for (Player p : level().players()) {
-                if (p.isSpectator() || !p.isAlive() || p.getPersistentData().getBoolean(GIFT_TAG) || shownRecently(p)) continue;
+                if (p.isSpectator() || !p.isAlive() || decided(p) || shownRecently(p)) continue;
                 if (p.distanceToSqr(this) > NOTICE * NOTICE || !hasLineOfSight(p)) continue;
-                startShow(p, false, false);
+                startShow(p, false);
                 break;
             }
         } else if (seat() != SEATED && !leaving && hasStall() && tickCount - lastHurt > 300 && !atStall()) {
@@ -395,7 +437,7 @@ public class StrangerEntity extends WanderingTrader {
         setXRot(Mth.approach(getXRot(), Mth.clamp(pitch, -35, 30), 4));
     }
 
-    /** Client: the magic under the visitor's feet, and the leaving's sparks. */
+    /** Client: the departing Stranger's last sparks. */
     private void clientEffects() {
         float v = vanishTime(0);
         if (v > 8 && v < VANISH_TICKS && random.nextFloat() < 0.8f) {
@@ -403,43 +445,6 @@ public class StrangerEntity extends WanderingTrader {
             level().addParticle(ParticleTypes.ENCHANT, getX() + Math.cos(a) * r, getY() + 0.3 + random.nextDouble() * 1.6,
                     getZ() + Math.sin(a) * r, -Math.cos(a) * 0.4, 0.2, -Math.sin(a) * 0.4);
         }
-        float t = showTime(0);
-        Entity target = showTarget();
-        if (t < CALL_END || t >= MAGIC_END || target == null) return;
-        // it swells in, and dies down over the last half second
-        float level = Mth.clamp((t - CALL_END) / 8f, 0, 1) * Mth.clamp((MAGIC_END - t) / 10f, 0, 1);
-        double fx = target.getX(), fy = target.getY() + 0.04, fz = target.getZ();
-        // the ground about the feet glows: small sparks springing up all round, mostly gold, some violet-pink
-        int n = Math.round(4 * level);
-        for (int i = 0; i < n; i++) {
-            double a = random.nextDouble() * Math.PI * 2, r = 0.25 + random.nextDouble() * 1.1;
-            spark(fx + Math.cos(a) * r, fy, fz + Math.sin(a) * r, 0.04 + random.nextDouble() * 0.1, random.nextFloat() < 0.75f);
-        }
-        if (random.nextFloat() < level * 0.5f) {
-            double a = random.nextDouble() * Math.PI * 2, r = random.nextDouble() * 0.9;
-            level().addParticle(ModParticles.mote(random.nextBoolean() ? 0xFFFFD98A : 0xFFE79BE0),
-                    fx + Math.cos(a) * r, fy + 0.1, fz + Math.sin(a) * r, 0, 0.02 + random.nextDouble() * 0.02, 0);
-        }
-        // and every step lights the cobbles where it lands: a burst of streaks thrown up from the foot
-        Vec3 feet = new Vec3(fx, fy, fz);
-        if (lastStep == null) lastStep = feet;
-        if (feet.distanceToSqr(lastStep) > 0.35 * 0.35 || t == CALL_END) {
-            lastStep = feet;
-            for (int i = 0; i < 14; i++) {
-                double a = random.nextDouble() * Math.PI * 2, r = random.nextDouble() * 0.35, out = 0.02 + random.nextDouble() * 0.05;
-                spark(fx + Math.cos(a) * r, fy, fz + Math.sin(a) * r, 0.18 + random.nextDouble() * 0.22, random.nextFloat() < 0.7f,
-                        Math.cos(a) * out, Math.sin(a) * out);
-            }
-        }
-    }
-
-    private void spark(double x, double y, double z, double up, boolean gold) {
-        spark(x, y, z, up, gold, (random.nextDouble() - 0.5) * 0.02, (random.nextDouble() - 0.5) * 0.02);
-    }
-
-    private void spark(double x, double y, double z, double up, boolean gold, double vx, double vz) {
-        int c = gold ? (random.nextBoolean() ? 0xFFFFC23D : 0xFFFFE48A) : (random.nextBoolean() ? 0xFFE77AD2 : 0xFFB48CFF);
-        level().addParticle(ModParticles.spark(c), x, y, z, vx, up, vz);
     }
 
     // ------------------------------------------------------------------------------------------------- saving

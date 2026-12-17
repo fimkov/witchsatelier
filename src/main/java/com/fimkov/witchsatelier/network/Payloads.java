@@ -80,11 +80,11 @@ public final class Payloads {
         }
     };
 
-    public record DrawStroke(SurfacePlane plane, int au, int av, float[] rel) implements CustomPacketPayload {
+    public record DrawStroke(SurfacePlane plane, int au, int av, float[] rel, int width) implements CustomPacketPayload {
         public static final Type<DrawStroke> TYPE = typeOf("draw_stroke");
         public static final StreamCodec<ByteBuf, DrawStroke> CODEC = StreamCodec.composite(
                 SurfacePlane.STREAM_CODEC, DrawStroke::plane, ByteBufCodecs.INT, DrawStroke::au, ByteBufCodecs.INT, DrawStroke::av,
-                FLOATS, DrawStroke::rel, DrawStroke::new);
+                FLOATS, DrawStroke::rel, ByteBufCodecs.VAR_INT, DrawStroke::width, DrawStroke::new);
 
         public double[] absolute() {
             double[] out = new double[rel.length];
@@ -128,11 +128,11 @@ public final class Payloads {
     };
 
     /** A batch of the stroke being drawn right now, as offsets from (au, av); {@code fresh} starts a new stroke. */
-    public record StrokeLive(SurfacePlane plane, int au, int av, float[] rel, boolean fresh) implements CustomPacketPayload {
+    public record StrokeLive(SurfacePlane plane, int au, int av, float[] rel, boolean fresh, int width) implements CustomPacketPayload {
         public static final Type<StrokeLive> TYPE = typeOf("stroke_live");
         public static final StreamCodec<ByteBuf, StrokeLive> CODEC = StreamCodec.composite(
                 SurfacePlane.STREAM_CODEC, StrokeLive::plane, ByteBufCodecs.VAR_INT, StrokeLive::au, ByteBufCodecs.VAR_INT, StrokeLive::av,
-                LIVE_FLOATS, StrokeLive::rel, ByteBufCodecs.BOOL, StrokeLive::fresh, StrokeLive::new);
+                LIVE_FLOATS, StrokeLive::rel, ByteBufCodecs.BOOL, StrokeLive::fresh, ByteBufCodecs.VAR_INT, StrokeLive::width, StrokeLive::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -148,7 +148,7 @@ public final class Payloads {
     }
 
     /** Another player's stroke as it is drawn: a batch relayed by the server, coloured by the ink the server sees. */
-    public record InkLive(int drawer, SurfacePlane plane, int au, int av, float[] rel, int color, boolean fresh) implements CustomPacketPayload {
+    public record InkLive(int drawer, SurfacePlane plane, int au, int av, float[] rel, int color, boolean fresh, int width) implements CustomPacketPayload {
         public static final Type<InkLive> TYPE = typeOf("ink_live");
         public static final StreamCodec<ByteBuf, InkLive> CODEC = StreamCodec.of((buf, f) -> {
             ByteBufCodecs.VAR_INT.encode(buf, f.drawer);
@@ -158,8 +158,9 @@ public final class Payloads {
             LIVE_FLOATS.encode(buf, f.rel);
             buf.writeInt(f.color);
             buf.writeBoolean(f.fresh);
+            buf.writeByte(f.width);
         }, buf -> new InkLive(ByteBufCodecs.VAR_INT.decode(buf), SurfacePlane.STREAM_CODEC.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
-                ByteBufCodecs.VAR_INT.decode(buf), LIVE_FLOATS.decode(buf), buf.readInt(), buf.readBoolean()));
+                ByteBufCodecs.VAR_INT.decode(buf), LIVE_FLOATS.decode(buf), buf.readInt(), buf.readBoolean(), buf.readUnsignedByte()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -222,10 +223,11 @@ public final class Payloads {
     static final StreamCodec<ByteBuf, InteractionHand> HAND =ByteBufCodecs.BOOL.map(
             b -> b ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, h -> h == InteractionHand.OFF_HAND);
 
-    public record PageStroke(InteractionHand hand, int page, float[] pts) implements CustomPacketPayload {
+    public record PageStroke(InteractionHand hand, int page, float[] pts, int width) implements CustomPacketPayload {
         public static final Type<PageStroke> TYPE = typeOf("page_stroke");
         public static final StreamCodec<ByteBuf, PageStroke> CODEC = StreamCodec.composite(
-                HAND, PageStroke::hand, ByteBufCodecs.VAR_INT, PageStroke::page, FLOATS, PageStroke::pts, PageStroke::new);
+                HAND, PageStroke::hand, ByteBufCodecs.VAR_INT, PageStroke::page, FLOATS, PageStroke::pts,
+                ByteBufCodecs.VAR_INT, PageStroke::width, PageStroke::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -274,10 +276,11 @@ public final class Payloads {
     }
 
     /** A stroke drawn on the Drawing Sheet lying at that place. */
-    public record SheetStroke(net.minecraft.core.BlockPos pos, float[] pts) implements CustomPacketPayload {
+    public record SheetStroke(net.minecraft.core.BlockPos pos, float[] pts, int width) implements CustomPacketPayload {
         public static final Type<SheetStroke> TYPE = typeOf("sheet_stroke");
         public static final StreamCodec<ByteBuf, SheetStroke> CODEC = StreamCodec.composite(
-                net.minecraft.core.BlockPos.STREAM_CODEC, SheetStroke::pos, FLOATS, SheetStroke::pts, SheetStroke::new);
+                net.minecraft.core.BlockPos.STREAM_CODEC, SheetStroke::pos, FLOATS, SheetStroke::pts,
+                ByteBufCodecs.VAR_INT, SheetStroke::width, SheetStroke::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

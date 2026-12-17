@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client.fx;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.client.portal.WindowwayClient;
 import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.model.Sigil;
@@ -41,6 +42,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.UUID;
 
 public final class SpellFxClient {
     private static final class Fx {
@@ -51,34 +53,39 @@ public final class SpellFxClient {
     }
 
     private static final Map<Long, Fx> FX = new HashMap<>();
+    private static final Map<UUID, SoleCloud> SOLE_CLOUDS = new HashMap<>();
+    private static final Matrix4f IDENTITY = new Matrix4f();
+
+    private record Cloud(Matrix4f pose, Vec3 center, Vec3 left, Vec3 up, double radius, int color, double alpha, double seed) {}
 
     public static double soarSpeed(Entity e) {
-        for (Fx fx : FX.values()) {
-            Payloads.SpellFx p = fx.p;
-            if (fx.ended >= 0 || !e.getUUID().equals(p.caster()) || (p.mods() & GlyphService.WORN_FX) == 0) continue;
-            if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT && (p.mods() & GlyphService.WORN_SINKING) == 0)
-                return Math.max(0.2, p.length());
-        }
-        return 0;
+        Payloads.SpellFx lift = wornLift(e);
+        if (lift == null || (lift.mods() & GlyphService.WORN_SINKING) != 0) return 0;
+        return Math.max(0.2, lift.length());
     }
 
-    /** Soaring with no heel seal: held up on the air, rising and sinking, but only drifting across it. */
+    /** Force of the heel seal, or zero when only the forefoot seal is working. */
+    public static double soarThrust(Entity e) {
+        Payloads.SpellFx lift = wornLift(e);
+        return lift == null || (lift.mods() & GlyphService.WORN_HOVER) != 0 ? 0 : lift.width();
+    }
+
     public static boolean soarHover(Entity e) {
-        for (Fx fx : FX.values()) {
-            Payloads.SpellFx p = fx.p;
-            if (fx.ended >= 0 || !e.getUUID().equals(p.caster()) || (p.mods() & GlyphService.WORN_FX) == 0) continue;
-            if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT) return (p.mods() & GlyphService.WORN_HOVER) != 0;
-        }
-        return false;
+        Payloads.SpellFx lift = wornLift(e);
+        return lift != null && (lift.mods() & GlyphService.WORN_HOVER) != 0;
     }
 
     public static boolean soaring(Entity e) {
+        return wornLift(e) != null;
+    }
+
+    private static Payloads.SpellFx wornLift(Entity e) {
         for (Fx fx : FX.values()) {
             Payloads.SpellFx p = fx.p;
             if (fx.ended >= 0 || !e.getUUID().equals(p.caster()) || (p.mods() & GlyphService.WORN_FX) == 0) continue;
-            if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT) return true;
+            if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT) return p;
         }
-        return false;
+        return null;
     }
 
     private static final class Bird {
@@ -106,6 +113,18 @@ public final class SpellFxClient {
     private static final String OFF = System.getProperty("witchsatelier.fxoff", "");
     /** The visual check hides the cloud underfoot for a look at the soles. */
     public static boolean hideCloud;
+
+    private static boolean soleCloudsVisible() {
+        return !hideCloud && !OFF.contains("cloud");
+    }
+
+    public static boolean captureSoles() {
+        return !WindowwayClient.inPortalPass();
+    }
+
+    public static void captureSoleCloud(Entity wearer, SoleCloud cloud) {
+        SOLE_CLOUDS.put(wearer.getUUID(), cloud);
+    }
 
     private SpellFxClient() {}
 
@@ -326,10 +345,16 @@ public final class SpellFxClient {
     public static void clear() {
         FX.clear();
         BIRDS.clear();
+        SOLE_CLOUDS.clear();
     }
 
     public static void render(RenderLevelStageEvent e) {
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER || (FX.isEmpty() && BIRDS.isEmpty())) return;
+        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER) return;
+        boolean mainView = !WindowwayClient.inPortalPass();
+        if (FX.isEmpty() && BIRDS.isEmpty()) {
+            if (mainView) SOLE_CLOUDS.clear();
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         PoseStack ps = e.getPoseStack();
@@ -340,6 +365,7 @@ public final class SpellFxClient {
             draw(mc, e.getPartialTick().getGameTimeDeltaPartialTick(false), e.getCamera().getPosition(), ps.last().pose(),
                     mc.renderBuffers().bufferSource(), e.getCamera(), null);
         } finally {
+            if (mainView) SOLE_CLOUDS.clear();
             frustum = null;
             pixel = 0;
         }
@@ -371,14 +397,19 @@ public final class SpellFxClient {
         double time = mc.level.getGameTime() + pt;
         VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.GLOW);
         LocalPlayer me = mc.player;
-        List<Object[]> waterJets = new ArrayList<>(), rains = new ArrayList<>(), clouds = new ArrayList<>(), pyres = new ArrayList<>();
+        List<Object[]> waterJets = new ArrayList<>(), rains = new ArrayList<>(), pyres = new ArrayList<>();
+        List<Cloud> clouds = new ArrayList<>();
+        boolean mainView = far == null && !WindowwayClient.inPortalPass();
         // the axes of the view's plane, for what faces the eye (a lantern's light)
         Vec3 faceLeft = new Vec3(camera.getLeftVector()), faceUp = new Vec3(camera.getUpVector());
 
         for (Iterator<Fx> it = FX.values().iterator(); it.hasNext(); ) {
             Fx fx = it.next();
             Payloads.SpellFx p = fx.p;
-            double fade = fx.ended < 0 ? 1 : 1 - (time - fx.ended) / 10.0;
+            boolean worn = (p.mods() & GlyphService.WORN_FX) != 0;
+            Form form = FORMS[Math.floorMod(p.form() & 15, FORMS.length)];
+            boolean wornLift = worn && form == Form.LIFT;
+            double fade = fx.ended < 0 ? 1 : 1 - (time - fx.ended) / (wornLift ? SoleCloud.DISSIPATE : 10.0);
             if (fade <= 0 || (fx.ended < 0 && time - fx.seen > 40)) {
                 if (far == null) it.remove();
                 continue;
@@ -415,18 +446,33 @@ public final class SpellFxClient {
             Vec3 ringAt = lo.add(n.scale(0.012));
             double age = Math.max(0, time - fx.born);
 
-            boolean worn = (p.mods() & GlyphService.WORN_FX) != 0;
             if (worn) {
-                if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT && !OFF.contains("cloud") && !hideCloud) {
-                    var wearer = mc.level.getPlayerByUUID(p.caster());
-                    Vec3 feet = wearer != null ? wearer.getPosition(pt).subtract(cam) : lo;
-
-                    // faint, so the seals lit on the soles above it show through
-                    clouds.add(new Object[]{feet.add(0, -0.36 * 1.5 * 0.55, 0), 0.36, color, life * fade * 0.5, (double) p.id()});
+                if (wornLift && soleCloudsVisible()) {
+                    SoleCloud anchor = mainView ? SOLE_CLOUDS.get(p.caster()) : null;
+                    Matrix4f cloudPose = IDENTITY;
+                    if (anchor == null) {
+                        var wearer = mc.level.getPlayerByUUID(p.caster());
+                        boolean firstPerson = wearer != null && wearer == me && camera.getEntity() == me && !camera.isDetached();
+                        // The first-person camera and portal snapshots have no posed soles to sample here.
+                        if (!mainView || firstPerson && !wearer.isInWater() && !wearer.isPassenger()) {
+                            double visibility = Math.min(1, age / SoleCloud.APPEAR);
+                            Vec3 feet = wearer == null ? lo : wearer.getPosition(pt).subtract(cam);
+                            double yaw = wearer == null ? 0 : Math.toRadians(wearer.getViewYRot(pt));
+                            anchor = new SoleCloud(feet, new Vec3(0, -1, 0), new Vec3(Math.cos(yaw), 0, Math.sin(yaw)), visibility);
+                            cloudPose = m;
+                        }
+                    }
+                    if (anchor != null) {
+                        double visibility = Math.min(anchor.easedVisibility(), fade * fade * (3 - 2 * fade));
+                        Vec3 center = anchor.sole().add(anchor.outward().scale(0.13 + 0.17 * visibility));
+                        double radiusCloud = 0.36 * (0.45 + 0.55 * visibility);
+                        SoleCloud.Silhouette silhouette = anchor.silhouette(faceLeft, faceUp);
+                        clouds.add(new Cloud(cloudPose, center, silhouette.left(), silhouette.up(),
+                                radiusCloud, color, 0.5 * visibility, p.id()));
+                    }
                 }
                 continue;
             }
-            Form form = FORMS[Math.floorMod(p.form() & 15, FORMS.length)];
             int el = ((p.form() & 0xFF) >> 4) - 1;
             boolean lamp = isLantern(p);
             if (OFF.contains("rings")) {  } else if (age < 18) {
@@ -461,7 +507,7 @@ public final class SpellFxClient {
                         break;
                     }
                     if (!OFF.contains("column")) column(vc, m, lo, n, p.width(), p.length(), color, 0.22 * life * fade);
-                    if (!OFF.contains("cloud")) clouds.add(new Object[]{lo.add(n.scale(0.05)), Math.min(0.9, Math.max(0.4, radius * 0.45)), color, life * fade, (double) p.id()});
+                    if (!OFF.contains("cloud")) clouds.add(new Cloud(m, lo.add(n.scale(0.05)), faceLeft, faceUp, Math.min(0.9, Math.max(0.4, radius * 0.45)), color, life * fade, p.id()));
                 }
                 case RAIN -> {
                     if (water) rains.add(new Object[]{lo, n, (double) Math.max(radius, p.length()), (double) radius, fade * life, (double) p.id()});
@@ -479,10 +525,16 @@ public final class SpellFxClient {
                     ring(vc, m, lo.add(d.scale(0.2)), basis(d), radius * (0.6 + 0.9 * ph), 0.06, color, 0.7 * (1 - ph) * fade, 1, 0);
                 }
                 case PETRIFY -> {
-                    for (int k = 0; k < 2; k++) {
-                        double ph = ((time * 0.025 + k * 0.5) % 1.0);
-                        double rr = Math.max(radius, p.length()) * (1.6 - 0.9 * ph);
-                        ring(vc, m, lo.add(n.scale(0.06)), ab, rr, 0.08, 0xFF9A9A96, 0.5 * Math.sin(Math.PI * ph) * fade, 6, -time * 0.03);
+                    double charge = Math.pow(Math.min(1, age / 12.0), 2);
+                    if (age < 16) {
+                        double flash = age < 12 ? charge : (16 - age) / 4.0;
+                        ring(vc, m, lo.add(n.scale(0.07)), ab, radius * (0.84 + 0.16 * charge),
+                                0.11, 0xFF94D8FF, flash * 0.80 * fade, 1, 0);
+                    }
+                    if (age >= 13 && age < 52) {
+                        double pulse = 1 - (age - 13) / 39.0;
+                        ring(vc, m, lo.add(n.scale(0.04)), ab, Math.max(radius, p.length()),
+                                0.075, 0xFF65AFED, 0.42 * pulse * fade, 1, 0);
                     }
                 }
                 case PULL, SPILL -> {
@@ -535,13 +587,12 @@ public final class SpellFxClient {
         }
         buffers.endBatch(WitchRenderTypes.GLOW);
         if (!clouds.isEmpty()) {
-            Vec3 up = new Vec3(camera.getUpVector()), left = new Vec3(camera.getLeftVector());
             // the glass clouds bend the picture behind them, which is drawn by then; through a window they are plain
             if (far == null && glassShader != null && !OFF.contains("glass")) {
-                glassClouds(mc, m, clouds, up, left, time);
+                glassClouds(mc, clouds, time);
             } else {
                 VertexConsumer cv = buffers.getBuffer(WitchRenderTypes.CLOUD);
-                for (Object[] c : clouds) liftCloud(cv, m, (Vec3) c[0], up, left, (double) c[1], (int) c[2], (double) c[3], (double) c[4], time);
+                for (Cloud c : clouds) liftCloud(cv, c, time);
                 buffers.endBatch(WitchRenderTypes.CLOUD);
             }
         }
@@ -782,9 +833,9 @@ public final class SpellFxClient {
         }
     }
 
-    private static void liftCloud(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 up, Vec3 left, double r, int color, double alpha, double seed, double time) {
-        double swell = 1 + 0.05 * Math.sin(time * 0.2 + seed);
-        cloudQuad(vc, m, c, up, left, r * 1.5 * swell, r * 1.5 * swell, color, alpha, false);
+    private static void liftCloud(VertexConsumer vc, Cloud c, double time) {
+        double size = c.radius() * 1.5 * (1 + 0.05 * Math.sin(time * 0.2 + c.seed()));
+        cloudQuad(vc, c.pose(), c.center(), c.up(), c.left(), size, size, c.color(), c.alpha(), false);
     }
 
     private static void cloudQuad(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 up, Vec3 left, double w, double h, int color, double alpha, boolean flip) {
@@ -812,7 +863,7 @@ public final class SpellFxClient {
         }
     }
 
-    private static void glassClouds(Minecraft mc, Matrix4f m, List<Object[]> clouds, Vec3 up, Vec3 left, double time) {
+    private static void glassClouds(Minecraft mc, List<Cloud> clouds, double time) {
         var main = mc.getMainRenderTarget();
         if (sceneCopy == null) {
             sceneCopy = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
@@ -828,7 +879,7 @@ public final class SpellFxClient {
 
         var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
                 DefaultVertexFormat.POSITION_TEX_COLOR);
-        for (Object[] c : clouds) liftCloud(b, m, (Vec3) c[0], up, left, (double) c[1], (int) c[2], (double) c[3], (double) c[4], time);
+        for (Cloud c : clouds) liftCloud(b, c, time);
         var mesh = b.build();
         if (mesh == null) return;
         FxGlState.translucent();

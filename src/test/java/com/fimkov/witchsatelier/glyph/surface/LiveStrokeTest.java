@@ -1,5 +1,7 @@
 package com.fimkov.witchsatelier.glyph.surface;
 
+import com.fimkov.witchsatelier.glyph.StrokeWidth;
+import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.network.Payloads;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -78,7 +80,7 @@ class LiveStrokeTest {
     void watchersRebuildTheStrokeFromItsBatches() {
         SurfacePlane plane = new SurfacePlane(Direction.UP, 64);
         double[] uv = {10.25, -3.5, 10.5, -3.25, 11.75, -2.0, 12.0, -1.5};
-        LivePreview live = new LivePreview(plane, 0xFF202020, 0);
+        LivePreview live = new LivePreview(plane, 0xFF202020, 50, 0);
         for (int from = 0; from < 4; from += 2) {
             int au = (int) Math.floor(uv[from * 2]), av = (int) Math.floor(uv[from * 2 + 1]);
             float[] rel = new float[4];
@@ -90,13 +92,14 @@ class LiveStrokeTest {
         }
         assertEquals(4, live.size());
         for (int i = 0; i < uv.length; i++) assertEquals(uv[i], live.uv()[i], 1e-5);
-        assertTrue(live.continues(plane, 0xFF202020));
-        assertFalse(live.continues(new SurfacePlane(Direction.UP, 65), 0xFF202020));
+        assertTrue(live.continues(plane, 0xFF202020, 50));
+        assertFalse(live.continues(plane, 0xFF202020, 80));
+        assertFalse(live.continues(new SurfacePlane(Direction.UP, 65), 0xFF202020, 50));
     }
 
     @Test
     void aPreviewThatGoesQuietIsDroppedAndAKeepAliveHoldsItOpen() {
-        LivePreview live = new LivePreview(new SurfacePlane(Direction.NORTH, 3), 0xFF000000, 0);
+        LivePreview live = new LivePreview(new SurfacePlane(Direction.NORTH, 3), 0xFF000000, StrokeWidth.FULL, 0);
         assertFalse(live.stale(LivePreview.QUIET_MS));
         live.append(0, 0, new float[0], LivePreview.QUIET_MS);
         assertFalse(live.stale(LivePreview.QUIET_MS * 2));
@@ -105,7 +108,7 @@ class LiveStrokeTest {
 
     @Test
     void aPreviewStopsGrowingAtTheStrokeCap() {
-        LivePreview live = new LivePreview(new SurfacePlane(Direction.UP, 0), 0xFF000000, 0);
+        LivePreview live = new LivePreview(new SurfacePlane(Direction.UP, 0), 0xFF000000, StrokeWidth.FULL, 0);
         float[] rel = new float[StrokeStream.MAX_BATCH * 2];
         for (int i = 0; i < InkStroke.MAX_POINTS / StrokeStream.MAX_BATCH + 3; i++) live.append(0, 0, rel, 0);
         assertEquals(InkStroke.MAX_POINTS, live.size());
@@ -114,7 +117,7 @@ class LiveStrokeTest {
     @Test
     void theLivePacketRoundTripsAndRefusesAnOversizedBatch() {
         float[] rel = {0.25f, 0.5f, 0.75f, 1.0f};
-        Payloads.InkLive sent = new Payloads.InkLive(42, new SurfacePlane(Direction.EAST, -7), 3, -9, rel, 0xFF112233, true);
+        Payloads.InkLive sent = new Payloads.InkLive(42, new SurfacePlane(Direction.EAST, -7), 3, -9, rel, 0xFF112233, true, 50);
         ByteBuf buf = Unpooled.buffer();
         Payloads.InkLive.CODEC.encode(buf, sent);
         Payloads.InkLive got = Payloads.InkLive.CODEC.decode(buf);
@@ -125,10 +128,32 @@ class LiveStrokeTest {
         assertArrayEquals(rel, got.rel());
         assertEquals(sent.color(), got.color());
         assertTrue(got.fresh());
+        assertEquals(sent.width(), got.width());
 
         float[] huge = new float[StrokeStream.MAX_BATCH * 2 + 2];
         ByteBuf big = Unpooled.buffer();
-        Payloads.StrokeLive.CODEC.encode(big, new Payloads.StrokeLive(new SurfacePlane(Direction.UP, 0), 0, 0, huge, true));
+        Payloads.StrokeLive.CODEC.encode(big, new Payloads.StrokeLive(new SurfacePlane(Direction.UP, 0), 0, 0, huge, true, 35));
         assertThrows(IllegalArgumentException.class, () -> Payloads.StrokeLive.CODEC.decode(big));
+    }
+
+    @Test
+    void thinBlockInkKeepsItsWidthAcrossUpdatesAndStorage() {
+        InkStroke stroke = InkStroke.of(17, new double[]{0, 0, 2, 1}, InkType.CONJURING, null, StrokeState.IDLE, 0, 35);
+        assertEquals(35, stroke.withState(StrokeState.ACTIVE, 0xFFAABBCC).width());
+        assertEquals(35, InkStroke.load(stroke.save()).width());
+        var oldTag = stroke.save();
+        oldTag.remove("width");
+        assertEquals(StrokeWidth.FULL, InkStroke.load(oldTag).width());
+
+        ByteBuf buffer = Unpooled.buffer();
+        try {
+            var sent = new Payloads.DrawStroke(new SurfacePlane(Direction.UP, 64), stroke.au(), stroke.av(), stroke.rel(), stroke.width());
+            Payloads.DrawStroke.CODEC.encode(buffer, sent);
+            assertEquals(35, Payloads.DrawStroke.CODEC.decode(buffer).width());
+            InkStroke.STREAM_CODEC.encode(buffer, stroke);
+            assertEquals(35, InkStroke.STREAM_CODEC.decode(buffer).width());
+        } finally {
+            buffer.release();
+        }
     }
 }

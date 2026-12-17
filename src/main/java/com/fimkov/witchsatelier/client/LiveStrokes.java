@@ -21,8 +21,8 @@ public final class LiveStrokes {
             if (live != null) live.append(p.au(), p.av(), p.rel(), now);
             return;
         }
-        if (p.fresh() || live == null || !live.continues(p.plane(), p.color())) {
-            live = new LivePreview(p.plane(), p.color(), now);
+        if (p.fresh() || live == null || !live.continues(p.plane(), p.color(), p.width())) {
+            live = new LivePreview(p.plane(), p.color(), p.width(), now);
             LIVE.put(p.drawer(), live);
         }
         live.append(p.au(), p.av(), p.rel(), now);

@@ -841,8 +841,8 @@ public final class GlyphGameTests {
         return books + pens;
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
-    public static void strangerShowsTheMagicThenGivesTheBookOnce(GameTestHelper h) {
+    @GameTest(template = "empty", timeoutTicks = 330)
+    public static void strangerWaitsForAnAnswerAfterShowingTheMagic(GameTestHelper h) {
         floor(h);
         ServerPlayer player = mockPlayer(h);
         Vec3 at = h.absoluteVec(new Vec3(5.5, 1, 7.5));
@@ -854,19 +854,11 @@ public final class GlyphGameTests {
             stranger.mobInteract(player, InteractionHand.MAIN_HAND);
             if (kit(player) != 0) h.fail("a click during the showing should not cut it short");
         });
-        h.runAfterDelay(StrangerEntity.FETCH_END + 6, () -> {
-            var inv = player.getInventory();
-            if (inv.countItem(ModItems.GRIMOIRE.get()) != 1) h.fail("the book should be handed over when the showing ends");
-            int capped = 0;
-            for (ItemStack st : inv.items) if (com.fimkov.witchsatelier.item.InkPenItem.inkAttached(st)) capped++;
-            if (capped != 1) h.fail("the pen with its ink capped on should come with the book");
-            if (inv.countItem(ModItems.CONJURING_INK.get()) != 0) h.fail("no separate bottle of ink comes with the book");
-            if (!player.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG)) h.fail("the gift should be remembered");
+        h.runAfterDelay(StrangerEntity.FETCH_END + 25, () -> {
             stranger.mobInteract(player, InteractionHand.MAIN_HAND);
-        });
-        h.runAfterDelay(StrangerEntity.FETCH_END + 40, () -> {
-            if (kit(player) != 2) h.fail("the book comes only once, got " + kit(player) + " pieces of the kit");
-            if (stranger.getOffers().isEmpty()) h.fail("the stranger should have things to trade");
+            if (stranger.showTarget() != player) h.fail("the offer should still be waiting for this visitor");
+            if (kit(player) != 0 || player.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG))
+                h.fail("an interaction is not consent to take the book");
             h.succeed();
         });
     }

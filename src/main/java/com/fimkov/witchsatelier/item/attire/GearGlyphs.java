@@ -186,7 +186,7 @@ public final class GearGlyphs {
                 local[i] = (p[i] - c) / R;
                 local[i + 1] = p[i + 1] / R;
             }
-            slots.get(best).add(new PageStroke(local, s.ink()));
+            slots.get(best).add(new PageStroke(local, s.ink(), s.width()));
         }
         Read[] reads = new Read[n];
         SpellProgram[] programs = new SpellProgram[n];

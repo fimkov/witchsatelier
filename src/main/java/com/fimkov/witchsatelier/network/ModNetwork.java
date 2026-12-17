@@ -57,10 +57,15 @@ public final class ModNetwork {
         // 2: a crossing tells what the client did, and far sides come as snapshots
         // 3 (1.9): spell fx carry a stream byte, lasting beams' particles are the client's own, spell particles carry
         // no vanilla fallback; a 1.8 client is turned away cleanly instead of failing on a particle
-        PayloadRegistrar r = event.registrar("3");
+        // 4: page and sheet strokes carry their drawing width.
+        // 5: block strokes, previews and saved ink sent to clients carry their width.
+        // 6: book offers and answers for the Stranger.
+        // 7: an unanswered Stranger offer can close without being counted as a permanent refusal.
+        PayloadRegistrar r = event.registrar("7");
+        StrangerPayloads.register(r);
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
-            boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute());
+            boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());
             LiveRelay.end(sp);
             Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.au(), p.av(), p.rel()),
                     drawn ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
@@ -85,7 +90,7 @@ public final class ModNetwork {
             ItemStack held = sp.getItemInHand(p.hand());
             GlyphPages before = held.get(ModComponents.GLYPH_PAGES.get());
             int count = held.getCount();
-            PageService.handleStroke(sp, p.hand(), p.page(), p.pts());
+            PageService.handleStroke(sp, p.hand(), p.page(), p.pts(), p.width());
             Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.pts()), pageStrokeResult(sp, p, held, before, count)));
         });
         r.playToServer(Payloads.PageDrawing.TYPE, Payloads.PageDrawing.CODEC, (p, ctx) -> {
@@ -107,7 +112,7 @@ public final class ModNetwork {
         });
         r.playToServer(Payloads.SheetStroke.TYPE, Payloads.SheetStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
-            boolean kept = SheetService.handleStroke(sp, p.pos(), p.pts());
+            boolean kept = SheetService.handleStroke(sp, p.pos(), p.pts(), p.width());
             Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.pts()), kept ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
         });
         r.playToServer(Payloads.SheetRub.TYPE, Payloads.SheetRub.CODEC, (p, ctx) -> {
@@ -177,7 +182,8 @@ public final class ModNetwork {
         GlyphPages gp = kind == null ? null : now.get(ModComponents.GLYPH_PAGES.get());
         if (gp != null && !gp.pages().isEmpty()) {
             for (GlyphPages.PageStroke s : gp.page(Math.floorMod(p.page(), gp.pages().size())).strokes()) {
-                if (Arrays.equals(s.pts(), p.pts())) return Payloads.StrokeAck.KEPT;
+                int width = Math.clamp(p.width(), GlyphPages.PageStroke.MIN_WIDTH, GlyphPages.PageStroke.MAX_WIDTH);
+                if (s.width() == width && Arrays.equals(s.pts(), p.pts())) return Payloads.StrokeAck.KEPT;
             }
         }
         boolean changed = now != held || now.getCount() != count || !Objects.equals(gp, before);

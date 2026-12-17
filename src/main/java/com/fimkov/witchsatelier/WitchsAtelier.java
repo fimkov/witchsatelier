@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier;
 
+import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.block.Starfall;
 import com.fimkov.witchsatelier.client.ClientSetup;
@@ -45,6 +46,9 @@ public final class WitchsAtelier {
     public static final String MODID = "witchsatelier";
 
     public WitchsAtelier(IEventBus modBus, net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                ServerConfig.SPEC);
+        com.fimkov.witchsatelier.registry.ModEffects.EFFECTS.register(modBus);
         ModBlocks.BLOCKS.register(modBus);
         ModBlocks.BLOCK_ENTITIES.register(modBus);
         WitchAttire.MATERIALS.register(modBus);
