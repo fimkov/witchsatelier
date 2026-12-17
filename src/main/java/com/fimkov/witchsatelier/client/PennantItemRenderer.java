@@ -39,47 +39,18 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * The Silver-White Capture Pennant, as the Knights Moralis carry it (manga ch. 11, the anime's Easthies): a thin plain
- * gold shaft; at its top an open gold triangle on one side, a short bar straight out and a diagonal back down to the
- * shaft; over the bar one long narrow silver-white ribbon with a small round glyph disc just under it, ending in a white
- * cuff and a gold ring with a short spike through it.
- * <p>
- * Built like a vanilla item on a 16-texel grid from {@code textures/entity/capture_pennant.png}: the shaft a 1x1 texel
- * rod, the head, the disc and the ring extruded from their pixels. The ribbon is a chain of rigid 3-texel strips. Each
- * strip in the air turns toward where gravity and the air the holder moves through would hang it, a critically damped
- * spring, so it hangs, trails and settles without swinging. Where it reaches the ground it lies there and is dragged
- * after its holder, never through the ground.
- * <p>
- * In someone's hand in the world the shaft stands plumb beside them, gripped a third of the way down. In flight it is
- * held loosely, angled down at a fixed slant, the ribbon streaming behind. In first person it stands at the side of the
- * view. In the inventory, on the ground and in frames the item is its flat 16x16 icon.
+ * The Silver-White Capture Pennant (manga chapter 26): a rigid gold staff and open triangular head with a
+ * spring-driven silver-white ribbon. The fittings are extruded sprites on the same texel grid as the cloth.
  */
 public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
     public static final ResourceLocation TEX = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/entity/capture_pennant.png");
     private static final float T = 1 / 64f;
 
-    /** The shaft from its foot (0) to its top, in texels: as tall as a knight with its hat; gripped a third of the way down. */
-    static final float STAFF_TOP = 40, GRIP = 27;
-    /**
-     * The holding arm, raised out to the side and a little forward until its hand (9 texels down the arm from the
-     * shoulder, which is 22 up and 5 out) is at the grip: the staff stands clear of the face, beside the shoulder.
-     */
-    private static final double REACH_UP = GRIP - 22, REACH_FLAT = Math.sqrt(81 - REACH_UP * REACH_UP), REACH_FWD_ANGLE = Math.toRadians(31);
-    private static final float HAND_SIDE = (float) (5.5 + REACH_FLAT * Math.cos(REACH_FWD_ANGLE)), HAND_FWD = (float) (REACH_FLAT * Math.sin(REACH_FWD_ANGLE));
-    /** The arm's turns (model space: y down, forward -z): first about x, then about z, outward for the left arm. */
-    public static final float ARM_X = (float) Math.asin(-REACH_FLAT * Math.sin(REACH_FWD_ANGLE) / 9);
-    private static final float ARM_Z_LEFT = (float) Math.atan2(-(REACH_FLAT * Math.cos(REACH_FWD_ANGLE) / 9) / Math.cos(ARM_X), (-REACH_UP / 9) / Math.cos(ARM_X));
+    private static final float STAFF_TOP = 41, GRIP = 17;
+    private static final float ARM_X = -1.02f, ARM_Z = 0.48f;
+    private static final int SEGS = 7, SEG = 3, RIB_W = 3;
+    private static final float RIB_X = 4, BAR_Y = 37, RIB_Y = BAR_Y - 3 * SEG;
 
-    /** The z turn of the holding arm: outward, so negative for the left arm and positive for the right. */
-    public static float armZ(boolean leftArm) {
-        return leftArm ? ARM_Z_LEFT : -ARM_Z_LEFT;
-    }
-
-    /** How far the shaft slants in flight, its foot forward and its head back. */
-    static final float FLY_TILT = 32 * Mth.DEG_TO_RAD;
-    /** The ribbon: strips of SEG texels, RIB_W wide, hung over the bar RIB_X out from the shaft and just before the head. */
-    static final int SEGS = 24, SEG = 3, RIB_W = 3;
-    private static final float RIB_X = 3, RIB_Z = 0.6f;
     /** The ribbon's texture: a 3-wide column, 3-row tiles: the fold over the bar, two of the body, the cuff. */
     private static final int RIB_U = 40, TILE_FOLD = 0, TILE_CUFF = 3;
     /** How hard the air pulls the hanging ribbon back: per block a tick of motion against it. */
@@ -100,18 +71,19 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
         super(Minecraft.getInstance().getBlockEntityRenderDispatcher(), Minecraft.getInstance().getEntityModels());
     }
 
-    /** For the visual check: log the staff's angle from the vertical once each tick of {@link #debugTick}. */
-    public static volatile boolean debugLog;
-    public static volatile int debugTick;
-    private static final Map<String, Integer> LOGGED = new java.util.HashMap<>();
+    record Attachment(Vec3 position, Vec3 across, double time) {}
 
-    /** Where each holder's pennant head (the bar the ribbon hangs from) was last drawn, in the world, and when. */
-    private static final Map<Entity, double[]> HEADS = new WeakHashMap<>();
+    private static final Map<Entity, Attachment> HEADS = new WeakHashMap<>();
 
-    /** The world position of this holder's pennant head as last drawn, if it was drawn within the last two ticks. */
-    public static Vec3 head(Entity e, double now) {
-        double[] h = HEADS.get(e);
-        return h == null || Math.abs(now - h[3]) > 2 ? null : new Vec3(h[0], h[1], h[2]);
+    static Attachment attachment(Entity entity, double now) {
+        Attachment head = HEADS.get(entity);
+        return head == null || Math.abs(now - head.time) > 2 ? null : head;
+    }
+
+    /** The world position of the pennant's ribbon attachment, as last drawn. */
+    public static Vec3 head(Entity entity, double now) {
+        Attachment head = attachment(entity, now);
+        return head == null ? null : head.position;
     }
 
     @Override
@@ -121,53 +93,55 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
         double time = (mc.level != null ? mc.level.getGameTime() : 0) + pt;
         boolean left = ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || ctx == ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
         LivingEntity who = ctx.firstPerson() ? mc.player : holder;
-        // how much of the ribbon is on the pennant: none while it is out binding someone, coming back as it winds in
-        float kept = 1;
-        if (mc.player != null && (mc.player.getMainHandItem() == stack || mc.player.getOffhandItem() == stack))
-            kept = 1 - mc.player.getCooldowns().getCooldownPercent(stack.getItem(), pt);
-        if (who != null) kept = Math.min(kept, 1 - Math.max(PennantRibbons.out(who.getId(), time), com.fimkov.witchsatelier.client.fx.RiteScene.ribbonOut(who)));
-        int segs = Math.round(SEGS * Mth.clamp(kept, 0, 1));
+        float kept = who == null ? 1 : 1 - Math.max(PennantRibbons.out(who.getId(), time),
+                com.fimkov.witchsatelier.client.fx.RiteScene.ribbonOut(who));
+        double strips = SEGS * Mth.clamp(kept, 0, 1);
+        int segs = (int) Math.ceil(strips);
         float o = left ? 1 : -1;
 
         ps.pushPose();
         // the pennant's own frame: its foot at the origin, the shaft up +y, +z the holder's forward, +x their left; in
         // texels. worldView turns the world (about the camera) into the frame's space where the ribbon is simulated in the
         // world: the world itself for a holder in the world, the view's turn in first person
-        String where;
         Matrix4f worldView = null;
         boolean onGround = false;
         if (ctx.firstPerson() && who != null) {
             firstPersonFrame(ps, mc, left, pt);
             worldView = new Matrix4f().rotation(new Quaternionf(mc.gameRenderer.getMainCamera().rotation()).conjugate());
-            where = "1p";
-        } else if (!ctx.firstPerson() && who != null && who.deathTime == 0 && worldFrame(ps, who, left, pt, time)) {
+        } else if (!ctx.firstPerson() && who != null && who.deathTime == 0 && worldFrame(ps, who, pt)) {
             worldView = new Matrix4f();
             onGround = true;
-            where = who instanceof Player ? "3p" : "knight";
         } else {
             handFrame(ps, ctx, left);
-            where = "hand";
         }
         PoseStack.Pose pose = ps.last();
-        if (debugLog) logAngle(pose, where, who);
 
         VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX));
         staff(vc, pose, 0, STAFF_TOP, light, overlay);
-        // the head: the open triangle on the outer side, its bar level with the shaft's top
-        ps.pushPose();
-        ps.scale(o, 1, 1);
-        extrude(vc, ps.last(), 8, 0, 5, 8, 0.5f, STAFF_TOP - 8, 1, light, overlay);
-        ps.popPose();
-
         DyedItemColor dyed = stack.get(DataComponents.DYED_COLOR);
         int tint = dyed == null ? -1 : 0xFF000000 | dyed.rgb();
+
+        // The fixed fold and medallion stay on the head when the rest of the cloth unspools.
+        ps.pushPose();
+        ps.scale(o, 1, 1);
+        extrude(vc, ps.last(), 8, 0, 8, 10, -0.5f, STAFF_TOP - 10, 1, light, overlay);
+        Vec3 acrossBar = new Vec3(RIB_W / 2.0, 0, 0);
+        for (int i = 0; i < 3; i++) {
+            float y = BAR_Y - i * SEG;
+            strip(vc, ps.last(), new Vec3(RIB_X, y, 0), new Vec3(RIB_X, y - SEG, 0),
+                    acrossBar, acrossBar, new Vec3(0, 0, 1), i, 1, tint, light, overlay);
+        }
+        ps.translate(RIB_X, RIB_Y + SEG, 0);
+        extrude(vc, ps.last(), 16, 0, 5, 5, -2.5f, -2.5f, 1, light, overlay);
+        ps.popPose();
+
         if (worldView != null) {
             Vec3 cp = mc.gameRenderer.getMainCamera().getPosition();
             Matrix4f toWorld = new Matrix4f(worldView).invert().mul(pose.pose());
-            Vec3 root = point(toWorld, o * RIB_X, STAFF_TOP, RIB_Z).add(cp);
+            Vec3 root = point(toWorld, o * RIB_X, RIB_Y, 0).add(cp);
             Vec3 out = dirOf(toWorld, o, 0, 0), fwd = dirOf(toWorld, 0, 0, 1);
             double len = toWorld.transformDirection(0, SEG, 0, new Vector3f()).length();
-            HEADS.put(who, new double[]{root.x, root.y, root.z, time});
+            HEADS.put(who, new Attachment(root, out, time));
             Rib r = rib(who, (ctx.firstPerson() ? 2 : 0) + (left ? 1 : 0));
             step(r, root, out, fwd, len, onGround ? who.level() : null, who, time, ctx.firstPerson() ? 0.35 : 1);
             if (segs > 0) {
@@ -175,15 +149,16 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
                 wps.last().pose().set(worldView);
                 wps.last().normal().set(new Matrix3f(worldView));
                 Vec3[] at = new Vec3[segs + 1];
-                for (int i = 0; i <= segs; i++) at[i] = r.p[i].subtract(cp);
-                ribbon(vc, wps, at, segs, out, fwd, len / SEG, Vec3.ZERO, tint, light, overlay);
+                for (int i = 0; i < segs; i++) at[i] = r.p[i].subtract(cp);
+                at[segs] = r.p[segs - 1].lerp(r.p[segs], strips - segs + 1).subtract(cp);
+                ribbon(vc, wps, at, segs, out, fwd, len / SEG, strips - segs + 1, Vec3.ZERO, tint, light, overlay);
             }
         } else if (segs > 0) {
             // drawn from the hand away from the world: the ribbon hangs straight down beside the shaft
-            int n = Math.min(segs, (int) (STAFF_TOP / SEG));
+            int n = segs;
             Vec3[] at = new Vec3[n + 1];
-            for (int i = 0; i <= n; i++) at[i] = new Vec3(o * RIB_X, STAFF_TOP - i * SEG, RIB_Z);
-            ribbon(vc, ps, at, n, new Vec3(o, 0, 0), new Vec3(0, 0, 1), 1, new Vec3(0, STAFF_TOP / 2, 64), tint, light, overlay);
+            for (int i = 0; i <= n; i++) at[i] = new Vec3(o * RIB_X, RIB_Y - i * SEG, 0);
+            ribbon(vc, ps, at, n, new Vec3(o, 0, 0), new Vec3(0, 0, 1), 1, 1, new Vec3(0, STAFF_TOP / 2, 64), tint, light, overlay);
         }
         ps.popPose();
     }
@@ -202,55 +177,22 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
     // where it stands
 
     /**
-     * Stands the pennant in the world beside its holder, as a standard bearer holds a staff: plumb, its foot level
-     * with their feet, at their side, as far forward as the raised arm reaches, turned with their body. In flight it
-     * slants about the grip ({@link #FLY_TILT}), eased in and out without overshoot. The pose given is thrown away (it
-     * follows the swinging arm); the arm is posed to reach the grip instead ({@link #poseArms}). False where the pose
-     * given is not in the world about the camera (a figure in a screen), so the caller keeps to the hand.
+     * ItemInHandLayer supplies the animated hand in render space. Undo the item centering and move one model
+     * texel inward and up into the fist. Keep that point and the model scale while replacing the arm's rotation
+     * with the holder's yaw and world up.
      */
-    private static boolean worldFrame(PoseStack ps, LivingEntity who, boolean left, float pt, double time) {
-        Minecraft mc = Minecraft.getInstance();
-        Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
-        Vec3 at = who.getPosition(pt);
+    private static boolean worldFrame(PoseStack ps, LivingEntity who, float pt) {
+        Matrix4f held = ps.last().pose();
+        Vector3f grip = held.transformPosition(0.5f, 7 / 16f, 9 / 16f, new Vector3f());
+        Vec3 expected = who.getPosition(pt).subtract(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition());
+        if (grip.distanceSquared((float) expected.x, (float) expected.y + who.getBbHeight() * 0.6f,
+                (float) expected.z) > 2.5f * 2.5f) return false;
+
         float yaw = Mth.rotLerp(pt, who.yBodyRotO, who.yBodyRot) * Mth.DEG_TO_RAD;
-        float scale = who.getScale();
-        double side = (left ? HAND_SIDE : -HAND_SIDE) / 16.0 * scale, fwd = HAND_FWD / 16.0 * scale;
-        double lx = Mth.cos(yaw), lz = Mth.sin(yaw), fx = -Mth.sin(yaw), fz = Mth.cos(yaw);
-        float rx = (float) (at.x + lx * side + fx * fwd - cam.x), ry = (float) (at.y - cam.y), rz = (float) (at.z + lz * side + fz * fwd - cam.z);
-        Vector3f hand = ps.last().pose().transformPosition(0.5f, 0.5f, 0.5f, new Vector3f());
-        if (hand.distanceSquared(rx, ry + GRIP / 16f * scale, rz) > 2.5f * 2.5f) return false;
-        float tilt = tilt(who, time);
-        ps.last().pose().identity().translate(rx, ry, rz).rotateY(-yaw).scale(scale / 16f)
-                .translate(0, GRIP, 0).rotateX(-tilt).translate(0, -GRIP, 0);
-        ps.last().normal().identity().rotateY(-yaw).rotateX(-tilt);
+        float unit = held.transformDirection(0, 1, 0, new Vector3f()).length() / 16f;
+        held.translation(grip).rotateY(-yaw).scale(unit).translate(0, -GRIP, 0);
+        ps.last().normal().rotationY(-yaw);
         return true;
-    }
-
-    /** Whether the holder is up in the air of their own accord: flying, gliding, or a knight on its sylph shoes. */
-    private static boolean flying(LivingEntity e) {
-        if (e instanceof Player p) return p.getAbilities().flying || p.isFallFlying();
-        return KnightMotion.flying(e);
-    }
-
-    private static final Map<LivingEntity, double[]> TILTS = new WeakHashMap<>();
-
-    /** The slant of the holder's pennant: a critically damped spring toward {@link #FLY_TILT} in flight, 0 otherwise. */
-    private static float tilt(LivingEntity who, double time) {
-        double goal = flying(who) ? FLY_TILT : 0;
-        double[] s = TILTS.get(who);
-        if (s == null || time < s[2] || time - s[2] > 20) {
-            TILTS.put(who, new double[]{goal, 0, time});
-            return (float) goal;
-        }
-        double dt = time - s[2];
-        int n = (int) Math.min(40, Math.ceil(dt / 0.25));
-        double h = n == 0 ? 0 : dt / n, om = 0.2;
-        for (int i = 0; i < n; i++) {
-            s[1] += (om * om * (goal - s[0]) - 2 * om * s[1]) * h;
-            s[0] += s[1] * h;
-        }
-        s[2] = time;
-        return (float) s[0];
     }
 
     /**
@@ -265,8 +207,6 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
             float f1 = -(player.walkDist + f * pt);
             float f2 = Mth.lerp(pt, player.oBob, player.bob);
             m.translate(Mth.sin(f1 * Mth.PI) * f2 * 0.5f, -Math.abs(Mth.cos(f1 * Mth.PI) * f2), 0);
-            m.rotateZ(Mth.sin(f1 * Mth.PI) * f2 * 3.0f * Mth.DEG_TO_RAD);
-            m.rotateX(Math.abs(Mth.cos(f1 * Mth.PI - 0.2f) * f2) * 5.0f * Mth.DEG_TO_RAD);
         }
         float k = 0.020f;
         m.translate(left ? -0.56f : 0.56f, -0.95f, -1.0f);
@@ -300,19 +240,8 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
             ModelPart arm = side == HumanoidArm.LEFT ? left : right;
             arm.xRot = ARM_X;
             arm.yRot = 0;
-            arm.zRot = armZ(side == HumanoidArm.LEFT);
+            arm.zRot = side == HumanoidArm.LEFT ? -ARM_Z : ARM_Z;
         }
-    }
-
-    private static void logAngle(PoseStack.Pose pose, String where, LivingEntity who) {
-        int tick = debugTick;
-        String key = where + (who == null ? "" : who.getId());
-        Integer last = LOGGED.get(key);
-        if (last != null && last == tick) return;
-        LOGGED.put(key, tick);
-        Vector3f d = pose.pose().transformDirection(0, 1, 0, new Vector3f()).normalize();
-        double deg = Math.toDegrees(Math.acos(Mth.clamp(d.y, -1, 1)));
-        WitchsAtelier.LOGGER.info("[pennantdbg] t={} where={} angle={}", tick, where, String.format(java.util.Locale.ROOT, "%.2f", deg));
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -347,7 +276,7 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
     private static void step(Rib r, Vec3 root, Vec3 out, Vec3 fwd, double len, Level level, LivingEntity who, double time, double airScale) {
         Vec3 behind = new Vec3(-fwd.x, 0, -fwd.z);
         behind = behind.lengthSqr() < 1e-6 ? new Vec3(0, 0, 1) : behind.normalize();
-        if (Double.isNaN(r.t) || time < r.t || time - r.t > 10 || Math.abs(r.len - len) > 1e-5 || r.lastRoot.distanceToSqr(root) > 9) {
+        if (Double.isNaN(r.t) || time < r.t - 1 || time - r.t > 10 || Math.abs(r.len - len) > 1e-5 || r.lastRoot.distanceToSqr(root) > 9) {
             r.t = time;
             r.len = len;
             r.lastRoot = root;
@@ -491,26 +420,20 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
         return new double[]{wx * 0.05 * gust, 0, wz * 0.05 * gust};
     }
 
-    /**
-     * Draws the ribbon through the points {@code at} (in the pose's space): {@code n} rigid strips, each its own three
-     * texel rows, the width kept along {@code out} (or {@code fwd} where a strip runs along {@code out}), the face lit
-     * from the side {@code eye} sees; the glyph disc on the first strip and the end ring after the last.
-     */
-    private static void ribbon(VertexConsumer vc, PoseStack ps, Vec3[] at, int n, Vec3 out, Vec3 fwd, double texel, Vec3 eye,
+    /** Draws the spring chain with shared edges, including when the cloth folds around a joint. */
+    private static void ribbon(VertexConsumer vc, PoseStack ps, Vec3[] at, int n, Vec3 out, Vec3 fwd, double texel, double lastFraction, Vec3 eye,
                                int tint, int light, int overlay) {
+        double half = RIB_W * texel / 2;
+        Frame start = frame(at[0], at[1], out, fwd, eye);
         for (int i = 0; i < n; i++) {
-            int tile = i == 0 ? TILE_FOLD : i == n - 1 ? TILE_CUFF : 1 + i % 2;
-            Frame f = frame(at[i], at[i + 1], out, fwd, eye);
-            strip(vc, ps.last(), at[i], at[i + 1], f.w.scale(RIB_W / 2.0 * texel), f.n, tile, tint, light, overlay);
-            if (i == 0) {
-                // the glyph disc, a little under the bar
-                sprite(vc, ps, at[i].add(f.d.scale(4.5 * texel)), f, texel, 16, 0, 4, 4, -2, -2, 0.5f, light, overlay);
-            }
-            if (i == n - 1) {
-                // the end: the ring and its spike, hanging on from the cuff
-                sprite(vc, ps, at[i + 1], f, texel, 24, 0, 7, 10, -3.5f, -10, 1, light, overlay);
-            }
+            Frame end = frame(at[i], at[Math.min(n, i + 2)], start.w, fwd, eye);
+            int tile = i == n - 1 ? TILE_CUFF : 1 + i % 2;
+            double rows = i == n - 1 ? lastFraction : 1;
+            Vec3 across = i == 0 ? out : start.w;
+            strip(vc, ps.last(), at[i], at[i + 1], across.scale(half), end.w.scale(half), end.n, tile, rows, tint, light, overlay);
+            start = end;
         }
+        sprite(vc, ps, at[n], start, texel * Math.min(1, n - 1 + lastFraction), 24, 0, 5, 8, -2.5f, -8, 1, light, overlay);
     }
 
     /** A strip's own axes: along it, across it (its width), and its face toward the eye. */
@@ -529,9 +452,10 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
         return new Frame(d, w, nn);
     }
 
-    private static void strip(VertexConsumer vc, PoseStack.Pose p, Vec3 a, Vec3 b, Vec3 hw, Vec3 n, int tile, int tint, int light, int overlay) {
-        float u0 = RIB_U * T, u1 = (RIB_U + RIB_W) * T, v0 = tile * 3 * T, v1 = (tile * 3 + 3) * T;
-        Vec3 al = a.subtract(hw), ar = a.add(hw), bl = b.subtract(hw), br = b.add(hw);
+    private static void strip(VertexConsumer vc, PoseStack.Pose p, Vec3 a, Vec3 b, Vec3 aw, Vec3 bw,
+                              Vec3 n, int tile, double rows, int tint, int light, int overlay) {
+        float u0 = RIB_U * T, u1 = (RIB_U + RIB_W) * T, v0 = tile * 3 * T, v1 = (float) ((tile + rows) * 3 * T);
+        Vec3 al = a.subtract(aw), ar = a.add(aw), bl = b.subtract(bw), br = b.add(bw);
         float nx = (float) n.x, ny = (float) n.y, nz = (float) n.z;
         vc.addVertex(p, (float) al.x, (float) al.y, (float) al.z).setColor(tint).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(p, nx, ny, nz);
         vc.addVertex(p, (float) bl.x, (float) bl.y, (float) bl.z).setColor(tint).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(p, nx, ny, nz);
@@ -565,42 +489,43 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
     public static void ribbonAlong(VertexConsumer vc, PoseStack ps, List<Vec3> path, List<Vec3> across, double upTo, double width,
                                    Vec3 eye, int tint, int light) {
         int overlay = net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY;
-        double run = 0;
-        int last = -1;
-        for (int i = 1; i < path.size(); i++) {
-            double seg = path.get(i).distanceTo(path.get(i - 1));
-            if (run + seg > upTo) break;
-            run += seg;
-            last = i;
-        }
-        if (last < 1) return;
+        if (upTo < 1e-5 || path.size() < 2) return;
         double texel = width / RIB_W;
-        // each point's own width direction (square to the path there), so neighbouring strips share their edges
-        Vec3[] hw = new Vec3[last + 1];
-        Vec3[] tg = new Vec3[last + 1];
-        for (int i = 0; i <= last; i++) {
-            Vec3 t = path.get(Math.min(last, i + 1)).subtract(path.get(Math.max(0, i - 1)));
-            t = t.lengthSqr() < 1e-12 ? new Vec3(0, -1, 0) : t.normalize();
-            Vec3 w = across.get(i).subtract(t.scale(across.get(i).dot(t)));
-            if (w.lengthSqr() < 1e-6) w = t.cross(new Vec3(0, 1, 0));
-            if (w.lengthSqr() < 1e-6) w = new Vec3(1, 0, 0);
-            tg[i] = t;
-            hw[i] = w.normalize().scale(width / 2);
-        }
-        for (int i = 1; i <= last; i++) {
+        double cuff = Math.max(0, upTo - width);
+        Vec3 previous = path.getFirst();
+        Frame start = frame(previous, path.get(1), across.getFirst(), new Vec3(0, 1, 0), eye);
+        double drawn = 0, run = 0;
+        int i = 1;
+        while (drawn < upTo && i < path.size()) {
+            double next = drawn < cuff ? Math.min(cuff, drawn + width) : upTo;
             Vec3 a = path.get(i - 1), b = path.get(i);
-            Vec3 n = tg[i].cross(hw[i]).normalize();
-            if (n.dot(eye.subtract(b)) < 0) n = n.reverse();
-            int tile = i == last ? TILE_CUFF : 1 + (i / 2) % 2;
-            float u0 = RIB_U * T, u1 = (RIB_U + RIB_W) * T, v0 = tile * 3 * T, v1 = (tile * 3 + 3) * T;
-            PoseStack.Pose p = ps.last();
-            float nx = (float) n.x, ny = (float) n.y, nz = (float) n.z;
-            Vec3 al = a.subtract(hw[i - 1]), ar = a.add(hw[i - 1]), bl = b.subtract(hw[i]), br = b.add(hw[i]);
-            vc.addVertex(p, (float) al.x, (float) al.y, (float) al.z).setColor(tint).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(p, nx, ny, nz);
-            vc.addVertex(p, (float) bl.x, (float) bl.y, (float) bl.z).setColor(tint).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(p, nx, ny, nz);
-            vc.addVertex(p, (float) br.x, (float) br.y, (float) br.z).setColor(tint).setUv(u1, v1).setOverlay(overlay).setLight(light).setNormal(p, nx, ny, nz);
-            vc.addVertex(p, (float) ar.x, (float) ar.y, (float) ar.z).setColor(tint).setUv(u1, v0).setOverlay(overlay).setLight(light).setNormal(p, nx, ny, nz);
-            if (i == last) sprite(vc, ps, b, new Frame(tg[i], hw[i].normalize(), n), texel, 24, 0, 7, 10, -3.5f, -10, 1, light, overlay);
+            double length = a.distanceTo(b);
+            if (length < 1e-8 || run + length < next - 1e-8) {
+                run += length;
+                i++;
+                continue;
+            }
+
+            double u = Mth.clamp((next - run) / length, 0, 1);
+            Vec3 at = a.lerp(b, u);
+            Vec3 tangent = b.subtract(a);
+            if (i + 1 < path.size()) tangent = tangent.lerp(path.get(i + 1).subtract(b), u);
+            Vec3 acrossTip = across.get(i - 1).lerp(across.get(i), u);
+            Frame end = frame(at, at.add(tangent), acrossTip, start.w, eye);
+            int tile = drawn >= cuff ? TILE_CUFF : 1;
+            Vec3 acrossStart = drawn == 0 ? across.getFirst().normalize() : start.w;
+            if (end.w.dot(acrossStart) < 0) end = new Frame(end.d, end.w.reverse(), end.n);
+            strip(vc, ps.last(), previous, at, acrossStart.scale(width / 2), end.w.scale(width / 2), end.n,
+                    tile, (next - drawn) / width, tint, light, overlay);
+            drawn = next;
+            previous = at;
+            start = end;
+        }
+
+        if (drawn > 0) {
+            // Deploy the fittings smoothly while the first few rows come off the head.
+            double extension = Math.min(1, drawn / width);
+            sprite(vc, ps, previous, start, texel * extension, 24, 0, 5, 8, -2.5f, -8, 1, light, overlay);
         }
     }
 

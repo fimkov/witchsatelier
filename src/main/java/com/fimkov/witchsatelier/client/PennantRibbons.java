@@ -29,7 +29,7 @@ import java.util.List;
 public final class PennantRibbons {
     private PennantRibbons() {}
 
-    private static final int UNFURL = 7, REWIND = 10, MISS = 18;
+    private static final int TUCK = 4, UNFURL = 10, REWIND = 11, MISS = 23;
     /** The ribbon's width: three texels. */
     private static final float WIDTH = 3 / 16f;
 
@@ -49,15 +49,27 @@ public final class PennantRibbons {
     /** How much of this one's pennant ribbon is out (0 to 1) at {@code now} (game time with the partial tick). */
     public static float out(int caster, double now) {
         float most = 0;
-        for (Ribbon r : RIBBONS) if (r.caster == caster) most = Math.max(most, (float) shown(r, now - r.start));
+        for (Ribbon r : RIBBONS) {
+            if (r.caster != caster) continue;
+            double age = now - r.start;
+            most = Math.max(most, (float) Math.min(ease(age / TUCK), ease((life(r) - age) / TUCK)));
+        }
         return most;
     }
 
-    /** The share of the ribbon's way that is out at this age: unspooling, held, winding back in. */
+    private static double life(Ribbon r) {
+        return r.target >= 0 ? r.hold : MISS;
+    }
+
+    /** The flying ribbon comes out after the slack gathers and winds in before it drops back down. */
     private static double shown(Ribbon r, double age) {
-        double life = r.target >= 0 ? r.hold : MISS;
-        if (age < 0 || age > life) return 0;
-        return Math.min(Mth.clamp(age / UNFURL, 0, 1), Mth.clamp((life - age) / REWIND, 0, 1));
+        double launch = r.target >= 0 ? UNFURL : UNFURL * 0.6;
+        return Math.min(ease((age - TUCK) / launch), ease((life(r) - TUCK - age) / REWIND));
+    }
+
+    private static double ease(double x) {
+        x = Mth.clamp(x, 0, 1);
+        return x * x * (3 - 2 * x);
     }
 
     static void onRenderLevel(RenderLevelStageEvent e) {
@@ -81,12 +93,14 @@ public final class PennantRibbons {
     private static boolean draw(VertexConsumer vc, PoseStack ps, Minecraft mc, Ribbon r, double now, float pt, Vec3 cam) {
         double age = now - r.start;
         boolean hit = r.target >= 0;
-        double life = hit ? r.hold : MISS;
-        if (age > life || age < -5) return false;
+        if (age > life(r) || age < -5) return false;
+        double extension = shown(r, age);
+        if (extension <= 0) return true;
 
         Entity caster = mc.level.getEntity(r.caster);
-        Vec3 from = caster == null ? r.last[0] : PennantItemRenderer.head(caster, now);
-        if (from == null && caster != null) from = tip(mc, caster, pt);
+        var attachment = caster == null ? null : PennantItemRenderer.attachment(caster, now);
+        Vec3 from = attachment == null ? r.last[0] : attachment.position();
+        if (attachment == null && caster != null) from = tip(mc, caster, pt);
         if (from == null) from = r.end;
         r.last[0] = from;
         Entity target = hit ? mc.level.getEntity(r.target) : null;
@@ -96,29 +110,39 @@ public final class PennantRibbons {
 
         List<Vec3> path = new ArrayList<>();
         List<Vec3> across = new ArrayList<>();
-        double tw = now * 0.35;
+        double phase = Math.max(0, age - TUCK);
         if (hit) {
             float bw = target != null ? target.getBbWidth() : 0.6f, bh = target != null ? target.getBbHeight() : 1.8f;
             double rad = bw * 0.62 + 0.1;
             Vec3 toCaster = from.subtract(at).multiply(1, 0, 1);
             double a0 = Math.atan2(toCaster.z, toCaster.x);
             Vec3 first = at.add(Math.cos(a0) * rad, bh * 0.78, Math.sin(a0) * rad);
-            stream(path, across, from, first, now, 34);
+            stream(path, across, from, first, phase, 34);
             int turns = 3, steps = 72;
             for (int i = 1; i <= steps; i++) {
                 double s = (double) i / steps;
                 double a = a0 + s * turns * Math.PI * 2;
-                double y = bh * (0.78 - 0.62 * s) + 0.03 * Math.sin(a * 2 + tw);
+                double y = bh * (0.78 - 0.62 * s);
                 path.add(at.add(Math.cos(a) * rad, y, Math.sin(a) * rad));
                 across.add(new Vec3(0, 1, 0));
             }
         } else {
-            stream(path, across, from, r.end, now, 40);
+            stream(path, across, from, r.end, phase, 40);
+        }
+
+        if (attachment != null) {
+            Vec3 bar = attachment.across();
+            for (int i = 0; i < across.size(); i++) {
+                double blend = ease(path.get(i).distanceTo(from) / 0.65);
+                if (blend >= 1 && i > 0) break;
+                Vec3 w = across.get(i);
+                across.set(i, bar.lerp(bar.dot(w) < 0 ? w.reverse() : w, blend));
+            }
         }
 
         double total = 0;
         for (int i = 1; i < path.size(); i++) total += path.get(i).distanceTo(path.get(i - 1));
-        double head = total * shown(r, age);
+        double head = total * extension;
         int packed = LevelRenderer.getLightColor(mc.level, BlockPos.containing(at.add(0, 1, 0)));
         int light = LightTexture.pack(Math.max(LightTexture.block(packed), 9), LightTexture.sky(packed));
         PennantItemRenderer.ribbonAlong(vc, ps, path, across, head, WIDTH * scale, cam, tint(caster), light);
@@ -136,7 +160,7 @@ public final class PennantRibbons {
         return -1;
     }
 
-    private static void stream(List<Vec3> path, List<Vec3> across, Vec3 from, Vec3 to, double now, int steps) {
+    private static void stream(List<Vec3> path, List<Vec3> across, Vec3 from, Vec3 to, double age, int steps) {
         Vec3 d = to.subtract(from);
         double len = d.length();
         Vec3 dir = len < 1e-4 ? new Vec3(0, 0, 1) : d.scale(1 / len);
@@ -144,16 +168,17 @@ public final class PennantRibbons {
         if (side.lengthSqr() < 1e-6) side = new Vec3(1, 0, 0);
         side = side.normalize();
         Vec3 up = side.cross(dir).normalize();
+        // A broad bend follows the release, then damps out while the quarry is held.
+        double spring = (1 - Math.exp(-age / 2)) * Math.exp(-age / 13);
         for (int i = 0; i <= steps; i++) {
             double s = (double) i / steps;
             double env = Math.sin(Math.PI * s);
             Vec3 p = from.add(d.scale(s))
-                    .add(up.scale(env * Math.min(1.6, len * 0.12)))
-                    .add(side.scale(env * 0.35 * Math.sin(s * 9 - now * 0.5)))
-                    .add(up.scale(env * 0.18 * Math.sin(s * 13 - now * 0.7)));
+                    .add(up.scale(env * Math.min(1.0, len * 0.13)))
+                    .add(side.scale(env * spring * 0.55 * Math.sin(s * 5 - age * 0.24)));
             path.add(p);
-            double turn = 1.1 * Math.sin(s * 5 - now * 0.3);
-            across.add(side.scale(Math.cos(turn)).add(up.scale(Math.sin(turn))));
+            double turn = s * Math.PI / 2;
+            across.add(side.scale(Math.cos(turn)).add(new Vec3(0, Math.sin(turn), 0)));
         }
     }
 

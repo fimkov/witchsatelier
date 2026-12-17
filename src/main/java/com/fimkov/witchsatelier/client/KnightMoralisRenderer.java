@@ -117,27 +117,16 @@ public class KnightMoralisRenderer extends HumanoidMobRenderer<KnightMoralisEnti
             rightArm.xRot += 0.15f * recoil;
             leftArm.xRot += 0.15f * recoil;
 
-            // the binding light: the pennant hand points at the quarry
+            // The free hand leads the binding while the pennant stays in its grip.
             s.goal[KnightMotion.BIND] = e.bindPose > 0 ? Math.min(1, e.bindPose / 6f) : 0;
-            float bind = Mth.clamp(p[KnightMotion.BIND], 0, 1.1f);
-            if (bind > 0.001f) {
-                leftArm.xRot = Mth.lerp(bind, leftArm.xRot, -1.5f + head.xRot);
-                leftArm.yRot = Mth.lerp(bind, leftArm.yRot, 0.1f + head.yRot);
-                leftArm.zRot = Mth.lerp(Math.min(1, bind), leftArm.zRot, 0);
-                body.xRot += 0.06f * bind;
-            }
+            float bind = Mth.clamp(p[KnightMotion.BIND], 0, 1);
+            ModelPart free = e.isLeftHanded() ? leftArm : rightArm;
+            free.xRot = Mth.lerp(bind, free.xRot, -1.35f + head.xRot);
+            free.yRot = Mth.lerp(bind, free.yRot, head.yRot);
+            free.zRot *= 1 - bind;
 
             cast(e, s, pt);
-
-            // the pennant hand stays on the staff, which stands plumb beside the knight (PennantItemRenderer), except
-            // while it points the binding light
-            float hold = 1 - Math.min(1, bind);
-            if (hold > 0 && e.getOffhandItem().getItem() instanceof com.fimkov.witchsatelier.item.artifact.CapturePennantItem) {
-                ModelPart arm = e.isLeftHanded() ? rightArm : leftArm;
-                arm.xRot = Mth.lerp(hold, arm.xRot, com.fimkov.witchsatelier.client.PennantItemRenderer.ARM_X);
-                arm.yRot = Mth.lerp(hold, arm.yRot, 0);
-                arm.zRot = Mth.lerp(hold, arm.zRot, com.fimkov.witchsatelier.client.PennantItemRenderer.armZ(!e.isLeftHanded()));
-            }
+            PennantItemRenderer.poseArms(e, rightArm, leftArm);
 
             if (e.deathTime > 0) {
                 float d = Math.min(1, (e.deathTime + pt) / 10f);
