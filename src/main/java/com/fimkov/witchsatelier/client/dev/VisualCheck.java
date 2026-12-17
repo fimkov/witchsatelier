@@ -828,6 +828,7 @@ public final class VisualCheck {
         // items exist only once registration is over, after init() ran in the mod's constructor
         SHOTS.addAll(ItemShots.shots());
         SHOTS.addAll(KnightShots.shots());
+        SHOTS.addAll(PennantShots.shots());
         SHOTS.addAll(MiningShots.shots());
         SHOTS.addAll(BookShots.shots());
         SHOTS.addAll(BookAnimShots.shots());
