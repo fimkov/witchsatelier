@@ -224,6 +224,51 @@ public final class ActiveSpell {
     /** Set for glyphs cast from a page drawn mostly in blood ink; glyphs on a surface are judged by their own strokes. */
     public boolean bloodInk;
 
+    /**
+     * Set for glyphs on blocks, plates and gear: if such a glyph is a lasting combat spell ({@link SpellKind}), it works
+     * for {@link SpellKind#activeTicks}, rests (dimmed) for {@link SpellKind#cooldownTicks} and then works again.
+     */
+    public boolean cycles;
+    /** Ticks this combat glyph has worked since it last rested, and ticks of rest it has left. */
+    private int burst, coolLeft;
+    /** For tests: a burst and a rest of this many ticks in place of the server's settings (0 keeps them). */
+    public int burstTicks, restTicks;
+
+    /** Whether this combat glyph is resting between bursts. */
+    public boolean cooling() {
+        return coolLeft > 0;
+    }
+
+    /** Ticks of rest this combat glyph has left; 0 while it works. */
+    public int restLeft() {
+        return coolLeft;
+    }
+
+    /** Whether this spell is held to bursts and rests now: a lasting combat glyph on a block, plate or gear. */
+    public boolean limited() {
+        return cycles && SpellKind.limited() && (program.duration() >= SpellCompiler.WHILE_WHOLE || program.has(SpellProgram.TREAD))
+                && SpellKind.combat(program);
+    }
+
+    /** The burst is over: the glyph lets go of what it holds and rests, dimmed, until it can work again. */
+    private void rest(ServerLevel level) {
+        burst = 0;
+        if (program.has(SpellProgram.TREAD) && !handheld) {
+            sprung = false;
+            unpressed = 0;
+            lastPressed = false;
+        }
+        pause(level);
+        birds.clear();
+        int cool = restTicks > 0 ? restTicks : SpellKind.cooldownTicks();
+        if (cool <= 0) return;
+        coolLeft = cool;
+        onShipBlocks(() -> GlyphService.cooling(level, this, cool));
+    }
+
+    /** The water a Tidal Ring has poured (see {@link Flood}); null for any other spell. */
+    private Flood flood;
+
     /** Set while a Glyph Plate riding a moving Create contraption keeps this spell going (see {@link #follow}). */
     private boolean moving;
     /** The middle of that plate's face when the spell last followed it. */
@@ -367,6 +412,11 @@ public final class ActiveSpell {
             releaseAt = 0;
             onShipBlocks(() -> GlyphService.released(level, this));
         }
+        if (coolLeft > 0) {
+            if (--coolLeft > 0) return true;
+            onShipBlocks(() -> GlyphService.ready(level, this));
+            return true;
+        }
         if (program.has(SpellProgram.TREAD) && !handheld) {
             boolean pressed = pressed(level);
             if (!sprung) {
@@ -416,6 +466,10 @@ public final class ActiveSpell {
         for (SpellProgram l : layers) { fire |= l.element() == Sigil.FIRE; water |= l.element() == Sigil.WATER; }
         if (fire && water) steam(level);
         if (program.birds() > 0) birds(level);
+        if (limited() && ++burst >= (burstTicks > 0 ? burstTicks : SpellKind.activeTicks())) {
+            rest(level);
+            return true;
+        }
         if (--ticksLeft > 0) return true;
 
         if (program.has(SpellProgram.TREAD) && !handheld) {
@@ -798,7 +852,11 @@ public final class ActiveSpell {
     private void spill(ServerLevel level) {
         SpellProgram p = program;
         if (p.has(SpellProgram.SANDSTORM)) { sandstorm(level); return; }
-        if (p.element() == Sigil.WATER) { waterWave(level); return; }
+        if (p.element() == Sigil.WATER) {
+            if (floods()) flood(level);
+            else waterWave(level);
+            return;
+        }
         double r = 1.5 + p.radius() * 1.2 + p.power() * 0.05;
         fxLength = (float) r;
         Vec3 o = p.origin();
@@ -1734,6 +1792,48 @@ public final class ActiveSpell {
             level.destroyBlock(front, true);
         }
         GlyphService.washArea(level, at, 0.8, strokes);
+    }
+
+    /**
+     * Whether this is a Tidal Ring that floods: Spilling Water mended by a band of Repetition, drawn on a block that stays
+     * put, while the server lets the flood reach anywhere ({@link Flood#radius}).
+     */
+    private boolean floods() {
+        return mending && plane != null && !handheld && !worn && !moving && Flood.radius() > 0;
+    }
+
+    /**
+     * Tidal Ring: water wells up out of the ring without a break and pours out as real water, filling the ground round it
+     * lowest first, out to {@link Flood#radius} and at most {@link Flood#cap} sources. It keeps pouring for as long as the
+     * glyph is whole, filling again what is taken away; rubbed out, it stops, and the water it poured stays.
+     */
+    private void flood(ServerLevel level) {
+        SpellProgram p = program;
+        Vec3 o = p.origin(), n = p.normal();
+        if (flood == null) flood = new Flood(BlockPos.containing(o.add(n.scale(0.5))), Flood.radius(), Flood.cap());
+        fxLength = (float) Math.max(p.radius(), flood.reach());
+        // the welling: a steady spring of drops out of the ring, never a pulse
+        for (int i = 0; i < 5; i++) {
+            Vec3 at = o.add(ring(p, level.random.nextDouble() * Math.PI * 2).scale(level.random.nextDouble() * p.radius() * 0.6));
+            Vec3 v = n.scale(0.22 + level.random.nextDouble() * 0.18).add(level.random.nextGaussian() * 0.06, 0, level.random.nextGaussian() * 0.06);
+            level.sendParticles(ElementLook.droplet(), at.x, at.y + 0.1, at.z, 0, v.x, v.y, v.z, 1);
+        }
+        if (age % 2 == 0) level.sendParticles(ElementLook.spray(), o.x, o.y + 0.4, o.z, 2, p.radius() * 0.3, 0.15, p.radius() * 0.3, 0.01);
+        if (age == 1 || age % 40 == 0) level.playSound(null, o.x, o.y, o.z, ModSounds.WATER_RUSH.get(), SoundSource.BLOCKS, 0.7f, 0.8f + level.random.nextFloat() * 0.1f);
+        if (age % 40 == 0) flood.refill(level);
+        List<BlockPos> poured = flood.pour(level, at -> mayChange(level, at, false), Flood.PER_TICK);
+        for (BlockPos at : poured) {
+            level.sendParticles(Drawn.splash(), at.getX() + 0.5, at.getY() + 0.6, at.getZ() + 0.5, 2, 0.3, 0.05, 0.3, 0.05);
+        }
+        if (!poured.isEmpty() && age % 6 == 0) {
+            BlockPos at = poured.get(poured.size() - 1);
+            level.playSound(null, at, SoundEvents.WATER_AMBIENT, SoundSource.BLOCKS, 0.5f, 1f);
+        }
+    }
+
+    /** How many water sources this spell's flood holds (for tests); 0 when it is no flood. */
+    public int flooded() {
+        return flood == null ? 0 : flood.size();
     }
 
     private void waterWave(ServerLevel level) {

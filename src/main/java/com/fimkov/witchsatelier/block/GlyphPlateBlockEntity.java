@@ -55,6 +55,8 @@ public class GlyphPlateBlockEntity extends BlockEntity {
     private boolean woke;
     /** The glow colour of the running spell for the renderer, 0 when dark. */
     private int color;
+    /** A combat glyph resting between bursts: drawn dimly lit (see {@link ActiveSpell#cycles}). */
+    private boolean cooling;
 
     private ActiveSpell spell;
     private int retry;
@@ -69,6 +71,10 @@ public class GlyphPlateBlockEntity extends BlockEntity {
 
     public int color() {
         return color;
+    }
+
+    public boolean cooling() {
+        return cooling;
     }
 
     public ActiveSpell spell() {
@@ -148,7 +154,11 @@ public class GlyphPlateBlockEntity extends BlockEntity {
             return;
         }
         if ((sl.getGameTime() + worldPosition.asLong()) % 4 == 0) {
-            boolean shining = !spell.waiting();
+            if (spell.cooling() != cooling) {
+                cooling = spell.cooling();
+                sync();
+            }
+            boolean shining = !spell.waiting() && !cooling;
             show(state, shining, shining ? lightOf(spell.program) : 0);
         }
     }
@@ -200,6 +210,7 @@ public class GlyphPlateBlockEntity extends BlockEntity {
         ActiveSpell s = GlyphService.startSpell(sl, plane, program, owner, false);
         s.frame = frame;
         s.onPlate = true;
+        s.cycles = true;
         s.quiet = woke;
         s.bloodInk = PageService.inBlood(page, r);
         s.ringRadius = r.ring().radius() * PageKind.PLATE.scale;
@@ -216,6 +227,7 @@ public class GlyphPlateBlockEntity extends BlockEntity {
         if (spell != null && level instanceof ServerLevel sl) GlyphService.stop(sl, spell);
         spell = null;
         color = 0;
+        cooling = false;
         if (level != null && !level.isClientSide) show(getBlockState(), false, 0);
     }
 
@@ -253,6 +265,7 @@ public class GlyphPlateBlockEntity extends BlockEntity {
         tag.putBoolean("spent", spent);
         tag.putBoolean("woke", woke);
         tag.putInt("color", color);
+        tag.putBoolean("cooling", cooling);
     }
 
     @Override
@@ -265,6 +278,7 @@ public class GlyphPlateBlockEntity extends BlockEntity {
         spent = saved.spent();
         woke = saved.woke();
         color = tag.getInt("color");
+        cooling = tag.getBoolean("cooling");
     }
 
     /**

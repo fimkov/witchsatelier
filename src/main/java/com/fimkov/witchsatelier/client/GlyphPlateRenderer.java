@@ -35,14 +35,16 @@ public class GlyphPlateRenderer implements BlockEntityRenderer<GlyphPlateBlockEn
         if (be.page().isEmpty()) return;
         GlyphPlateBlock.Frame f = GlyphPlateBlock.frame(state);
         Vec3 c = GlyphPlateBlock.faceCenter(be.getBlockPos(), state).subtract(Vec3.atLowerCornerOf(be.getBlockPos()));
-        boolean lit = state.getValue(GlyphPlateBlock.LIT) && be.color() != 0;
+        // a cooling combat glyph keeps a faint glow: dimmed, not dark
+        boolean cooling = be.cooling() && be.color() != 0;
+        boolean lit = (state.getValue(GlyphPlateBlock.LIT) && be.color() != 0) || cooling;
         double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + be.getBlockPos().asLong());
         float s = (float) GlyphPlateBlock.DRAW_SCALE;
         float w = (float) (PageService.PAGE_INK * s);
 
         Matrix4f m = ps.last().pose();
-        int glowArgb = withAlpha(be.color(), (int) (40 + 40 * breath));
-        double coreT = 0.55 + 0.25 * breath;
+        int glowArgb = withAlpha(be.color(), cooling ? (int) (6 + 10 * breath) : (int) (40 + 40 * breath));
+        double coreT = cooling ? 0.12 + 0.08 * breath : 0.55 + 0.25 * breath;
         // at rest, the glyph's lines are worked out once and kept: drawn from the graphics card after the pass's block
         // entities, or (where that cannot be) copied into this buffer; while the half swings they are drawn afresh
         boolean resting = PlateFlap.resting(be);

@@ -890,10 +890,12 @@ public final class GlyphService {
             WindowwayService.restrung(level, running);
             harden(running, r, ink);
             setStates(level, running.strokes, StrokeState.ACTIVE, ElementLook.color(program.element(), program.centerSign()), running.ticksLeft);
+            if (running.cooling()) cooling(level, running, running.restLeft());
             result = running;
         } else {
             UUID who = player != null ? player.getUUID() : authorOf(focus);
             ActiveSpell spell = new ActiveSpell(nextSpellId++, plane, ids, who, program);
+            spell.cycles = true;
             spell.windowMark = mark;
             spell.quiet = quiet;
             spell.ringRadius = r.ring().radius();
@@ -951,6 +953,22 @@ public final class GlyphService {
         }
     }
 
+    /** Marks a resting combat glyph's ink (see {@link ActiveSpell#cycles}): drawn dim, brightening as the rest runs out. */
+    public static final int COOLING = 0x02000000;
+
+    /** A combat glyph's burst is over: its ink dims for the {@code ticks} it rests. */
+    public static void cooling(ServerLevel level, ActiveSpell spell, int ticks) {
+        setStates(level, spell.strokes, StrokeState.ACTIVE, (litColor(spell.program) & 0xFFFFFF) | COOLING, ticks);
+    }
+
+    /** A combat glyph has rested: it lights up again, as when it was first cast (a snare sets itself again). */
+    public static void ready(ServerLevel level, ActiveSpell spell) {
+        if (spell.program.has(SpellProgram.TREAD)) setStates(level, spell.strokes, StrokeState.ACTIVE, litColor(spell.program) | ARMED, 0);
+        else setStates(level, spell.strokes, StrokeState.ACTIVE, litColor(spell.program), spell.ticksLeft);
+        Vec3 o = spell.program.origin();
+        level.playSound(null, o.x, o.y, o.z, net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_CHIME, net.minecraft.sounds.SoundSource.BLOCKS, 0.6f, 1.3f);
+    }
+
     private static List<ActiveSpell> chainOf(ServerLevel level, ActiveSpell spell) {
         Map<Long, ActiveSpell> spells = ACTIVE.get(level.dimension());
         List<ActiveSpell> out = new ArrayList<>();
@@ -992,6 +1010,7 @@ public final class GlyphService {
                 SpellProgram program = compileFound(level, plane, next);
                 if (program == null) continue;
                 ActiveSpell spell = new ActiveSpell(nextSpellId++, plane, ids, player != null ? player.getUUID() : first.caster, program);
+                spell.cycles = true;
                 harden(spell, next.reading(), inkOf(next, next.reading().usedStrokes()));
                 spell.chain = first.id;
                 spell.hop = (Integer) q[2] + 1;
@@ -1128,7 +1147,7 @@ public final class GlyphService {
                 alive = false;
             }
             if (!alive && spells.containsKey(s.id)) stopSpell(level, s, true);
-            if (alive && s.waiting()) {
+            if (alive && (s.waiting() || s.cooling())) {
                 if (!s.fxOff) sendFx(level, s, 0);
                 s.fxOff = true;
                 continue;

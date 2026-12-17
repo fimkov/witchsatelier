@@ -395,6 +395,7 @@ public final class GearGlyphs {
             return null;
         }
         ActiveSpell s = GlyphService.startSpell(level, null, program, p, true);
+        s.cycles = true;
         s.keepWhile = e -> e == p && glyphed(p, slot) == st && pageOf(st) == page;
         Set<Integer> proven = PROVEN.computeIfAbsent(p.getUUID(), k -> new HashSet<>());
         s.quiet = !proven.add(System.identityHashCode(page) ^ page.strokes().size());

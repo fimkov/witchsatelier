@@ -176,6 +176,12 @@ public final class GlyphRenderer {
                 case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, OFFSET, worn, s.id(), s.ink().color);
                 case SPENT -> drawInk(vc, pose, cam, plane, uv, s.size(), w, SPENT, OFFSET, worn, s.id(), SPENT);
                 case ACTIVE -> {
+                    if ((s.color() >>> 24 & 0xFF) == 2) {
+                        double rest = resting(en, time), breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
+                        drawStroke(vc, pose, cam, plane, uv, s.size(), w * 2.6f, withAlpha(s.color() & 0xFFFFFF, (int) ((4 + 6 * breath) + 34 * rest * rest)), OFFSET * 0.6);
+                        drawStroke(vc, pose, cam, plane, uv, s.size(), w, withAlpha(mix(s.ink().color, s.color() & 0xFFFFFF, 0.06 + 0.3 * rest), 255), OFFSET * 1.4);
+                        break;
+                    }
                     if ((s.color() >>> 24 & 0xFF) == 1) {
                         double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
                         drawStroke(vc, pose, cam, plane, uv, s.size(), w * 2.6f, withAlpha(s.color() & 0xFFFFFF, (int) (14 + 26 * breath)), OFFSET * 0.6);
@@ -226,6 +232,12 @@ public final class GlyphRenderer {
                 return true;
             }
             case ACTIVE -> {
+                if ((s.color() >>> 24 & 0xFF) == 2) {
+                    double rest = resting(en, time), breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
+                    InkMeshes.layer(out, uv, origin, w * 2.6f, OFFSET * 0.6, withAlpha(s.color() & 0xFFFFFF, (int) ((4 + 6 * breath) + 34 * rest * rest)), true, white(plane, uv, n, w * 2.6f, OFFSET * 0.6));
+                    InkMeshes.layer(out, uv, origin, w, OFFSET * 1.4, withAlpha(mix(s.ink().color, s.color() & 0xFFFFFF, 0.06 + 0.3 * rest), 255), false, white(plane, uv, n, w, OFFSET * 1.4));
+                    return true;
+                }
                 if ((s.color() >>> 24 & 0xFF) == 1) {
                     double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
                     InkMeshes.layer(out, uv, origin, w * 2.6f, OFFSET * 0.6, withAlpha(s.color() & 0xFFFFFF, (int) (14 + 26 * breath)), true, white(plane, uv, n, w * 2.6f, OFFSET * 0.6));
@@ -248,6 +260,15 @@ public final class GlyphRenderer {
             }
         }
         return false;
+    }
+
+    /**
+     * How far a resting combat glyph is through its rest (GlyphService.COOLING), 0 just dimmed to 1 about to work again:
+     * its ink brightens slowly as the rest runs out, so the witch sees when it will be ready.
+     */
+    private static double resting(ClientGlyphs.Entry en, double time) {
+        if (en.duration() <= 0) return 0;
+        return Math.max(0, Math.min(1, 1 - (en.until() - time) / en.duration()));
     }
 
     /** A stroke's lines in white, for a kept layer drawn in its colour of the moment. */

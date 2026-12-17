@@ -105,7 +105,7 @@
   "glyph.witchsatelier.everburning_pillar": "Everburning Pillar",
   "glyph.witchsatelier.everburning_pillar.desc": "A Pillar of Flame inside a ring of Repetition signs. Repetition keeps setting the glyph back to how it was: rain and feet cannot wear it away, and the flame burns on until a hand breaks the ring.",
   "glyph.witchsatelier.tidal_ring": "Tidal Ring",
-  "glyph.witchsatelier.tidal_ring.desc": "Spilling Water wrapped in Repetition. The water keeps welling up in rings, and Repetition mends the glyph as fast as anything wears it: a moat, a flood, a fire that will not come back.",
+  "glyph.witchsatelier.tidal_ring.desc": "Spilling Water wrapped in Repetition. Water wells up out of the ring without end and pours out over the ground, filling the low places first, and Repetition mends the glyph as fast as anything wears it: a moat, a drowned wood, a new river. Rub it out and the pouring stops; the water stays.",
   "glyph.witchsatelier.steam_pillar": "Steam Pillar",
   "glyph.witchsatelier.steam_pillar.desc": "A Pillar of Flame with Water and Columns in the band. Fire and water rise together and turn to scalding steam. Any sigil drawn in the band adds its element to the spell inside.",
   "glyph.witchsatelier.floating_drops": "Floating Drops",
@@ -559,5 +559,8 @@
   "glyph.witchsatelier.boulder_stretch_rope": "Boulder Stretch Rope",
   "glyph.witchsatelier.boulder_stretch_rope.desc": "Earth with a single Weave. The stone the glyph is drawn on stretches out as a ribbon one block wide: from the floor, straight ahead the way you look; from a wall, straight out of it. It crosses air, water and lava, and after five minutes the ribbon is gone and everything is as it was. It is stone made, not stone mined, and breaking it gives nothing. A bigger ring stretches it farther, up to sixteen blocks.",
   "message.witchsatelier.tool_glyph_earth_only": "A tool carries only earthworks: this glyph does nothing from it",
-  "tooltip.witchsatelier.tool_wear": "Head glyph worn: %s%%"
+  "tooltip.witchsatelier.tool_wear": "Head glyph worn: %s%%",
+  "item.witchsatelier.vapor_bubble.desc_charged": "Lift the two saucers apart and the water they hold gathers between them. Look down to tip them: it pours into a cauldron or tank under it, the empty bottles you carry, or where you point, until they run dry. Hold them open over a lit Water glyph to fill them again.",
+  "item.witchsatelier.vapor_bubble.water": "Water: %s of %s buckets",
+  "item.witchsatelier.vapor_bubble.wear": "Durability: %s / %s"
 }
