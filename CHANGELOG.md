@@ -6,9 +6,7 @@ A 2.1 server needs 2.1 clients: older clients are turned away when they join.
 
 ### The Stranger
 - Meeting him now plays out as in the first episode. Right-click him: he looks up and calls you over, the evening turns warm and dim, and he shows you what magic can do. A small golden carriage with a winged horse forms over his hand and circles lazily before it melts into falling light; a clear spring wells up from the stones; the cobbles under your feet light up gold with sparks. Then he holds out the book with the capped pen lying on it. Others nearby see the vision too.
-- He is a little smaller, so a grown visitor no longer looks like a child next to him.
 - Villages can now have a narrow roofed back passage, with steps, an arch, a hanging lantern and a nook, built in each village style. From dusk to dawn he sits at the back of the nearest one. In villages without a passage he turns up as before.
-- The yes or no offer screen and the Festival Light effect are gone.
 - New: the Iguin Hat and Cloak, his look to wear, in four palettes (Shift + right-click to change).
 
 ### Pen-Maker's Table
