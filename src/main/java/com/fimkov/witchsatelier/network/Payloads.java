@@ -297,6 +297,81 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /**
+     * A creative player's stamp of a grimoire glyph (see GlyphStamp) on the page held in {@code hand}, or on the Drawing
+     * Sheet at {@code sheet} when there is one: centred at ({@code x}, {@code y}) in page units, {@code scale} times the
+     * grimoire's size. The server lays the glyph's strokes itself and refuses a player out of creative mode.
+     */
+    public record StampPage(InteractionHand hand, int page, Optional<net.minecraft.core.BlockPos> sheet, String glyph,
+                            float x, float y, float scale, int width) implements CustomPacketPayload {
+        public static final Type<StampPage> TYPE = typeOf("stamp_page");
+        public static final StreamCodec<ByteBuf, StampPage> CODEC = StreamCodec.of((buf, p) -> {
+            HAND.encode(buf, p.hand);
+            ByteBufCodecs.VAR_INT.encode(buf, p.page);
+            ByteBufCodecs.optional(net.minecraft.core.BlockPos.STREAM_CODEC).encode(buf, p.sheet);
+            ByteBufCodecs.stringUtf8(64).encode(buf, p.glyph);
+            buf.writeFloat(p.x);
+            buf.writeFloat(p.y);
+            buf.writeFloat(p.scale);
+            ByteBufCodecs.VAR_INT.encode(buf, p.width);
+        }, buf -> new StampPage(HAND.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
+                ByteBufCodecs.optional(net.minecraft.core.BlockPos.STREAM_CODEC).decode(buf), ByteBufCodecs.stringUtf8(64).decode(buf),
+                buf.readFloat(), buf.readFloat(), buf.readFloat(), ByteBufCodecs.VAR_INT.decode(buf)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** A creative player's stamp of a grimoire glyph on the world: centred at ({@code u}, {@code v}) of the plane, as GlyphStamp#stampBlock. */
+    public record StampBlock(SurfacePlane plane, double u, double v, float turn, float scale, String glyph, int width) implements CustomPacketPayload {
+        public static final Type<StampBlock> TYPE = typeOf("stamp_block");
+        public static final StreamCodec<ByteBuf, StampBlock> CODEC = StreamCodec.of((buf, p) -> {
+            SurfacePlane.STREAM_CODEC.encode(buf, p.plane);
+            buf.writeDouble(p.u);
+            buf.writeDouble(p.v);
+            buf.writeFloat(p.turn);
+            buf.writeFloat(p.scale);
+            ByteBufCodecs.stringUtf8(64).encode(buf, p.glyph);
+            ByteBufCodecs.VAR_INT.encode(buf, p.width);
+        }, buf -> new StampBlock(SurfacePlane.STREAM_CODEC.decode(buf), buf.readDouble(), buf.readDouble(), buf.readFloat(),
+                buf.readFloat(), ByteBufCodecs.stringUtf8(64).decode(buf), ByteBufCodecs.VAR_INT.decode(buf)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** A blank of that wood (a log from the inventory) set in the vise of the pen-maker's table at {@code pos}. */
+    public record PenBlank(net.minecraft.core.BlockPos pos, String wood) implements CustomPacketPayload {
+        public static final Type<PenBlank> TYPE = typeOf("pen_blank");
+        public static final StreamCodec<ByteBuf, PenBlank> CODEC = StreamCodec.composite(
+                net.minecraft.core.BlockPos.STREAM_CODEC, PenBlank::pos, ByteBufCodecs.stringUtf8(32), PenBlank::wood, PenBlank::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** The blank in the vise at {@code pos} as it is whittled now (see PenLook#profile). */
+    public record PenWhittle(net.minecraft.core.BlockPos pos, byte[] profile) implements CustomPacketPayload {
+        public static final Type<PenWhittle> TYPE = typeOf("pen_whittle");
+        public static final StreamCodec<ByteBuf, PenWhittle> CODEC = StreamCodec.composite(
+                net.minecraft.core.BlockPos.STREAM_CODEC, PenWhittle::pos, com.fimkov.witchsatelier.item.PenLook.PROFILE_STREAM, PenWhittle::profile,
+                PenWhittle::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** The blank at {@code pos} put together with these parts into a pen. */
+    public record PenAssemble(net.minecraft.core.BlockPos pos, String nib, String band, String end) implements CustomPacketPayload {
+        public static final Type<PenAssemble> TYPE = typeOf("pen_assemble");
+        public static final StreamCodec<ByteBuf, PenAssemble> CODEC = StreamCodec.composite(
+                net.minecraft.core.BlockPos.STREAM_CODEC, PenAssemble::pos, ByteBufCodecs.stringUtf8(32), PenAssemble::nib,
+                ByteBufCodecs.stringUtf8(32), PenAssemble::band, ByteBufCodecs.stringUtf8(32), PenAssemble::end, PenAssemble::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     /** The quire's quick spell menu: turn the held palm quire to this page and close its ring. */
     public record QuireCast(int page) implements CustomPacketPayload {
         public static final Type<QuireCast> TYPE = typeOf("quire_cast");

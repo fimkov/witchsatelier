@@ -26,6 +26,11 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> INK_ATTACHED =
             COMPONENTS.registerComponentType("ink_attached", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
 
+    /** The look of a pen made at the pen-maker's table: its wood and whittled shape, nib, band and end. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.fimkov.witchsatelier.item.PenLook>> PEN_LOOK =
+            COMPONENTS.registerComponentType("pen_look", b -> b.persistent(com.fimkov.witchsatelier.item.PenLook.CODEC)
+                    .networkSynchronized(com.fimkov.witchsatelier.item.PenLook.STREAM_CODEC));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<LoadedInk>> INKWELL_INK =
             COMPONENTS.registerComponentType("inkwell_ink", b -> b.persistent(LoadedInk.CODEC).networkSynchronized(LoadedInk.STREAM_CODEC));
 

@@ -51,6 +51,8 @@ public final class ModItems {
     public static final DeferredItem<SearneedleItem> SEARNEEDLE = ITEMS.registerItem("searneedle",
             SearneedleItem::new, new Item.Properties().durability(1024).rarity(Rarity.UNCOMMON).fireResistant());
 
+    public static final DeferredItem<BlockItem> PEN_BENCH = ITEMS.registerSimpleBlockItem(ModBlocks.PEN_BENCH);
+
     public static final DeferredItem<RagItem> RAG = ITEMS.registerItem("rag", RagItem::new);
 
     public static final DeferredItem<PalmQuireItem> PALM_QUIRE = ITEMS.registerItem("palm_quire", PalmQuireItem::new);
@@ -133,6 +135,7 @@ public final class ModItems {
             .icon(() -> new ItemStack(INK_PEN.get()))
             .displayItems((params, out) -> {
                 out.accept(INK_PEN.get());
+                out.accept(PEN_BENCH.get());
                 out.accept(WOODCRUOR_WAND.get());
                 out.accept(SEARNEEDLE.get());
                 out.accept(PALM_QUIRE.get());
