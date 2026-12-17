@@ -62,6 +62,9 @@ final class ModelShots {
             out.add(new VisualCheck.Shot("wa201m_rc_turn_" + i, 30, l -> floatingSword(l, yaw),
                     new Vec3(0.5, y + 2.0, 3.2), 180, 0, false));
         }
+        // close on the guard and the lower blade, to hold the etched seals against the ch 10 close-up
+        out.add(new VisualCheck.Shot("wa201m_rc_close", 30, l -> floatingSword(l, 0),
+                new Vec3(0.35, y + 1.85, 1.45), 180, 0, false));
         out.add(new VisualCheck.Shot("wa201m_rc_1p", 40, l -> pool(l, false), new Vec3(0.5, y + 2.62, 4.5), 180, 20, true));
         out.add(new VisualCheck.Shot("wa201m_rc_3p", 40, l -> pool(l, false), new Vec3(0.5, y + 2.62, 4.5), 180, 20, true));
         // the same two with a vanilla iron sword, to hold the new model's hand poses against

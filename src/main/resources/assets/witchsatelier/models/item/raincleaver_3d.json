@@ -1,8 +1,8 @@
 {
   "credit": "Witch's Atelier: the Raincleaver (ch 10), built along the diagonal of a held sword so the vanilla hand poses fit",
   "texture_size": [
-    32,
-    32
+    128,
+    128
   ],
   "textures": {
     "parts": "witchsatelier:item/raincleaver_parts",
@@ -11,16 +11,16 @@
   "render_type": "minecraft:cutout",
   "elements": [
     {
-      "name": "blade",
+      "name": "blade_low",
       "from": [
-        6.5,
-        6.5,
-        7.5
+        7.25,
+        6,
+        7.75
       ],
       "to": [
-        9.5,
-        20.5,
-        8.5
+        8.75,
+        14,
+        8.25
       ],
       "rotation": {
         "angle": -45,
@@ -32,21 +32,21 @@
         ]
       },
       "faces": {
-        "north": {
-          "uv": [
-            3,
-            0,
-            0,
-            14
-          ],
-          "texture": "#parts"
-        },
         "south": {
           "uv": [
             0,
             0,
-            3,
-            14
+            1.5,
+            8
+          ],
+          "texture": "#parts"
+        },
+        "north": {
+          "uv": [
+            1.5,
+            0,
+            0,
+            8
           ],
           "texture": "#parts"
         },
@@ -54,8 +54,8 @@
           "uv": [
             3,
             0,
-            4,
-            14
+            3.5,
+            8
           ],
           "texture": "#parts"
         },
@@ -63,16 +63,76 @@
           "uv": [
             3,
             0,
-            4,
-            14
+            3.5,
+            8
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "blade_up",
+      "from": [
+        7.25,
+        14,
+        7.75
+      ],
+      "to": [
+        8.75,
+        22,
+        8.25
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "south": {
+          "uv": [
+            1.5,
+            0,
+            3,
+            8
+          ],
+          "texture": "#parts"
+        },
+        "north": {
+          "uv": [
+            3,
+            0,
+            1.5,
+            8
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            3,
+            0,
+            3.5,
+            8
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            3,
+            0,
+            3.5,
+            8
           ],
           "texture": "#parts"
         },
         "up": {
           "uv": [
-            0,
-            0,
             3,
+            0,
+            3.5,
             0.5
           ],
           "texture": "#parts"
@@ -82,14 +142,14 @@
     {
       "name": "tip",
       "from": [
-        7,
-        20.5,
-        7.5
+        7.5,
+        22,
+        7.75
       ],
       "to": [
-        9,
-        22,
-        8.5
+        8.5,
+        23,
+        8.25
       ],
       "rotation": {
         "angle": -45,
@@ -101,21 +161,21 @@
         ]
       },
       "faces": {
-        "north": {
+        "south": {
           "uv": [
-            6,
+            3.5,
             0,
-            4,
-            1.5
+            4.5,
+            1
           ],
           "texture": "#parts"
         },
-        "south": {
+        "north": {
           "uv": [
-            4,
+            4.5,
             0,
-            6,
-            1.5
+            3.5,
+            1
           ],
           "texture": "#parts"
         },
@@ -123,8 +183,8 @@
           "uv": [
             3,
             0,
-            4,
-            1.5
+            3.5,
+            1
           ],
           "texture": "#parts"
         },
@@ -132,16 +192,16 @@
           "uv": [
             3,
             0,
-            4,
-            1.5
+            3.5,
+            1
           ],
           "texture": "#parts"
         },
         "up": {
           "uv": [
-            4,
+            3,
             0,
-            6,
+            3.5,
             0.5
           ],
           "texture": "#parts"
@@ -151,83 +211,14 @@
     {
       "name": "point",
       "from": [
-        7.5,
-        22,
-        7.5
-      ],
-      "to": [
-        8.5,
+        7.75,
         23,
-        8.5
-      ],
-      "rotation": {
-        "angle": -45,
-        "axis": "z",
-        "origin": [
-          8,
-          8,
-          8
-        ]
-      },
-      "faces": {
-        "north": {
-          "uv": [
-            7,
-            0,
-            6,
-            1
-          ],
-          "texture": "#parts"
-        },
-        "south": {
-          "uv": [
-            6,
-            0,
-            7,
-            1
-          ],
-          "texture": "#parts"
-        },
-        "east": {
-          "uv": [
-            3,
-            0,
-            4,
-            1
-          ],
-          "texture": "#parts"
-        },
-        "west": {
-          "uv": [
-            3,
-            0,
-            4,
-            1
-          ],
-          "texture": "#parts"
-        },
-        "up": {
-          "uv": [
-            6,
-            0,
-            7,
-            0.5
-          ],
-          "texture": "#parts"
-        }
-      }
-    },
-    {
-      "name": "guard_point",
-      "from": [
-        6,
-        5.5,
-        7.25
+        7.8
       ],
       "to": [
-        10,
-        6.5,
-        8.75
+        8.25,
+        23.75,
+        8.2
       ],
       "rotation": {
         "angle": -45,
@@ -239,48 +230,48 @@
         ]
       },
       "faces": {
-        "north": {
+        "south": {
           "uv": [
-            8,
-            6.5,
-            4,
-            7.5
+            4.5,
+            0,
+            5,
+            0.75
           ],
           "texture": "#parts"
         },
-        "south": {
+        "north": {
           "uv": [
-            4,
-            6.5,
-            8,
-            7.5
+            5,
+            0,
+            4.5,
+            0.75
           ],
           "texture": "#parts"
         },
         "east": {
           "uv": [
-            8,
-            6.5,
-            9.5,
-            7.5
+            3,
+            0,
+            3.5,
+            0.75
           ],
           "texture": "#parts"
         },
         "west": {
           "uv": [
-            8,
-            6.5,
-            9.5,
-            7.5
+            3,
+            0,
+            3.5,
+            0.75
           ],
           "texture": "#parts"
         },
         "up": {
           "uv": [
-            4,
-            7.5,
-            8,
-            9
+            3,
+            0,
+            3.5,
+            0.4
           ],
           "texture": "#parts"
         }
@@ -289,14 +280,230 @@
     {
       "name": "guard",
       "from": [
-        5,
-        4,
-        7
+        6.875,
+        4.25,
+        7.625
       ],
       "to": [
-        11,
+        9.125,
         5.5,
-        9
+        8.375
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "south": {
+          "uv": [
+            5,
+            1,
+            7.25,
+            2.25
+          ],
+          "texture": "#parts"
+        },
+        "north": {
+          "uv": [
+            7.25,
+            1,
+            5,
+            2.25
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            1.25
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            1.25
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            1.75
+          ],
+          "texture": "#parts"
+        },
+        "down": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            1.75
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "guard_mid",
+      "from": [
+        7.125,
+        5.5,
+        7.625
+      ],
+      "to": [
+        8.875,
+        6,
+        8.375
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "south": {
+          "uv": [
+            5.25,
+            0.5,
+            7,
+            1
+          ],
+          "texture": "#parts"
+        },
+        "north": {
+          "uv": [
+            7,
+            0.5,
+            5.25,
+            1
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            0.5
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            0.5
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            1.5
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "guard_low",
+      "from": [
+        7.375,
+        6,
+        7.625
+      ],
+      "to": [
+        8.625,
+        6.5,
+        8.375
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "south": {
+          "uv": [
+            5.5,
+            0,
+            6.75,
+            0.5
+          ],
+          "texture": "#parts"
+        },
+        "north": {
+          "uv": [
+            6.75,
+            0,
+            5.5,
+            0.5
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            0.5
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            0.5
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            7.25,
+            0,
+            8,
+            0.75
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "grip",
+      "from": [
+        7.375,
+        -2,
+        7.375
+      ],
+      "to": [
+        8.625,
+        4.25,
+        8.625
       ],
       "rotation": {
         "angle": -45,
@@ -310,70 +517,52 @@
       "faces": {
         "north": {
           "uv": [
-            10,
-            3,
-            4,
-            4.5
+            8,
+            0,
+            9.25,
+            6.25
           ],
           "texture": "#parts"
         },
         "south": {
           "uv": [
-            4,
-            3,
-            10,
-            4.5
+            8,
+            0,
+            9.25,
+            6.25
           ],
           "texture": "#parts"
         },
         "east": {
           "uv": [
-            10,
-            3,
-            12,
-            4.5
+            8,
+            0,
+            9.25,
+            6.25
           ],
           "texture": "#parts"
         },
         "west": {
           "uv": [
-            10,
-            3,
-            12,
-            4.5
-          ],
-          "texture": "#parts"
-        },
-        "up": {
-          "uv": [
-            4,
-            4.5,
-            10,
-            6.5
-          ],
-          "texture": "#parts"
-        },
-        "down": {
-          "uv": [
-            4,
-            4.5,
-            10,
-            6.5
+            8,
+            0,
+            9.25,
+            6.25
           ],
           "texture": "#parts"
         }
       }
     },
     {
-      "name": "grip",
+      "name": "pommel",
       "from": [
         7.25,
-        -1,
+        -3,
         7.25
       ],
       "to": [
         8.75,
-        4,
+        -2,
         8.75
       ],
       "rotation": {
@@ -388,115 +577,55 @@
       "faces": {
         "north": {
           "uv": [
-            12,
+            9.25,
             0,
-            13.5,
-            5
+            10.75,
+            1
           ],
           "texture": "#parts"
         },
         "south": {
           "uv": [
-            12,
+            9.25,
             0,
-            13.5,
-            5
+            10.75,
+            1
           ],
           "texture": "#parts"
         },
         "east": {
           "uv": [
-            12,
+            9.25,
             0,
-            13.5,
-            5
+            10.75,
+            1
           ],
           "texture": "#parts"
         },
         "west": {
           "uv": [
-            12,
+            9.25,
             0,
-            13.5,
-            5
-          ],
-          "texture": "#parts"
-        }
-      }
-    },
-    {
-      "name": "pommel",
-      "from": [
-        7,
-        -3,
-        7
-      ],
-      "to": [
-        9,
-        -1,
-        9
-      ],
-      "rotation": {
-        "angle": -45,
-        "axis": "z",
-        "origin": [
-          8,
-          8,
-          8
-        ]
-      },
-      "faces": {
-        "north": {
-          "uv": [
-            14,
-            0,
-            16,
-            2
-          ],
-          "texture": "#parts"
-        },
-        "south": {
-          "uv": [
-            14,
-            0,
-            16,
-            2
-          ],
-          "texture": "#parts"
-        },
-        "east": {
-          "uv": [
-            14,
-            0,
-            16,
-            2
-          ],
-          "texture": "#parts"
-        },
-        "west": {
-          "uv": [
-            14,
-            0,
-            16,
-            2
+            10.75,
+            1
           ],
           "texture": "#parts"
         },
         "up": {
           "uv": [
-            14,
+            10.75,
             0,
-            16,
-            2
+            12.25,
+            1.5
           ],
           "texture": "#parts"
         },
         "down": {
           "uv": [
-            14,
+            10.75,
             0,
-            16,
-            2
+            12.25,
+            1.5
           ],
           "texture": "#parts"
         }
