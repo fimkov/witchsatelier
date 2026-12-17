@@ -71,12 +71,12 @@ public final class PenMaking {
         return be.whittle(profile);
     }
 
-    /** A part fitted to the blank on the table (0 nib, 1 band, 2 end), or taken off with an empty id; it is paid for when the pen is put together. */
+    /** A part fitted to the blank on the table (0 nib, 1 band, 2 end, 3 a dye), or taken off with an empty id; it is paid for when the pen is put together. */
     public static boolean part(ServerPlayer player, BlockPos pos, int slot, String id, float at) {
         PenBenchBlockEntity be = reachable(player, pos);
-        if (be == null || !be.hasBlank() || slot < 0 || slot > 2 || id == null) return false;
+        if (be == null || !be.hasBlank() || slot < 0 || slot > 3 || id == null) return false;
         if (!id.isEmpty()) {
-            PenLook.Part p = PenLook.find(slot == 0 ? PenLook.NIBS : slot == 1 ? PenLook.BANDS : PenLook.ENDS, id);
+            PenLook.Part p = PenLook.find(slot == 0 ? PenLook.NIBS : slot == 1 ? PenLook.BANDS : slot == 2 ? PenLook.ENDS : PenLook.DYES, id);
             if (p == null || !has(player, p)) return false;
         }
         be.setPart(slot, id, at);
@@ -88,18 +88,25 @@ public final class PenMaking {
     public static boolean assemble(ServerPlayer player, BlockPos pos) {
         PenBenchBlockEntity be = reachable(player, pos);
         if (be == null || be.nib().isEmpty()) return false;
-        return assemble(player, pos, be.nib(), be.band(), be.end());
+        return assemble(player, pos, be.nib(), be.band(), be.end(), be.dye());
+    }
+
+    public static boolean assemble(ServerPlayer player, BlockPos pos, String nib, String band, String end) {
+        return assemble(player, pos, nib, band, end, "");
     }
 
     /** The blank and the parts put together into a pen with their look; the blank leaves the vise. */
-    public static boolean assemble(ServerPlayer player, BlockPos pos, String nib, String band, String end) {
+    /** The blank and the parts put together into a pen with their look, a dye ("" none) on its cord, plume or leather; the blank leaves the vise. */
+    public static boolean assemble(ServerPlayer player, BlockPos pos, String nib, String band, String end, String dye) {
         PenBenchBlockEntity be = reachable(player, pos);
         PenLook.Part n = PenLook.find(PenLook.NIBS, nib), b = PenLook.find(PenLook.BANDS, band), e = PenLook.find(PenLook.ENDS, end);
-        if (be == null || !be.hasBlank() || n == null || b == null || e == null) return false;
-        for (PenLook.Part p : List.of(n, b, e)) if (!has(player, p)) return false;
-        for (PenLook.Part p : List.of(n, b, e)) take(player, p);
+        PenLook.Part d = dye == null || dye.isEmpty() ? null : PenLook.find(PenLook.DYES, dye);
+        if (be == null || !be.hasBlank() || n == null || b == null || e == null || (dye != null && !dye.isEmpty() && d == null)) return false;
+        List<PenLook.Part> parts = d == null ? List.of(n, b, e) : List.of(n, b, e, d);
+        for (PenLook.Part p : parts) if (!has(player, p)) return false;
+        for (PenLook.Part p : parts) take(player, p);
         ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
-        pen.set(ModComponents.PEN_LOOK.get(), new PenLook(be.wood(), be.profile(), nib, band, end, be.bandAt()));
+        pen.set(ModComponents.PEN_LOOK.get(), new PenLook(be.wood(), be.profile(), nib, band, end, be.bandAt(), d == null ? "" : dye));
         be.setBlank("");
         be.sweep();
         give(player, pen);

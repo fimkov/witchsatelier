@@ -40,34 +40,56 @@ final class PenBenchShots {
     private static final BlockPos TABLE = BASE.offset(0, 1, -2);
     private static final Vec3 EYE = new Vec3(0.5, 222.62, 0.5);
 
-    /** Finished pens, each of its own making. */
+    /**
+     * Finished pens made in the editor, all in the common ink pen's style: its nib, a full grip stepping down at the
+     * band to a slim shaft, varied in wood, fullness, band and end.
+     */
     static final PenLook[] LOOKS = {
-            new PenLook("cherry", shape(1, 0.85f, 0.25f, 0.9f, false), "gold", "gold", "tassel", 0.04f),
-            new PenLook("dark_oak", shape(2, 0.9f, 0.35f, 0.7f, true), "iron", "iron", "feather", 0.3f),
-            new PenLook("birch", shape(3, 0.8f, 0.3f, 0.85f, false), "copper", "leather", "plain", 0.12f),
-            new PenLook("silverwood", shape(1, 0.7f, 0.2f, 0.6f, true), "gold", "none", "gem", 0.04f),
-            new PenLook("spruce", shape(2, 1f, 0.4f, 1f, false), "iron", "copper", "feather", 0.5f),
-            new PenLook("mangrove", shape(3, 0.75f, 0.3f, 0.95f, false), "copper", "gold", "tassel", 0.2f)};
+            // the ink pen itself, in dark oak
+            new PenLook("dark_oak", PenLook.blank(), "iron", "gold", "feather", PenLook.BAND_AT, ""),
+            // a slender cherry pen with a gold point and a red-corded tassel
+            new PenLook("cherry", profile(new float[][]{{0, .62f}, {.12f, .7f}, {.42f, .7f}, {.5f, .26f}, {1, .22f}}, false), "gold", "gold", "tassel", .45f, ""),
+            // a full birch body swelling at the fingers, a wound leather grip, a plain knob
+            new PenLook("birch", profile(new float[][]{{0, .78f}, {.16f, .95f}, {.32f, .86f}, {.5f, .8f}, {.58f, .34f}, {1, .28f}}, false), "copper", "leather", "plain", .06f, ""),
+            // silverwood, straight and slim, an amethyst at the top
+            new PenLook("silverwood", profile(new float[][]{{0, .6f}, {.5f, .62f}, {.56f, .36f}, {1, .3f}}, false), "gold", "iron", "gem", .48f, ""),
+            // spruce, the grip flattened on two faces for the fingers, a light blue plume
+            new PenLook("spruce", profile(new float[][]{{0, .74f}, {.1f, .84f}, {.46f, .84f}, {.56f, .3f}, {1, .24f}}, true), "iron", "copper", "feather", .47f, "light_blue"),
+            // mangrove, a cigar of a body, a gold band low and a purple tassel
+            new PenLook("mangrove", profile(new float[][]{{0, .6f}, {.25f, .9f}, {.45f, .82f}, {.55f, .32f}, {1, .24f}}, false), "gold", "gold", "tassel", .14f, "purple"),
+            // oak, one long taper with no step, no band, a knob
+            new PenLook("oak", profile(new float[][]{{0, .7f}, {.15f, .82f}, {1, .36f}}, false), "copper", "none", "plain", .47f, ""),
+            // silverwood and gold with a magenta plume
+            new PenLook("silverwood", PenLook.blank(), "gold", "gold", "feather", PenLook.BAND_AT, "magenta")};
 
-    /** A shaped profile: a grip {@code grip} thick tapering to a point {@code nib} thick, the top {@code top}; {@code flat} flattens the grip on two faces. */
-    static byte[] shape(int kind, float grip, float nib, float top, boolean flat) {
+
+    /** A round profile through ({@code t}, radius) points, straight between them; {@code flat} flattens the grip on two faces. */
+    static byte[] profile(float[][] pts, boolean flat) {
         byte[] b = new byte[PenLook.SAMPLES];
         for (int i = 0; i < b.length; i++) {
-            float t = i / (float) (b.length - 1);
-            float r = switch (kind) {
-                case 1 -> t < 0.3f ? nib + (grip - nib) * t / 0.3f : grip + (top - grip) * (t - 0.3f) / 0.7f;
-                case 2 -> t < 0.25f ? nib + (grip - nib) * t / 0.25f : t < 0.45f ? grip * 0.8f
-                        : grip + (top - grip) * (float) Math.sin((t - 0.45f) / 0.55f * Math.PI) * 0.6f + 0.05f;
-                default -> t < 0.2f ? nib + (grip - nib) * t / 0.2f : top * (0.75f + 0.25f * (float) Math.abs(Math.sin(t * 18)));
-            };
+            float t = i / (float) (b.length - 1), r = pts[pts.length - 1][1];
+            for (int k = 0; k + 1 < pts.length; k++) {
+                if (t >= pts[k][0] && t <= pts[k + 1][0]) {
+                    float f = (t - pts[k][0]) / (pts[k + 1][0] - pts[k][0]);
+                    r = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f;
+                    break;
+                }
+            }
             b[i] = (byte) Math.round(Math.max(PenLook.MIN_RADIUS / 255f, Math.min(1, r)) * 255);
         }
         byte[] all = PenLook.round(b);
-        if (flat) for (int i = 3; i < 10; i++) {
-            all[2 * PenLook.SAMPLES + i] = (byte) Math.max(PenLook.MIN_RADIUS, Byte.toUnsignedInt(all[2 * PenLook.SAMPLES + i]) * 55 / 100);
-            all[3 * PenLook.SAMPLES + i] = (byte) Math.max(PenLook.MIN_RADIUS, Byte.toUnsignedInt(all[3 * PenLook.SAMPLES + i]) * 55 / 100);
+        if (flat) for (int i = 1; i < 11; i++) {
+            all[2 * PenLook.SAMPLES + i] = (byte) Math.max(PenLook.MIN_RADIUS, Byte.toUnsignedInt(all[2 * PenLook.SAMPLES + i]) * 62 / 100);
+            all[3 * PenLook.SAMPLES + i] = (byte) Math.max(PenLook.MIN_RADIUS, Byte.toUnsignedInt(all[3 * PenLook.SAMPLES + i]) * 62 / 100);
         }
         return all;
+    }
+
+    /** The common ink pen as it is, loaded like the others. */
+    static ItemStack plainPen() {
+        ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
+        InkPenItem.setLoaded(pen, InkType.CONJURING, InkPenItem.NIB_CAPACITY);
+        return pen;
     }
 
     static ItemStack pen(PenLook look) {
@@ -89,10 +111,12 @@ final class PenBenchShots {
         out.add(new VisualCheck.Shot("penbench_shape", 30, l -> stageTable(l, 0), EYE, 180, 40, true, 420, null));
         out.add(new VisualCheck.Shot("penbench_parts", 30, l -> stageTable(l, 1), EYE, 180, 40, true, 360, null));
         out.add(new VisualCheck.Shot("penbench_finish", 30, l -> stageTable(l, 2), EYE, 180, 40, true, 150, null));
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i <= LOOKS.length; i++) {
             int k = i;
             out.add(new VisualCheck.Shot("penbench_held_" + i, 40, l -> stageHeld(l, k), EYE, 180, 10, true));
         }
+        out.add(new VisualCheck.Shot("penbench_lineup", 40, l -> stageHeld(l, LOOKS.length), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("penbench_turntable", 20, l -> stageHeld(l, LOOKS.length), EYE, 180, 10, true, 200, null));
         out.add(new VisualCheck.Shot("penbench_inventory", 40, PenBenchShots::stageInventory, EYE, 180, 10, true));
         out.add(new VisualCheck.Shot("penbench_page", 40, PenBenchShots::stagePage, EYE, 180, 10, true));
         WitchsAtelier.LOGGER.info("[visualcheck] pen bench shots: {}", out.size());
@@ -119,12 +143,11 @@ final class PenBenchShots {
             be.setBlank("");
             if (state > 0) {
                 be.setBlank("cherry");
-                be.whittle(shape(1, 0.9f, 0.3f, 0.95f, false));
-                for (int i = 0; i < 6; i++) be.whittle(shape(1, 0.85f - i * 0.02f, 0.28f, 0.9f - i * 0.03f, i > 3));
+                be.whittle(LOOKS[1].profile());
             }
             if (state > 1) {
                 be.setPart(0, "gold", 0);
-                be.setPart(1, "copper", 0.08f);
+                be.setPart(1, "copper", 0.45f);
                 be.setPart(2, "tassel", 0);
             }
         }
@@ -137,7 +160,8 @@ final class PenBenchShots {
         l.setDayTime(5000);
         var p = witch(l, GameType.CREATIVE);
         if (p == null) return;
-        p.setItemSlot(EquipmentSlot.MAINHAND, pen(LOOKS[k]));
+        // the last is the common ink pen, to hold the made ones against
+        p.setItemSlot(EquipmentSlot.MAINHAND, k < LOOKS.length ? pen(LOOKS[k]) : plainPen());
         p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.WITCH_HAT.get()));
     }
 
@@ -168,7 +192,8 @@ final class PenBenchShots {
     // ---- the client side ----------------------------------------------------------------------------------------
 
     private static PenBenchScreen open(Minecraft mc, int t, int at) {
-        if (t == at && !(mc.screen instanceof PenBenchScreen)) mc.setScreen(new PenBenchScreen(TABLE));
+        // each film opens the table afresh
+        if (t == at) mc.setScreen(new PenBenchScreen(TABLE));
         return mc.screen instanceof PenBenchScreen s ? s : null;
     }
 
@@ -340,6 +365,20 @@ final class PenBenchShots {
             case "penbench_shape" -> shapeTick(mc, filmTick);
             case "penbench_parts" -> partsTick(mc, filmTick);
             case "penbench_finish" -> finishTick(mc, filmTick);
+            case "penbench_lineup", "penbench_turntable" -> {
+                if (!(mc.screen instanceof PenLineupScreen)) {
+                    List<ItemStack> pens = new ArrayList<>();
+                    List<net.minecraft.network.chat.Component> names = new ArrayList<>();
+                    pens.add(plainPen());
+                    names.add(net.minecraft.network.chat.Component.translatable("item.witchsatelier.ink_pen"));
+                    for (int i = 0; i < LOOKS.length; i++) {
+                        pens.add(pen(LOOKS[i]));
+                        names.add(net.minecraft.network.chat.Component.literal(String.valueOf(i + 1)));
+                    }
+                    boolean film = now.name().equals("penbench_turntable");
+                    mc.setScreen(new PenLineupScreen(pens, names, film ? new float[]{30} : new float[]{30, 120, 210}, film));
+                }
+            }
             case "penbench_inventory" -> {
                 if (mc.player != null && !(mc.screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen))
                     mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));

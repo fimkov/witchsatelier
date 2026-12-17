@@ -21,7 +21,7 @@ import java.util.List;
  * had a ball end with a hanging tassel and banded fittings; the common ink wand is a tapered wooden body with a metal
  * ferrule. The parts here are those.
  */
-public record PenLook(String wood, byte[] profile, String nib, String band, String end, float bandAt) {
+public record PenLook(String wood, byte[] profile, String nib, String band, String end, float bandAt, String dye) {
     /** How many places along the body the whittled shape is kept at, nib end first. */
     public static final int SAMPLES = 24;
     /**
@@ -30,7 +30,7 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
      */
     public static final int SIDES = 4, VALUES = SIDES * SAMPLES;
     /** Where a band sits by default along the body, 0 the nib end to 1 the top. */
-    public static final float BAND_AT = 0.04f;
+    public static final float BAND_AT = 0.47f;
     /** The thinnest a body may be whittled, of the blank's full width (0..255). */
     public static final int MIN_RADIUS = 56;
 
@@ -71,7 +71,16 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
             new Part("gem", () -> Items.AMETHYST_SHARD, 0x9A6AD8));
 
     public PenLook(String wood, byte[] profile, String nib, String band, String end) {
-        this(wood, profile, nib, band, end, BAND_AT);
+        this(wood, profile, nib, band, end, BAND_AT, "");
+    }
+
+    public PenLook(String wood, byte[] profile, String nib, String band, String end, float bandAt) {
+        this(wood, profile, nib, band, end, bandAt, "");
+    }
+
+    /** The same pen with another dye on its cord, plume or leather. */
+    public PenLook withDye(String dye) {
+        return new PenLook(wood, profile, nib, band, end, bandAt, dye);
     }
 
     public PenLook {
@@ -81,10 +90,36 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
         nib = find(NIBS, nib) != null ? nib : "iron";
         band = find(BANDS, band) != null ? band : "none";
         end = find(ENDS, end) != null ? end : "plain";
+        dye = dye != null && find(DYES, dye) != null ? dye : "";
     }
 
-    /** The blank's full, unwhittled profile. */
+    /**
+     * Dyes for what is cloth or feather on a pen: the tassel's cord, a leather band, the plume. None keeps their own
+     * colours (a red cord, brown leather, the ink pen's lavender plume).
+     */
+    public static final List<Part> DYES = java.util.Arrays.stream(net.minecraft.world.item.DyeColor.values())
+            .map(c -> new Part(c.getName(), () -> net.minecraft.world.item.DyeItem.byColor(c), c.getTextureDiffuseColor() & 0xFFFFFF))
+            .toList();
+
+    /**
+     * A fresh blank: turned on the table to the common ink pen's shape (a full grip body, a step at the band and a slim
+     * shaft above it), to be shaped from there. Wood can be built back up to the log's full width (255) anywhere.
+     */
     public static byte[] blank() {
+        byte[] per = new byte[SAMPLES];
+        for (int i = 0; i < SAMPLES; i++) {
+            float t = i / (float) (SAMPLES - 1), r;
+            if (t < 0.1f) r = 0.74f + 0.1f * t / 0.1f;             // eases out from the nib's collar
+            else if (t < 0.46f) r = 0.84f;                         // the grip
+            else if (t < 0.56f) r = 0.84f - (0.84f - 0.3f) * (float) Math.pow((t - 0.46f) / 0.1f, 0.6); // the shoulder under the band
+            else r = 0.3f - 0.06f * (t - 0.56f) / 0.44f;          // the shaft, tapering to the top
+            per[i] = (byte) Math.round(Math.max(MIN_RADIUS / 255f, r) * 255);
+        }
+        return round(per);
+    }
+
+    /** The log's whole width everywhere: as far as wood can be built up. */
+    public static byte[] full() {
         byte[] b = new byte[VALUES];
         Arrays.fill(b, (byte) 255);
         return b;
@@ -152,24 +187,31 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
             Codec.STRING.fieldOf("nib").forGetter(PenLook::nib),
             Codec.STRING.fieldOf("band").forGetter(PenLook::band),
             Codec.STRING.fieldOf("end").forGetter(PenLook::end),
-            Codec.FLOAT.optionalFieldOf("band_at", BAND_AT).forGetter(PenLook::bandAt)
+            Codec.FLOAT.optionalFieldOf("band_at", BAND_AT).forGetter(PenLook::bandAt),
+            Codec.STRING.optionalFieldOf("dye", "").forGetter(PenLook::dye)
     ).apply(i, PenLook::new));
 
     public static final StreamCodec<ByteBuf, byte[]> PROFILE_STREAM = ByteBufCodecs.byteArray(VALUES);
 
-    public static final StreamCodec<ByteBuf, PenLook> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(32), PenLook::wood, PROFILE_STREAM, PenLook::profile,
-            ByteBufCodecs.stringUtf8(32), PenLook::nib, ByteBufCodecs.stringUtf8(32), PenLook::band,
-            ByteBufCodecs.stringUtf8(32), PenLook::end, ByteBufCodecs.FLOAT, PenLook::bandAt, PenLook::new);
+    public static final StreamCodec<ByteBuf, PenLook> STREAM_CODEC = StreamCodec.of((buf, l) -> {
+        ByteBufCodecs.stringUtf8(32).encode(buf, l.wood);
+        PROFILE_STREAM.encode(buf, l.profile);
+        ByteBufCodecs.stringUtf8(32).encode(buf, l.nib);
+        ByteBufCodecs.stringUtf8(32).encode(buf, l.band);
+        ByteBufCodecs.stringUtf8(32).encode(buf, l.end);
+        buf.writeFloat(l.bandAt);
+        ByteBufCodecs.stringUtf8(32).encode(buf, l.dye);
+    }, buf -> new PenLook(ByteBufCodecs.stringUtf8(32).decode(buf), PROFILE_STREAM.decode(buf), ByteBufCodecs.stringUtf8(32).decode(buf),
+            ByteBufCodecs.stringUtf8(32).decode(buf), ByteBufCodecs.stringUtf8(32).decode(buf), buf.readFloat(), ByteBufCodecs.stringUtf8(32).decode(buf)));
 
     @Override
     public boolean equals(Object o) {
         return o instanceof PenLook l && l.wood.equals(wood) && Arrays.equals(l.profile, profile) && l.nib.equals(nib)
-                && l.band.equals(band) && l.end.equals(end) && l.bandAt == bandAt;
+                && l.band.equals(band) && l.end.equals(end) && l.bandAt == bandAt && l.dye.equals(dye);
     }
 
     @Override
     public int hashCode() {
-        return ((wood.hashCode() * 31 + Arrays.hashCode(profile)) * 31 + nib.hashCode()) * 31 + band.hashCode() * 7 + end.hashCode() + Float.hashCode(bandAt);
+        return ((wood.hashCode() * 31 + Arrays.hashCode(profile)) * 31 + nib.hashCode()) * 31 + band.hashCode() * 7 + end.hashCode() + Float.hashCode(bandAt) + dye.hashCode() * 13;
     }
 }

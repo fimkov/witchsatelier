@@ -108,6 +108,31 @@ public final class PenBenchGameTests {
         h.succeed();
     }
 
+    /** A dye on the cord is fitted only from a dye carried, kept on the pen, and paid for when it is made; a fresh blank is already turned to the ink pen's shape. */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aTasselIsDyed(GameTestHelper h) {
+        ServerPlayer p = maker(h, GameType.SURVIVAL);
+        BlockPos at = h.absolutePos(TABLE);
+        p.getInventory().add(new ItemStack(Items.CHERRY_LOG));
+        p.getInventory().add(new ItemStack(Items.STRING));
+        p.getInventory().add(new ItemStack(Items.GOLD_NUGGET));
+        h.assertTrue(PenMaking.blank(p, at, "cherry"), "blank");
+        h.assertTrue(table(h).untouched() && Arrays.equals(table(h).profile(), PenLook.blank()), "the blank comes turned");
+        h.assertTrue(Byte.toUnsignedInt(PenLook.blank()[2]) > Byte.toUnsignedInt(PenLook.blank()[PenLook.SAMPLES - 2]), "a full grip and a slim shaft");
+        h.assertTrue(!PenMaking.part(p, at, 3, "blue", 0), "no blue dye, no blue cord");
+        p.getInventory().add(new ItemStack(Items.BLUE_DYE));
+        h.assertTrue(PenMaking.part(p, at, 3, "blue", 0), "a blue cord");
+        h.assertTrue(!PenMaking.part(p, at, 3, "not_a_dye", 0), "an unknown dye is refused");
+        h.assertTrue(PenMaking.part(p, at, 2, "tassel", 0) && PenMaking.part(p, at, 0, "gold", 0), "tassel and nib");
+        h.assertTrue(PenMaking.assemble(p, at), "made");
+        ItemStack pen = ItemStack.EMPTY;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (p.getInventory().getItem(i).is(ModItems.INK_PEN.get())) pen = p.getInventory().getItem(i);
+        PenLook look = pen.get(ModComponents.PEN_LOOK.get());
+        h.assertTrue(look != null && look.dye().equals("blue") && look.end().equals("tassel"), "the pen keeps its blue cord");
+        h.assertTrue(p.getInventory().countItem(Items.BLUE_DYE) == 0, "the dye is paid for");
+        h.succeed();
+    }
+
     /** A band fitted at a place along the body keeps it, and a part the maker does not carry is refused. */
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void aBandSitsWhereItIsSlid(GameTestHelper h) {

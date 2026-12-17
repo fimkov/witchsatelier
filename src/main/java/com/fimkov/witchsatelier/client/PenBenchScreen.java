@@ -45,7 +45,10 @@ import java.util.List;
 public final class PenBenchScreen extends Screen {
     static final int INK = 0xFF3B2A1E, BRASS = 0xFFB88A3A, BRASS_LIGHT = 0xFFE6C06A, BRASS_DARK = 0xFF6E4E1C, PAPER = 0xFFEFE5CB,
             LABEL = 0xFFE8D6B0, FELT = 0xFF2E2018, FELT_EDGE = 0xFF4A3424;
-    static final int SLOT = 24, GAP = 3;
+    static final int SLOT = 20, GAP = 2, PITCH = SLOT + GAP;
+    static final int CREAM = 0xFFEDE3CC, MUTED = 0xFF9A8466, GOLD = 0xFFD9B46A, GOLD_DIM = 0xFF7A6240;
+    /** The pen's middle along its length (nib point to the top of a plume), set on the view's centre. */
+    static final float MID = 7.6f;
     static final String[] GROUPS = {"nib", "band", "end"};
     static final float SHAPE_RATE = 0.9f;
 
@@ -56,7 +59,7 @@ public final class PenBenchScreen extends Screen {
     // the pen as it is being made here
     private String wood = "";
     private final float[] prof = new float[PenLook.VALUES];
-    private String nib = "", band = "none", end = "plain";
+    private String nib = "", band = "none", end = "plain", dye = "";
     private float bandAt = PenLook.BAND_AT;
     private boolean dirty;
     private long lastSent, partsUntil;
@@ -66,7 +69,7 @@ public final class PenBenchScreen extends Screen {
     private boolean round = true;
 
     // the view: turned on springs with inertia, zoomed and moved
-    private final Quaternionf turn = new Quaternionf().rotateX(0.42f).rotateZ((float) Math.toRadians(-90));
+    private final Quaternionf turn = new Quaternionf().rotateX(0.38f).rotateZ((float) Math.toRadians(-84));
     private float spinX, spinY;
     private float zoom = 1, zoomTo = 1, panX, panY, zoomAtX, zoomAtY;
     private float opened, openedV, blankIn = 1, blankInV;
@@ -80,6 +83,7 @@ public final class PenBenchScreen extends Screen {
     private long lastShaveSound;
 
     // what is under the hand
+    private int hoverDye = -1;
     private int hoverSeg = -1, hoverSide = -1, hoverPart = -1, hoverTray = -1, hoverWood = -1;
     private String hoverTrayId;
     private int selected = -1;
@@ -116,7 +120,9 @@ public final class PenBenchScreen extends Screen {
         PenBenchBlockEntity be = table();
         if (be == null || finishing >= 0) return;
         boolean newWood = !be.wood().equals(wood);
-        if (newWood || force) {
+        // the table's shape is taken back whenever the hand is not at work on it (another maker, or a fresh blank)
+        boolean idle = !dirty && lmbMode != 1 && Util.getMillis() - lastSent > 400;
+        if (newWood || force || idle) {
             if (!be.wood().isEmpty() && !be.wood().equals(wood)) {
                 // a fresh blank springs into the light
                 blankIn = 0.4f;
@@ -131,6 +137,7 @@ public final class PenBenchScreen extends Screen {
             band = be.band();
             end = be.end();
             bandAt = be.bandAt();
+            dye = be.dye();
         }
     }
 
@@ -170,20 +177,20 @@ public final class PenBenchScreen extends Screen {
     }
 
     private PenLook look() {
-        return new PenLook(wood.isEmpty() ? "oak" : wood, bytes(), nib.isEmpty() ? "iron" : nib, band, end, bandAt);
+        return new PenLook(wood.isEmpty() ? "oak" : wood, bytes(), nib.isEmpty() ? "iron" : nib, band, end, bandAt, dye);
     }
 
     // ---- layout and the view's transform
 
     private void layout() {
-        int left = 70, right = 122;
+        int left = 64, right = 118;
         cx0 = (left + width - right) / 2;
-        cy0 = Math.round(height * 0.46f);
+        cy0 = Math.round(height * 0.45f);
         // the pen from its point to the top of its end fills the bench between the columns
-        k = Math.max(4, Math.min((width - left - right) * 0.96f / 18f, height * 1.1f / 18f)) * zoom * (0.75f + 0.25f * opened);
+        k = Math.max(4, Math.min((width - left - right) * 0.92f / 18f, height * 1.05f / 18f)) * zoom * (0.75f + 0.25f * opened);
         float cx = cx0 + panX, cy = cy0 + panY;
         // the pen's middle (from nib point to the top of a feather) sits on the view's centre
-        view = new Matrix4f().translate(cx, cy, 220).scale(k, -k, k).rotate(turn).translate(-8, -8.6f, -8);
+        view = new Matrix4f().translate(cx, cy, 220).scale(k, -k, k).rotate(turn).translate(-8, -MID, -8);
         inverse = new Matrix4f(view).invert();
     }
 
@@ -250,8 +257,11 @@ public final class PenBenchScreen extends Screen {
             float y = PenGeometry.bandY(bandAt), bw = PenGeometry.FULL + 0.3f;
             if (hitBox(ray, 8 - bw, y - 0.2f, 8 - bw, 8 + bw, y + 1.9f, 8 + bw) != null) return 1;
         }
-        if (!end.equals("plain") && hitBox(ray, 8 - w - 1, PenGeometry.BODY_TO, 8 - w, 8 + w + 1,
-                PenGeometry.BODY_TO + (end.equals("feather") ? 5.4f : 2.4f), 8 + w) != null) return 2;
+        if (!end.equals("plain")) {
+            float lo = PenGeometry.BODY_TO + (end.equals("feather") ? -5.8f : end.equals("tassel") ? -3.4f : 0), hi = PenGeometry.BODY_TO + (end.equals("gem") ? 2.4f : 1.0f);
+            float wide = end.equals("feather") ? 3.2f : w + 0.4f;
+            if (hitBox(ray, 8 - wide, lo, 8 - wide, 8 + wide, hi, 8 + wide) != null) return 2;
+        }
         return -1;
     }
 
@@ -295,42 +305,64 @@ public final class PenBenchScreen extends Screen {
 
     private void backdrop(GuiGraphics g) {
         float a = Mth.clamp(opened, 0, 1);
-        int top = 0xFF2B1D12, bottom = 0xFF120B06;
-        g.fill(0, 0, width, height, (int) (0xF0 * a) << 24 | 0x1A120B);
-        g.fillGradient(0, 0, width, height, (int) (0xFF * a) << 24 | (top & 0xFFFFFF), (int) (0xFF * a) << 24 | (bottom & 0xFFFFFF));
-        // the bench's boards under the light
-        int bench = Math.round(height * 0.7f);
-        g.fillGradient(0, bench, width, height, (int) (0xFF * a) << 24 | 0x3A2616, (int) (0xFF * a) << 24 | 0x22160C);
-        for (int y = bench + 7, i = 0; y < height; y += 9 + i++ * 2) g.fill(0, y, width, y + 1, (int) (0x90 * a) << 24 | 0x1C120A);
-        g.fill(0, bench, width, bench + 1, (int) (0xA0 * a) << 24 | 0x5A3E22);
+        int al = (int) (0xFF * a) << 24;
+        g.fillGradient(0, 0, width, height, al | 0x251912, al | 0x0E0906);
         // the warm pool of light the pen lies in, brighter while it is being finished
-        float warm = finishing < 0 ? 1 : 1 + 1.6f * Mth.clamp(finishing / 0.8f, 0, 1) * (finishing > 2.8f ? Math.max(0, 1 - (finishing - 2.8f) * 2) : 1);
-        for (int i = 24; i >= 1; i--) {
-            int al = (int) Math.min(255, 3.4f * warm * a);
-            HintBar.disc(g, cx0, cy0, Math.round(i * Math.min(width, height) * 0.021f), al << 24 | 0xFFB060);
+        float warm = finishing < 0 ? 1 : 1 + 1.4f * Mth.clamp(finishing / 0.8f, 0, 1) * (finishing > 2.8f ? Math.max(0, 1 - (finishing - 2.8f) * 2) : 1);
+        int glow = (int) Math.min(255, 0x3C * warm * a);
+        radial(g, cx0, cy0, Math.max(width, height) * 0.55f, glow << 24 | 0xFFB977, 0x00FFB977);
+        radial(g, cx0, cy0, Math.max(width, height) * 0.22f, (int) Math.min(255, 0x22 * warm * a) << 24 | 0xFFD9A8, 0x00FFD9A8);
+        // a soft vignette
+        int v = (int) (0xA0 * a) << 24, e = Math.round(Math.min(width, height) * 0.22f);
+        quad(g, 0, 0, width, 0, width, e, 0, e, v, v, 0, 0);
+        quad(g, 0, height - e, width, height - e, width, height, 0, height, 0, 0, v, v);
+        quad(g, 0, 0, e, 0, e, height, 0, height, v, 0, 0, v);
+        quad(g, width - e, 0, width, 0, width, height, width - e, height, 0, v, v, 0);
+        // the table's name, small, with a fine rule under it
+        g.drawString(font, title, 14, 10, GOLD, false);
+        quad(g, 14, 21, 14 + font.width(title) + 30, 21, 14 + font.width(title) + 30, 22, 14, 22, 0x90D9B46A, 0x00D9B46A, 0x00D9B46A, 0x90D9B46A);
+    }
+
+    /** A quad with a colour at each corner (clockwise from the first). */
+    static void quad(GuiGraphics g, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, int c0, int c1, int c2, int c3) {
+        VertexConsumer vc = g.bufferSource().getBuffer(net.minecraft.client.renderer.RenderType.gui());
+        Matrix4f m = g.pose().last().pose();
+        vc.addVertex(m, x0, y0, 0).setColor(c0);
+        vc.addVertex(m, x3, y3, 0).setColor(c3);
+        vc.addVertex(m, x2, y2, 0).setColor(c2);
+        vc.addVertex(m, x1, y1, 0).setColor(c1);
+    }
+
+    /** A soft round light: {@code inner} at the middle fading to {@code outer} at {@code r}. */
+    static void radial(GuiGraphics g, float cx, float cy, float r, int inner, int outer) {
+        int n = 48;
+        for (int i = 0; i < n; i++) {
+            double a0 = i * 2 * Math.PI / n, a1 = (i + 1) * 2 * Math.PI / n;
+            float x0 = cx + (float) Math.cos(a0) * r, y0 = cy + (float) Math.sin(a0) * r, x1 = cx + (float) Math.cos(a1) * r, y1 = cy + (float) Math.sin(a1) * r;
+            quad(g, cx, cy, x0, y0, x1, y1, cx, cy, inner, outer, outer, inner);
         }
-        // the vignette
-        for (int i = 0; i < 14; i++) {
-            int al = (int) ((14 - i) * 7 * a);
-            int c = al << 24;
-            int d = i * 5;
-            g.fill(0, d, width, d + 5, c);
-            g.fill(0, height - d - 5, width, height - d, c);
-            g.fill(d, 0, d + 5, height, c);
-            g.fill(width - d - 5, 0, width - d, height, c);
+    }
+
+    /** A smooth filled circle. */
+    static void circle(GuiGraphics g, float cx, float cy, float r, int argb) {
+        radial(g, cx, cy, r, argb, argb);
+    }
+
+    /** A thin smooth ring. */
+    static void ring(GuiGraphics g, float cx, float cy, float r, float w, int argb) {
+        int n = 32;
+        for (int i = 0; i < n; i++) {
+            double a0 = i * 2 * Math.PI / n, a1 = (i + 1) * 2 * Math.PI / n;
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            quad(g, cx + c0 * r, cy + s0 * r, cx + c1 * r, cy + s1 * r, cx + c1 * (r + w), cy + s1 * (r + w), cx + c0 * (r + w), cy + s0 * (r + w),
+                    argb, argb, argb, argb);
         }
-        // the table's name on a small brass plate
-        int w = font.width(title) + 16;
-        g.fill(8, 5, 8 + w, 19, BRASS_DARK);
-        g.fill(9, 6, 7 + w, 18, BRASS);
-        g.fill(9, 6, 7 + w, 7, BRASS_LIGHT);
-        g.drawString(font, title, 16, 9, 0xFF2A1A0C, false);
     }
 
     private void renderPen(GuiGraphics g) {
         if (wood.isEmpty() && finishing < 0) {
             // an empty cushion where the blank will lie
-            HintBar.disc(g, cx0, cy0, 26, 0x30000000);
+            ring(g, cx0, cy0, 26, 1, 0x40D9B46A);
             return;
         }
         PenLook look = finishing >= 0 ? finished : look();
@@ -346,7 +378,7 @@ public final class PenBenchScreen extends Screen {
         ps.translate(cx0 + panX, cy0 + panY, 220);
         ps.scale(k * 16 * in, -k * 16 * in, k * 16 * in);
         ps.mulPose(turn);
-        ps.translate(-0.5f, -8.6f / 16, -0.5f);
+        ps.translate(-0.5f, -MID / 16, -0.5f);
         Lighting.setupForEntityInInventory();
         var buffers = g.bufferSource();
         VertexConsumer vc = PenGeometry.buffer(buffers);
@@ -408,12 +440,19 @@ public final class PenBenchScreen extends Screen {
     // ---- the side columns: woods on the left, the parts tray on the right
 
     private int[] woodSlot(int i) {
-        return new int[]{10 + (i % 2) * (SLOT + GAP), 40 + (i / 2) * (SLOT + GAP)};
+        return new int[]{14 + (i % 2) * PITCH, 40 + (i / 2) * PITCH};
+    }
+
+    private int trayX() {
+        return width - 14 - 4 * PITCH + GAP;
     }
 
     private int[] traySlot(int group, int i) {
-        int x0 = width - 8 - 4 * (SLOT + GAP);
-        return new int[]{x0 + i * (SLOT + GAP), 40 + group * (SLOT + 16)};
+        return new int[]{trayX() + i * PITCH, 42 + group * 40};
+    }
+
+    private int[] dyeSpot(int i) {
+        return new int[]{trayX() + 5 + (i % 8) * 11, 42 + 3 * 40 + 6 + (i / 8) * 11};
     }
 
     private static List<PenLook.Part> group(int g) {
@@ -434,58 +473,90 @@ public final class PenBenchScreen extends Screen {
         return item == null || player == null || player.getAbilities().instabuild || player.getInventory().countItem(item) > 0;
     }
 
-    private void cushion(GuiGraphics g, int[] c, boolean chosen, boolean hover) {
-        g.fill(c[0] - 1, c[1] - 1, c[0] + SLOT + 1, c[1] + SLOT + 1, chosen ? BRASS : hover ? BRASS_DARK : FELT_EDGE);
-        g.fill(c[0], c[1], c[0] + SLOT, c[1] + SLOT, FELT);
-        g.fill(c[0], c[1], c[0] + SLOT, c[1] + 1, 0x30FFFFFF);
+    private static int alpha(int argb, float a) {
+        return (int) ((argb >>> 24) * a) << 24 | argb & 0xFFFFFF;
+    }
+
+    private void label(GuiGraphics g, String key, int x, int y) {
+        g.drawString(font, Component.translatable(key), x, y, MUTED, false);
     }
 
     private void woods(GuiGraphics g) {
-        g.drawString(font, Component.translatable("screen.witchsatelier.pen_bench.wood"), 10, 29, LABEL, false);
+        label(g, "screen.witchsatelier.pen_bench.wood", 14, 29);
+        String named = null;
         for (int i = 0; i < PenLook.WOODS.size(); i++) {
             PenLook.Part p = PenLook.WOODS.get(i);
             int[] c = woodSlot(i);
-            cushion(g, c, p.id().equals(wood), hoverWood == i);
-            g.pose().pushPose();
-            float bob = hoverWood == i ? -1.5f : 0;
-            g.pose().translate(c[0] + 4, c[1] + 4 + bob, 0);
-            g.renderItem(new ItemStack(p.item()), 0, 0);
-            g.pose().popPose();
-            if (!have(p)) g.fill(c[0], c[1], c[0] + SLOT, c[1] + SLOT, 0xA0120B06);
+            float x = c[0] + SLOT / 2f, y = c[1] + SLOT / 2f;
+            boolean chosen = p.id().equals(wood), hover = hoverWood == i, owned = have(p);
+            float a = owned ? 1 : 0.35f, r = hover ? 7.5f : 7;
+            if (chosen) ring(g, x, y, r + 1.5f, 1, GOLD);
+            else if (hover) ring(g, x, y, r + 1.5f, 1, 0x60EDE3CC);
+            circle(g, x + 0.6f, y + 1, r, alpha(0x60000000, a));
+            int col = PenGeometry.woodColour(p.id());
+            radial(g, x, y, r, alpha(PenGeometry.mix(col, 0xFFFFFFFF), a), alpha(col, a));
+            if (chosen || hover) named = p.key();
+        }
+        if (named != null) {
+            int[] last = woodSlot(PenLook.WOODS.size() - 1);
+            g.drawString(font, Component.translatable(named), 14, last[1] + SLOT + 6, CREAM, false);
         }
     }
 
     private void tray(GuiGraphics g) {
         long now = Util.getMillis();
-        Lighting.setupForEntityInInventory();
         PenLook look = look();
         for (int gi = 0; gi < 3; gi++) {
             List<PenLook.Part> parts = group(gi);
             int[] head = traySlot(gi, 0);
-            g.drawString(font, Component.translatable("screen.witchsatelier.pen_bench." + GROUPS[gi]), head[0], head[1] - 11, LABEL, false);
+            label(g, "screen.witchsatelier.pen_bench." + GROUPS[gi], head[0], head[1] - 11);
             for (int i = 0; i < parts.size(); i++) {
                 PenLook.Part p = parts.get(i);
                 int[] c = traySlot(gi, i);
+                float x = c[0] + SLOT / 2f, y = c[1] + SLOT / 2f;
                 boolean fitted = p.id().equals(gi == 0 ? nib : gi == 1 ? band : end);
                 boolean hover = hoverTray == gi && p.id().equals(hoverTrayId);
-                cushion(g, c, fitted, hover);
+                // each part floats over a soft shadow; the one in hand is lit, the fitted one marked
+                if (hover) radial(g, x, y, 12, 0x38FFD9A0, 0x00FFD9A0);
+                radial(g, x, y + 7, 7, 0x50000000, 0x00000000);
+                if (fitted) circle(g, x, c[1] + SLOT + 1.5f, 1.2f, GOLD);
+            }
+        }
+        g.flush();
+        Lighting.setupForEntityInInventory();
+        for (int gi = 0; gi < 3; gi++) {
+            List<PenLook.Part> parts = group(gi);
+            for (int i = 0; i < parts.size(); i++) {
+                PenLook.Part p = parts.get(i);
                 if (dragSlot == gi && p.id().equals(dragId) && !dragFromPen) continue;
-                mini(g, gi, p.id(), look, c[0] + SLOT / 2f, c[1] + SLOT / 2f + (hover ? -1.5f : 0), (now % 100000) / 1000f * 0.9f + i, 1);
+                int[] c = traySlot(gi, i);
+                boolean hover = hoverTray == gi && p.id().equals(hoverTrayId);
+                mini(g, gi, p.id(), look, c[0] + SLOT / 2f, c[1] + SLOT / 2f + (hover ? -1.5f : 0), (now % 100000) / 1000f * 0.8f + i * 0.7f, 1);
             }
         }
         g.flush();
         Lighting.setupFor3DItems();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
         for (int gi = 0; gi < 3; gi++) {
             List<PenLook.Part> parts = group(gi);
             for (int i = 0; i < parts.size(); i++) {
                 int[] c = traySlot(gi, i);
-                if (!have(parts.get(i))) {
-                    g.pose().pushPose();
-                    g.pose().translate(0, 0, 400);
-                    g.fill(c[0], c[1], c[0] + SLOT, c[1] + SLOT, 0xA0120B06);
-                    g.pose().popPose();
-                }
+                if (!have(parts.get(i))) circle(g, c[0] + SLOT / 2f, c[1] + SLOT / 2f, SLOT / 2f, 0xA0140E09);
             }
+        }
+        g.pose().popPose();
+        // the dyes, for a cord, a plume or leather
+        int[] d0 = dyeSpot(0);
+        label(g, "screen.witchsatelier.pen_bench.dye", trayX(), d0[1] - 16);
+        for (int i = 0; i < PenLook.DYES.size(); i++) {
+            PenLook.Part p = PenLook.DYES.get(i);
+            int[] c = dyeSpot(i);
+            boolean chosen = p.id().equals(dye), hover = hoverDye == i;
+            float a = have(p) ? 1 : 0.3f;
+            if (chosen) ring(g, c[0], c[1], 4.6f, 1, GOLD);
+            else if (hover) ring(g, c[0], c[1], 4.6f, 1, 0x60EDE3CC);
+            circle(g, c[0], c[1], 3.6f, alpha(0xFF000000 | p.colour(), a));
         }
     }
 
@@ -497,26 +568,40 @@ public final class PenBenchScreen extends Screen {
         switch (slot) {
             case 0 -> {
                 anchor = 0.8f;
-                scale = 6f;
+                scale = 4.6f;
             }
             case 1 -> {
-                anchor = PenGeometry.bandY(0) + 0.8f;
+                anchor = PenGeometry.bandY(0) + 0.5f;
                 scale = 8f;
             }
             default -> {
-                anchor = PenGeometry.BODY_TO + (id.equals("feather") ? 2.2f : id.equals("tassel") ? -0.6f : 0.8f);
-                scale = id.equals("feather") ? 3.6f : 6.5f;
+                anchor = PenGeometry.BODY_TO + switch (id) {
+                    case "feather" -> -2.6f;
+                    case "tassel" -> -1.2f;
+                    case "gem" -> 1.1f;
+                    default -> 0.3f;
+                };
+                scale = switch (id) {
+                    case "feather" -> 2.7f;
+                    case "tassel" -> 4.2f;
+                    case "gem" -> 5.5f;
+                    default -> 13f;
+                };
             }
         }
         scale *= size;
         ps.translate(x, y, 150);
         ps.scale(scale * 16, -scale * 16, scale * 16);
         ps.mulPose(Axis.XP.rotation(0.35f));
-        ps.mulPose(Axis.YP.rotation(spin));
-        if (slot != 1) ps.mulPose(Axis.ZP.rotationDegrees(slot == 0 ? -60 : -35));
+        if (slot == 1) ps.mulPose(Axis.YP.rotation(spin));
+        else {
+            // laid at a slant and turned about its own length, so it never goes edge-on; a plume only rocks
+            ps.mulPose(Axis.ZP.rotationDegrees(slot == 0 ? -55 : -30));
+            ps.mulPose(Axis.YP.rotation(id.equals("feather") ? 0.5f * (float) Math.sin(spin) - 0.2f : spin));
+        }
         ps.translate(-0.5f, -anchor / 16, -0.5f);
         VertexConsumer vc = PenGeometry.buffer(g.bufferSource());
-        PenLook shown = slot == 1 ? new PenLook(look.wood(), PenLook.blank(), "iron", id, "plain", 0) : look;
+        PenLook shown = slot == 1 ? new PenLook(look.wood(), PenLook.blank(), "iron", id, "plain", 0, look.dye()) : look;
         drawPart(ps, vc, shown, slot, id, 0xF000F0, OverlayTexture.NO_OVERLAY);
         ps.popPose();
     }
@@ -543,54 +628,64 @@ public final class PenBenchScreen extends Screen {
 
     // ---- the tools and the finishing button
 
+    private static final String[] TOOL_KEYS = {"whittle", "build", "round", "face"};
+
+    /** The tool control at the top: Whittle and Build up, then Round and One face, as words. */
     private int[] toolChip(int i) {
-        int w = 62;
-        // in a row after the table's name plate
-        int x = 8 + font.width(title) + 16 + 8 + i * (w + 4);
-        return new int[]{x, 6, w, 16};
+        int[] w = new int[4];
+        for (int j = 0; j < 4; j++) w[j] = font.width(Component.translatable("screen.witchsatelier.pen_bench.tool." + TOOL_KEYS[j])) + 14;
+        int gap = 18, total = w[0] + w[1] + w[2] + w[3] + 3 * 6 + gap;
+        int x = Math.max(14 + font.width(title) + 40, cx0 - total / 2);
+        for (int j = 0; j < i; j++) x += w[j] + (j == 1 ? gap : 6);
+        return new int[]{x, 8, w[i], 14};
     }
 
     private void tools(GuiGraphics g) {
-        String[] keys = {"whittle", "build", round ? "round" : "face"};
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             int[] c = toolChip(i);
-            boolean on = i < 2 ? tool == i : true;
+            boolean on = i < 2 ? tool == i : round == (i == 2);
             boolean hover = mx >= c[0] && mx < c[0] + c[2] && my >= c[1] && my < c[1] + c[3];
-            g.fill(c[0] - 1, c[1] - 1, c[0] + c[2] + 1, c[1] + c[3] + 1, on ? BRASS : BRASS_DARK);
-            g.fill(c[0], c[1], c[0] + c[2], c[1] + c[3], on ? PAPER : hover ? 0xFF4A3424 : FELT);
-            icon(g, i == 2 ? (round ? 2 : 3) : i, c[0] + 8, c[1] + 8, on ? INK : LABEL);
-            g.drawString(font, Component.translatable("screen.witchsatelier.pen_bench.tool." + keys[i]), c[0] + 16, c[1] + 4, on ? INK : LABEL, false);
+            int col = on ? CREAM : hover ? 0xFFC9B898 : MUTED;
+            icon(g, i, c[0] + 5, c[1] + 6, col);
+            g.drawString(font, Component.translatable("screen.witchsatelier.pen_bench.tool." + TOOL_KEYS[i]), c[0] + 12, c[1] + 2, col, false);
+            if (on) quad(g, c[0] + 1, c[1] + 13, c[0] + c[2] - 1, c[1] + 13, c[0] + c[2] - 1, c[1] + 14, c[0] + 1, c[1] + 14, GOLD, GOLD, GOLD, GOLD);
         }
+        // a fine divider between the two pairs
+        int[] a = toolChip(1), b = toolChip(2);
+        int x = (a[0] + a[2] + b[0]) / 2;
+        g.fill(x, 9, x + 1, 20, 0x50D9B46A);
     }
 
     /** Small drawn tool marks: 0 a knife, 1 a mound of wood, 2 a ring (round), 3 a flat face. */
     static void icon(GuiGraphics g, int which, int x, int y, int c) {
         switch (which) {
             case 0 -> {
-                g.fill(x - 5, y - 1, x + 1, y + 1, c);
-                g.fill(x + 1, y - 2, x + 5, y + 2, 0xFF6B4528);
+                g.fill(x - 4, y, x + 1, y + 1, c);
+                g.fill(x + 1, y - 1, x + 4, y + 2, c);
             }
             case 1 -> {
-                g.fill(x - 5, y + 2, x + 5, y + 4, c);
-                g.fill(x - 3, y, x + 3, y + 2, c);
-                g.fill(x - 1, y - 2, x + 1, y, c);
+                g.fill(x - 4, y + 1, x + 4, y + 2, c);
+                g.fill(x - 2, y - 1, x + 2, y + 1, c);
+                g.fill(x - 1, y - 2, x + 1, y - 1, c);
             }
             case 2 -> {
-                g.fill(x - 4, y - 4, x + 4, y - 3, c);
-                g.fill(x - 4, y + 3, x + 4, y + 4, c);
-                g.fill(x - 4, y - 4, x - 3, y + 4, c);
-                g.fill(x + 3, y - 4, x + 4, y + 4, c);
+                g.fill(x - 2, y - 3, x + 2, y - 2, c);
+                g.fill(x - 2, y + 2, x + 2, y + 3, c);
+                g.fill(x - 3, y - 2, x - 2, y + 2, c);
+                g.fill(x + 2, y - 2, x + 3, y + 2, c);
             }
             default -> {
-                g.fill(x - 4, y - 1, x + 4, y + 1, c);
-                g.fill(x - 4, y - 4, x - 3, y + 4, c);
+                g.fill(x - 3, y - 3, x - 2, y + 3, c);
+                g.fill(x - 2, y - 3, x + 3, y - 2, c);
+                g.fill(x - 2, y + 2, x + 3, y + 3, c);
             }
         }
     }
 
     private int[] finishRect() {
-        int[] c = traySlot(2, 0);
-        return new int[]{c[0], c[1] + SLOT + 12, 4 * (SLOT + GAP) - GAP, 20};
+        // under the woods, clear of the tool strip
+        int[] last = woodSlot(PenLook.WOODS.size() - 1);
+        return new int[]{14, last[1] + SLOT + 24, 2 * PITCH + 14, 16};
     }
 
     private boolean canFinish() {
@@ -600,11 +695,17 @@ public final class PenBenchScreen extends Screen {
     private void finishButton(GuiGraphics g) {
         int[] b = finishRect();
         boolean ok = canFinish(), hover = ok && mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3];
-        g.fill(b[0] - 1, b[1] - 1, b[0] + b[2] + 1, b[1] + b[3] + 1, ok ? BRASS_LIGHT : BRASS_DARK);
-        g.fill(b[0], b[1], b[0] + b[2], b[1] + b[3], ok ? (hover ? 0xFF4E7A4A : 0xFF3F6A3C) : FELT);
-        HintBar.disc(g, b[0] + 10, b[1] + 10, 6, ok ? 0xFF9C2A2A : 0x60000000);
-        HintBar.disc(g, b[0] + 10, b[1] + 10, 4, ok ? 0xFFC04A3A : 0x30000000);
-        g.drawString(font, Component.translatable("screen.witchsatelier.pen_bench.finish"), b[0] + 21, b[1] + 6, ok ? 0xFFF4ECD8 : 0xFF8C7457, false);
+        float r = b[3] / 2f, y = b[1] + r;
+        int edge = ok ? GOLD : GOLD_DIM, fill = ok ? (hover ? 0xFF4A6A3E : 0xFF3A5432) : 0x40000000;
+        // a slim pill: a gold edge, a deep green inside
+        circle(g, b[0] + r, y, r, edge);
+        circle(g, b[0] + b[2] - r, y, r, edge);
+        g.fill(b[0] + (int) r, b[1], b[0] + b[2] - (int) r, b[1] + b[3], edge);
+        circle(g, b[0] + r, y, r - 1, fill == 0x40000000 ? 0xFF1A120C : fill);
+        circle(g, b[0] + b[2] - r, y, r - 1, fill == 0x40000000 ? 0xFF1A120C : fill);
+        g.fill(b[0] + (int) r, b[1] + 1, b[0] + b[2] - (int) r, b[1] + b[3] - 1, fill == 0x40000000 ? 0xFF1A120C : fill);
+        Component t = Component.translatable("screen.witchsatelier.pen_bench.finish");
+        g.drawString(font, t, b[0] + b[2] / 2 - font.width(t) / 2, b[1] + 4, ok ? CREAM : MUTED, false);
     }
 
     private void hints(GuiGraphics g) {
@@ -703,8 +804,13 @@ public final class PenBenchScreen extends Screen {
     }
 
     private void hover() {
-        hoverSeg = hoverSide = hoverPart = hoverTray = hoverWood = -1;
+        hoverSeg = hoverSide = hoverPart = hoverTray = hoverWood = hoverDye = -1;
         hoverTrayId = null;
+        for (int i = 0; i < PenLook.DYES.size(); i++) {
+            int[] c = dyeSpot(i);
+            if (Math.hypot(mx - c[0], my - c[1]) <= 5) hoverDye = i;
+        }
+        if (hoverDye >= 0) return;
         for (int i = 0; i < PenLook.WOODS.size(); i++) if (over(mx, my, woodSlot(i))) hoverWood = i;
         for (int gi = 0; gi < 3; gi++) {
             List<PenLook.Part> parts = group(gi);
@@ -750,7 +856,7 @@ public final class PenBenchScreen extends Screen {
         float px = ray[0][0] + ray[1][0] * t, py = ray[0][1] + ray[1][1] * t, pz = ray[0][2] + ray[1][2] * t;
         int face = (int) hb[1];
         float nx = face == 0 ? 1 : face == 1 ? -1 : 0, nz = face == 2 ? 1 : face == 3 ? -1 : 0;
-        Vector3f at = new Vector3f(px - 8, py - 8.6f, pz - 8).rotate(turn);
+        Vector3f at = new Vector3f(px - 8, py - MID, pz - 8).rotate(turn);
         Vector3f n = new Vector3f(nx, 0, nz).rotate(turn);
         int colour = PenLook.find(PenLook.WOODS, wood).colour() | 0xFF000000;
         if (rnd.nextFloat() > 0.45f) return;
@@ -778,6 +884,8 @@ public final class PenBenchScreen extends Screen {
         Lighting.setupForEntityInInventory();
         VertexConsumer vc = PenGeometry.buffer(g.bufferSource());
         TextureAtlasSprite s = PenGeometry.sprite(PenGeometry.woodTexture(wood.isEmpty() ? "oak" : wood));
+        // a shaving is the wood's paler inside
+        int curlColour = PenGeometry.mix(PenGeometry.woodColour(wood), 0xFFFFF4E4);
         for (Shaving sh : shavings) {
             ps.pushPose();
             ps.translate(cx0 + panX, cy0 + panY, 220);
@@ -790,7 +898,7 @@ public final class PenBenchScreen extends Screen {
             // a strip of wood rolling up on itself as it leaves the blade
             float curl = Math.min(1, sh.curl);
             for (int i = 0; i < 5; i++) {
-                PenGeometry.box(ps, vc, s, -0.35f, -0.04f, -0.18f, 0.35f, 0.04f, 0.18f, 0xFFF4E8D8, 0xF000F0, OverlayTexture.NO_OVERLAY);
+                PenGeometry.box(ps, vc, s, -0.35f, -0.04f, -0.18f, 0.35f, 0.04f, 0.18f, curlColour, 0xF000F0, OverlayTexture.NO_OVERLAY);
                 ps.translate(0.3f / 16, 0, 0);
                 ps.mulPose(Axis.ZP.rotationDegrees(25 + 45 * curl));
             }
@@ -952,14 +1060,25 @@ public final class PenBenchScreen extends Screen {
         lmb = true;
         pressX = mx;
         pressY = my;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             int[] c = toolChip(i);
             if (mx >= c[0] && mx < c[0] + c[2] && my >= c[1] && my < c[1] + c[3]) {
                 if (i < 2) tool = i;
-                else round = !round;
+                else round = i == 2;
                 click();
                 return true;
             }
+        }
+        if (hoverDye >= 0) {
+            PenLook.Part p = PenLook.DYES.get(hoverDye);
+            if (have(p) && !wood.isEmpty()) {
+                // a second click on the same dye takes it off again
+                dye = p.id().equals(dye) ? "" : p.id();
+                partsUntil = Util.getMillis() + 600;
+                PacketDistributor.sendToServer(new Payloads.PenPart(pos, 3, dye, 0));
+                Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.DYE_USE, 1.2f, 0.5f));
+            }
+            return true;
         }
         int[] f = finishRect();
         if (mx >= f[0] && mx < f[0] + f[2] && my >= f[1] && my < f[1] + f[3]) {
@@ -1091,7 +1210,8 @@ public final class PenBenchScreen extends Screen {
 
     public float[] debugPartOnPen(int slot) {
         layout();
-        float[] s = slot == 0 ? screenOf(8, 0.4f, 8) : slot == 1 ? screenOf(8, PenGeometry.bandY(bandAt) + 0.8f, 8) : screenOf(8, PenGeometry.BODY_TO + 0.8f, 8);
+        float[] s = slot == 0 ? screenOf(8, 0.4f, 8) : slot == 1 ? screenOf(8, PenGeometry.bandY(bandAt) + 0.5f, 8)
+                : screenOf(8, PenGeometry.BODY_TO + (end.equals("feather") ? -2.5f : 0.6f), 8);
         return new float[]{s[0], s[1]};
     }
 

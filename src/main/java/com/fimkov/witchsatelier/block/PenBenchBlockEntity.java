@@ -22,7 +22,7 @@ public class PenBenchBlockEntity extends BlockEntity {
     private byte[] profile = PenLook.blank();
     private int shavings;
     /** The parts fitted to the blank so far: a nib ("" for none yet), a band and an end. */
-    private String nib = "", band = "none", end = "plain";
+    private String nib = "", band = "none", end = "plain", dye = "";
     private float bandAt = PenLook.BAND_AT;
 
     public PenBenchBlockEntity(BlockPos pos, BlockState state) {
@@ -62,8 +62,12 @@ public class PenBenchBlockEntity extends BlockEntity {
     }
 
     /** The pen as it stands on the table now. */
+    public String dye() {
+        return dye;
+    }
+
     public PenLook look() {
-        return new PenLook(wood, profile(), nib.isEmpty() ? "iron" : nib, band, end, bandAt);
+        return new PenLook(wood, profile(), nib.isEmpty() ? "iron" : nib, band, end, bandAt, dye);
     }
 
     /** Fits a part to the blank, 0 the nib, 1 the band, 2 the end; an empty id takes it off. */
@@ -72,6 +76,7 @@ public class PenBenchBlockEntity extends BlockEntity {
         switch (slot) {
             case 0 -> nib = id == null ? "" : id;
             case 1 -> band = id == null || id.isEmpty() ? "none" : id;
+            case 3 -> dye = id == null ? "" : id;
             default -> end = id == null || id.isEmpty() ? "plain" : id;
         }
         sync();
@@ -79,8 +84,7 @@ public class PenBenchBlockEntity extends BlockEntity {
 
     /** Whether the blank is still whole, as it came off the log. */
     public boolean untouched() {
-        for (byte b : profile) if (Byte.toUnsignedInt(b) < 255) return false;
-        return true;
+        return java.util.Arrays.equals(profile, PenLook.blank());
     }
 
     /** A fresh blank of that wood in the vise; empty wood takes the blank out. */
@@ -91,6 +95,7 @@ public class PenBenchBlockEntity extends BlockEntity {
             nib = "";
             band = "none";
             end = "plain";
+            dye = "";
         }
         sync();
     }
@@ -136,6 +141,7 @@ public class PenBenchBlockEntity extends BlockEntity {
         tag.putString("nib", nib);
         tag.putString("band", band);
         tag.putString("end", end);
+        tag.putString("dye", dye);
         tag.putFloat("band_at", bandAt);
     }
 
@@ -149,6 +155,7 @@ public class PenBenchBlockEntity extends BlockEntity {
         nib = tag.getString("nib");
         band = tag.contains("band") ? tag.getString("band") : "none";
         end = tag.contains("end") ? tag.getString("end") : "plain";
+        dye = tag.getString("dye");
         bandAt = tag.contains("band_at") ? tag.getFloat("band_at") : PenLook.BAND_AT;
     }
 

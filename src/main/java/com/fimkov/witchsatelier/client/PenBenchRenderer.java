@@ -46,6 +46,8 @@ public final class PenBenchRenderer implements BlockEntityRenderer<PenBenchBlock
         }
         // the shavings: little curls round the vise, a few lying on others
         TextureAtlasSprite s = PenGeometry.sprite(PenGeometry.woodTexture(wood));
+        // shavings are the wood's paler inside
+        int c0 = PenGeometry.mix(PenGeometry.woodColour(wood), 0xFFFFF4E4), c1 = PenGeometry.darker(c0, 0.95f), c2 = PenGeometry.darker(c0, 0.9f);
         RandomSource rnd = RandomSource.create(be.getBlockPos().asLong());
         for (int i = 0; i < be.shavings(); i++) {
             float x = 4.5f + rnd.nextFloat() * 10, z = 1.5f + rnd.nextFloat() * 8.5f;
@@ -54,13 +56,13 @@ public final class PenBenchRenderer implements BlockEntityRenderer<PenBenchBlock
             ps.translate(x / 16f, y / 16f, z / 16f);
             ps.mulPose(Axis.YP.rotationDegrees(rnd.nextFloat() * 360));
             // a curl lying on its side: a flat strip and its end rolled up over it
-            PenGeometry.box(ps, vc, s, -0.5f, 0, -0.2f, 0.4f, 0.08f, 0.2f, 0xFFF0E6D8, light, overlay);
+            PenGeometry.box(ps, vc, s, -0.5f, 0, -0.2f, 0.4f, 0.08f, 0.2f, c0, light, overlay);
             ps.translate(0.4f / 16f, 0, 0);
             ps.mulPose(Axis.ZP.rotationDegrees(70));
-            PenGeometry.box(ps, vc, s, 0, -0.08f, -0.2f, 0.4f, 0, 0.2f, 0xFFE8DCCC, light, overlay);
+            PenGeometry.box(ps, vc, s, 0, -0.08f, -0.2f, 0.4f, 0, 0.2f, c1, light, overlay);
             ps.translate(0.4f / 16f, 0, 0);
             ps.mulPose(Axis.ZP.rotationDegrees(80));
-            PenGeometry.box(ps, vc, s, 0, -0.08f, -0.2f, 0.35f, 0, 0.2f, 0xFFE0D4C4, light, overlay);
+            PenGeometry.box(ps, vc, s, 0, -0.08f, -0.2f, 0.35f, 0, 0.2f, c2, light, overlay);
             ps.popPose();
         }
         ps.popPose();

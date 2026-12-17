@@ -617,5 +617,6 @@
   "hint.witchsatelier.stamp.stamp": "stamp",
   "hint.witchsatelier.stamp.size": "size",
   "hint.witchsatelier.stamp.rotate": "rotate",
-  "hint.witchsatelier.stamp.put_away": "put away"
+  "hint.witchsatelier.stamp.put_away": "put away",
+  "screen.witchsatelier.pen_bench.dye": "Dye"
 }
