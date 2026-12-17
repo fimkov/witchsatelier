@@ -80,7 +80,7 @@ final class PenBenchShots {
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         out.add(new VisualCheck.Shot("penbench_table", 40, l -> stageTable(l, true), new Vec3(2.3, 222.9, 0.3), 140, 32, true));
-        out.add(new VisualCheck.Shot("penbench_world", 30, l -> stageTable(l, false), new Vec3(1.9, 222.75, 0.0), 145, 38, true, 200,
+        out.add(new VisualCheck.Shot("penbench_world", 30, l -> stageTable(l, false), new Vec3(1.86, 222.48, -0.22), 140, 32, true, 200,
                 PenBenchShots::worldDuring));
         out.add(new VisualCheck.Shot("penbench_whittle", 30, l -> stageTable(l, false), EYE, 180, 40, true, 340, null));
         for (int i = 0; i < 4; i++) {
@@ -100,7 +100,6 @@ final class PenBenchShots {
         p.setGameMode(mode);
         p.getInventory().clearContent();
         for (EquipmentSlot s : EquipmentSlot.values()) p.setItemSlot(s, ItemStack.EMPTY);
-        p.getInventory().selected = 0;
         return p;
     }
 
@@ -117,15 +116,13 @@ final class PenBenchShots {
                 for (int i = 0; i < 6; i++) be.whittle(shape(1, 0.85f - i * 0.02f, 0.28f, 0.9f - i * 0.03f));
             }
         }
-        var p = witch(l, GameType.CREATIVE);
-        if (p == null) return;
-        p.getInventory().add(new ItemStack(net.minecraft.world.item.Items.CHERRY_LOG, 4));
+        witch(l, GameType.CREATIVE);
     }
 
     /** The blank in the vise thins stroke by stroke, as a player at the table would whittle it. */
     private static void worldDuring(ServerLevel l, Integer tick) {
         if (!(l.getBlockEntity(TABLE) instanceof PenBenchBlockEntity be)) return;
-        if (tick == 5) be.setBlank("spruce");
+        if (tick == 5) be.setBlank("birch");
         if (tick > 20 && tick % 8 == 0 && tick < 180) {
             float k = (tick - 20) / 160f;
             be.whittle(shape(2, 1 - 0.25f * k, 1 - 0.7f * k, 1 - 0.2f * k));
@@ -146,7 +143,13 @@ final class PenBenchShots {
         stageHeld(l, 0);
         var p = VisualCheck.player(l.getServer());
         if (p == null) return;
-        for (int i = 1; i < LOOKS.length; i++) p.getInventory().setItem(i, pen(LOOKS[i]));
+        p.setGameMode(GameType.SURVIVAL);
+        // the rest of the pens beside the held one in the hotbar, the table and a plain pen above
+        int slot = 0;
+        for (int i = 1; i < LOOKS.length; i++) {
+            if (slot == p.getInventory().selected) slot++;
+            p.getInventory().setItem(slot++, pen(LOOKS[i]));
+        }
         p.getInventory().setItem(9, new ItemStack(ModItems.PEN_BENCH.get()));
         p.getInventory().setItem(10, new ItemStack(ModItems.INK_PEN.get()));
     }
@@ -242,6 +245,7 @@ final class PenBenchShots {
     }
 
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int filmTick, int timer) {
+        if (now.name().endsWith("_3p") && timer <= 30) mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
         switch (now.name()) {
             case "penbench_whittle" -> whittleTick(mc, filmTick);
             case "penbench_inventory" -> {

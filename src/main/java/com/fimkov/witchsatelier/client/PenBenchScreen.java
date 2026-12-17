@@ -35,7 +35,7 @@ import java.util.List;
 public final class PenBenchScreen extends Screen {
     static final int PARCHMENT = 0xFFEDE3C8, PARCHMENT_DARK = 0xFFDCCDA8, EDGE = 0xFF6B4E2E, INK = 0xFF3B2A1E, FADED = 0xFF8C7457,
             TABLE = 0xFF7A5634, TABLE_DARK = 0xFF5B3E24, IRON = 0xFF8E949C, IRON_DARK = 0xFF5C6168, GOLD = 0xFFD8A93A;
-    static final int ROW_H = 34, SWATCH = 26;
+    private int swatch = 24, rowH = 42;
     static final String[] ROWS = {"wood", "nib", "band", "end"};
 
     private final BlockPos pos;
@@ -136,10 +136,12 @@ public final class PenBenchScreen extends Screen {
         ph = Math.min(height - 16, 268);
         px = (width - pw) / 2;
         py = (height - ph) / 2;
-        sideX = px + (int) (pw * 0.58f);
+        sideX = px + (int) (pw * 0.53f);
+        rowH = Math.max(swatch + 15, Math.min(swatch + 18, (ph - 28 - 64) / 4));
         bx0 = px + 46;
-        bx1 = sideX - 24;
-        axisY = py + 30 + (ph - 30) * 2 / 5;
+        bx1 = sideX - 52;
+        swatch = Math.max(16, Math.min(24, (px + pw - 16 - sideX) / PenLook.WOODS.size() - 4));
+        axisY = py + 34 + (ph - 34) * 2 / 5;
         bR = Math.max(12, Math.min(22, (ph - 40) / 9));
     }
 
@@ -219,20 +221,30 @@ public final class PenBenchScreen extends Screen {
         g.fill(px + 14, top, sideX - 14, top + 2, 0xFF94703F);
         pileOf(g, top);
         if (wood.isEmpty() && assembling < 0) {
-            vise(g, 0);
-            Component hint = Component.translatable("screen.witchsatelier.pen_bench.empty");
-            g.drawString(font, hint, (bx0 + bx1) / 2 - font.width(hint) / 2, axisY - 4, FADED, false);
+            vise(g, 0, 0, 0);
+            hint(g, "empty");
             return;
         }
         float open = assembling < 0 ? 0 : Mth.clamp(assembling / 0.35f, 0, 1);
         if (assembling >= 0 && assembled != null) {
+            // the parts come in from the edges of the work area, not over the rest of the sheet
+            g.enableScissor(px + 14, py + 20, sideX - 10, py + ph - 14);
             assembly(g, open);
+            g.disableScissor();
             return;
         }
         blank(g, 0, 0, null);
-        vise(g, 0);
-        Component hint = Component.translatable("screen.witchsatelier.pen_bench.whittle");
-        g.drawString(font, hint, (bx0 + bx1) / 2 - font.width(hint) / 2, axisY - bR - 16, FADED, false);
+        vise(g, 0, halfAt(profileAtX(bx0 + 4)), 0);
+        hint(g, "whittle");
+    }
+
+    /** A line of help under the title, wrapped to the work area. */
+    private void hint(GuiGraphics g, String key) {
+        int y = py + 26;
+        for (var line : font.split(Component.translatable("screen.witchsatelier.pen_bench." + key), sideX - px - 34)) {
+            g.drawString(font, line, px + 16, y, FADED, false);
+            y += 10;
+        }
     }
 
     /** The blank, column by column: its wood's grain, a lit top, a shaded underside and its carved outline. */
@@ -266,20 +278,31 @@ public final class PenBenchScreen extends Screen {
         return a + (b - a) * k * k * (3 - 2 * k);
     }
 
-    /** The vise holding the top of the blank: two iron jaws and the screw; {@code open} 0..1 springs them apart. */
-    private void vise(GuiGraphics g, float open) {
-        int x0 = bx0 - 30, x1 = bx0 + 12, gap = bR + 2 + Math.round(open * 10);
-        g.fill(x0 - 2, axisY + bR + 6, x1 + 2, axisY + bR + 18, IRON_DARK);
-        g.fill(x0 + 10, axisY - gap - 16, x1, axisY - gap, IRON);
-        g.fill(x0 + 10, axisY - gap - 2, x1, axisY - gap, IRON_DARK);
-        g.fill(x0 + 10, axisY + gap, x1, axisY + gap + 16, IRON);
-        g.fill(x0 + 10, axisY + gap, x1, axisY + gap + 2, 0xFFB8BEC6);
-        g.fill(x0 + 10, axisY + gap + 16, x1, axisY + bR + 18, IRON_DARK);
-        // the screw and its bar
-        g.fill(x0, axisY - 2, x0 + 10, axisY + 2, IRON_DARK);
-        g.fill(x0 - 2, axisY - 12 - Math.round(open * 4), x0 + 1, axisY + 12 + Math.round(open * 4), IRON);
-        g.fill(x0 - 3, axisY - 14, x0 + 2, axisY - 11, 0xFF4A3424);
-        g.fill(x0 - 3, axisY + 11, x0 + 2, axisY + 14, 0xFF4A3424);
+    /**
+     * The vise holding the top of the blank: a C-frame of iron whose two jaws close on it, turned shut by a screw with a
+     * bar through its head. {@code open} 0..1 springs the jaws apart; {@code held} is the blank's half height there.
+     */
+    private void vise(GuiGraphics g, float open, float held, float unused) {
+        int jawL = bx0 - 20, jawR = bx0 + 12, frame = bx0 - 26;
+        int gap = Math.round(Math.max(held, bR * 0.6f) + 1 + open * 12);
+        int topJaw = axisY - gap, botJaw = axisY + gap;
+        // the frame: down the left from the upper jaw to the lower, and out under the lower one to the bench
+        g.fill(frame, topJaw - 9, frame + 6, botJaw + 9, IRON_DARK);
+        g.fill(frame + 1, topJaw - 8, frame + 5, botJaw + 8, IRON);
+        // the jaws, each with a lit gripping face
+        g.fill(jawL, topJaw - 9, jawR, topJaw, IRON_DARK);
+        g.fill(jawL + 1, topJaw - 8, jawR - 1, topJaw - 1, IRON);
+        g.fill(jawL + 1, topJaw - 2, jawR - 1, topJaw - 1, 0xFFB8BEC6);
+        g.fill(jawL, botJaw, jawR, botJaw + 9, IRON_DARK);
+        g.fill(jawL + 1, botJaw + 1, jawR - 1, botJaw + 8, IRON);
+        g.fill(jawL + 1, botJaw + 1, jawR - 1, botJaw + 2, 0xFFB8BEC6);
+        // the screw out of the frame's back and the bar through its head
+        g.fill(frame - 12, axisY - 1, frame, axisY + 2, IRON_DARK);
+        int bar = Math.round(9 + open * 3);
+        g.fill(frame - 15, axisY - bar, frame - 12, axisY + bar, 0xFF4A3424);
+        g.fill(frame - 15, axisY - bar, frame - 14, axisY + bar, 0xFF6B4E34);
+        // its foot on the bench
+        g.fill(frame - 2, botJaw + 9, jawR, axisY + bR + 18, IRON_DARK);
     }
 
     private void pileOf(GuiGraphics g, int top) {
@@ -313,7 +336,7 @@ public final class PenBenchScreen extends Screen {
     }
 
     private void sidePanel(GuiGraphics g, int mx, int my) {
-        int x = sideX, y = py + 30;
+        int x = sideX, y = py + 28;
         for (int row = 0; row < ROWS.length; row++) {
             List<PenLook.Part> parts = parts(row);
             g.drawString(font, Component.translatable("screen.witchsatelier.pen_bench." + ROWS[row]), x, y, INK, false);
@@ -326,17 +349,17 @@ public final class PenBenchScreen extends Screen {
                 g.pose().pushPose();
                 g.pose().translate(0, -lift[li] * 3, 0);
                 int bg = chosen ? 0xFFF8F0DA : hover ? 0xFFF2E8CE : PARCHMENT_DARK;
-                g.fill(c[0] - 1, c[1] - 1, c[0] + SWATCH + 1, c[1] + SWATCH + 1, chosen ? EDGE : 0x806B4E2E);
-                g.fill(c[0], c[1], c[0] + SWATCH, c[1] + SWATCH, bg);
-                if (chosen) g.fill(c[0], c[1] + SWATCH - 2, c[0] + SWATCH, c[1] + SWATCH, GOLD);
+                g.fill(c[0] - 1, c[1] - 1, c[0] + swatch + 1, c[1] + swatch + 1, chosen ? EDGE : 0x806B4E2E);
+                g.fill(c[0], c[1], c[0] + swatch, c[1] + swatch, bg);
+                if (chosen) g.fill(c[0], c[1] + swatch - 2, c[0] + swatch, c[1] + swatch, GOLD);
                 Item item = p.item();
                 if (item != null) {
-                    g.renderItem(new ItemStack(item), c[0] + 5, c[1] + 5);
+                    g.renderItem(new ItemStack(item), c[0] + (swatch - 16) / 2, c[1] + (swatch - 16) / 2);
                 } else {
                     // nothing: a small ring, a plain end
-                    g.fill(c[0] + 9, c[1] + 12, c[0] + 17, c[1] + 14, FADED);
+                    g.fill(c[0] + swatch / 2 - 4, c[1] + swatch / 2 - 1, c[0] + swatch / 2 + 4, c[1] + swatch / 2 + 1, FADED);
                 }
-                if (!have) g.fill(c[0], c[1], c[0] + SWATCH, c[1] + SWATCH, 0xA0EDE3C8);
+                if (!have) g.fill(c[0], c[1], c[0] + swatch, c[1] + swatch, 0xA0EDE3C8);
                 g.pose().popPose();
                 if (hover) {
                     List<Component> tip = new ArrayList<>();
@@ -345,11 +368,11 @@ public final class PenBenchScreen extends Screen {
                     g.renderComponentTooltip(font, tip, mx, my);
                 }
             }
-            y += ROW_H;
+            y += rowH;
         }
         // the pen as it will be, and the button that puts it together
         PenLook look = look();
-        int prevX = sideX, prevY = py + 30 + ROW_H * 4 + 2;
+        int prevX = sideX + 4, prevY = py + ph - 58;
         if (look != null) {
             ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
             pen.set(ModComponents.PEN_LOOK.get(), look);
@@ -371,16 +394,16 @@ public final class PenBenchScreen extends Screen {
     }
 
     private int[] button() {
-        int w = Math.min(120, px + pw - 16 - (sideX + 48));
+        int w = Math.min(120, px + pw - 16 - (sideX + 52));
         return new int[]{px + pw - 16 - w, py + ph - 38, w, 20};
     }
 
     private int[] swatch(int row, int i) {
-        return new int[]{sideX + i * (SWATCH + 5), py + 30 + row * ROW_H + 13};
+        return new int[]{sideX + i * (swatch + 4), py + 28 + row * rowH + 13};
     }
 
-    private static boolean over(double mx, double my, int[] c) {
-        return over(mx, my, c, SWATCH, SWATCH);
+    private boolean over(double mx, double my, int[] c) {
+        return over(mx, my, c, swatch, swatch);
     }
 
     private static boolean over(double mx, double my, int[] c, int w, int h) {
@@ -427,14 +450,19 @@ public final class PenBenchScreen extends Screen {
      */
     private void assembly(GuiGraphics g, float open) {
         float t = assembling;
-        float rise = t < 1.2f ? 0 : ease((t - 1.2f) / 0.4f);
-        float dy = -rise * 40;
+        // the jaws open, the blank is lifted out and laid along the bench, clear of them
+        float lift = spring(Mth.clamp((t - 0.15f) / 0.35f, 0, 1));
+        float rise = t < 1.35f ? 0 : ease((t - 1.35f) / 0.3f);
+        float dx = lift * 24, dy = -lift * 6 - rise * 40;
+        vise(g, open, halfAt(profileOf(assembled, bx0 + 4)), 0);
+        g.pose().pushPose();
+        g.pose().translate(dx, 0, 0);
         blank(g, 0, dy, assembled);
-        vise(g, open);
+        g.pose().popPose();
         int nibColour = assembled.nibPart().colour() | 0xFF000000;
         // the nib, from the right
-        float n = ease(Mth.clamp((t - 0.3f) / 0.35f, 0, 1));
-        int nx = Math.round(bx1 + (1 - n) * 70), ny = Math.round(axisY + dy);
+        float n = ease(Mth.clamp((t - 0.45f) / 0.3f, 0, 1));
+        int nx = Math.round(bx1 + dx + (1 - n) * 70), ny = Math.round(axisY + dy);
         g.fill(nx - 4, ny - 5, nx + 8, ny + 5, nibColour);
         g.fill(nx + 8, ny - 3, nx + 18, ny + 3, nibColour);
         g.fill(nx + 18, ny - 1, nx + 24, ny + 1, 0xFF2A1858);
@@ -442,27 +470,43 @@ public final class PenBenchScreen extends Screen {
         g.fill(nx + 6, ny - 1, nx + 16, ny, 0xFF3A3A44);
         // the band, dropping onto the grip
         if (assembled.bandPart().item() != null) {
-            float b = spring(Mth.clamp((t - 0.55f) / 0.4f, 0, 1));
+            float b = spring(Mth.clamp((t - 0.65f) / 0.35f, 0, 1));
             int bc = assembled.bandPart().colour() | 0xFF000000;
             float r = halfAt(profileOf(assembled, bx1 - 12)) + 2;
-            int x = bx1 - 18, y = Math.round(axisY + dy - (1 - b) * 50);
+            int x = Math.round(bx1 + dx - 18), y = Math.round(axisY + dy - (1 - b) * 50);
             g.fill(x, Math.round(y - r), x + 12, Math.round(y + r), bc);
             g.fill(x, Math.round(y - r), x + 12, Math.round(y - r) + 2, 0x60FFFFFF);
             g.fill(x + 15, Math.round(y - r + 1), x + 17, Math.round(y + r - 1), bc);
         }
         // the end, onto the top
-        float e = spring(Mth.clamp((t - 0.8f) / 0.4f, 0, 1));
-        Item ei = assembled.endPart().item();
-        if (ei != null) {
-            g.pose().pushPose();
-            g.pose().translate(bx0 - 22 - (1 - e) * 40, axisY + dy - 10, 60);
-            g.pose().scale(1.3f, 1.3f, 1);
-            if (assembled.end().equals("feather")) {
-                g.pose().mulPose(Axis.ZP.rotationDegrees(-135));
-                g.pose().translate(-8, -8, 0);
+        float e = spring(Mth.clamp((t - 0.9f) / 0.35f, 0, 1));
+        float ex = bx0 + dx - (1 - e) * 40, ey = axisY + dy;
+        float top = halfAt(profileOf(assembled, bx0 + 2));
+        switch (assembled.end()) {
+            case "tassel" -> {
+                // a gold knob, and the tassel hanging from its cord
+                g.fill(Math.round(ex - 7), Math.round(ey - top), Math.round(ex), Math.round(ey + top), GOLD);
+                g.fill(Math.round(ex - 7), Math.round(ey - top), Math.round(ex), Math.round(ey - top) + 2, 0x60FFFFFF);
+                g.fill(Math.round(ex - 10), Math.round(ey - 2), Math.round(ex - 7), Math.round(ey + 3), GOLD);
+                g.fill(Math.round(ex - 4), Math.round(ey + top), Math.round(ex - 3), Math.round(ey + top + 8), 0xFF9C3A3A);
+                g.fill(Math.round(ex - 6), Math.round(ey + top + 8), Math.round(ex - 1), Math.round(ey + top + 18), 0xFF9C3A3A);
+                g.fill(Math.round(ex - 6), Math.round(ey + top + 8), Math.round(ex - 1), Math.round(ey + top + 10), GOLD);
             }
-            g.renderItem(new ItemStack(ei), 0, 0);
-            g.pose().popPose();
+            case "plain" -> {
+                g.fill(Math.round(ex - 3), Math.round(ey - top * 0.7f), Math.round(ex), Math.round(ey + top * 0.7f), PenLook.find(PenLook.WOODS, assembled.wood()).colour() | 0xFF000000);
+            }
+            default -> {
+                g.pose().pushPose();
+                g.pose().translate(ex - 22, ey - 10, 60);
+                g.pose().scale(1.3f, 1.3f, 1);
+                if (assembled.end().equals("feather")) {
+                    g.pose().translate(8, 8, 0);
+                    g.pose().mulPose(Axis.ZP.rotationDegrees(-135));
+                    g.pose().translate(-8, -8, 0);
+                }
+                g.renderItem(new ItemStack(assembled.endPart().item()), 0, 0);
+                g.pose().popPose();
+            }
         }
     }
 
@@ -648,7 +692,7 @@ public final class PenBenchScreen extends Screen {
         List<PenLook.Part> parts = parts(row);
         for (int i = 0; i < parts.size(); i++) if (parts.get(i).id().equals(id)) {
             int[] c = swatch(row, i);
-            return new float[]{c[0] + SWATCH / 2f, c[1] + SWATCH / 2f};
+            return new float[]{c[0] + swatch / 2f, c[1] + swatch / 2f};
         }
         return new float[]{0, 0};
     }

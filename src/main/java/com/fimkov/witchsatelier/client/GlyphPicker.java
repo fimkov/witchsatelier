@@ -189,7 +189,6 @@ public final class GlyphPicker {
         first = Mth.clamp(first, 0, Math.max(0, all.size() - fit));
         shownRows = fit;
         Matrix4f m = g.pose().last().pose();
-        VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
         RenderSystem.enableBlend();
         int y = top + 4;
         List<int[]> texts = new ArrayList<>();
@@ -199,6 +198,8 @@ public final class GlyphPicker {
             boolean over = mouseX >= x0 && mouseX < x1 && mouseY >= y && mouseY < y + ROW_H;
             if (row.recipe == chosen) g.fill(x0 + 2, y, x1 - 2, y + ROW_H, CHOSEN);
             else if (over) g.fill(x0 + 2, y, x1 - 2, y + ROW_H, HOVER);
+            // a fill outside a managed draw ends the batch, so the buffer is taken afresh after it
+            VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
             thin(vc, m, strokes(row.recipe), x0 + 4 + THUMB / 2f, y + ROW_H / 2f, THUMB / 2f / 0.88f, 0.7f, row.forbidden ? BLOOD : INK);
             texts.add(new int[]{i, y});
         }

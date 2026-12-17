@@ -46,7 +46,8 @@ public final class PenGeometry {
             case "gold" -> mc("block/gold_block");
             case "copper" -> mc("block/copper_block");
             case "leather" -> mc("block/brown_wool");
-            default -> mc("block/iron_block");
+            // iron as worked metal, not the polished block
+            default -> mc("block/anvil");
         };
     }
 

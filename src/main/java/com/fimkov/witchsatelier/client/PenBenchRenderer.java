@@ -36,6 +36,8 @@ public final class PenBenchRenderer implements BlockEntityRenderer<PenBenchBlock
             // the blank lies across the vise, its nib end out to the right: the pen's y axis along -x
             ps.translate(NIB_X / 16f, AXIS_Y / 16f, AXIS_Z / 16f);
             ps.mulPose(Axis.ZP.rotationDegrees(90));
+            // a blank a little slimmer than a pen's full body, so it sits in the jaws
+            ps.scale(0.8f, 1, 0.8f);
             ps.translate(-8 / 16f, -PenGeometry.BODY_FROM / 16f, -8 / 16f);
             PenGeometry.body(look, ps, vc, light, overlay, false);
             ps.popPose();
@@ -44,19 +46,19 @@ public final class PenBenchRenderer implements BlockEntityRenderer<PenBenchBlock
         TextureAtlasSprite s = PenGeometry.sprite(PenGeometry.woodTexture(wood));
         RandomSource rnd = RandomSource.create(be.getBlockPos().asLong());
         for (int i = 0; i < be.shavings(); i++) {
-            float x = 2.5f + rnd.nextFloat() * 11, z = 3 + rnd.nextFloat() * 8 + (rnd.nextFloat() < 0.5f ? 0 : 1.5f);
-            float y = TOP + (i > 16 ? 0.25f * rnd.nextInt(3) : 0);
+            float x = 4.5f + rnd.nextFloat() * 10, z = 1.5f + rnd.nextFloat() * 8.5f;
+            float y = TOP + (i > 16 ? 0.12f * rnd.nextInt(3) : 0);
             ps.pushPose();
             ps.translate(x / 16f, y / 16f, z / 16f);
             ps.mulPose(Axis.YP.rotationDegrees(rnd.nextFloat() * 360));
-            // a curl: three short pieces turning up round a little roll
-            for (int k = 0; k < 3; k++) {
-                ps.pushPose();
-                ps.mulPose(Axis.ZP.rotationDegrees(k * 55f));
-                PenGeometry.box(ps, vc, s, -0.45f, 0, -0.35f, 0.45f, 0.12f, 0.35f, 0xFFF0E6D8, light, overlay);
-                ps.popPose();
-                ps.translate(0.4f / 16f, 0.2f / 16f, 0);
-            }
+            // a curl lying on its side: a flat strip and its end rolled up over it
+            PenGeometry.box(ps, vc, s, -0.5f, 0, -0.2f, 0.4f, 0.08f, 0.2f, 0xFFF0E6D8, light, overlay);
+            ps.translate(0.4f / 16f, 0, 0);
+            ps.mulPose(Axis.ZP.rotationDegrees(70));
+            PenGeometry.box(ps, vc, s, 0, -0.08f, -0.2f, 0.4f, 0, 0.2f, 0xFFE8DCCC, light, overlay);
+            ps.translate(0.4f / 16f, 0, 0);
+            ps.mulPose(Axis.ZP.rotationDegrees(80));
+            PenGeometry.box(ps, vc, s, 0, -0.08f, -0.2f, 0.35f, 0, 0.2f, 0xFFE0D4C4, light, overlay);
             ps.popPose();
         }
         ps.popPose();
