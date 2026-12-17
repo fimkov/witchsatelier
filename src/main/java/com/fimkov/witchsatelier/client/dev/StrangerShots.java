@@ -51,8 +51,8 @@ final class StrangerShots {
         out.add(new VisualCheck.Shot("stranger_stall_back", 50, StrangerShots::stall, new Vec3(0.5, GROUND + 1.5, -3.6), 0, 18, false));
         out.add(new VisualCheck.Shot("stranger_pen_held", 40, StrangerShots::penKit, new Vec3(0.5, GROUND + 1.62, 6.5), 180, -5, true));
 
-        out.add(film("scene_eye", new Vec3(0.5, GROUND + 1.62, 5.4), 180, 14, 250, StrangerShots::sceneEye));
-        out.add(film("scene_side", new Vec3(5.4, GROUND + 1.25, 1.7), 90, 8, 250, StrangerShots::sceneSide));
+        out.add(film("scene_eye", new Vec3(0.5, GROUND + 1.62, 5.4), 180, 14, StrangerEntity.FETCH_END + 82, StrangerShots::sceneEye));
+        out.add(film("scene_side", new Vec3(5.4, GROUND + 1.25, 1.7), 90, 8, StrangerEntity.FETCH_END + 82, StrangerShots::sceneSide));
         out.add(film("offer", new Vec3(1.9, GROUND + 1.0, 2.7), 145, 10, 110, StrangerShots::offer));
         out.add(film("return", new Vec3(1.9, GROUND + 1.0, 2.7), 145, 10, 100, StrangerShots::giveBack));
         out.add(film("sit", new Vec3(2.2, GROUND + 1.2, 3.4), 147, 6, 80, StrangerShots::sit));
@@ -100,7 +100,7 @@ final class StrangerShots {
         });
     }
 
-    private static StrangerEntity place(ServerLevel l, double x, double z, float yaw, boolean seated) {
+    static StrangerEntity place(ServerLevel l, double x, double z, float yaw, boolean seated) {
         var s = ModEntities.STRANGER.get().create(l);
         if (s == null) return null;
         s.moveTo(x, GROUND, z, yaw, 0);
@@ -218,12 +218,10 @@ final class StrangerShots {
             // the visitor's walk up, and two small steps on the lit ground
             double v = t < 30 ? -0.055 : t >= 56 && t < 62 ? -0.04 : t >= 76 && t < 82 ? 0.04 : 0;
             mc.player.setDeltaMovement(0, 0, v);
-            // and a look down at the lit ground under one's own steps while it lasts, then back up to him
-            float down = (float) (glide(t, 40, 58, 0, 1) - glide(t, 112, 134, 0, 1));
-            mc.player.setXRot(14 + 26 * down);
+            // The real encounter camera handles the glance down and back up from here.
             if (actor != null && t == 2) actor.setShowTarget(mc.player);
         }
-        int ev = t == 30 ? Beat.SHOW : t == 130 ? Beat.GIFT : Beat.NONE;
+        int ev = t == 30 ? Beat.SHOW : t == 30 + StrangerEntity.FETCH_END ? Beat.GIFT : Beat.NONE;
         return b.with(ev).look(0, -18);
     }
 
@@ -233,7 +231,7 @@ final class StrangerShots {
         double z = glide(t, 2, 30, 6.5, 2.7);
         z += 0.3 * (glide(t, 56, 62, 0, -1) + glide(t, 76, 82, 0, 1));
         if (actor != null && visitor != null && t == 2) actor.setShowTarget(visitor);
-        int ev = t == 32 ? Beat.SHOW : t == 150 ? Beat.GIFT : Beat.NONE;
+        int ev = t == 32 ? Beat.SHOW : t == 32 + StrangerEntity.FETCH_END ? Beat.GIFT : Beat.NONE;
         float lookUp = (float) (-Math.toDegrees(Math.atan2(1.0, z - 0.5)));
         return b.with(ev).look(0, lookUp).visitor(0.5, z, 180);
     }

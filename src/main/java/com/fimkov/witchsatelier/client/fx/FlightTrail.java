@@ -30,9 +30,28 @@ public final class FlightTrail {
     /** Near-white core, neon green body round it, green bloom. */
     private static final int CORE = 0xEEFFE0, BODY = 0x52FF48, BLOOM = 0x4CFF14;
     private static final int PASSES = 3;
+    private static final int BRAKE_LIFE = 10;
 
     /** A point the heels passed while a push drew: where, when, and the way she went. */
     private record Point(Vec3 at, float born, Vec3 dir, float ground) {}
+
+    private record BrakeJet(Vec3 at, Vec3 dir, double speed, double strength, float ground, int born, int seed) {
+        List<Point> path(float now) {
+            double elapsed = Math.max(0, now - born);
+            double grow = 1 - Math.exp(-elapsed * 0.65);
+            // The jet starts with the player's old world speed, then the air slows the exhaust.
+            double carried = speed * (1 - Math.pow(0.84, elapsed)) / 0.16;
+            double head = carried + 0.55 + grow * (1.7 + 2.2 * strength);
+            double tail = Math.max(0, carried - 2.5 * grow);
+            float when = now - (float) elapsed * LIFE / BRAKE_LIFE;
+            List<Point> points = new ArrayList<>(13);
+            for (int i = 0; i <= 12; i++) {
+                double distance = tail + (head - tail) * i / 12;
+                points.add(new Point(at.add(dir.scale(distance)), when, dir, ground));
+            }
+            return points;
+        }
+    }
 
     /** The top of the ground within a few blocks under {@code at}, or NaN over a drop. */
     private static float groundUnder(Vec3 at) {
@@ -54,11 +73,14 @@ public final class FlightTrail {
         final List<List<Point>> sheaves = new ArrayList<>();
         final List<Integer> seeds = new ArrayList<>();
         final List<Boolean> heavy = new ArrayList<>();
+        final List<BrakeJet> brakeJets = new ArrayList<>();
         int heavyUntil = -100;
         List<Point> drawing;
         int pushAt = -100, ringsAt = -100;
         Vec3 ringsAtPos = Vec3.ZERO, ringsDir = new Vec3(0, 0, 1);
         Vec3 lastVel = Vec3.ZERO;
+        Vec3 soleOffset = Vec3.ZERO;
+        int soleTick = -100;
         int seed;
     }
 
@@ -77,6 +99,32 @@ public final class FlightTrail {
         w.heavyUntil = clock + 14;
         w.drawing = null;
         push(w, p);
+    }
+
+    /** Foot position from the actual leg pose, stored relative to the player for the next client tick. */
+    public static void captureSoles(Player p, Vec3 cameraRelative, float partialTick) {
+        Wake w = WAKES.computeIfAbsent(p, k -> new Wake());
+        Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        w.soleOffset = cameraRelative.add(eye).subtract(p.getPosition(partialTick));
+        w.soleTick = p.tickCount;
+    }
+
+    /** The same green wind as a push, ejected along the old velocity so the recoil slows the player. */
+    public static void brake(Player p, Vec3 velocity, double impulse, boolean first) {
+        Wake w = WAKES.computeIfAbsent(p, k -> new Wake());
+        Vec3 dir = velocity.normalize();
+        Vec3 offset = p.tickCount - w.soleTick <= 4 ? w.soleOffset : new Vec3(0, 0.12, 0);
+        Vec3 at = p.position().add(offset).add(dir.scale(0.10));
+        double strength = Math.min(1, impulse / 0.35);
+        w.brakeJets.add(new BrakeJet(at, dir, velocity.length(), strength, groundUnder(at), clock, ++w.seed));
+        if (first) {
+            w.heavyUntil = clock;
+            w.drawing = null;
+            w.ringsAt = clock;
+            w.ringsAtPos = at;
+            w.ringsDir = dir.scale(-1);
+            com.fimkov.witchsatelier.client.SoleSeals.flashHeels(p);
+        }
     }
 
     private static void push(Wake w, Player p) {
@@ -127,6 +175,7 @@ public final class FlightTrail {
                     w.drawing.add(new Point(to, clock, vel.normalize(), groundUnder(to)));
                 } else w.drawing = null;
             }
+            w.brakeJets.removeIf(jet -> clock - jet.born() >= BRAKE_LIFE);
             final Wake fw = w;
             for (int i = w.sheaves.size() - 1; i >= 0; i--) {
                 List<Point> s = w.sheaves.get(i);
@@ -134,8 +183,8 @@ public final class FlightTrail {
                 if (gone) { w.sheaves.remove(i); w.seeds.remove(i); w.heavy.remove(i); }
             }
         }
-        WAKES.entrySet().removeIf(en -> en.getValue().sheaves.isEmpty() && clock - en.getValue().ringsAt > 20
-                && !SpellFxClient.soaring(en.getKey()));
+        WAKES.entrySet().removeIf(en -> en.getValue().sheaves.isEmpty() && en.getValue().brakeJets.isEmpty()
+                && clock - en.getValue().ringsAt > 20 && !SpellFxClient.soaring(en.getKey()));
     }
 
     public static void render(RenderLevelStageEvent e) {
@@ -157,6 +206,8 @@ public final class FlightTrail {
                     List<Point> s = w.sheaves.get(i);
                     if (s.size() >= 2) sheaf(vc, m, eye, s, now, w.seeds.get(i) * 31 + en.getKey().getId(), pass, w.heavy.get(i));
                 }
+                for (BrakeJet jet : w.brakeJets)
+                    sheaf(vc, m, eye, jet.path(now), now, jet.seed() * 31 + en.getKey().getId(), pass, true);
                 float r = (now - w.ringsAt) / 10f;
                 if (r >= 0 && r < 1) rings(vc, m, eye, w.ringsAtPos, w.ringsDir, r, pass);
             }

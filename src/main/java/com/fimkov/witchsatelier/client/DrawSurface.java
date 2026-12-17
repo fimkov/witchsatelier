@@ -384,20 +384,13 @@ public final class DrawSurface {
         DrawArms.holding(g, rightX, edgeY, w, h, net.minecraft.world.entity.HumanoidArm.RIGHT, true);
     }
 
-    /** The pen arm, the nib at the cursor. */
-    static void penHand(GuiGraphics g, ItemStack pen, float tipX, float tipY, boolean down, float lean, float shown, int w, int h) {
-        DrawArms.pen(g, pen, tipX, tipY, down, lean, shown, w, h);
-    }
-
     // ---- ink ------------------------------------------------------------------------------------------------------
 
     /**
-     * Ink as it lies on the surface: on paper it soaks a little into the fibre round the line; on leather, metal or
-     * wood it sits on top with a faint sheen along it.
+     * On paper, ink soaks a little into the fibres around the stroke.
      */
     static void inkLine(VertexConsumer vc, Matrix4f m, float[] pts, int n, float cx, float cy, float r, float w, int argb, boolean paper) {
-        if (paper) PageScreen.line(vc, m, pts, n, cx, cy, r, w * 1.7f, (Math.max(0, (argb >>> 24) / 7)) << 24 | (argb & 0xFFFFFF));
-        PageScreen.line(vc, m, pts, n, cx, cy, r, w, argb);
-        if (!paper) PageScreen.line(vc, m, pts, n, cx - w * 0.18f, cy - w * 0.22f, r, w * 0.28f, 0x38FFFFFF);
+        if (paper) PageScreen.line(vc, m, pts, n, cx, cy, r, w * 1.7f, ((argb >>> 24) / 7) << 24 | (argb & 0xFFFFFF), 0.7f);
+        PageScreen.line(vc, m, pts, n, cx, cy, r, w, argb, 0.7f);
     }
 }

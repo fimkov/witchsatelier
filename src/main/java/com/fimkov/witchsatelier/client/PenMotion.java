@@ -7,14 +7,19 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -24,6 +29,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.HashMap;
@@ -93,7 +99,9 @@ public final class PenMotion {
         Vector3f velNow = new Vector3f();
         /** 1 drawing, 0 at rest; 1 the nib on the surface, 0 lifted (above 1 it presses in). */
         final Spring reach = new Spring(0), contact = new Spring(0);
-        final Spring pitch = new Spring(0), drop = new Spring(0);
+        final Spring pitch = new Spring(0), drop = new Spring(0), forward = new Spring(0), roll = new Spring(0);
+        final Spring headPitch = new Spring(0), headYaw = new Spring(0);
+        boolean gazeStarted;
         boolean down, wasDown;
         /** A point on the surface last drawn on, and when: between strokes the hand stays up over it, lifted. */
         Vector3f planePt;
@@ -103,10 +111,12 @@ public final class PenMotion {
         // what the model posing and the pen drawing use this frame
         HumanoidArm penArm = HumanoidArm.RIGHT;
         ItemStack pen = ItemStack.EMPTY;
-        Vector3f shoulder, hand, nibShown, penDir;
-        float yaw;
+        Vector3f raisedNib, penModelDirection;
+        BlockDrawingArm.Pose drawingArm;
+        StanceLegs.Leg rightLeg, leftLeg;
+        float feetYaw = Float.NaN;
+        float floorPose, floorOffset, penScale;
         Vec3 origin;
-        float bodyPitch, bodyDrop;
     }
 
     private static final Map<Integer, Track> TRACKS = new HashMap<>();
@@ -309,34 +319,52 @@ public final class PenMotion {
         return new Vector3f(shoulder).add(want.normalize(ARM));
     }
 
-    /** The bend the floor asks for: the least of a few that brings the shoulder near enough to the nib. */
-    private static float[] bendFor(float yawRad, Vector3f origin, Vector3f nib, Vector3f normal, HumanoidArm arm) {
-        // only a floor low down asks for a bend: a wall or a ceiling is reached with the arm, never by leaning into it
-        if (nib.y > origin.y + 0.85f || normal.y < 0.5f) return new float[]{0, 0};
-        int steps = 6;
-        float maxPitch = 0.7f, maxDrop = 0.4f;
-        for (int i = 0; i <= steps; i++) {
-            float k = i / (float) steps;
-            float pitch = maxPitch * k, drop = maxDrop * k;
-            Vector3f s = shoulder(modelMatrix(yawRad, bodyMatrix(yawRad, pitch, drop, 0)), arm).add(origin);
-            if (s.distance(nib) <= ARM + 0.3f) return new float[]{pitch, drop};
-        }
-        // too far to reach: lean a little towards it, the more the lower it is
-        Vector3f s = shoulder(modelMatrix(yawRad, bodyMatrix(yawRad, 0, 0, 0)), arm).add(origin);
-        float below = Mth.clamp((s.y - nib.y - 0.6f) / 1.5f, 0, 1);
-        return new float[]{maxPitch * 0.6f * below, maxDrop * 0.5f * below};
+    private record ReachBend(float pitch, float drop, float forward, float roll) {
+        static final ReachBend REST = new ReachBend(0, 0, 0, 0);
     }
 
-    /** The pen's lean from the nib back to the fist: back to the body, out to the side, trailing the stroke. */
-    private static Vector3f lean(Vector3f normal, Vector3f toBody, Vector3f side, Vector3f vel, float lift) {
-        Vector3f u;
+    /** Choose a stable stance for the surface; the arm supplies most of the motion within it. */
+    private static ReachBend bendFor(float yaw, Vector3f origin, Track t, float time) {
+        float fx = -Mth.sin(yaw), fz = Mth.cos(yaw);
+        Vector3f delta = new Vector3f(t.nibNow).sub(origin);
+        float forward = Mth.clamp(delta.x * fx + delta.z * fz, 0, 1.5f);
+        float lateral = delta.x * fz - delta.z * fx;
+        float floor = t.floorPose;
+        float low = Mth.clampedLerp(0, 1, (1.32f - delta.y) / 0.59f);
+        float distance = Mth.clamp((forward - 0.70f) / 0.65f, 0, 1);
+        float breathing = Mth.sin(time * 0.19f) * 0.009f;
+        float pitch = Mth.lerp(floor, 0.09f + distance * 0.15f + low * 0.035f, 0.86f + distance * 0.30f);
+        float drop = Mth.lerp(floor, 0.018f + low * 0.12f, 0.43f + distance * 0.08f);
+        float push = Mth.lerp(floor, 0.035f + distance * 0.095f, 0.16f + distance * 0.12f);
+        float roll = Mth.clamp(-lateral * 0.17f, -0.10f, 0.10f);
+        return new ReachBend(pitch + breathing, drop + breathing * 0.3f, push, roll);
+    }
+
+    /** Aim for a fixed point on the pen's shaft. Arm and pen meet even if the nib falls short of a distant target. */
+    static Vector3f reachHand(Vector3f shoulder, Vector3f nib, Vector3f penBack, Vector3f armSide) {
+        Vector3f axis = new Vector3f(nib).sub(shoulder);
+        float distance = axis.length();
+        if (distance < 1e-4f) return new Vector3f(shoulder).add(new Vector3f(armSide).mul(ARM));
+        axis.div(distance);
+        float along = Mth.clamp((ARM * ARM + distance * distance - WORLD_GRIP * WORLD_GRIP) / (2 * distance), 0, ARM);
+        float sideways = Mth.sqrt(Math.max(0, ARM * ARM - along * along));
+        Vector3f bend = new Vector3f(penBack).sub(new Vector3f(axis).mul(penBack.dot(axis)));
+        if (bend.lengthSquared() < 1e-5f) bend.set(armSide).sub(new Vector3f(axis).mul(armSide.dot(axis)));
+        if (bend.lengthSquared() < 1e-5f) return new Vector3f(shoulder).add(axis.mul(ARM));
+        return new Vector3f(shoulder).add(axis.mul(along)).add(bend.normalize(sideways));
+    }
+
+    /** The pen trails the stroke while leaning out of the surface towards the hand. */
+    private static Vector3f lean(Vector3f normal, Vector3f toBody, Vector3f side, Vector3f vel) {
         Vector3f v = new Vector3f(vel);
-        if (v.length() > 1) v.normalize();
-        u = new Vector3f(normal).mul(0.6f).add(new Vector3f(toBody).mul(0.6f)).add(new Vector3f(side).mul(0.25f)).sub(new Vector3f(v).mul(0.45f));
-        return u.normalize();
+        if (v.lengthSquared() > 1) v.normalize();
+        return new Vector3f(normal).mul(0.65f).add(new Vector3f(toBody).mul(0.55f))
+                .add(new Vector3f(side).mul(0.30f)).sub(v.mul(0.37f)).normalize();
     }
 
     private static final float PEN_3P = 1.5f;
+    private static final float WORLD_GRIP = BookPoses.PEN_GRIP * PEN_3P;
+    private static final float DRAWING_REACH = BlockDrawingArm.REACH * StanceLegs.PX;
 
     /** Sets up this frame's pen arm for a player drawing on a block, and bends the body, before it is drawn. */
     private static void onPre(RenderLivingEvent.Pre<?, ?> e) {
@@ -352,7 +380,6 @@ public final class PenMotion {
         if (locked != null) yawDeg = locked;
         float yaw = yawDeg * Mth.DEG_TO_RAD;
         Vec3 o = p.getPosition(pt);
-        Vector3f origin = new Vector3f((float) o.x, (float) o.y, (float) o.z);
         float pitch = 0, drop = 0, fwd = 0, roll = 0;
         if (st != null) {
             pitch += st.pitch();
@@ -361,55 +388,36 @@ public final class PenMotion {
             roll = st.roll();
         }
         if (t != null) {
-            float r = Mth.clamp(t.reach.x, 0, 1.2f);
-            float[] bend = r > 0.01f && t.prevTarget != null ? bendFor(yaw, origin, t.nibNow, t.normal, t.penArm) : new float[]{0, 0};
-            t.pitch.step(bend[0], t.dt, 1.6f, 0.55f);
-            t.drop.step(bend[1], t.dt, 1.6f, 0.55f);
-            t.bodyPitch = t.pitch.x * Mth.clamp(r, 0, 1);
-            t.bodyDrop = t.drop.x * Mth.clamp(r, 0, 1);
-            pitch += t.bodyPitch;
-            drop += t.bodyDrop;
-            Matrix4f model = modelMatrix(yaw, bodyMatrix(yaw, pitch, drop, fwd));
-            t.yaw = yaw;
-            t.origin = o;
-            Vector3f s = shoulder(model, t.penArm).add(origin);
-            Vector3f nib = new Vector3f(t.nibNow);
-            float lift = 1 - Mth.clamp(t.contact.x, 0, 1.3f);
-            nib.add(new Vector3f(t.normal).mul(lift * 0.14f));
-            // a press past the surface shows in the fist, not the nib: it stays on the line
-            Vector3f toBody = new Vector3f(s).sub(nib);
-            toBody.sub(new Vector3f(t.normal).mul(toBody.dot(t.normal)));
-            if (toBody.lengthSquared() < 1e-5f) toBody.set(0, 1, 0);
-            toBody.normalize();
-            Vector3f side = new Vector3f(-Mth.cos(yaw), 0, -Mth.sin(yaw)).mul(t.penArm == HumanoidArm.RIGHT ? 1 : -1);
-            Vector3f u = lean(t.normal, toBody, side, t.velNow, lift);
-            float grip = BookPoses.PEN_GRIP * PEN_3P;
-            float press = Math.max(0, t.contact.x - 1) * 0.25f;
-            Vector3f h = handFor(s, new Vector3f(nib).sub(new Vector3f(t.normal).mul(press)), u, grip);
-            t.shoulder = s;
-            t.hand = h;
-            Vector3f fromNib = new Vector3f(h).sub(nib);
-            float len = fromNib.length();
-            // the fist slides along the shaft within the pen's length; beyond, the pen points at the line, short of it
-            if (len > BookPoses.PEN_LEN * PEN_3P * 0.9f) {
-                Vector3f toward = new Vector3f(nib).sub(h).normalize();
-                t.nibShown = new Vector3f(h).add(toward.mul(grip * 1.4f));
-                t.penDir = new Vector3f(h).sub(t.nibShown).normalize();
-            } else {
-                t.nibShown = nib;
-                t.penDir = fromNib.normalize();
-            }
+            Vec3 renderOrigin = e.getRenderer() instanceof PlayerRenderer renderer && p instanceof AbstractClientPlayer client
+                    ? o.add(renderer.getRenderOffset(client, pt)) : o;
+            Vector3f origin = new Vector3f((float) renderOrigin.x, (float) renderOrigin.y, (float) renderOrigin.z);
+            t.floorPose = Mth.clamp(t.normal.y, 0, 1);
+            if (t.prevTarget != null && Float.isNaN(t.feetYaw)) t.feetYaw = yaw;
+            ReachBend bend = t.prevTarget == null ? ReachBend.REST : bendFor(yaw, origin, t, p.tickCount + pt);
+            float r = Mth.clamp(t.reach.x, 0, 1);
+            pitch += t.pitch.step(bend.pitch, t.dt, 1.55f, 0.92f) * r;
+            drop += t.drop.step(bend.drop, t.dt, 1.65f, 0.94f) * r;
+            fwd += t.forward.step(bend.forward, t.dt, 1.65f, 0.94f) * r;
+            roll += t.roll.step(bend.roll, t.dt, 1.9f, 0.88f) * r;
+            t.floorOffset = (float) (o.y - renderOrigin.y);
+            t.origin = renderOrigin;
+            float lift = 1 - Mth.clamp(t.contact.x, 0, 1);
+            t.raisedNib = new Vector3f(t.nibNow).add(new Vector3f(t.normal).mul(lift * 0.13f + 0.007f));
+            t.penModelDirection = null;
+            t.drawingArm = null;
+            t.leftLeg = t.rightLeg = null;
         }
-        if (st == null && Math.abs(pitch) < 1e-4f && drop < 1e-4f && Math.abs(fwd) < 1e-4f) return;
+        // Upright poses still need a frame: the arm and pen use it even when the torso transform is the identity.
+        FRAME.put(p.getId(), new float[]{yaw, pitch, drop, fwd, roll});
+        if (st == null && Math.abs(pitch) + Math.abs(drop) + Math.abs(fwd) + Math.abs(roll) < 1e-4f) return;
         PoseStack ps = e.getPoseStack();
         ps.pushPose();
         ps.mulPose(bodyMatrix(yaw, pitch, drop, fwd, roll).rotateY(turn * Mth.DEG_TO_RAD));
         PUSHED.add(p.getId());
-        FRAME.put(p.getId(), new float[]{yaw, pitch, drop, fwd, roll});
     }
 
     private static final java.util.Set<Integer> PUSHED = new java.util.HashSet<>();
-    /** This frame's body bend per player, for the model's own posing: {yaw, pitch, drop, forward}. */
+    /** This frame's body bend per player, for the model's own posing: {yaw, pitch, drop, forward, roll}. */
     private static final Map<Integer, float[]> FRAME = new HashMap<>();
 
     /** This frame's whole-body bend of a player drawing, {yaw, pitch, drop, forward, roll}, or null: for what hangs off it. */
@@ -425,23 +433,56 @@ public final class PenMotion {
         if (PUSHED.remove(e.getEntity().getId())) e.getPoseStack().popPose();
         float[] frame = FRAME.remove(e.getEntity().getId());
         if (!(e.getEntity() instanceof Player p)) return;
-        if (e.getRenderer().getModel() instanceof PlayerModel<?> pm)
+        if (e.getRenderer().getModel() instanceof PlayerModel<?> pm) {
+            if (p instanceof AbstractClientPlayer client) drawSkin(client, pm, frame, e.getPoseStack(),
+                    e.getMultiBufferSource(), e.getPackedLight());
             DrawStances.render(p, pm, frame, e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), e.getPartialTick());
-        Track t = TRACKS.get(p.getId());
-        if (t == null || t.nibShown == null || t.reach.x < 0.3f || t.pen.isEmpty()) return;
-        PoseStack ps = e.getPoseStack();
-        ps.pushPose();
-        ps.translate(t.nibShown.x - t.origin.x, t.nibShown.y - t.origin.y, t.nibShown.z - t.origin.z);
-        ps.scale(PEN_3P, PEN_3P, PEN_3P);
-        BookPoses.renderPen(ps, e.getMultiBufferSource(), e.getPackedLight(), p, t.pen, t.penDir);
-        ps.popPose();
+        }
     }
 
-    /** Whether the item layer should leave that arm empty: the pen is drawn on its own, nib on the line. */
     public static boolean hidesItem(LivingEntity e, HumanoidArm arm) {
-        if (DrawStances.hidesItem(e, arm)) return true;
+        return DrawStances.hidesItem(e, arm);
+    }
+
+    private static Quaternionf armRotation(ModelPart arm) {
+        return new Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot);
+    }
+
+    /** The held pen is placed at the same grip the forearm was solved to reach. */
+    public static boolean renderHeldPen(LivingEntity e, ItemStack stack, HumanoidArm side, PoseStack ps,
+                                        MultiBufferSource buffers, int light) {
         Track t = TRACKS.get(e.getId());
-        return t != null && t.reach.x >= 0.3f && t.penArm == arm && t.hand != null;
+        if (t == null || t.penArm != side || t.penModelDirection == null || !(stack.getItem() instanceof InkPenItem)) return false;
+        Vector3f dir = t.penModelDirection;
+        Vector3f grip = t.drawingArm.grip();
+        float scale = t.penScale;
+        float nibOffset = BookPoses.PEN_GRIP * scale;
+        ps.pushPose();
+        ps.translate(grip.x / 16 - dir.x * nibOffset, grip.y / 16 - dir.y * nibOffset, grip.z / 16 - dir.z * nibOffset);
+        ps.scale(scale, scale, scale);
+        BookPoses.renderPen(ps, buffers, light, e, stack, dir);
+        ps.popPose();
+        return true;
+    }
+
+    private static void drawSkin(AbstractClientPlayer player, PlayerModel<?> model, float[] frame, PoseStack ps,
+                                 MultiBufferSource buffers, int light) {
+        Track t = TRACKS.get(player.getId());
+        if (frame == null || t == null || player.isInvisible() || player.isSpectator()
+                || (t.drawingArm == null && t.rightLeg == null)) return;
+        ps.pushPose();
+        ps.mulPose(frameModel(frame).scale(16));
+        var vertices = buffers.getBuffer(model.renderType(player.getSkin().texture()));
+        int overlay = LivingEntityRenderer.getOverlayCoords(player, 0);
+        if (t.drawingArm != null) {
+            boolean slim = player.getSkin().model() == PlayerSkin.Model.SLIM;
+            boolean right = t.penArm == HumanoidArm.RIGHT;
+            BlockDrawingArm.render(ps, vertices, light, overlay, t.drawingArm, t.penArm, slim,
+                    player.isModelPartShown(right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE));
+        }
+        if (t.rightLeg != null) StanceLegs.render(ps, vertices, light, overlay, t.rightLeg, t.leftLeg,
+                player.isModelPartShown(PlayerModelPart.RIGHT_PANTS_LEG), player.isModelPartShown(PlayerModelPart.LEFT_PANTS_LEG));
+        ps.popPose();
     }
 
     /**
@@ -450,64 +491,102 @@ public final class PenMotion {
      * player model's setup.
      */
     public static void pose(LivingEntity e, PlayerModel<?> m, float age) {
-        if (age == 0 || !(e instanceof Player)) return;
+        if (age == 0 || !(e instanceof AbstractClientPlayer player)) return;
         float[] f = FRAME.get(e.getId());
         DrawStances.pose(e, m, age, f);
         Track t = TRACKS.get(e.getId());
-        if (t != null && t.hand != null && f != null) {
+        if (t != null && t.raisedNib != null && f != null) {
             float r = Mth.clamp(t.reach.x, 0, 1);
             Matrix4f model = frameModel(f);
             Matrix4f inv = new Matrix4f(model).invert();
             Vector3f origin = new Vector3f((float) t.origin.x, (float) t.origin.y, (float) t.origin.z);
-            Vector3f dirW = new Vector3f(t.hand).sub(t.shoulder);
-            Vector3f dirM = inv.transformDirection(dirW).normalize();
-            float[] a = aim(dirM);
-            var arm = t.penArm == HumanoidArm.RIGHT ? m.rightArm : m.leftArm;
-            var other = t.penArm == HumanoidArm.RIGHT ? m.leftArm : m.rightArm;
+            ModelPart arm = t.penArm == HumanoidArm.RIGHT ? m.rightArm : m.leftArm;
+            ModelPart other = t.penArm == HumanoidArm.RIGHT ? m.leftArm : m.rightArm;
             float in = t.penArm == HumanoidArm.RIGHT ? 1 : -1;
-            arm.xRot = Mth.lerp(r, arm.xRot, a[0]);
-            arm.yRot = Mth.lerp(r, arm.yRot, 0);
-            arm.zRot = Mth.lerp(r, arm.zRot, a[1]);
+            boolean slim = player.getSkin().model() == PlayerSkin.Model.SLIM;
+            Quaternionf rest = armRotation(arm);
+            Vector3f shoulderModel = rest.transform(new Vector3f(-in * (slim ? 0.5f : 1), 0, 0)).add(arm.x, arm.y, arm.z);
+            Vector3f shoulder = model.transformPosition(new Vector3f(shoulderModel)).add(origin);
+            Vector3f toBody = new Vector3f(shoulder).sub(t.raisedNib);
+            toBody.sub(new Vector3f(t.normal).mul(toBody.dot(t.normal)));
+            if (toBody.lengthSquared() < 1e-5f) toBody.set(0, 1, 0);
+            Vector3f side = new Vector3f(-Mth.cos(f[0]) * in, 0, -Mth.sin(f[0]) * in);
+            Vector3f back = lean(t.normal, toBody.normalize(), side, t.velNow);
+            Vector3f hand = new Vector3f(t.raisedNib).add(new Vector3f(back).mul(WORLD_GRIP));
+            if (hand.distanceSquared(shoulder) > DRAWING_REACH * DRAWING_REACH) hand = reachHand(shoulder, t.raisedNib, back, side);
+            Vector3f handModel = inv.transformPosition(hand.sub(origin));
+            Vector3f restGrip = rest.transform(new Vector3f(0, BlockDrawingArm.REACH, 0)).add(shoulderModel);
+            restGrip.lerp(handModel, r);
+            Vector3f elbowPole = new Vector3f(side).mul(Mth.lerp(t.floorPose, 0.48f, 1.0f));
+            elbowPole.y -= Mth.lerp(t.floorPose, 1.0f, 0.20f);
+            elbowPole.add(new Vector3f(t.normal).mul(0.20f));
+            if (r > 0.006f && !player.isInvisible() && !player.isSpectator()) {
+                t.drawingArm = BlockDrawingArm.solve(shoulderModel, restGrip, inv.transformDirection(elbowPole), rest);
+                Vector3f direction = new Vector3f(t.drawingArm.grip())
+                        .sub(inv.transformPosition(new Vector3f(t.raisedNib).sub(origin)));
+                if (direction.lengthSquared() < 1e-5f) direction = inv.transformDirection(back);
+                float gripTurn = Mth.clamp(r / 0.8f, 0, 1);
+                gripTurn = gripTurn * gripTurn * (3 - 2 * gripTurn);
+                Vector3f restDirection = rest.transform(new Vector3f(in * 0.02f, -0.17f, 0.985f)).normalize();
+                direction.normalize();
+                // Turn the quill from the carried grip as the arm comes up, then back as it settles.
+                Quaternionf turn = new Quaternionf().rotationTo(restDirection, direction);
+                t.penModelDirection = new Quaternionf().slerp(turn, gripTurn).transform(restDirection);
+                t.penScale = Mth.lerp(gripTurn, 0.85f / BookPoses.PEN_SCALE, PEN_3P / 0.9375f);
+                float[] upper = aim(new Vector3f(t.drawingArm.elbow()).sub(shoulderModel));
+                arm.xRot = upper[0];
+                arm.yRot = 0;
+                arm.zRot = upper[1];
+                arm.visible = false;
+                (t.penArm == HumanoidArm.RIGHT ? m.rightSleeve : m.leftSleeve).visible = false;
+            }
+            if (!DrawStances.ownsLegs(e) && r > 0.006f && !Float.isNaN(t.feetYaw)
+                    && player.onGround() && !player.isInvisible() && !player.isSpectator()) {
+                t.rightLeg = drawingLeg(t, inv, StanceLegs.HIP_R, 1, r);
+                t.leftLeg = drawingLeg(t, inv, StanceLegs.HIP_L, -1, r);
+                StanceLegs.hide(m, t.rightLeg, t.leftLeg);
+            }
             // the other arm: a steadying hand by the body, out to balance as the body bends
             float bend = f[1];
             float breathe = Mth.sin(age * 0.08f) * 0.03f;
-            float ox = -0.55f - bend * 0.9f + breathe, oz = in * (0.35f + bend * 0.5f);
+            float ox = -0.25f - bend * 0.70f + breathe, oz = in * (0.18f + bend * 0.22f);
             if (!e.getItemInHand(t.penArm == e.getMainArm() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND).isEmpty()) {
                 // something held in it (the palm quire): up and in, as if keeping it to hand
-                ox = -0.75f - bend * 0.6f + breathe;
+                ox = -0.53f - bend * 0.42f + breathe;
                 oz = in * 0.1f;
             }
             other.xRot = Mth.lerp(r, other.xRot, ox);
             other.yRot = Mth.lerp(r, other.yRot, in * 0.1f);
             other.zRot = Mth.lerp(r, other.zRot, oz);
-            // the head bows to the nib a little more than the look
-            m.head.xRot += 0.12f * r;
-        }
-        if (f != null) {
-            // legs and head stay as they were in the world under a bent body: the head looks where it looked, the legs
-            // splay to reach the ground below lowered hips
-            float pitch = f[1], drop = f[2];
-            if (DrawStances.ownsLegs(e)) {
-                m.head.xRot -= pitch;
-            } else {
-                m.head.xRot -= pitch;
-                float len = 12 * 0.9375f / 16;
-                float alpha = (float) Math.acos(Mth.clamp((len - drop) / len, -1, 1));
-                m.rightLeg.xRot = -pitch - alpha * 0.9f;
-                m.leftLeg.xRot = -pitch + alpha * 1.1f;
-                if (e.getMainArm() == HumanoidArm.LEFT) {
-                    float s = m.rightLeg.xRot;
-                    m.rightLeg.xRot = m.leftLeg.xRot;
-                    m.leftLeg.xRot = s;
-                }
+            // The eyes follow the stroke while the head and hat settle a little behind it.
+            if (!t.gazeStarted) {
+                t.headPitch.x = m.head.xRot;
+                t.headYaw.x = m.head.yRot;
+                t.gazeStarted = true;
             }
+            float headPitch = Mth.lerp(t.floorPose, m.head.xRot + 0.05f, Math.min(m.head.xRot, 0.98f));
+            float headYaw = m.head.yRot * Mth.lerp(t.floorPose, 0.90f, 0.72f);
+            m.head.xRot = Mth.lerp(r, m.head.xRot, t.headPitch.step(headPitch, t.dt, 3.1f, 0.90f));
+            m.head.yRot = Mth.lerp(r, m.head.yRot, t.headYaw.step(headYaw, t.dt, 2.8f, 0.89f));
         }
+        if (f != null) m.head.xRot -= f[1];
         m.hat.copyFrom(m.head);
         m.rightSleeve.copyFrom(m.rightArm);
         m.leftSleeve.copyFrom(m.leftArm);
         m.rightPants.copyFrom(m.rightLeg);
         m.leftPants.copyFrom(m.leftLeg);
         m.jacket.copyFrom(m.body);
+    }
+
+    /** Feet take their place as the player lowers, then stay there as the weight shifts. */
+    private static StanceLegs.Leg drawingLeg(Track t, Matrix4f inverse, Vector3f hip, float side, float reach) {
+        float fx = -Mth.sin(t.feetYaw), fz = Mth.cos(t.feetYaw);
+        float lead = t.penArm == HumanoidArm.RIGHT ? side : -side;
+        float stride = (lead > 0 ? Mth.lerp(t.floorPose, 0.09f, 0.43f) : Mth.lerp(t.floorPose, -0.11f, -0.27f)) * reach;
+        float width = side * (0.111f + Mth.lerp(t.floorPose, 0.025f, 0.13f) * reach);
+        Vector3f foot = new Vector3f(fx * stride - fz * width, t.floorOffset + 0.024f * reach, fz * stride + fx * width);
+        Vector3f knee = new Vector3f(fx - fz * side * 0.24f, 0, fz + fx * side * 0.24f);
+        return StanceLegs.solve(hip, inverse.transformPosition(foot), inverse.transformDirection(knee));
     }
 
     // ---- first person ---------------------------------------------------------------------------------------------

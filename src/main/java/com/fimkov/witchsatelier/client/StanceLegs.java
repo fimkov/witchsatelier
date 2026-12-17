@@ -45,8 +45,10 @@ final class StanceLegs {
         // the thigh: its sides are the top six of the leg's twelve rows; its foot end stays shut inside the knee
         ModelPart.Cube thigh = new ModelPart.Cube(u, v, -2, 0, -2, 4, 6, 4, grow, grow, grow, false, 64, 64, noBottom);
         // the shin, hung from the knee's front edge: the bottom six rows, and the sole drawn on its own below
-        ModelPart.Cube shin = new ModelPart.Cube(u, v + 6, -2, 0, 0, 4, 6, 4, grow, grow, grow, false, 64, 64, noBottom);
-        ModelPart.Cube sole = new ModelPart.Cube(u, v, -2, 6, 0, 4, 0, 4, grow, grow, grow, false, 64, 64, EnumSet.of(Direction.DOWN));
+        // Separate the side faces at the overlap, where thigh and shin turn in the same plane.
+        float shinWidth = grow + 0.018f;
+        ModelPart.Cube shin = new ModelPart.Cube(u, v + 6, -2, 0, 0, 4, 6, 4, shinWidth, grow, grow, false, 64, 64, noBottom);
+        ModelPart.Cube sole = new ModelPart.Cube(u, v, -2, 6, 0, 4, 0, 4, shinWidth, grow, grow, false, 64, 64, EnumSet.of(Direction.DOWN));
         ModelPart lower = new ModelPart(List.of(shin, sole), Map.of());
         return new ModelPart(List.of(thigh), Map.of("lower", lower));
     }

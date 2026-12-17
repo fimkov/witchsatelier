@@ -416,7 +416,7 @@ public final class RecruitScene {
         RenderSystem.applyModelViewMatrix();
     }
 
-    static void figure(Minecraft mc, Entity e, Vec3 at, Vec3 cam, float scale, float partial, PoseStack ps, MultiBufferSource.BufferSource buffers, int light) {
+    public static void figure(Minecraft mc, Entity e, Vec3 at, Vec3 cam, float scale, float partial, PoseStack ps, MultiBufferSource.BufferSource buffers, int light) {
         ps.pushPose();
         ps.translate(at.x - cam.x, at.y - cam.y, at.z - cam.z);
         ps.scale(scale, scale, scale);
@@ -443,7 +443,7 @@ public final class RecruitScene {
     }
 
     /** The world going dark: from the edges in first, then all of it. */
-    private static void dark(int w, int h, float d, int rgb) {
+    public static void dark(int w, int h, float d, int rgb) {
         float cr = (rgb >> 16 & 255) / 255f, cg = (rgb >> 8 & 255) / 255f, cb = (rgb & 255) / 255f;
         Matrix4f projBefore = RenderSystem.getProjectionMatrix();
         VertexSorting sortBefore = RenderSystem.getVertexSorting();
@@ -547,7 +547,11 @@ public final class RecruitScene {
     private static float choicesAt() {
         String key = lineKey();
         int len = key == null ? 0 : Component.translatable(key).getString().length();
-        return lineAt() + Math.max(0.8f, APPEAR * len) + 0.4f;
+        return lineAt() + choiceDelay(len);
+    }
+
+    public static float choiceDelay(int letters) {
+        return Math.max(0.8f, APPEAR * letters) + 0.4f;
     }
 
     /** Seconds a letter waits after the one before. */
@@ -577,7 +581,7 @@ public final class RecruitScene {
             float out = stage == Recruitment.REFUSED ? 1 - smoother((s - 3.6f) / 0.8f)
                     : stage == Recruitment.BINDING ? 1 - smoother((s - (lineAt() == GIFT ? GIFT + 2.4f : 3.2f)) / 0.6f)
                     : answered ? 1 - smoother((float) (now() - answeredAt()) / 0.4f) : 1;
-            bottom = blockLine(g, font, text, cx, top, since, fadeAll * out);
+            bottom = blockLine(g, font, text, cx, top, since, fadeAll * out, (float) now());
         }
         hovered = -1;
         if (choosing() || (frozen >= 0 && (stage == Recruitment.ASK || stage == Recruitment.ASK_AGAIN) && s > choicesAt())) {
@@ -596,7 +600,7 @@ public final class RecruitScene {
             if (hovered < 0) hovered = picked;
             for (int i = 0; i < 2; i++) {
                 float x = cx + (i == 0 ? -gap : gap);
-                choice(g, font, i == 0 ? yes : no, x, y, since - i * 0.12f, fadeAll, lit[i], i);
+                choice(g, font, i == 0 ? yes : no, x, y, since - i * 0.12f, fadeAll, lit[i], i, (float) now());
             }
         }
     }
@@ -608,7 +612,7 @@ public final class RecruitScene {
     }
 
     /** A block of lines centred under him, the letters coming up one after another. */
-    private static float blockLine(GuiGraphics g, Font font, String text, float cx, float top, float since, float alpha) {
+    public static float blockLine(GuiGraphics g, Font font, String text, float cx, float top, float since, float alpha, float clock) {
         float scale = 1.45f;
         List<String> lines = wrap(font, text, (int) (g.guiWidth() * 0.6f / scale));
         float y = top;
@@ -619,7 +623,7 @@ public final class RecruitScene {
                 String ch = String.valueOf(line.charAt(i));
                 float a = smoother((since - idx * APPEAR) / 0.4f);
                 float drop = (1 - a) * -3;
-                letter(g, font, ch, x, y + drop * scale, scale, idx, alpha * a, Style.EMPTY);
+                letter(g, font, ch, x, y + drop * scale, scale, idx, alpha * a, Style.EMPTY, clock);
                 x += font.width(ch) * scale;
                 idx++;
             }
@@ -630,7 +634,7 @@ public final class RecruitScene {
     }
 
     /** One answer: pale and still until it is picked; then it lifts, brightens, and an ink line runs in under it. */
-    private static void choice(GuiGraphics g, Font font, String word, float cx, float y, float since, float alpha, float lit, int seed) {
+    public static void choice(GuiGraphics g, Font font, String word, float cx, float y, float since, float alpha, float lit, int seed, float clock) {
         float scale = 1.7f;
         float a = smoother(since / 0.5f) * alpha;
         if (a <= 0.02f) return;
@@ -640,7 +644,7 @@ public final class RecruitScene {
         float bright = 0.62f + 0.38f * lit;
         for (int i = 0; i < word.length(); i++) {
             String ch = String.valueOf(word.charAt(i));
-            letter(g, font, ch, x, y + lift, scale, 40 + seed * 7 + i, a * bright, Style.EMPTY);
+            letter(g, font, ch, x, y + lift, scale, 40 + seed * 7 + i, a * bright, Style.EMPTY, clock);
             x += font.width(ch) * scale;
         }
         if (lit > 0.02f) {
@@ -648,18 +652,16 @@ public final class RecruitScene {
             float len = tw * smoother(lit) + 6 * lit;
             float ux = cx - tw / 2 - 3;
             float uy = y + 9.5f * scale + 1;
-            float t = (float) now();
             for (float u = 0; u < len; u += 1) {
-                float wy = Mth.sin(u * 0.15f + t * 1.4f) * 0.7f;
+                float wy = Mth.sin(u * 0.15f + clock * 1.4f) * 0.7f;
                 g.fill((int) (ux + u), (int) (uy + wy), (int) (ux + u + 1), (int) (uy + wy) + 1, argb(BRIGHT_BLOOD, a * lit));
             }
         }
     }
 
     /** A letter in the wavering hand: drifting a little about its place and leaning, slowly; a blood-red bleed under the pale ink. */
-    private static void letter(GuiGraphics g, Font font, String ch, float x, float y, float scale, int i, float alpha, Style style) {
+    private static void letter(GuiGraphics g, Font font, String ch, float x, float y, float scale, int i, float alpha, Style style, float t) {
         if (alpha < 0.02f || ch.equals(" ")) return;
-        float t = (float) now();
         float dx = 0.45f * Mth.sin(t * 1.05f + i * 0.9f) + 0.2f * Mth.sin(t * 0.43f + i * 2.3f);
         float dy = 0.55f * Mth.sin(t * 0.8f + i * 1.37f + 2) + 0.2f * Mth.sin(t * 0.37f + i * 0.7f);
         float lean = 2.4f * Mth.sin(t * 0.7f + i * 0.61f);

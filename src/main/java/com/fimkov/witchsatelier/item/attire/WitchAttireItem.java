@@ -4,6 +4,13 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -16,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 
 import java.util.List;
+import java.util.Locale;
 
 public class WitchAttireItem extends ArmorItem {
     public enum Style {
@@ -27,6 +35,8 @@ public class WitchAttireItem extends ArmorItem {
 
         MIRROR_MANTLE(Type.CHESTPLATE, "mirror_mantle"),
 
+        IGUIN_HAT(Type.HELMET, "stranger_hat"),
+        IGUIN_CLOAK(Type.CHESTPLATE, "stranger_cloak"),
         BOOTS(Type.BOOTS, null);
 
         public final Type type;
@@ -49,7 +59,53 @@ public class WitchAttireItem extends ArmorItem {
     @Override
     public ResourceLocation getArmorTexture(ItemStack stack, Entity entity, EquipmentSlot slot, ArmorMaterial.Layer layer, boolean inner) {
         if (style.texture == null) return null;
+        if (hasPalette()) return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID,
+                "textures/entity/" + style.texture + palette(stack).suffix + ".png");
         return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/models/armor/" + style.texture + trimSuffix(stack) + ".png");
+    }
+
+    public enum Palette {
+        ORIGINAL(""), ASH("_ash"), WINE("_wine"), TEAL("_teal");
+
+        private final String suffix;
+
+        Palette(String suffix) {
+            this.suffix = suffix;
+        }
+
+        Component title() {
+            return Component.translatable("item.witchsatelier.iguin.palette." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    private boolean hasPalette() {
+        return style == Style.IGUIN_HAT || style == Style.IGUIN_CLOAK;
+    }
+
+    public static Palette palette(ItemStack stack) {
+        var data = stack.get(DataComponents.CUSTOM_DATA);
+        int index = data == null ? 0 : data.copyTag().getInt("IguinPalette");
+        return Palette.values()[Math.floorMod(index, Palette.values().length)];
+    }
+
+    public static void setPalette(ItemStack stack, Palette palette) {
+        CustomData.update(DataComponents.CUSTOM_DATA,
+                stack, tag -> tag.putInt("IguinPalette", palette.ordinal()));
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player,
+                                                                    InteractionHand hand) {
+        if (!hasPalette() || !player.isShiftKeyDown()) return super.use(level, player, hand);
+        ItemStack stack = player.getItemInHand(hand);
+        if (!level.isClientSide) {
+            Palette next = Palette.values()[(palette(stack).ordinal() + 1) % Palette.values().length];
+            setPalette(stack, next);
+            player.displayClientMessage(next.title(), true);
+            level.playSound(null, player.blockPosition(), SoundEvents.ARMOR_EQUIP_LEATHER.value(),
+                    SoundSource.PLAYERS, 0.6f, 1.15f);
+        }
+        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
     /** The Brimhat's Hat in the trim of one of the Brimhats' looks (0 bone, 1 ash; 2, the gold, is the plain hat). */
@@ -57,11 +113,11 @@ public class WitchAttireItem extends ArmorItem {
         if (look < 0 || look >= 2) return;
         net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
         t.putInt("BrimTrim", look);
-        hat.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(t));
+        hat.set(DataComponents.CUSTOM_DATA, CustomData.of(t));
     }
 
     public static int brimTrim(ItemStack hat) {
-        var d = hat.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        var d = hat.get(DataComponents.CUSTOM_DATA);
         if (d == null) return 2;
         var t = d.copyTag();
         return t.contains("BrimTrim") ? Math.floorMod(t.getInt("BrimTrim"), 3) : 2;
@@ -94,6 +150,10 @@ public class WitchAttireItem extends ArmorItem {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
+        if (hasPalette()) {
+            lines.add(palette(stack).title().copy().withStyle(ChatFormatting.GOLD));
+            lines.add(Component.translatable("item.witchsatelier.iguin.restyle").withStyle(ChatFormatting.GRAY));
+        }
         if (style.type == Type.HELMET) {
             lines.add(Component.translatable("item.witchsatelier.attire.flavor").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.ITALIC));
         }

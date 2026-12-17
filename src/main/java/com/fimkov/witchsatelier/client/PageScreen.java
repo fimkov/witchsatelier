@@ -62,6 +62,8 @@ public class PageScreen extends Screen {
     private int part;
     private float[] cur = new float[512];
     private int count;
+    private int strokeWidth = BrushSize.width();
+    private final DrawArms.InkOverlap soleInk = new DrawArms.InkOverlap();
     private boolean drawing, erasing;
     /** The rub under way: the brush's path not yet sent, in page units, and on which page. */
     private final float[] rubPath = new float[PageService.MAX_RUB_POINTS * 2];
@@ -336,15 +338,21 @@ public class PageScreen extends Screen {
         GlyphPages.Page shown = shownPage(gp);
         if (gp != null && onSheet != null && onSheet.glow() != 0) {
             int wash = (onSheet.glow() & 0xFFFFFF) | 0x50000000;
-            for (GlyphPages.PageStroke s : shown.strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f, wash);
+            for (GlyphPages.PageStroke s : shown.strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f * s.widthScale(), wash);
         }
         boolean paper = k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.PLATE && k != PageKind.TOOL && !k.gear();
+        DrawArms.InkOverlap inkOverlap = k == PageKind.BOOTS ? soleInk : null;
+        if (inkOverlap != null) inkOverlap.startFrame(m, cx, cy, r);
         for (GlyphPages.PageStroke s : shown.strokes()) {
-            DrawSurface.inkLine(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w, inkColor(s.ink()), paper);
+            DrawSurface.inkLine(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * s.widthScale(), inkColor(s.ink()), paper);
+            if (inkOverlap != null) inkOverlap.add(s.pts(), s.pts().length / 2);
         }
         for (Pending p : pending) {
             if (p.page != page) continue;
-            for (float[] part : rubbedLater(p)) DrawSurface.inkLine(vc, m, part, part.length / 2, cx, cy, r, w, inkColor(p.ink), paper);
+            for (float[] part : rubbedLater(p)) {
+                DrawSurface.inkLine(vc, m, part, part.length / 2, cx, cy, r, w * p.width / 100f, inkColor(p.ink), paper);
+                if (inkOverlap != null) inkOverlap.add(part, part.length / 2);
+            }
         }
         if (count > 0 && imagining) {
             g.pose().pushPose();
@@ -356,7 +364,8 @@ public class PageScreen extends Screen {
             line(vc, lifted, cur, count, cx, cy, r, w * 0.7f, 0xC0B4A4FF);
             g.pose().popPose();
         } else if (count > 0) {
-            DrawSurface.inkLine(vc, m, cur, count, cx, cy, r, w, inkColor(ClientDrawing.inkOf(pen())), paper);
+            DrawSurface.inkLine(vc, m, cur, count, cx, cy, r, w * strokeWidth / 100f, inkColor(ClientDrawing.inkOf(pen())), paper);
+            if (inkOverlap != null) inkOverlap.add(cur, count);
         }
         g.flush();
         g.pose().popPose();
@@ -365,15 +374,12 @@ public class PageScreen extends Screen {
         else if (!Float.isNaN(holdX)) DrawSurface.holdingHand(g, holdX, holdY, width, height);
         if (guideButton) renderGuideButton(g, k, cx, cy, r, mouseX, mouseY);
         updateLean(mouseX);
-        if (reading()) {
-            // read, not drawn in: no pen, no rag
-        } else if (erasing) renderRubCursor(g, mouseX, mouseY, r, 1);
-        else {
-            renderPenCursor(g, mouseX, mouseY);
-            // just sized, or Shift held to size it: the rag's circle shows under the pen, fading out
+        if (erasing) DrawArms.rub(g, mouseX, mouseY, rubTravel, lean, width, height, inkOverlap);
+        else if (!reading()) renderPenCursor(g, mouseX, mouseY, inkOverlap);
+        if (!reading() && k.erasable && !pen().isEmpty()) {
             float since = (Util.getMillis() - sizedAt) / 900f;
-            float show = hasShiftDown() && !pen().isEmpty() && k.erasable ? 1 : since < 1 ? 1 - since * since : 0;
-            if (show > 0) renderRubCursor(g, mouseX, mouseY, r, show * 0.8f);
+            float show = !erasing && hasShiftDown() ? 1 : since < 1 ? 1 - since * since : 0;
+            if (show > 0) renderRubRadius(g, mouseX, mouseY, r, show * 0.8f);
         }
 
         if (k.book()) renderGutter(g, width / 2f, cy, r);
@@ -980,8 +986,9 @@ public class PageScreen extends Screen {
             }
         }
         if (reading()) return true;
-        if (button == 0) {
+        if (button == 0 && !erasing) {
             drawing = true;
+            strokeWidth = BrushSize.width();
             count = 0;
             laid = false;
             imagining = false;
@@ -997,6 +1004,7 @@ public class PageScreen extends Screen {
             erasing = true;
             rubCount = 0;
             rubFresh = 0;
+            rubTravel = 0;
             rubLastX = x;
             rubLastY = y;
             setCursorHidden(true);
@@ -1039,14 +1047,17 @@ public class PageScreen extends Screen {
         if (closing()) return true;
         if (naming != null) keepName();
         if (sy == 0) return true;
-        // with the rag down, or Shift held, the wheel sizes the rag rather than turning the page
-        if (erasing || (hasShiftDown() && kind() != null && kind().erasable && !reading() && !pen().isEmpty())) {
+        PageKind k = kind();
+        boolean editable = k != null && !k.readOnly();
+        if (erasing || hasShiftDown() && editable && k.erasable && !pen().isEmpty()) {
             if (erasing) sendRub();
             rubRadius = Mth.clamp(rubRadius * (sy > 0 ? 1.15f : 1 / 1.15f), RUB_SMALLEST, PageService.RUB_MAX);
             sizedAt = Util.getMillis();
-            return true;
+        } else if (editable && !contents && !hasControlDown()) {
+            BrushSize.scroll(sy);
+        } else {
+            turn(sy > 0 ? -1 : 1);
         }
-        turn(sy > 0 ? -1 : 1);
         return true;
     }
 
@@ -1165,100 +1176,29 @@ public class PageScreen extends Screen {
         lean += (Mth.clamp(speed, -1, 1) - lean) * (1 - (float) Math.exp(-dt * 7));
     }
 
-    private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY, DrawArms.InkOverlap inkOverlap) {
         ItemStack pen = pen();
         // with no pen the finger draws, where there is anything to draw on
         PageKind k = kind();
         // a book only read takes no pen: the cursor stays the plain arrow and no hand follows it
         if (k == null || k.readOnly()) return;
         float press = drawing ? 1.5f : 0f;
-        DrawSurface.penHand(g, pen, mouseX + press, mouseY + press, drawing, lean, shown(), width, height);
+        DrawArms.pen(g, pen, mouseX + press, mouseY + press, drawing, lean, shown(), width, height, inkOverlap);
     }
 
     /** The rag's radius in page units: the wheel sizes it (Shift, or with the rag down), kept from screen to screen. */
     static float rubRadius = 0.09f;
     private static final float RUB_SMALLEST = 0.045f;
     private long sizedAt = -10_000;
-    /** The rag cursor's look, for the visual check's variants: 0 inked ring, 1 cloth, 2 smudge. */
-    public static int rubLook = 0;
-
-    /**
-     * The rag on the page: where it rubs, {@code r} the page's radius on screen, {@code alpha} how strongly it shows
-     * (a fading preview while it is sized). It sways a little with how far it has travelled, never shakes.
-     */
-    private void renderRubCursor(GuiGraphics g, int mouseX, int mouseY, float r, float alpha) {
-        float rr = rubRadius * r;
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 300);
-        Matrix4f m = g.pose().last().pose();
-        VertexConsumer vc = g.bufferSource().getBuffer(RenderType.gui());
-        float sway = (float) Math.sin(rubTravel * 0.06f) * 0.12f;
-        switch (rubLook) {
-            case 1 -> cloth(vc, m, mouseX, mouseY, rr, sway, alpha);
-            case 2 -> smudge(vc, m, mouseX, mouseY, rr, alpha);
-            default -> inkedRing(vc, m, mouseX, mouseY, rr, sway, alpha);
+    /** The brush bounds, shown briefly when the eraser is resized. */
+    private static void renderRubRadius(GuiGraphics g, int x, int y, float r, float alpha) {
+        int radius = Math.max(1, Math.round(rubRadius * r));
+        int color = Math.round(alpha * 180) << 24 | 0xEED8B2;
+        for (int side : new int[]{-1, 1}) {
+            int edgeX = x + side * radius, edgeY = y + side * radius;
+            g.fill(edgeX, y - 2, edgeX + 1, y + 3, color);
+            g.fill(x - 2, edgeY, x + 3, edgeY + 1, color);
         }
-        g.flush();
-        g.pose().popPose();
-    }
-
-    private static int a(int argb, float alpha) {
-        return Math.round(((argb >>> 24) & 0xFF) * alpha) << 24 | (argb & 0xFFFFFF);
-    }
-
-    /** A pen-drawn ring, its stroke swelling and thinning as a hand draws, a faint wash inside and a tick at the middle. */
-    private static void inkedRing(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float sway, float alpha) {
-        disc(vc, m, cx, cy, rr, a(0x14F2E6D0, alpha), 48);
-        int seg = 56;
-        for (int i = 0; i < seg; i++) {
-            double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
-            float w = 0.8f + 0.7f * (float) (0.5 + 0.5 * Math.sin(a0 * 2 + 0.6));
-            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
-            float r0 = rr - w / 2, r1 = rr + w / 2;
-            quad(vc, m, cx + c1 * r1, cy + s1 * r1, cx + c0 * r1, cy + s0 * r1, cx + c0 * r0, cy + s0 * r0, cx + c1 * r0, cy + s1 * r0, a(0xB03A2A1A, alpha));
-        }
-        rect(vc, m, cx - 1.5f, cy - 0.5f, cx + 1.5f, cy + 0.5f, a(0x903A2A1A, alpha));
-        rect(vc, m, cx - 0.5f, cy - 1.5f, cx + 0.5f, cy + 1.5f, a(0x903A2A1A, alpha));
-    }
-
-    /** A crumpled bit of linen the rag's size: an uneven edge, a shadow under it and two soft folds across it. */
-    private static void cloth(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float sway, float alpha) {
-        int seg = 40;
-        float[] edge = new float[seg + 1];
-        for (int i = 0; i <= seg; i++) {
-            double t = i * Math.PI * 2 / seg;
-            edge[i] = rr * (float) (1 + 0.07 * Math.sin(t * 5 + 1.3) + 0.05 * Math.sin(t * 3 - 0.4));
-        }
-        for (int pass = 0; pass < 2; pass++) {
-            float ox = pass == 0 ? 1.5f : 0, oy = pass == 0 ? 2f : 0;
-            int col = pass == 0 ? a(0x303A2A1A, alpha) : a(0xE8EFE6D6, alpha);
-            for (int i = 0; i < seg; i++) {
-                double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
-                quad(vc, m, cx + ox, cy + oy, cx + ox + (float) Math.cos(a1) * edge[i + 1], cy + oy + (float) Math.sin(a1) * edge[i + 1],
-                        cx + ox + (float) Math.cos(a0) * edge[i], cy + oy + (float) Math.sin(a0) * edge[i], cx + ox, cy + oy, col);
-            }
-        }
-        for (int i = 0; i < seg; i++) {
-            double a0 = sway + i * Math.PI * 2 / seg, a1 = sway + (i + 1) * Math.PI * 2 / seg;
-            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
-            float e0 = edge[i], e1 = edge[i + 1];
-            quad(vc, m, cx + c1 * e1, cy + s1 * e1, cx + c0 * e0, cy + s0 * e0, cx + c0 * (e0 - 1), cy + s0 * (e0 - 1),
-                    cx + c1 * (e1 - 1), cy + s1 * (e1 - 1), a(0x907A6A58, alpha));
-        }
-        // two folds: soft lines across the cloth, turned with its sway
-        for (int f = 0; f < 2; f++) {
-            double ang = sway + 0.5 + f * 1.1;
-            float dx = (float) Math.cos(ang), dy = (float) Math.sin(ang), off = (f == 0 ? -0.25f : 0.3f) * rr;
-            float px = -dy * off, py = dx * off, len = rr * 0.7f;
-            quad(vc, m, cx + px - dx * len, cy + py - dy * len, cx + px - dx * len - dy, cy + py - dy * len + dx,
-                    cx + px + dx * len - dy, cy + py + dy * len + dx, cx + px + dx * len, cy + py + dy * len, a(0x509A8A76, alpha));
-        }
-    }
-
-    /** A soft grey smudge, darkest at its rim, the look of ink half rubbed away, and a thin edge to aim by. */
-    private static void smudge(VertexConsumer vc, Matrix4f m, float cx, float cy, float rr, float alpha) {
-        for (int k = 5; k >= 1; k--) disc(vc, m, cx, cy, rr * k / 5f, a(0x0C3A2A1A, alpha), 48);
-        ring(vc, m, cx, cy, rr, 0.75f, a(0x803A2A1A, alpha), 56);
     }
 
     /** Adds a point to the rub under way, sending what it has once it holds as much as one rub may. */
@@ -1685,6 +1625,7 @@ public class PageScreen extends Screen {
         final int page;
         final float[] pts;
         final InkType ink;
+        final int width;
         final int key;
         final double cost;
         final int seq;
@@ -1693,10 +1634,11 @@ public class PageScreen extends Screen {
         long answeredAt;
         GlyphPages answeredOn;
 
-        Pending(int page, float[] pts, InkType ink, double cost, int seq) {
+        Pending(int page, float[] pts, InkType ink, int width, double cost, int seq) {
             this.page = page;
             this.pts = pts;
             this.ink = ink;
+            this.width = width;
             this.key = Payloads.StrokeAck.keyOf(pts);
             this.cost = cost;
             this.seq = seq;
@@ -1774,11 +1716,11 @@ public class PageScreen extends Screen {
         GlyphPages.Page left = null;
         for (Rub r : rubs) {
             if (r.page != p.page || r.seq < p.seq) continue;
-            GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left, r.path, r.radius);
+            GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink, p.width))) : left, r.path, r.radius);
             if (next != null) left = next;
         }
         if (LiveRub.shown(erasing, rubCount, rubPage, p.page)) {
-            GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink))) : left,
+            GlyphPages.Page next = PageService.rubbed(left == null ? new GlyphPages.Page(List.of(new GlyphPages.PageStroke(p.pts, p.ink, p.width))) : left,
                     Arrays.copyOf(rubPath, rubCount * 2), rubRadius);
             if (next != null) left = next;
         }
@@ -1799,8 +1741,9 @@ public class PageScreen extends Screen {
         double len = 0;
         for (int i = 2; i + 1 < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
         double cost = Math.max(1, Math.ceil(len * (k == null ? 1 : k.scale) * GlyphService.INK_PER_BLOCK));
-        pending.add(new Pending(page, pts, ink, cost, ++sent));
-        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetStroke(sheet, pts) : new Payloads.PageStroke(hand, page, pts));
+        pending.add(new Pending(page, pts, ink, strokeWidth, cost, ++sent));
+        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetStroke(sheet, pts, strokeWidth)
+                : new Payloads.PageStroke(hand, page, pts, strokeWidth));
     }
 
     /** The server answered for a stroke sent from this screen. */
@@ -1863,7 +1806,7 @@ public class PageScreen extends Screen {
 
     private static boolean holds(GlyphPages gp, Pending p) {
         if (gp == null || p.page >= gp.pages().size()) return false;
-        for (GlyphPages.PageStroke s : gp.page(p.page).strokes()) if (Arrays.equals(s.pts(), p.pts)) return true;
+        for (GlyphPages.PageStroke s : gp.page(p.page).strokes()) if (s.width() == p.width && Arrays.equals(s.pts(), p.pts)) return true;
         return false;
     }
 
@@ -1923,7 +1866,11 @@ public class PageScreen extends Screen {
     }
 
     static void line(VertexConsumer vc, Matrix4f m, float[] pts, int n, float cx, float cy, float r, float w, int argb) {
-        float hw = Math.max(1f, w / 2);
+        line(vc, m, pts, n, cx, cy, r, w, argb, 2f);
+    }
+
+    static void line(VertexConsumer vc, Matrix4f m, float[] pts, int n, float cx, float cy, float r, float w, int argb, float minimumWidth) {
+        float hw = Math.max(minimumWidth, w) * 0.5f;
 
         for (int i = 0; i < n; i++) disc(vc, m, cx + pts[i * 2] * r, cy - pts[i * 2 + 1] * r, hw, argb, 10);
         if (n == 1) return;

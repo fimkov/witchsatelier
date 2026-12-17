@@ -8,13 +8,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
+
+import java.awt.geom.Line2D;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The player's own arms over the page screen, drawn as in first person with a held book ({@link BookHands}): whole
@@ -63,7 +69,7 @@ final class DrawArms {
         // the fingers come over the edge onto the face, the arm under it
         Vector3f hand = eye(at.x, at.y, DEPTH, w, h).add(rightEdge ? -0.06f : 0.06f, 0.035f + Mth.sin(t) * 0.003f, 0.03f);
         begin(g, w, h);
-        twoBone(g, p, side, hand, side == HumanoidArm.RIGHT ? SHOULDER_R : SHOULDER_L, rightEdge ? 18 : -18);
+        twoBone(g, p, side, hand, side == HumanoidArm.RIGHT ? SHOULDER_R : SHOULDER_L, rightEdge ? 18 : -18, null, 0);
         end(g);
     }
 
@@ -71,7 +77,7 @@ final class DrawArms {
      * The pen arm: the nib at the screen point ({@code px}, {@code py}), the pen pinched behind it and leaning back to
      * the wrist, tipped along the stroke by {@code lean}; off the surface it lifts a little towards the eye.
      */
-    static void pen(GuiGraphics g, ItemStack pen, float px, float py, boolean down, float lean, float shown, int w, int h) {
+    static void pen(GuiGraphics g, ItemStack pen, float px, float py, boolean down, float lean, float shown, int w, int h, InkOverlap ink) {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) return;
         long now = System.nanoTime();
@@ -87,7 +93,7 @@ final class DrawArms {
         begin(g, w, h);
         if (pen.isEmpty()) {
             // no pen: the fingertip on the page, the hand just behind it
-            twoBone(g, p, side, new Vector3f(nib).add(0.03f, -0.02f, 0.02f), shoulder, 0);
+            twoBone(g, p, side, new Vector3f(nib).add(side == HumanoidArm.RIGHT ? 0.03f : -0.03f, -0.02f, 0.02f), shoulder, 0, ink, dt);
             end(g);
             return;
         }
@@ -99,7 +105,7 @@ final class DrawArms {
         Vector3f grip = new Vector3f(nib).add(new Vector3f(dir).mul(BookPoses.PEN_GRIP * PEN * 1.15f));
         // the fist closes below and behind the shaft, so the shaft shows above it
         Vector3f hand = new Vector3f(grip).add(sx * 0.03f, -0.03f, -0.012f);
-        twoBone(g, p, side, hand, shoulder, 0);
+        twoBone(g, p, side, hand, shoulder, 0, ink, dt);
         PoseStack ps = new PoseStack();
         ps.translate(nib.x, nib.y, nib.z);
         ps.scale(PEN, PEN, PEN);
@@ -107,8 +113,26 @@ final class DrawArms {
         end(g);
     }
 
+    /** Rub with the knuckles against the page. The wrist rocks with the actual drag distance. */
+    static void rub(GuiGraphics g, float x, float y, float travel, float lean, int w, int h, InkOverlap ink) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return;
+        HumanoidArm side = player.getMainArm();
+        boolean right = side == HumanoidArm.RIGHT;
+        float phase = travel * 0.18f;
+        float rock = Mth.sin(phase), press = Mth.cos(phase);
+        Vector3f fist = eye(x + rock * 1.3f, y + press * 0.9f, DEPTH - 0.015f, w, h);
+        long now = System.nanoTime();
+        float dt = lastNanos == 0 ? 0.016f : Math.min(0.1f, (now - lastNanos) / 1e9f);
+        lastNanos = now;
+        float roll = (right ? 24 : -24) + rock * 9 + lean * 12;
+        begin(g, w, h);
+        twoBone(g, player, side, fist, right ? SHOULDER_R : SHOULDER_L, roll, ink, dt);
+        end(g);
+    }
+
     /** The arm in two bones: the forearm to the hand from an elbow bent down and out, the upper arm on to the shoulder. */
-    private static void twoBone(GuiGraphics g, LocalPlayer p, HumanoidArm side, Vector3f hand, Vector3f shoulder, float roll) {
+    private static void twoBone(GuiGraphics g, LocalPlayer p, HumanoidArm side, Vector3f hand, Vector3f shoulder, float roll, InkOverlap ink, float dt) {
         Vector3f s = new Vector3f(shoulder);
         if (side == HumanoidArm.LEFT && shoulder.x > 0 || side == HumanoidArm.RIGHT && shoulder.x < 0) s.x = -s.x;
         Vector3f d = new Vector3f(hand).sub(s);
@@ -124,13 +148,29 @@ final class DrawArms {
             pole.sub(new Vector3f(d).mul(pole.dot(d))).normalize();
             elbow = new Vector3f(s).add(new Vector3f(d).mul(along)).add(pole.mul(out));
         }
-        MultiBufferSource buf = g.bufferSource();
-        PoseStack ps = new PoseStack();
-        // the upper arm first, laid the other way round and drawn out to reach the shoulder: its hand end down there out
-        // of sight, its shoulder end at the elbow, under the forearm's end
-        float reach = new Vector3f(s).distance(elbow) + 0.04f;
-        upperArm(ps, buf, p, side, s, elbow, reach / BONE);
-        BookHands.arm(ps, buf, 0xF000F0, p, side, hand, elbow, roll);
+        float opacity = ink == null ? 1 : ink.opacity(hand, elbow, s, g.guiWidth(), g.guiHeight(), dt);
+        boolean fading = opacity < 1;
+        MultiBufferSource buffers = g.bufferSource();
+        if (fading) {
+            RenderType translucent = RenderType.entityTranslucentCull(p.getSkin().texture());
+            buffers = type -> g.bufferSource().getBuffer(translucent);
+            RenderSystem.setShaderColor(1, 1, 1, opacity);
+        }
+        try {
+            PoseStack ps = new PoseStack();
+            // The upper arm reaches the shoulder from beneath the forearm at the elbow.
+            float reach = s.distance(elbow) + 0.04f;
+            upperArm(ps, buffers, p, side, s, elbow, reach / BONE);
+            BookHands.arm(ps, buffers, 0xF000F0, p, side, hand, elbow, roll);
+        } finally {
+            if (fading) {
+                try {
+                    g.bufferSource().endBatch();
+                } finally {
+                    RenderSystem.setShaderColor(1, 1, 1, 1);
+                }
+            }
+        }
     }
 
     /** {@link BookHands#arm}, drawn {@code stretch} times as long, its hand end at {@code end}, coming from {@code from}. */
@@ -154,6 +194,67 @@ final class DrawArms {
         if (right) pr.renderRightHand(ps, buf, 0xF000F0, p);
         else pr.renderLeftHand(ps, buf, 0xF000F0, p);
         ps.popPose();
+    }
+
+    /** The visible ink for this frame, in the same GUI coordinates as the projected arm. */
+    static final class InkOverlap {
+        private record Stroke(float[] points, int count) {}
+
+        private final List<Stroke> strokes = new ArrayList<>();
+        private float x, y, scaleX, scaleY;
+        private float alpha = 1;
+
+        void startFrame(Matrix4f pose, float cx, float cy, float r) {
+            strokes.clear();
+            x = pose.m00() * cx + pose.m30();
+            y = pose.m11() * cy + pose.m31();
+            scaleX = pose.m00() * r;
+            scaleY = pose.m11() * r;
+        }
+
+        void add(float[] points, int count) {
+            if (count > 0) strokes.add(new Stroke(points, count));
+        }
+
+        float opacity(Vector3f hand, Vector3f elbow, Vector3f shoulder, int w, int h, float dt) {
+            boolean covered = false;
+            if (!strokes.isEmpty()) {
+                Vector2f tip = screen(hand, w, h);
+                Vector2f joint = screen(elbow, w, h);
+                Vector2f root = screen(shoulder, w, h);
+                // Half the sleeve width at the hand, projected with the same perspective as the arm.
+                float radius = 0.085f * h / (2 * TAN * Math.max(0.1f, -hand.z));
+                covered = covers(tip, joint, radius) || covers(joint, root, radius);
+            }
+            float target = covered ? 0.24f : 1f;
+            alpha += (target - alpha) * (1 - (float) Math.exp(-dt * (covered ? 18 : 10)));
+            if (!covered && alpha > 0.995f) alpha = 1;
+            return alpha;
+        }
+
+        private boolean covers(Vector2f a, Vector2f b, float radius) {
+            double limit = radius * radius;
+            for (Stroke stroke : strokes) {
+                float[] pts = stroke.points();
+                float prevX = x + pts[0] * scaleX, prevY = y - pts[1] * scaleY;
+                if (Line2D.ptSegDistSq(a.x, a.y, b.x, b.y, prevX, prevY) <= limit) return true;
+                for (int i = 1; i < stroke.count(); i++) {
+                    float nextX = x + pts[i * 2] * scaleX, nextY = y - pts[i * 2 + 1] * scaleY;
+                    if (Line2D.ptSegDistSq(a.x, a.y, b.x, b.y, nextX, nextY) <= limit
+                            || Line2D.ptSegDistSq(prevX, prevY, nextX, nextY, a.x, a.y) <= limit
+                            || Line2D.ptSegDistSq(prevX, prevY, nextX, nextY, b.x, b.y) <= limit
+                            || Line2D.linesIntersect(prevX, prevY, nextX, nextY, a.x, a.y, b.x, b.y)) return true;
+                    prevX = nextX;
+                    prevY = nextY;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static Vector2f screen(Vector3f point, int w, int h) {
+        float scale = h / (2 * TAN * Math.max(0.02f, -point.z));
+        return new Vector2f(w * 0.5f + point.x * scale, h * 0.5f - point.y * scale);
     }
 
     private static Matrix4f savedProjection;

@@ -1,4 +1,6 @@
 package com.fimkov.witchsatelier.client.dev;
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.entity.StrangerEntity;
 
 import com.fimkov.witchsatelier.client.VaporBubble;
 import com.fimkov.witchsatelier.glyph.GlyphService;
@@ -6,6 +8,7 @@ import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.item.artifact.VaporBubbleItem;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.item.attire.WitchAttireItem;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.RemotePlayer;
@@ -62,9 +65,15 @@ final class ShowcaseShots {
         out.add(DrawFilms.showcase("showcase_draw_quire", "palm_quire", false, l -> scene(l, 2), 105, 6));
         out.add(new VisualCheck.Shot("showcase_vapor", 40, l -> scene(l, 4), new Vec3(-2.6, B.getY() + 2.7, 3.9), -138, 9, false, 250,
                 (l, t) -> vapor(t)));
-        out.add(new VisualCheck.Shot("showcase_stranger", 40, l -> scene(l, 5), new Vec3(3.8, B.getY() + 1.9, 6.6), 148, 1, false, 240,
+        out.add(new VisualCheck.Shot("showcase_stranger", 40, l -> scene(l, 5), new Vec3(3.8, B.getY() + 1.9, 6.6), 148, 1, false, StrangerEntity.FETCH_END + 82,
                 (l, t) -> StrangerShots.drive(t, StrangerShots::sceneSide)));
-        out.add(new VisualCheck.Shot("showcase_stone_outside", 60, l -> scene(l, 6), new Vec3(-9.0, B.getY() + 4.5, 11.0), -138, 5, false, 250,
+        out.add(new VisualCheck.Shot("showcase_stranger_yes", 40, ShowcaseShots::strangerOfferStage,
+                new Vec3(0.5, B.getY() + 2.62, 3.75), 180, 11, false, 466, (l, t) -> strangerOffer(l, t, true)));
+        out.add(new VisualCheck.Shot("showcase_stranger_no", 40, ShowcaseShots::strangerOfferStage,
+                new Vec3(0.5, B.getY() + 2.62, 3.75), 180, 11, false, 415, (l, t) -> strangerOffer(l, t, false)));
+        out.add(new VisualCheck.Shot("showcase_iguin_attire", 40, l -> scene(l, 7), new Vec3(0.5, B.getY() + 2.45, 5.2),
+                180, 0, false, 240, (l, t) -> iguinAttire(t)));
+        out.add(new VisualCheck.Shot("showcase_stone_outside", 60, l -> scene(l, 6), new Vec3(-13.0, B.getY() + 8.5, 16.0), -140, 16, false, 260,
                 ShowcaseShots::stoneOut));
         out.add(new VisualCheck.Shot("showcase_stone_house", 60, l -> scene(l, 3), new Vec3(3.4, B.getY() + 2.62, 3.4), 135, 15, false, 240,
                 ShowcaseShots::stone));
@@ -277,7 +286,7 @@ final class ShowcaseShots {
         mc.execute(() -> {
             FilmSkin.apply(mc);
             mc.options.hideGui = true;
-            mc.options.fov().set(n == 3 ? 72 : n == 6 ? 62 : n == 4 ? 52 : n == 5 ? 44 : 70);
+            mc.options.fov().set(n == 3 ? 72 : n == 6 ? 66 : n == 4 ? 52 : n == 5 ? 44 : n == 7 ? 46 : 70);
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             StrangerShots.dress = n == 5;
             gone(mc);
@@ -286,9 +295,13 @@ final class ShowcaseShots {
         if (n >= 4) mow(l);
         switch (n) {
             case 1, 2 -> outdoors(l, n);
-            case 3, 6 -> stoneHouse(l, n == 6 ? 2.2 : 1.6);
+            case 3, 6 -> {
+                stoneHouse(l, n == 6 ? 2.85 : 1.6);
+                l.setDayTime(14400);
+            }
             case 4 -> garden(l);
             case 5 -> alley(l);
+            case 7 -> outdoors(l, n);
             default -> {
             }
         }
@@ -361,6 +374,80 @@ final class ShowcaseShots {
         l.setDayTime(11800);
     }
 
+    private static void strangerOfferStage(ServerLevel level) {
+        scene(level, 5);
+        level.setDayTime(13300);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> mc.options.fov().set(56));
+        for (int x = -2; x <= 2; x++) for (int z = -1; z <= 9; z++)
+            set(level, x, 0, z, (x * 11 + z * 7) % 4 == 0 ? Blocks.ANDESITE : Blocks.COBBLESTONE);
+        for (var old : level.getEntitiesOfClass(com.fimkov.witchsatelier.entity.StrangerEntity.class, new AABB(B).inflate(20)))
+            old.discard();
+        StrangerShots.place(level, 0.5, 0.5, 0, true);
+        var player = VisualCheck.player(level.getServer());
+        if (player != null) player.removeEffect(com.fimkov.witchsatelier.registry.ModEffects.FESTIVAL_LIGHT);
+    }
+
+    private static void strangerOffer(ServerLevel level, int t, boolean accept) {
+        var player = VisualCheck.player(level.getServer());
+        if (player == null) return;
+        if (t == 1) {
+            player.getAbilities().flying = false;
+            player.onUpdateAbilities();
+        }
+        if (t == 14) {
+            player.getPersistentData().remove(StrangerEntity.GIFT_TAG);
+            player.getPersistentData().remove(StrangerEntity.REFUSED_TAG);
+        }
+        Minecraft mc = Minecraft.getInstance();
+        // Follow the butterfly, the carriage overhead, then the light on the pavement.
+        if (t >= 27 && t <= 245) mc.execute(() -> {
+            if (mc.player == null) return;
+            float track = ease(t, 27, 47, 0, -20) + ease(t, 50, 106, 0, 39) + ease(t, 107, 129, 0, -17);
+            mc.player.setYRot(180 + track);
+            mc.player.setXRot(11 - ease(t, 35, 72, 0, 20) + ease(t, 108, 146, 0, 9)
+                    + ease(t, 171, 196, 0, 21) - ease(t, 228, 245, 0, 21));
+        });
+        int answerAt = 14 + StrangerEntity.FETCH_END + 70;
+        if (t == answerAt - 9 || t == answerAt) mc.execute(() -> {
+            if (!(mc.screen instanceof com.fimkov.witchsatelier.client.StrangerOfferScreen screen)) {
+                WitchsAtelier.LOGGER.error("[visualcheck] Stranger choice failed: the offer screen did not open");
+                return;
+            }
+            if (t < answerAt) {
+                screen.keyPressed(accept ? org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT : org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT, 0, 0);
+            } else {
+                boolean handled = screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0, 0);
+                WitchsAtelier.LOGGER.info("[visualcheck] Stranger choice submitted: answer={}, handled={}", accept, handled);
+            }
+        });
+        if (t == answerAt + 14) {
+            boolean gift = player.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG);
+            boolean refused = player.getPersistentData().getBoolean(StrangerEntity.REFUSED_TAG);
+            boolean pen = player.getInventory().hasAnyMatching(stack -> stack.is(ModItems.INK_PEN.get()));
+            var effect = player.getEffect(com.fimkov.witchsatelier.registry.ModEffects.FESTIVAL_LIGHT);
+            int seconds = effect == null ? 0 : (effect.getDuration() + 19) / 20;
+            boolean ok = gift == accept && pen == accept && refused != accept
+                    && (accept ? seconds >= 298 && seconds <= 300 : seconds == 0);
+            WitchsAtelier.LOGGER.info("[visualcheck] Stranger choice {}: answer={}, gift={}, pen={}, refused={}, light={}s",
+                    ok ? "confirmed" : "failed", accept, gift, pen, refused, seconds);
+        }
+        if (!accept && t == answerAt + 51) {
+            boolean gone = level.getEntitiesOfClass(StrangerEntity.class, new AABB(B).inflate(8)).isEmpty();
+            var another = StrangerShots.place(level, 0.5, 8.5, 180, true);
+            boolean locked = another != null
+                    && another.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND) == net.minecraft.world.InteractionResult.CONSUME
+                    && another.showTarget() == null;
+            if (another != null) another.discard();
+            WitchsAtelier.LOGGER.info("[visualcheck] Stranger refusal aftermath: disappeared={}, laterOfferBlocked={}", gone, locked);
+        }
+        if (accept && t >= answerAt + 26 && t <= answerAt + 96) mc.execute(() -> {
+            if (mc.player == null) return;
+            mc.player.setXRot(ease(t, answerAt + 26, answerAt + 47, 11, 58));
+            mc.options.keyDown.setDown(t >= answerAt + 43 && t < answerAt + 76);
+        });
+    }
+
     // ------------------------------------------------------------------------------------- the stone cottage
 
     private static SpellFilms.Glyph glyph;
@@ -407,6 +494,14 @@ final class ShowcaseShots {
         path(l, 0, 5, 1, 9);
         post(l, -2, 6);
         post(l, 3, 6);
+        VisualCheck.spawn(l, EntityType.VILLAGER, B.offset(-1, 1, 0));
+        for (var villager : l.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, new AABB(B).inflate(8))) {
+            villager.setNoAi(true);
+            villager.setPos(-0.65, B.getY() + 1, 0.12);
+            villager.setYRot(325);
+            villager.setYBodyRot(325);
+            villager.setYHeadRot(325);
+        }
         VisualCheck.spawn(l, EntityType.CAT, B.offset(1, 1, 2));
         var cat = l.getEntitiesOfClass(net.minecraft.world.entity.animal.Cat.class, new AABB(B).inflate(8));
         for (var c : cat) {
@@ -450,6 +545,35 @@ final class ShowcaseShots {
     private static void gone(Minecraft mc) {
         if (holder != null && mc.level != null) mc.level.removeEntity(holder.getId(), Entity.RemovalReason.DISCARDED);
         holder = null;
+    }
+
+    private static void iguinAttire(int t) {
+        if (t < 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (mc.level == null) return;
+            if (holder == null || holder.isRemoved()) {
+                holder = witch(mc.level, "iguin-attire");
+                holder.setId(Integer.MAX_VALUE - 95);
+                holder.setPos(0.5, B.getY() + 1, 0.5);
+                holder.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.IGUIN_HAT.get()));
+                holder.setItemSlot(EquipmentSlot.CHEST, new ItemStack(ModItems.IGUIN_CLOAK.get()));
+                mc.level.addEntity(holder);
+            }
+            float yaw = 360 * Mth.clamp((t - 17) / 105f, 0, 1)
+                    + 28 * Mth.sin((t - 122) * 0.063f) * Mth.clamp((t - 122) / 10f, 0, 1);
+            holder.yBodyRotO = holder.yBodyRot;
+            holder.yHeadRotO = holder.yHeadRot;
+            holder.setYRot(yaw);
+            holder.setYBodyRot(yaw);
+            holder.setYHeadRot(yaw);
+            if (t >= 122) {
+                WitchAttireItem.Palette[] palettes = WitchAttireItem.Palette.values();
+                int variant = Math.min(3, (t - 122) / 38 + 1);
+                WitchAttireItem.setPalette(holder.getItemBySlot(EquipmentSlot.CHEST), palettes[variant]);
+                WitchAttireItem.setPalette(holder.getItemBySlot(EquipmentSlot.HEAD), palettes[(variant + 3) % 4]);
+            }
+        });
     }
 
     @SuppressWarnings("unchecked")

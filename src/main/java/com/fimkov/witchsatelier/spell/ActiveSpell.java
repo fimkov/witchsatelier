@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.spell;
 
+import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
 import com.fimkov.witchsatelier.block.StatueBlock;
@@ -516,7 +517,7 @@ public final class ActiveSpell {
             ticksLeft = 1;
             return;
         }
-        if (!quiet && level.random.nextDouble() < program.misfire()) {
+        if (!quiet && level.random.nextDouble() < program.misfire() * ServerConfig.get(ServerConfig.MISFIRE_CHANCE)) {
             misfire(level);
             ticksLeft = 1;
             return;
@@ -534,7 +535,7 @@ public final class ActiveSpell {
         } else if (program.form() == Form.RESTORE) {
             onShipBlocks(() -> Earthworks.restore(level, program.origin(), program.radius() * 2 + 4 + program.power() * 0.1));
 
-            PetrifiedBlock.restore(level, program.origin(), program.radius() * 3 + 10);
+            PetrifiedBlock.restore(level, program.origin(), program.radius() * 3 + 10 + PetrificationSettings.restorePadding());
             if (!drawnInBlood(level)) StatueBlock.stir(level, program.origin(), program.radius() * 3 + 10);
             else if (StatueBlock.revive(level, program.origin(), program.radius() * 3 + 10) > 0 && caster != null) {
                 Player who = level.getPlayerByUUID(caster);
@@ -1363,12 +1364,23 @@ public final class ActiveSpell {
 
     private final Map<Integer, Integer> stoneGaze = new HashMap<>();
 
-    private double stoneFront;
+    private static final int STONE_WINDUP = 13;
+    private static final int STONE_WAVE_INTERVAL = 5;
+
+    private double stoneFront, stoneReach;
+    private StoneBranches stoneBranches;
 
     private void petrify(ServerLevel level) {
         SpellProgram p = program;
-        double reach = Math.min(10, 2.5 + p.radius() * 2.5 + p.power() * 0.05);
         Vec3 o = p.origin();
+        if (stoneReach == 0) {
+            if (ticksLeft <= 1) return;
+            stoneReach = PetrificationSettings.radius(p);
+            stoneBranches = new StoneBranches(o, p.normal(), frame, stoneReach,
+                    PetrificationSettings.branches(), PetrificationSettings.branchLength(), id);
+            ticksLeft = Math.max(ticksLeft, STONE_WINDUP + (int) Math.ceil(stoneReach) * STONE_WAVE_INTERVAL + stoneBranches.duration() + 22);
+        }
+        double reach = stoneReach;
         fxLength = (float) Math.max(1, stoneFront);
         var dust = new BlockParticleOption(ParticleTypes.BLOCK, ModBlocks.PETRIFIED.get().defaultBlockState());
         for (int i = 0; i < 4; i++) {
@@ -1376,15 +1388,22 @@ public final class ActiveSpell {
             Vec3 at = o.add(ring(p, a).scale(d)).add(p.normal().scale(0.2 + (age % 20) * 0.05));
             level.sendParticles(dust, at.x, at.y, at.z, 1, 0.05, 0.05, 0.05, 0);
         }
-        if (age % 20 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.GRINDSTONE_USE, SoundSource.HOSTILE, 0.5f, 0.4f);
-        if (age < 10) return;
+        if (age == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.GRINDSTONE_USE, SoundSource.HOSTILE, 0.45f, 0.55f);
+        if (age < STONE_WINDUP) return;
 
-        if (age % 5 == 0 && stoneFront < reach) {
+        if (stoneFront < reach && (age - STONE_WINDUP) % STONE_WAVE_INTERVAL == 0) {
             double from = stoneFront;
             stoneFront = Math.min(reach, stoneFront + 1);
             spreadStone(level, o, from, stoneFront);
             if (stoneFront >= reach) spikes(level, o, reach);
-            level.playSound(null, o.x, o.y, o.z, SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.HOSTILE, 0.9f, 0.5f + (float) (stoneFront / reach) * 0.3f);
+            level.playSound(null, o.x, o.y, o.z, SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.HOSTILE,
+                    from == 0 ? 1.15f : 0.6f, 0.55f + (float) (stoneFront / reach) * 0.38f);
+        }
+        // Some spears break out while the crystal front is still spreading.
+        if (stoneFront >= reach - 1 && age % StoneBranches.PULSE == 0) {
+            stoneBranches.grow(
+                    pos -> level.hasChunkAt(pos) && level.getBlockState(pos).is(ModBlocks.PETRIFIED.get()),
+                    cell -> growStoneBranch(level, cell));
         }
         double r = stoneFront + 0.5;
         boolean brimhatCast = caster != null && level.getEntity(caster) instanceof BrimhatEntity;
@@ -1407,6 +1426,21 @@ public final class ActiveSpell {
         }
     }
 
+    private boolean growStoneBranch(ServerLevel level, StoneBranches.Cell cell) {
+        BlockPos pos = cell.pos();
+        if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)) return false;
+        BlockState state = level.getBlockState(pos);
+        if (state.is(ModBlocks.PETRIFIED.get()) || state.is(ModBlocks.PETRIFIED_CLUSTER.get())) return true;
+        if (!PetrifiedBlock.takes(level, pos) || !mayChange(level, pos, false)) return false;
+        if (state.isAir() && !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos).inflate(0.15), LivingEntity::isAlive).isEmpty()) return false;
+        if (cell.tip() && state.isAir()) PetrifiedBlock.spike(level, pos, cell.facing());
+        else if (!PetrifiedBlock.petrify(level, pos)) return false;
+        Vec3 center = Vec3.atCenterOf(pos);
+        level.sendParticles(Drawn.star(), center.x, center.y, center.z, cell.tip() ? 6 : 2, 0.25, 0.25, 0.25, 0.025);
+        if (cell.tip()) level.playSound(null, pos, SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.HOSTILE, 0.65f, 1.28f);
+        return true;
+    }
+
     private void spreadStone(ServerLevel level, Vec3 o, double from, double to) {
         BlockPos c = BlockPos.containing(o);
         int r = (int) Math.ceil(to) + 1;
@@ -1418,7 +1452,7 @@ public final class ActiveSpell {
         int taken = 0;
         for (BlockPos pos : BlockPos.betweenClosed(c.offset(-r, -r, -r), c.offset(r, r, r))) {
             double d = Math.sqrt(pos.distToCenterSqr(o));
-            if (d <= from || d > to) continue;
+            if (d <= from || d > to || !level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)) continue;
             if (ground != null) {
                 Vec3 rel = Vec3.atCenterOf(pos).subtract(Vec3.atCenterOf(ground));
                 double along = rel.dot(n);
@@ -1438,10 +1472,13 @@ public final class ActiveSpell {
         var crystal = ModBlocks.PETRIFIED.get();
         for (BlockPos pos : BlockPos.betweenClosed(c.offset(-r, -r, -r), c.offset(r, r, r))) {
             double d = Math.sqrt(pos.distToCenterSqr(o));
-            if (d < reach - 1.2 || d > reach || !level.getBlockState(pos).is(crystal) || level.random.nextFloat() > 0.45f) continue;
+            if (d < reach - 1.2 || d > reach || !level.hasChunkAt(pos) || !level.getBlockState(pos).is(crystal)
+                    || level.random.nextFloat() > 0.075f) continue;
             Vec3 out = Vec3.atCenterOf(pos).subtract(o);
             Direction dir = Direction.getNearest(out.x, out.y, out.z);
-            PetrifiedBlock.spike(level, pos.relative(dir), dir);
+            BlockPos tip = pos.relative(dir);
+            if (level.hasChunkAt(tip) && !level.isOutsideBuildHeight(tip) && level.getBlockState(tip).isAir()
+                    && mayChange(level, tip, false)) PetrifiedBlock.spike(level, tip, dir);
         }
     }
 
@@ -1799,16 +1836,19 @@ public final class ActiveSpell {
                     w.addEffect(new MobEffectInstance(MobEffects.JUMP, 10, 0, false, false));
                     w.hurtMarked = true;
                 } else {
-                    // flight wears the glyph on the soles, never the shoes: a minute's soaring, one step of wear
-                    if (age % 1200 == 0 && age > 0) com.fimkov.witchsatelier.item.attire.SoleWear.wear(w.getItemBySlot(EquipmentSlot.FEET));
+                    // Flight wears the glyph on the soles, never the shoes.
+                    int wearInterval = ServerConfig.get(ServerConfig.SOLE_WEAR_SECONDS) * 20;
+                    if (wearInterval > 0 && age > 0 && age % wearInterval == 0)
+                        com.fimkov.witchsatelier.item.attire.SoleWear.wear(w.getItemBySlot(EquipmentSlot.FEET));
                 }
                 w.resetFallDistance();
                 if (age % 2 == 0) level.sendParticles(part, feet.x, feet.y, feet.z, 2, 0.15, 0.02, 0.15, 0.01);
 
                 double habit = 0;
                 if (w instanceof ServerPlayer sp) habit = p.inverted() ? WindHabit.of(sp) : trackHabit(sp);
-                fxLength = (float) (SoaringSpeed.blocksPerTick(soleNeatness, habit) * (soleThrust > 0 ? soleThrust : 1));
-                fxWidth = (float) Math.max(0.3, p.radius());
+                fxLength = (float) (SoaringSpeed.blocksPerTick(soleNeatness, habit) * ServerConfig.get(ServerConfig.LIFT_SPEED));
+                // The worn lift effect uses its width field for heel thrust. Its cloud has a fixed size.
+                fxWidth = (float) (Math.max(0, soleThrust) * ServerConfig.get(ServerConfig.HEEL_THRUST));
                 return true;
             }
             case BEAM -> {

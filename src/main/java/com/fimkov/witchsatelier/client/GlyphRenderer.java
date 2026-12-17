@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.StrokeWidth;
 import com.fimkov.witchsatelier.glyph.InkWear;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.fimkov.witchsatelier.glyph.surface.StrokeState;
@@ -51,7 +52,7 @@ public final class GlyphRenderer {
         // copied into the frame's buffer
         card = view != null && !InkCache.shadowPass();
         try {
-            glyphs(vc, pose, cam, time, w, me, null);
+            glyphs(vc, pose, cam, time, me, null);
         } finally {
             view = null;
             card = false;
@@ -60,10 +61,10 @@ public final class GlyphRenderer {
 
         BadAppleShow.render(vc, pose, cam, w);
 
-        liveStrokes(vc, pose, cam, w, null);
+        liveStrokes(vc, pose, cam, null);
 
         for (ClientDrawing.Sent sent : ClientDrawing.sent()) {
-            if (sent.n() > 0) drawStroke(vc, pose, cam, sent.plane(), sent.uv(), sent.n(), w, sent.color(), OFFSET * 1.2);
+            if (sent.n() > 0) drawStroke(vc, pose, cam, sent.plane(), sent.uv(), sent.n(), inkWidth(sent.width()), sent.color(), OFFSET * 1.2);
         }
 
         SurfacePlane drawing = ClientDrawing.plane();
@@ -87,7 +88,7 @@ public final class GlyphRenderer {
                 drawStroke(vc, pose, cam, drawing, uv, n, w * 3f, 0x309A84FF, lift);
                 drawStroke(vc, pose, cam, drawing, uv, n, w * 0.8f, 0xB0D8CCFF, lift + 0.002);
             } else {
-                drawStroke(vc, pose, cam, drawing, uv, n, w, ClientDrawing.currentInk().color, OFFSET * 1.2);
+                drawStroke(vc, pose, cam, drawing, uv, n, inkWidth(ClientDrawing.strokeWidth()), ClientDrawing.currentInk().color, OFFSET * 1.2);
             }
         }
         var hover = ClientDrawing.hover();
@@ -131,18 +132,22 @@ public final class GlyphRenderer {
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
         Matrix4f pose = new Matrix4f();
         double time = mc.level.getGameTime() + far.partialTick();
-        float w = (float) GlyphService.INK_WIDTH;
-        glyphs(vc, pose, far.eye(), time, w, mc.player != null ? mc.player.getUUID() : null, far);
-        liveStrokes(vc, pose, far.eye(), w, far);
+        glyphs(vc, pose, far.eye(), time, mc.player != null ? mc.player.getUUID() : null, far);
+        liveStrokes(vc, pose, far.eye(), far);
         buffers.endBatch(RenderType.debugQuads());
     }
 
+    private static float inkWidth(int width) {
+        return (float) GlyphService.INK_WIDTH * StrokeWidth.scale(width);
+    }
+
     /** The glyphs written in the world; with {@code far}, only those round its far window. */
-    private static void glyphs(VertexConsumer vc, Matrix4f pose, Vec3 cam, double time, float w, UUID me,
+    private static void glyphs(VertexConsumer vc, Matrix4f pose, Vec3 cam, double time, UUID me,
                                com.fimkov.witchsatelier.client.portal.FarLook far) {
         InkMeshes.Out out = new InkMeshes.Out(vc, pose, cam, card && far == null);
         for (ClientGlyphs.Entry en : ClientGlyphs.INSTANCE.all()) {
             InkStroke s = en.stroke();
+            float w = inkWidth(s.width());
 
             // only its author ever sees invisible ink, lit or not; the spell it casts shows as usual
             if (s.ink().invisible && !s.author().equals(me)) continue;
@@ -253,12 +258,12 @@ public final class GlyphRenderer {
     private static boolean card;
 
     /** Strokes others are drawing right now; with {@code far}, only those round its far window. */
-    private static void liveStrokes(VertexConsumer vc, Matrix4f pose, Vec3 cam, float w, com.fimkov.witchsatelier.client.portal.FarLook far) {
+    private static void liveStrokes(VertexConsumer vc, Matrix4f pose, Vec3 cam, com.fimkov.witchsatelier.client.portal.FarLook far) {
         for (var live : LiveStrokes.all()) {
             if (live.size() == 0) continue;
             Vec3 at = seen(live.plane(), live.uv()[0], live.uv()[1], 0);
             if (at.distanceToSqr(cam) > MAX_DIST_SQR || (far != null && !far.shows(at))) continue;
-            drawStroke(vc, pose, cam, live.plane(), live.uv(), live.size(), w, live.color(), OFFSET * 1.2);
+            drawStroke(vc, pose, cam, live.plane(), live.uv(), live.size(), inkWidth(live.width()), live.color(), OFFSET * 1.2);
         }
     }
 

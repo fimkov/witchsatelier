@@ -71,6 +71,10 @@ public final class SheetService {
 
     /** A stroke drawn on the sheet at that place from its page screen; whether the sheet kept it. */
     public static boolean handleStroke(ServerPlayer player, BlockPos pos, float[] pts) {
+        return handleStroke(player, pos, pts, PageStroke.LEGACY_WIDTH);
+    }
+
+    public static boolean handleStroke(ServerPlayer player, BlockPos pos, float[] pts, int width) {
         DrawingSheetBlockEntity sheet = writable(player, pos);
         InkSupply supply = InkSupply.forPage(player);
         if (sheet == null || supply == null || pts.length < 2 || pts.length % 2 != 0) return false;
@@ -89,7 +93,7 @@ public final class SheetService {
         Witnesses.saw(player);
         supply.consume(cost);
         if (supply.ink == InkType.BLOOD) Taboo.add(player, 1);
-        sheet.draw(before.with(new PageStroke(pts, supply.ink)));
+        sheet.draw(before.with(new PageStroke(pts, supply.ink, width)));
         return true;
     }
 

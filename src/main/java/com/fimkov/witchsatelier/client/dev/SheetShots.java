@@ -37,11 +37,9 @@ final class SheetShots {
         out.add(new VisualCheck.Shot("sheet_desk", 40, SheetShots::stage, new Vec3(1.0, 224.9, 3.2), 170, 42, false));
         out.add(new VisualCheck.Shot("sheet_close", 40, SheetShots::stage, new Vec3(0.5, 224.0, 1.6), 180, 62, false));
         out.add(new VisualCheck.Shot("sheet_draw", 40, SheetShots::stage, new Vec3(0.5, 224.0, 1.6), 180, 62, true));
-        // rubbing out: a right-drag across the ring and a sign, the brush still down, the hand and its circle on show
+        // A right-drag across the ring and a sign, with the fist pressed to the sheet.
         out.add(new VisualCheck.Shot("sheet_rub", 50, SheetShots::stage, new Vec3(0.5, 224.0, 1.6), 180, 62, true));
-        // the rag cursor's looks, side by side for a pick: inked ring, linen, smudge; and a bigger rag
-        for (String look : new String[]{"ring", "cloth", "smudge", "big"})
-            out.add(new VisualCheck.Shot("sheet_rub_" + look, 50, SheetShots::stage, new Vec3(0.5, 224.0, 1.6), 180, 62, true));
+        out.add(new VisualCheck.Shot("sheet_rub_big", 50, SheetShots::stage, new Vec3(0.5, 224.0, 1.6), 180, 62, true));
         return out;
     }
 
@@ -65,9 +63,7 @@ final class SheetShots {
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int timer) {
         boolean rub = now.name().startsWith("sheet_rub");
         if (rub && timer == 21) {
-            String look = now.name().substring(Math.min(now.name().length(), 10));
-            PageScreen.rubLook = look.equals("cloth") ? 1 : look.equals("smudge") ? 2 : 0;
-            PageScreen.debugRubRadius(look.equals("big") ? 0.2f : 0.09f);
+            PageScreen.debugRubRadius(now.name().endsWith("_big") ? 0.2f : 0.09f);
         }
         if ((now.name().equals("sheet_draw") || rub) && timer == 20 && !(mc.screen instanceof PageScreen)) mc.setScreen(new PageScreen(SHEET));
         if (rub && timer == 12 && mc.screen instanceof PageScreen ps) {

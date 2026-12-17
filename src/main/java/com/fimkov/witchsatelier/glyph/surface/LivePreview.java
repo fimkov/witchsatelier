@@ -13,13 +13,15 @@ public final class LivePreview {
 
     private final SurfacePlane plane;
     private final int color;
+    private final int width;
     private double[] uv = new double[64];
     private int n;
     private long seen;
 
-    public LivePreview(SurfacePlane plane, int color, long now) {
+    public LivePreview(SurfacePlane plane, int color, int width, long now) {
         this.plane = plane;
         this.color = color;
+        this.width = width;
         this.seen = now;
     }
 
@@ -36,9 +38,9 @@ public final class LivePreview {
         n += add;
     }
 
-    /** Whether this preview may keep the batch: same plane and colour, or the batch has to start a new one. */
-    public boolean continues(SurfacePlane on, int c) {
-        return plane.equals(on) && color == c;
+    /** Whether this preview may keep the batch: same plane, colour and width, or the batch has to start a new one. */
+    public boolean continues(SurfacePlane on, int c, int brushWidth) {
+        return plane.equals(on) && color == c && width == brushWidth;
     }
 
     public boolean stale(long now) {
@@ -47,6 +49,7 @@ public final class LivePreview {
 
     public SurfacePlane plane() { return plane; }
     public int color() { return color; }
+    public int width() { return width; }
     public int size() { return n; }
     /** The points as u, v pairs; only the first {@link #size()} pairs are meaningful. */
     public double[] uv() { return uv; }

@@ -76,7 +76,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
     @Override
     public void render(StrangerEntity e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
-        if (e.hasStall()) renderStall(e, partialTick, pose, buffers, light);
+        if (e.hasStall() && !StrangerShow.isolatedFigure()) renderStall(e, partialTick, pose, buffers, light);
         super.render(e, yaw, partialTick, pose, buffers, light);
     }
 
@@ -321,7 +321,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             // the showing's leans: forward over the lit ground, toward the trunk for the book, a nod giving it
             if (show >= 0) {
                 bow += 0.08f * smooth((show - StrangerEntity.CALL_END) / 10) * (1 - smooth((show - StrangerEntity.MAGIC_END) / 8))
-                        + 0.2f * hump(show, StrangerEntity.MAGIC_END, StrangerEntity.FETCH_END - 4) + 0.06f * smooth((show - 92) / 8);
+                        + 0.2f * hump(show, StrangerEntity.MAGIC_END, StrangerEntity.FETCH_END - 4) + 0.06f * smooth((show - StrangerEntity.FETCH_END + 8) / 8);
             }
             if (gift >= 0) bow += 0.06f * (1 - smooth((gift - 6) / 14)) + 0.06f * hump(gift, 0, 10);
             if (back >= 0) bow += 0.2f * hump(back, 0, 18);
@@ -361,11 +361,14 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
                 rh = mix(rh, call, up);
                 rh[1] += 0.8f * hump(t, 0, 3);
                 head.xRot -= 0.14f * smooth(t / 6) * (1 - smooth((t - StrangerEntity.CALL_END) / 10));
-                // the magic: the hand held out low toward the visitor's feet, sweeping once, slowly
-                float m = smooth((t - StrangerEntity.CALL_END + 2) / 8) * (1 - smooth((t - StrangerEntity.MAGIC_END) / 6));
-                float sweep = Mth.sin(Mth.clamp((t - StrangerEntity.CALL_END) / 60f, 0, 1) * Mth.TWO_PI) * 2.5f;
-                rh = mix(rh, new float[]{-4.5f + sweep, 17f, -13f}, m);
-                head.xRot += 0.1f * m;
+                // A cupped hand comes up, turns outward to let the butterfly go, then follows its return.
+                float m = smooth((t - StrangerEntity.CALL_END + 4) / 10) * (1 - smooth((t - StrangerEntity.MAGIC_END + 5) / 9));
+                float release = smooth((t - StrangerEntity.CALL_END - 8) / 8);
+                float close = smooth((t - StrangerEntity.MAGIC_END + 20) / 13);
+                rh = mix(rh, new float[]{-4.1f - 3.2f * release * (1 - close), 11.6f - 2.5f * release,
+                        -9.8f - 3.5f * release * (1 - close)}, m);
+                head.xRot += (0.12f - 0.24f * release + 0.23f * close) * m;
+                head.zRot += m * (0.09f - 0.16f * close);
                 // the fetch: the head to the trunk, the right hand down into it, out with a book, both hands to the hold
                 int f0 = StrangerEntity.MAGIC_END;
                 float look = smooth((t - f0) / 6) * (1 - smooth((t - f0 - 18) / 6));

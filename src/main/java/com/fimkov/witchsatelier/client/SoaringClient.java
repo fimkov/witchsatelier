@@ -20,6 +20,7 @@ public final class SoaringClient {
     private static int airborne;
 
     private static double rise;
+    private static int brakeTicks;
 
     private static boolean wasSoaring;
     /** Tick of a takeoff from a fall ({@link TakeoffCurve}), or -1. */
@@ -27,8 +28,6 @@ public final class SoaringClient {
     private static double takeoffFrom;
     /** The flight on the last tick, for a landing's burst. */
     private static Vec3 lastFlight = Vec3.ZERO;
-    /** Jump held last tick: pressing it near the ground is a lift-off. */
-    private static boolean rising;
     /** The takeoff under way is a lift-off from the ground: a gust straight away, stronger than the cruise climb. */
     private static boolean liftOff;
 
@@ -39,9 +38,13 @@ public final class SoaringClient {
         takeoff = -1;
         liftOff = false;
         lastFlight = Vec3.ZERO;
-        rising = false;
         dash = -1;
+        rush = false;
+        chain = 0;
+        sinceChain = 100;
+        sinceDash = 100;
         brakeAmount = 0;
+        brakeTicks = 0;
         brakeWas = false;
         stopHeld = false;
     }
@@ -49,7 +52,20 @@ public final class SoaringClient {
     public static void onClientTick(ClientTickEvent.Pre e) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
-        if (p == null || mc.level == null || p.isPassenger() || p.isInWater() || p.getAbilities().flying) { reset(); return; }
+        if (p == null || mc.level == null) {
+            reset();
+            sprintWas = false;
+            charges = CHARGES;
+            sinceSpent = 100;
+            return;
+        }
+
+        boolean sprint = mc.screen == null && mc.options.keySprint.isDown();
+        boolean pushPressed = sprint && !sprintWas;
+        sprintWas = sprint;
+        if (++sinceSpent > RECHARGE_AFTER && charges < CHARGES) charges = Math.min(CHARGES, charges + 1f / RECHARGE);
+
+        if (p.isPassenger() || p.isInWater() || p.getAbilities().flying) { reset(); return; }
         double speed = SpellFxClient.soarSpeed(p);
         if (speed <= 0) { reset(); return; }
         float forward = p.input.forwardImpulse, left = p.input.leftImpulse;
@@ -81,14 +97,14 @@ public final class SoaringClient {
         }
         if (!p.onGround()) airborne++;
         // in flight, jump and sneak rise and sink smoothly, as in creative: the spring up is the takeoff's alone
-        rising = vertical > 0;
         double yaw = Math.toRadians(p.getYRot());
         Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)), leftward = new Vec3(Math.cos(yaw), 0, Math.sin(yaw));
         Vec3 flat = ahead.scale(forward).add(leftward.scale(left));
         if (flat.lengthSqr() > 1) flat = flat.normalize();
         // the forefoot seal only holds her up: across the air she drifts, slower still with no heel seal; speed comes
         // from the heel seal's push alone, and after it she coasts
-        boolean hover = SpellFxClient.soarHover(p);
+        double thrust = SpellFxClient.soarThrust(p);
+        boolean hover = thrust <= 0;
         double drift = Math.min(speed, com.fimkov.witchsatelier.spell.SoaringSpeed.BASE) * (hover ? HOVER_DRIFT : DRIFT);
         Vec3 want = new Vec3(flat.x * drift, vertical * speed * 0.75, flat.z * drift);
 
@@ -102,24 +118,26 @@ public final class SoaringClient {
         double hx = p.horizontalCollision || lastFlight == Vec3.ZERO ? v.x : lastFlight.x;
         double hz = p.horizontalCollision || lastFlight == Vec3.ZERO ? v.z : lastFlight.z;
         double hs = Math.sqrt(hx * hx + hz * hz);
+        boolean coasting = !hover && hs > drift + 0.02;
+        boolean braking = coasting && (p.input.shiftKeyDown || flat.x * hx + flat.z * hz < -0.3 * hs);
+        if (dash >= 0 && (hover || braking || p.input.shiftKeyDown)) {
+            dash = -1;
+            rush = false;
+            chain = 0;
+        }
+
         double nx, nz;
-        if (!hover && hs > drift + 0.02) {
-            // coasting on a push: the air takes the speed off slowly; back or sneak brakes hard; the keys turn her
-            // a little, as a gliding bird turns, but add nothing to her speed
-            boolean braking = p.input.shiftKeyDown || flat.lengthSqr() > 0 && flat.x * hx + flat.z * hz < -0.3 * hs;
+        if (coasting) {
+            // Back or sneak brakes hard. The movement keys steer but do not add to the speed of a push.
             stopHeld = false;
             if (braking) brakeDir = new Vec3(hx / hs, 0, hz / hs);
             double drag = braking ? BRAKE : GLIDE;
-            // the first beat of a hard brake: the air she checks against puffs out ahead of her
-            if (braking && !brakeWas && hs > 0.6) {
-                Vec3 at = p.position().add(hx / hs * 0.9, 0.9, hz / hs * 0.9);
-                for (int i = 0; i < 10; i++) {
-                    double a = i / 10.0 * Math.PI * 2;
-                    double sx = -hz / hs * Math.cos(a) * 0.12, sz = hx / hs * Math.cos(a) * 0.12, sy = Math.sin(a) * 0.12;
-                    p.level().addParticle(net.minecraft.core.particles.ParticleTypes.CLOUD, at.x, at.y, at.z,
-                            hx * 0.25 + sx, sy, hz * 0.25 + sz);
-                }
-                p.playSound(net.minecraft.sounds.SoundEvents.BREEZE_LAND, 0.5f, 1.3f);
+            // The shoes send wind along the old velocity. Its recoil is the speed lost this tick.
+            if (braking) {
+                boolean first = !brakeWas;
+                if (first || hs > 0.55 && brakeTicks % 2 == 0) FlightTrail.brake(p, brakeDir.scale(hs), hs * (1 - drag), first);
+                if (first && hs > 0.55) p.playSound(net.minecraft.sounds.SoundEvents.BREEZE_LAND, 0.5f, 1.3f);
+                brakeTicks++;
             }
             // she is thrown back at once, the harder the faster she was going, and held there while she brakes
             if (braking) brakeAmount = Math.max(brakeAmount, (float) Math.min(1, 0.45 + hs * 0.6));
@@ -146,9 +164,8 @@ public final class SoaringClient {
         }
         // the heel seal's push, on the sprint key: a beat drawing the heels in, then she is shot the way she looks.
         // The seal holds three pushes and fills again one at a time; three struck fast one on another make a rush
-        boolean sprint = mc.screen == null && mc.options.keySprint.isDown();
-        if (sprint && !sprintWas && charges >= 1 && (dash < 0 || dash >= DASH_WINDUP)
-                && !SpellFxClient.soarHover(p) && (takeoff < 0 || takeoff > TakeoffCurve.GUST_AT)) {
+        if (pushPressed && charges >= 1 && (dash < 0 || dash >= DASH_WINDUP) && !hover
+                && !braking && !p.input.shiftKeyDown && (takeoff < 0 || takeoff > TakeoffCurve.GUST_AT)) {
             // a push cuts short the takeoff's ease-out
             takeoff = -1;
             boolean chained = dash >= 0 || hs > Math.max(speed, drift) * 1.2;
@@ -164,13 +181,12 @@ public final class SoaringClient {
             dashFrom = Math.max(hs, 0);
             SoleSeals.clicked(p);
         }
-        sprintWas = sprint;
         sinceDash++;
         sinceChain++;
-        if (++sinceSpent > RECHARGE_AFTER && charges < CHARGES) charges = Math.min(CHARGES, charges + 1f / RECHARGE);
         if (dash >= 0) {
             // a push on top of a push throws her on from the speed she has; a rush, harder and longer
-            double force = Math.max(Math.max(DASH_SPEED, speed * 2.6), dashFrom * 0.75 + DASH_SPEED * 0.55) * (rush ? RUSH_FORCE : 1);
+            double push = Math.max(DASH_SPEED, speed * 2.6) * thrust;
+            double force = Math.max(push, dashFrom * 0.75 + DASH_SPEED * 0.55 * thrust) * (rush ? RUSH_FORCE : 1);
             if (dash < DASH_WINDUP) {
                 // the wind-up: she checks, heels drawn in
                 nx = v.x * 0.55;
@@ -188,26 +204,19 @@ public final class SoaringClient {
                     p.playSound(net.minecraft.sounds.SoundEvents.BREEZE_JUMP, 0.5f, 0.9f);
                     sinceDash = 0;
                 }
-                // out of the shot onto her pace: fast at first, then easing, so she feels thrown and then carried
-                double keep = Math.pow(rush ? RUSH_KEEP : DASH_KEEP, t);
                 Vec3 shot = dashDir.scale(force);
-                // a little steering while thrown
+                // Horizontal momentum carries into the glide. Vertical control returns sooner, even when pushing straight up.
+                double horizontalKeep = Math.pow(GLIDE, t);
+                nx = shot.x * horizontalKeep;
+                nz = shot.z * horizontalKeep;
+                rise = want.y + (shot.y - want.y) * Math.pow(rush ? RUSH_KEEP : DASH_KEEP, t);
+
                 Vec3 look = p.getLookAngle();
                 dashDir = dashDir.add(look.subtract(dashDir).scale(0.12)).normalize();
-                // it settles onto her flying pace along the push, which she then coasts off
-                double cx = dashDir.x, cz = dashDir.z, cl = Math.sqrt(cx * cx + cz * cz);
-                double cruise = Math.max(speed, drift);
-                double ux = cl > 1e-4 ? cx / cl * cruise : 0, uz = cl > 1e-4 ? cz / cl * cruise : 0;
-                nx = ux + (shot.x - ux) * keep;
-                nz = uz + (shot.z - uz) * keep;
-                rise = want.y + (shot.y - want.y) * keep;
             }
             if (++dash >= DASH_WINDUP + DASH_LENGTH || p.horizontalCollision) { dash = -1; rush = false; }
         }
-        boolean dashing = dash >= DASH_WINDUP;
-        if (dashing) {
-            // the push carries her up or down as well, the way she looked
-        } else if (takeoff >= 0) {
+        if (takeoff >= 0) {
             double peak = liftOff ? LIFT_PEAK : TakeoffCurve.peak(speed * 0.75);
             rise = TakeoffCurve.rise(takeoff, takeoffFrom, peak, want.y);
             if (!liftOff) TakeoffFx.tick(p, takeoff);
@@ -215,7 +224,10 @@ public final class SoaringClient {
         } else if (dash < 0) {
             rise += (want.y - rise) * 0.3;
         }
-        if (!brakeWas) brakeAmount *= 0.84f;
+        if (!brakeWas) {
+            brakeAmount *= 0.84f;
+            brakeTicks = 0;
+        }
         boolean takingOff = takeoff >= 0;
         p.setDeltaMovement(nx / 0.91, rise, nz / 0.91);
         p.resetFallDistance();
@@ -228,13 +240,12 @@ public final class SoaringClient {
     private static Vec3 dashDir = Vec3.ZERO;
     private static boolean sprintWas, brakeWas, stopHeld;
     private static Vec3 brakeDir = Vec3.ZERO;
-    /** Ticks of the wind-up, ticks of the push, share of the shot kept each tick, ticks between pushes,
-     *  and the least speed (blocks a tick) a push throws her at. */
-    private static final int DASH_WINDUP = 3, DASH_LENGTH = 22, DASH_COOLDOWN = 0;
+    /** Ticks to gather and steer a push before it becomes a glide. */
+    private static final int DASH_WINDUP = 3, DASH_LENGTH = 22;
     /** Pushes the heel seal holds, ticks to fill one again, ticks after a push before it starts filling, and the
      *  ticks three pushes must fall in to make a rush. */
     private static final int CHARGES = 3, RECHARGE = 30, RECHARGE_AFTER = 12, RUSH_WINDOW = 16;
-    /** A rush's throw against a push's, and the share of it kept each tick. */
+    /** A rush's throw against a push's, and the share of its vertical impulse kept each tick. */
     private static final double RUSH_FORCE = 1.7, RUSH_KEEP = 0.91;
     private static float charges = CHARGES;
     private static int chain, sinceChain = 100, sinceSpent = 100;
@@ -267,9 +278,8 @@ public final class SoaringClient {
     private static final double HOVER_DRIFT = 0.3;
     /** Share of the easy pace she drifts at between pushes with both seals lit. */
     private static final double DRIFT = 0.42;
-    /** Speed kept each tick coasting after a push (about four seconds from full pace to a drift), braking, and the
-     *  most the keys turn her a tick while coasting (radians). */
-    private static final double GLIDE = 0.985, BRAKE = 0.82, STEER = 0.05;
+    /** Speed kept each tick while gliding or braking, and the largest steering turn per tick (radians). */
+    private static final double GLIDE = 0.992, BRAKE = 0.82, STEER = 0.05;
 
     /** The climb (blocks a tick) the takeoff from the ground starts with: it carries her about two and a half blocks up. */
     private static final double LIFT_PEAK = 0.7;

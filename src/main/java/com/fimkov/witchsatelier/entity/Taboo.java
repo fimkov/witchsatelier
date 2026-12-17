@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.entity;
 
+import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -40,9 +41,14 @@ public final class Taboo {
         };
     }
 
+    public static int huntThreshold() {
+        return ServerConfig.get(ServerConfig.HUNT_THRESHOLD);
+    }
+
     /** How much harder the knights come for a deep debt: from the hunted mark up to a fifth more on the gear score at the Taboo cap. */
     public static double edge(int taboo) {
-        return Math.max(0, Math.min(0.2, (taboo - HUNTED) / (double) ((MAX - HUNTED) * 5)));
+        int threshold = huntThreshold();
+        return Math.max(0, Math.min(0.2, (taboo - threshold) / (double) ((MAX - threshold) * 5)));
     }
 
     public static int of(Player p) {
@@ -53,7 +59,8 @@ public final class Taboo {
         int before = of(p);
         int now = Math.max(0, Math.min(MAX, before + amount));
         p.getPersistentData().putInt(KEY, now);
-        if (before < HUNTED && now >= HUNTED && p instanceof ServerPlayer sp) {
+        int threshold = huntThreshold();
+        if (before < threshold && now >= threshold && p instanceof ServerPlayer sp) {
             sp.level().playSound(null, sp.getX(), sp.getY(), sp.getZ(), SoundEvents.BELL_RESONATE,
                     SoundSource.AMBIENT, 0.6f, 0.5f);
             com.fimkov.witchsatelier.advancement.Feats.hunted(sp);
@@ -77,20 +84,24 @@ public final class Taboo {
         if (!(e.getEntity() instanceof ServerPlayer p) || !p.isAlive()) return;
         if (p.tickCount % 1200 == 0) {
             int t = of(p);
-            if (t > 0) p.getPersistentData().putInt(KEY, t - 1);
-            if (t == 1) com.fimkov.witchsatelier.advancement.Feats.forgiven(p);
+            int after = Math.max(0, t - ServerConfig.get(ServerConfig.DEBT_DECAY_PER_MINUTE));
+            if (after < t) p.getPersistentData().putInt(KEY, after);
+            if (t > 0 && after == 0) com.fimkov.witchsatelier.advancement.Feats.forgiven(p);
         }
         if (p.tickCount % 100 != 0) return;
         int t = of(p);
         long hunt = huntOf(p);
-        if (t < HUNTED || p.isCreative() || p.isSpectator()) {
+        int threshold = huntThreshold();
+        if (t < threshold || p.isCreative() || p.isSpectator()) {
             if (hunt != 0) endHunt(p);
             return;
         }
         ServerLevel level = p.serverLevel();
         int knights = knightsFor(t);
         if (hunt == 0) {
-            if (p.tickCount % 1200 != 0 || level.random.nextFloat() > 0.12f + (t - HUNTED) * 0.004f) return;
+            if (p.tickCount % 1200 != 0) return;
+            double chance = (0.12f + (t - threshold) * 0.004f) * ServerConfig.get(ServerConfig.HUNT_CHANCE);
+            if (chance <= 0 || level.random.nextFloat() > chance) return;
             hunt = level.random.nextLong() | 1;
             p.getPersistentData().putLong(HUNT, hunt);
             send(level, p, knights, hunt);
@@ -109,7 +120,8 @@ public final class Taboo {
 
     /** How many knights come for a debt this deep: two, three past twice the hunted mark, four past three times. */
     public static int knightsFor(int taboo) {
-        return taboo >= HUNTED * 3 ? 4 : taboo >= HUNTED * 2 ? 3 : 2;
+        int threshold = huntThreshold();
+        return taboo >= threshold * 3 ? 4 : taboo >= threshold * 2 ? 3 : 2;
     }
 
     public static int send(ServerLevel level, ServerPlayer p, int knights, long hunt) {
@@ -139,7 +151,7 @@ public final class Taboo {
     public static void onClone(net.neoforged.neoforge.event.entity.player.PlayerEvent.Clone e) {
         var from = e.getOriginal().getPersistentData();
         var to = e.getEntity().getPersistentData();
-        for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG, MemoryFog.KEY}) {
+        for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG, StrangerEntity.REFUSED_TAG, MemoryFog.KEY}) {
             if (from.contains(k)) to.put(k, from.get(k).copy());
         }
     }

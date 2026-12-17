@@ -1,5 +1,7 @@
 package com.fimkov.witchsatelier.client;
 
+import com.fimkov.witchsatelier.client.fx.FlightTrail;
+import com.fimkov.witchsatelier.client.fx.SoleCloud;
 import com.fimkov.witchsatelier.client.fx.SpellFxClient;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
@@ -16,8 +18,12 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -38,7 +44,7 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
 
     /**
      * Per witch: {glow 0..1, ticks since the heels clicked (or a large number), phase of the light running along the
-     * lines, last age, how hard the heel seal drives her 0..1}.
+     * lines, last age, how hard the heel seal drives her 0..1, cloud visibility 0..1}.
      */
     private static final Map<Entity, float[]> STATE = new WeakHashMap<>();
     private static final float NEVER = 1e4f;
@@ -61,11 +67,11 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
     }
 
     private static float[] state(Entity e) {
-        return STATE.computeIfAbsent(e, k -> new float[] {0, NEVER, 0, -1, 0});
+        return STATE.computeIfAbsent(e, k -> new float[] {0, NEVER, 0, -1, 0, 0});
     }
 
     /** Eases the glow toward soaring or not, by animation time (several model passes a frame move it once). */
-    private static float[] step(LivingEntity e, float age) {
+    private static float[] step(LivingEntity e, float age, boolean hasSeals) {
         float[] s = state(e);
         float dt = s[3] < 0 ? 0 : age - s[3];
         if (dt < 0 || dt > 20) dt = 0;
@@ -82,6 +88,8 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
             double across = Math.hypot(e.getX() - e.xo, e.getZ() - e.zo);
             float drive = soaring && !SpellFxClient.soarHover(e) ? 0.2f + 0.8f * (float) Math.min(1, across / 0.3) : 0;
             s[4] += (drive - s[4]) * (1 - (float) Math.pow(1 - 0.2f, dt));
+            boolean cloud = hasSeals && soaring && !e.isInWater() && !e.isPassenger();
+            s[5] = Mth.clamp(s[5] + dt * (cloud ? 1f / SoleCloud.APPEAR : -1f / SoleCloud.DISSIPATE), 0, 1);
         }
         s[3] = age;
         return s;
@@ -91,10 +99,12 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
     public void render(PoseStack pose, MultiBufferSource buffers, int light, T e, float limbSwing, float limbSwingAmount,
                        float partialTick, float age, float netHeadYaw, float headPitch) {
         ItemStack boots = e.getItemBySlot(EquipmentSlot.FEET);
-        if (PageKind.of(boots) != PageKind.BOOTS) return;
-        GlyphPages gp = boots.get(ModComponents.GLYPH_PAGES.get());
-        if (gp == null || gp.page(0).strokes().isEmpty()) return;
-        float[] s = step(e, age);
+        GlyphPages gp = PageKind.of(boots) == PageKind.BOOTS ? boots.get(ModComponents.GLYPH_PAGES.get()) : null;
+        boolean hasSeals = gp != null && !gp.page(0).strokes().isEmpty();
+        if (!hasSeals && !STATE.containsKey(e)) return;
+        float[] s = step(e, age, hasSeals);
+        if (s[5] > 0 && SpellFxClient.captureSoles()) captureSoles(pose, e, partialTick, s[5]);
+        if (!hasSeals) return;
         PageKind.Soles soles = PageKind.Soles.PLAIN;
         double wear = SoleWear.fade(boots);
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
@@ -110,6 +120,32 @@ public final class SoleSeals<T extends LivingEntity, M extends HumanoidModel<T>>
 
     /** Leg-space pixels: the bottom of the shoe (the boots' armour box, a pixel out from the leg) and its half size. */
     private static final float BOTTOM = 13.02f, HALF = 2.7f;
+
+    private void captureSoles(PoseStack pose, T wearer, float partialTick, float visibility) {
+        Matrix4f right = solePose(pose, getParentModel().rightLeg);
+        Matrix4f left = solePose(pose, getParentModel().leftLeg);
+        Vec3 a = new Vec3(right.transformPosition(0, BOTTOM, 0, new Vector3f()));
+        Vec3 b = new Vec3(left.transformPosition(0, BOTTOM, 0, new Vector3f()));
+        Vector3f rightNormal = right.transformDirection(0, 1, 0, new Vector3f());
+        Vector3f leftNormal = left.transformDirection(0, 1, 0, new Vector3f());
+        Vec3 outward = new Vec3(rightNormal.add(leftNormal)).normalize();
+        Vector3f rightEdge = right.transformDirection(1, 0, 0, new Vector3f());
+        Vector3f leftEdge = left.transformDirection(1, 0, 0, new Vector3f());
+        Vec3 across = new Vec3(rightEdge.add(leftEdge));
+        across = across.subtract(outward.scale(across.dot(outward))).normalize();
+        Vec3 center = a.lerp(b, 0.5);
+        SpellFxClient.captureSoleCloud(wearer, new SoleCloud(center, outward, across, visibility));
+        if (wearer instanceof Player player) FlightTrail.captureSoles(player, center, partialTick);
+    }
+
+    private static Matrix4f solePose(PoseStack pose, ModelPart leg) {
+        pose.pushPose();
+        leg.translateAndRotate(pose);
+        pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
+        Matrix4f result = new Matrix4f(pose.last().pose());
+        pose.popPose();
+        return result;
+    }
 
     /** A page point across, with the gap between the two soles' halves taken out: the drawing as it was drawn. */
     private static float joined(float x) {
