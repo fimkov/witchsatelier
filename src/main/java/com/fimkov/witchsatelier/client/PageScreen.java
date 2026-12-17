@@ -395,7 +395,8 @@ public class PageScreen extends Screen {
         g.pose().popPose();
         if (pickerShown()) {
             GlyphPicker.render(g, font, mouseX, mouseY, height);
-            BlockStamp.bar(stampBar, g, width, height, stamping() ? GlyphPicker.chosen() : null, true);
+            // the glyph's name stays up while it is on the pen, through each click that stamps it
+            BlockStamp.bar(stampBar, g, width, height, GlyphPicker.chosen(), true);
         }
     }
 
@@ -1248,6 +1249,8 @@ public class PageScreen extends Screen {
         // a book only read takes no pen: the cursor stays the plain arrow and no hand follows it
         if (k == null || k.readOnly()) return;
         float press = drawing ? 1.5f : 0f;
+        // the arm goes down out of the way of the stamp's ghost and the picker's list
+        DrawArms.tuck(pickerShown() && (GlyphPicker.chosen() != null || GlyphPicker.open));
         DrawArms.pen(g, pen, mouseX + press, mouseY + press, drawing, lean, shown(), width, height, inkOverlap);
     }
 

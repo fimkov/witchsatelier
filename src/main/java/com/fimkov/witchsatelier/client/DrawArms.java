@@ -41,6 +41,28 @@ final class DrawArms {
     private static final Vector3f SHOULDER_R = new Vector3f(0.62f, -0.72f, -0.18f), SHOULDER_L = new Vector3f(-0.62f, -0.72f, -0.18f);
 
     private static float lift = 1, leanNow;
+    /** How far the pen arm is put down out of the page (0 at work, 1 gone), on a spring, and where it is going. */
+    private static float stow, stowV;
+    private static boolean tucked;
+
+    /**
+     * Puts the pen arm down below the page while a glyph is being picked or stamped, so it covers neither the ghost nor
+     * the list, and brings it back after. It rises a touch before it drops (a wind-up) and settles with a small overshoot.
+     */
+    static void tuck(boolean away) {
+        if (away != tucked) stowV += away ? -1.6f : 0.8f;
+        tucked = away;
+    }
+
+    /** Steps the stow spring by {@code dt} seconds. */
+    private static void stepStow(float dt) {
+        for (float left = dt; left > 0; left -= 0.008f) {
+            float h = Math.min(0.008f, left);
+            float k = 70, c = 2 * (float) Math.sqrt(k) * 0.68f;
+            stowV += (k * ((tucked ? 1 : 0) - stow) - c * stowV) * h;
+            stow += stowV * h;
+        }
+    }
     private static long lastNanos;
 
     /** The point on screen ({@code px}, {@code py}) at {@code depth} in front of the eye. */
@@ -85,9 +107,14 @@ final class DrawArms {
         lastNanos = now;
         lift += ((down ? 0 : 1) - lift) * (1 - (float) Math.exp(-dt * 16));
         leanNow += (lean - leanNow) * (1 - (float) Math.exp(-dt * 10));
+        stepStow(dt);
+        // put away for the stamp: down and out under the bottom of the screen
+        if (stow > 0.985f && tucked) return;
         // the nib stays on the cursor; lifted, it is nearer the eye
         Vector3f nib = eye(px, py, DEPTH - 0.025f * lift, w, h);
         nib.y -= (1 - shown) * 0.3f;
+        nib.y -= stow * (nib.y + TAN * DEPTH + 0.55f);
+        nib.x += stow * (p.getMainArm() == HumanoidArm.RIGHT ? 0.12f : -0.12f);
         HumanoidArm side = p.getMainArm();
         Vector3f shoulder = side == HumanoidArm.RIGHT ? SHOULDER_R : SHOULDER_L;
         begin(g, w, h);
