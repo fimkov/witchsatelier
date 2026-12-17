@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.StrokeWidth;
 import com.fimkov.witchsatelier.glyph.InkWear;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.fimkov.witchsatelier.glyph.surface.StrokeState;
@@ -45,13 +46,14 @@ public final class GlyphRenderer {
         UUID me = mc.player != null ? mc.player.getUUID() : null;
 
         TraceGuide.render(vc, pose, cam, w);
+        BlockStamp.render(vc, pose, cam, w);
         // the view is the eye's own (in a Windowway's view pass too, whose eye and view go together)
         view = cam.equals(e.getCamera().getPosition()) ? e.getFrustum() : null;
         // in the eye's own view, kept ink is drawn from the graphics card (not in Iris's shadow map); elsewhere it is
         // copied into the frame's buffer
         card = view != null && !InkCache.shadowPass();
         try {
-            glyphs(vc, pose, cam, time, w, me, null);
+            glyphs(vc, pose, cam, time, me, null);
         } finally {
             view = null;
             card = false;
@@ -60,10 +62,10 @@ public final class GlyphRenderer {
 
         BadAppleShow.render(vc, pose, cam, w);
 
-        liveStrokes(vc, pose, cam, w, null);
+        liveStrokes(vc, pose, cam, null);
 
         for (ClientDrawing.Sent sent : ClientDrawing.sent()) {
-            if (sent.n() > 0) drawStroke(vc, pose, cam, sent.plane(), sent.uv(), sent.n(), w, sent.color(), OFFSET * 1.2);
+            if (sent.n() > 0) drawStroke(vc, pose, cam, sent.plane(), sent.uv(), sent.n(), inkWidth(sent.width()), sent.color(), OFFSET * 1.2);
         }
 
         SurfacePlane drawing = ClientDrawing.plane();
@@ -87,7 +89,7 @@ public final class GlyphRenderer {
                 drawStroke(vc, pose, cam, drawing, uv, n, w * 3f, 0x309A84FF, lift);
                 drawStroke(vc, pose, cam, drawing, uv, n, w * 0.8f, 0xB0D8CCFF, lift + 0.002);
             } else {
-                drawStroke(vc, pose, cam, drawing, uv, n, w, ClientDrawing.currentInk().color, OFFSET * 1.2);
+                drawStroke(vc, pose, cam, drawing, uv, n, inkWidth(ClientDrawing.strokeWidth()), ClientDrawing.currentInk().color, OFFSET * 1.2);
             }
         }
         var hover = ClientDrawing.hover();
@@ -131,18 +133,22 @@ public final class GlyphRenderer {
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
         Matrix4f pose = new Matrix4f();
         double time = mc.level.getGameTime() + far.partialTick();
-        float w = (float) GlyphService.INK_WIDTH;
-        glyphs(vc, pose, far.eye(), time, w, mc.player != null ? mc.player.getUUID() : null, far);
-        liveStrokes(vc, pose, far.eye(), w, far);
+        glyphs(vc, pose, far.eye(), time, mc.player != null ? mc.player.getUUID() : null, far);
+        liveStrokes(vc, pose, far.eye(), far);
         buffers.endBatch(RenderType.debugQuads());
     }
 
+    private static float inkWidth(int width) {
+        return (float) GlyphService.INK_WIDTH * StrokeWidth.scale(width);
+    }
+
     /** The glyphs written in the world; with {@code far}, only those round its far window. */
-    private static void glyphs(VertexConsumer vc, Matrix4f pose, Vec3 cam, double time, float w, UUID me,
+    private static void glyphs(VertexConsumer vc, Matrix4f pose, Vec3 cam, double time, UUID me,
                                com.fimkov.witchsatelier.client.portal.FarLook far) {
         InkMeshes.Out out = new InkMeshes.Out(vc, pose, cam, card && far == null);
         for (ClientGlyphs.Entry en : ClientGlyphs.INSTANCE.all()) {
             InkStroke s = en.stroke();
+            float w = inkWidth(s.width());
 
             // only its author ever sees invisible ink, lit or not; the spell it casts shows as usual
             if (s.ink().invisible && !s.author().equals(me)) continue;
@@ -171,6 +177,12 @@ public final class GlyphRenderer {
                 case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, OFFSET, worn, s.id(), s.ink().color);
                 case SPENT -> drawInk(vc, pose, cam, plane, uv, s.size(), w, SPENT, OFFSET, worn, s.id(), SPENT);
                 case ACTIVE -> {
+                    if ((s.color() >>> 24 & 0xFF) == 2) {
+                        double rest = resting(en, time), breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
+                        drawStroke(vc, pose, cam, plane, uv, s.size(), w * 2.6f, withAlpha(s.color() & 0xFFFFFF, (int) ((4 + 6 * breath) + 34 * rest * rest)), OFFSET * 0.6);
+                        drawStroke(vc, pose, cam, plane, uv, s.size(), w, withAlpha(mix(s.ink().color, s.color() & 0xFFFFFF, 0.06 + 0.3 * rest), 255), OFFSET * 1.4);
+                        break;
+                    }
                     if ((s.color() >>> 24 & 0xFF) == 1) {
                         double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
                         drawStroke(vc, pose, cam, plane, uv, s.size(), w * 2.6f, withAlpha(s.color() & 0xFFFFFF, (int) (14 + 26 * breath)), OFFSET * 0.6);
@@ -221,6 +233,12 @@ public final class GlyphRenderer {
                 return true;
             }
             case ACTIVE -> {
+                if ((s.color() >>> 24 & 0xFF) == 2) {
+                    double rest = resting(en, time), breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
+                    InkMeshes.layer(out, uv, origin, w * 2.6f, OFFSET * 0.6, withAlpha(s.color() & 0xFFFFFF, (int) ((4 + 6 * breath) + 34 * rest * rest)), true, white(plane, uv, n, w * 2.6f, OFFSET * 0.6));
+                    InkMeshes.layer(out, uv, origin, w, OFFSET * 1.4, withAlpha(mix(s.ink().color, s.color() & 0xFFFFFF, 0.06 + 0.3 * rest), 255), false, white(plane, uv, n, w, OFFSET * 1.4));
+                    return true;
+                }
                 if ((s.color() >>> 24 & 0xFF) == 1) {
                     double breath = 0.5 + 0.5 * Math.sin(time * 0.07 + s.id());
                     InkMeshes.layer(out, uv, origin, w * 2.6f, OFFSET * 0.6, withAlpha(s.color() & 0xFFFFFF, (int) (14 + 26 * breath)), true, white(plane, uv, n, w * 2.6f, OFFSET * 0.6));
@@ -245,6 +263,15 @@ public final class GlyphRenderer {
         return false;
     }
 
+    /**
+     * How far a resting combat glyph is through its rest (GlyphService.COOLING), 0 just dimmed to 1 about to work again:
+     * its ink brightens slowly as the rest runs out, so the witch sees when it will be ready.
+     */
+    private static double resting(ClientGlyphs.Entry en, double time) {
+        if (en.duration() <= 0) return 0;
+        return Math.max(0, Math.min(1, 1 - (en.until() - time) / en.duration()));
+    }
+
     /** A stroke's lines in white, for a kept layer drawn in its colour of the moment. */
     private static InkMeshes.Build white(SurfacePlane plane, double[] uv, int n, float width, double offset) {
         return (out, id, o) -> drawStrokeAt(out, id, o, plane, uv, n, width, 0xFFFFFFFF, offset);
@@ -253,12 +280,12 @@ public final class GlyphRenderer {
     private static boolean card;
 
     /** Strokes others are drawing right now; with {@code far}, only those round its far window. */
-    private static void liveStrokes(VertexConsumer vc, Matrix4f pose, Vec3 cam, float w, com.fimkov.witchsatelier.client.portal.FarLook far) {
+    private static void liveStrokes(VertexConsumer vc, Matrix4f pose, Vec3 cam, com.fimkov.witchsatelier.client.portal.FarLook far) {
         for (var live : LiveStrokes.all()) {
             if (live.size() == 0) continue;
             Vec3 at = seen(live.plane(), live.uv()[0], live.uv()[1], 0);
             if (at.distanceToSqr(cam) > MAX_DIST_SQR || (far != null && !far.shows(at))) continue;
-            drawStroke(vc, pose, cam, live.plane(), live.uv(), live.size(), w, live.color(), OFFSET * 1.2);
+            drawStroke(vc, pose, cam, live.plane(), live.uv(), live.size(), inkWidth(live.width()), live.color(), OFFSET * 1.2);
         }
     }
 

@@ -39,6 +39,10 @@ public final class PenDetach {
         modBus.addListener((FMLClientSetupEvent e) -> e.enqueueWork(() -> ItemProperties.register(ModItems.INK_PEN.get(),
                 ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "ink_attached"),
                 (stack, level, entity, seed) -> InkPenItem.inkAttached(stack) && (entity == null || since(entity, 0) < 0) ? 1 : 0)));
+        // a pen made at the pen-maker's table: its model hands over to the pen's own renderer (see PenGeometry)
+        modBus.addListener((FMLClientSetupEvent e) -> e.enqueueWork(() -> ItemProperties.register(ModItems.INK_PEN.get(),
+                ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "custom"),
+                (stack, level, entity, seed) -> stack.has(com.fimkov.witchsatelier.registry.ModComponents.PEN_LOOK.get()) ? 1 : 0)));
     }
 
     /** Ticks into pulling the vial off (with the frame's fraction), or -1 when not pulling. */

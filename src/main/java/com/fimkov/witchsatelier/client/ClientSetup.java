@@ -118,7 +118,7 @@ public final class ClientSetup {
         };
     }
 
-    static int nibTint(InkType t) {
+    public static int nibTint(InkType t) {
         return switch (t) {
             case CONJURING -> 0xFF6A45E0;
             case WATERPROOF -> 0xFF22B3C4;
@@ -162,18 +162,36 @@ public final class ClientSetup {
         if (System.getProperty("witchsatelier.visualcheck") != null) VisualCheck.init();
         if (System.getProperty("witchsatelier.smoke") != null) SmokeClient.init();
         PalmQuireItem.clientOpener = hand -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(hand)); };
+        com.fimkov.witchsatelier.block.PenBenchBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new PenBenchScreen(pos));
         com.fimkov.witchsatelier.block.DrawingSheetBlock.clientOpener = pos -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(pos)); };
         IEventBus game = NeoForge.EVENT_BUS;
         game.addListener(ClientDrawing::onInteract);
         game.addListener(ClientKeys::onInteract);
+        game.addListener(BlockStamp::onInteract);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);
         game.addListener(com.fimkov.witchsatelier.client.fx.SpellFxClient::onClientTick);
         modBus.addListener(PushCharges::registerLayer);
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
         game.addListener(ClientDrawing::onClientTick);
+        game.addListener(StrangerShow::tick);
+        game.addListener(net.neoforged.bus.api.EventPriority.LOWEST, StrangerShow::render);
+        game.addListener(StrangerShow::hideHand);
+        game.addListener(StrangerShow::holdPosition);
+        game.addListener(StrangerShow::protectStage);
+        game.addListener(StrangerShow::lens);
+        // the dusk grade goes over the world first, then the scene's light on top of it
+        game.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, StrangerShow::grade);
+        game.addListener(GlowstonePath::tick);
+        game.addListener(GlowstonePath::render);
+        game.addListener(StrangerMagic::tick);
+        game.addListener(StrangerMagic::render);
+        game.addListener(LightStreaks::tick);
+        game.addListener(LightStreaks::render);
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);
+        game.addListener(BlockStamp::onScroll);
+        game.addListener(BlockStamp::renderBar);
         game.addListener(GlyphRenderer::onRenderLevel);
         game.addListener(PlateMeshes::onRenderLevel);
         game.addListener((net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });
@@ -259,6 +277,8 @@ public final class ClientSetup {
             e.registerItem(hatModel(WitchModels.HAT), ModItems.APPRENTICE_HAT.get());
             e.registerItem(hatModel(WitchModels.WITCH_HAT), ModItems.WITCH_HAT.get());
             e.registerItem(hatModel(WitchModels.BRIMHAT_HAT), ModItems.BRIMHAT_HAT.get());
+            e.registerItem(hatModel(com.fimkov.witchsatelier.client.model.StrangerAttire.HAT), ModItems.IGUIN_HAT.get());
+            e.registerItem(com.fimkov.witchsatelier.client.model.StrangerAttire.cloakExtension(), ModItems.IGUIN_CLOAK.get());
             // an opened window's wall, hit from behind: vanilla asks its shape with no one in it (empty there) for the
             // crack particles and fails on an empty shape, so the wall makes no cracks rather than crash the game
             e.registerBlock(new net.neoforged.neoforge.client.extensions.common.IClientBlockExtensions() {
@@ -302,6 +322,7 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
+                    e.registerBlockEntityRenderer(ModBlocks.PEN_BENCH_BE.get(), PenBenchRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.WASHING_BARREL_BE.get(), WashingBarrelRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PLANTED_RAINCLEAVER_BE.get(), PlantedRaincleaverRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STAR_BLOCK_BE.get(), StarBlockRenderer::new);
@@ -323,6 +344,7 @@ public final class ClientSetup {
             e.registerLayerDefinition(WitchModels.BRIMHAT_HAT, WitchModels::brimhatHat);
             StrangerRenderer.registerLayers(e);
             e.registerLayerDefinition(BrimhatRenderer.LAYER, BrimhatRenderer::layer);
+            e.registerLayerDefinition(WaterHorseModel.LAYER, WaterHorseModel::layer);
             e.registerLayerDefinition(KnightMoralisRenderer.LAYER, KnightMoralisRenderer::layer);
             e.registerLayerDefinition(WitchModels.CAPELET, WitchModels::capelet);
             e.registerLayerDefinition(WitchModels.MANTLE, WitchModels::mantle);

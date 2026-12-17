@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.glyph.surface;
 
+import com.fimkov.witchsatelier.glyph.StrokeWidth;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import io.netty.buffer.ByteBuf;
@@ -10,10 +11,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID author, StrokeState state, int color) {
+public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID author, StrokeState state, int color, int width) {
     public static final UUID NOBODY = new UUID(0, 0);
 
     public static final int MAX_POINTS = 4096;
+
+    public InkStroke {
+        width = StrokeWidth.clamp(width);
+    }
 
     public static final StreamCodec<ByteBuf, InkStroke> STREAM_CODEC = new StreamCodec<>() {
         @Override
@@ -25,7 +30,7 @@ public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID 
             UUID author = new UUID(buf.readLong(), buf.readLong());
             StrokeState state = StrokeState.byId(buf.readByte());
             int color = buf.readInt();
-            return new InkStroke(id, au, av, rel, ink, author, state, color);
+            return new InkStroke(id, au, av, rel, ink, author, state, color, buf.readUnsignedByte());
         }
 
         @Override
@@ -39,17 +44,22 @@ public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID 
             buf.writeLong(s.author.getLeastSignificantBits());
             buf.writeByte(s.state.ordinal());
             buf.writeInt(s.color);
+            buf.writeByte(s.width);
         }
     };
 
     public static InkStroke of(long id, double[] uv, InkType ink, UUID author, StrokeState state, int color) {
+        return of(id, uv, ink, author, state, color, StrokeWidth.FULL);
+    }
+
+    public static InkStroke of(long id, double[] uv, InkType ink, UUID author, StrokeState state, int color, int width) {
         int au = (int) Math.floor(uv[0]), av = (int) Math.floor(uv[1]);
         float[] rel = new float[uv.length];
         for (int i = 0; i + 1 < uv.length; i += 2) {
             rel[i] = (float) (uv[i] - au);
             rel[i + 1] = (float) (uv[i + 1] - av);
         }
-        return new InkStroke(id, au, av, rel, ink, author == null ? NOBODY : author, state, color);
+        return new InkStroke(id, au, av, rel, ink, author == null ? NOBODY : author, state, color, width);
     }
 
     public static float[] readFloats(ByteBuf buf) {
@@ -88,7 +98,7 @@ public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID 
     }
 
     public InkStroke withState(StrokeState s, int c) {
-        return new InkStroke(id, au, av, rel, ink, author, s, c);
+        return new InkStroke(id, au, av, rel, ink, author, s, c, width);
     }
 
     public double length() {
@@ -121,6 +131,7 @@ public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID 
         t.putIntArray("rel", bits);
         t.putByte("state", (byte) state.ordinal());
         t.putInt("color", color);
+        t.putByte("width", (byte) width);
         t.putByte("ink", (byte) ink.ordinal());
         t.putUUID("author", author);
         return t;
@@ -133,6 +144,6 @@ public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID 
         StrokeState state = StrokeState.byId(t.getByte("state"));
         UUID author = t.hasUUID("author") ? t.getUUID("author") : NOBODY;
         return new InkStroke(t.getLong("id"), t.getInt("au"), t.getInt("av"), rel, InkType.byId(t.getByte("ink")), author,
-                state, t.getInt("color"));
+                state, t.getInt("color"), t.contains("width") ? t.getByte("width") : StrokeWidth.FULL);
     }
 }

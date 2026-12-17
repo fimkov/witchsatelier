@@ -1,0 +1,251 @@
+package com.fimkov.witchsatelier.client;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.registry.ModParticles;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The Glowstone Path the Stranger shows the visitor (and anyone watching), as in the first episode: the stones under the visitor's feet light
+ * up warm gold, each step throwing up streaks of sparks. Only drawn, on the visitor's own client; no block changes.
+ * It belongs to the scene: when the scene is over the light dies down and is gone, as it was gone before Coco got home.
+ */
+public final class GlowstonePath {
+    private static final ResourceLocation STONES = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/fx/glowstone_path.png");
+    private static final RenderType GLOW = RenderType.entityTranslucentEmissive(STONES);
+    /** The same stones again as added light, and a soft pool of light round each step: the glow is brighter than day. */
+    private static final RenderType BURN = com.fimkov.witchsatelier.client.fx.WitchRenderTypes.lightTex(STONES);
+    private static final RenderType BLOOM = com.fimkov.witchsatelier.client.fx.WitchRenderTypes.lightTex(
+            ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/fx/glow_soft.png"));
+    /** How far round a step the stones catch the light, and how long the light takes to die down once let go. */
+    private static final double REACH = 1.7;
+    private static final float FADE = 50;
+
+    /** One lit step: where the foot came down, the stone tops round it, and when. */
+    private record Step(Vec3 foot, List<AABB> tops, float at) {}
+
+    private static final List<Step> STEPS = new ArrayList<>();
+    private static Entity walker;
+    private static Vec3 lastFoot;
+    private static float fadeAt = -1;
+    private static boolean on;
+    private static final RandomSource RANDOM = RandomSource.create();
+
+    private GlowstonePath() {}
+
+    private static float now(float partial) {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.level == null ? 0 : mc.level.getGameTime() + partial;
+    }
+
+    /** The stones light up under this one's feet from now on, with a first burst where they stand. */
+    public static void begin(Entity who) {
+        STEPS.clear();
+        walker = who;
+        on = true;
+        fadeAt = -1;
+        lastFoot = null;
+        step(who.position(), true);
+        // the first light comes with the biggest spray
+        if (!STEPS.isEmpty()) burst(STEPS.get(0).foot, 40);
+    }
+
+    /** Whom the stones are lit for now, or null. */
+    public static Entity walker() {
+        return on ? walker : null;
+    }
+
+    /** The scene is over: no new steps light, and what is lit dies down. */
+    public static void release() {
+        if (!on) return;
+        on = false;
+        fadeAt = now(0);
+    }
+
+    static void tick(ClientTickEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || walker == null || walker.level() != mc.level || walker.isRemoved()) {
+            STEPS.clear();
+            walker = null;
+            on = false;
+            return;
+        }
+        float t = now(0);
+        if (!on && fadeAt >= 0 && t - fadeAt > FADE) {
+            STEPS.clear();
+            walker = null;
+            return;
+        }
+        if (on && walker.onGround()) {
+            Vec3 foot = walker.position();
+            if (lastFoot == null || foot.distanceToSqr(lastFoot) > 0.42 * 0.42) step(foot, lastFoot != null);
+        }
+        // the lit stones keep giving off a spark now and then, fewer as they die down
+        float level = level(t);
+        if (!STEPS.isEmpty() && RANDOM.nextFloat() < 0.75f * level) {
+            Step s = STEPS.get(RANDOM.nextInt(STEPS.size()));
+            double a = RANDOM.nextDouble() * Math.PI * 2, r = RANDOM.nextDouble() * 1.1;
+            spark(s.foot.x + Math.cos(a) * r, s.foot.y + 0.02, s.foot.z + Math.sin(a) * r, 0.08 + RANDOM.nextDouble() * 0.14, 0, 0);
+        }
+        // and a steady few streaks rising off the stones by the feet
+        for (int i = 0; i < 3; i++) {
+            if (STEPS.isEmpty() || RANDOM.nextFloat() > level) break;
+            Step s = STEPS.get(STEPS.size() - 1 - RANDOM.nextInt(Math.min(3, STEPS.size())));
+            double a = RANDOM.nextDouble() * Math.PI * 2, r = 0.15 + RANDOM.nextDouble() * 0.9;
+            LightStreaks.add(new Vec3(s.foot.x + Math.cos(a) * r, s.foot.y + 0.03, s.foot.z + Math.sin(a) * r),
+                    new Vec3(Math.cos(a) * 0.02, 0.14 + RANDOM.nextDouble() * 0.2, Math.sin(a) * 0.02),
+                    RANDOM.nextBoolean() ? 0xFFD36B : 0xFFE9A8, 8 + RANDOM.nextInt(8), 0.025f, 0.011f);
+        }
+    }
+
+    /** How strongly all the path glows: full while the scene runs, then down to nothing. */
+    private static float level(float t) {
+        if (on || fadeAt < 0) return 1;
+        return 1 - StrangerRenderer.smooth((t - fadeAt) / FADE);
+    }
+
+    private static void step(Vec3 foot, boolean sound) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        var hit = mc.level.clip(new ClipContext(foot.add(0, 0.2, 0), foot.add(0, -0.6, 0),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, walker));
+        if (hit.getType() != HitResult.Type.BLOCK || hit.getDirection() != Direction.UP) return;
+        lastFoot = foot;
+        double y = hit.getLocation().y;
+        BlockPos under = hit.getBlockPos();
+        List<AABB> tops = new ArrayList<>();
+        for (BlockPos p : BlockPos.betweenClosed(under.offset(-2, -1, -2), under.offset(2, 1, 2))) {
+            if (!mc.level.hasChunkAt(p) || !mc.level.getBlockState(p.above()).getCollisionShape(mc.level, p.above()).isEmpty()) continue;
+            for (AABB shape : mc.level.getBlockState(p).getCollisionShape(mc.level, p).toAabbs()) {
+                AABB box = shape.move(p.getX(), p.getY(), p.getZ());
+                if (Math.abs(box.maxY - y) < 0.52) tops.add(box);
+            }
+        }
+        if (tops.isEmpty()) return;
+        Vec3 at = new Vec3(foot.x, y, foot.z);
+        STEPS.add(new Step(at, tops, now(0)));
+        if (STEPS.size() > 10) STEPS.remove(0);
+        // the streaks sprayed up and out from where the foot came down, as in the anime's frame of it
+        burst(at, 34);
+        for (int i = 0; i < 8; i++) {
+            double a = RANDOM.nextDouble() * Math.PI * 2, r = RANDOM.nextDouble() * 0.4, out = 0.015 + RANDOM.nextDouble() * 0.05;
+            spark(at.x + Math.cos(a) * r, y + 0.02, at.z + Math.sin(a) * r, 0.2 + RANDOM.nextDouble() * 0.24, Math.cos(a) * out, Math.sin(a) * out);
+        }
+        if (sound) mc.level.playLocalSound(at.x, y, at.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL,
+                0.55f, 1.0f + 0.12f * (STEPS.size() % 4), false);
+    }
+
+    /** Streaks thrown up in a fan round the foot: fast and long near the middle, lower and wider out at the rim. */
+    private static void burst(Vec3 at, int n) {
+        for (int i = 0; i < n; i++) {
+            double a = RANDOM.nextDouble() * Math.PI * 2, r = 0.08 + RANDOM.nextDouble() * 0.5;
+            double up = 0.22 + RANDOM.nextDouble() * 0.36 * (1 - r), out = 0.03 + RANDOM.nextDouble() * 0.1;
+            int c = RANDOM.nextFloat() < 0.7f ? 0xFFD36B : 0xFFB04A;
+            LightStreaks.add(new Vec3(at.x + Math.cos(a) * r * 0.5, at.y + 0.03, at.z + Math.sin(a) * r * 0.5),
+                    new Vec3(Math.cos(a) * out, up, Math.sin(a) * out), c, 9 + RANDOM.nextInt(9), 0.03f, 0.012f + RANDOM.nextFloat() * 0.01f);
+        }
+    }
+
+    private static void spark(double x, double y, double z, double up, double vx, double vz) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        int c = RANDOM.nextFloat() < 0.8f ? (RANDOM.nextBoolean() ? 0xFFFFD36B : 0xFFFFF1B8) : 0xFFFFB04A;
+        mc.level.addParticle(ModParticles.spark(c), x, y, z, vx, up, vz);
+    }
+
+    static void render(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || STEPS.isEmpty()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        float t = now(event.getPartialTick().getGameTimeDeltaPartialTick(false));
+        float level = level(t);
+        if (level <= 0.003f) return;
+        Vec3 eye = event.getCamera().getPosition();
+        var buffers = mc.renderBuffers().bufferSource();
+        VertexConsumer vc = buffers.getBuffer(GLOW);
+        PoseStack.Pose pose = event.getPoseStack().last();
+        // each stone takes the brightest of the steps near it; a step flares as the foot lands and settles to a glow
+        java.util.Map<AABB, float[]> lit = new java.util.HashMap<>();
+        for (Step s : STEPS) {
+            float age = Math.max(0, t - s.at);
+            float flare = 0.78f + 0.42f * (float) Math.exp(-age / 7) * StrangerRenderer.smooth(age / 2);
+            float spread = StrangerRenderer.smooth(age / 6);
+            for (AABB top : s.tops) {
+                float[] corners = lit.computeIfAbsent(top, k -> new float[4]);
+                double[][] cs = {{top.minX, top.minZ}, {top.minX, top.maxZ}, {top.maxX, top.maxZ}, {top.maxX, top.minZ}};
+                for (int i = 0; i < 4; i++) {
+                    double d = Math.hypot(cs[i][0] - s.foot.x, cs[i][1] - s.foot.z);
+                    // it spreads out from the foot over a few ticks
+                    float a = (float) Mth.clamp(1 - d / (REACH * (0.35 + 0.65 * spread)), 0, 1);
+                    corners[i] = Math.max(corners[i], a * a * (3 - 2 * a) * flare);
+                }
+            }
+        }
+        for (var e : lit.entrySet()) {
+            AABB f = e.getKey();
+            float[] c = e.getValue();
+            double y = f.maxY + 0.004;
+            vertex(vc, pose, new Vec3(f.minX, y, f.minZ).subtract(eye), 0, 0, c[0] * level);
+            vertex(vc, pose, new Vec3(f.minX, y, f.maxZ).subtract(eye), 0, 1, c[1] * level);
+            vertex(vc, pose, new Vec3(f.maxX, y, f.maxZ).subtract(eye), 1, 1, c[2] * level);
+            vertex(vc, pose, new Vec3(f.maxX, y, f.minZ).subtract(eye), 1, 0, c[3] * level);
+        }
+        buffers.endBatch(GLOW);
+        // added light on top: the same stones burning brighter, and a soft pool of light round each step
+        VertexConsumer burn = buffers.getBuffer(BURN);
+        for (var e : lit.entrySet()) {
+            AABB f = e.getKey();
+            float[] c = e.getValue();
+            double y = f.maxY + 0.006;
+            light(burn, pose, new Vec3(f.minX, y, f.minZ).subtract(eye), 0, 0, c[0] * level * 0.9f);
+            light(burn, pose, new Vec3(f.minX, y, f.maxZ).subtract(eye), 0, 1, c[1] * level * 0.9f);
+            light(burn, pose, new Vec3(f.maxX, y, f.maxZ).subtract(eye), 1, 1, c[2] * level * 0.9f);
+            light(burn, pose, new Vec3(f.maxX, y, f.minZ).subtract(eye), 1, 0, c[3] * level * 0.9f);
+        }
+        buffers.endBatch(BURN);
+        VertexConsumer bloom = buffers.getBuffer(BLOOM);
+        for (Step s : STEPS) {
+            float age = Math.max(0, t - s.at);
+            float a = level * StrangerRenderer.smooth(age / 4) * (0.5f + 0.5f * (float) Math.exp(-age / 9));
+            double r = 2.1 * (0.5 + 0.5 * StrangerRenderer.spring(age / 10));
+            double y = s.foot.y + 0.012;
+            light(bloom, pose, new Vec3(s.foot.x - r, y, s.foot.z - r).subtract(eye), 0, 0, a);
+            light(bloom, pose, new Vec3(s.foot.x - r, y, s.foot.z + r).subtract(eye), 0, 1, a);
+            light(bloom, pose, new Vec3(s.foot.x + r, y, s.foot.z + r).subtract(eye), 1, 1, a);
+            light(bloom, pose, new Vec3(s.foot.x + r, y, s.foot.z - r).subtract(eye), 1, 0, a);
+        }
+        buffers.endBatch(BLOOM);
+    }
+
+    private static void light(VertexConsumer vc, PoseStack.Pose pose, Vec3 p, float u, float v, float alpha) {
+        vc.addVertex(pose, (float) p.x, (float) p.y, (float) p.z).setUv(u, v)
+                .setColor(255, 255, 255, Math.round(Mth.clamp(alpha, 0, 1) * 255));
+    }
+
+    private static void vertex(VertexConsumer vc, PoseStack.Pose pose, Vec3 p, float u, float v, float alpha) {
+        int a = Math.round(Mth.clamp(alpha, 0, 1) * 255);
+        vc.addVertex(pose, (float) p.x, (float) p.y, (float) p.z).setColor((a << 24) | 0xFFFFFF).setUv(u, v)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+    }
+}

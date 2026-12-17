@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.glyph.surface;
 
 import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.StrokeWidth;
 import com.fimkov.witchsatelier.glyph.ink.InkSupply;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.network.Payloads;
@@ -40,7 +41,7 @@ public final class LiveRelay {
         Open open = OPEN.get(id);
         if (p.rel().length == 0) {
             if (open != null && open.dim() == level.dimension()) {
-                Net.toNear(level, open.at(), RANGE, player, new Payloads.InkLive(player.getId(), p.plane(), p.au(), p.av(), p.rel(), 0, false));
+                Net.toNear(level, open.at(), RANGE, player, new Payloads.InkLive(player.getId(), p.plane(), p.au(), p.av(), p.rel(), 0, false, StrokeWidth.FULL));
             }
             return;
         }
@@ -58,7 +59,7 @@ public final class LiveRelay {
         boolean fresh = p.fresh() || open == null || open.dim() != level.dimension();
         OPEN.put(id, new Open(level.dimension(), at));
         Net.toNear(level, at, RANGE, player,
-                new Payloads.InkLive(player.getId(), p.plane(), p.au(), p.av(), p.rel(), supply.ink.color, fresh));
+                new Payloads.InkLive(player.getId(), p.plane(), p.au(), p.av(), p.rel(), supply.ink.color, fresh, StrokeWidth.clamp(p.width())));
     }
 
     /** Ends the player's preview, if one is showing: after the whole stroke was handled, or when it was abandoned. */

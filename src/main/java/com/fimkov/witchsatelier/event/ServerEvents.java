@@ -84,6 +84,7 @@ public final class ServerEvents {
 
     private static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         GlyphService.forgetPlayer(e.getEntity().getUUID());
+        com.fimkov.witchsatelier.glyph.page.GlyphStamp.forgetPlayer(e.getEntity().getUUID());
         if (e.getEntity() instanceof ServerPlayer p) LiveRelay.end(p);
         LiveRelay.forget(e.getEntity().getUUID());
         com.fimkov.witchsatelier.windowway.FarView.forget(e.getEntity().getUUID());

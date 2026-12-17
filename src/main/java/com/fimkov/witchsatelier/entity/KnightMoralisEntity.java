@@ -221,7 +221,7 @@ public class KnightMoralisEntity extends PathfinderMob {
         });
         targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, BrimhatEntity.class, true));
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
-                p -> leaving == 0 && p instanceof Player pl && (Taboo.of(pl) >= Taboo.HUNTED || BrimhatEntity.wearsBrimhatHat(pl))));
+                p -> leaving == 0 && p instanceof Player pl && (Taboo.of(pl) >= Taboo.huntThreshold() || BrimhatEntity.wearsBrimhatHat(pl))));
     }
 
     @Override

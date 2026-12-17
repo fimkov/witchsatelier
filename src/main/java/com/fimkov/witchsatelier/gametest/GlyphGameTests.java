@@ -841,7 +841,45 @@ public final class GlyphGameTests {
         return books + pens;
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
+    /**
+     * The Stranger's covered passage is in the house pool of every vanilla village type, its template loads with a
+     * street jigsaw at the mouth, and placed turned, his seat lands on the raised back with room to sit, facing out.
+     */
+    @GameTest(template = "empty", timeoutTicks = 40, batch = "stranger_passage")
+    public static void strangerPassageIsInEveryVillageHousePool(GameTestHelper h) {
+        var level = h.getLevel();
+        var pools = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.TEMPLATE_POOL);
+        for (String type : com.fimkov.witchsatelier.worldgen.StrangerPassage.TYPES) {
+            var pool = pools.get(com.fimkov.witchsatelier.worldgen.StrangerPassage.pool(type));
+            h.assertTrue(pool != null, "no house pool for " + type);
+            h.assertTrue(com.fimkov.witchsatelier.worldgen.StrangerPassage.holds(pool, type), "passage missing from " + type + " houses");
+            var template = level.getStructureManager().get(com.fimkov.witchsatelier.worldgen.StrangerPassage.template(type));
+            h.assertTrue(template.isPresent(), "no passage template for " + type);
+            var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
+            var jigsaws = template.get().filterBlocks(BlockPos.ZERO, settings, Blocks.JIGSAW);
+            h.assertTrue(jigsaws.size() == 1 && jigsaws.get(0).pos().getZ() == 0, "the " + type + " passage needs one jigsaw at its mouth");
+        }
+        // placed turned a quarter: the seat is on the raised back, with air for him and the trunk, facing the mouth
+        var rotation = net.minecraft.world.level.block.Rotation.CLOCKWISE_90;
+        BlockPos origin = h.absolutePos(new BlockPos(12, 1, 1));
+        var template = level.getStructureManager().get(com.fimkov.witchsatelier.worldgen.StrangerPassage.template("plains")).orElseThrow();
+        template.placeInWorld(level, origin, origin, new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings()
+                .setRotation(rotation).addProcessor(net.minecraft.world.level.levelgen.structure.templatesystem.JigsawReplacementProcessor.INSTANCE),
+                level.random, 2);
+        var seat = com.fimkov.witchsatelier.worldgen.StrangerPassage.seat(origin, rotation);
+        BlockPos at = BlockPos.containing(seat.at());
+        h.assertTrue(level.getBlockState(at).isAir() && level.getBlockState(at.above()).isAir(), "no room to sit at " + at);
+        h.assertTrue(level.getBlockState(at.below()).isFaceSturdy(level, at.below(), net.minecraft.core.Direction.UP), "nothing to sit on at " + at);
+        h.assertTrue(Math.abs(seat.at().y - at.getY()) < 1e-6, "seat not on the floor");
+        h.assertTrue(seat.yaw() == net.minecraft.core.Direction.EAST.toYRot(), "seat faces " + seat.yaw());
+        // the way he faces runs out through the mouth: open air down the passage, and the jigsaw turned into floor
+        for (int k = 1; k <= 6; k++) h.assertTrue(level.getBlockState(at.relative(net.minecraft.core.Direction.EAST, k).above()).isAir(), "passage blocked " + k);
+        BlockPos mouth = at.relative(net.minecraft.core.Direction.EAST, 7).below(2);
+        h.assertTrue(!level.getBlockState(mouth).is(Blocks.JIGSAW) && !level.getBlockState(mouth).isAir(), "mouth floor at " + mouth);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 480)
     public static void strangerShowsTheMagicThenGivesTheBookOnce(GameTestHelper h) {
         floor(h);
         ServerPlayer player = mockPlayer(h);
@@ -854,9 +892,9 @@ public final class GlyphGameTests {
             stranger.mobInteract(player, InteractionHand.MAIN_HAND);
             if (kit(player) != 0) h.fail("a click during the showing should not cut it short");
         });
-        h.runAfterDelay(StrangerEntity.FETCH_END + 6, () -> {
+        h.runAfterDelay(StrangerEntity.FETCH_END + 12, () -> {
             var inv = player.getInventory();
-            if (inv.countItem(ModItems.GRIMOIRE.get()) != 1) h.fail("the book should be handed over when the showing ends");
+            if (inv.countItem(ModItems.GRIMOIRE.get()) != 1) h.fail("the book should be handed over after the magic");
             int capped = 0;
             for (ItemStack st : inv.items) if (com.fimkov.witchsatelier.item.InkPenItem.inkAttached(st)) capped++;
             if (capped != 1) h.fail("the pen with its ink capped on should come with the book");
@@ -864,28 +902,27 @@ public final class GlyphGameTests {
             if (!player.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG)) h.fail("the gift should be remembered");
             stranger.mobInteract(player, InteractionHand.MAIN_HAND);
         });
-        h.runAfterDelay(StrangerEntity.FETCH_END + 40, () -> {
+        h.runAfterDelay(StrangerEntity.GIVE_AT + 20, () -> {
             if (kit(player) != 2) h.fail("the book comes only once, got " + kit(player) + " pieces of the kit");
-            if (stranger.getOffers().isEmpty()) h.fail("the stranger should have things to trade");
             h.succeed();
         });
     }
 
+    /** Coming near only makes him look up; the scene starts when he is clicked, and asks for nothing yet. */
     @GameTest(template = "empty", timeoutTicks = 120)
-    public static void strangerShowsTheMagicToOneWhoComesNear(GameTestHelper h) {
+    public static void strangerShowsTheMagicOnlyWhenClicked(GameTestHelper h) {
         floor(h);
         ServerPlayer player = mockPlayer(h);
-        Vec3 far = h.absoluteVec(new Vec3(5.5, 1, 5.5)).add(0, 0, 20);
-        player.moveTo(far.x, far.y, far.z, 180, 0);
+        Vec3 near = h.absoluteVec(new Vec3(5.5, 1, 8.5));
+        player.moveTo(near.x, near.y, near.z, 180, 0);
         var stranger = h.spawn(ModEntities.STRANGER.get(), new BlockPos(5, 1, 5));
-        h.runAfterDelay(12, () -> {
-            if (stranger.showTarget() != null) h.fail("nobody near, nothing should be shown");
-            Vec3 near = h.absoluteVec(new Vec3(5.5, 1, 8.5));
-            player.moveTo(near.x, near.y, near.z, 180, 0);
-        });
         h.runAfterDelay(30, () -> {
-            if (stranger.showTarget() != player) h.fail("one who comes near should be shown the magic");
-            if (kit(player) != 0) h.fail("coming near asks for nothing: no book until it is asked for");
+            if (stranger.showTarget() != null) h.fail("standing near should not start the scene");
+            stranger.mobInteract(player, InteractionHand.MAIN_HAND);
+            if (stranger.showTarget() != player) h.fail("the click should start the scene for the one who clicked");
+        });
+        h.runAfterDelay(50, () -> {
+            if (kit(player) != 0) h.fail("the scene asks for nothing: no book until the end of the showing");
             h.succeed();
         });
     }

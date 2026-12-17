@@ -19,8 +19,8 @@
         16
       ],
       "neoforge_data": {
-        "block_light": 15,
-        "sky_light": 15
+        "block_light": 12,
+        "sky_light": 5
       },
       "shade": false,
       "faces": {

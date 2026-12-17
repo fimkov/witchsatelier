@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "witchsatelier:block/pen_bench/block"
+    },
+    "facing=east": {
+      "model": "witchsatelier:block/pen_bench/block",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "witchsatelier:block/pen_bench/block",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "witchsatelier:block/pen_bench/block",
+      "y": 270
+    }
+  }
+}

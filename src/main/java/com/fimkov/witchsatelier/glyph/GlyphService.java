@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.glyph;
 
+import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.block.ArcaneLensBlock;
@@ -188,10 +189,33 @@ public final class GlyphService {
 
     /** Inks a stroke drawn on the world; false when nothing of it was drawn. */
     public static boolean handleDraw(ServerPlayer player, SurfacePlane plane, double[] uv) {
+        return handleDraw(player, plane, uv, StrokeWidth.FULL);
+    }
+
+    public static boolean handleDraw(ServerPlayer player, SurfacePlane plane, double[] uv, int width) {
+        return draw(player, plane, List.of(uv), width, false, REACH);
+    }
+
+    /**
+     * A creative player's stamp of a whole glyph (see {@link com.fimkov.witchsatelier.glyph.page.GlyphStamp}): its strokes
+     * go down as hand-drawn ones do, the same checks and ink, but all at once and read once, so the glyph is read whole
+     * and not as the ring alone. A stamp is not held to the hand's pace, and its far edge may lie past arm's reach by
+     * {@code reach}. Whether anything was drawn.
+     */
+    public static boolean handleStamp(ServerPlayer player, SurfacePlane plane, List<double[]> strokes, int width, double reach) {
+        return draw(player, plane, strokes, width, true, reach);
+    }
+
+    private static boolean draw(ServerPlayer player, SurfacePlane plane, List<double[]> strokes, int width, boolean stamp, double reach) {
         ServerLevel level = player.serverLevel();
         InkSupply supply = InkSupply.of(player);
-        if (supply == null || uv.length < 2 || uv.length % 2 != 0 || player.isSpectator() || !player.mayBuild()) return false;
-        if (!withinBudget(player, uv.length / 2)) return false;
+        if (supply == null || strokes.isEmpty() || player.isSpectator() || !player.mayBuild()) return false;
+        int points = 0;
+        for (double[] uv : strokes) {
+            if (uv.length < 2 || uv.length % 2 != 0) return false;
+            points += uv.length / 2;
+        }
+        if (!stamp && !withinBudget(player, points)) return false;
         if (Underwater.refuses(player)) return false;
         InkType ink = supply.ink;
         if (ink == InkType.BLOOD) Taboo.add(player, 1);
@@ -204,51 +228,64 @@ public final class GlyphService {
         Witnesses.saw(player);
 
         List<double[]> pieces = new ArrayList<>();
-        List<Double> cur = new ArrayList<>();
-        if (!Double.isFinite(uv[0]) || !Double.isFinite(uv[1])) return false;
-        Vec3 eye = eyeFor(level, plane, uv[0], uv[1], player);
         Map<BlockPos, Boolean> allowed = new HashMap<>();
         double spent = 0;
-        for (int i = 0; i + 1 < uv.length; i += 2) {
-            double u = uv[i], v = uv[i + 1];
-            if (!Double.isFinite(u) || !Double.isFinite(v)) continue;
-            boolean ok = plane.toWorld(u, v, 0).distanceTo(eye) <= REACH && isDrawable(level, plane, u, v)
-                    && allowed.computeIfAbsent(plane.blockAt(u, v), pos -> com.fimkov.witchsatelier.util.Claims.mayMark(player, level, pos));
-            double seg = 0;
-            if (ok && !cur.isEmpty()) {
-                int n = cur.size();
-                seg = Math.hypot(u - cur.get(n - 2), v - cur.get(n - 1));
-                if (seg > 1.5) ok = false;
-                else if (seg < 1e-4) continue;
+        boolean dry = false;
+        for (double[] uv : strokes) {
+            if (dry) break;
+            List<double[]> mine = new ArrayList<>();
+            List<Double> cur = new ArrayList<>();
+            if (!Double.isFinite(uv[0]) || !Double.isFinite(uv[1])) return false;
+            Vec3 eye = eyeFor(level, plane, uv[0], uv[1], player);
+            for (int i = 0; i + 1 < uv.length; i += 2) {
+                double u = uv[i], v = uv[i + 1];
+                if (!Double.isFinite(u) || !Double.isFinite(v)) continue;
+                boolean ok = plane.toWorld(u, v, 0).distanceTo(eye) <= reach && isDrawable(level, plane, u, v)
+                        && allowed.computeIfAbsent(plane.blockAt(u, v), pos -> com.fimkov.witchsatelier.util.Claims.mayMark(player, level, pos));
+                double seg = 0;
+                if (ok && !cur.isEmpty()) {
+                    int n = cur.size();
+                    seg = Math.hypot(u - cur.get(n - 2), v - cur.get(n - 1));
+                    if (seg > 1.5) ok = false;
+                    else if (seg < 1e-4) continue;
+                }
+                if ((spent + seg) * INK_PER_BLOCK > inkLeft) {
+                    player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
+                    dry = true;
+                    break;
+                }
+                if (ok) {
+                    spent += seg;
+                    cur.add(u);
+                    cur.add(v);
+                } else if (!cur.isEmpty()) {
+                    mine.add(toArray(cur));
+                    cur.clear();
+                }
             }
-            if ((spent + seg) * INK_PER_BLOCK > inkLeft) {
-                player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
-                break;
-            }
-            if (ok) {
-                spent += seg;
-                cur.add(u);
-                cur.add(v);
-            } else if (!cur.isEmpty()) {
-                pieces.add(toArray(cur));
-                cur.clear();
-            }
+            if (!cur.isEmpty()) mine.add(toArray(cur));
+            // a hand's stroke broken into more pieces than a line could be is refused; a stamp's many strokes are read by their foci
+            if (!stamp && mine.size() > MAX_PIECES) return false;
+            pieces.addAll(mine);
         }
-        if (!cur.isEmpty()) pieces.add(toArray(cur));
-        if (pieces.isEmpty() || pieces.size() > MAX_PIECES) return false;
+        if (pieces.isEmpty()) return false;
 
         supply.consume(Math.max(pieces.size(), (int) Math.ceil(spent * INK_PER_BLOCK)));
 
-        inscribe(level, plane, pieces, ink, player);
+        inscribe(level, plane, pieces, ink, player, width);
         return true;
     }
 
     public static List<InkStroke> inscribe(ServerLevel level, SurfacePlane plane, List<double[]> pieces, InkType ink, ServerPlayer caster) {
+        return inscribe(level, plane, pieces, ink, caster, StrokeWidth.FULL);
+    }
+
+    private static List<InkStroke> inscribe(ServerLevel level, SurfacePlane plane, List<double[]> pieces, InkType ink, ServerPlayer caster, int width) {
         GlyphLevelData data = GlyphLevelData.get(level);
         List<InkStroke> added = new ArrayList<>();
         for (double[] piece : pieces) {
             if (piece.length < 2) continue;
-            InkStroke s = InkStroke.of(data.newId(), piece, ink, caster == null ? null : caster.getUUID(), StrokeState.IDLE, 0);
+            InkStroke s = InkStroke.of(data.newId(), piece, ink, caster == null ? null : caster.getUUID(), StrokeState.IDLE, 0, width);
             data.add(plane, s);
             added.add(s);
         }
@@ -446,7 +483,7 @@ public final class GlyphService {
             for (int i = 0; i <= s.size(); i++) {
                 if ((i == s.size() || (i > 0 && rides[i] != rides[i - 1])) && !cur.isEmpty()) {
                     if (cur.size() >= 4 || s.size() == 1) {
-                        InkStroke piece = InkStroke.of(data.newId(), toArray(cur), s.ink(), s.author(), st, 0);
+                        InkStroke piece = InkStroke.of(data.newId(), toArray(cur), s.ink(), s.author(), st, 0, s.width());
                         data.setVersion(piece.id(), data.version(s.id()));
                         pieces.computeIfAbsent(rides[i - 1] ? to : plane, k -> new ArrayList<>()).add(piece);
                     }
@@ -519,7 +556,7 @@ public final class GlyphService {
                 } else if (!cur.isEmpty()) {
                     if (cur.size() >= 4 || s.size() == 1) {
                         StrokeState st = s.state();
-                        InkStroke piece = InkStroke.of(data.newId(), toArray(cur), s.ink(), s.author(), st, st == StrokeState.ACTIVE ? s.color() : 0);
+                        InkStroke piece = InkStroke.of(data.newId(), toArray(cur), s.ink(), s.author(), st, st == StrokeState.ACTIVE ? s.color() : 0, s.width());
                         data.setVersion(piece.id(), data.version(s.id()));
                         pieces.computeIfAbsent(plane, k -> new ArrayList<>()).add(piece);
                         piecesOf.computeIfAbsent(s.id(), k -> new ArrayList<>()).add(piece.id());
@@ -881,10 +918,12 @@ public final class GlyphService {
             WindowwayService.restrung(level, running);
             harden(running, r, ink);
             setStates(level, running.strokes, StrokeState.ACTIVE, ElementLook.color(program.element(), program.centerSign()), running.ticksLeft);
+            if (running.cooling()) cooling(level, running, running.restLeft());
             result = running;
         } else {
             UUID who = player != null ? player.getUUID() : authorOf(focus);
             ActiveSpell spell = new ActiveSpell(nextSpellId++, plane, ids, who, program);
+            spell.cycles = true;
             spell.windowMark = mark;
             spell.quiet = quiet;
             spell.ringRadius = r.ring().radius();
@@ -942,6 +981,22 @@ public final class GlyphService {
         }
     }
 
+    /** Marks a resting combat glyph's ink (see {@link ActiveSpell#cycles}): drawn dim, brightening as the rest runs out. */
+    public static final int COOLING = 0x02000000;
+
+    /** A combat glyph's burst is over: its ink dims for the {@code ticks} it rests. */
+    public static void cooling(ServerLevel level, ActiveSpell spell, int ticks) {
+        setStates(level, spell.strokes, StrokeState.ACTIVE, (litColor(spell.program) & 0xFFFFFF) | COOLING, ticks);
+    }
+
+    /** A combat glyph has rested: it lights up again, as when it was first cast (a snare sets itself again). */
+    public static void ready(ServerLevel level, ActiveSpell spell) {
+        if (spell.program.has(SpellProgram.TREAD)) setStates(level, spell.strokes, StrokeState.ACTIVE, litColor(spell.program) | ARMED, 0);
+        else setStates(level, spell.strokes, StrokeState.ACTIVE, litColor(spell.program), spell.ticksLeft);
+        Vec3 o = spell.program.origin();
+        level.playSound(null, o.x, o.y, o.z, net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_CHIME, net.minecraft.sounds.SoundSource.BLOCKS, 0.6f, 1.3f);
+    }
+
     private static List<ActiveSpell> chainOf(ServerLevel level, ActiveSpell spell) {
         Map<Long, ActiveSpell> spells = ACTIVE.get(level.dimension());
         List<ActiveSpell> out = new ArrayList<>();
@@ -983,6 +1038,7 @@ public final class GlyphService {
                 SpellProgram program = compileFound(level, plane, next);
                 if (program == null) continue;
                 ActiveSpell spell = new ActiveSpell(nextSpellId++, plane, ids, player != null ? player.getUUID() : first.caster, program);
+                spell.cycles = true;
                 harden(spell, next.reading(), inkOf(next, next.reading().usedStrokes()));
                 spell.chain = first.id;
                 spell.hop = (Integer) q[2] + 1;
@@ -1119,7 +1175,7 @@ public final class GlyphService {
                 alive = false;
             }
             if (!alive && spells.containsKey(s.id)) stopSpell(level, s, true);
-            if (alive && s.waiting()) {
+            if (alive && (s.waiting() || s.cooling())) {
                 if (!s.fxOff) sendFx(level, s, 0);
                 s.fxOff = true;
                 continue;
@@ -1138,12 +1194,15 @@ public final class GlyphService {
         long time = level.getGameTime();
         boolean rainTurn = time % 40 == 11, stepTurn = time % 10 == 3;
         if (!rainTurn && !stepTurn) return;
+        double wetWear = rainTurn ? ServerConfig.get(ServerConfig.WET_WEAR) * wearBoost : 0;
+        double stepWear = stepTurn ? ServerConfig.get(ServerConfig.FOOTSTEP_WEAR) * wearBoost : 0;
+        if (wetWear <= 0 && stepWear <= 0) return;
         GlyphLevelData data = GlyphLevelData.get(level);
         Map<Long, byte[]> worn = new HashMap<>();
         for (ActiveSpell s : spells.values()) {
             if (s.plane == null || s.handheld || s.mending || s.strokes.isEmpty() || !loadedAt(level, s)) continue;
-            if (rainTurn) rainWear(level, data, s, worn);
-            if (stepTurn && s.plane.face() == Direction.UP) footWear(level, data, s, worn);
+            if (wetWear > 0) rainWear(level, data, s, worn, wetWear);
+            if (stepWear > 0 && s.plane.face() == Direction.UP) footWear(level, data, s, worn, stepWear);
         }
         if (worn.isEmpty()) return;
 
@@ -1170,7 +1229,7 @@ public final class GlyphService {
      * Rain and standing water wear a woken glyph's ink away: each turn one stroke that is out in the wet loses a little
      * of itself. Snow does not wear ink, and ink a snow layer lies on is out of the rain as well.
      */
-    private static void rainWear(ServerLevel level, GlyphLevelData data, ActiveSpell s, Map<Long, byte[]> worn) {
+    private static void rainWear(ServerLevel level, GlyphLevelData data, ActiveSpell s, Map<Long, byte[]> worn, double multiplier) {
         if (level.random.nextDouble() > 0.6) return;
         List<InkStroke> wet = new ArrayList<>();
         for (long id : s.strokes) {
@@ -1188,7 +1247,7 @@ public final class GlyphService {
             for (int i = 0; i < w.length; i++) if (InkWear.amount(w[i]) > InkWear.amount(w[at])) at = i;
         }
         int spread = 2 + level.random.nextInt(3);
-        double by = wearBoost * (10 + level.random.nextInt(9)) / s.toughness;
+        double by = multiplier * (10 + level.random.nextInt(9)) / s.toughness;
         for (int k = -spread; k <= spread; k++) {
             int i = at + k;
             if (i < 0 || i >= w.length) continue;
@@ -1221,7 +1280,7 @@ public final class GlyphService {
 
     private static final Map<Entity, Float> WALKED = new WeakHashMap<>();
 
-    private static void footWear(ServerLevel level, GlyphLevelData data, ActiveSpell s, Map<Long, byte[]> worn) {
+    private static void footWear(ServerLevel level, GlyphLevelData data, ActiveSpell s, Map<Long, byte[]> worn, double multiplier) {
         Vec3 o = s.program.origin();
         double r = s.program.radius() + 0.4, reach = 0.26;
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(o, o).inflate(r, 1.2, r))) {
@@ -1230,7 +1289,7 @@ public final class GlyphService {
             Float before = WALKED.put(e, e.walkDist);
             if (before == null || e.walkDist - before < 0.1 || level.random.nextDouble() > 0.7) continue;
             Pt at = s.plane.toUV(e.position());
-            double by = wearBoost * (6 + level.random.nextInt(7)) / s.toughness;
+            double by = multiplier * (6 + level.random.nextInt(7)) / s.toughness;
             for (long id : s.strokes) {
                 InkStroke st = data.get(id);
                 if (st == null) continue;
@@ -1299,7 +1358,8 @@ public final class GlyphService {
         BlockState f = level.getBlockState(front);
         if (!ink.fireproof && (f.getFluidState().is(FluidTags.LAVA) || f.is(BlockTags.FIRE))) return true;
         if (waterproof) return false;
-        return f.getFluidState().is(FluidTags.WATER) || (level.isRainingAt(front) && !buried(level, plane, front));
+        return (ServerConfig.get(ServerConfig.WATER_WASHES_INK) && f.getFluidState().is(FluidTags.WATER))
+                || (ServerConfig.get(ServerConfig.RAIN_WASHES_INK) && level.isRainingAt(front) && !buried(level, plane, front));
     }
 
     public static void washArea(ServerLevel level, Vec3 center, double radius, Set<Long> keep) {
@@ -1343,7 +1403,10 @@ public final class GlyphService {
         Vec3 near = s.handheld ? o : Ships.seen(level, o.subtract(n.scale(0.2)));
         // a beam's particles reach 32 blocks round every point of it: the message goes as far
         double reach = Math.max(96, s.fxLength + 32);
-        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0) | (s.pyre ? PYRE_FX : 0) | (s.worn && s.soleThrust <= 0 ? WORN_HOVER : 0);
+        boolean hover = s.worn && (s.soleThrust <= 0
+                || (p.form() == SpellProgram.Form.LIFT && ServerConfig.get(ServerConfig.HEEL_THRUST) == 0));
+        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0)
+                | (s.pyre ? PYRE_FX : 0) | (hover ? WORN_HOVER : 0);
         // a spell in the hand or worn moves with its caster: its message goes every tick
         boolean moves = s.handheld || s.worn;
         fxTo(level, s, near, reach, moves, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),

@@ -828,6 +828,7 @@ public final class VisualCheck {
         // items exist only once registration is over, after init() ran in the mod's constructor
         SHOTS.addAll(ItemShots.shots());
         SHOTS.addAll(KnightShots.shots());
+        SHOTS.addAll(PennantShots.shots());
         SHOTS.addAll(MiningShots.shots());
         SHOTS.addAll(BookShots.shots());
         SHOTS.addAll(BookAnimShots.shots());
@@ -850,6 +851,10 @@ public final class VisualCheck {
         SHOTS.addAll(BrimhatShots.shots());
         SHOTS.addAll(StrangerShots.shots());
         SHOTS.addAll(ShowcaseShots.shots());
+        SHOTS.addAll(Wa201Shots.shots());
+        SHOTS.addAll(ModelShots.shots());
+        SHOTS.addAll(StampShots.shots());
+        SHOTS.addAll(PenBenchShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1084,6 +1089,8 @@ public final class VisualCheck {
         if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
+        if (StampShots.owns(now)) StampShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (PenBenchShots.owns(now)) PenBenchShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (DrawScreenShots.owns(now)) DrawScreenShots.clientTick(mc, now, timer);
         if (DrawFilms.owns(now)) DrawFilms.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (PenAnimShots.owns(now)) PenAnimShots.clientTick(mc, now, recorder != null ? filmTick : -1);
@@ -1095,6 +1102,7 @@ public final class VisualCheck {
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
         if (VaporShots.owns(now)) VaporShots.clientTick(mc, now, timer);
         if (RecruitShots.owns(now)) RecruitShots.clientTick(mc, now, timer);
+        if (ModelShots.owns(now)) ModelShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {
             int t = timer;

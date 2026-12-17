@@ -1,11 +1,13 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.client.fx.SpellFxClient;
+import com.fimkov.witchsatelier.client.fx.FlightTrail;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 
 import java.util.Map;
@@ -24,16 +26,16 @@ public final class FlightTilt {
     private static final java.util.Set<Integer> PUSHED = new java.util.HashSet<>();
 
     /** Speed (blocks a tick) from which she starts to lean in, and how far she leans at most each way (radians). */
-    private static final float LEAN_FROM = 0.42f, LEAN_MAX = 1.2f, BACK_MAX = 0.75f;
+    private static final float LEAN_FROM = 0.32f, LEAN_MAX = 1.2f, BACK_MAX = 0.75f;
 
     public static void onPre(RenderLivingEvent.Pre<?, ?> e) {
         Entity en = e.getEntity();
-        if (!(en instanceof Player) || !SpellFxClient.soaring(en)) {
+        if (!(en instanceof Player player) || !SpellFxClient.soaring(en)) {
             STATE.remove(en);
             return;
         }
         float age = en.tickCount + e.getPartialTick();
-        float[] s = step(en, age);
+        float[] s = step(player, age);
         if (Math.abs(s[0]) < 0.003f) return;
         PoseStack ps = e.getPoseStack();
         ps.pushPose();
@@ -79,7 +81,7 @@ public final class FlightTilt {
         return s == null ? "none" : String.format(java.util.Locale.ROOT, "tilt %.2f v %.3f brake %.2f spd %.2f", s[0], s[1], s[6], s[5]);
     }
 
-    private static float[] step(Entity en, float age) {
+    private static float[] step(Player en, float age) {
         float[] s = STATE.computeIfAbsent(en, q -> new float[]{0, 0, age, -1, 0, 0, 0, 0});
         if (en.tickCount != (int) s[3]) {
             // once a tick: her speed across the air, the way she is going, and how fast the speed fell
@@ -92,15 +94,20 @@ public final class FlightTilt {
             float fell = s[4] - s[5];
             // a hard brake from speed throws her back; it fades as she slows
             // (a push's own easing-off sheds under an eighth a tick, a brake near a fifth)
-            if (en != net.minecraft.client.Minecraft.getInstance().player)
-                s[6] = s[4] > 0.4f && fell > 0.15f * s[4] ? Math.min(1, s[6] + 0.4f) : s[6] * 0.8f;
+            if (en != net.minecraft.client.Minecraft.getInstance().player) {
+                boolean braking = s[4] > 0.4f && fell > 0.15f * s[4];
+                if (braking && s[6] < 0.15f && s[4] > 0.55f && fwd > 0.05f && !en.horizontalCollision && !SpellFxClient.soarHover(en))
+                    FlightTrail.brake(en, new Vec3(-Math.sin(s[7]), 0, Math.cos(s[7])).scale(s[4]), fell, true);
+                s[6] = braking ? Math.min(1, s[6] + 0.4f) : s[6] * 0.8f;
+            }
         }
         // her own client knows when she brakes
         if (en == net.minecraft.client.Minecraft.getInstance().player) s[6] = SoaringClient.braking();
         float dt = age - s[2];
         if (dt > 0) {
             dt = Math.min(dt, 10);
-            float aim = Mth.clamp((s[5] - LEAN_FROM) * 1.15f, 0, LEAN_MAX) - s[6] * BACK_MAX;
+            float forward = Mth.clamp((s[5] - LEAN_FROM) * 1.35f, 0, LEAN_MAX);
+            float aim = Mth.lerp(s[6], forward, -BACK_MAX);
             // a soft spring, a little under-damped: she swings past upright once and settles
             int n = Math.max(1, (int) Math.ceil(dt / 0.25f));
             float h = dt / n;

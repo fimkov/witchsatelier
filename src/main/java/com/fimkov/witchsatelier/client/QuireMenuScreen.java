@@ -205,7 +205,7 @@ public class QuireMenuScreen extends Screen {
         float w = (float) Math.max(0.8, PageService.PAGE_INK * r * 0.4);
         for (GlyphPages.PageStroke s : page.strokes()) {
             int ink = s.ink().invisible ? 0x70503A90 : s.ink().color | 0xFF000000;
-            PageScreen.line(vc, m, s.pts(), s.pts().length / 2, x, y, r, w, ink);
+            PageScreen.line(vc, m, s.pts(), s.pts().length / 2, x, y, r, w * s.widthScale(), ink, 0.7f);
         }
         g.flush();
         g.pose().popPose();

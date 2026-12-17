@@ -29,6 +29,12 @@
   "overrides": [
     {
       "predicate": {
+        "witchsatelier:custom": 1
+      },
+      "model": "witchsatelier:item/ink_pen_custom"
+    },
+    {
+      "predicate": {
         "witchsatelier:ink_attached": 1
       },
       "model": "witchsatelier:item/ink_pen_vial"

@@ -51,6 +51,8 @@ public final class ModItems {
     public static final DeferredItem<SearneedleItem> SEARNEEDLE = ITEMS.registerItem("searneedle",
             SearneedleItem::new, new Item.Properties().durability(1024).rarity(Rarity.UNCOMMON).fireResistant());
 
+    public static final DeferredItem<BlockItem> PEN_BENCH = ITEMS.registerSimpleBlockItem(ModBlocks.PEN_BENCH);
+
     public static final DeferredItem<RagItem> RAG = ITEMS.registerItem("rag", RagItem::new);
 
     public static final DeferredItem<PalmQuireItem> PALM_QUIRE = ITEMS.registerItem("palm_quire", PalmQuireItem::new);
@@ -97,6 +99,8 @@ public final class ModItems {
             CapturePennantItem::new, new Item.Properties().durability(64).rarity(Rarity.RARE));
     public static final DeferredItem<TentStaffItem> TENT_STAFF = ITEMS.registerItem("tent_staff",
             TentStaffItem::new, new Item.Properties().durability(16).rarity(Rarity.UNCOMMON));
+    public static final DeferredItem<WitchAttireItem> IGUIN_HAT = attire("iguin_hat", WitchAttireItem.Style.IGUIN_HAT);
+    public static final DeferredItem<WitchAttireItem> IGUIN_CLOAK = attire("iguin_cloak", WitchAttireItem.Style.IGUIN_CLOAK);
     public static final DeferredItem<WitchAttireItem> BRIMHAT_HAT = attire("brimhat_hat", WitchAttireItem.Style.BRIMHAT_HAT);
     public static final DeferredItem<WitchAttireItem> MIRROR_MANTLE = attire("mirror_mantle", WitchAttireItem.Style.MIRROR_MANTLE);
     public static final DeferredItem<BlockItem> WASHING_BARREL = ITEMS.registerSimpleBlockItem(ModBlocks.WASHING_BARREL);
@@ -131,6 +135,7 @@ public final class ModItems {
             .icon(() -> new ItemStack(INK_PEN.get()))
             .displayItems((params, out) -> {
                 out.accept(INK_PEN.get());
+                out.accept(PEN_BENCH.get());
                 out.accept(WOODCRUOR_WAND.get());
                 out.accept(SEARNEEDLE.get());
                 out.accept(PALM_QUIRE.get());
@@ -151,6 +156,8 @@ public final class ModItems {
                 out.accept(BRIMHAT_SPAWN_EGG.get());
                 out.accept(KNIGHT_MORALIS_SPAWN_EGG.get());
                 out.accept(BRIMHAT_HAT.get());
+                out.accept(IGUIN_HAT.get());
+                out.accept(IGUIN_CLOAK.get());
                 out.accept(SNUGSTONE.get());
                 out.accept(VAPOR_BUBBLE.get());
                 out.accept(LIGHT_TRACER_BANGLE.get());

@@ -54,7 +54,21 @@ public final class HandsRenderer {
         lastFrame = now;
         float target = ClientDrawing.active() && !ClientDrawing.erasingNow() ? 1f : 0f;
         reach += (target - reach) * (1 - (float) Math.exp(-dt * 9));
+        // a glyph on the pen for stamping: the pen hand goes down and out, clear of the ghost where the player looks;
+        // it rises a touch first and settles with a small overshoot, and comes back when the stamp is put away
+        boolean away = BlockStamp.active() != null;
+        if (away != stampTucked) stampV += away ? -1.4f : 0.7f;
+        stampTucked = away;
+        for (float left = dt; left > 0; left -= 0.008f) {
+            float h = Math.min(0.008f, left);
+            float k = 70, c = 2 * (float) Math.sqrt(k) * 0.68f;
+            stampV += (k * ((away ? 1 : 0) - stampAway) - c * stampV) * h;
+            stampAway += stampV * h;
+        }
     }
+
+    private static float stampAway, stampV;
+    private static boolean stampTucked;
 
     static void onRenderHand(RenderHandEvent e) {
         Minecraft mc = Minecraft.getInstance();
@@ -100,6 +114,8 @@ public final class HandsRenderer {
             float secs = (System.nanoTime() % 1_000_000_000_000L) / 1e9f;
             float scratch = ClientDrawing.scratch * r * Mth.sin(secs * 21f) * 0.0035f;
             ps.translate(side * REACH_X * r - sx * 0.035f, REACH_Y * r + breathe + sy * 0.03f + scratch, REACH_Z * r);
+            ps.translate(side * 0.22f * stampAway, -0.5f * stampAway, 0);
+            ps.mulPose(Axis.ZP.rotationDegrees(-side * 14f * stampAway));
             ps.mulPose(Axis.XP.rotationDegrees(REACH_PITCH * r + sy * 4f));
             ps.mulPose(Axis.YP.rotationDegrees(-sx * 5f));
             if (dipTick >= 0) {

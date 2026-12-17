@@ -1,5 +1,43 @@
 # Changelog
 
+## 2.1.0
+
+A 2.1 server needs 2.1 clients: older clients are turned away when they join.
+
+### The Stranger
+- Meeting him now plays out as in the first episode. Right-click him: he looks up and calls you over, the evening turns warm and dim, and he shows you what magic can do. A small golden carriage with a winged horse forms over his hand and circles lazily before it melts into falling light; a clear spring wells up from the stones; the cobbles under your feet light up gold with sparks. Then he holds out the book with the capped pen lying on it. Others nearby see the vision too.
+- Villages can now have a narrow roofed back passage, with steps, an arch, a hanging lantern and a nook, built in each village style. From dusk to dawn he sits at the back of the nearest one. In villages without a passage he turns up as before.
+- New: the Iguin Hat and Cloak, his look to wear, in four palettes (Shift + right-click to change).
+
+### Pen-Maker's Table
+- New block. Use it to open a full-screen bench with the pen in 3D: turn it with the mouse, whittle it down or build it back up, all round or one face at a time, then fit a nib (iron, gold, copper), a band you can slide anywhere along it and an end (knob, feather, knob and tassel, amethyst). Dye tassels, leather bands and feathers.
+- Choose Branch instead of Turned for a natural stick with bark, knots and little twigs of its wood. Carve the bark away where you like and snap off the twigs you do not want.
+- Every wood costs its log, every part its item. The finished pen draws like any ink pen and looks in your hand as you made it. Others see the blank, the shavings and the parts on the table.
+
+### Creative glyph stamp
+- In creative, every drawing screen has a Glyphs tab listing every grimoire glyph and the forbidden library. Pick one and stamp a perfect copy: Scroll sizes it, Ctrl+Scroll turns it. With a pen in hand, G does the same on blocks. A bar at the bottom of the screen shows the glyph and its keys. Survival players cannot stamp.
+
+### Combat and water
+- Combat glyphs that last (on blocks, plates, gear and dropped pages) now rest: they work for 20 seconds, then dim and rest for 40, then light again with a soft chime. Utility glyphs never rest. Server config: combatLimits, combatDurationSeconds, combatCooldownSeconds.
+- The Tidal Ring drawn on a block now pours real water without stopping, filling the lowest ground first, up to a radius and a block cap (server config floodRadius, floodBlocks), and asks claim mods first. Rubbing the glyph out stops the pour; the water stays. Fixed blue drops leaving little flames where they landed.
+- Optional (off by default): the Vapor Bubble holds a set amount of water (vaporBubbleNeedsCharge, vaporBubbleBuckets) and is filled over a lit Water glyph.
+- New server config file sections for petrification, wear, misfires, flight, the Pact debt and the Stranger's visits.
+
+### Flight
+- Sylph shoes keep about 80% of their speed after a dash for a second and a half instead of losing it at once, brake instantly, and get their pushes back on the ground.
+- An animated cloud under the soles follows the legs; braking blows a green jet.
+
+### Drawing
+- The mouse wheel sets brush width in every drawing screen and on blocks. An empty hand rubs ink out; Shift + wheel sets the eraser size.
+- The pen stays in hand while drawing, reaching to where it draws.
+- Fixed the sole ink highlight.
+
+### Spells and looks
+- Petrification grows a core round the glyph, then branches of crystal creep out from it bit by bit. The crystal is clearer: you can see who is caught inside. Its size and branches are in the server config.
+- The water horse is remade: a body of flowing water, a streaming mane and tail, splashes at its hooves.
+- The Raincleaver has its own 3D model after chapter 10: a long slender blade etched with tiny seals, a small shield-shaped guard and a long black grip. It swings like a sword and counts as one for Better Combat and Epic Fight.
+- The Knight's Capture Pennant is cleaner: a straight gold staff, the open head and a smooth white ribbon.
+
 ## 2.0.0: The Atelier Update
 
 A 2.0 server needs 2.0 clients: older clients are turned away when they join.

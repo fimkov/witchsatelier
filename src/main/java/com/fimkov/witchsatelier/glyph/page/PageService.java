@@ -78,39 +78,68 @@ public final class PageService {
     }
 
     public static void handleStroke(ServerPlayer player, InteractionHand hand, int page, float[] pts) {
+        handleStroke(player, hand, page, pts, PageStroke.LEGACY_WIDTH);
+    }
+
+    public static void handleStroke(ServerPlayer player, InteractionHand hand, int page, float[] pts, int width) {
+        lay(player, hand, page, List.of(pts), width);
+    }
+
+    /**
+     * A creative player's stamp of a whole glyph on the page in that hand (see {@link GlyphStamp}): its strokes go down
+     * as hand-drawn ones do, the same checks and ink, but all at once and read once, so the glyph is read whole.
+     */
+    public static boolean handleStamp(ServerPlayer player, InteractionHand hand, int page, List<float[]> strokes, int width) {
+        return lay(player, hand, page, strokes, width);
+    }
+
+    /** Lays strokes on the page in that hand, all or none, and reads the page once they are down. Whether they went down. */
+    private static boolean lay(ServerPlayer player, InteractionHand hand, int page, List<float[]> strokes, int width) {
         ItemStack stack = player.getItemInHand(hand);
         PageKind kind = PageKind.of(stack);
         InkSupply supply = InkSupply.forPage(player);
-        if (kind == null || kind.readOnly() || supply == null || pts.length < 2 || pts.length % 2 != 0) {
-            LOGGER.debug("[page] stroke rejected: kind={} pen={} hand={} pts={}", kind, supply != null, hand, pts.length);
-            return;
+        int points = 0;
+        boolean shaped = !strokes.isEmpty();
+        for (float[] pts : strokes) {
+            shaped &= pts.length >= 2 && pts.length % 2 == 0;
+            points += pts.length / 2;
         }
-        if (com.fimkov.witchsatelier.glyph.Underwater.refuses(player)) return;
+        if (kind == null || kind.readOnly() || supply == null || !shaped) {
+            LOGGER.debug("[page] stroke rejected: kind={} pen={} hand={} strokes={}", kind, supply != null, hand, strokes.size());
+            return false;
+        }
+        if (com.fimkov.witchsatelier.glyph.Underwater.refuses(player)) return false;
         Witnesses.saw(player);
-        double len = strokeLength(pts);
-        if (len < 0) return;
+        int cost = 0;
+        for (float[] pts : strokes) {
+            double len = strokeLength(pts);
+            if (len < 0) return false;
+            cost += Math.max(1, (int) Math.ceil(len * kind.scale * GlyphService.INK_PER_BLOCK));
+        }
         GlyphPages before = pages(stack, kind);
         // a quire with every page torn out takes no ink
-        if (before.pages().isEmpty()) return;
-        if (pageFull(before.page(Math.floorMod(page, before.pages().size())), pts.length / 2)) {
+        if (before.pages().isEmpty()) return false;
+        if (pageFull(before.page(Math.floorMod(page, before.pages().size())), points)) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.page_full"), true);
-            return;
+            return false;
         }
-        int cost = Math.max(1, (int) Math.ceil(len * kind.scale * GlyphService.INK_PER_BLOCK));
         if (cost > supply.available()) {
             LOGGER.debug("[page] stroke rejected: needs {} ink, has {}", cost, supply.available());
             player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
-            return;
+            return false;
         }
         supply.consume(cost);
-        if (supply.ink == InkType.BLOOD) Taboo.add(player, 1);
+        if (supply.ink == InkType.BLOOD) Taboo.add(player, strokes.size());
         stack = single(player, hand, stack);
         GlyphPages gp = pages(stack, kind);
-        if (gp.pages().isEmpty()) return;
+        if (gp.pages().isEmpty()) return false;
         int p = Math.floorMod(page, gp.pages().size());
-        gp = gp.withPage(p, gp.page(p).with(new PageStroke(pts, supply.ink))).withCurrent(p);
+        Page pg = gp.page(p);
+        for (float[] pts : strokes) pg = pg.with(new PageStroke(pts, supply.ink, width));
+        gp = gp.withPage(p, pg).withCurrent(p);
         save(stack, kind, gp);
         evaluate(player, hand, stack, kind, p, false);
+        return true;
     }
 
     /** The length of a stroke sent for a page, in page units, or -1 when a point is not a number or lies far off the page. */
@@ -156,7 +185,7 @@ public final class PageService {
                 continue;
             }
             touched = true;
-            for (float[] piece : left) keep.add(new PageStroke(piece, s.ink()));
+            for (float[] piece : left) keep.add(new PageStroke(piece, s.ink(), s.width()));
         }
         if (!touched) return null;
         // a page holds so many strokes at most: cut into more, the strokes the brush touched go whole instead
@@ -278,7 +307,7 @@ public final class PageService {
                 var ink = supply != null ? supply.ink : gp.page(p).strokes().get(0).ink();
                 if (pageFull(gp.page(p), arc.length / 2)) return;
                 stack = single(player, hand, stack);
-                gp = gp.withPage(p, gp.page(p).with(new PageStroke(arc, ink)));
+                gp = gp.withPage(p, gp.page(p).with(new PageStroke(arc, ink, gp.page(p).strokes().getLast().width())));
                 save(stack, kind, gp);
             }
         }
