@@ -334,6 +334,7 @@ public final class ClientSetup {
             e.registerLayerDefinition(WitchModels.BRIMHAT_HAT, WitchModels::brimhatHat);
             StrangerRenderer.registerLayers(e);
             e.registerLayerDefinition(BrimhatRenderer.LAYER, BrimhatRenderer::layer);
+            e.registerLayerDefinition(WaterHorseModel.LAYER, WaterHorseModel::layer);
             e.registerLayerDefinition(KnightMoralisRenderer.LAYER, KnightMoralisRenderer::layer);
             e.registerLayerDefinition(WitchModels.CAPELET, WitchModels::capelet);
             e.registerLayerDefinition(WitchModels.MANTLE, WitchModels::mantle);

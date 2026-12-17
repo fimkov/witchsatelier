@@ -46,14 +46,47 @@ public class WaterHorseEntity extends AbstractHorse {
     @Override
     public void tick() {
         super.tick();
+        if (level().isClientSide) {
+            hoofSplashes();
+            return;
+        }
         if (!(level() instanceof ServerLevel sl)) return;
-        if (tickCount % 3 == 0) sl.sendParticles(ParticleTypes.DRIPPING_WATER, getX(), getY() + 0.9, getZ(), 2, 0.4, 0.4, 0.4, 0);
+        if (tickCount % 6 == 0) sl.sendParticles(com.fimkov.witchsatelier.fx.Drawn.drop(), getX(), getY() + 0.7, getZ(), 1, 0.45, 0.2, 0.6, 0);
         clearFire();
         var feet = blockPosition();
         if (sl.getBlockState(feet).is(net.minecraft.tags.BlockTags.FIRE)) sl.removeBlock(feet, false);
         if (isInLava() || sl.getBlockState(feet).is(Blocks.MAGMA_BLOCK)) {
             sl.sendParticles(ParticleTypes.CLOUD, getX(), getY() + 0.5, getZ(), 6, 0.4, 0.3, 0.4, 0.02);
             if (tickCount % 10 == 0) hurt(damageSources().onFire(), 2f);
+        }
+    }
+
+    /**
+     * Client side, each tick: splashes thrown up round the hooves that touch ground or water, more of them the faster it
+     * runs, and at a gallop drops flung off the tail.
+     */
+    private void hoofSplashes() {
+        double dx = getX() - xo, dz = getZ() - zo;
+        double speed = Math.sqrt(dx * dx + dz * dz);
+        boolean wet = isInWater() || level().getFluidState(blockPosition()).is(net.minecraft.tags.FluidTags.WATER);
+        if (speed < 0.03 || !(onGround() || wet)) return;
+        double yaw = Math.toRadians(yBodyRot);
+        double fx = -Math.sin(yaw), fz = Math.cos(yaw);
+        double rx = -fz, rz = fx;
+        double[][] hooves = {{0.82, 0.21}, {0.82, -0.21}, {-0.55, 0.21}, {-0.55, -0.21}};
+        var r = getRandom();
+        double chance = Math.min(0.9, speed * (wet ? 3.2 : 2.0));
+        for (double[] h : hooves) {
+            if (r.nextDouble() > chance) continue;
+            double x = getX() + fx * h[0] + rx * h[1], z = getZ() + fz * h[0] + rz * h[1];
+            // in water the mod's inked splash; on dry ground plain water drops (the inked one reads as a pen mark there)
+            level().addParticle(wet ? com.fimkov.witchsatelier.fx.Drawn.splash() : net.minecraft.core.particles.ParticleTypes.SPLASH, x, getY() + 0.05, z,
+                    (r.nextDouble() - 0.5) * 0.06 - fx * speed * 0.2, 0.06 + speed * 0.12, (r.nextDouble() - 0.5) * 0.06 - fz * speed * 0.2);
+        }
+        if (speed > 0.18 && r.nextInt(3) == 0) {
+            double x = getX() - fx * 1.25, z = getZ() - fz * 1.25;
+            level().addParticle(com.fimkov.witchsatelier.spell.ElementLook.droplet(), x + (r.nextDouble() - 0.5) * 0.3, getY() + 0.9 + r.nextDouble() * 0.3,
+                    z + (r.nextDouble() - 0.5) * 0.3, -fx * speed * 0.4, 0.04, -fz * speed * 0.4);
         }
     }
 

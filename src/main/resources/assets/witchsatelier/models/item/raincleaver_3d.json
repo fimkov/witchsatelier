@@ -1,0 +1,634 @@
+{
+  "credit": "Witch's Atelier: the Raincleaver (ch 10), built along the diagonal of a held sword so the vanilla hand poses fit",
+  "texture_size": [
+    32,
+    32
+  ],
+  "textures": {
+    "parts": "witchsatelier:item/raincleaver_parts",
+    "particle": "witchsatelier:item/raincleaver"
+  },
+  "render_type": "minecraft:cutout",
+  "elements": [
+    {
+      "name": "blade",
+      "from": [
+        6.5,
+        6.5,
+        7.5
+      ],
+      "to": [
+        9.5,
+        20.5,
+        8.5
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            3,
+            0,
+            0,
+            14
+          ],
+          "texture": "#parts"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            3,
+            14
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            3,
+            0,
+            4,
+            14
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            3,
+            0,
+            4,
+            14
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            3,
+            0.5
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "tip",
+      "from": [
+        7,
+        20.5,
+        7.5
+      ],
+      "to": [
+        9,
+        22,
+        8.5
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            6,
+            0,
+            4,
+            1.5
+          ],
+          "texture": "#parts"
+        },
+        "south": {
+          "uv": [
+            4,
+            0,
+            6,
+            1.5
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            3,
+            0,
+            4,
+            1.5
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            3,
+            0,
+            4,
+            1.5
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            4,
+            0,
+            6,
+            0.5
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "point",
+      "from": [
+        7.5,
+        22,
+        7.5
+      ],
+      "to": [
+        8.5,
+        23,
+        8.5
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            7,
+            0,
+            6,
+            1
+          ],
+          "texture": "#parts"
+        },
+        "south": {
+          "uv": [
+            6,
+            0,
+            7,
+            1
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            3,
+            0,
+            4,
+            1
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            3,
+            0,
+            4,
+            1
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            6,
+            0,
+            7,
+            0.5
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "guard_point",
+      "from": [
+        6,
+        5.5,
+        7.25
+      ],
+      "to": [
+        10,
+        6.5,
+        8.75
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            8,
+            6.5,
+            4,
+            7.5
+          ],
+          "texture": "#parts"
+        },
+        "south": {
+          "uv": [
+            4,
+            6.5,
+            8,
+            7.5
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            8,
+            6.5,
+            9.5,
+            7.5
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            8,
+            6.5,
+            9.5,
+            7.5
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            4,
+            7.5,
+            8,
+            9
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "guard",
+      "from": [
+        5,
+        4,
+        7
+      ],
+      "to": [
+        11,
+        5.5,
+        9
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            10,
+            3,
+            4,
+            4.5
+          ],
+          "texture": "#parts"
+        },
+        "south": {
+          "uv": [
+            4,
+            3,
+            10,
+            4.5
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            10,
+            3,
+            12,
+            4.5
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            10,
+            3,
+            12,
+            4.5
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            4,
+            4.5,
+            10,
+            6.5
+          ],
+          "texture": "#parts"
+        },
+        "down": {
+          "uv": [
+            4,
+            4.5,
+            10,
+            6.5
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "grip",
+      "from": [
+        7.25,
+        -1,
+        7.25
+      ],
+      "to": [
+        8.75,
+        4,
+        8.75
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            12,
+            0,
+            13.5,
+            5
+          ],
+          "texture": "#parts"
+        },
+        "south": {
+          "uv": [
+            12,
+            0,
+            13.5,
+            5
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            12,
+            0,
+            13.5,
+            5
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            12,
+            0,
+            13.5,
+            5
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "pommel",
+      "from": [
+        7,
+        -3,
+        7
+      ],
+      "to": [
+        9,
+        -1,
+        9
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          8,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            14,
+            0,
+            16,
+            2
+          ],
+          "texture": "#parts"
+        },
+        "south": {
+          "uv": [
+            14,
+            0,
+            16,
+            2
+          ],
+          "texture": "#parts"
+        },
+        "east": {
+          "uv": [
+            14,
+            0,
+            16,
+            2
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            14,
+            0,
+            16,
+            2
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            14,
+            0,
+            16,
+            2
+          ],
+          "texture": "#parts"
+        },
+        "down": {
+          "uv": [
+            14,
+            0,
+            16,
+            2
+          ],
+          "texture": "#parts"
+        }
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        -90,
+        55
+      ],
+      "translation": [
+        0,
+        4.0,
+        0.5
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        -55
+      ],
+      "translation": [
+        0,
+        4.0,
+        0.5
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -90,
+        25
+      ],
+      "translation": [
+        1.13,
+        3.2,
+        1.13
+      ],
+      "scale": [
+        0.62,
+        0.62,
+        0.62
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        -25
+      ],
+      "translation": [
+        1.13,
+        3.2,
+        1.13
+      ],
+      "scale": [
+        0.62,
+        0.62,
+        0.62
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        13,
+        7
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "gui": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  }
+}
