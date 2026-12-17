@@ -125,6 +125,8 @@ public final class VaporBubble {
         a.using = using;
         a.used = using ? who.getTicksUsingItem() + pt : 0;
         ItemStack other = hand == InteractionHand.MAIN_HAND ? who.getOffhandItem() : who.getMainHandItem();
+        // with a limited charge, only the water it holds shows (none once dry; it rises again as a glyph refills it)
+        double have = VaporBubbleItem.shown(who.getItemInHand(hand));
         double twoTo = using || other.isEmpty() ? 1 : 0;
         double openTo, tiltTo = 0;
         if (using) {
@@ -134,8 +136,8 @@ public final class VaporBubble {
             boolean tip = VaporBubbleItem.tipped((int) a.used, who.getViewXRot(pt), a.tipped > 0 ? 1 : 0);
             a.tipped = tip ? a.tipped + dt : 0;
             tiltTo = tip ? 1 : 0;
-            // it never runs out: the stream is fed from the air as fast as it pours
-            a.water = a.fill;
+            // it never runs out: the stream is fed from the air as fast as it pours (with a charge, while it lasts)
+            a.water = a.fill * have;
         } else {
             a.after += dt;
             // let go: the saucers close and the water is gone (what was still falling falls on, see the stream)
@@ -173,7 +175,7 @@ public final class VaporBubble {
             a.growV += (0.15 * (growTo - a.grow) - 0.45 * a.growV) * h;
             a.grow = Math.max(0, a.grow + a.growV * h);
         }
-        boolean streaming = a.using && a.tipped > 3;
+        boolean streaming = a.using && a.tipped > 3 && have > 0.01;
         if (a.streaming && !streaming) a.sinceStream = 0;
         else a.sinceStream += dt;
         a.streaming = streaming;

@@ -65,6 +65,147 @@ public class VaporBubbleItem extends Item {
     /** How long each holder has had the saucers tipped (server side). */
     private static final Map<LivingEntity, Integer> TIPPED = new WeakHashMap<>();
 
+    // ---- the charge (only while the server's vaporBubbleNeedsCharge is on) ------------------------------------------
+
+    /**
+     * The water a bubble holds and how much it can hold, in millibuckets. Without the server's vaporBubbleNeedsCharge a
+     * bubble carries none and its water never runs out (as in canon: the seal draws it out of the air). With it, the air
+     * gives only what the saucers hold, and they are filled again by holding them open over a lit Water glyph drawn on a
+     * block: the water the glyph wells up rises between them ({@link #litWaterGlyph}).
+     */
+    public record Charge(int water, int capacity) {
+        public static final com.mojang.serialization.Codec<Charge> CODEC = com.mojang.serialization.codecs.RecordCodecBuilder.create(i -> i.group(
+                com.mojang.serialization.Codec.INT.fieldOf("water").forGetter(Charge::water),
+                com.mojang.serialization.Codec.INT.fieldOf("capacity").forGetter(Charge::capacity)).apply(i, Charge::new));
+        public static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, Charge> STREAM_CODEC =
+                net.minecraft.network.codec.StreamCodec.composite(net.minecraft.network.codec.ByteBufCodecs.VAR_INT, Charge::water,
+                        net.minecraft.network.codec.ByteBufCodecs.VAR_INT, Charge::capacity, Charge::new);
+    }
+
+    /** One bucket, and what each way of pouring costs: a cauldron level or a bottle is a third of a bucket. */
+    public static final int BUCKET = 1000, THIRD = 334;
+    /** How much water a lit Water glyph puts between the open saucers, every {@link #REFILL_EVERY} ticks. */
+    public static final int REFILL = 1000, REFILL_EVERY = 10;
+
+    /** Whether the server has bubbles hold a limited charge. */
+    public static boolean needsCharge() {
+        return com.fimkov.witchsatelier.config.ServerConfig.get(com.fimkov.witchsatelier.config.ServerConfig.VAPOR_BUBBLE_NEEDS_CHARGE);
+    }
+
+    public static int capacity() {
+        return com.fimkov.witchsatelier.config.ServerConfig.get(com.fimkov.witchsatelier.config.ServerConfig.VAPOR_BUBBLE_BUCKETS) * BUCKET;
+    }
+
+    /** The bubble's charge, or null when its water never runs out. */
+    public static Charge charge(ItemStack stack) {
+        return stack.get(com.fimkov.witchsatelier.registry.ModComponents.VAPOR_CHARGE.get());
+    }
+
+    /**
+     * Keeps a bubble's charge in step with the server's setting: a bubble comes full when charges are turned on, and
+     * loses its charge (its water never running out again) when they are turned off.
+     */
+    public static void settle(ItemStack stack) {
+        Charge c = charge(stack);
+        if (!needsCharge()) {
+            if (c != null) stack.remove(com.fimkov.witchsatelier.registry.ModComponents.VAPOR_CHARGE.get());
+            return;
+        }
+        int cap = capacity();
+        if (c == null) stack.set(com.fimkov.witchsatelier.registry.ModComponents.VAPOR_CHARGE.get(), new Charge(cap, cap));
+        else if (c.capacity() != cap) stack.set(com.fimkov.witchsatelier.registry.ModComponents.VAPOR_CHARGE.get(), new Charge(Math.min(c.water(), cap), cap));
+    }
+
+    /** Whether the bubble has {@code mb} of water to give (always, without a charge). */
+    public static boolean has(ItemStack stack, int mb) {
+        Charge c = charge(stack);
+        return c == null || c.water() >= mb;
+    }
+
+    /** How much water the bubble can give, up to {@code mb}. */
+    public static int available(ItemStack stack, int mb) {
+        Charge c = charge(stack);
+        return c == null ? mb : Math.max(0, Math.min(mb, c.water()));
+    }
+
+    /** Takes {@code mb} of water out of the bubble (nothing, without a charge). */
+    public static void spend(ItemStack stack, int mb) {
+        Charge c = charge(stack);
+        if (c != null) stack.set(com.fimkov.witchsatelier.registry.ModComponents.VAPOR_CHARGE.get(), new Charge(Math.max(0, c.water() - mb), c.capacity()));
+    }
+
+    /** Puts up to {@code mb} of water into the bubble; returns how much went in. */
+    public static int refill(ItemStack stack, int mb) {
+        Charge c = charge(stack);
+        if (c == null) return 0;
+        int in = Math.max(0, Math.min(mb, c.capacity() - c.water()));
+        if (in > 0) stack.set(com.fimkov.witchsatelier.registry.ModComponents.VAPOR_CHARGE.get(), new Charge(c.water() + in, c.capacity()));
+        return in;
+    }
+
+    /** How much water shows between the saucers, 0..1: all of it without a charge, else up to a bucket's worth. */
+    public static double shown(ItemStack stack) {
+        Charge c = charge(stack);
+        return c == null ? 1 : Math.max(0, Math.min(1, c.water() / (double) BUCKET));
+    }
+
+    /**
+     * A lit Water glyph drawn on a block that open saucers at {@code hands} are held over: within its ring (and a little
+     * beyond) and no more than a few blocks in front of it. Null when there is none.
+     */
+    public static com.fimkov.witchsatelier.spell.ActiveSpell litWaterGlyph(ServerLevel level, Vec3 hands) {
+        for (var s : com.fimkov.witchsatelier.glyph.GlyphService.activeSpells(level)) {
+            if (s.handheld || s.worn || s.plane == null || s.stopped() || s.waiting() || s.cooling()) continue;
+            var p = s.program;
+            if (p.element() != com.fimkov.witchsatelier.glyph.model.Sigil.WATER) continue;
+            Vec3 rel = hands.subtract(p.origin());
+            double along = rel.dot(p.normal());
+            if (along < -0.2 || along > 3.5) continue;
+            if (rel.subtract(p.normal().scale(along)).length() <= Math.max(1.2, p.radius()) + 1.0) return s;
+        }
+        return null;
+    }
+
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, net.minecraft.world.entity.Entity holder, int slot, boolean selected) {
+        if (!level.isClientSide && holder.tickCount % 20 == 0) settle(stack);
+    }
+
+    /**
+     * Held open over a lit Water glyph, the saucers fill: the water the glyph wells up rises between them. True while
+     * they take water in (then they pour nothing).
+     */
+    private static boolean refillFromGlyph(ServerLevel sl, LivingEntity user, ItemStack stack, int used) {
+        Charge c = charge(stack);
+        if (c == null || used < 8 || c.water() >= c.capacity()) return false;
+        Vec3 h = hands(user);
+        var glyph = litWaterGlyph(sl, h);
+        if (glyph == null) return false;
+        Vec3 o = glyph.program.origin();
+        // a thread of drops rising from the ring into the saucers
+        for (int i = 0; i < 3; i++) {
+            double t = sl.random.nextDouble();
+            Vec3 at = o.add(h.subtract(o).scale(t)).add(sl.random.nextGaussian() * 0.08, 0, sl.random.nextGaussian() * 0.08);
+            Vec3 v = h.subtract(o).normalize().scale(0.18);
+            sl.sendParticles(com.fimkov.witchsatelier.spell.ElementLook.droplet(), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+        }
+        if (used % REFILL_EVERY == 0) {
+            refill(stack, REFILL);
+            Charge now = charge(stack);
+            float pitch = 0.9f + 0.8f * now.water() / (float) Math.max(1, now.capacity());
+            sl.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.BUCKET_FILL, SoundSource.PLAYERS, 0.5f, pitch);
+            sl.sendParticles(ParticleTypes.SPLASH, h.x, h.y, h.z, 4, 0.12, 0.05, 0.12, 0.03);
+        }
+        return true;
+    }
+
+    /** The saucers are dry: a few last drops and nothing pours. */
+    private static void dry(ServerLevel sl, Player p) {
+        Vec3 h = hands(p);
+        sl.sendParticles(ParticleTypes.DRIPPING_WATER, h.x, h.y - 0.2, h.z, 2, 0.08, 0.02, 0.08, 0);
+        sl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.COPPER_TRAPDOOR_CLOSE, SoundSource.PLAYERS, 0.25f, 2f);
+    }
+
     public VaporBubbleItem(Properties props) {
         super(props);
     }
@@ -91,6 +232,10 @@ public class VaporBubbleItem extends Item {
         if (!(level instanceof ServerLevel sl)) return;
         int used = getUseDuration(stack, user) - remaining;
         if (used == FILL_TICKS) sl.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.BUCKET_FILL, SoundSource.PLAYERS, 0.35f, 1.7f);
+        if (refillFromGlyph(sl, user, stack, used)) {
+            TIPPED.put(user, 0);
+            return;
+        }
         int tipped = TIPPED.getOrDefault(user, 0);
         tipped = tipped(used, user.getXRot(), tipped) ? tipped + 1 : 0;
         TIPPED.put(user, tipped);
@@ -126,7 +271,11 @@ public class VaporBubbleItem extends Item {
      * same one there); else it runs away. A container that is full or holds something else (lava, powder snow) takes
      * nothing and gets no water put on top of it. Each measure that fills something wears the bubble by one.
      */
-    private void pour(ItemStack stack, ServerLevel sl, Player p) {
+    public void pour(ItemStack stack, ServerLevel sl, Player p) {
+        if (!has(stack, 1)) {
+            dry(sl, p);
+            return;
+        }
         BlockHitResult hit = getPlayerPOVHitResult(sl, p, ClipContext.Fluid.NONE);
         EquipmentSlot slot = p.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
         boolean onBlock = hit.getType() == HitResult.Type.BLOCK;
@@ -136,7 +285,8 @@ public class VaporBubbleItem extends Item {
             BlockState state = sl.getBlockState(into);
             if (state.getBlock() instanceof AbstractCauldronBlock) {
                 container = true;
-                if (fillCauldron(sl, into, state, p)) {
+                if (has(stack, THIRD) && fillCauldron(sl, into, state, p)) {
+                    spend(stack, THIRD);
                     stack.hurtAndBreak(1, p, slot);
                     return;
                 }
@@ -144,7 +294,9 @@ public class VaporBubbleItem extends Item {
                 IFluidHandler tank = sl.getCapability(Capabilities.FluidHandler.BLOCK, into, hit.getDirection());
                 if (tank != null) {
                     container = true;
-                    if (fillTank(sl, into, tank, p)) {
+                    int filled = fillTank(sl, into, tank, p, available(stack, MEASURE_MB));
+                    if (filled > 0) {
+                        spend(stack, filled);
                         stack.hurtAndBreak(1, p, slot);
                         return;
                     }
@@ -153,7 +305,8 @@ public class VaporBubbleItem extends Item {
         }
         Vec3 h = hands(p);
         int bottle = p.getInventory().findSlotMatchingItem(new ItemStack(Items.GLASS_BOTTLE));
-        if (bottle >= 0) {
+        if (bottle >= 0 && has(stack, THIRD)) {
+            spend(stack, THIRD);
             p.getInventory().getItem(bottle).shrink(1);
             ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
             if (!p.getInventory().add(water)) p.drop(water, false);
@@ -170,6 +323,13 @@ public class VaporBubbleItem extends Item {
                 return;
             }
             boolean fresh = !sl.getFluidState(at).isSourceOfType(Fluids.WATER);
+            // a new source takes a bucket; pouring on one it made already takes a measure
+            int cost = fresh ? BUCKET : MEASURE_MB;
+            if (!has(stack, cost)) {
+                dry(sl, p);
+                return;
+            }
+            spend(stack, cost);
             // a fresh source where it lands; poured on, the one it made there lasts longer (a world's own water is left be)
             if (fresh) TimedBlocks.set(sl, at, Blocks.WATER.defaultBlockState(), 20 * 30);
             else TimedBlocks.extend(sl, at, 20 * 30);
@@ -198,14 +358,15 @@ public class VaporBubbleItem extends Item {
     }
 
     /** Any block that takes fluid on the side the stream meets: one measure of water, or as much as still fits. */
-    private static boolean fillTank(ServerLevel sl, BlockPos pos, IFluidHandler tank, Player p) {
-        int filled = tank.fill(new FluidStack(Fluids.WATER, MEASURE_MB), IFluidHandler.FluidAction.EXECUTE);
-        if (filled <= 0) return false;
+    private static int fillTank(ServerLevel sl, BlockPos pos, IFluidHandler tank, Player p, int most) {
+        if (most <= 0) return 0;
+        int filled = tank.fill(new FluidStack(Fluids.WATER, most), IFluidHandler.FluidAction.EXECUTE);
+        if (filled <= 0) return 0;
         sl.gameEvent(p, GameEvent.FLUID_PLACE, pos);
         sl.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.5f, 1.3f);
         Vec3 c = Vec3.atCenterOf(pos);
         sl.sendParticles(ParticleTypes.SPLASH, c.x, c.y + 0.5, c.z, 6, 0.2, 0.05, 0.2, 0.05);
-        return true;
+        return filled;
     }
 
     @Override
@@ -220,6 +381,38 @@ public class VaporBubbleItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
-        lines.add(Component.translatable("item.witchsatelier.vapor_bubble.desc").withStyle(ChatFormatting.GRAY));
+        Charge c = charge(stack);
+        lines.add(Component.translatable(c == null ? "item.witchsatelier.vapor_bubble.desc" : "item.witchsatelier.vapor_bubble.desc_charged")
+                .withStyle(ChatFormatting.GRAY));
+        if (c == null) return;
+        lines.add(Component.translatable("item.witchsatelier.vapor_bubble.water", buckets(c.water()), buckets(c.capacity()))
+                .withStyle(c.water() > 0 ? ChatFormatting.AQUA : ChatFormatting.DARK_GRAY));
+        if (stack.isDamaged())
+            lines.add(Component.translatable("item.witchsatelier.vapor_bubble.wear", stack.getMaxDamage() - stack.getDamageValue(), stack.getMaxDamage())
+                    .withStyle(ChatFormatting.DARK_GRAY));
+    }
+
+    /** Millibuckets as buckets, to a tenth. */
+    private static String buckets(int mb) {
+        double b = Math.floor(mb / 100.0) / 10.0;
+        return b == Math.rint(b) ? String.valueOf((int) b) : String.valueOf(b);
+    }
+
+    // while it holds a charge, the bar under the item shows its water (its wear is in the tooltip)
+    @Override
+    public boolean isBarVisible(ItemStack stack) {
+        return charge(stack) != null || super.isBarVisible(stack);
+    }
+
+    @Override
+    public int getBarWidth(ItemStack stack) {
+        Charge c = charge(stack);
+        if (c == null) return super.getBarWidth(stack);
+        return Math.round(13f * c.water() / Math.max(1, c.capacity()));
+    }
+
+    @Override
+    public int getBarColor(ItemStack stack) {
+        return charge(stack) == null ? super.getBarColor(stack) : 0x4FA8FF;
     }
 }

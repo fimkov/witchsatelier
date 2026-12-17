@@ -850,6 +850,7 @@ public final class VisualCheck {
         SHOTS.addAll(BrimhatShots.shots());
         SHOTS.addAll(StrangerShots.shots());
         SHOTS.addAll(ShowcaseShots.shots());
+        SHOTS.addAll(Wa201Shots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);

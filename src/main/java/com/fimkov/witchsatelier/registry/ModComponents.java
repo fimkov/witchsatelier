@@ -104,5 +104,13 @@ public final class ModComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> MIRROR_STRUCK =
             COMPONENTS.registerComponentType("mirror_struck", b -> b.persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL));
 
+    /**
+     * The water a Vapor Bubble holds, in millibuckets, and how much it can hold, while the server has it hold a limited
+     * charge (vaporBubbleNeedsCharge). Absent, its water never runs out.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.fimkov.witchsatelier.item.artifact.VaporBubbleItem.Charge>> VAPOR_CHARGE =
+            COMPONENTS.registerComponentType("vapor_charge", b -> b.persistent(com.fimkov.witchsatelier.item.artifact.VaporBubbleItem.Charge.CODEC)
+                    .networkSynchronized(com.fimkov.witchsatelier.item.artifact.VaporBubbleItem.Charge.STREAM_CODEC));
+
     private ModComponents() {}
 }

@@ -22,6 +22,11 @@ public final class ServerConfig {
     public static final ModConfigSpec.DoubleValue STRANGER_CHANCE;
     public static final ModConfigSpec.BooleanValue STRANGER_NEAR_VILLAGES;
 
+    // WA 2.0.1: combat circles, the Tidal Ring's flood and the Vapor Bubble's charge
+    public static final ModConfigSpec.BooleanValue COMBAT_LIMITS, VAPOR_BUBBLE_NEEDS_CHARGE;
+    public static final ModConfigSpec.IntValue COMBAT_DURATION_SECONDS, COMBAT_COOLDOWN_SECONDS, FLOOD_RADIUS, FLOOD_BLOCKS,
+            VAPOR_BUBBLE_BUCKETS;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
@@ -76,6 +81,28 @@ public final class ServerConfig {
                 .define("onlyNearVillages", true);
         STRANGER_VISIT_SECONDS = builder.comment("How long the Stranger stays after a natural visit, in seconds.")
                 .defineInRange("visitDurationSeconds", 1200, 30, 7200);
+        builder.pop();
+
+        // WA 2.0.1: combat circles, the Tidal Ring's flood and the Vapor Bubble's charge
+        builder.push("combat");
+        COMBAT_LIMITS = builder.comment("Whether lasting combat glyphs on blocks, plates and gear rest between bursts. Utility glyphs (light, windows, lifts, water) always run while whole.")
+                .define("combatLimits", true);
+        COMBAT_DURATION_SECONDS = builder.comment("How long a lasting combat glyph works before it rests, in seconds.")
+                .defineInRange("combatDurationSeconds", 20, 1, 3600);
+        COMBAT_COOLDOWN_SECONDS = builder.comment("How long a combat glyph rests (dimmed) before it works again, in seconds.")
+                .defineInRange("combatCooldownSeconds", 40, 0, 3600);
+        builder.pop();
+        builder.push("tidalRing");
+        FLOOD_RADIUS = builder.comment("How far, in blocks, the water a Tidal Ring pours may spread from it. Zero turns the flood off: the ring only sends out waves.")
+                .defineInRange("floodRadius", 16, 0, 64);
+        FLOOD_BLOCKS = builder.comment("The most water source blocks one Tidal Ring pours.")
+                .defineInRange("floodBlocks", 768, 1, 8192);
+        builder.pop();
+        builder.push("vaporBubble");
+        VAPOR_BUBBLE_NEEDS_CHARGE = builder.comment("Whether the Vapor Bubble holds a limited charge of water, refilled by holding it open over a lit Water glyph. Off, its water never runs out.")
+                .define("vaporBubbleNeedsCharge", false);
+        VAPOR_BUBBLE_BUCKETS = builder.comment("How many buckets of water a charged Vapor Bubble holds.")
+                .defineInRange("vaporBubbleBuckets", 16, 1, 256);
         builder.pop();
 
         SPEC = builder.build();

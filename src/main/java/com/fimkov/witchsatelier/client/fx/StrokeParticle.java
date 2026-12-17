@@ -628,8 +628,11 @@ public class StrokeParticle extends Particle {
             }
             case DROP -> {
                 if (onGround) {
+                    // only a warm drop (an ember of fire rain) lights a small flame where it lands; every tinted water
+                    // drop (a spell's droplets and spray) splashes like a plain one. Before 2.0.1 any tinted drop lit a
+                    // flame, so a Tidal Ring's spray seemed to throw fire about.
                     if (DrawnFx.drawn())
-                        level.addParticle(tint == -1 ? Drawn.only(ModParticles.CEL_SPLASH, -1, 0.5f) : Drawn.only(ModParticles.CEL_FLAME, -1, 0.45f),
+                        level.addParticle(warm(tint) ? Drawn.only(ModParticles.CEL_FLAME, -1, 0.45f) : Drawn.only(ModParticles.CEL_SPLASH, -1, 0.5f),
                                 x, y + 0.05, z, 0, 0, 0);
                     remove();
                     return;
@@ -638,6 +641,11 @@ public class StrokeParticle extends Particle {
             default -> {}
         }
         if (follow) orientDrop();
+    }
+
+    /** Whether a drop's tint is warm (red well over blue): an ember, not water. */
+    static boolean warm(int argb) {
+        return argb != -1 && ((argb >> 16) & 0xFF) > (argb & 0xFF) + 24;
     }
 
     @Override
