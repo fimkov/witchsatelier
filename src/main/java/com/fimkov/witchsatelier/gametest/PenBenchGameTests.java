@@ -133,6 +133,35 @@ public final class PenBenchGameTests {
         h.succeed();
     }
 
+    /** A natural branch: its twigs snap off one by one, carving takes its bark off, nothing grows back past it, and the pen keeps all that. */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aBranchKeepsItsBarkAndTwigs(GameTestHelper h) {
+        ServerPlayer p = maker(h, GameType.SURVIVAL);
+        BlockPos at = h.absolutePos(TABLE);
+        p.getInventory().add(new ItemStack(Items.OAK_LOG));
+        p.getInventory().add(new ItemStack(Items.IRON_NUGGET));
+        h.assertTrue(PenMaking.blank(p, at, PenMaking.BRANCH + "oak"), "a branch");
+        PenBenchBlockEntity be = table(h);
+        int all = PenLook.allTwigs("oak"), n = PenLook.twigsOf("oak").size();
+        h.assertTrue(be.branch() && be.untouched() && be.twigs() == all && n >= 2 && n <= 4, "two to four twigs, all on");
+        h.assertTrue(PenMaking.part(p, at, 4, "", 0), "the first twig snaps off");
+        h.assertTrue(!PenMaking.part(p, at, 4, "", 0), "and only once");
+        h.assertTrue(be.twigs() == (all & ~1) && !be.untouched(), "the rest stay");
+        byte[] cut = be.profile();
+        cut[3] = (byte) PenLook.MIN_RADIUS;
+        cut[PenLook.SAMPLES + 3] = (byte) 255;
+        h.assertTrue(PenMaking.whittle(p, at, cut), "carved");
+        h.assertTrue(Byte.toUnsignedInt(be.profile()[PenLook.SAMPLES + 3]) == Byte.toUnsignedInt(PenLook.branchBlank("oak")[PenLook.SAMPLES + 3]), "nothing builds past the bark");
+        PenLook look = be.look();
+        h.assertTrue(!look.barkAt(3) && look.barkAt(4) && look.barkAt(PenLook.SAMPLES + 3), "bark off only where it was cut");
+        h.assertTrue(PenMaking.part(p, at, 0, "iron", 0) && PenMaking.assemble(p, at), "made");
+        ItemStack pen = ItemStack.EMPTY;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (p.getInventory().getItem(i).is(ModItems.INK_PEN.get())) pen = p.getInventory().getItem(i);
+        PenLook made = pen.get(ModComponents.PEN_LOOK.get());
+        h.assertTrue(made != null && made.branch() && made.twigs() == (all & ~1) && !made.barkAt(3) && made.barkAt(4), "the pen is the branch as it was left");
+        h.succeed();
+    }
+
     /** A band fitted at a place along the body keeps it, and a part the maker does not carry is refused. */
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void aBandSitsWhereItIsSlid(GameTestHelper h) {

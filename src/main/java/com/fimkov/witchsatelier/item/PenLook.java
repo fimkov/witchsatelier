@@ -21,7 +21,8 @@ import java.util.List;
  * had a ball end with a hanging tassel and banded fittings; the common ink wand is a tapered wooden body with a metal
  * ferrule. The parts here are those.
  */
-public record PenLook(String wood, byte[] profile, String nib, String band, String end, float bandAt, String dye) {
+public record PenLook(String wood, byte[] profile, String nib, String band, String end, float bandAt, String dye,
+                      boolean branch, int twigs, byte[] bark) {
     /** How many places along the body the whittled shape is kept at, nib end first. */
     public static final int SAMPLES = 24;
     /**
@@ -78,15 +79,54 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
         this(wood, profile, nib, band, end, bandAt, "");
     }
 
+    /** A turned pen. */
+    public PenLook(String wood, byte[] profile, String nib, String band, String end, float bandAt, String dye) {
+        this(wood, profile, nib, band, end, bandAt, dye, false, 0, new byte[0]);
+    }
+
     /** The same pen with another dye on its cord, plume or leather. */
     public PenLook withDye(String dye) {
-        return new PenLook(wood, profile, nib, band, end, bandAt, dye);
+        return new PenLook(wood, profile, nib, band, end, bandAt, dye, branch, twigs, bark);
+    }
+
+    /** The same body as a natural branch, with those of its twigs ({@code twigs}, a bit each) still on and its bark ({@code bark}, a bit a value) where it is not carved. */
+    public PenLook asBranch(int twigs, byte[] bark) {
+        return new PenLook(wood, profile, nib, band, end, bandAt, dye, true, twigs, bark);
+    }
+
+    /** How many bytes the bark mask takes: a bit for each of the profile's values, set where the bark is left. */
+    public static final int BARK_BYTES = VALUES / 8;
+
+    /** Bark all over: an uncarved branch. */
+    public static byte[] allBark() {
+        byte[] b = new byte[BARK_BYTES];
+        Arrays.fill(b, (byte) 0xFF);
+        return b;
+    }
+
+    /** Whether the bark is still on at profile value {@code i} (a branch only). */
+    public boolean barkAt(int i) {
+        return branch && i >= 0 && i < VALUES && (bark[i >> 3] >> (i & 7) & 1) != 0;
+    }
+
+    public boolean twigOn(int i) {
+        return branch && (twigs >> i & 1) != 0;
     }
 
     public PenLook {
-        profile = profile == null || profile.length != VALUES ? blank() : clampProfile(profile);
-        bandAt = Float.isFinite(bandAt) ? Math.clamp(bandAt, 0f, 0.85f) : BAND_AT;
         wood = find(WOODS, wood) != null ? wood : "oak";
+        if (branch) {
+            byte[] cap = branchBlank(wood);
+            profile = profile == null || profile.length != VALUES ? cap : clampProfile(profile);
+            for (int i = 0; i < VALUES; i++) profile[i] = (byte) Math.min(Byte.toUnsignedInt(profile[i]), Byte.toUnsignedInt(cap[i]));
+            bark = bark == null || bark.length != BARK_BYTES ? allBark() : bark.clone();
+            twigs &= (1 << twigsOf(wood).size()) - 1;
+        } else {
+            profile = profile == null || profile.length != VALUES ? blank() : clampProfile(profile);
+            bark = new byte[0];
+            twigs = 0;
+        }
+        bandAt = Float.isFinite(bandAt) ? Math.clamp(bandAt, 0f, 0.85f) : BAND_AT;
         nib = find(NIBS, nib) != null ? nib : "iron";
         band = find(BANDS, band) != null ? band : "none";
         end = find(ENDS, end) != null ? end : "plain";
@@ -116,6 +156,69 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
             per[i] = (byte) Math.round(Math.max(MIN_RADIUS / 255f, r) * 255);
         }
         return round(per);
+    }
+
+    /**
+     * A twig on a natural branch: where it grows from ({@code sample} along the body, on face {@code side}), how many
+     * voxels long it reaches, how steeply it climbs (voxels up for each out), and what is on its tip: "" bare, "leaf",
+     * "needles" or "blossom".
+     */
+    public record Twig(int sample, int side, int length, int rise, String tip) {}
+
+    /** What grows on a wood's twigs: needles on spruce, blossom on cherry, a leaf on the rest. */
+    static String tipOf(String wood) {
+        return switch (wood) {
+            case "spruce" -> "needles";
+            case "cherry" -> "blossom";
+            default -> "leaf";
+        };
+    }
+
+    /** The two to four twigs a branch of that wood comes with, always the same for the same wood. */
+    public static List<Twig> twigsOf(String wood) {
+        java.util.Random r = new java.util.Random(wood.hashCode() * 31L + 7);
+        int n = 2 + r.nextInt(3);
+        List<Twig> out = new ArrayList<>();
+        int lastSide = -1;
+        for (int k = 0; k < n; k++) {
+            // spread up the shaft above the grip, never two on one face in a row
+            int sample = 9 + (k * 13) / n + r.nextInt(3);
+            int side = r.nextInt(SIDES);
+            if (side == lastSide) side = (side + 1 + r.nextInt(SIDES - 1)) % SIDES;
+            lastSide = side;
+            // a leaf or two: the first twig always, one more now and then
+            String tip = k == 0 || (k == 2 && r.nextBoolean()) ? tipOf(wood) : "";
+            out.add(new Twig(Math.min(SAMPLES - 2, sample), side, 3 + r.nextInt(3), 1 + r.nextInt(2), tip));
+        }
+        return out;
+    }
+
+    /** Every twig on: a fresh branch. */
+    public static int allTwigs(String wood) {
+        return (1 << twigsOf(wood).size()) - 1;
+    }
+
+    /**
+     * A natural branch as cut, nib end first: thickest at the grip end and tapering, a little crooked face to face, and
+     * swelling at a knot or two. Bark can be whittled off it but nothing built past it.
+     */
+    public static byte[] branchBlank(String wood) {
+        java.util.Random r = new java.util.Random(wood.hashCode() * 17L + 3);
+        int knotA = 6 + r.nextInt(5), knotB = 14 + r.nextInt(6), knotSideA = r.nextInt(SIDES), knotSideB = r.nextInt(SIDES);
+        float px = r.nextFloat() * 6, pz = r.nextFloat() * 6;
+        byte[] b = new byte[VALUES];
+        for (int i = 0; i < SAMPLES; i++) {
+            float t = i / (float) (SAMPLES - 1);
+            float rad = 0.84f - 0.4f * t;
+            // the branch wanders a little off straight: one face fuller where the other is thinner
+            float wx = 0.26f * (float) Math.sin(t * 4.1f + px), wz = 0.22f * (float) Math.sin(t * 3.3f + pz);
+            float[] side = {rad + wx, rad - wx, rad + wz, rad - wz};
+            // a knot swells one face here and there
+            if (Math.abs(i - knotA) <= 1) side[knotSideA] += 0.3f;
+            if (i == knotB) side[knotSideB] += 0.3f;
+            for (int s = 0; s < SIDES; s++) b[s * SAMPLES + i] = (byte) Math.round(Math.clamp(side[s], MIN_RADIUS / 255f + 0.06f, 1f) * 255);
+        }
+        return b;
     }
 
     /** The log's whole width everywhere: as far as wood can be built up. */
@@ -188,7 +291,10 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
             Codec.STRING.fieldOf("band").forGetter(PenLook::band),
             Codec.STRING.fieldOf("end").forGetter(PenLook::end),
             Codec.FLOAT.optionalFieldOf("band_at", BAND_AT).forGetter(PenLook::bandAt),
-            Codec.STRING.optionalFieldOf("dye", "").forGetter(PenLook::dye)
+            Codec.STRING.optionalFieldOf("dye", "").forGetter(PenLook::dye),
+            Codec.BOOL.optionalFieldOf("branch", false).forGetter(PenLook::branch),
+            Codec.INT.optionalFieldOf("twigs", 0).forGetter(PenLook::twigs),
+            BYTES.optionalFieldOf("bark", new byte[0]).forGetter(PenLook::bark)
     ).apply(i, PenLook::new));
 
     public static final StreamCodec<ByteBuf, byte[]> PROFILE_STREAM = ByteBufCodecs.byteArray(VALUES);
@@ -201,17 +307,38 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
         ByteBufCodecs.stringUtf8(32).encode(buf, l.end);
         buf.writeFloat(l.bandAt);
         ByteBufCodecs.stringUtf8(32).encode(buf, l.dye);
-    }, buf -> new PenLook(ByteBufCodecs.stringUtf8(32).decode(buf), PROFILE_STREAM.decode(buf), ByteBufCodecs.stringUtf8(32).decode(buf),
-            ByteBufCodecs.stringUtf8(32).decode(buf), ByteBufCodecs.stringUtf8(32).decode(buf), buf.readFloat(), ByteBufCodecs.stringUtf8(32).decode(buf)));
+        buf.writeBoolean(l.branch);
+        if (l.branch) {
+            buf.writeByte(l.twigs);
+            buf.writeBytes(l.bark);
+        }
+    }, buf -> {
+        String wood = ByteBufCodecs.stringUtf8(32).decode(buf);
+        byte[] profile = PROFILE_STREAM.decode(buf);
+        String nib = ByteBufCodecs.stringUtf8(32).decode(buf), band = ByteBufCodecs.stringUtf8(32).decode(buf), end = ByteBufCodecs.stringUtf8(32).decode(buf);
+        float at = buf.readFloat();
+        String dye = ByteBufCodecs.stringUtf8(32).decode(buf);
+        boolean branch = buf.readBoolean();
+        int twigs = 0;
+        byte[] bark = new byte[0];
+        if (branch) {
+            twigs = buf.readUnsignedByte();
+            bark = new byte[BARK_BYTES];
+            buf.readBytes(bark);
+        }
+        return new PenLook(wood, profile, nib, band, end, at, dye, branch, twigs, bark);
+    });
 
     @Override
     public boolean equals(Object o) {
         return o instanceof PenLook l && l.wood.equals(wood) && Arrays.equals(l.profile, profile) && l.nib.equals(nib)
-                && l.band.equals(band) && l.end.equals(end) && l.bandAt == bandAt && l.dye.equals(dye);
+                && l.band.equals(band) && l.end.equals(end) && l.bandAt == bandAt && l.dye.equals(dye)
+                && l.branch == branch && l.twigs == twigs && Arrays.equals(l.bark, bark);
     }
 
     @Override
     public int hashCode() {
-        return ((wood.hashCode() * 31 + Arrays.hashCode(profile)) * 31 + nib.hashCode()) * 31 + band.hashCode() * 7 + end.hashCode() + Float.hashCode(bandAt) + dye.hashCode() * 13;
+        return ((wood.hashCode() * 31 + Arrays.hashCode(profile)) * 31 + nib.hashCode()) * 31 + band.hashCode() * 7 + end.hashCode() + Float.hashCode(bandAt) + dye.hashCode() * 13
+                + (branch ? 977 : 0) + twigs * 101 + Arrays.hashCode(bark);
     }
 }

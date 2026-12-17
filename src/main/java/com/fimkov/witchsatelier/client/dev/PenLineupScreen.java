@@ -70,7 +70,7 @@ final class PenLineupScreen extends Screen {
         Lighting.setupFor3DItems();
         for (int i = 0; i < n; i++) {
             Component name = names.get(i);
-            g.drawString(font, name, Math.round(colW * (i + 0.5f) - font.width(name) / 2f), height - 12, i == 0 ? 0xFFD9B46A : 0xFFB8A588, false);
+            g.drawString(font, name, Math.max(2, Math.round(colW * (i + 0.5f) - font.width(name) / 2f)), height - 12, i == 0 ? 0xFFD9B46A : 0xFFB8A588, false);
         }
     }
 }

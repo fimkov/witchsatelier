@@ -48,18 +48,26 @@ public final class PenMaking {
         if (!player.getInventory().add(stack)) player.drop(stack, false);
     }
 
-    /** Puts a blank of that wood in the vise, for a log; an untouched blank already there goes back as its log. */
+    /** The prefix on a blank's wood that asks for a natural branch of it rather than a turned blank. */
+    public static final String BRANCH = "branch/";
+
+    /**
+     * Puts a blank of that wood in the vise, for a log: turned, or a natural branch when the wood is asked for as
+     * {@code "branch/<wood>"}. An untouched blank already there goes back as its log.
+     */
     public static boolean blank(ServerPlayer player, BlockPos pos, String wood) {
         PenBenchBlockEntity be = reachable(player, pos);
+        boolean branch = wood != null && wood.startsWith(BRANCH);
+        if (branch) wood = wood.substring(BRANCH.length());
         PenLook.Part part = PenLook.find(PenLook.WOODS, wood);
         if (be == null || part == null || !has(player, part)) return false;
-        if (be.hasBlank() && be.wood().equals(wood) && be.untouched()) return true;
+        if (be.hasBlank() && be.wood().equals(wood) && be.branch() == branch && be.untouched()) return true;
         if (be.hasBlank() && be.untouched() && !player.getAbilities().instabuild) {
             PenLook.Part old = PenLook.find(PenLook.WOODS, be.wood());
             if (old != null && old.item() != null) give(player, new ItemStack(old.item()));
         }
         take(player, part);
-        be.setBlank(wood);
+        be.setBlank(wood, branch);
         player.serverLevel().playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.8f, 1.1f);
         return true;
     }
@@ -74,7 +82,13 @@ public final class PenMaking {
     /** A part fitted to the blank on the table (0 nib, 1 band, 2 end, 3 a dye), or taken off with an empty id; it is paid for when the pen is put together. */
     public static boolean part(ServerPlayer player, BlockPos pos, int slot, String id, float at) {
         PenBenchBlockEntity be = reachable(player, pos);
-        if (be == null || !be.hasBlank() || slot < 0 || slot > 3 || id == null) return false;
+        if (be == null || !be.hasBlank() || slot < 0 || slot > 4 || id == null) return false;
+        if (slot == 4) {
+            // a twig snapped off a branch, numbered by {@code at}
+            if (!be.snapTwig(Math.round(at))) return false;
+            player.serverLevel().playSound(null, pos, SoundEvents.BAMBOO_BREAK, SoundSource.BLOCKS, 0.5f, 1.7f);
+            return true;
+        }
         if (!id.isEmpty()) {
             PenLook.Part p = PenLook.find(slot == 0 ? PenLook.NIBS : slot == 1 ? PenLook.BANDS : slot == 2 ? PenLook.ENDS : PenLook.DYES, id);
             if (p == null || !has(player, p)) return false;
@@ -106,7 +120,9 @@ public final class PenMaking {
         for (PenLook.Part p : parts) if (!has(player, p)) return false;
         for (PenLook.Part p : parts) take(player, p);
         ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
-        pen.set(ModComponents.PEN_LOOK.get(), new PenLook(be.wood(), be.profile(), nib, band, end, be.bandAt(), d == null ? "" : dye));
+        pen.set(ModComponents.PEN_LOOK.get(), be.look().branch()
+                ? new PenLook(be.wood(), be.profile(), nib, band, end, be.bandAt(), d == null ? "" : dye, true, be.twigs(), be.bark())
+                : new PenLook(be.wood(), be.profile(), nib, band, end, be.bandAt(), d == null ? "" : dye));
         be.setBlank("");
         be.sweep();
         give(player, pen);

@@ -17,6 +17,8 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class PenBenchBlockEntity extends BlockEntity {
     public static final int MAX_SHAVINGS = 48;
+    /** How far under a branch's surface a cut must go to take the bark off there (of 255). */
+    public static final int BARK_GIVE = 6;
 
     private String wood = "";
     private byte[] profile = PenLook.blank();
@@ -24,6 +26,10 @@ public class PenBenchBlockEntity extends BlockEntity {
     /** The parts fitted to the blank so far: a nib ("" for none yet), a band and an end. */
     private String nib = "", band = "none", end = "plain", dye = "";
     private float bandAt = PenLook.BAND_AT;
+    /** A natural branch rather than a turned blank: which of its twigs are still on, and where its bark is left. */
+    private boolean branch;
+    private int twigs;
+    private byte[] bark = new byte[0];
 
     public PenBenchBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.PEN_BENCH_BE.get(), pos, state);
@@ -66,8 +72,29 @@ public class PenBenchBlockEntity extends BlockEntity {
         return dye;
     }
 
+    public boolean branch() {
+        return branch;
+    }
+
+    public int twigs() {
+        return twigs;
+    }
+
+    public byte[] bark() {
+        return bark.clone();
+    }
+
     public PenLook look() {
-        return new PenLook(wood, profile(), nib.isEmpty() ? "iron" : nib, band, end, bandAt, dye);
+        PenLook l = new PenLook(wood, profile(), nib.isEmpty() ? "iron" : nib, band, end, bandAt, dye);
+        return branch ? l.asBranch(twigs, bark) : l;
+    }
+
+    /** Snaps twig {@code i} off a branch; whether it was on. */
+    public boolean snapTwig(int i) {
+        if (!branch || i < 0 || i >= 8 || (twigs >> i & 1) == 0) return false;
+        twigs &= ~(1 << i);
+        sync();
+        return true;
     }
 
     /** Fits a part to the blank, 0 the nib, 1 the band, 2 the end; an empty id takes it off. */
@@ -84,13 +111,22 @@ public class PenBenchBlockEntity extends BlockEntity {
 
     /** Whether the blank is still whole, as it came off the log. */
     public boolean untouched() {
+        if (branch) return java.util.Arrays.equals(profile, PenLook.branchBlank(wood)) && twigs == PenLook.allTwigs(wood);
         return java.util.Arrays.equals(profile, PenLook.blank());
     }
 
     /** A fresh blank of that wood in the vise; empty wood takes the blank out. */
     public void setBlank(String wood) {
+        setBlank(wood, false);
+    }
+
+    /** A fresh blank of that wood, turned or a natural branch with all its twigs and bark. */
+    public void setBlank(String wood, boolean branch) {
         this.wood = wood == null ? "" : wood;
-        this.profile = PenLook.blank();
+        this.branch = branch && !this.wood.isEmpty();
+        this.profile = this.branch ? PenLook.branchBlank(this.wood) : PenLook.blank();
+        this.twigs = this.branch ? PenLook.allTwigs(this.wood) : 0;
+        this.bark = this.branch ? PenLook.allBark() : new byte[0];
         if (this.wood.isEmpty()) {
             nib = "";
             band = "none";
@@ -108,8 +144,14 @@ public class PenBenchBlockEntity extends BlockEntity {
         if (!hasBlank() || next == null || next.length != PenLook.VALUES) return false;
         int removed = 0;
         boolean changed = false;
+        byte[] cap = branch ? PenLook.branchBlank(wood) : null;
         for (int i = 0; i < PenLook.VALUES; i++) {
             int was = Byte.toUnsignedInt(profile[i]), now = Math.max(PenLook.MIN_RADIUS, Byte.toUnsignedInt(next[i]));
+            if (cap != null) {
+                // a branch is only ever carved: nothing grows back past its bark, and where it is cut the bark is gone
+                now = Math.min(now, Byte.toUnsignedInt(cap[i]));
+                if (now < Byte.toUnsignedInt(cap[i]) - BARK_GIVE) bark[i >> 3] &= (byte) ~(1 << (i & 7));
+            }
             if (now != was) changed = true;
             removed += Math.max(0, was - now);
             profile[i] = (byte) now;
@@ -143,6 +185,9 @@ public class PenBenchBlockEntity extends BlockEntity {
         tag.putString("end", end);
         tag.putString("dye", dye);
         tag.putFloat("band_at", bandAt);
+        tag.putBoolean("branch", branch);
+        tag.putInt("twigs", twigs);
+        tag.putByteArray("bark", bark);
     }
 
     @Override
@@ -157,6 +202,10 @@ public class PenBenchBlockEntity extends BlockEntity {
         end = tag.contains("end") ? tag.getString("end") : "plain";
         dye = tag.getString("dye");
         bandAt = tag.contains("band_at") ? tag.getFloat("band_at") : PenLook.BAND_AT;
+        branch = tag.getBoolean("branch");
+        twigs = tag.getInt("twigs");
+        byte[] b = tag.getByteArray("bark");
+        bark = branch ? (b.length == PenLook.BARK_BYTES ? b : PenLook.allBark()) : new byte[0];
     }
 
     @Override

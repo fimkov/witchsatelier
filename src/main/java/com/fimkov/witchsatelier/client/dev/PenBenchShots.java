@@ -60,7 +60,29 @@ final class PenBenchShots {
             // oak, one long taper with no step, no band, a knob
             new PenLook("oak", profile(new float[][]{{0, .7f}, {.15f, .82f}, {1, .36f}}, false), "copper", "none", "plain", .47f, ""),
             // silverwood and gold with a magenta plume
-            new PenLook("silverwood", PenLook.blank(), "gold", "gold", "feather", PenLook.BAND_AT, "magenta")};
+            new PenLook("silverwood", PenLook.blank(), "gold", "gold", "feather", PenLook.BAND_AT, "magenta"),
+            // natural branch wands: the grip carved pale, the bark left above it, a twig or two kept on
+            branch("oak", 0.36f, 0.8f, 0b1101, "iron", "none", "plain", 0),
+            branch("birch", 0.3f, 0.86f, 0b011, "gold", "leather", "plain", 0.02f),
+            branch("cherry", 0.0f, 1f, 0b1111, "gold", "gold", "tassel", 0.4f),
+            branch("spruce", 0.42f, 0.78f, 0b101, "copper", "copper", "plain", 0.42f)};
+
+    /**
+     * A branch wand of that wood: carved down to {@code depth} of its natural width up to {@code carved} along it (the
+     * bark off there), with the twigs in {@code twigs} kept on.
+     */
+    static PenLook branch(String wood, float carved, float depth, int twigs, String nib, String band, String end, float bandAt) {
+        byte[] p = PenLook.branchBlank(wood);
+        byte[] bark = PenLook.allBark();
+        for (int side = 0; side < PenLook.SIDES; side++) for (int i = 0; i < PenLook.SAMPLES; i++) {
+            float t = i / (float) (PenLook.SAMPLES - 1);
+            if (t > carved) continue;
+            int at = side * PenLook.SAMPLES + i;
+            p[at] = (byte) Math.max(PenLook.MIN_RADIUS, Math.round(Byte.toUnsignedInt(p[at]) * depth));
+            bark[at >> 3] &= (byte) ~(1 << (at & 7));
+        }
+        return new PenLook(wood, p, nib, band, end, bandAt, "", true, twigs & PenLook.allTwigs(wood), bark);
+    }
 
 
     /** A round profile through ({@code t}, radius) points, straight between them; {@code flat} flattens the grip on two faces. */
@@ -109,6 +131,7 @@ final class PenBenchShots {
         out.add(new VisualCheck.Shot("penbench_open", 30, l -> stageTable(l, 1), EYE, 180, 40, true, 130, null));
         out.add(new VisualCheck.Shot("penbench_rotate", 30, l -> stageTable(l, 2), EYE, 180, 40, true, 200, null));
         out.add(new VisualCheck.Shot("penbench_shape", 30, l -> stageTable(l, 0), EYE, 180, 40, true, 420, null));
+        out.add(new VisualCheck.Shot("penbench_branch", 30, l -> stageTable(l, 0), EYE, 180, 40, true, 400, null));
         out.add(new VisualCheck.Shot("penbench_parts", 30, l -> stageTable(l, 1), EYE, 180, 40, true, 360, null));
         out.add(new VisualCheck.Shot("penbench_finish", 30, l -> stageTable(l, 2), EYE, 180, 40, true, 150, null));
         for (int i = 0; i <= LOOKS.length; i++) {
@@ -290,6 +313,56 @@ final class PenBenchShots {
         }
     }
 
+    /** Branch chosen and an oak branch set; its grip carved pale; two twigs snapped off; a nib fitted. */
+    private static void branchTick(Minecraft mc, int t) {
+        PenBenchScreen s = open(mc, t, 4);
+        if (s == null) return;
+        float[] c = s.debugCentre();
+        float[] choice = s.debugBodyChoice(1), wood = s.debugWood("oak");
+        if (t == 8) s.debugMouse(c[0], c[1]);
+        if (t > 8 && t <= 22) glide(s, t, 8, 22, c, choice);
+        if (t == 26) {
+            s.mouseClicked(choice[0], choice[1], 0);
+            s.mouseReleased(choice[0], choice[1], 0);
+        }
+        if (t > 30 && t <= 42) glide(s, t, 30, 42, choice, wood);
+        if (t == 46) {
+            s.mouseClicked(wood[0], wood[1], 0);
+            s.mouseReleased(wood[0], wood[1], 0);
+        }
+        if (t == 70) s.debugTurn(new Quaternionf().rotateX(0.42f).rotateZ((float) Math.toRadians(-90)));
+        // the grip carved round: the bark comes off pale
+        if (t >= 90 && t <= 170) {
+            float e = smooth((t - 90) / 80f);
+            float[] at = s.debugBody(0.04f + 0.3f * (float) Math.sin(e * Math.PI * 1.5f) * (float) Math.sin(e * Math.PI * 1.5f), 2);
+            s.debugMouse(at[0], at[1]);
+            if (t == 90) s.mouseClicked(at[0], at[1], 0);
+            if (t == 170) s.mouseReleased(at[0], at[1], 0);
+        }
+        // two twigs snapped off, the hand over each a moment first
+        int[] snapAt = {210, 270};
+        int[] which = {1, 2};
+        for (int q = 0; q < 2; q++) {
+            int a = snapAt[q];
+            float[] tw = s.debugTwig(which[q]);
+            if (t > a - 24 && t < a && tw != null) {
+                float[] from = q == 0 ? s.debugBody(0.3f, 2) : new float[]{c[0], c[1] - 30};
+                glide(s, t, a - 24, a - 6, from, tw);
+            }
+            if (t == a && tw != null) {
+                s.mouseClicked(tw[0], tw[1], 0);
+                s.mouseReleased(tw[0], tw[1], 0);
+            }
+        }
+        // a slow turn to see what is left
+        if (t == 310) {
+            s.debugMouse(c[0] - 40, c[1] + 40);
+            s.mouseClicked(c[0] - 40, c[1] + 40, 1);
+        }
+        if (t > 310 && t <= 360) s.debugMouse(c[0] - 40 + (t - 310) * 1.6f, c[1] + 40);
+        if (t == 361) s.mouseReleased(c[0] + 40, c[1] + 40, 1);
+    }
+
     /** A nib, a band and a feather dragged on; the band slid down; the feather dragged off and a tassel fitted. */
     private static void partsTick(Minecraft mc, int t) {
         PenBenchScreen s = open(mc, t, 4);
@@ -364,6 +437,7 @@ final class PenBenchShots {
             case "penbench_rotate" -> rotateTick(mc, filmTick);
             case "penbench_shape" -> shapeTick(mc, filmTick);
             case "penbench_parts" -> partsTick(mc, filmTick);
+            case "penbench_branch" -> branchTick(mc, filmTick);
             case "penbench_finish" -> finishTick(mc, filmTick);
             case "penbench_lineup", "penbench_turntable" -> {
                 if (!(mc.screen instanceof PenLineupScreen)) {
