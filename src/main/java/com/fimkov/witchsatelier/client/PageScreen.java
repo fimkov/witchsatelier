@@ -12,6 +12,7 @@ import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.glyph.recognize.ImaginedRing;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
+import com.fimkov.witchsatelier.glyph.page.GlyphStamp;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
@@ -367,6 +368,7 @@ public class PageScreen extends Screen {
             DrawSurface.inkLine(vc, m, cur, count, cx, cy, r, w * strokeWidth / 100f, inkColor(ClientDrawing.inkOf(pen())), paper);
             if (inkOverlap != null) inkOverlap.add(cur, count);
         }
+        if (stamping() && !GlyphPicker.over(mouseX, mouseY)) renderStampGhost(vc, m, cx, cy, r, w);
         g.flush();
         g.pose().popPose();
         // a book only read is held by both lower corners, under the text and the glyph, as at the chest
@@ -391,6 +393,54 @@ public class PageScreen extends Screen {
         renderFlip(g, k, cx, cy, r);
         if (reading()) renderReadingHint(g, cy, r, up);
         g.pose().popPose();
+        if (pickerShown()) {
+            GlyphPicker.render(g, font, mouseX, mouseY, height);
+            // the glyph's name stays up while it is on the pen, through each click that stamps it
+            BlockStamp.bar(stampBar, g, width, height, GlyphPicker.chosen(), true);
+        }
+    }
+
+    // ---- the creative glyph stamp (see GlyphPicker) ---------------------------------------------------------------
+
+    /** The picker shows in creative mode on anything drawn on here, never on a book only read. */
+    private boolean pickerShown() {
+        PageKind k = kind();
+        return k != null && !k.readOnly() && GlyphPicker.available() && !closing();
+    }
+
+    private final HintBar stampBar = new HintBar();
+
+    private boolean stamping() {
+        return pickerShown() && GlyphPicker.chosen() != null && !erasing && !drawing;
+    }
+
+    /** Where a stamp under the cursor would be centred, in page units: kept near enough the page for the server to take it. */
+    private float[] stampAt() {
+        float[] at = toPage(mouseX, mouseY);
+        at[0] = Mth.clamp(at[0], -1.5f, 1.5f);
+        at[1] = Mth.clamp(at[1], -1.5f, 1.5f);
+        return at;
+    }
+
+    /** The chosen glyph under the cursor, faint, as it will be stamped. */
+    private void renderStampGhost(VertexConsumer vc, Matrix4f m, float cx, float cy, float r, float w) {
+        float[] at = stampAt();
+        int ink = inkColor(ClientDrawing.inkOf(pen())) & 0xFFFFFF;
+        float pulse = 0.8f + 0.2f * (float) Math.sin(Util.getMillis() / 400.0);
+        for (float[] st : GlyphStamp.placed(GlyphPicker.chosen(), at[0], at[1], GlyphPicker.pageScale, Math.PI / 2 + GlyphPicker.pageTurn))
+            line(vc, m, st, st.length / 2, cx, cy, r, w * BrushSize.width() / 100f, (int) (0x90 * pulse) << 24 | ink, 1f);
+    }
+
+    private void stamp() {
+        var player = Minecraft.getInstance().player;
+        if (pen().isEmpty()) {
+            player.displayClientMessage(Component.translatable("screen.witchsatelier.page.no_pen"), true);
+            return;
+        }
+        float[] at = stampAt();
+        PacketDistributor.sendToServer(new Payloads.StampPage(hand, page, java.util.Optional.ofNullable(sheet), GlyphPicker.chosen().name(),
+                at[0], at[1], GlyphPicker.pageScale, (float) (Math.PI / 2 + GlyphPicker.pageTurn), BrushSize.width()));
+        player.playNotifySound(SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.6f, 1.2f);
     }
 
     /**
@@ -941,6 +991,12 @@ public class PageScreen extends Screen {
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         if (closing()) return true;
+        if (pickerShown() && GlyphPicker.click(x, y, button)) return true;
+        if (stamping()) {
+            if (button == 0) stamp();
+            else if (button == 1) GlyphPicker.disarm();
+            return true;
+        }
         if (guideButton && x >= guideRect[0] && x < guideRect[2] && y >= guideRect[1] && y < guideRect[3]) {
             toggleGuide();
             return true;
@@ -1047,6 +1103,12 @@ public class PageScreen extends Screen {
         if (closing()) return true;
         if (naming != null) keepName();
         if (sy == 0) return true;
+        if (pickerShown() && GlyphPicker.scroll(x, y, sy)) return true;
+        if (stamping()) {
+            if (hasControlDown()) GlyphPicker.pageTurn = GlyphPicker.turned(GlyphPicker.pageTurn, sy);
+            else GlyphPicker.sizePage(sy);
+            return true;
+        }
         PageKind k = kind();
         boolean editable = k != null && !k.readOnly();
         if (erasing || hasShiftDown() && editable && k.erasable && !pen().isEmpty()) {
@@ -1068,6 +1130,10 @@ public class PageScreen extends Screen {
             if (key == GLFW.GLFW_KEY_ESCAPE) naming = null;
             else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) keepName();
             else if (key == GLFW.GLFW_KEY_BACKSPACE && !naming.isEmpty()) naming = naming.substring(0, naming.length() - 1);
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_ESCAPE && stamping()) {
+            GlyphPicker.disarm();
             return true;
         }
         if (key == GLFW.GLFW_KEY_H && guideButton) {
@@ -1183,6 +1249,8 @@ public class PageScreen extends Screen {
         // a book only read takes no pen: the cursor stays the plain arrow and no hand follows it
         if (k == null || k.readOnly()) return;
         float press = drawing ? 1.5f : 0f;
+        // the arm goes down out of the way of the stamp's ghost and the picker's list
+        DrawArms.tuck(pickerShown() && (GlyphPicker.chosen() != null || GlyphPicker.open));
         DrawArms.pen(g, pen, mouseX + press, mouseY + press, drawing, lean, shown(), width, height, inkOverlap);
     }
 
@@ -1302,6 +1370,12 @@ public class PageScreen extends Screen {
     }
 
     private int debugMouseX = -1, debugMouseY;
+
+    /** Puts the cursor at a screen pixel, for the visual check's films. */
+    public void debugMouse(int x, int y) {
+        debugMouseX = x;
+        debugMouseY = y;
+    }
 
     /** Rubs along a path given in page units, as a right-drag does, and keeps the brush down at its end, for the visual check. */
     public static void debugRubRadius(float r) {

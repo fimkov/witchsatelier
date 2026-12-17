@@ -193,10 +193,29 @@ public final class GlyphService {
     }
 
     public static boolean handleDraw(ServerPlayer player, SurfacePlane plane, double[] uv, int width) {
+        return draw(player, plane, List.of(uv), width, false, REACH);
+    }
+
+    /**
+     * A creative player's stamp of a whole glyph (see {@link com.fimkov.witchsatelier.glyph.page.GlyphStamp}): its strokes
+     * go down as hand-drawn ones do, the same checks and ink, but all at once and read once, so the glyph is read whole
+     * and not as the ring alone. A stamp is not held to the hand's pace, and its far edge may lie past arm's reach by
+     * {@code reach}. Whether anything was drawn.
+     */
+    public static boolean handleStamp(ServerPlayer player, SurfacePlane plane, List<double[]> strokes, int width, double reach) {
+        return draw(player, plane, strokes, width, true, reach);
+    }
+
+    private static boolean draw(ServerPlayer player, SurfacePlane plane, List<double[]> strokes, int width, boolean stamp, double reach) {
         ServerLevel level = player.serverLevel();
         InkSupply supply = InkSupply.of(player);
-        if (supply == null || uv.length < 2 || uv.length % 2 != 0 || player.isSpectator() || !player.mayBuild()) return false;
-        if (!withinBudget(player, uv.length / 2)) return false;
+        if (supply == null || strokes.isEmpty() || player.isSpectator() || !player.mayBuild()) return false;
+        int points = 0;
+        for (double[] uv : strokes) {
+            if (uv.length < 2 || uv.length % 2 != 0) return false;
+            points += uv.length / 2;
+        }
+        if (!stamp && !withinBudget(player, points)) return false;
         if (Underwater.refuses(player)) return false;
         InkType ink = supply.ink;
         if (ink == InkType.BLOOD) Taboo.add(player, 1);
@@ -209,38 +228,47 @@ public final class GlyphService {
         Witnesses.saw(player);
 
         List<double[]> pieces = new ArrayList<>();
-        List<Double> cur = new ArrayList<>();
-        if (!Double.isFinite(uv[0]) || !Double.isFinite(uv[1])) return false;
-        Vec3 eye = eyeFor(level, plane, uv[0], uv[1], player);
         Map<BlockPos, Boolean> allowed = new HashMap<>();
         double spent = 0;
-        for (int i = 0; i + 1 < uv.length; i += 2) {
-            double u = uv[i], v = uv[i + 1];
-            if (!Double.isFinite(u) || !Double.isFinite(v)) continue;
-            boolean ok = plane.toWorld(u, v, 0).distanceTo(eye) <= REACH && isDrawable(level, plane, u, v)
-                    && allowed.computeIfAbsent(plane.blockAt(u, v), pos -> com.fimkov.witchsatelier.util.Claims.mayMark(player, level, pos));
-            double seg = 0;
-            if (ok && !cur.isEmpty()) {
-                int n = cur.size();
-                seg = Math.hypot(u - cur.get(n - 2), v - cur.get(n - 1));
-                if (seg > 1.5) ok = false;
-                else if (seg < 1e-4) continue;
+        boolean dry = false;
+        for (double[] uv : strokes) {
+            if (dry) break;
+            List<double[]> mine = new ArrayList<>();
+            List<Double> cur = new ArrayList<>();
+            if (!Double.isFinite(uv[0]) || !Double.isFinite(uv[1])) return false;
+            Vec3 eye = eyeFor(level, plane, uv[0], uv[1], player);
+            for (int i = 0; i + 1 < uv.length; i += 2) {
+                double u = uv[i], v = uv[i + 1];
+                if (!Double.isFinite(u) || !Double.isFinite(v)) continue;
+                boolean ok = plane.toWorld(u, v, 0).distanceTo(eye) <= reach && isDrawable(level, plane, u, v)
+                        && allowed.computeIfAbsent(plane.blockAt(u, v), pos -> com.fimkov.witchsatelier.util.Claims.mayMark(player, level, pos));
+                double seg = 0;
+                if (ok && !cur.isEmpty()) {
+                    int n = cur.size();
+                    seg = Math.hypot(u - cur.get(n - 2), v - cur.get(n - 1));
+                    if (seg > 1.5) ok = false;
+                    else if (seg < 1e-4) continue;
+                }
+                if ((spent + seg) * INK_PER_BLOCK > inkLeft) {
+                    player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
+                    dry = true;
+                    break;
+                }
+                if (ok) {
+                    spent += seg;
+                    cur.add(u);
+                    cur.add(v);
+                } else if (!cur.isEmpty()) {
+                    mine.add(toArray(cur));
+                    cur.clear();
+                }
             }
-            if ((spent + seg) * INK_PER_BLOCK > inkLeft) {
-                player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
-                break;
-            }
-            if (ok) {
-                spent += seg;
-                cur.add(u);
-                cur.add(v);
-            } else if (!cur.isEmpty()) {
-                pieces.add(toArray(cur));
-                cur.clear();
-            }
+            if (!cur.isEmpty()) mine.add(toArray(cur));
+            // a hand's stroke broken into more pieces than a line could be is refused; a stamp's many strokes are read by their foci
+            if (!stamp && mine.size() > MAX_PIECES) return false;
+            pieces.addAll(mine);
         }
-        if (!cur.isEmpty()) pieces.add(toArray(cur));
-        if (pieces.isEmpty() || pieces.size() > MAX_PIECES) return false;
+        if (pieces.isEmpty()) return false;
 
         supply.consume(Math.max(pieces.size(), (int) Math.ceil(spent * INK_PER_BLOCK)));
 

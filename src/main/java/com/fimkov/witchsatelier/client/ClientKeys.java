@@ -22,11 +22,16 @@ public final class ClientKeys {
     public static final KeyMapping QUIRE_MENU = new KeyMapping("key.witchsatelier.quire_menu",
             InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, "key.categories.witchsatelier");
 
+    /** Creative mode only: opens the glyph picker with a pen in hand, or puts a picked glyph away (see {@link BlockStamp}). */
+    public static final KeyMapping GLYPH_PICKER = new KeyMapping("key.witchsatelier.glyph_picker",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, "key.categories.witchsatelier");
+
     private ClientKeys() {}
 
     static void register(RegisterKeyMappingsEvent e) {
         e.register(CLOSE_RING);
         e.register(QUIRE_MENU);
+        e.register(GLYPH_PICKER);
     }
 
     private static boolean jumpWasDown;
@@ -37,6 +42,8 @@ public final class ClientKeys {
         while (CLOSE_RING.consumeClick()) {
             if (mc.player != null) PacketDistributor.sendToServer(new Payloads.QuickClose());
         }
+
+        while (GLYPH_PICKER.consumeClick()) BlockStamp.key();
 
         while (QUIRE_MENU.consumeClick()) {
             InteractionHand quire = QuireMenuScreen.quireHand();

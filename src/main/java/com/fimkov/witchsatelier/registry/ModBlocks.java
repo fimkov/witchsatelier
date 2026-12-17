@@ -122,5 +122,11 @@ public final class ModBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DrawingSheetBlockEntity>> DRAWING_SHEET_BE =
             BLOCK_ENTITIES.register("drawing_sheet", () -> BlockEntityType.Builder.of(DrawingSheetBlockEntity::new, DRAWING_SHEET.get()).build(null));
 
+    public static final DeferredBlock<com.fimkov.witchsatelier.block.PenBenchBlock> PEN_BENCH = BLOCKS.registerBlock("pen_bench",
+            com.fimkov.witchsatelier.block.PenBenchBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.5f)
+                    .sound(SoundType.WOOD).noOcclusion().ignitedByLava().lightLevel(st -> 7));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.PenBenchBlockEntity>> PEN_BENCH_BE =
+            BLOCK_ENTITIES.register("pen_bench", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.PenBenchBlockEntity::new, PEN_BENCH.get()).build(null));
+
     private ModBlocks() {}
 }

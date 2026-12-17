@@ -75,25 +75,41 @@ public final class SheetService {
     }
 
     public static boolean handleStroke(ServerPlayer player, BlockPos pos, float[] pts, int width) {
+        return lay(player, pos, List.of(pts), width);
+    }
+
+    /** A creative player's stamp of a whole glyph on the sheet, laid as drawn strokes are (see {@link GlyphStamp}). */
+    public static boolean handleStamp(ServerPlayer player, BlockPos pos, List<float[]> strokes, int width) {
+        return lay(player, pos, strokes, width);
+    }
+
+    private static boolean lay(ServerPlayer player, BlockPos pos, List<float[]> strokes, int width) {
         DrawingSheetBlockEntity sheet = writable(player, pos);
         InkSupply supply = InkSupply.forPage(player);
-        if (sheet == null || supply == null || pts.length < 2 || pts.length % 2 != 0) return false;
-        double len = PageService.strokeLength(pts);
-        if (len < 0) return false;
+        if (sheet == null || supply == null || strokes.isEmpty()) return false;
+        int points = 0, cost = 0;
+        for (float[] pts : strokes) {
+            if (pts.length < 2 || pts.length % 2 != 0) return false;
+            double len = PageService.strokeLength(pts);
+            if (len < 0) return false;
+            points += pts.length / 2;
+            cost += Math.max(1, (int) Math.ceil(len * PageKind.SHEET.scale * GlyphService.INK_PER_BLOCK));
+        }
         Page before = sheet.page();
-        if (PageService.pageFull(before, pts.length / 2)) {
+        if (PageService.pageFull(before, points)) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.page_full"), true);
             return false;
         }
-        int cost = Math.max(1, (int) Math.ceil(len * PageKind.SHEET.scale * GlyphService.INK_PER_BLOCK));
         if (cost > supply.available()) {
             player.displayClientMessage(Component.translatable("message.witchsatelier.pen_dry"), true);
             return false;
         }
         Witnesses.saw(player);
         supply.consume(cost);
-        if (supply.ink == InkType.BLOOD) Taboo.add(player, 1);
-        sheet.draw(before.with(new PageStroke(pts, supply.ink, width)));
+        if (supply.ink == InkType.BLOOD) Taboo.add(player, strokes.size());
+        Page after = before;
+        for (float[] pts : strokes) after = after.with(new PageStroke(pts, supply.ink, width));
+        sheet.draw(after);
         return true;
     }
 

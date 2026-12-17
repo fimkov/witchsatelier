@@ -46,6 +46,7 @@ public final class GlyphRenderer {
         UUID me = mc.player != null ? mc.player.getUUID() : null;
 
         TraceGuide.render(vc, pose, cam, w);
+        BlockStamp.render(vc, pose, cam, w);
         // the view is the eye's own (in a Windowway's view pass too, whose eye and view go together)
         view = cam.equals(e.getCamera().getPosition()) ? e.getFrustum() : null;
         // in the eye's own view, kept ink is drawn from the graphics card (not in Iris's shadow map); elsewhere it is

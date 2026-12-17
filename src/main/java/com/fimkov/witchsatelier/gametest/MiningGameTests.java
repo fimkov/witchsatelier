@@ -71,15 +71,20 @@ public final class MiningGameTests {
                 .signs(SignType.CRUSH, 2, Orientation.OUTWARD, r * 0.34, 90);
     }
 
+    /** The ground these tests work on (an 11 by 11 floor and what stands on it), with a margin: not a neighbouring test's. */
+    private static AABB area(GameTestHelper h) {
+        return new AABB(Vec3.atLowerCornerOf(h.absolutePos(BlockPos.ZERO)), Vec3.atLowerCornerOf(h.absolutePos(new BlockPos(11, 7, 11)))).inflate(2);
+    }
+
     private static int count(GameTestHelper h, Item item) {
-        AABB box = new AABB(h.absolutePos(BlockPos.ZERO)).inflate(14);
+        AABB box = area(h);
         int n = 0;
         for (ItemEntity e : h.getLevel().getEntitiesOfClass(ItemEntity.class, box)) if (e.getItem().is(item)) n += e.getItem().getCount();
         return n;
     }
 
     private static void clearItems(GameTestHelper h) {
-        AABB box = new AABB(h.absolutePos(BlockPos.ZERO)).inflate(14);
+        AABB box = area(h);
         for (ItemEntity e : h.getLevel().getEntitiesOfClass(ItemEntity.class, box)) e.discard();
     }
 

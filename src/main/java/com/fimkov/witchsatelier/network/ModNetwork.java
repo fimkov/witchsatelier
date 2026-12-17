@@ -61,8 +61,8 @@ public final class ModNetwork {
         // 5: block strokes, previews and saved ink sent to clients carry their width.
         // 6: book offers and answers for the Stranger.
         // 7: an unanswered Stranger offer can close without being counted as a permanent refusal.
-        // 8: no Stranger offers any more: the book is handed over in the scene itself.
-        PayloadRegistrar r = event.registrar("8");
+        // 9: no Stranger offers any more (the book is handed over in the scene); creative glyph stamps; the pen-maker's table.
+        PayloadRegistrar r = event.registrar("9");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());
@@ -119,6 +119,26 @@ public final class ModNetwork {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean took = SheetService.handleRub(sp, p.pos(), p.path(), p.radius());
             Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.path()), took ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));
+        });
+        r.playToServer(Payloads.StampPage.TYPE, Payloads.StampPage.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.glyph.page.GlyphStamp.stampPage(sp, p.hand(), p.page(),
+                    p.sheet().orElse(null), p.glyph(), p.x(), p.y(), p.scale(), p.turn(), p.width());
+        });
+        r.playToServer(Payloads.StampBlock.TYPE, Payloads.StampBlock.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.glyph.page.GlyphStamp.stampBlock(sp, p.plane(), p.u(), p.v(),
+                    p.turn(), p.scale(), p.glyph(), p.width());
+        });
+        r.playToServer(Payloads.PenBlank.TYPE, Payloads.PenBlank.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.blank(sp, p.pos(), p.wood());
+        });
+        r.playToServer(Payloads.PenWhittle.TYPE, Payloads.PenWhittle.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.whittle(sp, p.pos(), p.profile());
+        });
+        r.playToServer(Payloads.PenPart.TYPE, Payloads.PenPart.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.part(sp, p.pos(), p.slot(), p.id(), p.at());
+        });
+        r.playToServer(Payloads.PenAssemble.TYPE, Payloads.PenAssemble.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.assemble(sp, p.pos());
         });
         r.playToServer(Payloads.QuireCast.TYPE, Payloads.QuireCast.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuireCast(sp, p.page());
