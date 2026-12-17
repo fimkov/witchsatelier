@@ -51,8 +51,8 @@ final class StrangerShots {
         out.add(new VisualCheck.Shot("stranger_stall_back", 50, StrangerShots::stall, new Vec3(0.5, GROUND + 1.5, -3.6), 0, 18, false));
         out.add(new VisualCheck.Shot("stranger_pen_held", 40, StrangerShots::penKit, new Vec3(0.5, GROUND + 1.62, 6.5), 180, -5, true));
 
-        out.add(film("scene_eye", new Vec3(0.5, GROUND + 1.62, 5.4), 180, 14, StrangerEntity.FETCH_END + 82, StrangerShots::sceneEye));
-        out.add(film("scene_side", new Vec3(5.4, GROUND + 1.25, 1.7), 90, 8, StrangerEntity.FETCH_END + 82, StrangerShots::sceneSide));
+        out.add(film("scene_eye", new Vec3(0.5, GROUND + 1.62, 5.4), 180, 14, StrangerEntity.GIVE_AT + 70, StrangerShots::sceneEye));
+        out.add(film("scene_side", new Vec3(5.4, GROUND + 1.25, 1.7), 90, 8, StrangerEntity.GIVE_AT + 70, StrangerShots::sceneSide));
         out.add(film("offer", new Vec3(1.9, GROUND + 1.0, 2.7), 145, 10, 110, StrangerShots::offer));
         out.add(film("return", new Vec3(1.9, GROUND + 1.0, 2.7), 145, 10, 100, StrangerShots::giveBack));
         out.add(film("sit", new Vec3(2.2, GROUND + 1.2, 3.4), 147, 6, 80, StrangerShots::sit));
@@ -208,30 +208,71 @@ final class StrangerShots {
     }
 
     /**
-     * From the visitor's eyes: walking up to the stall, the Stranger looks up and calls, the ground about the feet
-     * lights up, a book comes out of the trunk and is held out; asked for during the showing, it is handed over.
+     * From the visitor's eyes: walking up to the stall, the scene takes over (StrangerShow directs the camera and the
+     * steps): the call, the talk of magic, the lit stones, the book held out with the pen and handed over.
      */
     private static Beat sceneEye(int t, Beat b) {
         if (t == 1) return new Beat(0.5, 0.5, 0, Beat.SEATED);
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            // the visitor's walk up, and two small steps on the lit ground
-            double v = t < 30 ? -0.055 : t >= 56 && t < 62 ? -0.04 : t >= 76 && t < 82 ? 0.04 : 0;
-            mc.player.setDeltaMovement(0, 0, v);
-            // The real encounter camera handles the glance down and back up from here.
+            if (t < 30) mc.player.setDeltaMovement(0, 0, -0.055);
             if (actor != null && t == 2) actor.setShowTarget(mc.player);
         }
-        int ev = t == 30 ? Beat.SHOW : t == 30 + StrangerEntity.FETCH_END ? Beat.GIFT : Beat.NONE;
+        int ev = t == 30 ? Beat.SHOW : t == 30 + StrangerEntity.GIVE_AT ? Beat.GIFT : Beat.NONE;
         return b.with(ev).look(0, -18);
     }
 
-    /** From the side: a stand-in visitor walks up, is shown the magic stepping on the lit ground, and takes the book. */
+    /** From the side: a stand-in visitor walks up, steps onto the lit stones, and is handed the book and the pen. */
     static Beat sceneSide(int t, Beat b) {
-        if (t == 1) return new Beat(0.5, 0.5, 0, Beat.SEATED).visitor(0.5, 6.5, 180);
-        double z = glide(t, 2, 30, 6.5, 2.7);
-        z += 0.3 * (glide(t, 56, 62, 0, -1) + glide(t, 76, 82, 0, 1));
+        return standIn(t, b, 32, 6.5);
+    }
+
+    /** The tick the visitor clicks the Stranger in the alley films: the scene starts there, with nothing before. */
+    static final int CLICK = 10;
+
+    /**
+     * In the showcase alley, seen from the side like the anime's shot of the two of them on the lit cobbles: the
+     * visitor already stands before him and clicks; called a step nearer, then two small steps on the light.
+     */
+    static Beat sceneAlley(int t, Beat b) {
+        double x0 = 1.62, z0 = 3.95;
+        if (t == 1) return new Beat(0.5, 0.5, 0, Beat.SEATED).visitor(x0, z0, 180);
+        int start = CLICK, p = start + StrangerEntity.PATH_AT;
+        double u = t < p ? glide(t, start + 6, start + 26, 0, 0.62)
+                : 0.62 + 0.13 * (glide(t, p + 18, p + 25, 0, 1) + glide(t, p + 34, p + 41, 0, 1));
+        double x = x0 + (1.75 - x0) * u, z = z0 + (1.75 - z0) * u;
+        float face = (float) Math.toDegrees(Math.atan2(-(0.5 - x), 0.5 - z));
+        if (visitor != null && t == start - 1) visitor.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        Beat out = standIn(t, b, start, z0);
+        float lookUp = (float) (-Math.toDegrees(Math.atan2(0.9, Math.hypot(x - 0.5, z - 0.5))));
+        float toward = (float) Math.toDegrees(Math.atan2(-(x - 0.5), z - 0.5));
+        return new Beat(out.x, out.z, out.yaw, toward, lookUp, out.event, x, z, face);
+    }
+
+    /**
+     * From the visitor's eyes in the showcase alley: already standing before him, a click on him, and the scene
+     * directs from there.
+     */
+    static Beat sceneAlleyEye(int t, Beat b) {
+        if (t == 1) return new Beat(0.5, 0.5, 0, Beat.SEATED);
+        var p = Minecraft.getInstance().player;
+        if (p != null && actor != null && t == 2) actor.setShowTarget(p);
+        if (p != null && t == CLICK - 1) p.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        int ev = t == CLICK ? Beat.SHOW : t == CLICK + StrangerEntity.GIVE_AT ? Beat.GIFT : Beat.NONE;
+        return b.with(ev).look(0, -18);
+    }
+
+    private static Beat standIn(int t, Beat b, int start, double from) {
+        if (t == 1) return new Beat(0.5, 0.5, 0, Beat.SEATED).visitor(0.5, from, 180);
+        int p = start + StrangerEntity.PATH_AT;
+        // walked in before the call, called nearer, then two small steps on the light
+        double z = t < start ? glide(t, 2, start - 2, from, 3.4)
+                : t < p ? glide(t, start + 10, start + 36, 3.4, 2.8)
+                : 2.8 - 0.25 * (glide(t, p + 18, p + 25, 0, 1) + glide(t, p + 34, p + 41, 0, 1));
         if (actor != null && visitor != null && t == 2) actor.setShowTarget(visitor);
-        int ev = t == 32 ? Beat.SHOW : t == 32 + StrangerEntity.FETCH_END ? Beat.GIFT : Beat.NONE;
+        if (visitor != null && t == p) com.fimkov.witchsatelier.client.GlowstonePath.begin(visitor);
+        if (t == start + StrangerEntity.GIVE_AT) com.fimkov.witchsatelier.client.GlowstonePath.release();
+        int ev = t == start ? Beat.SHOW : t == start + StrangerEntity.GIVE_AT ? Beat.GIFT : Beat.NONE;
         float lookUp = (float) (-Math.toDegrees(Math.atan2(1.0, z - 0.5)));
         return b.with(ev).look(0, lookUp).visitor(0.5, z, 180);
     }
@@ -353,6 +394,7 @@ final class StrangerShots {
             if (visitor != null && !Double.isNaN(beat.vx)) {
                 visitor.lerpTo(beat.vx, GROUND, beat.vz, beat.vyaw, 0, 1);
                 visitor.lerpHeadTo(beat.vyaw, 1);
+                visitor.setOnGround(true);
             }
         });
     }

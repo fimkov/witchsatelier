@@ -33,9 +33,10 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
  * The Stranger: Iguin, the masked Brimmed Cap who sold Coco the picture book at the festival, in the anime's colours
  * ({@link StrangerAttire}). Mostly seated at the stall: cross-legged on the ground, the cloak spread round, an open
  * trunk of books at the right hand and a bowl in front. Sitting down and getting up are staged: a hand down to the
- * ground, the hips lowered onto it, the legs swung forward and crossed (and back the other way). The showing: a look up
- * and a slow beckon, the hand held out over the visitor's lit-up steps, then a book fetched from the trunk and held
- * out in both hands, below the eye; handed over with a small push and a nod, or put back. Standing it walks with a hip
+ * ground, the hips lowered onto it, the legs swung forward and crossed (and back the other way). The showing, as in the
+ * first episode: a look up and a slow beckon, an open hand as they speak of magic and a slow arc for the sky, a hand
+ * drawn in and swept out low over the visitor's feet as the stones light up, then a book fetched from the trunk and
+ * held out in both hands with the capped pen laid on it; handed over with a small push and a nod, or put back. Standing it walks with a hip
  * bow, recoils when hurt, turns in its cloak when it leaves, and falls when it dies.
  */
 public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, StrangerRenderer.Model> {
@@ -57,12 +58,18 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         StrangerAttire.registerLayers(e);
     }
 
+    /**
+     * How big the Stranger is drawn, stall and all, beside a player: seated it comes up to a standing player's chest,
+     * the tip of the cone about level with their head.
+     */
+    public static final float STATURE = 0.8f;
+
     private static ResourceLocation tex(String name) {
         return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/entity/" + name + ".png");
     }
 
     public StrangerRenderer(EntityRendererProvider.Context ctx) {
-        super(ctx, new Model(ctx.bakeLayer(LAYER)), 0.5f);
+        super(ctx, new Model(ctx.bakeLayer(LAYER)), 0.5f * STATURE);
         stall = ctx.bakeLayer(StrangerAttire.STALL);
         addLayer(new Cloak(this));
         addLayer(new Hat(this));
@@ -76,7 +83,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
     @Override
     public void render(StrangerEntity e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
-        if (e.hasStall() && !StrangerShow.isolatedFigure()) renderStall(e, partialTick, pose, buffers, light);
+        if (e.hasStall()) renderStall(e, partialTick, pose, buffers, light);
         super.render(e, yaw, partialTick, pose, buffers, light);
     }
 
@@ -95,7 +102,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         pose.translate(x, y, z);
         pose.mulPose(Axis.YP.rotationDegrees(180 - e.stallYaw()));
         // gone with the Stranger: it shrinks down into the ground
-        pose.scale(sink, sink, sink);
+        pose.scale(sink * STATURE, sink * STATURE, sink * STATURE);
         pose.scale(-1.04f, -1.06f, 1.04f);
         pose.translate(0, -1.501f, 0);
         stall.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(STALL)), light, OverlayTexture.NO_OVERLAY);
@@ -118,7 +125,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
                 w = h = spring(back);
             }
         }
-        pose.scale(1.04f * w, 1.06f * h, 1.04f * w);
+        pose.scale(1.04f * w * STATURE, 1.06f * h * STATURE, 1.04f * w * STATURE);
     }
 
     @Override
@@ -320,7 +327,8 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
             // the showing's leans: forward over the lit ground, toward the trunk for the book, a nod giving it
             if (show >= 0) {
-                bow += 0.08f * smooth((show - StrangerEntity.CALL_END) / 10) * (1 - smooth((show - StrangerEntity.MAGIC_END) / 8))
+                bow += 0.03f * smooth((show - StrangerEntity.CALL_END) / 14) * (1 - smooth((show - StrangerEntity.MAGIC_END) / 8))
+                        + 0.07f * spring((show - StrangerEntity.PATH_AT + 4) / 22) * (1 - smooth((show - StrangerEntity.MAGIC_END + 12) / 12))
                         + 0.2f * hump(show, StrangerEntity.MAGIC_END, StrangerEntity.FETCH_END - 4) + 0.06f * smooth((show - StrangerEntity.FETCH_END + 8) / 8);
             }
             if (gift >= 0) bow += 0.06f * (1 - smooth((gift - 6) / 14)) + 0.06f * hump(gift, 0, 10);
@@ -355,20 +363,46 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             int mode = 0;
             float scale = 0;
             if (t >= 0) {
-                // the call: a small dip, then the hand comes up open with one slow beckon, the cone perking up
-                float up = smooth((t - 2) / 7) * (1 - smooth((t - StrangerEntity.CALL_END) / 8));
-                float[] call = {-6.5f, 9.5f - 1.5f * hump(t, 8, 16), -10.5f + 2f * hump(t, 8, 16)};
+                int c = StrangerEntity.CALL_END, p0 = StrangerEntity.PATH_AT;
+                // the call: a small dip first, then the head comes up and the open hand rises with one slow beckon
+                float up = spring((t - 4) / 16) * (1 - smooth((t - c + 4) / 12));
+                float[] call = {-6.5f, 9.5f - 1.8f * hump(t, 14, 30), -10.5f + 2.2f * hump(t, 14, 30)};
                 rh = mix(rh, call, up);
-                rh[1] += 0.8f * hump(t, 0, 3);
-                head.xRot -= 0.14f * smooth(t / 6) * (1 - smooth((t - StrangerEntity.CALL_END) / 10));
-                // A cupped hand comes up, turns outward to let the butterfly go, then follows its return.
-                float m = smooth((t - StrangerEntity.CALL_END + 4) / 10) * (1 - smooth((t - StrangerEntity.MAGIC_END + 5) / 9));
-                float release = smooth((t - StrangerEntity.CALL_END - 8) / 8);
-                float close = smooth((t - StrangerEntity.MAGIC_END + 20) / 13);
-                rh = mix(rh, new float[]{-4.1f - 3.2f * release * (1 - close), 11.6f - 2.5f * release,
-                        -9.8f - 3.5f * release * (1 - close)}, m);
-                head.xRot += (0.12f - 0.24f * release + 0.23f * close) * m;
-                head.zRot += m * (0.09f - 0.16f * close);
+                rh[1] += 0.9f * hump(t, 0, 5);
+                head.xRot += 0.06f * hump(t, 0, 5) - 0.16f * smooth((t - 4) / 8) * (1 - smooth((t - c) / 12));
+                // speaking of magic: the hand opens upward, palm up, rising a little as if offering the world
+                int w0 = StrangerEntity.WONDER_AT;
+                float open = spring((t - w0) / 18) * (1 - smooth((t - StrangerEntity.CARRIAGE_AT + 14) / 10));
+                rh = mix(rh, new float[]{-5.8f, 12.5f - 1.2f * hump(t, w0 + 4, StrangerEntity.CARRIAGE_AT - 10), -11f}, open);
+                head.zRot += 0.07f * open;
+                // the carriage: the hand gathered to the chest (the wind-up), then raised slowly, open, while the vision
+                // gathers over it, and let go as softly as a bird; held up there, following the carriage round, the cone tipping back
+                // to watch it climb; then down to the lap
+                int k0 = StrangerEntity.CARRIAGE_AT, s0 = StrangerEntity.SPRING_AT;
+                float gather = smooth((t - k0 + 12) / 8) * (1 - smooth((t - k0) / 4));
+                rh = mix(rh, new float[]{-3.4f, 9.5f, -6f}, gather);
+                float fling = spring((t - k0) / 26) * (1 - smooth((t - s0 + 20) / 18));
+                float follow = smooth((t - k0 - StrangerMagic.FORM) / (StrangerMagic.FLIGHT * 0.55f));
+                rh = mix(rh, new float[]{-6.5f + 4.5f * follow, -1.5f - 1.5f * follow, -9.5f + 2f * follow}, fling);
+                head.xRot += 0.08f * gather - 0.42f * fling * (0.4f + 0.6f * follow);
+                head.yRot -= 0.3f * fling * Mth.sin(follow * Mth.PI);
+                // the spring: the hand drawn back again, then held out low and palm down over the cobbles between
+                // them, and lifted slowly as if drawing the water up after it; then back to the lap
+                float gather2 = smooth((t - s0 + 10) / 6) * (1 - smooth((t - s0 + 1) / 5));
+                rh = mix(rh, new float[]{-3.2f, 10f, -6f}, gather2);
+                float over = spring((t - s0 + 1) / 18) * (1 - smooth((t - s0 - 40) / 12));
+                float draw = smooth((t - s0 - 8) / 24);
+                rh = mix(rh, new float[]{-3.8f, 15.5f - 4.5f * draw, -13.5f}, over);
+                head.xRot += 0.06f * gather2 + over * (0.3f - 0.18f * draw);
+                // the path: the hand drawn back to the chest (the wind-up), then swept out low over the visitor's feet
+                // with a little overshoot, held there, drifting, while the stones burn; then back to the lap
+                float wind = smooth((t - p0 + 18) / 10) * (1 - smooth((t - p0 + 4) / 6));
+                rh = mix(rh, new float[]{-3.2f, 9.8f, -5.5f}, wind);
+                float out = spring((t - p0 + 4) / 22) * (1 - smooth((t - StrangerEntity.MAGIC_END + 14) / 14));
+                float sweep = 1.6f * StrangerRenderer.drift(t * 6, 0.7f);
+                rh = mix(rh, new float[]{-4.5f + sweep, 16.5f, -13.5f}, out);
+                head.xRot += 0.08f * wind + 0.22f * out;
+                if (out > 0.5f) lh = mix(lh, new float[]{LAP[0] + 0.6f, LAP[1] - 0.4f, LAP[2] - 0.8f}, out);
                 // the fetch: the head to the trunk, the right hand down into it, out with a book, both hands to the hold
                 int f0 = StrangerEntity.MAGIC_END;
                 float look = smooth((t - f0) / 6) * (1 - smooth((t - f0 - 18) / 6));
@@ -514,7 +548,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
     /** The book from the trunk, drawn where the model put it: in the right hand, or held out in both. */
     private static final class Book extends RenderLayer<StrangerEntity, Model> {
         private final ItemInHandRenderer items;
-        private ItemStack book;
+        private ItemStack book, pen;
 
         Book(RenderLayerParent<StrangerEntity, Model> parent, ItemInHandRenderer items) {
             super(parent);
@@ -535,6 +569,14 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             float sc = 0.5f * m.bookScale;
             pose.scale(sc, sc, sc);
             items.renderItem(e, book, ItemDisplayContext.FIXED, false, pose, buffers, light);
+            if (m.bookMode == 2) {
+                // held out, the pen lies across the cover, its capped vial up to one side: the "wand" that comes with it
+                if (pen == null) pen = com.fimkov.witchsatelier.item.InkPenItem.withInkAttached();
+                pose.translate(0.02f, 0.02f, -0.07f);
+                pose.mulPose(Axis.ZP.rotationDegrees(-38));
+                pose.scale(0.82f, 0.82f, 0.82f);
+                items.renderItem(e, pen, ItemDisplayContext.FIXED, false, pose, buffers, light);
+            }
             pose.popPose();
         }
     }

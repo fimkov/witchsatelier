@@ -48,7 +48,6 @@ public final class WitchsAtelier {
     public WitchsAtelier(IEventBus modBus, net.neoforged.fml.ModContainer container) {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
                 ServerConfig.SPEC);
-        com.fimkov.witchsatelier.registry.ModEffects.EFFECTS.register(modBus);
         ModBlocks.BLOCKS.register(modBus);
         ModBlocks.BLOCK_ENTITIES.register(modBus);
         WitchAttire.MATERIALS.register(modBus);
@@ -107,6 +106,7 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.spell.Mining.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.trade.WandererInkTrades::onTrades);
         NeoForge.EVENT_BUS.addListener(StrangerSpawner::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.worldgen.StrangerPassage::addToPools);
         com.fimkov.witchsatelier.world.PassageStars.register(modBus, NeoForge.EVENT_BUS);
         com.fimkov.witchsatelier.windowway.WindowwayService.register(modBus);
         com.fimkov.witchsatelier.advancement.Feats.register(NeoForge.EVENT_BUS);

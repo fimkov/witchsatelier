@@ -20,7 +20,7 @@ public final class ModEntities {
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, WitchsAtelier.MODID);
 
     public static final DeferredHolder<EntityType<?>, EntityType<StrangerEntity>> STRANGER = ENTITIES.register("stranger",
-            () -> EntityType.Builder.<StrangerEntity>of(StrangerEntity::new, MobCategory.CREATURE).sized(0.6f, 1.95f)
+            () -> EntityType.Builder.<StrangerEntity>of(StrangerEntity::new, MobCategory.CREATURE).sized(0.5f, 1.65f)
                     .clientTrackingRange(10).build("witchsatelier:stranger"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<BrimhatEntity>> BRIMHAT = ENTITIES.register("brimhat",

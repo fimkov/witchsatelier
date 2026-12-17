@@ -67,10 +67,32 @@ final class ShowcaseShots {
                 (l, t) -> vapor(t)));
         out.add(new VisualCheck.Shot("showcase_stranger", 40, l -> scene(l, 5), new Vec3(3.8, B.getY() + 1.9, 6.6), 148, 1, false, StrangerEntity.FETCH_END + 82,
                 (l, t) -> StrangerShots.drive(t, StrangerShots::sceneSide)));
-        out.add(new VisualCheck.Shot("showcase_stranger_yes", 40, ShowcaseShots::strangerOfferStage,
-                new Vec3(0.5, B.getY() + 2.62, 3.75), 180, 11, false, 466, (l, t) -> strangerOffer(l, t, true)));
-        out.add(new VisualCheck.Shot("showcase_stranger_no", 40, ShowcaseShots::strangerOfferStage,
-                new Vec3(0.5, B.getY() + 2.62, 3.75), 180, 11, false, 415, (l, t) -> strangerOffer(l, t, false)));
+        // the first episode's scene in a back alley, from the click on him: as played (the player's own eyes, already
+        // standing before him), and from the side with a stand-in, for the comparison with the anime
+        out.add(new VisualCheck.Shot("showcase_stranger_alley_eye", 40, ShowcaseShots::strangerAlleySet,
+                new Vec3(0.5, B.getY() + 2.62, 4.0), 180, 14, false, StrangerShots.CLICK + StrangerEntity.GIVE_AT + 50,
+                (l, t) -> { if (t == 1) noFlight(l); StrangerShots.drive(t, StrangerShots::sceneAlleyEye); }));
+        // the same with the real Stranger on the server: checks the book and the pen arrive (the film's client runs
+        // slower than its server, so its picture runs behind; the eye film above is the one to watch)
+        out.add(new VisualCheck.Shot("showcase_stranger_alley_live", 40, ShowcaseShots::strangerAlleyStage,
+                new Vec3(0.5, B.getY() + 2.62, 4.1), 180, 14, false, 12 + StrangerEntity.GIVE_AT + 60, ShowcaseShots::strangerAlley));
+        out.add(new VisualCheck.Shot("showcase_stranger_alley_side", 40, ShowcaseShots::strangerAlleySet,
+                new Vec3(0.95, B.getY() + 2.25, 6.3), 178.5f, 6.5f, false, StrangerShots.CLICK + StrangerEntity.GIVE_AT + 50,
+                (l, t) -> StrangerShots.drive(t, StrangerShots::sceneAlley)));
+        // the chosen village piece, the covered passage, as built in each village type at dusk with him seated in it;
+        // and a film of finding him there and clicking him, the scene playing in the real passage
+        for (String type : com.fimkov.witchsatelier.worldgen.StrangerPassage.TYPES)
+            out.add(new VisualCheck.Shot("showcase_passage_" + type, 50, l -> passageVillage(l, type, true),
+                    new Vec3(2.4, B.getY() + 2.62, 11.5), 175, 7, false));
+        out.add(new VisualCheck.Shot("showcase_passage_film", 50, l -> passageVillage(l, "plains", true),
+                new Vec3(1.0, B.getY() + 2.62, 9.5), 180, 6, false, 64 + StrangerEntity.GIVE_AT + 60, ShowcaseShots::passageFilm));
+        // where the Stranger could sit in a Minecraft village: three ideas, one still each (not built into the game)
+        out.add(new VisualCheck.Shot("showcase_village_a_passage", 50, ShowcaseShots::villagePassage,
+                new Vec3(0.5, B.getY() + 2.62, 10.5), 180, 9, false));
+        out.add(new VisualCheck.Shot("showcase_village_b_festival", 50, ShowcaseShots::villageFestival,
+                new Vec3(0.5, B.getY() + 3.3, 6.8), 180, 13, false));
+        out.add(new VisualCheck.Shot("showcase_village_c_canopy", 50, ShowcaseShots::villageCanopy,
+                new Vec3(4.5, B.getY() + 2.62, 9.5), 160, 8, false));
         out.add(new VisualCheck.Shot("showcase_iguin_attire", 40, l -> scene(l, 7), new Vec3(0.5, B.getY() + 2.45, 5.2),
                 180, 0, false, 240, (l, t) -> iguinAttire(t)));
         out.add(new VisualCheck.Shot("showcase_stone_outside", 60, l -> scene(l, 6), new Vec3(-13.0, B.getY() + 8.5, 16.0), -140, 16, false, 260,
@@ -286,11 +308,11 @@ final class ShowcaseShots {
         mc.execute(() -> {
             FilmSkin.apply(mc);
             mc.options.hideGui = true;
-            mc.options.fov().set(n == 3 ? 72 : n == 6 ? 66 : n == 4 ? 52 : n == 5 ? 44 : n == 7 ? 46 : 70);
+            mc.options.fov().set(n == 3 ? 72 : n == 6 ? 66 : n == 4 ? 52 : n == 5 ? 44 : n == 7 ? 46 : n == 8 ? 50 : 70);
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             StrangerShots.dress = n == 5;
             gone(mc);
-            if (n != 5) StrangerShots.gone(mc);
+            if (n != 5 && n != 8) StrangerShots.gone(mc);
         });
         if (n >= 4) mow(l);
         switch (n) {
@@ -302,6 +324,7 @@ final class ShowcaseShots {
             case 4 -> garden(l);
             case 5 -> alley(l);
             case 7 -> outdoors(l, n);
+            case 8 -> { }
             default -> {
             }
         }
@@ -374,78 +397,338 @@ final class ShowcaseShots {
         l.setDayTime(11800);
     }
 
-    private static void strangerOfferStage(ServerLevel level) {
-        scene(level, 5);
-        level.setDayTime(13300);
-        Minecraft mc = Minecraft.getInstance();
-        mc.execute(() -> mc.options.fov().set(56));
-        for (int x = -2; x <= 2; x++) for (int z = -1; z <= 9; z++)
-            set(level, x, 0, z, (x * 11 + z * 7) % 4 == 0 ? Blocks.ANDESITE : Blocks.COBBLESTONE);
-        for (var old : level.getEntitiesOfClass(com.fimkov.witchsatelier.entity.StrangerEntity.class, new AABB(B).inflate(20)))
-            old.discard();
-        StrangerShots.place(level, 0.5, 0.5, 0, true);
-        var player = VisualCheck.player(level.getServer());
-        if (player != null) player.removeEffect(com.fimkov.witchsatelier.registry.ModEffects.FESTIVAL_LIGHT);
+    /**
+     * A back alley at dusk, after the anime's: tall walls of old stone, cobbles, stone stairs up to an arched way at
+     * the back, a round barred drain, a lantern. The Stranger sits at the back facing the mouth.
+     */
+    private static void strangerAlleySet(ServerLevel l) {
+        scene(l, 8);
+        RandomSource r = RandomSource.create(31);
+        // clear a block of the meadow and lay the alley's cobbles
+        box(l, -14, 1, -8, 15, 16, 26, Blocks.AIR);
+        for (var old : l.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, new AABB(B).inflate(40))) old.discard();
+        for (int x = -14; x <= 15; x++) for (int z = -8; z <= 26; z++) {
+            float p = r.nextFloat();
+            set(l, x, 0, z, p < 0.55f ? Blocks.COBBLESTONE : p < 0.75f ? Blocks.ANDESITE : p < 0.9f ? Blocks.STONE : Blocks.MOSSY_COBBLESTONE);
+        }
+        // the houses whose backs make the alley, their fronts on the festival street, and the row across the street
+        house(l, -13, 3, -3, 11, 5, true, Direction.SOUTH, Blocks.SPRUCE_PLANKS);
+        house(l, 4, 3, 14, 11, 5, true, Direction.SOUTH, Blocks.OAK_PLANKS);
+        house(l, -13, 19, -5, 25, 4, true, Direction.NORTH, Blocks.OAK_PLANKS);
+        house(l, -3, 19, 5, 25, 5, true, Direction.NORTH, Blocks.SPRUCE_PLANKS);
+        house(l, 7, 19, 14, 25, 4, true, Direction.NORTH, Blocks.OAK_PLANKS);
+        for (int[] c : new int[][]{{-8, 7}, {9, 7}, {-9, 22}, {1, 22}, {10, 22}})
+            set(l, c[0], 2, c[1], Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 15));
+        // the walls: stone bricks, cracked and mossy here and there, cobble footings
+        Block[] stone = {Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.COBBLESTONE};
+        for (int z = -4; z <= 11; z++) for (int y = 1; y <= 9; y++) {
+            int top = 7 + (z * 5 % 3);
+            if (y > top) continue;
+            set(l, -2, y, z, y == 1 ? Blocks.COBBLESTONE : stone[r.nextInt(stone.length)]);
+            set(l, 3, y, z, y == 1 ? Blocks.COBBLESTONE : stone[r.nextInt(stone.length)]);
+        }
+        for (int x = -2; x <= 3; x++) for (int y = 1; y <= 9; y++) set(l, x, y, -3, stone[r.nextInt(stone.length)]);
+        // the stairs up along the left wall (as seen from the mouth) to an arched way through the back
+        for (int k = 0; k < 4; k++) {
+            set(l, 2, 1 + k, 1 - k, stair(Blocks.STONE_BRICK_STAIRS, Direction.SOUTH, false).setValue(StairBlock.FACING, Direction.NORTH));
+            for (int y = 1; y < 1 + k; y++) set(l, 2, y, 1 - k, Blocks.STONE_BRICKS);
+        }
+        set(l, 2, 4, -3, Blocks.AIR);
+        set(l, 2, 5, -3, Blocks.AIR);
+        set(l, 2, 6, -3, Blocks.AIR);
+        set(l, 2, 7, -3, stair(Blocks.STONE_BRICK_STAIRS, Direction.SOUTH, true));
+        // the round drain in the wall by the ground, barred
+        set(l, 3, 1, 3, Blocks.IRON_BARS);
+        set(l, 3, 2, 3, stair(Blocks.STONE_BRICK_STAIRS, Direction.WEST, true));
+        // small barred windows high up, a lantern on a chain, vines
+        for (int z : new int[]{0, 6}) set(l, -2, 5, z, Blocks.IRON_BARS);
+        set(l, 3, 6, 7, Blocks.IRON_BARS);
+        set(l, 0, 6, -2, Blocks.CHAIN);
+        set(l, 0, 5, -2, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        set(l, 0, 7, -2, Blocks.STONE_BRICK_WALL);
+        for (int y = 3; y <= 6; y++) set(l, -1, y, 9, Blocks.VINE.defaultBlockState().setValue(VineBlock.WEST, true));
+        set(l, 1, 1, 9, Blocks.BARREL);
+        set(l, -1, 1, 4, Blocks.FLOWER_POT);
+        for (var old : l.getEntitiesOfClass(StrangerEntity.class, new AABB(B).inflate(24))) old.discard();
+        l.setDayTime(12500);
     }
 
-    private static void strangerOffer(ServerLevel level, int t, boolean accept) {
+    /** Lantern strings across a street between z0 and z1, banners on the fronts, stalls and flowers along it. */
+    private static void festivalStreet(ServerLevel l, int z0, int z1, int x0, int x1) {
+        Block[] banners = {Blocks.RED_WALL_BANNER, Blocks.YELLOW_WALL_BANNER, Blocks.LIGHT_BLUE_WALL_BANNER, Blocks.WHITE_WALL_BANNER, Blocks.LIME_WALL_BANNER};
+        for (int z = z0 + 1, k = 0; z <= z1 - 1; z += 2, k++) {
+            int y = 6 - (k & 1);
+            for (int x = x0; x <= x1; x++) {
+                set(l, x, y, z, Blocks.CHAIN.defaultBlockState().setValue(ChainBlock.AXIS, Direction.Axis.X));
+                if ((x + k * 2 + 30) % 3 == 0) set(l, x, y - 1, z, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+            }
+        }
+        for (int x = x0 + 1; x <= x1 - 1; x += 3) {
+            if (air(l, x, 3, z0)) set(l, x, 3, z0, banners[(x + 40) % banners.length].defaultBlockState().setValue(WallBannerBlock.FACING, Direction.SOUTH));
+            if (air(l, x + 1, 3, z1)) set(l, x + 1, 3, z1, banners[(x + 42) % banners.length].defaultBlockState().setValue(WallBannerBlock.FACING, Direction.NORTH));
+        }
+        Block[] awning = {Blocks.RED_WOOL, Blocks.YELLOW_WOOL, Blocks.LIGHT_BLUE_WOOL, Blocks.WHITE_WOOL};
+        for (int sx = x0 + 2; sx <= x1 - 2; sx += 5) {
+            if (sx >= -3 && sx <= 4) continue;
+            int z = z1 - 1;
+            for (int dx = -1; dx <= 1; dx++) {
+                set(l, sx + dx, 3, z, awning[(dx + 1 + sx + 40) & 3]);
+                set(l, sx + dx, 1, z, dx == 0 ? Blocks.BARREL : Blocks.OAK_PLANKS);
+                if (dx != 0) set(l, sx + dx, 2, z, Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 3).setValue(CandleBlock.LIT, true));
+            }
+            set(l, sx, 2, z, Blocks.LANTERN);
+        }
+        for (int x = x0 + 2; x <= x1 - 2; x += 4) if (air(l, x, 1, z0)) set(l, x, 1, z0, x % 8 == 0 ? Blocks.POTTED_RED_TULIP : Blocks.POTTED_OXEYE_DAISY);
+    }
+
+    /** Villagers standing about in their professions, adults and children, still. */
+    private static void crowd(ServerLevel l, double[][] adults, double[][] kids) {
+        net.minecraft.world.entity.npc.VillagerProfession[] jobs = {net.minecraft.world.entity.npc.VillagerProfession.FARMER,
+                net.minecraft.world.entity.npc.VillagerProfession.LIBRARIAN, net.minecraft.world.entity.npc.VillagerProfession.CLERIC,
+                net.minecraft.world.entity.npc.VillagerProfession.SHEPHERD, net.minecraft.world.entity.npc.VillagerProfession.FLETCHER,
+                net.minecraft.world.entity.npc.VillagerProfession.CARTOGRAPHER, net.minecraft.world.entity.npc.VillagerProfession.BUTCHER};
+        int i = 0;
+        for (double[] a : adults) villager(l, a, jobs[i++ % jobs.length], false);
+        for (double[] a : kids) villager(l, a, net.minecraft.world.entity.npc.VillagerProfession.NONE, true);
+    }
+
+    private static void villager(ServerLevel l, double[] at, net.minecraft.world.entity.npc.VillagerProfession job, boolean kid) {
+        var v = EntityType.VILLAGER.create(l);
+        if (v == null) return;
+        float yaw = (float) at[2];
+        v.moveTo(B.getX() + at[0], B.getY() + 1, B.getZ() + at[1], yaw, 0);
+        v.setNoAi(true);
+        v.setYHeadRot(yaw);
+        v.setYBodyRot(yaw);
+        v.setVillagerData(v.getVillagerData().setType(net.minecraft.world.entity.npc.VillagerType.PLAINS).setProfession(job).setLevel(2));
+        if (kid) v.setAge(-24000);
+        v.setPersistenceRequired();
+        l.addFreshEntity(v);
+    }
+
+    // ------------------------------------------------------------------- where the Stranger could sit in a village
+
+    /** A plain village patch: grass, a dirt road along z, and nobody else's things. */
+    private static void villageGround(ServerLevel l, long time) {
+        scene(l, 8);
+        box(l, -16, 1, -14, 17, 18, 20, Blocks.AIR);
+        for (var old : l.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, new AABB(B).inflate(40))) old.discard();
+        for (var old : l.getEntitiesOfClass(StrangerEntity.class, new AABB(B).inflate(40))) old.discard();
+        RandomSource r = RandomSource.create(5);
+        for (int x = -16; x <= 17; x++) for (int z = -14; z <= 20; z++) {
+            set(l, x, 0, z, Blocks.GRASS_BLOCK);
+            set(l, x, -1, z, Blocks.DIRT);
+            if (r.nextFloat() < 0.12f) set(l, x, 1, z, Blocks.SHORT_GRASS);
+        }
+        for (int x = -16; x <= 17; x++) for (int z = 3; z <= 5; z++) { set(l, x, 0, z, Blocks.DIRT_PATH); set(l, x, 1, z, Blocks.AIR); }
+        l.setDayTime(time);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            mc.options.fov().set(60);
+            // the films' client-only Stranger and stand-in are not part of these sets
+            StrangerShots.gone(mc);
+        });
+    }
+
+    /**
+     * The covered passage as worldgen builds it, between two of that village type's own small houses on a street at
+     * dusk, with the Stranger sat in it by the same code the spawner uses. The passage opens south onto the street
+     * (z 3 to 5), turned half round from its template, its mouth at z 2.
+     */
+    private static void passageVillage(ServerLevel l, String type, boolean stranger) {
+        villageGround(l, 12900);
+        Block ground = switch (type) {
+            case "desert" -> Blocks.SAND;
+            case "snowy" -> Blocks.SNOW_BLOCK;
+            default -> Blocks.GRASS_BLOCK;
+        };
+        Block street = type.equals("desert") ? Blocks.SMOOTH_SANDSTONE : Blocks.DIRT_PATH;
+        for (int x = -16; x <= 17; x++) for (int z = -14; z <= 20; z++) {
+            boolean onStreet = z >= 3 && z <= 5;
+            set(l, x, 0, z, onStreet ? street : ground);
+            set(l, x, 1, z, type.equals("snowy") && !onStreet ? Blocks.SNOW : Blocks.AIR);
+        }
+        var templates = l.getStructureManager();
+        var turn = net.minecraft.world.level.block.Rotation.CLOCKWISE_180;
+        BlockPos origin = B.offset(3, 0, 2);
+        var jigsaw = net.minecraft.world.level.levelgen.structure.templatesystem.JigsawReplacementProcessor.INSTANCE;
+        templates.get(com.fimkov.witchsatelier.worldgen.StrangerPassage.template(type)).ifPresent(t -> t.placeInWorld(l, origin, origin,
+                new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings().setRotation(turn).addProcessor(jigsaw),
+                l.random, 2));
+        // a small house of the type either side, its door turned to the street
+        String[] houses = {type + "_small_house_1", type + "_small_house_2"};
+        for (int k = 0; k < 2; k++) {
+            var id = ResourceLocation.withDefaultNamespace("village/" + type + "/houses/" + houses[k]);
+            var t = templates.get(id).orElse(null);
+            if (t == null) continue;
+            var base = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
+            Direction door = Direction.SOUTH;
+            for (var info : t.filterBlocks(BlockPos.ZERO, base, Blocks.JIGSAW))
+                if (info.nbt() != null && info.nbt().getString("name").equals("minecraft:building_entrance"))
+                    door = JigsawBlock.getFrontFacing(info.state());
+            net.minecraft.world.level.block.Rotation rot = net.minecraft.world.level.block.Rotation.NONE;
+            for (var r : net.minecraft.world.level.block.Rotation.values()) if (r.rotate(door) == Direction.SOUTH) rot = r;
+            var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings().setRotation(rot).addProcessor(jigsaw);
+            var box = t.getBoundingBox(settings, BlockPos.ZERO);
+            int x = k == 0 ? B.getX() - 3 - box.maxX() : B.getX() + 4 - box.minX();
+            BlockPos at = new BlockPos(x, B.getY(), B.getZ() + 2 - box.maxZ());
+            t.placeInWorld(l, at, at, settings, l.random, 2);
+        }
+        // the flowers the clearing knocked loose
+        for (var item : l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(B).inflate(40))) item.discard();
+        if (stranger) {
+            var seat = com.fimkov.witchsatelier.worldgen.StrangerPassage.seat(origin, turn);
+            var s = com.fimkov.witchsatelier.registry.ModEntities.STRANGER.get().spawn(l, BlockPos.containing(seat.at()),
+                    net.minecraft.world.entity.MobSpawnType.EVENT);
+            if (s != null) s.sitAt(seat.at(), seat.yaw());
+        }
+        l.setDayTime(12900);
+    }
+
+    /**
+     * Finding him there: in from the street, along the passage to a few blocks before him, a click on him, and the
+     * scene from that click, played by the real Stranger in the real passage. Logs whether the book and pen came.
+     */
+    private static void passageFilm(ServerLevel level, int t) {
+        var player = VisualCheck.player(level.getServer());
+        if (player == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (t == 1) {
+            player.getAbilities().flying = false;
+            player.onUpdateAbilities();
+            player.getInventory().clearContent();
+            player.getPersistentData().remove(StrangerEntity.GIFT_TAG);
+        }
+        if (t >= 8 && t < 50) mc.execute(() -> mc.options.keyUp.setDown(t < 46));
+        if (t == 64) {
+            player.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+            for (var s : level.getEntitiesOfClass(StrangerEntity.class, player.getBoundingBox().inflate(8)))
+                s.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+        }
+        if (t == 64 + StrangerEntity.GIVE_AT + 40) {
+            boolean gift = player.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG);
+            boolean pen = player.getInventory().hasAnyMatching(stack -> stack.is(ModItems.INK_PEN.get()));
+            boolean book = player.getInventory().hasAnyMatching(stack -> stack.is(ModItems.GRIMOIRE.get()));
+            WitchsAtelier.LOGGER.info("[visualcheck] Passage scene {}: gift={}, book={}, pen={}",
+                    gift && pen && book ? "confirmed" : "failed", gift, book, pen);
+        }
+    }
+
+    /**
+     * Option A, a village piece: two houses built with a covered passage between them, a real narrow alley in the
+     * village. The Stranger sits at its back by his trunk, under the one lantern.
+     */
+    private static void villagePassage(ServerLevel l) {
+        villageGround(l, 12700);
+        house(l, -10, -8, -3, 0, 4, false, Direction.SOUTH, Blocks.OAK_PLANKS);
+        house(l, 4, -8, 11, 0, 4, false, Direction.SOUTH, Blocks.SPRUCE_PLANKS);
+        // the passage: a cobbled floor, stone side walls, a plank ceiling and a stair-edged eave at the mouth
+        for (int x = -2; x <= 3; x++) for (int z = -8; z <= 1; z++) {
+            set(l, x, 0, z, (x + z) % 3 == 0 ? Blocks.MOSSY_COBBLESTONE : Blocks.COBBLESTONE);
+            if (x == -2 || x == 3) for (int y = 1; y <= 4; y++) set(l, x, y, z, y == 1 ? Blocks.COBBLESTONE : Blocks.STONE_BRICKS);
+            else set(l, x, 5, z, Blocks.SPRUCE_PLANKS);
+        }
+        for (int x = -2; x <= 3; x++) {
+            set(l, x, 5, 2, stair(Blocks.SPRUCE_STAIRS, Direction.NORTH, false));
+            set(l, x, 4, 1, x == -2 || x == 3 ? Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState() : Blocks.SPRUCE_TRAPDOOR.defaultBlockState()
+                    .setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, Direction.SOUTH).setValue(TrapDoorBlock.OPEN, true));
+        }
+        for (int x = -1; x <= 2; x++) set(l, x, 1, -8, Blocks.STONE_BRICKS);
+        box(l, -1, 2, -8, 2, 4, -8, Blocks.STONE_BRICKS);
+        set(l, 1, 4, -4, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        set(l, -1, 1, -7, Blocks.BARREL);
+        set(l, 2, 1, -1, Blocks.FLOWER_POT);
+        StrangerShots.place(l, 0.5, -4.5, 0, true);
+        crowd(l, new double[][]{{-5.5, 4.2, 200}, {8.5, 3.6, 150}}, new double[][]{{6.5, 5.6, -30}});
+    }
+
+    /**
+     * Option B, a festival night: the village decks its street with lanterns, banners and stalls for a night, and the
+     * Stranger sits in the dark gap between two houses off it.
+     */
+    private static void villageFestival(ServerLevel l) {
+        villageGround(l, 13600);
+        house(l, -11, -9, -2, -1, 4, true, Direction.SOUTH, Blocks.OAK_PLANKS);
+        house(l, 3, -9, 12, -1, 5, true, Direction.SOUTH, Blocks.SPRUCE_PLANKS);
+        house(l, -12, 8, -3, 15, 4, true, Direction.NORTH, Blocks.SPRUCE_PLANKS);
+        house(l, 4, 8, 13, 15, 4, true, Direction.NORTH, Blocks.OAK_PLANKS);
+        for (int[] c : new int[][]{{-6, -5}, {7, -5}, {-7, 11}, {8, 11}}) set(l, c[0], 2, c[1], Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 15));
+        for (int x = -16; x <= 17; x++) for (int z = 0; z <= 7; z++) { set(l, x, 0, z, Blocks.DIRT_PATH); set(l, x, 1, z, Blocks.AIR); }
+        festivalStreet(l, 0, 7, -12, 13);
+        // the gap between the two houses: dark, just the light off the street
+        for (int z = -9; z <= -1; z++) for (int x = -1; x <= 2; x++) set(l, x, 0, z, Blocks.COARSE_DIRT);
+        set(l, -1, 1, -9, Blocks.BARREL);
+        StrangerShots.place(l, 0.5, -4.5, 0, true);
+        crowd(l, new double[][]{{-6.5, 3.5, 90}, {-4.6, 4.1, -90}, {5.5, 2.8, 200}, {8.6, 4.6, 120}, {10.5, 3, -60}, {-9.5, 5.2, 30}},
+                new double[][]{{6.6, 4.1, 0}, {-2.4, 5.6, 170}});
+    }
+
+    /**
+     * Option C, his own stall: at the edge of a village, a pitched cloth canopy on poles over his trunk and a lantern
+     * (here built of blocks for the mock; in the game it would be drawn with him and gone with him).
+     */
+    private static void villageCanopy(ServerLevel l) {
+        villageGround(l, 12700);
+        house(l, -12, -12, -5, -5, 4, true, Direction.SOUTH, Blocks.OAK_PLANKS);
+        house(l, 8, -13, 15, -6, 4, false, Direction.WEST, Blocks.SPRUCE_PLANKS);
+        house(l, -14, 9, -7, 15, 4, true, Direction.NORTH, Blocks.OAK_PLANKS);
+        set(l, -8, 2, -8, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 15));
+        // the canopy: four poles, a ridge, and the cloth falling to both sides in purple and black
+        for (int[] c : new int[][]{{-1, -2}, {2, -2}, {-1, 1}, {2, 1}}) for (int y = 1; y <= 3; y++) set(l, c[0], y, c[1], Blocks.DARK_OAK_FENCE);
+        for (int x = -2; x <= 3; x++) {
+            set(l, x, 5, -1, Blocks.PURPLE_WOOL);
+            set(l, x, 5, 0, Blocks.PURPLE_WOOL);
+            set(l, x, 4, -2, stair(Blocks.DARK_OAK_STAIRS, Direction.SOUTH, false));
+            set(l, x, 4, 1, stair(Blocks.DARK_OAK_STAIRS, Direction.NORTH, false));
+            set(l, x, 4, -3, Blocks.BLACK_WOOL);
+            set(l, x, 4, 2, Blocks.BLACK_WOOL);
+        }
+        set(l, 0, 4, -1, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        for (int x = -1; x <= 2; x++) for (int z = -2; z <= 1; z++) set(l, x, 0, z, Blocks.COARSE_DIRT);
+        StrangerShots.place(l, 0.5, -0.5, 20, true);
+        crowd(l, new double[][]{{-6.5, 4.0, 60}, {9.5, 4.4, 120}}, new double[][]{{3.6, 3.5, 190}});
+    }
+
+    private static void noFlight(ServerLevel level) {
+        var player = VisualCheck.player(level.getServer());
+        if (player == null) return;
+        player.getAbilities().flying = false;
+        player.onUpdateAbilities();
+        player.getPersistentData().putBoolean(StrangerEntity.GIFT_TAG, true);
+    }
+
+    private static void strangerAlleyStage(ServerLevel level) {
+        strangerAlleySet(level);
+        StrangerShots.place(level, 0.5, 0.5, 0, true);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> mc.options.fov().set(62));
+    }
+
+    /**
+     * The scene as a player meets it: the real Stranger on the server and the player's own eyes. The player stands
+     * before him and clicks him; from there the scene has the camera and the keys.
+     */
+    private static void strangerAlley(ServerLevel level, int t) {
         var player = VisualCheck.player(level.getServer());
         if (player == null) return;
         if (t == 1) {
             player.getAbilities().flying = false;
             player.onUpdateAbilities();
+            player.getInventory().clearContent();
         }
-        if (t == 14) {
+        if (t == 12) {
             player.getPersistentData().remove(StrangerEntity.GIFT_TAG);
-            player.getPersistentData().remove(StrangerEntity.REFUSED_TAG);
+            player.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+            for (var s : level.getEntitiesOfClass(StrangerEntity.class, player.getBoundingBox().inflate(8)))
+                s.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND);
         }
-        Minecraft mc = Minecraft.getInstance();
-        // Follow the butterfly, the carriage overhead, then the light on the pavement.
-        if (t >= 27 && t <= 245) mc.execute(() -> {
-            if (mc.player == null) return;
-            float track = ease(t, 27, 47, 0, -20) + ease(t, 50, 106, 0, 39) + ease(t, 107, 129, 0, -17);
-            mc.player.setYRot(180 + track);
-            mc.player.setXRot(11 - ease(t, 35, 72, 0, 20) + ease(t, 108, 146, 0, 9)
-                    + ease(t, 171, 196, 0, 21) - ease(t, 228, 245, 0, 21));
-        });
-        int answerAt = 14 + StrangerEntity.FETCH_END + 70;
-        if (t == answerAt - 9 || t == answerAt) mc.execute(() -> {
-            if (!(mc.screen instanceof com.fimkov.witchsatelier.client.StrangerOfferScreen screen)) {
-                WitchsAtelier.LOGGER.error("[visualcheck] Stranger choice failed: the offer screen did not open");
-                return;
-            }
-            if (t < answerAt) {
-                screen.keyPressed(accept ? org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT : org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT, 0, 0);
-            } else {
-                boolean handled = screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0, 0);
-                WitchsAtelier.LOGGER.info("[visualcheck] Stranger choice submitted: answer={}, handled={}", accept, handled);
-            }
-        });
-        if (t == answerAt + 14) {
+        if (t == 12 + StrangerEntity.GIVE_AT + 40) {
             boolean gift = player.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG);
-            boolean refused = player.getPersistentData().getBoolean(StrangerEntity.REFUSED_TAG);
             boolean pen = player.getInventory().hasAnyMatching(stack -> stack.is(ModItems.INK_PEN.get()));
-            var effect = player.getEffect(com.fimkov.witchsatelier.registry.ModEffects.FESTIVAL_LIGHT);
-            int seconds = effect == null ? 0 : (effect.getDuration() + 19) / 20;
-            boolean ok = gift == accept && pen == accept && refused != accept
-                    && (accept ? seconds >= 298 && seconds <= 300 : seconds == 0);
-            WitchsAtelier.LOGGER.info("[visualcheck] Stranger choice {}: answer={}, gift={}, pen={}, refused={}, light={}s",
-                    ok ? "confirmed" : "failed", accept, gift, pen, refused, seconds);
+            boolean book = player.getInventory().hasAnyMatching(stack -> stack.is(ModItems.GRIMOIRE.get()));
+            WitchsAtelier.LOGGER.info("[visualcheck] Stranger scene {}: gift={}, book={}, pen={}",
+                    gift && pen && book ? "confirmed" : "failed", gift, book, pen);
         }
-        if (!accept && t == answerAt + 51) {
-            boolean gone = level.getEntitiesOfClass(StrangerEntity.class, new AABB(B).inflate(8)).isEmpty();
-            var another = StrangerShots.place(level, 0.5, 8.5, 180, true);
-            boolean locked = another != null
-                    && another.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND) == net.minecraft.world.InteractionResult.CONSUME
-                    && another.showTarget() == null;
-            if (another != null) another.discard();
-            WitchsAtelier.LOGGER.info("[visualcheck] Stranger refusal aftermath: disappeared={}, laterOfferBlocked={}", gone, locked);
-        }
-        if (accept && t >= answerAt + 26 && t <= answerAt + 96) mc.execute(() -> {
-            if (mc.player == null) return;
-            mc.player.setXRot(ease(t, answerAt + 26, answerAt + 47, 11, 58));
-            mc.options.keyDown.setDown(t >= answerAt + 43 && t < answerAt + 76);
-        });
     }
 
     // ------------------------------------------------------------------------------------- the stone cottage

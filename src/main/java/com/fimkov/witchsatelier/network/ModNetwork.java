@@ -61,8 +61,8 @@ public final class ModNetwork {
         // 5: block strokes, previews and saved ink sent to clients carry their width.
         // 6: book offers and answers for the Stranger.
         // 7: an unanswered Stranger offer can close without being counted as a permanent refusal.
-        PayloadRegistrar r = event.registrar("7");
-        StrangerPayloads.register(r);
+        // 8: no Stranger offers any more: the book is handed over in the scene itself.
+        PayloadRegistrar r = event.registrar("8");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());

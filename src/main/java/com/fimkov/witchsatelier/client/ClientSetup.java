@@ -157,7 +157,6 @@ public final class ClientSetup {
 
     public static void init(IEventBus modBus) {
         ModNetwork.client = ClientGlyphs.INSTANCE;
-        com.fimkov.witchsatelier.network.StrangerPayloads.client = StrangerOfferScreen::receive;
         com.fimkov.witchsatelier.network.RecruitPayloads.client = com.fimkov.witchsatelier.client.fx.RecruitScene::accept;
 
         if (System.getProperty("witchsatelier.visualcheck") != null) VisualCheck.init();
@@ -174,13 +173,19 @@ public final class ClientSetup {
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
         game.addListener(ClientDrawing::onClientTick);
         game.addListener(StrangerShow::tick);
-        game.addListener(StrangerShow::captureView);
         game.addListener(net.neoforged.bus.api.EventPriority.LOWEST, StrangerShow::render);
         game.addListener(StrangerShow::hideHand);
         game.addListener(StrangerShow::holdPosition);
         game.addListener(StrangerShow::protectStage);
-        game.addListener(FestivalTrail::tick);
-        game.addListener(FestivalTrail::render);
+        game.addListener(StrangerShow::lens);
+        // the dusk grade goes over the world first, then the scene's light on top of it
+        game.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, StrangerShow::grade);
+        game.addListener(GlowstonePath::tick);
+        game.addListener(GlowstonePath::render);
+        game.addListener(StrangerMagic::tick);
+        game.addListener(StrangerMagic::render);
+        game.addListener(LightStreaks::tick);
+        game.addListener(LightStreaks::render);
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);
         game.addListener(GlyphRenderer::onRenderLevel);

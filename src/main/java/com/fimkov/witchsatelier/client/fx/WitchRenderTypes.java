@@ -36,6 +36,23 @@ public final class WitchRenderTypes extends RenderType {
                     .setCullState(NO_CULL)
                     .createCompositeState(false));
 
+    private static final java.util.Map<ResourceLocation, RenderType> LIGHT_TEX = new java.util.HashMap<>();
+
+    /**
+     * Additive textured light, depth tested but never written: for things drawn in light, as the Stranger's
+     * illusions and the lit stones' bloom, which brighten what is behind them rather than cover it.
+     */
+    public static RenderType lightTex(ResourceLocation texture) {
+        return LIGHT_TEX.computeIfAbsent(texture, t -> create("witchsatelier_light_tex", DefaultVertexFormat.POSITION_TEX_COLOR,
+                VertexFormat.Mode.QUADS, 1024, false, false, CompositeState.builder()
+                        .setShaderState(new ShaderStateShard(GameRenderer::getPositionTexColorShader))
+                        .setTextureState(new TextureStateShard(t, false, false))
+                        .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                        .setWriteMaskState(COLOR_WRITE)
+                        .setCullState(NO_CULL)
+                        .createCompositeState(false)));
+    }
+
     public static final RenderType VEIL = create("witchsatelier_veil", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
             4096, false, true, CompositeState.builder()
                     .setShaderState(POSITION_COLOR_SHADER)
@@ -145,20 +162,6 @@ public final class WitchRenderTypes extends RenderType {
             return "witchsatelier:haze";
         }
     };
-
-    /** Textured lights in a vision, drawn over the darkened world without testing the world's depth. */
-    public static RenderType vision(String texture) {
-        return create("witchsatelier_" + texture, DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS,
-                2048, false, false, CompositeState.builder()
-                        .setShaderState(new ShaderStateShard(GameRenderer::getPositionTexColorShader))
-                        .setTextureState(new TextureStateShard(ResourceLocation.fromNamespaceAndPath(
-                                WitchsAtelier.MODID, "textures/fx/" + texture + ".png"), true, false))
-                        .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
-                        .setDepthTestState(NO_DEPTH_TEST)
-                        .setWriteMaskState(COLOR_WRITE)
-                        .setCullState(NO_CULL)
-                        .createCompositeState(false));
-    }
 
     private WitchRenderTypes(String name, VertexFormat fmt, VertexFormat.Mode mode, int size, boolean crumbling, boolean sort,
                              Runnable setup, Runnable clear) {
