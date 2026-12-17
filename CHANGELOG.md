@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0: The Stranger's Gift
+## 2.1.0
 
 A 2.1 server needs 2.1 clients: older clients are turned away when they join.
 
