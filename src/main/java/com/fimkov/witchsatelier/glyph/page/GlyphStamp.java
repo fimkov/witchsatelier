@@ -182,11 +182,17 @@ public final class GlyphStamp {
      */
     public static boolean stampPage(ServerPlayer player, InteractionHand hand, int page, BlockPos sheet, String glyph,
                                     float x, float y, float scale, int width) {
+        return stampPage(player, hand, page, sheet, glyph, x, y, scale, (float) (Math.PI / 2), width);
+    }
+
+    /** A stamp on a page as above, its top turned {@code turn} (upright at pi/2). */
+    public static boolean stampPage(ServerPlayer player, InteractionHand hand, int page, BlockPos sheet, String glyph,
+                                    float x, float y, float scale, float turn, int width) {
         GlyphLibrary.Recipe recipe = GlyphLibrary.byName(glyph);
-        if (!mayStamp(player) || recipe == null || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(scale)
+        if (!mayStamp(player) || recipe == null || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(scale) || !Float.isFinite(turn)
                 || scale < PAGE_SCALE_MIN || scale > PAGE_SCALE_MAX || Math.abs(x) > 1.6f || Math.abs(y) > 1.6f) return false;
         if (!ready(player)) return false;
-        List<float[]> strokes = placed(recipe, x, y, scale, Math.PI / 2);
+        List<float[]> strokes = placed(recipe, x, y, scale, turn);
         return sheet != null ? SheetService.handleStamp(player, sheet, strokes, width)
                 : PageService.handleStamp(player, hand, page, strokes, width);
     }

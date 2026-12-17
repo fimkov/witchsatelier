@@ -395,10 +395,7 @@ public class PageScreen extends Screen {
         g.pose().popPose();
         if (pickerShown()) {
             GlyphPicker.render(g, font, mouseX, mouseY, height);
-            if (stamping()) {
-                Component hint = Component.translatable("screen.witchsatelier.picker.hint");
-                g.drawString(font, hint, width / 2 - font.width(hint) / 2, height - 14, 0xC0EDE6C8, true);
-            }
+            BlockStamp.bar(stampBar, g, width, height, stamping() ? GlyphPicker.chosen() : null, true);
         }
     }
 
@@ -409,6 +406,8 @@ public class PageScreen extends Screen {
         PageKind k = kind();
         return k != null && !k.readOnly() && GlyphPicker.available() && !closing();
     }
+
+    private final HintBar stampBar = new HintBar();
 
     private boolean stamping() {
         return pickerShown() && GlyphPicker.chosen() != null && !erasing && !drawing;
@@ -427,7 +426,7 @@ public class PageScreen extends Screen {
         float[] at = stampAt();
         int ink = inkColor(ClientDrawing.inkOf(pen())) & 0xFFFFFF;
         float pulse = 0.8f + 0.2f * (float) Math.sin(Util.getMillis() / 400.0);
-        for (float[] st : GlyphStamp.placed(GlyphPicker.chosen(), at[0], at[1], GlyphPicker.pageScale, Math.PI / 2))
+        for (float[] st : GlyphStamp.placed(GlyphPicker.chosen(), at[0], at[1], GlyphPicker.pageScale, Math.PI / 2 + GlyphPicker.pageTurn))
             line(vc, m, st, st.length / 2, cx, cy, r, w * BrushSize.width() / 100f, (int) (0x90 * pulse) << 24 | ink, 1f);
     }
 
@@ -439,7 +438,7 @@ public class PageScreen extends Screen {
         }
         float[] at = stampAt();
         PacketDistributor.sendToServer(new Payloads.StampPage(hand, page, java.util.Optional.ofNullable(sheet), GlyphPicker.chosen().name(),
-                at[0], at[1], GlyphPicker.pageScale, BrushSize.width()));
+                at[0], at[1], GlyphPicker.pageScale, (float) (Math.PI / 2 + GlyphPicker.pageTurn), BrushSize.width()));
         player.playNotifySound(SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.6f, 1.2f);
     }
 
@@ -1105,7 +1104,8 @@ public class PageScreen extends Screen {
         if (sy == 0) return true;
         if (pickerShown() && GlyphPicker.scroll(x, y, sy)) return true;
         if (stamping()) {
-            GlyphPicker.sizePage(sy);
+            if (hasControlDown()) GlyphPicker.pageTurn = GlyphPicker.turned(GlyphPicker.pageTurn, sy);
+            else GlyphPicker.sizePage(sy);
             return true;
         }
         PageKind k = kind();

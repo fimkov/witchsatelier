@@ -21,9 +21,16 @@ import java.util.List;
  * had a ball end with a hanging tassel and banded fittings; the common ink wand is a tapered wooden body with a metal
  * ferrule. The parts here are those.
  */
-public record PenLook(String wood, byte[] profile, String nib, String band, String end) {
+public record PenLook(String wood, byte[] profile, String nib, String band, String end, float bandAt) {
     /** How many places along the body the whittled shape is kept at, nib end first. */
-    public static final int SAMPLES = 16;
+    public static final int SAMPLES = 24;
+    /**
+     * The four faces of the body, each shaped on its own so a grip can be flattened: +x, -x, +z, -z. The profile keeps
+     * each face's radius at each place, face by face ({@code profile[side * SAMPLES + i]}).
+     */
+    public static final int SIDES = 4, VALUES = SIDES * SAMPLES;
+    /** Where a band sits by default along the body, 0 the nib end to 1 the top. */
+    public static final float BAND_AT = 0.04f;
     /** The thinnest a body may be whittled, of the blank's full width (0..255). */
     public static final int MIN_RADIUS = 56;
 
@@ -63,8 +70,13 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
             new Part("tassel", () -> Items.STRING, 0x9C3A3A),
             new Part("gem", () -> Items.AMETHYST_SHARD, 0x9A6AD8));
 
+    public PenLook(String wood, byte[] profile, String nib, String band, String end) {
+        this(wood, profile, nib, band, end, BAND_AT);
+    }
+
     public PenLook {
-        profile = profile == null || profile.length != SAMPLES ? blank() : clampProfile(profile);
+        profile = profile == null || profile.length != VALUES ? blank() : clampProfile(profile);
+        bandAt = Float.isFinite(bandAt) ? Math.clamp(bandAt, 0f, 0.85f) : BAND_AT;
         wood = find(WOODS, wood) != null ? wood : "oak";
         nib = find(NIBS, nib) != null ? nib : "iron";
         band = find(BANDS, band) != null ? band : "none";
@@ -73,20 +85,34 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
 
     /** The blank's full, unwhittled profile. */
     public static byte[] blank() {
-        byte[] b = new byte[SAMPLES];
+        byte[] b = new byte[VALUES];
         Arrays.fill(b, (byte) 255);
         return b;
     }
 
     static byte[] clampProfile(byte[] p) {
-        byte[] out = new byte[SAMPLES];
-        for (int i = 0; i < SAMPLES; i++) out[i] = (byte) Math.max(MIN_RADIUS, Byte.toUnsignedInt(p[i]));
+        byte[] out = new byte[VALUES];
+        for (int i = 0; i < VALUES; i++) out[i] = (byte) Math.max(MIN_RADIUS, Byte.toUnsignedInt(p[i]));
         return out;
     }
 
-    /** The radius at sample {@code i}, 0..1 of the blank's. */
+    /** The widest face's radius at sample {@code i}, 0..1 of the blank's. */
     public float radius(int i) {
-        return Byte.toUnsignedInt(profile[Math.clamp(i, 0, SAMPLES - 1)]) / 255f;
+        float r = 0;
+        for (int side = 0; side < SIDES; side++) r = Math.max(r, radius(side, i));
+        return r;
+    }
+
+    /** One face's radius at sample {@code i}, 0..1 of the blank's. */
+    public float radius(int side, int i) {
+        return Byte.toUnsignedInt(profile[side * SAMPLES + Math.clamp(i, 0, SAMPLES - 1)]) / 255f;
+    }
+
+    /** The same radius on every face at each place: a round-turned profile, nib end first. */
+    public static byte[] round(byte[] perPlace) {
+        byte[] b = new byte[VALUES];
+        for (int side = 0; side < SIDES; side++) System.arraycopy(perPlace, 0, b, side * SAMPLES, SAMPLES);
+        return b;
     }
 
     public static Part find(List<Part> parts, String id) {
@@ -125,24 +151,25 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
             BYTES.fieldOf("profile").forGetter(PenLook::profile),
             Codec.STRING.fieldOf("nib").forGetter(PenLook::nib),
             Codec.STRING.fieldOf("band").forGetter(PenLook::band),
-            Codec.STRING.fieldOf("end").forGetter(PenLook::end)
+            Codec.STRING.fieldOf("end").forGetter(PenLook::end),
+            Codec.FLOAT.optionalFieldOf("band_at", BAND_AT).forGetter(PenLook::bandAt)
     ).apply(i, PenLook::new));
 
-    public static final StreamCodec<ByteBuf, byte[]> PROFILE_STREAM = ByteBufCodecs.byteArray(SAMPLES);
+    public static final StreamCodec<ByteBuf, byte[]> PROFILE_STREAM = ByteBufCodecs.byteArray(VALUES);
 
     public static final StreamCodec<ByteBuf, PenLook> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.stringUtf8(32), PenLook::wood, PROFILE_STREAM, PenLook::profile,
             ByteBufCodecs.stringUtf8(32), PenLook::nib, ByteBufCodecs.stringUtf8(32), PenLook::band,
-            ByteBufCodecs.stringUtf8(32), PenLook::end, PenLook::new);
+            ByteBufCodecs.stringUtf8(32), PenLook::end, ByteBufCodecs.FLOAT, PenLook::bandAt, PenLook::new);
 
     @Override
     public boolean equals(Object o) {
         return o instanceof PenLook l && l.wood.equals(wood) && Arrays.equals(l.profile, profile) && l.nib.equals(nib)
-                && l.band.equals(band) && l.end.equals(end);
+                && l.band.equals(band) && l.end.equals(end) && l.bandAt == bandAt;
     }
 
     @Override
     public int hashCode() {
-        return ((wood.hashCode() * 31 + Arrays.hashCode(profile)) * 31 + nib.hashCode()) * 31 + band.hashCode() * 7 + end.hashCode();
+        return ((wood.hashCode() * 31 + Arrays.hashCode(profile)) * 31 + nib.hashCode()) * 31 + band.hashCode() * 7 + end.hashCode() + Float.hashCode(bandAt);
     }
 }

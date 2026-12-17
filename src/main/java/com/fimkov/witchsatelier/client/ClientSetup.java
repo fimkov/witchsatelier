@@ -186,6 +186,7 @@ public final class ClientSetup {
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);
         game.addListener(BlockStamp::onScroll);
+        game.addListener(BlockStamp::renderBar);
         game.addListener(GlyphRenderer::onRenderLevel);
         game.addListener(PlateMeshes::onRenderLevel);
         game.addListener((net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });

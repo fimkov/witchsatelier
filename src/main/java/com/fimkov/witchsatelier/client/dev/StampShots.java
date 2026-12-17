@@ -114,6 +114,9 @@ final class StampShots {
         }
         // the wheel grows it notch by notch up to its size
         if (at >= 50 && at < 70) GlyphPicker.debugScales(1f, 0.8f + (WALL_SIZE[k] - 0.8f) * (at - 50) / 19f);
+        // the last is turned with Ctrl and the wheel before it goes down
+        if (k == WALL.length - 1 && at >= 60 && at < 74) GlyphPicker.debugBlockTurn((float) (Math.PI / 4) * (at - 60) / 13f);
+        if (at == 0) GlyphPicker.debugBlockTurn(0);
         if (at == 78) KeyMapping.click(mc.options.keyUse.getKey());
     }
 
@@ -139,6 +142,9 @@ final class StampShots {
                 ps.mouseClicked(row[0], row[1], 0);
             }
             // the ghost is carried from the slip onto the page and set down a little off the middle
+            // the second is turned an eighth round with Ctrl and the wheel on its way
+            if (t == b + 2) GlyphPicker.debugPageTurn(0);
+            if (k == 1 && t > b + 60 && t <= b + 76 && t % 4 == 0) GlyphPicker.debugPageTurn((float) (Math.PI / 32) * ((t - b - 60) / 4));
             if (t > b + 40 && t <= b + 80) {
                 float e = (t - b - 40) / 40f;
                 e = e * e * (3 - 2 * e);
@@ -154,6 +160,10 @@ final class StampShots {
     }
 
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int filmTick) {
+        if (mc.options.tutorialStep != net.minecraft.client.tutorial.TutorialSteps.NONE) {
+            mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
+            mc.getToasts().clear();
+        }
         switch (now.name()) {
             case "stamp_wall" -> wallTick(mc, filmTick);
             case "stamp_book" -> bookTick(mc, filmTick);

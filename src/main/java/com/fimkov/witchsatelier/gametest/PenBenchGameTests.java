@@ -57,7 +57,7 @@ public final class PenBenchGameTests {
     private static byte[] profile(int nib, int grip) {
         byte[] b = new byte[PenLook.SAMPLES];
         for (int i = 0; i < b.length; i++) b[i] = (byte) (i < 4 ? nib : grip);
-        return b;
+        return PenLook.round(b);
     }
 
     /** A survival maker spends a log on the blank and a nugget, a band and a feather on the parts, and gets the pen made. */
@@ -84,18 +84,48 @@ public final class PenBenchGameTests {
         h.succeed();
     }
 
-    /** A knife only takes wood off: a fuller shape leaves the blank as it is, and no place goes thinner than a pen can be. */
+    /**
+     * The blank is shaped both ways: whittled down and built back up, face by face, but never thinner than a pen can be
+     * nor fuller than the blank was; only wood taken off falls to the pile.
+     */
     @GameTest(template = "empty", timeoutTicks = 20)
-    public static void whittlingOnlyTakesWoodOff(GameTestHelper h) {
+    public static void shapingStaysWithinTheBlank(GameTestHelper h) {
         ServerPlayer p = maker(h, GameType.CREATIVE);
         BlockPos at = h.absolutePos(TABLE);
         h.assertTrue(PenMaking.blank(p, at, "oak"), "blank");
-        PenMaking.whittle(p, at, profile(120, 180));
-        h.assertTrue(!PenMaking.whittle(p, at, profile(200, 250)), "a fuller shape takes nothing");
-        PenMaking.whittle(p, at, profile(0, 100));
+        h.assertTrue(PenMaking.whittle(p, at, profile(120, 180)), "whittled down");
+        int pile = table(h).shavings();
+        h.assertTrue(pile > 0, "shavings piled up");
+        h.assertTrue(PenMaking.whittle(p, at, profile(200, 250)), "built back up");
+        h.assertTrue(table(h).shavings() == pile, "building up makes no shavings");
+        byte[] flat = profile(0, 100);
+        flat[PenLook.SAMPLES * 2 + 10] = (byte) 255;
+        PenMaking.whittle(p, at, flat);
         byte[] now = table(h).profile();
         h.assertTrue(Byte.toUnsignedInt(now[0]) == PenLook.MIN_RADIUS && Byte.toUnsignedInt(now[8]) == 100, "thinned to the least: " + Arrays.toString(now));
-        h.assertTrue(table(h).shavings() > 0, "shavings piled up");
+        h.assertTrue(Byte.toUnsignedInt(now[PenLook.SAMPLES * 2 + 10]) == 255 && Byte.toUnsignedInt(now[10]) == 100, "each face is its own");
+        h.assertTrue(!PenMaking.whittle(p, at, new byte[PenLook.SAMPLES]), "a profile of the wrong length is refused");
+        h.succeed();
+    }
+
+    /** A band fitted at a place along the body keeps it, and a part the maker does not carry is refused. */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aBandSitsWhereItIsSlid(GameTestHelper h) {
+        ServerPlayer p = maker(h, GameType.SURVIVAL);
+        BlockPos at = h.absolutePos(TABLE);
+        p.getInventory().add(new ItemStack(Items.BIRCH_LOG));
+        p.getInventory().add(new ItemStack(Items.COPPER_INGOT));
+        p.getInventory().add(new ItemStack(Items.IRON_NUGGET));
+        h.assertTrue(PenMaking.blank(p, at, "birch"), "blank");
+        h.assertTrue(!PenMaking.part(p, at, 1, "gold", 0.3f), "no gold, no gold band");
+        h.assertTrue(PenMaking.part(p, at, 1, "copper", 0.42f), "a copper band");
+        h.assertTrue(PenMaking.part(p, at, 0, "iron", 0), "an iron nib");
+        h.assertTrue(PenMaking.assemble(p, at), "made");
+        ItemStack pen = ItemStack.EMPTY;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (p.getInventory().getItem(i).is(ModItems.INK_PEN.get())) pen = p.getInventory().getItem(i);
+        PenLook look = pen.get(ModComponents.PEN_LOOK.get());
+        h.assertTrue(look != null && look.band().equals("copper") && Math.abs(look.bandAt() - 0.42f) < 1e-4, "the band where it was slid");
+        h.assertTrue(p.getInventory().countItem(Items.COPPER_INGOT) == 0, "the band is paid for");
         h.succeed();
     }
 

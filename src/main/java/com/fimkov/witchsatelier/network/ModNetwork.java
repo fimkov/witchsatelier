@@ -123,7 +123,7 @@ public final class ModNetwork {
         });
         r.playToServer(Payloads.StampPage.TYPE, Payloads.StampPage.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.glyph.page.GlyphStamp.stampPage(sp, p.hand(), p.page(),
-                    p.sheet().orElse(null), p.glyph(), p.x(), p.y(), p.scale(), p.width());
+                    p.sheet().orElse(null), p.glyph(), p.x(), p.y(), p.scale(), p.turn(), p.width());
         });
         r.playToServer(Payloads.StampBlock.TYPE, Payloads.StampBlock.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.glyph.page.GlyphStamp.stampBlock(sp, p.plane(), p.u(), p.v(),
@@ -135,8 +135,11 @@ public final class ModNetwork {
         r.playToServer(Payloads.PenWhittle.TYPE, Payloads.PenWhittle.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.whittle(sp, p.pos(), p.profile());
         });
+        r.playToServer(Payloads.PenPart.TYPE, Payloads.PenPart.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.part(sp, p.pos(), p.slot(), p.id(), p.at());
+        });
         r.playToServer(Payloads.PenAssemble.TYPE, Payloads.PenAssemble.CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.assemble(sp, p.pos(), p.nib(), p.band(), p.end());
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.assemble(sp, p.pos());
         });
         r.playToServer(Payloads.QuireCast.TYPE, Payloads.QuireCast.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuireCast(sp, p.page());

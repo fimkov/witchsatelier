@@ -21,6 +21,9 @@ public class PenBenchBlockEntity extends BlockEntity {
     private String wood = "";
     private byte[] profile = PenLook.blank();
     private int shavings;
+    /** The parts fitted to the blank so far: a nib ("" for none yet), a band and an end. */
+    private String nib = "", band = "none", end = "plain";
+    private float bandAt = PenLook.BAND_AT;
 
     public PenBenchBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.PEN_BENCH_BE.get(), pos, state);
@@ -42,6 +45,38 @@ public class PenBenchBlockEntity extends BlockEntity {
         return shavings;
     }
 
+    public String nib() {
+        return nib;
+    }
+
+    public String band() {
+        return band;
+    }
+
+    public String end() {
+        return end;
+    }
+
+    public float bandAt() {
+        return bandAt;
+    }
+
+    /** The pen as it stands on the table now. */
+    public PenLook look() {
+        return new PenLook(wood, profile(), nib.isEmpty() ? "iron" : nib, band, end, bandAt);
+    }
+
+    /** Fits a part to the blank, 0 the nib, 1 the band, 2 the end; an empty id takes it off. */
+    public void setPart(int slot, String id, float at) {
+        if (slot == 1 && Float.isFinite(at)) bandAt = Math.clamp(at, 0f, 0.85f);
+        switch (slot) {
+            case 0 -> nib = id == null ? "" : id;
+            case 1 -> band = id == null || id.isEmpty() ? "none" : id;
+            default -> end = id == null || id.isEmpty() ? "plain" : id;
+        }
+        sync();
+    }
+
     /** Whether the blank is still whole, as it came off the log. */
     public boolean untouched() {
         for (byte b : profile) if (Byte.toUnsignedInt(b) < 255) return false;
@@ -52,24 +87,31 @@ public class PenBenchBlockEntity extends BlockEntity {
     public void setBlank(String wood) {
         this.wood = wood == null ? "" : wood;
         this.profile = PenLook.blank();
+        if (this.wood.isEmpty()) {
+            nib = "";
+            band = "none";
+            end = "plain";
+        }
         sync();
     }
 
     /**
-     * The blank whittled to {@code next}: a knife only takes wood off, so each place keeps the thinner of the two, and
-     * no place goes thinner than a pen can be. What came off falls to the pile. Whether anything was taken.
+     * The blank shaped to {@code next}: whittled down or built back up, never thinner than a pen can be nor fuller than
+     * the blank was. What the knife took off falls to the pile. Whether anything changed.
      */
     public boolean whittle(byte[] next) {
-        if (!hasBlank() || next == null || next.length != PenLook.SAMPLES) return false;
+        if (!hasBlank() || next == null || next.length != PenLook.VALUES) return false;
         int removed = 0;
-        for (int i = 0; i < PenLook.SAMPLES; i++) {
-            int was = Byte.toUnsignedInt(profile[i]), now = Math.max(PenLook.MIN_RADIUS, Math.min(was, Byte.toUnsignedInt(next[i])));
-            removed += was - now;
+        boolean changed = false;
+        for (int i = 0; i < PenLook.VALUES; i++) {
+            int was = Byte.toUnsignedInt(profile[i]), now = Math.max(PenLook.MIN_RADIUS, Byte.toUnsignedInt(next[i]));
+            if (now != was) changed = true;
+            removed += Math.max(0, was - now);
             profile[i] = (byte) now;
         }
-        if (removed == 0) return false;
+        if (!changed) return false;
         // a handful of shavings for every good stroke's worth of wood
-        shavings = Math.min(MAX_SHAVINGS, shavings + Math.max(1, removed / 90));
+        if (removed > 0) shavings = Math.min(MAX_SHAVINGS, shavings + Math.max(1, removed / 240));
         sync();
         return true;
     }
@@ -91,6 +133,10 @@ public class PenBenchBlockEntity extends BlockEntity {
         tag.putString("wood", wood);
         tag.putByteArray("profile", profile);
         tag.putInt("shavings", shavings);
+        tag.putString("nib", nib);
+        tag.putString("band", band);
+        tag.putString("end", end);
+        tag.putFloat("band_at", bandAt);
     }
 
     @Override
@@ -98,8 +144,12 @@ public class PenBenchBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         wood = tag.getString("wood");
         byte[] p = tag.getByteArray("profile");
-        profile = p.length == PenLook.SAMPLES ? p : PenLook.blank();
+        profile = p.length == PenLook.VALUES ? p : PenLook.blank();
         shavings = tag.getInt("shavings");
+        nib = tag.getString("nib");
+        band = tag.contains("band") ? tag.getString("band") : "none";
+        end = tag.contains("end") ? tag.getString("end") : "plain";
+        bandAt = tag.contains("band_at") ? tag.getFloat("band_at") : PenLook.BAND_AT;
     }
 
     @Override

@@ -45,8 +45,8 @@ public final class BlockStamp {
         Minecraft mc = Minecraft.getInstance();
         GlyphLibrary.Recipe r = GlyphPicker.chosen();
         if (r == null) return;
-        mc.gui.setOverlayMessage(Component.translatable("message.witchsatelier.stamp_ready", GlyphPicker.name(r),
-                ClientKeys.GLYPH_PICKER.getTranslatedKeyMessage()), false);
+        // the tool strip at the bottom of the screen says how it is worked (see renderBar)
+        mc.player.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.4f, 1.3f);
     }
 
     /** The picker's key: opens the picker with a pen in hand, or puts the glyph on the pen away. */
@@ -68,7 +68,7 @@ public final class BlockStamp {
         Minecraft mc = Minecraft.getInstance();
         if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK || mc.player == null) return null;
         SurfacePlane plane = SurfacePlane.of(bh.getBlockPos(), bh.getDirection());
-        return new Aim(plane, plane.toUV(bh.getLocation()), TraceGuide.upAngle(plane, mc.player.getLookAngle()));
+        return new Aim(plane, plane.toUV(bh.getLocation()), TraceGuide.upAngle(plane, mc.player.getLookAngle()) + GlyphPicker.blockTurn);
     }
 
     static void render(VertexConsumer vc, Matrix4f pose, Vec3 cam, float inkWidth) {
@@ -91,10 +91,57 @@ public final class BlockStamp {
     }
 
     private static long lastStamp;
+    private static final HintBar BAR = new HintBar();
+
+    static {
+        BAR.bottom = 30;
+    }
+
+    /** The tool strip at the bottom of the screen while a glyph is on the pen: the glyph, its name and the keys. */
+    static void renderBar(net.neoforged.neoforge.client.event.RenderGuiEvent.Post e) {
+        Minecraft mc = Minecraft.getInstance();
+        GlyphLibrary.Recipe r = active();
+        var g = e.getGuiGraphics();
+        bar(BAR, g, g.guiWidth(), g.guiHeight(), r, false);
+    }
+
+    /** The stamp's strip, for the world ({@code page} false) or a page. */
+    static void bar(HintBar bar, net.minecraft.client.gui.GuiGraphics g, int w, int h, GlyphLibrary.Recipe r, boolean page) {
+        Minecraft mc = Minecraft.getInstance();
+        java.util.List<HintBar.Hint> hints = java.util.List.of(
+                new HintBar.Hint(HintBar.key(page ? "lmb" : "rmb"), Component.translatable("hint.witchsatelier.stamp.stamp")),
+                new HintBar.Hint(HintBar.key("scroll"), Component.translatable("hint.witchsatelier.stamp.size")),
+                new HintBar.Hint(HintBar.key("ctrl_scroll"), Component.translatable("hint.witchsatelier.stamp.rotate")),
+                new HintBar.Hint(page ? HintBar.key("rmb") : ClientKeys.GLYPH_PICKER.getTranslatedKeyMessage().getString(),
+                        Component.translatable("hint.witchsatelier.stamp.put_away")));
+        Component title = r == null ? Component.empty() : GlyphPicker.name(r);
+        boolean forbidden = r != null && GlyphPicker.forbidden(r);
+        bar.render(g, mc.font, w, h, r != null, title, hints, (gg, at) -> {
+            if (r == null) return;
+            var m = gg.pose().last().pose();
+            float turn = page ? GlyphPicker.pageTurn : GlyphPicker.blockTurn;
+            float[][] strokes = GlyphPicker.strokes(r);
+            float c = (float) Math.cos(turn), s = (float) Math.sin(turn);
+            float[][] turned = new float[strokes.length][];
+            for (int i = 0; i < strokes.length; i++) {
+                float[] p = strokes[i], q = new float[p.length];
+                for (int j = 0; j + 1 < p.length; j += 2) {
+                    q[j] = p[j] * c - p[j + 1] * s;
+                    q[j + 1] = p[j] * s + p[j + 1] * c;
+                }
+                turned[i] = q;
+            }
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            GlyphPicker.thin(gg.bufferSource().getBuffer(net.minecraft.client.renderer.RenderType.gui()), m, turned, at[0], at[1], 11f / 0.88f, 0.9f,
+                    forbidden ? GlyphPicker.BLOOD : GlyphPicker.INK);
+            gg.flush();
+        });
+    }
 
     static void onScroll(InputEvent.MouseScrollingEvent e) {
         if (active() == null || e.getScrollDeltaY() == 0) return;
-        GlyphPicker.sizeBlock(e.getScrollDeltaY());
+        if (net.minecraft.client.gui.screens.Screen.hasControlDown()) GlyphPicker.blockTurn = GlyphPicker.turned(GlyphPicker.blockTurn, e.getScrollDeltaY());
+        else GlyphPicker.sizeBlock(e.getScrollDeltaY());
         e.setCanceled(true);
     }
 

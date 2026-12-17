@@ -31,15 +31,17 @@ public final class PenBenchRenderer implements BlockEntityRenderer<PenBenchBlock
         VertexConsumer vc = PenGeometry.buffer(buffers);
         String wood = be.hasBlank() ? be.wood() : "spruce";
         if (be.hasBlank()) {
-            PenLook look = new PenLook(be.wood(), be.profile(), "iron", "none", "plain");
+            PenLook look = be.look();
             ps.pushPose();
             // the blank lies across the vise, its nib end out to the right: the pen's y axis along -x
             ps.translate(NIB_X / 16f, AXIS_Y / 16f, AXIS_Z / 16f);
             ps.mulPose(Axis.ZP.rotationDegrees(90));
-            // a blank a little slimmer than a pen's full body, so it sits in the jaws
-            ps.scale(0.8f, 1, 0.8f);
+            // the blank in the vise is the pen's own size and shape, its parts fitted as they are chosen
             ps.translate(-8 / 16f, -PenGeometry.BODY_FROM / 16f, -8 / 16f);
             PenGeometry.body(look, ps, vc, light, overlay, false);
+            PenGeometry.nib(be.nib(), ps, vc, light, overlay, 0);
+            PenGeometry.band(look, be.band(), be.bandAt(), ps, vc, light, overlay);
+            PenGeometry.end(look, be.end(), ps, vc, light, overlay);
             ps.popPose();
         }
         // the shavings: little curls round the vise, a few lying on others

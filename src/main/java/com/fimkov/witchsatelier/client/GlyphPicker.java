@@ -30,7 +30,8 @@ public final class GlyphPicker {
     private GlyphPicker() {}
 
     private static final int PARCHMENT = 0xFFE9DEC2, PARCHMENT_DARK = 0xFFD9C9A2, EDGE = 0xFF6B4E2E;
-    private static final int INK = 0xFF3B2A1E, BLOOD = 0xFF7A1E22, HOVER = 0x30A0602A, CHOSEN = 0x48A0602A;
+    static final int INK = 0xFF3B2A1E, BLOOD = 0xFF7A1E22;
+    private static final int HOVER = 0x30A0602A, CHOSEN = 0x48A0602A;
     static final int MARGIN = 6, TAB_H = 14, ROW_H = 14, PANEL_W = 150, THUMB = 12;
 
     /** Whether the slip is open. */
@@ -41,6 +42,25 @@ public final class GlyphPicker {
     static float pageScale = 1f;
     /** A stamp's size in the world, blocks per glyph unit (as the tracing guide's). */
     static float blockScale = 2f;
+    /** How far the stamp is turned from upright, by Ctrl and the wheel, in radians. */
+    static float pageTurn, blockTurn;
+
+    /** Ctrl and the wheel turn the stamp a sixteenth of a circle a notch. */
+    /** Sets the world stamp's turn, for the visual check's films. */
+    public static void debugBlockTurn(float turn) {
+        blockTurn = turn;
+    }
+
+    /** Sets the page stamp's turn, for the visual check's films. */
+    public static void debugPageTurn(float turn) {
+        pageTurn = turn;
+    }
+
+    static float turned(float turn, double sy) {
+        float step = (float) (Math.PI / 8);
+        float t = turn + (sy > 0 ? step : -step);
+        return (float) Mth.wrapDegrees(Math.toDegrees(t)) * (float) Math.PI / 180;
+    }
     private static int first;
     /** How far open the slip is, 0..1 (a little past 1 as it settles), sprung toward {@link #open}. */
     private static float unfold, unfoldSpeed;

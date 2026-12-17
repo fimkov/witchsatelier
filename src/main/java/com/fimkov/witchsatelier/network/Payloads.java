@@ -303,7 +303,7 @@ public final class Payloads {
      * grimoire's size. The server lays the glyph's strokes itself and refuses a player out of creative mode.
      */
     public record StampPage(InteractionHand hand, int page, Optional<net.minecraft.core.BlockPos> sheet, String glyph,
-                            float x, float y, float scale, int width) implements CustomPacketPayload {
+                            float x, float y, float scale, float turn, int width) implements CustomPacketPayload {
         public static final Type<StampPage> TYPE = typeOf("stamp_page");
         public static final StreamCodec<ByteBuf, StampPage> CODEC = StreamCodec.of((buf, p) -> {
             HAND.encode(buf, p.hand);
@@ -313,10 +313,11 @@ public final class Payloads {
             buf.writeFloat(p.x);
             buf.writeFloat(p.y);
             buf.writeFloat(p.scale);
+            buf.writeFloat(p.turn);
             ByteBufCodecs.VAR_INT.encode(buf, p.width);
         }, buf -> new StampPage(HAND.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
                 ByteBufCodecs.optional(net.minecraft.core.BlockPos.STREAM_CODEC).decode(buf), ByteBufCodecs.stringUtf8(64).decode(buf),
-                buf.readFloat(), buf.readFloat(), buf.readFloat(), ByteBufCodecs.VAR_INT.decode(buf)));
+                buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), ByteBufCodecs.VAR_INT.decode(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -350,7 +351,7 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** The blank in the vise at {@code pos} as it is whittled now (see PenLook#profile). */
+    /** The blank in the vise at {@code pos} as it is shaped now, every face (see PenLook#profile). */
     public record PenWhittle(net.minecraft.core.BlockPos pos, byte[] profile) implements CustomPacketPayload {
         public static final Type<PenWhittle> TYPE = typeOf("pen_whittle");
         public static final StreamCodec<ByteBuf, PenWhittle> CODEC = StreamCodec.composite(
@@ -361,12 +362,22 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** The blank at {@code pos} put together with these parts into a pen. */
-    public record PenAssemble(net.minecraft.core.BlockPos pos, String nib, String band, String end) implements CustomPacketPayload {
+    /** A part fitted to the blank at {@code pos}: slot 0 the nib, 1 the band (at {@code at} along the body), 2 the end; an empty id takes it off. */
+    public record PenPart(net.minecraft.core.BlockPos pos, int slot, String id, float at) implements CustomPacketPayload {
+        public static final Type<PenPart> TYPE = typeOf("pen_part");
+        public static final StreamCodec<ByteBuf, PenPart> CODEC = StreamCodec.composite(
+                net.minecraft.core.BlockPos.STREAM_CODEC, PenPart::pos, ByteBufCodecs.VAR_INT, PenPart::slot,
+                ByteBufCodecs.stringUtf8(32), PenPart::id, ByteBufCodecs.FLOAT, PenPart::at, PenPart::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** The blank at {@code pos} put together with the parts fitted on it into a pen. */
+    public record PenAssemble(net.minecraft.core.BlockPos pos) implements CustomPacketPayload {
         public static final Type<PenAssemble> TYPE = typeOf("pen_assemble");
         public static final StreamCodec<ByteBuf, PenAssemble> CODEC = StreamCodec.composite(
-                net.minecraft.core.BlockPos.STREAM_CODEC, PenAssemble::pos, ByteBufCodecs.stringUtf8(32), PenAssemble::nib,
-                ByteBufCodecs.stringUtf8(32), PenAssemble::band, ByteBufCodecs.stringUtf8(32), PenAssemble::end, PenAssemble::new);
+                net.minecraft.core.BlockPos.STREAM_CODEC, PenAssemble::pos, PenAssemble::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

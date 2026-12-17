@@ -64,11 +64,31 @@ public final class PenMaking {
         return true;
     }
 
-    /** The blank whittled to that shape. */
+    /** The blank shaped to that profile, down or back up (see PenBenchBlockEntity#whittle). */
     public static boolean whittle(ServerPlayer player, BlockPos pos, byte[] profile) {
         PenBenchBlockEntity be = reachable(player, pos);
-        if (be == null || profile == null || profile.length != PenLook.SAMPLES) return false;
+        if (be == null || profile == null || profile.length != PenLook.VALUES) return false;
         return be.whittle(profile);
+    }
+
+    /** A part fitted to the blank on the table (0 nib, 1 band, 2 end), or taken off with an empty id; it is paid for when the pen is put together. */
+    public static boolean part(ServerPlayer player, BlockPos pos, int slot, String id, float at) {
+        PenBenchBlockEntity be = reachable(player, pos);
+        if (be == null || !be.hasBlank() || slot < 0 || slot > 2 || id == null) return false;
+        if (!id.isEmpty()) {
+            PenLook.Part p = PenLook.find(slot == 0 ? PenLook.NIBS : slot == 1 ? PenLook.BANDS : PenLook.ENDS, id);
+            if (p == null || !has(player, p)) return false;
+        }
+        be.setPart(slot, id, at);
+        player.serverLevel().playSound(null, pos, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 0.4f, 1.8f);
+        return true;
+    }
+
+    /** The blank put together with the parts fitted on the table; it needs a nib. */
+    public static boolean assemble(ServerPlayer player, BlockPos pos) {
+        PenBenchBlockEntity be = reachable(player, pos);
+        if (be == null || be.nib().isEmpty()) return false;
+        return assemble(player, pos, be.nib(), be.band(), be.end());
     }
 
     /** The blank and the parts put together into a pen with their look; the blank leaves the vise. */
@@ -79,7 +99,7 @@ public final class PenMaking {
         for (PenLook.Part p : List.of(n, b, e)) if (!has(player, p)) return false;
         for (PenLook.Part p : List.of(n, b, e)) take(player, p);
         ItemStack pen = new ItemStack(ModItems.INK_PEN.get());
-        pen.set(ModComponents.PEN_LOOK.get(), new PenLook(be.wood(), be.profile(), nib, band, end));
+        pen.set(ModComponents.PEN_LOOK.get(), new PenLook(be.wood(), be.profile(), nib, band, end, be.bandAt()));
         be.setBlank("");
         be.sweep();
         give(player, pen);
