@@ -181,10 +181,11 @@ public final class SpellCompiler {
                 .withMods(mods(r) | sideMods);
     }
 
-    /** Whether a lune of that sigil beside that middle makes one of the reactions (Firestorm, Rime, Mud, Sandstorm, Prism). */
+    /** Whether a lune of that sigil beside that middle makes one of the reactions (Firestorm, Rime, Mud, Sandstorm, Prism, Scorching Gale, Molten Ground). */
     static boolean reacts(Sigil middle, Sigil side) {
         return (middle == Sigil.FIRE && side == Sigil.WIND) || (middle == Sigil.WATER && (side == Sigil.WIND || side == Sigil.EARTH))
-                || (middle == Sigil.EARTH && side == Sigil.WIND) || (middle == Sigil.LIGHT && side == Sigil.CRYSTAL);
+                || (middle == Sigil.EARTH && (side == Sigil.WIND || side == Sigil.FIRE)) || (middle == Sigil.LIGHT && side == Sigil.CRYSTAL)
+                || (middle == Sigil.WIND && side == Sigil.FIRE);
     }
 
     static int regionMods(GlyphReading r) {
@@ -236,6 +237,8 @@ public final class SpellCompiler {
         if (middle == Sigil.WATER && r.sides().contains(Sigil.WIND)) m |= SpellProgram.RIME;
         if (middle == Sigil.WATER && r.sides().contains(Sigil.EARTH)) m |= SpellProgram.MUD;
         if (middle == Sigil.EARTH && r.sides().contains(Sigil.WIND)) m |= SpellProgram.SANDSTORM;
+        if (middle == Sigil.WIND && r.sides().contains(Sigil.FIRE)) m |= SpellProgram.SCORCH;
+        if (middle == Sigil.EARTH && r.sides().contains(Sigil.FIRE)) m |= SpellProgram.MAGMA;
         if (middle == Sigil.LIGHT && r.sides().contains(Sigil.CRYSTAL)) m |= SpellProgram.PRISM;
         return m;
     }

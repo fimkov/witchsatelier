@@ -852,6 +852,8 @@ public final class ActiveSpell {
     private void spill(ServerLevel level) {
         SpellProgram p = program;
         if (p.has(SpellProgram.SANDSTORM)) { sandstorm(level); return; }
+        if (p.has(SpellProgram.SCORCH)) { scorchingGale(level); return; }
+        if (p.has(SpellProgram.MAGMA)) { moltenGround(level); return; }
         if (p.element() == Sigil.WATER) {
             if (floods()) flood(level);
             else waterWave(level);
@@ -1045,6 +1047,74 @@ public final class ActiveSpell {
     }
 
     /** A shot along {@code dir}: hits the first creature in its way, or the first {@code pierce} when it goes through. */
+    /**
+     * What a shot leaves along its line, one look to each: water bolts are a run of drops that bursts into spray; crystal
+     * needles a fine glinting thread; a stone spear a run of grit with a dusty crack where it lands; a flare a streak of
+     * fire that leaves smoke; a hurled gale a corkscrew of wind; anything else the element's own trail.
+     */
+    private void shotTrail(ServerLevel level, Vec3 from, Vec3 dir, double reach, Vec3 wall) {
+        Sigil el = program.element();
+        boolean heavy = program.focused();
+        Vec3 up = Math.abs(dir.y) < 0.95 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
+        Vec3 a = dir.cross(up).normalize(), b = dir.cross(a).normalize();
+        Vec3 end = from.add(dir.scale(reach));
+        switch (el) {
+            case WATER -> {
+                for (double d = 0; d < reach; d += 0.5) {
+                    Vec3 p = from.add(dir.scale(d));
+                    level.sendParticles(Drawn.drop(), p.x, p.y, p.z, 1, 0.03, 0.03, 0.03, 0);
+                    if (((int) (d * 2)) % 3 == 0) level.sendParticles(ElementLook.spray(), p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0.01);
+                }
+                level.sendParticles(Drawn.splash(), end.x, end.y, end.z, 10, 0.25, 0.25, 0.25, 0.12);
+                level.sendParticles(ParticleTypes.SPLASH, end.x, end.y, end.z, 12, 0.3, 0.3, 0.3, 0.1);
+            }
+            case CRYSTAL -> {
+                for (double d = 0; d < reach; d += 0.25) {
+                    Vec3 p = from.add(dir.scale(d));
+                    level.sendParticles(ElementLook.trail(el), p.x, p.y, p.z, 1, 0, 0, 0, 0);
+                    if (((int) (d * 4)) % 7 == 0) level.sendParticles(Drawn.star(Sigil.CRYSTAL, 0.6f), p.x, p.y, p.z, 1, 0.02, 0.02, 0.02, 0);
+                }
+                level.sendParticles(Drawn.star(Sigil.CRYSTAL, 1.2f), end.x, end.y, end.z, 4, 0.15, 0.15, 0.15, 0.04);
+                level.playSound(null, end.x, end.y, end.z, SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.PLAYERS, 0.8f, 1.6f);
+            }
+            case EARTH -> {
+                var stone = new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, Blocks.STONE.defaultBlockState());
+                for (double d = 0; d < reach; d += 0.35) {
+                    Vec3 p = from.add(dir.scale(d));
+                    level.sendParticles(stone, p.x, p.y, p.z, 2, 0.06, 0.06, 0.06, 0);
+                    if (((int) (d * 3)) % 4 == 0) level.sendParticles(Drawn.sandStreak(0.8f), p.x, p.y, p.z, 1, 0.02, 0.02, 0.02, 0);
+                }
+                level.sendParticles(stone, end.x, end.y, end.z, 18, 0.25, 0.25, 0.25, 0.2);
+                level.sendParticles(Drawn.sandCurl(1.2f), end.x, end.y, end.z, 3, 0.2, 0.2, 0.2, 0.02);
+            }
+            case FIRE -> {
+                for (double d = 0; d < reach; d += 0.25) {
+                    Vec3 p = from.add(dir.scale(d));
+                    level.sendParticles(Drawn.flame(heavy ? 2f : 1.5f), p.x, p.y, p.z, 2, 0.08, 0.08, 0.08, 0.005);
+                    if (((int) (d * 2.5)) % 3 == 0) level.sendParticles(Drawn.ember(0.8f), p.x, p.y, p.z, 1, 0.1, 0.1, 0.1, 0.02);
+                    if (((int) (d * 2.5)) % 5 == 0) level.sendParticles(Drawn.smoke(0.8f), p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0.005);
+                }
+                level.sendParticles(Drawn.burst(1.4f), end.x, end.y, end.z, 1, 0, 0, 0, 0);
+                level.sendParticles(Drawn.flame(1.4f), end.x, end.y, end.z, 10, 0.3, 0.3, 0.3, 0.06);
+            }
+            case WIND, WIND_UNDERFOOT, AERIFORMS -> {
+                for (double d = 0; d < reach; d += 0.3) {
+                    double t = d * 2.2;
+                    Vec3 p = from.add(dir.scale(d)).add(a.scale(Math.cos(t) * 0.35)).add(b.scale(Math.sin(t) * 0.35));
+                    level.sendParticles(Drawn.streak(1f), p.x, p.y, p.z, 0, dir.x, dir.y, dir.z, 0.25);
+                    if (((int) (d * 3.3)) % 6 == 0) level.sendParticles(Drawn.sickle(1.2f), p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0);
+                }
+                level.sendParticles(ParticleTypes.GUST, end.x, end.y, end.z, 1, 0, 0, 0, 0);
+            }
+            default -> {
+                for (double d = 0; d < reach; d += 0.4) {
+                    Vec3 p = from.add(dir.scale(d));
+                    level.sendParticles(ElementLook.trail(el), p.x, p.y, p.z, 1, 0.02, 0.02, 0.02, 0);
+                }
+            }
+        }
+    }
+
     void hitscan(ServerLevel level, Vec3 from, Vec3 dir, double range, float damage, int pierce) {
         Vec3 to = from.add(dir.scale(range));
         BlockHitResult bh = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
@@ -1065,10 +1135,7 @@ public final class ActiveSpell {
         }
         while (hit.size() > pierce) { hit.remove(hit.size() - 1); at.remove(at.size() - 1); }
         double reach = pierce > 1 || hit.isEmpty() ? len : at.get(0);
-        for (double d = 0; d < reach; d += 0.4) {
-            Vec3 p = from.add(dir.scale(d));
-            level.sendParticles(ElementLook.trail(program.element()), p.x, p.y, p.z, 1, 0.02, 0.02, 0.02, 0);
-        }
+        shotTrail(level, from, dir, reach, hit.isEmpty() && bh.getType() == HitResult.Type.BLOCK ? to : null);
         for (Entity target : hit) {
             SpellHits.magic(level, target, by, damage);
             push(target, dir.scale(0.5));
@@ -1314,8 +1381,9 @@ public final class ActiveSpell {
         Vec3 o = p.origin().add(p.normal().scale(0.4));
         // a Light lantern's look (its light and rare sparkles) is drawn by each client: no motes over the network
         boolean lightLantern = p.element() == Sigil.LIGHT && lanternLight(p) > 0;
-        if (age % 2 == 0 && !lightLantern)
-            level.sendParticles(ElementLook.particle(p.element()), o.x, o.y, o.z, 2, p.radius() * 0.2, 0.1, p.radius() * 0.2, 0.01);
+        if (!lightLantern && !aura(level)) {
+            if (age % 2 == 0) level.sendParticles(ElementLook.particle(p.element()), o.x, o.y, o.z, 2, p.radius() * 0.2, 0.1, p.radius() * 0.2, 0.01);
+        }
         if (moving) {
             if (lanternLight(p) > 0) lightAlong(level, BlockPos.containing(o));
         } else if (handheld && lanternLight(p) > 0 && (age == 1 || age % 4 == 0)) carryLight(level, BlockPos.containing(o));
@@ -1384,6 +1452,93 @@ public final class ActiveSpell {
                 e.addEffect(new MobEffectInstance(p.element() == Sigil.AERIFORMS ? MobEffects.WATER_BREATHING : MobEffects.JUMP, 40, 1));
                 if (p.element() == Sigil.WIND_UNDERFOOT) e.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 40, 0));
             }
+        }
+    }
+
+    /**
+     * The look of a glyph that works where it lies, one to each kind, in place of a few motes of its colour:
+     * Quickening Soil breathes, the soil round it heaving in slow rings with green sparks rising off it; a Warming
+     * Hearth keeps a ring of small flames dancing round it and lazy embers; Sylph Step lifts a little whirl of wind;
+     * Breath of the Deep breathes out slow mist and air bubbles; a Sand Cage keeps sand curling round its edge.
+     * False when this glyph has no look of its own.
+     */
+    private boolean aura(ServerLevel level) {
+        SpellProgram p = program;
+        if (handheld) return false;
+        Vec3 c = p.origin().add(p.normal().scale(0.05));
+        double r = Math.max(0.6, p.radius());
+        var rnd = level.random;
+        switch (p.element()) {
+            case EARTH -> {
+                if (p.has(SpellProgram.BIND)) {
+                    // a Sand Cage: sand running round its edge, rising and falling as it goes
+                    if (age % 2 == 0) for (int k = 0; k < 3; k++) {
+                        double a = age * 0.09 + k * Math.PI * 2 / 3;
+                        Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(r * 1.05)).add(p.normal().scale(0.3 + 0.25 * Math.sin(age * 0.12 + k)));
+                        level.sendParticles(Drawn.sandCurl(0.9f), at.x, at.y, at.z, 1, 0.05, 0.05, 0.05, 0);
+                    }
+                    return true;
+                }
+                // Quickening Soil: a slow ring of heaving soil every two seconds, green sparks lifting off the ground
+                if (age % 40 < 16 && age % 2 == 0) {
+                    double ring = (1 + (age % 40) / 16.0 * 2.5) * r;
+                    int n = (int) (ring * 5);
+                    BlockState under = level.getBlockState(BlockPos.containing(c.subtract(p.normal().scale(0.5))));
+                    if (under.isAir()) under = Blocks.DIRT.defaultBlockState();
+                    var grit = new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, under);
+                    for (int k = 0; k < n; k++) {
+                        if (rnd.nextInt(3) != 0) continue;
+                        double a = k * Math.PI * 2 / n;
+                        Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(ring));
+                        level.sendParticles(grit, at.x, at.y + 0.05, at.z, 1, 0.05, 0.02, 0.05, 0.05);
+                    }
+                }
+                if (age % 3 == 0) {
+                    double a = rnd.nextDouble() * Math.PI * 2, rr = Math.sqrt(rnd.nextDouble()) * r * 3;
+                    Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(rr));
+                    level.sendParticles(ParticleTypes.COMPOSTER, at.x, at.y + 0.1, at.z, 0, 0, 1, 0, 0.04);
+                }
+                if (age % 9 == 0) level.sendParticles(ParticleTypes.SPORE_BLOSSOM_AIR, c.x, c.y + 0.6, c.z, 1, r, 0.3, r, 0);
+                return true;
+            }
+            case FIRE -> {
+                if (!p.gentle()) return false;
+                // a Warming Hearth: six little flames dancing round the ring, embers drifting up slowly between them
+                if (age % 2 == 0) for (int k = 0; k < 6; k++) {
+                    double a = age * 0.03 + k * Math.PI / 3;
+                    Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(r * 0.85)).add(p.normal().scale(0.1));
+                    level.sendParticles(Drawn.flame(0.7f + 0.2f * (float) Math.sin(age * 0.3 + k)), at.x, at.y, at.z, 0, 0, 1, 0, 0.03);
+                }
+                if (age % 5 == 0) level.sendParticles(Drawn.ember(0.7f), c.x, c.y + 0.3, c.z, 1, r * 0.5, 0.1, r * 0.5, 0.02);
+                if (age % 12 == 0) level.sendParticles(Drawn.smoke(0.7f), c.x, c.y + 0.6, c.z, 1, r * 0.3, 0.1, r * 0.3, 0.01);
+                return true;
+            }
+            case WIND_UNDERFOOT -> {
+                // Sylph Step: a little whirl of wind climbing off the glyph, streaks winding up round it
+                if (age % 2 == 0) for (int k = 0; k < 2; k++) {
+                    double h = ((age * 0.04 + k * 0.5) % 1.0);
+                    double a = age * 0.25 + k * Math.PI;
+                    double rr = r * (0.9 - 0.4 * h);
+                    Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(rr)).add(p.normal().scale(h * 2.2));
+                    Vec3 t = frame.planeVector(-Math.sin(a), Math.cos(a));
+                    level.sendParticles(Drawn.streak(1f), at.x, at.y, at.z, 0, t.x, t.y + 0.3, t.z, 0.2);
+                }
+                if (age % 10 == 0) level.sendParticles(Drawn.sickle(1f), c.x, c.y + 0.4, c.z, 1, r * 0.4, 0.2, r * 0.4, 0);
+                return true;
+            }
+            case AERIFORMS -> {
+                // Breath of the Deep: slow breaths of mist from the glyph, and bubbles of air rising and bursting
+                double breath = Math.sin(age * 0.07);
+                if (breath > 0.3 && age % 3 == 0) level.sendParticles(Drawn.cloud(0.9f), c.x, c.y + 0.2, c.z, 1, r * 0.5, 0.05, r * 0.5, 0.01);
+                if (age % 4 == 0) {
+                    double a = rnd.nextDouble() * Math.PI * 2, rr = Math.sqrt(rnd.nextDouble()) * r;
+                    Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(rr));
+                    level.sendParticles(ElementLook.droplet(), at.x, at.y + 0.2, at.z, 0, 0, 1, 0, 0.05);
+                }
+                if (age % 7 == 0) level.sendParticles(ParticleTypes.BUBBLE_POP, c.x, c.y + 1.2, c.z, 2, r * 0.5, 0.4, r * 0.5, 0);
+                return true;
+            }
+            default -> { return false; }
         }
     }
 
@@ -1556,6 +1711,15 @@ public final class ActiveSpell {
         if (best != null) program = p.withPose(p.origin(), p.normal(), best.getBoundingBox().getCenter().subtract(o).normalize());
     }
 
+    /** The top of the ground straight under {@code o}, up to eight blocks down; {@code o} itself if there is none. */
+    private static Vec3 groundUnder(ServerLevel level, Vec3 o) {
+        BlockPos.MutableBlockPos q = BlockPos.containing(o).mutable();
+        for (int i = 0; i < 8; i++, q.move(0, -1, 0)) {
+            if (!level.getBlockState(q).getCollisionShape(level, q).isEmpty()) return new Vec3(o.x, q.getY() + 1, o.z);
+        }
+        return o;
+    }
+
     private void mods(ServerLevel level) {
         SpellProgram p = program;
         if ((p.mods() & (SpellProgram.RIME | SpellProgram.MUD | SpellProgram.SANDSTORM)) != 0 && age % 10 == 0) reactions(level);
@@ -1624,10 +1788,30 @@ public final class ActiveSpell {
             }
         }
         if (p.has(SpellProgram.REPEL)) {
-            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, area, e -> (e instanceof Animal
+            // Beast Repellent: a ring of light on the ground that beasts and monsters will not cross. Measured along
+            // the ground, so a small plate high on a wall still keeps a camp clear below it.
+            double reach = Math.max(6, r * 2);
+            Vec3 ground = groundUnder(level, o.add(p.normal().scale(0.5)));
+            AABB keep = new AABB(ground, ground).inflate(reach, 4, reach);
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, keep, e -> (e instanceof Animal
                     || e instanceof Enemy) && !(e instanceof TamableAnimal t && t.isTame()))) {
-                Vec3 rel = e.position().subtract(o);
-                if (rel.length() < r) push(e, new Vec3(rel.x, 0, rel.z).normalize().scale(0.25).add(0, 0.05, 0));
+                Vec3 rel = e.position().subtract(ground);
+                Vec3 flat = new Vec3(rel.x, 0, rel.z);
+                double d = flat.length();
+                if (d > reach) continue;
+                Vec3 out = d < 0.01 ? new Vec3(1, 0, 0) : flat.scale(1 / d);
+                push(e, out.scale(0.3).add(0, 0.05, 0));
+                if (e instanceof Mob m && m.getTarget() != null) m.setTarget(null);
+                if (age % 8 == 0) level.sendParticles(Drawn.star(Sigil.LIGHT, 0.8f), e.getX(), e.getY() + e.getBbHeight() * 0.6, e.getZ(), 3, 0.2, 0.2, 0.2, 0.02);
+            }
+            if (age % 3 == 0) {
+                // the edge: motes of light drifting up from the ground all round, so the safe ground can be seen
+                int n = (int) Math.ceil(reach * 2.5);
+                for (int i = 0; i < n; i++) {
+                    double a = level.random.nextDouble() * Math.PI * 2;
+                    Vec3 at = ground.add(Math.cos(a) * reach, 0.1 + level.random.nextDouble() * 0.4, Math.sin(a) * reach);
+                    level.sendParticles(Drawn.star(Sigil.LIGHT, 1.1f), at.x, at.y, at.z, 0, 0, 1, 0, 0.04);
+                }
             }
         }
         if (p.has(SpellProgram.BIND) && age % 10 == 0) {
@@ -2080,24 +2264,45 @@ public final class ActiveSpell {
         TimedBlocks.hold(level, pos, state, Blocks.AIR.defaultBlockState());
     }
 
+    /**
+     * Earthen Wall: a round wall rises out of the ground layer by layer, two or three blocks high with an uneven top,
+     * of the ground it stands on (a built stone floor gives cobblestone, a few stones of it mossy; other ground, dirt).
+     */
     private void earthWall(ServerLevel level, Vec3 o, double r, int step) {
-        if (plane == null || program.normal().y < 0.5) return;
+        if (plane == null || program.normal().y < 0.5 || step < 1) return;
         BlockPos below = BlockPos.containing(o.subtract(0, 0.5, 0));
-        BlockState mat = Earthworks.conjured(level.getBlockState(below), Blocks.COARSE_DIRT.defaultBlockState());
-        int height = Math.min(step, 1 + (int) (program.power() / 12));
+        BlockState ground = level.getBlockState(below);
+        boolean stone = ground.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE);
+        BlockState mat = Earthworks.conjured(ground, (stone ? Blocks.COBBLESTONE : Blocks.COARSE_DIRT).defaultBlockState());
+        int full = Math.min(3, 2 + (int) (program.power() / 12));
+        if (step > full) return;
         double wr = Math.max(2, r * 0.8);
-        int steps = (int) Math.ceil(wr * Math.PI * 2 / 0.7);
-        Set<BlockPos> done = new HashSet<>();
-        for (int k = 0; k < steps; k++) {
-            double a = k * Math.PI * 2 / steps;
-            BlockPos col = BlockPos.containing(o.x + Math.cos(a) * wr, o.y + 0.5, o.z + Math.sin(a) * wr);
-            if (!done.add(col) || !allowed(Vec3.atCenterOf(col))) continue;
-            BlockPos at = col.above(height - 1);
-            if (level.getBlockState(at.below()).isAir() && height > 1 && !temps.isEmpty() && temps.stream().noneMatch(t -> t.pos().equals(plotPos(at.below())))) continue;
-            placeTemp(level, at, mat);
-            if (height == 1) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, mat), at.getX() + 0.5, at.getY() + 0.2, at.getZ() + 0.5, 4, 0.3, 0.1, 0.3, 0.05);
+        int span = (int) Math.ceil(wr) + 1;
+        BlockPos c = BlockPos.containing(o.x, o.y + 0.5, o.z);
+        boolean placed = false;
+        for (int dx = -span; dx <= span; dx++) for (int dz = -span; dz <= span; dz++) {
+            double dist = Math.sqrt((dx + 0.5 + c.getX() - o.x) * (dx + 0.5 + c.getX() - o.x) + (dz + 0.5 + c.getZ() - o.z) * (dz + 0.5 + c.getZ() - o.z));
+            if (Math.abs(dist - wr) > 0.62) continue;
+            BlockPos col = c.offset(dx, 0, dz);
+            if (!allowed(Vec3.atCenterOf(col))) continue;
+            // an uneven top: about a third of the columns stop a block short
+            long seed = col.asLong() * 0x9E3779B97F4A7C15L + id;
+            int height = full - (Math.floorMod(seed >> 17, 3) == 0 ? 1 : 0);
+            if (step > height) continue;
+            BlockPos at = col.above(step - 1);
+            if (step > 1 && temps.stream().noneMatch(t -> t.pos().equals(plotPos(at.below())))) continue;
+            BlockState block = mat;
+            if (mat.is(Blocks.COBBLESTONE) && Math.floorMod(seed >> 7 ^ step, 5) == 0) block = Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+            else if (mat.is(Blocks.COARSE_DIRT) && Math.floorMod(seed >> 7 ^ step, 4) == 0) block = Blocks.ROOTED_DIRT.defaultBlockState();
+            placeTemp(level, at, block);
+            placed = true;
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, block), at.getX() + 0.5, at.getY() + 0.1, at.getZ() + 0.5, 6, 0.35, 0.15, 0.35, 0.12);
+            if (step == 1) level.sendParticles(ParticleTypes.POOF, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 1, 0.3, 0.05, 0.3, 0.01);
         }
-        level.playSound(null, o.x, o.y, o.z, SoundEvents.ROOTED_DIRT_BREAK, SoundSource.BLOCKS, 0.9f, 0.6f);
+        if (placed) {
+            level.playSound(null, o.x, o.y, o.z, stone ? SoundEvents.STONE_PLACE : SoundEvents.ROOTED_DIRT_PLACE, SoundSource.BLOCKS, 1.0f, 0.55f + 0.12f * step);
+            if (step == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.ROOTED_DIRT_BREAK, SoundSource.BLOCKS, 0.9f, 0.6f);
+        }
     }
 
     private void earthRise(ServerLevel level) {
@@ -2793,6 +2998,124 @@ public final class ActiveSpell {
                     if (!level.getBlockState(bp).isAir() && fl.isEmpty()) break;
                 }
             }
+        }
+    }
+
+    /**
+     * Scorching Gale (Wind with Fire lunes): a hot wind that rolls out from the glyph in waves, curls of warm air with
+     * sparks in them. Snow, ice and powder snow it passes melt away, wet sponges dry, and creatures in it are pushed
+     * off and, unless the glyph is gentle, singed.
+     */
+    private void scorchingGale(ServerLevel level) {
+        SpellProgram p = program;
+        LivingEntity by = casterEntity(level);
+        Vec3 o = p.origin();
+        double r = Math.min(9, 2.5 + p.radius() * 1.2 + p.power() * 0.05);
+        fxLength = (float) r;
+        fxWidth = 0;
+        double front = ((age - 1) % 24) * r / 20;
+        if (front <= r) {
+            int steps = (int) Math.max(10, front * Math.PI * 2 / 0.8);
+            for (int k = 0; k < steps; k++) {
+                double a = k * Math.PI * 2 / steps + age * 0.07;
+                Vec3 at = o.add(p.normal().scale(0.3 + level.random.nextDouble() * 0.6)).add(ring(p, a).scale(front));
+                if (!allowed(at)) continue;
+                Vec3 v = ring(p, a).scale(0.06).add(p.normal().scale(0.03));
+                level.sendParticles(k % 3 == 0 ? Drawn.ember(0.9f) : Drawn.sickle(0.8f), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+            }
+            if ((age - 1) % 24 == 0) level.playSound(null, o.x, o.y, o.z, SoundEvents.BREEZE_WIND_CHARGE_BURST.value(), SoundSource.PLAYERS, 0.6f, 0.6f);
+            if ((age - 1) % 24 == 0) level.playSound(null, o.x, o.y, o.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.35f, 0.7f);
+        }
+        // warm shimmer over the whole reach
+        for (int i = 0; i < 4; i++) {
+            double a = level.random.nextDouble() * Math.PI * 2, d = Math.sqrt(level.random.nextDouble()) * r;
+            Vec3 at = o.add(p.normal().scale(0.2)).add(ring(p, a).scale(d));
+            if (allowed(at)) level.sendParticles(Drawn.ember(0.6f), at.x, at.y, at.z, 0, 0, 1, 0, 0.03);
+        }
+        if (age % 10 != 0) return;
+        BlockPos c = BlockPos.containing(o);
+        int ri = (int) Math.ceil(r);
+        int thawed = 0;
+        for (BlockPos q : BlockPos.betweenClosed(c.offset(-ri, -2, -ri), c.offset(ri, 3, ri))) {
+            if (thawed >= 24 || q.distToCenterSqr(o) > r * r) continue;
+            BlockState st = level.getBlockState(q);
+            BlockState to = null;
+            if (st.is(Blocks.SNOW) || st.is(Blocks.POWDER_SNOW)) to = Blocks.AIR.defaultBlockState();
+            else if (st.is(Blocks.ICE) || st.is(Blocks.FROSTED_ICE)) to = Blocks.WATER.defaultBlockState();
+            else if (st.is(Blocks.SNOW_BLOCK)) to = Blocks.AIR.defaultBlockState();
+            else if (st.is(Blocks.WET_SPONGE)) to = Blocks.SPONGE.defaultBlockState();
+            if (to == null || !mayChange(level, q, true)) continue;
+            BlockPos at = q.immutable();
+            level.setBlock(at, to, 3);
+            level.sendParticles(ParticleTypes.CLOUD, at.getX() + 0.5, at.getY() + 0.6, at.getZ() + 0.5, 2, 0.2, 0.1, 0.2, 0.01);
+            thawed++;
+        }
+        if (thawed > 0) level.playSound(null, o.x, o.y, o.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.4f, 1.6f);
+        for (Entity e : level.getEntities((Entity) null, new AABB(o, o).inflate(r), Entity::isAlive)) {
+            if (e.position().distanceTo(o) > r || !allowed(e.position())) continue;
+            if (by != null && e == by) continue;
+            push(e, e.position().subtract(o).normalize().scale(0.45));
+            if (e instanceof LivingEntity le) {
+                le.setTicksFrozen(0);
+                if (!p.gentle()) SpellHits.ignite(le, by, 2);
+            }
+        }
+    }
+
+    /**
+     * Molten Ground (Earth with Fire lunes): the ground under the glyph glows red hot, spreading out from the middle as
+     * magma that burns whoever stands on it (as magma does: sneaking keeps the feet safe). When the spell ends the
+     * ground cools back to what it was.
+     */
+    private void moltenGround(ServerLevel level) {
+        SpellProgram p = program;
+        Vec3 o = p.origin();
+        double r = Math.min(6, 1.5 + p.radius() * 1.0 + p.power() * 0.03);
+        fxLength = (float) r;
+        fxWidth = 0;
+        // the glow spreads out over the first two seconds, then holds
+        double reach = Math.min(r, 0.8 + age * r / 40.0);
+        BlockPos c = BlockPos.containing(o.subtract(p.normal().scale(0.5)));
+        Vec3 n = p.normal();
+        int ri = (int) Math.ceil(reach);
+        if (age % 4 == 0) {
+            for (BlockPos q : BlockPos.betweenClosed(c.offset(-ri, -ri, -ri), c.offset(ri, ri, ri))) {
+                Vec3 rel = Vec3.atCenterOf(q).subtract(Vec3.atCenterOf(c));
+                if (Math.abs(rel.dot(n)) > 0.5) continue; // only the layer the glyph is drawn on
+                if (rel.length() > reach) continue;
+                BlockPos at = q.immutable();
+                if (TimedBlocks.extend(level, at, 30)) continue;
+                BlockState st = level.getBlockState(at);
+                if (st.hasBlockEntity() || !st.isCollisionShapeFullBlock(level, at) || st.getDestroySpeed(level, at) < 0) continue;
+                // stone and earth, laid or natural, but never ores or what a witch stores (it all cools back anyway)
+                if (!(st.is(BlockTags.MINEABLE_WITH_SHOVEL) || st.is(BlockTags.MINEABLE_WITH_PICKAXE)) || st.is(net.neoforged.neoforge.common.Tags.Blocks.ORES)
+                        || st.is(net.neoforged.neoforge.common.Tags.Blocks.STORAGE_BLOCKS) || st.is(Blocks.MAGMA_BLOCK)) continue;
+                if (!level.getBlockState(at.relative(net.minecraft.core.Direction.getNearest(n.x, n.y, n.z))).getCollisionShape(level, at).isEmpty()) continue;
+                if (!mayChange(level, at, false)) continue;
+                TimedBlocks.set(level, at, Blocks.MAGMA_BLOCK.defaultBlockState(), 30);
+            }
+        }
+        for (int i = 0; i < 5; i++) {
+            double a = level.random.nextDouble() * Math.PI * 2, d = Math.sqrt(level.random.nextDouble()) * reach;
+            Vec3 at = o.add(n.scale(0.15)).add(ring(p, a).scale(d));
+            if (!allowed(at)) continue;
+            level.sendParticles(i == 0 ? ParticleTypes.LAVA : Drawn.ember(0.8f), at.x, at.y, at.z, 0, 0, 1, 0, 0.04);
+            if (i == 1) level.sendParticles(ParticleTypes.SMOKE, at.x, at.y + 0.2, at.z, 0, 0, 1, 0, 0.03);
+        }
+        if (age == 1 || age % 40 == 0) level.playSound(null, o.x, o.y, o.z, SoundEvents.LAVA_AMBIENT, SoundSource.BLOCKS, 0.8f, 0.8f);
+        // the heat itself burns: sneaking keeps no one's feet safe here, and creatures in it are slowed and set alight
+        if (p.gentle() || age % 10 != 0) return;
+        LivingEntity by = casterEntity(level);
+        Vec3 face = o.add(n.scale(0.05));
+        for (LivingEntity le : level.getEntitiesOfClass(LivingEntity.class, new AABB(face, face).inflate(reach + 0.5, reach + 2, reach + 0.5), LivingEntity::isAlive)) {
+            Vec3 rel = le.position().subtract(face);
+            double off = rel.dot(n);
+            if (off < -0.5 || off > 1.6 || rel.subtract(n.scale(off)).length() > reach + 0.3 || !allowed(le.position())) continue;
+            if (SpellHits.spared(le, by)) continue;
+            SpellHits.hurt(level, le, by, net.minecraft.world.damagesource.DamageTypes.HOT_FLOOR, 3f);
+            SpellHits.ignite(le, by, 4);
+            le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 25, 2, false, false));
+            level.sendParticles(ParticleTypes.LAVA, le.getX(), le.getY() + 0.1, le.getZ(), 2, 0.2, 0.05, 0.2, 0);
         }
     }
 

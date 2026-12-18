@@ -67,6 +67,25 @@ final class SpellFilms {
             out.add(recipeFilm(r));
         }
         out.add(windowwayFilm());
+        // beams seen up close, from beside the glyph looking up along them
+        for (String name : List.of("pillar_of_flame", "light_beam", "crystal_lance")) {
+            GlyphLibrary.Recipe r = GlyphLibrary.byName(name);
+            if (r == null) continue;
+            VisualCheck.Shot f = recipeFilm(r);
+            BiConsumer<ServerLevel, Integer> during = f.during();
+            // stopped part way, so the film shows the beam leaving as well as coming
+            out.add(new VisualCheck.Shot("film_close_" + name, f.delay(), f.setup(), new Vec3(0.5, 222.8, 6.5), 180, -22, false, f.film(),
+                    (l, t) -> {
+                        if (during != null) during.accept(l, t);
+                        if (t == 150) for (var spell : GlyphService.activeSpells(l)) GlyphService.stop(l, spell);
+                    }));
+        }
+        // the stones lit under the feet of whoever a Floatglow Lamp drifts after, looked at from just beside the glyph
+        GlyphLibrary.Recipe fg = GlyphLibrary.byName("floatglow_lamp");
+        if (fg != null) {
+            VisualCheck.Shot f = recipeFilm(fg);
+            out.add(new VisualCheck.Shot("film_floatglow_feet", f.delay(), f.setup(), new Vec3(0.5, 223.62, 3.2), 180, 58, false, f.film(), f.during()));
+        }
         if (ModList.get().isLoaded("sable")) {
             out.add(shipFilm());
             out.add(flyingShipFilm());
@@ -294,7 +313,7 @@ final class SpellFilms {
     }
 
     /** Leather shoes with both seals neatly drawn on the soles: the flight seal under the forefoot, the drive on the heels. */
-    private static void flightShoes(net.minecraft.server.level.ServerPlayer p) {
+    static void flightShoes(net.minecraft.server.level.ServerPlayer p) {
         var boots = new ItemStack(Items.LEATHER_BOOTS);
         List<GlyphPages.PageStroke> halves = new ArrayList<>();
         for (float[] part : com.fimkov.witchsatelier.gametest.SoleSketches.twoSeals(true, true))

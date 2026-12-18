@@ -79,7 +79,7 @@ public final class BlockStamp {
         int ink = ClientDrawing.currentInk().color & 0xFFFFFF;
         int argb = ((int) (0x90 * pulse) << 24) | ink;
         float w = inkWidth * BrushSize.width() / 100f;
-        for (float[] st : GlyphStamp.placed(r, 0, 0, GlyphPicker.blockScale, aim.turn)) {
+        for (float[] st : GlyphStamp.placed(r, 0, 0, GlyphPicker.blockScale, aim.turn, GlyphPicker.leaveOpen)) {
             int n = st.length / 2;
             double[] uv = new double[n * 2];
             for (int i = 0; i < n; i++) {
@@ -112,6 +112,8 @@ public final class BlockStamp {
                 new HintBar.Hint(HintBar.key(page ? "lmb" : "rmb"), Component.translatable("hint.witchsatelier.stamp.stamp")),
                 new HintBar.Hint(HintBar.key("scroll"), Component.translatable("hint.witchsatelier.stamp.size")),
                 new HintBar.Hint(HintBar.key("ctrl_scroll"), Component.translatable("hint.witchsatelier.stamp.rotate")),
+                new HintBar.Hint(HintBar.key("mmb"), Component.translatable(GlyphPicker.leaveOpen
+                        ? "hint.witchsatelier.stamp.close_ring" : "hint.witchsatelier.stamp.open_ring")),
                 new HintBar.Hint(page ? HintBar.key("rmb") : ClientKeys.GLYPH_PICKER.getTranslatedKeyMessage().getString(),
                         Component.translatable("hint.witchsatelier.stamp.put_away")));
         Component title = r == null ? Component.empty() : GlyphPicker.name(r);
@@ -148,7 +150,14 @@ public final class BlockStamp {
     /** The use key with a glyph on the pen stamps it where the player looks, and starts no stroke. */
     static void onInteract(InputEvent.InteractionKeyMappingTriggered e) {
         GlyphLibrary.Recipe r = active();
-        if (r == null || !e.isUseItem()) return;
+        if (r == null) return;
+        if (e.isPickBlock()) {
+            e.setCanceled(true);
+            e.setSwingHand(false);
+            GlyphPicker.toggleOpen();
+            return;
+        }
+        if (!e.isUseItem()) return;
         e.setCanceled(true);
         e.setSwingHand(false);
         Aim aim = aim();
@@ -157,7 +166,7 @@ public final class BlockStamp {
         if (aim == null || now - lastStamp < 300) return;
         lastStamp = now;
         PacketDistributor.sendToServer(new Payloads.StampBlock(aim.plane, aim.at.x(), aim.at.y(), (float) aim.turn,
-                GlyphPicker.blockScale, r.name(), BrushSize.width()));
+                GlyphPicker.blockScale, r.name(), BrushSize.width(), GlyphPicker.leaveOpen));
         Minecraft.getInstance().player.swing(e.getHand());
         Minecraft.getInstance().player.playNotifySound(SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.6f, 1.2f);
     }

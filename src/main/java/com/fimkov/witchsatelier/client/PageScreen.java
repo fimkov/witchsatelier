@@ -427,7 +427,7 @@ public class PageScreen extends Screen {
         float[] at = stampAt();
         int ink = inkColor(ClientDrawing.inkOf(pen())) & 0xFFFFFF;
         float pulse = 0.8f + 0.2f * (float) Math.sin(Util.getMillis() / 400.0);
-        for (float[] st : GlyphStamp.placed(GlyphPicker.chosen(), at[0], at[1], GlyphPicker.pageScale, Math.PI / 2 + GlyphPicker.pageTurn))
+        for (float[] st : GlyphStamp.placed(GlyphPicker.chosen(), at[0], at[1], GlyphPicker.pageScale, Math.PI / 2 + GlyphPicker.pageTurn, GlyphPicker.leaveOpen))
             line(vc, m, st, st.length / 2, cx, cy, r, w * BrushSize.width() / 100f, (int) (0x90 * pulse) << 24 | ink, 1f);
     }
 
@@ -439,7 +439,7 @@ public class PageScreen extends Screen {
         }
         float[] at = stampAt();
         PacketDistributor.sendToServer(new Payloads.StampPage(hand, page, java.util.Optional.ofNullable(sheet), GlyphPicker.chosen().name(),
-                at[0], at[1], GlyphPicker.pageScale, (float) (Math.PI / 2 + GlyphPicker.pageTurn), BrushSize.width()));
+                at[0], at[1], GlyphPicker.pageScale, (float) (Math.PI / 2 + GlyphPicker.pageTurn), BrushSize.width(), GlyphPicker.leaveOpen));
         player.playNotifySound(SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.6f, 1.2f);
     }
 
@@ -995,6 +995,7 @@ public class PageScreen extends Screen {
         if (stamping()) {
             if (button == 0) stamp();
             else if (button == 1) GlyphPicker.disarm();
+            else if (button == 2) GlyphPicker.toggleOpen();
             return true;
         }
         if (guideButton && x >= guideRect[0] && x < guideRect[2] && y >= guideRect[1] && y < guideRect[3]) {

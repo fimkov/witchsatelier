@@ -143,6 +143,8 @@ public final class GlyphLibrary {
             new Recipe("spike_ring", Sigil.EARTH, 0.55, List.of(new Signs(SignType.RADIAL, 4, 45, 0.28))),
             new Recipe("pitfall", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.CRUSH, 3, 90, 0.26), new Signs(SignType.TREAD, 1, 270, 0.26)), null),
             new Recipe("sandstorm", Sigil.EARTH, 0.38, List.of(new Signs(SignType.DISPERSION, 2, 0, 0.24))).framedCentre().withLunes(Sigil.WIND, 90, 270),
+            new Recipe("scorching_gale", Sigil.WIND, 0.38, List.of(new Signs(SignType.DISPERSION, 2, 0, 0.24))).framedCentre().withLunes(Sigil.FIRE, 90, 270),
+            new Recipe("molten_ground", Sigil.EARTH, 0.38, List.of(new Signs(SignType.DISPERSION, 2, 0, 0.24))).framedCentre().withLunes(Sigil.FIRE, 90, 270),
             new Recipe("updraft", Sigil.WIND, 0.55, List.of(new Signs(SignType.LEVITATION, 3, 90, 0.28))),
             new Recipe("gale_slash", Sigil.WIND, null, 0.5, List.of(new Signs(SignType.BEND, 2, 0, 0.26), new Signs(SignType.DIRECTION, 1, 270, 0.26)), null),
             new Recipe("stoop", Sigil.WIND_UNDERFOOT, 0.55, List.of(new Signs(SignType.BOLT, 2, 0, 0.28))),
@@ -494,7 +496,7 @@ public final class GlyphLibrary {
             new Volume("rings_within_rings", List.of("everburning_pillar", "sentinel_bolts", "pillar_and_volley", "crystal_ward", "binding_threads")),
             new Volume("self_defence", List.of("notes_on_self_defence", "water_bolts", "stone_spear", "crystal_needles", "crystal_shard", "crystal_lance", "sunlit_spill", "stone_breaker", "gathering_wind", "wind_underfoot", "flare_shot", "hurling_gale", "ember_rain", "stifling_air", "sand_cage")),
             new Volume("self_defence_ii", List.of("notes_on_reactions", "firewall", "firestorm", "rising_wave", "water_whip", "whirlpool", "rime", "mud",
-                    "spike_ring", "pitfall", "sandstorm", "updraft", "gale_slash", "stoop", "light_beam", "prism")),
+                    "spike_ring", "pitfall", "sandstorm", "molten_ground", "scorching_gale", "updraft", "gale_slash", "stoop", "light_beam", "prism")),
             new Volume("earthworks", List.of("notes_on_earthworks", "wall_breaker", "breakers_stair", "vein_unravelling", "shoring_seal",
                     "boulder_stretch_rope", "stone_breaker")),
             new Volume("odd_signs", List.of("windowway", "waymark_window", "page_held_up", "night_eye", "veil_of_unseeing", "puppet_dance")));

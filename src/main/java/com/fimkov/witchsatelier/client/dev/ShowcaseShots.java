@@ -52,7 +52,7 @@ final class ShowcaseShots {
 
     private static final BlockPos B = VisualCheck.BASE;
     private static final int R = 46, BOX = 20;
-    private static final int GOLDEN = 11300;
+    static final int GOLDEN = 11300;
 
     static boolean owns(VisualCheck.Shot s) {
         return s.name().startsWith("showcase_");
@@ -297,7 +297,7 @@ final class ShowcaseShots {
     // ------------------------------------------------------------------------------------------------- scenes
 
     /** The meadow, and what each scene stands in it. */
-    private static void scene(ServerLevel l, int n) {
+    static void scene(ServerLevel l, int n) {
         world(l, 11);
         var p = VisualCheck.player(l.getServer());
         if (p != null) {
@@ -535,7 +535,7 @@ final class ShowcaseShots {
      * dusk, with the Stranger sat in it by the same code the spawner uses. The passage opens south onto the street
      * (z 3 to 5), turned half round from its template, its mouth at z 2.
      */
-    private static void passageVillage(ServerLevel l, String type, boolean stranger) {
+    static void passageVillage(ServerLevel l, String type, boolean stranger) {
         villageGround(l, 12900);
         Block ground = switch (type) {
             case "desert" -> Blocks.SAND;
@@ -798,7 +798,7 @@ final class ShowcaseShots {
         GlyphService.inscribe(l, glyph.plane(), glyph.open(), null);
     }
 
-    private static void stoneOut(ServerLevel l, int t) {
+    static void stoneOut(ServerLevel l, int t) {
         if (t == 40 && glyph != null) GlyphService.inscribe(l, glyph.plane(), glyph.closer(), null);
     }
 

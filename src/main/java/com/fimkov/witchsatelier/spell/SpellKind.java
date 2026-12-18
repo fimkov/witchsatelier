@@ -39,7 +39,7 @@ public final class SpellKind {
             // wind
             "wind_underfoot", Kind.UTILITY, "gathering_wind", Kind.UTILITY, "feather_fall", Kind.UTILITY,
             "sylph_step", Kind.UTILITY, "gathering_breeze", Kind.UTILITY, "updraft", Kind.UTILITY, "stoop", Kind.UTILITY,
-            "wall_of_wind", Kind.COMBAT, "hurling_gale", Kind.COMBAT, "gale_slash", Kind.COMBAT, "stifling_air", Kind.COMBAT,
+            "wall_of_wind", Kind.COMBAT, "scorching_gale", Kind.COMBAT, "hurling_gale", Kind.COMBAT, "gale_slash", Kind.COMBAT, "stifling_air", Kind.COMBAT,
             // earth
             "stone_breaker", Kind.UTILITY, "bed_of_sand", Kind.UTILITY, "earthen_wall", Kind.UTILITY,
             "rising_earth", Kind.UTILITY, "quickening_soil", Kind.UTILITY, "wall_bend", Kind.UTILITY,
@@ -47,7 +47,7 @@ public final class SpellKind {
             "vein_unravelling", Kind.UTILITY, "shoring_seal", Kind.UTILITY, "boulder_stretch_rope", Kind.UTILITY,
             "pitfall", Kind.UTILITY,
             "mire", Kind.COMBAT, "stone_spear", Kind.COMBAT, "sand_cage", Kind.COMBAT, "spike_ring", Kind.COMBAT,
-            "sandstorm", Kind.COMBAT,
+            "sandstorm", Kind.COMBAT, "molten_ground", Kind.COMBAT,
             // light and crystal
             "birds_of_light", Kind.UTILITY, "beacon_of_birds", Kind.UTILITY, "lantern", Kind.UTILITY,
             "great_lantern", Kind.UTILITY, "floatglow_lamp", Kind.UTILITY, "rain_of_light", Kind.UTILITY,
@@ -74,7 +74,7 @@ public final class SpellKind {
     /** The mods that make any spell hold or hurt what it touches. */
     private static final int HOLDS = SpellProgram.AIM | SpellProgram.BIND | SpellProgram.PUPPET | SpellProgram.CAGE
             | SpellProgram.LASH | SpellProgram.FIRESTORM | SpellProgram.RIME | SpellProgram.MUD | SpellProgram.SANDSTORM
-            | SpellProgram.PRISM | SpellProgram.WALL;
+            | SpellProgram.PRISM | SpellProgram.WALL | SpellProgram.SCORCH | SpellProgram.MAGMA;
 
     public static Kind of(SpellProgram p) {
         return combat(p) ? Kind.COMBAT : Kind.UTILITY;

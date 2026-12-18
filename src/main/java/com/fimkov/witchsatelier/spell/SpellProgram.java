@@ -73,6 +73,12 @@ public record SpellProgram(
     /** Light with a Crystal lune: the beam splits in three (Prism). */
     public static final int PRISM = 1 << 18;
 
+    /** Wind with a Fire lune: a hot wind that thaws, dries and singes (Scorching Gale). */
+    public static final int SCORCH = 1 << 21;
+
+    /** Earth with a Fire lune: the ground under the glyph glows red hot for a while (Molten Ground). */
+    public static final int MAGMA = 1 << 20;
+
     /** A Bend with a Direction: the beam lashes (Water Whip) or cuts a crescent (Gale Slash). */
     public static final int LASH = 1 << 19;
 

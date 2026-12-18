@@ -155,6 +155,7 @@ public final class StrangerMagic {
 
     static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        if (!mc.isPaused()) tickFountains(mc);
         if (mc.level == null || mc.player == null) {
             watched = null;
             return;
@@ -218,6 +219,89 @@ public final class StrangerMagic {
         return StrangerRenderer.spring((s - 8) / 16) * (1 - StrangerRenderer.smooth((s - 36) / 14));
     }
 
+    // ------------------------------------------------------------------------------------------------ fountains
+
+    /** A Spilling Water glyph's spring, as the Stranger's: where it wells up, how high its jet stands, and its ticks. */
+    private static final class Fountain {
+        Vec3 at;
+        double height;
+        float born, kept;
+    }
+
+    private static final java.util.Map<Long, Fountain> FOUNTAINS = new java.util.HashMap<>();
+    private static final float FOUNTAIN_FADE = 14;
+
+    /** Keeps the spring of the water spell {@code id} running this tick, welling up at {@code at}. */
+    public static void keepFountain(long id, Vec3 at, double height) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        float t = mc.level.getGameTime();
+        Fountain f = FOUNTAINS.computeIfAbsent(id, k -> { Fountain n = new Fountain(); n.born = t; return n; });
+        f.at = at;
+        f.height = height;
+        f.kept = t;
+    }
+
+    /** How high a spring stands now, 0 to 1: up with a swing past, then down once its spell stops keeping it. */
+    private static float fountainLevel(Fountain f, float t) {
+        float up = StrangerRenderer.spring((t - f.born - 2) / 16);
+        float gone = Math.max(0, t - f.kept - 2);
+        return Math.max(0, up * (1 - StrangerRenderer.smooth(gone / FOUNTAIN_FADE)));
+    }
+
+    private static void tickFountains(Minecraft mc) {
+        if (FOUNTAINS.isEmpty()) return;
+        if (mc.level == null) { FOUNTAINS.clear(); return; }
+        float t = mc.level.getGameTime();
+        FOUNTAINS.values().removeIf(f -> t - f.kept > FOUNTAIN_FADE + 4);
+        for (Fountain f : FOUNTAINS.values()) {
+            float jet = fountainLevel(f, t);
+            if (jet < 0.25f) continue;
+            double top = f.at.y + f.height * jet;
+            for (int i = 0; i < 3; i++) {
+                double a = RANDOM.nextDouble() * Math.PI * 2, out = 0.05 + RANDOM.nextDouble() * 0.07;
+                mc.level.addParticle(ParticleTypes.SPLASH, f.at.x, top, f.at.z, Math.cos(a) * out, 0.12 + RANDOM.nextDouble() * 0.1, Math.sin(a) * out);
+            }
+            if (RANDOM.nextFloat() < 0.4f) mc.level.addParticle(ParticleTypes.BUBBLE_POP, f.at.x + RANDOM.nextGaussian() * 0.3, f.at.y + 0.06,
+                    f.at.z + RANDOM.nextGaussian() * 0.3, 0, 0.02, 0);
+        }
+    }
+
+    /** A running spring: rings of bright cells going out over and over, the jet standing with its head of water bobbing. */
+    private static void fountain(PoseStack.Pose pose, Vec3 eye, Fountain f, float t) {
+        float jet = fountainLevel(f, t);
+        if (jet <= 0.01f) return;
+        Minecraft mc = Minecraft.getInstance();
+        TextureAtlasSprite still = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(ResourceLocation.withDefaultNamespace("block/water_still"));
+        TextureAtlasSprite flow = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(ResourceLocation.withDefaultNamespace("block/water_flow"));
+        var buffers = mc.renderBuffers().bufferSource();
+        VertexConsumer vc = buffers.getBuffer(WATER);
+        Vec3 p = f.at;
+        double gx = Math.floor(p.x / CELL) * CELL, gz = Math.floor(p.z / CELL) * CELL;
+        double y = p.y + 0.03;
+        int reach = 8;
+        float s = t - f.born;
+        for (int i = -reach; i <= reach; i++) for (int j = -reach; j <= reach; j++) {
+            double cx = gx + i * CELL, cz = gz + j * CELL;
+            double d = Math.hypot(cx + CELL / 2 - p.x, cz + CELL / 2 - p.z);
+            float a = 0;
+            for (int k = 0; k < 3; k++) {
+                float ra = ((s + 10 * k) % 30) / 30f;
+                double rr = 0.3 + 1.6 * (1 - (1 - ra) * (1 - ra));
+                if (Math.abs(d - rr) < CELL * 0.6) a = Math.max(a, (1 - ra) * 0.6f * jet);
+            }
+            if (a <= 0.01f) continue;
+            float u0 = ((i & 3) * 4) / 16f, v0 = ((j & 3) * 4) / 16f;
+            flat(vc, pose, new Vec3(cx, y + 0.006, cz).subtract(eye), CELL, still, u0, v0, 0x4F8FE8, a);
+        }
+        double h = f.height * jet, w = CELL / 2;
+        Vec3 base = new Vec3(p.x, y, p.z).subtract(eye);
+        column(vc, pose, base, w, h, flow, still, 0x3F76E4, 0.85f);
+        double bob = 0.04 * Math.sin(s * 0.5);
+        column(vc, pose, base.add(0, h - 0.12 + bob, 0), w * 1.75, 0.18, flow, still, 0x6FA8F0, 0.8f * jet);
+        buffers.endBatch(WATER);
+    }
+
     // ------------------------------------------------------------------------------------------------ render
 
     static void render(RenderLevelStageEvent event) {
@@ -227,6 +311,8 @@ public final class StrangerMagic {
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 eye = event.getCamera().getPosition();
         PoseStack.Pose pose = event.getPoseStack().last();
+        float now = mc.level.getGameTime() + partial;
+        for (Fountain f : FOUNTAINS.values()) if (f.at.distanceToSqr(eye) < 96 * 96) fountain(pose, eye, f, now);
         for (StrangerEntity e : mc.level.getEntitiesOfClass(StrangerEntity.class, new AABB(eye, eye).inflate(48))) {
             float t = e.showTime(partial);
             if (t < 0) continue;

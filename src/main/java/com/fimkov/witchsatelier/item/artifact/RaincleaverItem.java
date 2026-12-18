@@ -50,18 +50,23 @@ public class RaincleaverItem extends SwordItem {
         ItemStack stack = player.getItemInHand(hand);
         if (player.getCooldowns().isOnCooldown(this)) return InteractionResultHolder.pass(stack);
         if (level instanceof ServerLevel sl) {
+            // a tunnel cut where the wielder looks, up and down too, 3 by 3 and fourteen blocks long, held 12 s
             Vec3 look = player.getLookAngle();
-            Vec3 flat = new Vec3(look.x, 0, look.z).normalize();
-            Vec3 side = new Vec3(-flat.z, 0, flat.x);
+            Vec3 side = Math.abs(look.y) > 0.95 ? new Vec3(1, 0, 0) : look.cross(new Vec3(0, 1, 0)).normalize();
+            Vec3 up = side.cross(look).normalize();
+            Vec3 eye = player.getEyePosition();
+            java.util.Set<BlockPos> seen = new java.util.HashSet<>();
             int cut = 0;
-            for (int d = 1; d <= 10; d++) {
+            for (double d = 0.5; d <= 14; d += 0.5) {
                 for (int w = -1; w <= 1; w++) {
-                    for (int h = -3; h <= 2; h++) {
-                        BlockPos p = BlockPos.containing(player.position().add(flat.scale(d)).add(side.scale(w)).add(0, h + 0.5, 0));
+                    for (int h = -2; h <= 1; h++) {
+                        BlockPos p = BlockPos.containing(eye.add(look.scale(d)).add(side.scale(w)).add(up.scale(h)));
+                        if (!seen.add(p)) continue;
                         BlockState s = sl.getBlockState(p);
                         if (s.getFluidState().isEmpty() || !(s.getBlock() instanceof LiquidBlock)) continue;
-                        TimedBlocks.set(sl, p, Blocks.AIR.defaultBlockState(), 20 * 8 + d * 2);
-                        if (h == 0 || cut % 3 == 0) sl.sendParticles(ParticleTypes.SPLASH, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 4, 0.3, 0.3, 0.3, 0.1);
+                        TimedBlocks.set(sl, p, Blocks.AIR.defaultBlockState(), 20 * 12 + (int) (d * 2));
+                        if (cut % 3 == 0) sl.sendParticles(ParticleTypes.SPLASH, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 4, 0.3, 0.3, 0.3, 0.1);
+                        if (cut % 5 == 0) sl.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 3, 0.3, 0.3, 0.3, 0.05);
                         cut++;
                     }
                 }

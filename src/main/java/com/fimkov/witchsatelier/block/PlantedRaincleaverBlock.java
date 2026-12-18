@@ -21,7 +21,12 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.LiquidBlockContainer;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -31,10 +36,14 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public class PlantedRaincleaverBlock extends BaseEntityBlock {
+/**
+ * A Raincleaver stood in the ground. It holds a bubble of air round itself; water can never flow into the sword's own
+ * block (it is a {@link LiquidBlockContainer} that takes no liquid), so the sea does not wash it back out as an item.
+ */
+public class PlantedRaincleaverBlock extends BaseEntityBlock implements LiquidBlockContainer {
     public static final MapCodec<PlantedRaincleaverBlock> CODEC = simpleCodec(PlantedRaincleaverBlock::new);
 
-    public static final double REACH = 4.5;
+    public static final double REACH = 5.5;
     private static final VoxelShape SHAPE = box(6, 0, 6, 10, 16, 10);
 
     public PlantedRaincleaverBlock(Properties props) {
@@ -44,6 +53,16 @@ public class PlantedRaincleaverBlock extends BaseEntityBlock {
     @Override protected MapCodec<? extends BaseEntityBlock> codec() { return CODEC; }
     @Override protected RenderShape getRenderShape(BlockState state) { return RenderShape.INVISIBLE; }
     @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) { return SHAPE; }
+
+    @Override
+    public boolean canPlaceLiquid(@Nullable Player player, BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
+        return false;
+    }
+
+    @Override
+    public boolean placeLiquid(LevelAccessor level, BlockPos pos, BlockState state, FluidState fluid) {
+        return false;
+    }
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
@@ -94,7 +113,7 @@ public class PlantedRaincleaverBlock extends BaseEntityBlock {
     private static void serverTick(Level level, BlockPos pos, BlockState state, Entity be) {
         if (!(level instanceof ServerLevel sl)) return;
         long t = level.getGameTime();
-        if (t % 5 == 0) cut(sl, pos);
+        cut(sl, pos);
         if (t % 300 == 0 && !be.sword.isEmpty()) {
             be.sword.setDamageValue(be.sword.getDamageValue() + 1);
             if (be.sword.getDamageValue() >= be.sword.getMaxDamage()) {
@@ -111,10 +130,10 @@ public class PlantedRaincleaverBlock extends BaseEntityBlock {
         int r = (int) Math.ceil(REACH);
         for (BlockPos p : BlockPos.betweenClosed(pos.offset(-r, -r, -r), pos.offset(r, r, r))) {
             if (p.distToCenterSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > REACH * REACH) continue;
-            if (TimedBlocks.extend(level, p, 20, true)) continue;
+            if (TimedBlocks.extend(level, p, 16, true)) continue;
             BlockState s = level.getBlockState(p);
             if (!(s.getBlock() instanceof LiquidBlock)) continue;
-            TimedBlocks.set(level, p, Blocks.AIR.defaultBlockState(), 20);
+            TimedBlocks.set(level, p, Blocks.AIR.defaultBlockState(), 16);
             if (level.random.nextInt(6) == 0) level.sendParticles(ParticleTypes.SPLASH, p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5, 3, 0.3, 0.3, 0.3, 0.05);
         }
     }

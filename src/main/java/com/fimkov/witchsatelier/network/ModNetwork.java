@@ -62,7 +62,7 @@ public final class ModNetwork {
         // 6: book offers and answers for the Stranger.
         // 7: an unanswered Stranger offer can close without being counted as a permanent refusal.
         // 9: no Stranger offers any more (the book is handed over in the scene); creative glyph stamps; the pen-maker's table.
-        PayloadRegistrar r = event.registrar("9");
+        PayloadRegistrar r = event.registrar("10");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());
@@ -122,11 +122,11 @@ public final class ModNetwork {
         });
         r.playToServer(Payloads.StampPage.TYPE, Payloads.StampPage.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.glyph.page.GlyphStamp.stampPage(sp, p.hand(), p.page(),
-                    p.sheet().orElse(null), p.glyph(), p.x(), p.y(), p.scale(), p.turn(), p.width());
+                    p.sheet().orElse(null), p.glyph(), p.x(), p.y(), p.scale(), p.turn(), p.width(), p.open());
         });
         r.playToServer(Payloads.StampBlock.TYPE, Payloads.StampBlock.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.glyph.page.GlyphStamp.stampBlock(sp, p.plane(), p.u(), p.v(),
-                    p.turn(), p.scale(), p.glyph(), p.width());
+                    p.turn(), p.scale(), p.glyph(), p.width(), p.open());
         });
         r.playToServer(Payloads.PenBlank.TYPE, Payloads.PenBlank.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.blank(sp, p.pos(), p.wood());

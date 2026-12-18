@@ -14,7 +14,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -35,12 +40,14 @@ import org.jetbrains.annotations.Nullable;
  * A small board with a glyph drawn on it, fixed to any face of a block. While it stays there it keeps its spell
  * going; see {@link GlyphPlateBlockEntity}.
  */
-public class GlyphPlateBlock extends FaceAttachedHorizontalDirectionalBlock implements EntityBlock {
+public class GlyphPlateBlock extends FaceAttachedHorizontalDirectionalBlock implements EntityBlock, SimpleWaterloggedBlock {
     public static final MapCodec<GlyphPlateBlock> CODEC = simpleCodec(GlyphPlateBlock::new);
     /** Whether the plate's spell is shining right now (not switched off, not waiting on a Tread). */
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
     /** The light the plate gives off, set from a Lantern-like spell. */
     public static final IntegerProperty LIGHT = BlockStateProperties.LEVEL;
+    /** A plate under water holds the water instead of being washed off its block. */
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
     /** Page coordinates (about -1.08..1.08) to blocks on the plate's face: the plate is 12 pixels wide. */
     public static final double DRAW_SCALE = 0.34;
@@ -57,7 +64,7 @@ public class GlyphPlateBlock extends FaceAttachedHorizontalDirectionalBlock impl
     public GlyphPlateBlock(Properties props) {
         super(props);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(FACE, AttachFace.WALL)
-                .setValue(LIT, false).setValue(LIGHT, 0));
+                .setValue(LIT, false).setValue(LIGHT, 0).setValue(WATERLOGGED, false));
     }
 
     @Override
@@ -67,7 +74,25 @@ public class GlyphPlateBlock extends FaceAttachedHorizontalDirectionalBlock impl
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) {
-        b.add(FACING, FACE, LIT, LIGHT);
+        b.add(FACING, FACE, LIT, LIGHT, WATERLOGGED);
+    }
+
+    @Override
+    public @Nullable BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        BlockState st = super.getStateForPlacement(ctx);
+        if (st == null) return null;
+        return st.setValue(WATERLOGGED, ctx.getLevel().getFluidState(ctx.getClickedPos()).getType() == Fluids.WATER);
+    }
+
+    @Override
+    protected FluidState getFluidState(BlockState state) {
+        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+    }
+
+    @Override
+    protected BlockState updateShape(BlockState state, Direction dir, BlockState other, LevelAccessor level, BlockPos pos, BlockPos otherPos) {
+        if (state.getValue(WATERLOGGED)) level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+        return super.updateShape(state, dir, other, level, pos, otherPos);
     }
 
     @Override

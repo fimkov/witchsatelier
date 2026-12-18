@@ -33,6 +33,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -106,6 +107,8 @@ public final class CombatGameTests {
                 Map.entry("mud", p -> p.has(SpellProgram.MUD)),
                 Map.entry("spike_ring", p -> p.element() == Sigil.EARTH && p.gentle()),
                 Map.entry("sandstorm", p -> p.has(SpellProgram.SANDSTORM)),
+                Map.entry("scorching_gale", p -> p.element() == Sigil.WIND && p.has(SpellProgram.SCORCH) && p.layers().isEmpty()),
+                Map.entry("molten_ground", p -> p.element() == Sigil.EARTH && p.has(SpellProgram.MAGMA) && p.layers().isEmpty()),
                 Map.entry("updraft", p -> p.element() == Sigil.WIND && p.form() == Form.LIFT),
                 Map.entry("gale_slash", p -> p.form() == Form.BEAM && p.has(SpellProgram.LASH)),
                 Map.entry("stoop", p -> p.element() == Sigil.WIND_UNDERFOOT && p.form() == Form.BOLTS),
@@ -260,6 +263,49 @@ public final class CombatGameTests {
         h.startSequence()
                 .thenExecute(() -> onFloor(h, "sandstorm", player))
                 .thenWaitUntil(() -> { if (z.getHealth() >= 20 || z.getTarget() != null) h.fail("the sand should scour and blind the zombie"); })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void aScorchingGaleThawsAndSinges(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var z = target(h, 7);
+        h.setBlock(new BlockPos(7, 1, 5), Blocks.ICE);
+        h.setBlock(new BlockPos(3, 1, 5), Blocks.SNOW);
+        h.startSequence()
+                .thenExecute(() -> onFloor(h, "scorching_gale", player))
+                .thenWaitUntil(() -> {
+                    if (!z.isOnFire() && z.getHealth() >= 20) h.fail("the hot wind should singe the zombie");
+                    if (h.getBlockState(new BlockPos(7, 1, 5)).is(Blocks.ICE)) h.fail("the ice should melt");
+                    if (h.getBlockState(new BlockPos(3, 1, 5)).is(Blocks.SNOW)) h.fail("the snow should melt");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void moltenGroundGlowsAndCoolsBack(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h);
+        var z = target(h, 6);
+        ServerPlayer sneaker = h.makeMockServerPlayerInLevel();
+        sneaker.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        sneaker.moveTo(h.absoluteVec(new Vec3(4.5, 1, 5.5)));
+        sneaker.setShiftKeyDown(true);
+        BlockPos under = new BlockPos(6, 0, 5);
+        BlockState was = h.getBlockState(under);
+        h.startSequence()
+                // cast by no player, so the pvp rule (off on the test server) does not spare the sneaking witch
+                .thenExecute(() -> PageService.castOnSurface(h.getLevel(), drawn("molten_ground"),
+                        SurfacePlane.of(h.absolutePos(new BlockPos(5, 0, 5)), Direction.UP), h.absoluteVec(new Vec3(5.5, 1.01, 5.5)), null))
+                .thenWaitUntil(() -> {
+                    if (!h.getBlockState(under).is(Blocks.MAGMA_BLOCK)) h.fail("the ground should glow red hot: " + h.getBlockState(under));
+                    if (z.getHealth() >= 20) h.fail("the hot ground should burn the zombie standing on it");
+                    if (sneaker.getHealth() >= sneaker.getMaxHealth() - 2) h.fail("sneaking must not keep a witch safe on the hot ground: " + sneaker.getHealth());
+                })
+                .thenExecute(() -> com.fimkov.witchsatelier.glyph.GlyphService.activeSpells(h.getLevel())
+                        .stream().filter(s -> s.caster == null && s.program.has(SpellProgram.MAGMA)).toList().forEach(s -> com.fimkov.witchsatelier.glyph.GlyphService.stop(h.getLevel(), s)))
+                .thenWaitUntil(() -> { if (!h.getBlockState(under).equals(was)) h.fail("the ground should cool back: " + h.getBlockState(under)); })
                 .thenSucceed();
     }
 

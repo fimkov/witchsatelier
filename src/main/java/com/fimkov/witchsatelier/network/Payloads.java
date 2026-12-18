@@ -303,7 +303,7 @@ public final class Payloads {
      * grimoire's size. The server lays the glyph's strokes itself and refuses a player out of creative mode.
      */
     public record StampPage(InteractionHand hand, int page, Optional<net.minecraft.core.BlockPos> sheet, String glyph,
-                            float x, float y, float scale, float turn, int width) implements CustomPacketPayload {
+                            float x, float y, float scale, float turn, int width, boolean open) implements CustomPacketPayload {
         public static final Type<StampPage> TYPE = typeOf("stamp_page");
         public static final StreamCodec<ByteBuf, StampPage> CODEC = StreamCodec.of((buf, p) -> {
             HAND.encode(buf, p.hand);
@@ -315,16 +315,17 @@ public final class Payloads {
             buf.writeFloat(p.scale);
             buf.writeFloat(p.turn);
             ByteBufCodecs.VAR_INT.encode(buf, p.width);
+            buf.writeBoolean(p.open);
         }, buf -> new StampPage(HAND.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
                 ByteBufCodecs.optional(net.minecraft.core.BlockPos.STREAM_CODEC).decode(buf), ByteBufCodecs.stringUtf8(64).decode(buf),
-                buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), ByteBufCodecs.VAR_INT.decode(buf)));
+                buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), ByteBufCodecs.VAR_INT.decode(buf), buf.readBoolean()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
     /** A creative player's stamp of a grimoire glyph on the world: centred at ({@code u}, {@code v}) of the plane, as GlyphStamp#stampBlock. */
-    public record StampBlock(SurfacePlane plane, double u, double v, float turn, float scale, String glyph, int width) implements CustomPacketPayload {
+    public record StampBlock(SurfacePlane plane, double u, double v, float turn, float scale, String glyph, int width, boolean open) implements CustomPacketPayload {
         public static final Type<StampBlock> TYPE = typeOf("stamp_block");
         public static final StreamCodec<ByteBuf, StampBlock> CODEC = StreamCodec.of((buf, p) -> {
             SurfacePlane.STREAM_CODEC.encode(buf, p.plane);
@@ -334,8 +335,9 @@ public final class Payloads {
             buf.writeFloat(p.scale);
             ByteBufCodecs.stringUtf8(64).encode(buf, p.glyph);
             ByteBufCodecs.VAR_INT.encode(buf, p.width);
+            buf.writeBoolean(p.open);
         }, buf -> new StampBlock(SurfacePlane.STREAM_CODEC.decode(buf), buf.readDouble(), buf.readDouble(), buf.readFloat(),
-                buf.readFloat(), ByteBufCodecs.stringUtf8(64).decode(buf), ByteBufCodecs.VAR_INT.decode(buf)));
+                buf.readFloat(), ByteBufCodecs.stringUtf8(64).decode(buf), ByteBufCodecs.VAR_INT.decode(buf), buf.readBoolean()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
