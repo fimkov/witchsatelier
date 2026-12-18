@@ -198,7 +198,7 @@ public final class FlightTrail {
         float now = clock + pt;
         // the bloom first, added to what is behind it; then the cores over it, solid enough to read on a bright sky
         for (int pass = 0; pass < PASSES; pass++) {
-            var type = pass == 0 ? WitchRenderTypes.GLOW : WitchRenderTypes.VEIL;
+            var type = pass == 0 ? WitchRenderTypes.GLOW_LIT : WitchRenderTypes.VEIL_LIT;
             VertexConsumer vc = buffers.getBuffer(type);
             for (Map.Entry<Player, Wake> en : WAKES.entrySet()) {
                 Wake w = en.getValue();

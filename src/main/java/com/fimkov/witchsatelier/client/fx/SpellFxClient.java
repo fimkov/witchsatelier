@@ -50,6 +50,10 @@ public final class SpellFxClient {
         double born, seen, ended = -1;
         /** A Light lantern's next sparkle (game time), 0 before the first is planned. */
         long nextSparkle;
+        /** A Crystal beam's crystals: where each is (world), how it moves, and whether it has shattered. */
+        Vec3[] crystal, crystalV;
+        boolean[] shattered;
+        double crystalAt = -1;
     }
 
     private static final Map<Long, Fx> FX = new HashMap<>();
@@ -167,6 +171,21 @@ public final class SpellFxClient {
             Payloads.SpellFx p = fx.p;
             if (fx.ended >= 0 || (p.mods() & GlyphService.WORN_FX) != 0) continue;
             if ((p.stream() & GlyphService.STREAM_BEAM) != 0 && now - fx.seen <= 40) beamParticles(mc, fx, now);
+            // Spilling Water wells up as the Stranger's spring does, a jet of water standing over the glyph
+            if (!p.handheld() && p.ny() > 0.7f && now - fx.seen <= 40 && FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.SPILL
+                    && ((p.form() & 0xFF) >> 4) - 1 == Sigil.WATER.ordinal() && (p.mods() & SpellProgram.STEED) == 0
+                    && Ships.toWorld(mc.level, BlockPos.containing(p.ox(), p.oy() - 0.2, p.oz()), 1) == null)
+                com.fimkov.witchsatelier.client.StrangerMagic.keepFountain(p.id(), new Vec3(p.ox(), p.oy(), p.oz()),
+                        Math.min(2.4, 0.9 + p.radius() * 0.45));
+            // a Floatglow Lamp lights the stones under the feet of whoever it drifts after, as Olruggio's glowstone path
+            // and the Stranger's do (not from the hand, and not when it is held still by a Convergence)
+            if (!p.handheld() && now - fx.seen <= 40 && FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT
+                    && ((p.form() & 0xFF) >> 4) - 1 == Sigil.LIGHT.ordinal()) {
+                Vec3 o = new Vec3(p.ox(), p.oy(), p.oz());
+                net.minecraft.world.entity.player.Player near = mc.level.getNearestPlayer(o.x, o.y + 3, o.z, 8, false);
+                if (near != null && !near.isSpectator())
+                    com.fimkov.witchsatelier.client.GlowstonePath.keepPool(p.id(), near.position(), new Vec3(0, 1, 0), 1.9);
+            }
             if (isLantern(p)) {
                 lanternSparkle(mc, fx, now, drawn);
                 continue;
@@ -259,7 +278,14 @@ public final class SpellFxClient {
                     emit(mc, grit, h.x, h.y, h.z, 8, 0.3, 0.3, 0.3, 0.15);
                 }
             }
-            case LIGHT, CRYSTAL -> {
+            case LIGHT -> {
+                // slow motes of light round the strokes, drifting up
+                for (int i = 0; i < 2; i++) {
+                    Vec3 at = from.add(dir.scale(rnd.nextDouble() * len)).add(rnd.nextGaussian() * width * 0.5, rnd.nextGaussian() * width * 0.3, rnd.nextGaussian() * width * 0.5);
+                    emit(mc, com.fimkov.witchsatelier.fx.Drawn.star(element, 0.5f + rnd.nextFloat() * 0.4f), at.x, at.y, at.z, 0, dir.x * 0.02, dir.y * 0.02 + 0.005, dir.z * 0.02, 1);
+                }
+            }
+            case CRYSTAL -> {
                 if (age % 3 == 0) {
                     Vec3 at = from.add(dir.scale(rnd.nextDouble() * len));
                     emit(mc, com.fimkov.witchsatelier.fx.Drawn.star(element, 0.9f), at.x, at.y, at.z, 1, width * 0.25, width * 0.25, width * 0.25, 0.01);
@@ -409,7 +435,8 @@ public final class SpellFxClient {
             boolean worn = (p.mods() & GlyphService.WORN_FX) != 0;
             Form form = FORMS[Math.floorMod(p.form() & 15, FORMS.length)];
             boolean wornLift = worn && form == Form.LIFT;
-            double fade = fx.ended < 0 ? 1 : 1 - (time - fx.ended) / (wornLift ? SoleCloud.DISSIPATE : 10.0);
+            boolean falling = fx.crystal != null;
+            double fade = fx.ended < 0 ? 1 : 1 - (time - fx.ended) / (wornLift ? SoleCloud.DISSIPATE : falling ? 60.0 : 10.0);
             if (fade <= 0 || (fx.ended < 0 && time - fx.seen > 40)) {
                 if (far == null) it.remove();
                 continue;
@@ -478,6 +505,7 @@ public final class SpellFxClient {
             if (OFF.contains("rings")) {  } else if (age < 18) {
                 double f = Math.min(1, Math.max(0, age / 18.0));
                 ring(vc, m, ringAt, ab, radius * (0.85 + 0.75 * f), radius * (0.08 + 0.12 * (1 - f)), color, (1 - f) * 0.95, 1, 0);
+                if (!p.handheld()) introLook(vc, m, ringAt, n, ab, el, radius, f, color, time);
             }
             double spin = time * 0.02;
             if (!OFF.contains("rings")) {
@@ -496,7 +524,42 @@ public final class SpellFxClient {
                 case BEAM -> {
                     if (p.length() > 0) {
                         if (water) waterJets.add(new Object[]{lo, d, (double) p.length(), (double) p.width(), fade});
-                        else if (!OFF.contains("beam")) beam(vc, m, lo, d, p.length(), p.width(), color, fade * flicker, time);
+                        else if (!OFF.contains("beam")) {
+                            // it is thrown out of the glyph (a quick start, easing as it reaches), swelling as it lands, and
+                            // at the end its tail runs up after its head and it is gone at the far end, not switched off
+                            double full = p.length();
+                            double out = Math.min(1, age / 9.0), head = full * (1 - Math.pow(1 - out, 3));
+                            double gone = fx.ended < 0 ? 0 : Math.min(1, (time - fx.ended) / 10.0);
+                            double tail = full * gone * gone;
+                            double swell = 1 + 0.6 * Math.sin(Math.PI * Math.min(1, age / 16.0)) * (1 - Math.min(1, age / 16.0));
+                            double bw = p.width() * swell * (1 - 0.5 * gone);
+                            double alive = 1 - 0.3 * gone;
+                            Vec3 from = lo.add(d.scale(tail));
+                            double len = Math.max(0.05, head - tail);
+                            if (el == Sigil.FIRE.ordinal()) fireBeam(vc, m, from, d, len, bw, alive * flicker, time);
+                            else if (el == Sigil.LIGHT.ordinal()) lightInk(vc, m, from, d, len, bw, alive, time);
+                            else if (el == Sigil.CRYSTAL.ordinal()) {
+                                crystalChain(mc, vc, m, fx, o, cam, d, full, p.width() * swell, color, time, far == null);
+                                Vec3 cf = fx.ended < 0 ? from : lo;
+                                if (fx.ended < 0) crystalBeam(vc, m, cf, d, len, bw, color, alive, time);
+                            }
+                            else if (el == Sigil.EARTH.ordinal()) earthBeam(vc, m, from, d, len, bw, alive, time);
+                            else if (el == Sigil.WIND.ordinal() || el == Sigil.WIND_UNDERFOOT.ordinal()) windBeam(vc, m, from, d, len, bw, alive, time);
+                            else beam(vc, m, from, d, len, bw, color, alive * flicker, time);
+                            // a bright head while it is thrown out, and again as it leaves
+                            double flare = Math.max(1 - out, gone > 0 ? 1 - gone : 0);
+                            if (flare > 0.02) {
+                                Vec3 tip = lo.add(d.scale(head));
+                                Vec3[] tb = basis(d);
+                                ring(vc, m, tip, tb, bw * (0.6 + 0.8 * (1 - flare)), bw * 0.35, 0xFFFFFF, flare * 0.9, 1, 0);
+                                ring(vc, m, tip, tb, bw * (1.2 + 1.5 * (1 - flare)), bw * 0.12, color, flare * 0.7, 1, 0);
+                            }
+                            // where it leaves the glyph: a ring thrown out along the floor at the start
+                            if (age < 14) {
+                                double f = age / 14.0;
+                                ring(vc, m, ringAt, ab, radius * (0.6 + 1.2 * f) + bw, radius * 0.08 * (1 - f) + 0.02, color, (1 - f) * (1 - f), 1, 0);
+                            }
+                        }
                     }
                 }
                 case LIFT -> {
@@ -506,11 +569,15 @@ public final class SpellFxClient {
                                 life * fade, (double) p.id()});
                         break;
                     }
-                    if (!OFF.contains("column")) column(vc, m, lo, n, p.width(), p.length(), color, 0.22 * life * fade);
+                    if (OFF.contains("column")) { }
+                    else if (el == Sigil.WIND.ordinal() || el == Sigil.WIND_UNDERFOOT.ordinal()) liftWind(vc, m, lo, n, p.width(), p.length(), life * fade, time);
+                    else if (el == Sigil.WATER.ordinal()) liftWater(vc, m, lo, n, p.width(), p.length(), life * fade, time);
+                    else column(vc, m, lo, n, p.width(), p.length(), color, 0.22 * life * fade);
                     if (!OFF.contains("cloud")) clouds.add(new Cloud(m, lo.add(n.scale(0.05)), faceLeft, faceUp, Math.min(0.9, Math.max(0.4, radius * 0.45)), color, life * fade, p.id()));
                 }
                 case RAIN -> {
                     if (water) rains.add(new Object[]{lo, n, (double) Math.max(radius, p.length()), (double) radius, fade * life, (double) p.id()});
+                    else if (!p.handheld()) rainLook(vc, m, lo.add(n.scale(0.05)), n, ab, el, radius, Math.max(radius, p.length()), color, fade * life, time, p.id());
                     else {
                         double reach = Math.max(radius, p.length());
                         for (int k = 0; k < 3; k++) {
@@ -539,6 +606,13 @@ public final class SpellFxClient {
                 }
                 case PULL, SPILL -> {
                     double reach = Math.max(radius, p.length());
+                    Vec3 floor = lo.add(n.scale(0.05));
+                    if (!p.handheld() && form == Form.SPILL
+                            && spillLook(vc, m, floor, n, ab, el, p.mods(), radius, reach, color, life * fade, age, time, p.id())) break;
+                    if (!p.handheld() && form == Form.PULL) {
+                        pullLook(vc, m, floor, n, ab, el, p.mods(), reach, color, life * fade, time, p.id());
+                        break;
+                    }
                     for (int k = 0; k < 3; k++) {
                         double ph = ((time * 0.03 + k / 3.0) % 1.0);
                         double rr = form == Form.PULL ? reach * (1 - ph) : radius + (reach - radius) * ph;
@@ -1015,6 +1089,386 @@ public final class SpellFxClient {
         return 64;
     }
 
+    // ---- each element's own look for the forms that were drawn as the same three rings ----
+
+    private static Vec3 on(Vec3 c, Vec3[] ab, double t, double r) {
+        return c.add(ab[0].scale(Math.cos(t) * r)).add(ab[1].scale(Math.sin(t) * r));
+    }
+
+    /** A steady pseudo-random number in [0, 1) for {@code x}. */
+    private static double hash(double x) {
+        double s = Math.sin(x * 12.9898 + 78.233) * 43758.5453;
+        return s - Math.floor(s);
+    }
+
+    private static double frac(double x) {
+        return x - Math.floor(x);
+    }
+
+    /** The way to the eye from {@code p} (drawn relative to the camera), for strokes that face it. */
+    private static Vec3 view(Vec3 p, Vec3 fallback) {
+        return p.lengthSqr() < 1e-6 ? fallback : p.normalize();
+    }
+
+    /** A little flame standing on {@code base}: a red tongue with a yellow heart, swaying. */
+    private static void tongue(VertexConsumer vc, Matrix4f m, Vec3 base, Vec3 up, Vec3 lean, double h, double w, double alpha, double sway) {
+        if (h < 0.02 || alpha <= 0.01) return;
+        Vec3 mid = base.add(up.scale(h * 0.5)).add(lean.scale(sway * h * 0.25));
+        Vec3 top = base.add(up.scale(h)).add(lean.scale(sway * h * 0.6));
+        Vec3 face = view(mid, up);
+        stroke(vc, m, base, mid, face, w, 0xE8401A, alpha * 0.8);
+        stroke(vc, m, mid, top, face, w * 0.6, 0xFF8A24, alpha * 0.7);
+        stroke(vc, m, base, mid.add(up.scale(h * 0.1)), face, w * 0.4, 0xFFD25A, alpha);
+    }
+
+    /**
+     * A Spill's own look, by element, in place of the three widening rings: a ring of flame tongues running out (Fire,
+     * and Molten Ground with molten ones), wind sickles flung out turning (Wind; orange for Scorching Gale), a heaving
+     * ring of earth (Earth; sand for a Sandstorm), sun rays turning (Sunlit Spill), shards breaking up out of the
+     * ground (Crystal Shard), slow breathing mist (Stifling Air). False where the plain rings stay (Water).
+     */
+    private static boolean spillLook(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3[] ab, int el, int mods, double radius,
+                                     double reach, int color, double alpha, double age, double time, double id) {
+        if (el < 0 || el >= Sigil.values().length) return false;
+        boolean magma = (mods & GlyphService.FX_MAGMA) != 0, scorch = (mods & GlyphService.FX_SCORCH) != 0;
+        boolean sand = (mods & SpellProgram.SANDSTORM) != 0;
+        Sigil s = Sigil.values()[el];
+        double start = Math.min(radius * 0.6, reach * 0.5);
+        switch (s) {
+            case FIRE -> {
+                for (int k = 0; k < 2; k++) {
+                    double ph = frac((age + k * 15) / 30.0), a = Math.sin(Math.PI * ph);
+                    double rr = start + (reach - start) * ph;
+                    ring(vc, m, c, ab, rr, 0.06, 0xFF8A24, 0.45 * a * alpha, 1, 0);
+                    int count = (int) Math.max(10, rr * 5);
+                    for (int i = 0; i < count; i++) {
+                        double t = (i + 0.5 * k) * Math.PI * 2 / count;
+                        Vec3 base = on(c, ab, t, rr);
+                        double flick = 0.55 + 0.45 * Math.sin(time * 0.7 + i * 1.7 + k);
+                        double h = (0.3 + 0.35 * hash(i * 3.1 + k * 17 + id)) * flick * (1.15 - 0.6 * ph);
+                        tongue(vc, m, base, n, on(Vec3.ZERO, ab, t, 1), h, 0.13, 0.85 * a * alpha, Math.sin(time * 0.3 + i));
+                    }
+                }
+                return true;
+            }
+            case EARTH -> {
+                if (magma) {
+                    // Molten Ground: the ground glows in cracked rings, slow, with low flames licking up from them
+                    for (int k = 0; k < 3; k++) {
+                        double rr = reach * (0.3 + 0.33 * k);
+                        double glow = 0.55 + 0.45 * Math.sin(time * 0.09 + k * 2.1);
+                        ring(vc, m, c, ab, rr, 0.16, 0xFF5A1A, 0.5 * glow * alpha, 7 + k * 2, k * 0.7 + time * 0.004 * (k % 2 == 0 ? 1 : -1));
+                        ring(vc, m, c, ab, rr, 0.05, 0xFFD25A, 0.55 * glow * alpha, 7 + k * 2, k * 0.7 + time * 0.004 * (k % 2 == 0 ? 1 : -1));
+                        int count = 5 + k * 3;
+                        for (int i = 0; i < count; i++) {
+                            double t = i * Math.PI * 2 / count + k;
+                            double life = frac(time * 0.03 + hash(i * 5.3 + k));
+                            tongue(vc, m, on(c, ab, t, rr), n, on(Vec3.ZERO, ab, t, 1), 0.45 * Math.sin(Math.PI * life), 0.12,
+                                    0.8 * alpha, Math.sin(time * 0.2 + i));
+                        }
+                    }
+                    return true;
+                }
+                // Earthen Wall (and a Sandstorm): the ground heaves up in a ring of clods running out
+                int col = sand ? 0xF0DCA0 : 0xC8A878;
+                for (int k = 0; k < 2; k++) {
+                    double ph = frac((age + k * 15) / 30.0), a = Math.sin(Math.PI * ph);
+                    double rr = start + (reach - start) * ph;
+                    Vec3 lifted = c.add(n.scale(0.25 * a));
+                    ring(vc, m, lifted, ab, rr, (sand ? 0.08 : 0.2) * (1.2 - ph), col, 0.55 * a * alpha, sand ? 18 : 9, k * 0.35 + (sand ? time * 0.03 : 0));
+                    int count = (int) Math.max(6, rr * 3);
+                    for (int i = 0; i < count; i++) {
+                        double t = (i + 0.5 * k) * Math.PI * 2 / count + (sand ? time * 0.03 : 0);
+                        double hop = Math.sin(Math.PI * Math.min(1, ph * 1.6 + hash(i + k * 9 + id) * 0.3));
+                        Vec3 at = on(c, ab, t, rr).add(n.scale(0.15 + 0.35 * hop));
+                        octahedron(vc, m, at, n, ab, sand ? 0.04 : 0.09, sand ? 0.08 : 0.16, time * 0.05 + i, col, 0.75 * a * alpha);
+                    }
+                }
+                return true;
+            }
+            case WIND, WIND_UNDERFOOT -> {
+                for (int k = 0; k < 2; k++) {
+                    double ph = frac((age + k * 15) / 30.0), a = Math.sin(Math.PI * ph);
+                    double rr = start + (reach - start) * ph;
+                    for (int j = 0; j < 3; j++) {
+                        double from = j * Math.PI * 2 / 3 + k + ph * 2.4;
+                        int col = scorch ? (j == 0 ? 0xFFD25A : 0xFF8A24) : 0xEAF7FF;
+                        arc(vc, m, c.add(n.scale(0.1 + 0.2 * a)), ab[0], ab[1], rr, from, 1.2, 0.12 * (1.2 - ph), col, 0.8 * a * alpha, 12);
+                    }
+                }
+                return true;
+            }
+            case LIGHT -> {
+                // Sunlit Spill: rays turning slowly round the glyph, lengthening and shortening, and its flash
+                int rays = 14;
+                double inner = Math.min(radius * 0.4, reach * 0.3);
+                for (int i = 0; i < rays; i++) {
+                    double t = time * 0.008 + i * Math.PI * 2 / rays;
+                    double len = 0.5 + 0.5 * Math.sin(time * 0.1 + i * 1.3);
+                    Vec3 a0 = on(c, ab, t, inner), b0 = on(c, ab, t, inner + (reach - inner) * (0.45 + 0.55 * len));
+                    stroke(vc, m, a0, b0, n, i % 2 == 0 ? 0.09 : 0.05, 0xFFF3C0, 0.55 * alpha);
+                    stroke(vc, m, a0, b0, n, 0.3, 0xFFE27A, 0.12 * alpha);
+                }
+                double cyc = frac((age - 10) / 60.0) * 60;
+                if (age >= 10 && cyc < 14) {
+                    double f = cyc / 14;
+                    ring(vc, m, c, ab, inner + (reach - inner) * f, 0.25 * (1 - f) + 0.04, 0xFFFFFF, (1 - f) * 0.9 * alpha, 1, 0);
+                }
+                return true;
+            }
+            case CRYSTAL -> {
+                // Crystal Shard: shards break up out of the ground all through the ring on casting and every three seconds
+                double cyc = frac((age - 10) / 60.0) * 60;
+                double rise = age < 10 ? 0 : cyc < 5 ? cyc / 5 : cyc < 30 ? 1 : Math.max(0, 1 - (cyc - 30) / 12);
+                ring(vc, m, c, ab, reach, 0.04, color, 0.3 * alpha, 12, time * 0.01);
+                int count = (int) Math.max(8, reach * 3);
+                for (int i = 0; i < count; i++) {
+                    double t = (i + hash(i * 1.7 + id)) * Math.PI * 2 / count;
+                    double r = reach * (0.25 + 0.7 * hash(i * 4.3 + id));
+                    double h = (0.35 + 0.4 * hash(i * 2.9)) * rise;
+                    double tilt = (hash(i * 6.1) - 0.5) * 0.5;
+                    Vec3 up = n.add(on(Vec3.ZERO, ab, t, tilt)).normalize();
+                    octahedron(vc, m, on(c, ab, t, r).add(up.scale(h * 0.4)), up, basis(up), 0.05 + 0.07 * rise, 0.1 + h, i, color,
+                            (0.25 + 0.75 * rise) * alpha);
+                }
+                return true;
+            }
+            case AERIFORMS -> {
+                // Stifling Air: slow mist breathing in and out, the air drawn thin
+                double breath = 0.5 + 0.5 * Math.sin(time * 0.07);
+                for (int k = 0; k < 3; k++) {
+                    double rr = reach * (0.35 + 0.3 * k) * (0.9 + 0.1 * breath);
+                    ring(vc, m, c.add(n.scale(0.15 + 0.2 * k * breath)), ab, rr, 0.07, 0xCFE3EA, (0.12 + 0.12 * breath) * alpha, 5 + k, time * 0.006 * (k % 2 == 0 ? 1 : -1));
+                }
+                for (int j = 0; j < 4; j++)
+                    arc(vc, m, c.add(n.scale(0.3 + 0.3 * breath)), ab[0], ab[1], reach * (0.5 + 0.3 * breath), time * 0.01 + j * Math.PI / 2,
+                            1.0, 0.1, 0xE6F2F6, 0.35 * alpha, 10);
+                return true;
+            }
+            default -> {
+                return false;
+            }
+        }
+    }
+
+    /** A spiral of {@code arms} running in to the middle (or out of it, reversed), its strokes flowing as they go. */
+    private static void spiral(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3[] ab, double reach, int arms, double turns,
+                               double speed, int color, int color2, double w, double alpha, double time, boolean out) {
+        int steps = 32;
+        double flow = out ? -time * 0.05 : time * 0.05;
+        for (int k = 0; k < arms; k++) {
+            Vec3 prev = null;
+            for (int i = 0; i <= steps; i++) {
+                double u = (double) i / steps;
+                double r = reach * (1 - u) + 0.15;
+                double t = k * Math.PI * 2 / arms + u * turns * Math.PI * 2 + time * speed;
+                Vec3 at = on(c, ab, t, r);
+                if (prev != null && frac(u * 4 + flow) < 0.6) {
+                    double a = alpha * Math.sqrt(Math.sin(Math.PI * Math.min(1, u * 1.15)));
+                    stroke(vc, m, prev, at, n, w * (0.35 + 0.65 * (1 - u)), (i + k) % 3 == 0 ? color2 : color, a);
+                }
+                prev = at;
+            }
+        }
+    }
+
+    /**
+     * A Pull's own look: spiral arms running in, by element (a pale whirl of wind, a whirlpool of water, a firestorm,
+     * light or crystal), and for Mire slow rings of mud closing in with bubbles; reversed, they run out.
+     */
+    private static void pullLook(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3[] ab, int el, int mods, double reach,
+                                 int color, double alpha, double time, double id) {
+        boolean out = (mods & GlyphService.FX_INVERTED) != 0;
+        Sigil s = el >= 0 && el < Sigil.values().length ? Sigil.values()[el] : null;
+        if (s == Sigil.EARTH) {
+            for (int k = 0; k < 3; k++) {
+                double ph = frac(time * 0.012 + k / 3.0);
+                double rr = reach * (out ? ph : 1 - ph) + 0.2;
+                ring(vc, m, c, ab, rr, 0.22, 0xB08A5A, 0.4 * Math.sin(Math.PI * ph) * alpha, 1, 0);
+                ring(vc, m, c, ab, rr, 0.05, 0xE0C090, 0.4 * Math.sin(Math.PI * ph) * alpha, 1, 0);
+            }
+            for (int i = 0; i < 6; i++) {
+                double life = frac(time * 0.025 + hash(i * 3.3 + id));
+                double seed = Math.floor(time * 0.025 + hash(i * 3.3 + id));
+                Vec3 at = on(c, ab, hash(seed * 7 + i) * Math.PI * 2, reach * Math.sqrt(hash(seed * 11 + i)) * 0.9);
+                ring(vc, m, at.add(n.scale(0.02)), ab, 0.06 + 0.2 * life, 0.04, 0xE0C090, 0.6 * (1 - life) * alpha, 1, 0);
+            }
+            return;
+        }
+        double sp = out ? -1 : 1;
+        if (s == Sigil.WATER) spiral(vc, m, c, n, ab, reach, 4, 1.2, 0.09 * sp, 0x3F76E4, 0xCFEAFF, 0.16, 0.75 * alpha, time, out);
+        else if (s == Sigil.FIRE) spiral(vc, m, c, n, ab, reach, 3, 1.0, 0.08 * sp, 0xFF8A24, 0xFFD25A, 0.15, 0.8 * alpha, time, out);
+        else if (s == Sigil.WIND || s == Sigil.WIND_UNDERFOOT) spiral(vc, m, c, n, ab, reach, 3, 0.8, 0.06 * sp, 0xEAF7FF, 0xFFFFFF, 0.1, 0.65 * alpha, time, out);
+        else spiral(vc, m, c, n, ab, reach, 3, 0.9, 0.05 * sp, color, 0xFFFFFF, 0.1, 0.6 * alpha, time, out);
+    }
+
+    /**
+     * A Rain's own look (Water keeps its veil): a faint cloud of rings overhead, and what it rains falling in lines,
+     * landing with a small ring: embers, slow and short (Ember Rain); long thin gold lines (Rain of Light); falling
+     * crystals; grit.
+     */
+    private static void rainLook(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3[] ab, int el, double radius, double reach,
+                                 int color, double alpha, double time, double id) {
+        Sigil s = el >= 0 && el < Sigil.values().length ? Sigil.values()[el] : Sigil.EARTH;
+        double h = 4 + radius;
+        Vec3 top = c.add(n.scale(h));
+        for (int k = 0; k < 3; k++)
+            ring(vc, m, top.add(n.scale(0.15 * k)), ab, reach * (0.45 + 0.27 * k), 0.4, color, 0.07 * alpha, 1, 0);
+        double speed, len, th;
+        int col, col2;
+        switch (s) {
+            case FIRE -> { speed = 0.22; len = 0.3; th = 0.08; col = 0xFF8A24; col2 = 0xFFD25A; }
+            case LIGHT -> { speed = 0.5; len = 1.1; th = 0.035; col = 0xFFF6D8; col2 = 0xFFFFFF; }
+            case CRYSTAL -> { speed = 0.45; len = 0; th = 0; col = color; col2 = 0xF0FFFF; }
+            default -> { speed = 0.4; len = 0.22; th = 0.07; col = 0xC8BCA8; col2 = 0xE0D8C8; }
+        }
+        int count = (int) Math.min(48, 10 + reach * reach * 1.2);
+        for (int i = 0; i < count; i++) {
+            double fall = time * speed / h + hash(i * 1.31 + id);
+            double round = Math.floor(fall), ph = fall - round;
+            double t = hash(i * 7.7 + round * 3.1 + id) * Math.PI * 2, r = Math.sqrt(hash(i * 3.9 + round * 5.3 + id)) * reach;
+            Vec3 ground = on(c, ab, t, r);
+            if (ph > 0.94) {
+                double f = (ph - 0.94) / 0.06;
+                ring(vc, m, ground.add(n.scale(0.02)), ab, 0.05 + 0.25 * f, 0.04, col2, 0.7 * (1 - f) * alpha, 1, 0);
+                continue;
+            }
+            Vec3 at = ground.add(n.scale(h * (1 - ph / 0.94)));
+            if (s == Sigil.CRYSTAL) {
+                octahedron(vc, m, at, n, ab, 0.05, 0.16, time * 0.2 + i, col, 0.85 * alpha);
+                continue;
+            }
+            stroke(vc, m, at, at.add(n.scale(len)), view(at, ab[0]), th, i % 3 == 0 ? col2 : col, 0.8 * alpha);
+        }
+    }
+
+    /** Wind lifting: three strands winding up round the column, rising as they go. */
+    private static void liftWind(VertexConsumer vc, Matrix4f m, Vec3 base, Vec3 n, double r, double h, double alpha, double time) {
+        Vec3[] ab = basis(n);
+        int steps = Math.max(16, (int) (h * 6));
+        for (int k = 0; k < 3; k++) {
+            Vec3 prev = null;
+            for (int i = 0; i <= steps; i++) {
+                double u = (double) i / steps, d = u * h;
+                double t = k * Math.PI * 2 / 3 + d * 1.5 - time * 0.16;
+                double rr = r * (0.75 + 0.2 * Math.sin(d * 1.3 + time * 0.07 + k));
+                Vec3 at = on(base.add(n.scale(d)), ab, t, rr);
+                if (prev != null && frac(u * 3 - time * 0.03 + k * 0.33) < 0.55)
+                    stroke(vc, m, prev, at, view(at, n), 0.07 * (1 - 0.5 * u), 0xEAF7FF, 0.55 * alpha * (1 - u * u));
+                prev = at;
+            }
+        }
+        ring(vc, m, base.add(n.scale(0.05)), ab, r, 0.06, 0xEAF7FF, 0.35 * alpha, 3, time * 0.05);
+    }
+
+    /** Water lifting: rings of water rising through the column and thinning out. */
+    private static void liftWater(VertexConsumer vc, Matrix4f m, Vec3 base, Vec3 n, double r, double h, double alpha, double time) {
+        Vec3[] ab = basis(n);
+        for (int k = 0; k < 5; k++) {
+            double ph = frac(time * 0.02 + k / 5.0);
+            double rr = r * (0.9 - 0.3 * ph);
+            ring(vc, m, base.add(n.scale(ph * h)), ab, rr, 0.08 * (1 - ph) + 0.02, k % 2 == 0 ? 0x6FA8F0 : 0xCFEAFF,
+                    0.6 * Math.sin(Math.PI * ph) * alpha, 1, 0);
+        }
+    }
+
+    /**
+     * The ring a glyph throws out as it comes alive, with its element's touch: flame tongues round it, a second ripple,
+     * clods of earth, wind sickles, rays, flung shards, a soft breath.
+     */
+    private static void introLook(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 n, Vec3[] ab, int el, double radius, double f,
+                                  int color, double time) {
+        if (el < 0 || el >= Sigil.values().length) return;
+        double rr = radius * (0.85 + 0.75 * f), a = 1 - f;
+        switch (Sigil.values()[el]) {
+            case FIRE -> {
+                int count = (int) Math.max(10, rr * 6);
+                for (int i = 0; i < count; i++) {
+                    double t = i * Math.PI * 2 / count;
+                    tongue(vc, m, on(c, ab, t, rr), n, on(Vec3.ZERO, ab, t, 1), (0.25 + 0.3 * hash(i)) * Math.sin(Math.PI * Math.min(1, f * 1.3)) * 1.4,
+                            0.12, a, Math.sin(time * 0.4 + i));
+                }
+            }
+            case WATER -> {
+                for (int k = 1; k <= 2; k++) {
+                    double g = Math.max(0, Math.min(1, f * 1.3 - 0.2 * k));
+                    if (g > 0) ring(vc, m, c, ab, radius * (0.7 + 1.0 * g), 0.05, 0xCFEAFF, (1 - g) * 0.8, 1, 0);
+                }
+            }
+            case EARTH -> {
+                int count = (int) Math.max(8, rr * 4);
+                double hop = Math.sin(Math.PI * f);
+                for (int i = 0; i < count; i++) {
+                    double t = i * Math.PI * 2 / count + hash(i) * 0.3;
+                    octahedron(vc, m, on(c, ab, t, rr).add(n.scale(0.1 + 0.4 * hop * (0.6 + 0.4 * hash(i * 3)))), n, ab, 0.08, 0.15,
+                            f * 4 + i, 0xC8A878, a);
+                }
+            }
+            case WIND, WIND_UNDERFOOT -> {
+                for (int j = 0; j < 3; j++)
+                    arc(vc, m, c.add(n.scale(0.1)), ab[0], ab[1], radius * (0.6 + 1.1 * f), f * 4 + j * Math.PI * 2 / 3, 1.3, 0.12 * a + 0.03,
+                            0xEAF7FF, a, 12);
+            }
+            case LIGHT -> {
+                for (int i = 0; i < 10; i++) {
+                    double t = i * Math.PI * 2 / 10;
+                    stroke(vc, m, on(c, ab, t, radius * (0.8 + 0.5 * f)), on(c, ab, t, radius * (1.0 + 1.0 * f)), n, 0.07, 0xFFF6D8, a);
+                }
+            }
+            case CRYSTAL -> {
+                for (int i = 0; i < 7; i++) {
+                    double t = i * Math.PI * 2 / 7 + 0.4;
+                    Vec3 at = on(c, ab, t, radius * (0.8 + 1.0 * f)).add(n.scale(0.5 * Math.sin(Math.PI * f)));
+                    octahedron(vc, m, at, n, ab, 0.06, 0.18, f * 6 + i, color, a);
+                }
+            }
+            case AERIFORMS -> ring(vc, m, c.add(n.scale(0.1 * f)), ab, rr, 0.08, 0xCFE3EA, 0.4 * a, 1, 0);
+            default -> {}
+        }
+    }
+
+    /** An Earth beam: stones tumbling along it in a stream of dust. */
+    private static void earthBeam(VertexConsumer vc, Matrix4f m, Vec3 from, Vec3 dir, double len, double width, double alpha, double time) {
+        Vec3[] ab = basis(dir);
+        int sections = Math.max(4, (int) Math.ceil(len / 1.5));
+        for (int i = 0; i < sections; i++) {
+            double t0 = (double) i / sections, t1 = (double) (i + 1) / sections;
+            Vec3 a = from.add(dir.scale(len * t0)), b = from.add(dir.scale(len * t1));
+            Vec3 face = view(dir.cross(a.add(b).scale(0.5)), ab[0]);
+            glowFan(vc, m, a, b, face, width * 0.5, width * 0.5, 0xC8A878, alpha * 0.25 * fade(t0), alpha * 0.25 * fade(t1));
+        }
+        int count = (int) Math.max(6, len * 2.2);
+        for (int i = 0; i < count; i++) {
+            double u = frac((double) i / count + time * 0.025);
+            double turn = hash(i * 2.3) * Math.PI * 2, off = width * 0.4 * hash(i * 5.1);
+            Vec3 at = from.add(dir.scale(u * len)).add(ab[0].scale(Math.cos(turn) * off)).add(ab[1].scale(Math.sin(turn) * off));
+            double size = width * (0.15 + 0.12 * hash(i * 9.7)) * (1 - 0.4 * u);
+            octahedron(vc, m, at, dir, ab, size, size * 1.6, time * 0.15 + i, 0xD8C0A0, alpha * fade(u));
+        }
+    }
+
+    /** A Wind beam: thin pale strands winding fast round it in dashes, and rings slipping along. */
+    private static void windBeam(VertexConsumer vc, Matrix4f m, Vec3 from, Vec3 dir, double len, double width, double alpha, double time) {
+        Vec3[] ab = basis(dir);
+        int steps = Math.max(16, (int) Math.ceil(len / 0.2));
+        for (int k = 0; k < 3; k++) {
+            Vec3 prev = null;
+            for (int i = 0; i <= steps; i++) {
+                double t = (double) i / steps, d = len * t;
+                double turn = d * 1.8 - time * 0.3 + k * Math.PI * 2 / 3;
+                double r = width * (0.5 + 0.15 * Math.sin(d * 0.9 + k)) * (1 - 0.3 * t);
+                Vec3 at = from.add(dir.scale(d)).add(ab[0].scale(Math.cos(turn) * r)).add(ab[1].scale(Math.sin(turn) * r));
+                if (prev != null && frac(t * len * 0.6 - time * 0.08 + k * 0.3) < 0.6)
+                    stroke(vc, m, prev, at, view(at, dir), width * 0.08 * (1 - 0.5 * t), 0xEAF7FF, alpha * 0.8 * fade(t));
+                prev = at;
+            }
+        }
+        for (int k = 0; k < 4; k++) {
+            double at = (time * 0.8 + k * len / 4) % len;
+            ring(vc, m, from.add(dir.scale(at)), ab, width * 0.6 * taper(at / len), width * 0.06, 0xEAF7FF, alpha * 0.45 * fade(at / len), 1, 0);
+        }
+    }
+
     private static void beam(VertexConsumer vc, Matrix4f m, Vec3 from, Vec3 dir, double len, double width, int color, double alpha, double time) {
         Vec3[] ab = basis(dir);
         int sections = Math.max(4, (int) Math.ceil(len / 1.5));
@@ -1025,8 +1479,8 @@ public final class SpellFxClient {
             for (int k = 0; k < 3; k++) {
                 double t = k * Math.PI / 3;
                 Vec3 side = ab[0].scale(Math.cos(t)).add(ab[1].scale(Math.sin(t)));
-                fan(vc, m, a, b, side, width * 0.22 * taper(t0), width * 0.22 * taper(t1), 0xFFFFFFFF, alpha * 0.9 * f0, alpha * 0.9 * f1);
-                fan(vc, m, a, b, side, width * 1.1 * taper(t0), width * 1.1 * taper(t1), color, alpha * 0.45 * f0, alpha * 0.45 * f1);
+                glowFan(vc, m, a, b, side, width * 0.22 * taper(t0), width * 0.22 * taper(t1), 0xFFFFFFFF, alpha * 0.9 * f0, alpha * 0.9 * f1);
+                glowFan(vc, m, a, b, side, width * 1.1 * taper(t0), width * 1.1 * taper(t1), color, alpha * 0.45 * f0, alpha * 0.45 * f1);
             }
         }
         for (int k = 0; k < 4; k++) {
@@ -1042,6 +1496,233 @@ public final class SpellFxClient {
             Vec3 side = ab[0].scale(Math.cos(t)).add(ab[1].scale(Math.sin(t)));
             fan(vc, m, tip.subtract(dir.scale(width * 0.6)), tip.add(dir.scale(width * 0.6)), side, width * 0.5, width * 0.5, color, alpha * 0.35 * pulse, 0);
         }
+    }
+
+    /**
+     * A Fire beam: no straight strip but three tongues of flame twisting round each other as they run out, red outside,
+     * yellow at the heart, licking wider and narrower as they go, over a thin white-hot core.
+     */
+    private static void fireBeam(VertexConsumer vc, Matrix4f m, Vec3 from, Vec3 dir, double len, double width, double alpha, double time) {
+        Vec3[] ab = basis(dir);
+        int steps = Math.max(10, (int) Math.ceil(len / 0.35));
+        int[] colors = {0xE8401A, 0xFF8A24, 0xFFD25A};
+        for (int k = 0; k < 3; k++) {
+            Vec3 prev = null;
+            double prevW = 0, prevF = 0;
+            for (int i = 0; i <= steps; i++) {
+                double t = (double) i / steps, d = len * t;
+                double turn = time * 0.35 - d * 1.7 + k * Math.PI * 2 / 3;
+                double lick = 1 + 0.35 * Math.sin(time * 0.9 + d * 2.3 + k * 1.7);
+                double r = width * (0.28 + 0.12 * Math.sin(d * 1.1 + time * 0.4)) * taper(t);
+                Vec3 side = ab[0].scale(Math.cos(turn)).add(ab[1].scale(Math.sin(turn)));
+                Vec3 at = from.add(dir.scale(d)).add(side.scale(r));
+                double w = width * (k == 2 ? 0.32 : 0.5) * lick * taper(t), f = fade(t);
+                if (prev != null) {
+                    Vec3 across = dir.cross(side).normalize();
+                    glowFan(vc, m, prev, at, across, prevW, w, colors[k], alpha * 0.75 * prevF, alpha * 0.75 * f);
+                    glowFan(vc, m, prev, at, side, prevW * 0.7, w * 0.7, colors[k], alpha * 0.5 * prevF, alpha * 0.5 * f);
+                }
+                prev = at;
+                prevW = w;
+                prevF = f;
+            }
+        }
+        for (int i = 0; i < Math.max(4, (int) Math.ceil(len / 1.5)); i++) {
+            int n = Math.max(4, (int) Math.ceil(len / 1.5));
+            double t0 = (double) i / n, t1 = (double) (i + 1) / n;
+            Vec3 a = from.add(dir.scale(len * t0)), b = from.add(dir.scale(len * t1));
+            for (int k = 0; k < 2; k++) {
+                Vec3 side = k == 0 ? ab[0] : ab[1];
+                glowFan(vc, m, a, b, side, width * 0.12 * taper(t0), width * 0.12 * taper(t1), 0xFFF4D0, alpha * 0.9 * fade(t0), alpha * 0.9 * fade(t1));
+            }
+        }
+    }
+
+    /** A straight stroke of light from {@code a} to {@code b}, {@code th} wide, lying in the plane whose normal is {@code n}. */
+    private static void stroke(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, Vec3 n, double th, int color, double alpha) {
+        Vec3 along = b.subtract(a);
+        if (along.lengthSqr() < 1e-8) return;
+        Vec3 side = along.cross(n).normalize();
+        int al = (int) (Math.max(0, Math.min(1, alpha)) * 255);
+        Vec3 o = side.scale(th * 0.5);
+        v(vc, m, a.subtract(o), color, al);
+        v(vc, m, b.subtract(o), color, al);
+        v(vc, m, b.add(o), color, al);
+        v(vc, m, a.add(o), color, al);
+    }
+
+    /**
+     * A Light beam drawn as the glyphs are: three white strokes winding up round a thin core like ink from a pen,
+     * swelling and thinning along their length as a brush stroke does, the winding turning slowly.
+     */
+    private static void lightInk(VertexConsumer vc, Matrix4f m, Vec3 from, Vec3 dir, double len, double width, double alpha, double time) {
+        Vec3[] ab = basis(dir);
+        int steps = Math.max(16, (int) Math.ceil(len / 0.2));
+        for (int i = 0; i < steps; i++) {
+            double t0 = (double) i / steps, t1 = (double) (i + 1) / steps;
+            Vec3 a = from.add(dir.scale(len * t0)), b = from.add(dir.scale(len * t1));
+            Vec3 face = dir.cross(a.add(b).scale(0.5));
+            face = face.lengthSqr() < 1e-6 ? ab[0] : face.normalize();
+            glowFan(vc, m, a, b, face, 0.05, 0.05, 0xFFFFFF, alpha * 0.9 * fade(t0), alpha * 0.9 * fade(t1));
+        }
+        for (int k = 0; k < 3; k++) {
+            Vec3 prev = null;
+            for (int i = 0; i <= steps; i++) {
+                double t = (double) i / steps, d = len * t;
+                double turn = d * 1.3 - time * 0.08 + k * Math.PI * 2 / 3;
+                double r = width * (0.45 + 0.1 * Math.sin(d * 0.7 + k)) * (1 - 0.4 * t);
+                Vec3 at = from.add(dir.scale(d)).add(ab[0].scale(Math.cos(turn) * r)).add(ab[1].scale(Math.sin(turn) * r));
+                if (prev != null) {
+                    Vec3 view = at;
+                    double th = width * 0.11 * (0.55 + 0.45 * Math.sin(d * 0.9 + k * 2.1 + time * 0.05)) * (1 - 0.6 * t);
+                    stroke(vc, m, prev, at, view.lengthSqr() < 1e-6 ? dir : view.normalize(), th, 0xFFFBEA, alpha * fade(t));
+                }
+                prev = at;
+            }
+        }
+    }
+
+    /** The thread a Crystal beam's crystals hang on: a thin glinting line. */
+    private static void crystalBeam(VertexConsumer vc, Matrix4f m, Vec3 from, Vec3 dir, double len, double width, int color, double alpha, double time) {
+        int sections = Math.max(4, (int) Math.ceil(len / 1.5));
+        for (int i = 0; i < sections; i++) {
+            double t0 = (double) i / sections, t1 = (double) (i + 1) / sections;
+            Vec3 a = from.add(dir.scale(len * t0)), b = from.add(dir.scale(len * t1));
+            Vec3 face = dir.cross(a.add(b).scale(0.5));
+            face = face.lengthSqr() < 1e-6 ? basis(dir)[0] : face.normalize();
+            glowFan(vc, m, a, b, face, 0.05, 0.05, 0xE8FFFF, alpha * 0.8 * fade(t0), alpha * 0.8 * fade(t1));
+            glowFan(vc, m, a, b, face, width * 0.25, width * 0.25, color, alpha * 0.15 * fade(t0), alpha * 0.15 * fade(t1));
+        }
+    }
+
+    /**
+     * A Crystal beam's crystals as things with weight: each is held to its place on the line by a spring, so they are
+     * flung out of the glyph and settle with a little overshoot and sway; when the spell ends the line lets go, and
+     * they fall, turning, and shatter where they land.
+     */
+    private static void crystalChain(Minecraft mc, VertexConsumer vc, Matrix4f m, Fx fx, Vec3 origin, Vec3 cam, Vec3 dir,
+                                     double len, double width, int color, double time, boolean step) {
+        int count = Math.max(2, (int) (len / 0.9));
+        if (fx.crystal == null || fx.crystal.length != count) {
+            fx.crystal = new Vec3[count];
+            fx.crystalV = new Vec3[count];
+            fx.shattered = new boolean[count];
+            for (int k = 0; k < count; k++) { fx.crystal[k] = origin; fx.crystalV[k] = Vec3.ZERO; }
+            fx.crystalAt = time;
+        }
+        Vec3[] ab = basis(dir);
+        boolean loose = fx.ended >= 0;
+        if (step) {
+            double dt = Math.min(3, time - fx.crystalAt);
+            fx.crystalAt = time;
+            int sub = Math.max(1, (int) Math.ceil(dt / 0.25));
+            double h = dt / sub;
+            var rnd = mc.level.random;
+            for (int k = 0; k < count; k++) {
+                if (fx.shattered[k]) continue;
+                double dk = (k + 1) * len / (count + 0.5), t = dk / len;
+                for (int i = 0; i < sub; i++) {
+                    Vec3 v = fx.crystalV[k];
+                    if (!loose) {
+                        // later crystals leave a little later, so the string unrolls; each sways on its own
+                        double delay = Math.max(0, Math.min(1, (time - fx.born) / 4.0 - t * 1.5));
+                        double sway = 0.12 * t * width;
+                        Vec3 target = origin.add(dir.scale(dk * delay))
+                                .add(ab[0].scale(Math.sin(time * 0.07 + k * 1.3) * sway))
+                                .add(ab[1].scale(Math.cos(time * 0.05 + k * 0.9) * sway));
+                        Vec3 acc = target.subtract(fx.crystal[k]).scale(0.35).subtract(v.scale(0.55));
+                        v = v.add(acc.scale(h));
+                    } else {
+                        v = v.scale(Math.pow(0.98, h)).add(0, -0.045 * h, 0);
+                    }
+                    Vec3 next = fx.crystal[k].add(v.scale(h));
+                    if (loose) {
+                        BlockPos bp = BlockPos.containing(next);
+                        if (!mc.level.getBlockState(bp).getCollisionShape(mc.level, bp).isEmpty()) {
+                            fx.shattered[k] = true;
+                            Vec3 at = fx.crystal[k];
+                            var shard = new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK,
+                                    net.minecraft.world.level.block.Blocks.AMETHYST_BLOCK.defaultBlockState());
+                            for (int q = 0; q < 10; q++)
+                                mc.level.addParticle(shard, at.x, at.y + 0.1, at.z, rnd.nextGaussian() * 0.12, 0.15 + rnd.nextDouble() * 0.15, rnd.nextGaussian() * 0.12);
+                            for (int q = 0; q < 3; q++)
+                                mc.level.addParticle(com.fimkov.witchsatelier.fx.Drawn.star(Sigil.CRYSTAL, 0.9f), at.x, at.y + 0.2, at.z,
+                                        rnd.nextGaussian() * 0.05, 0.05, rnd.nextGaussian() * 0.05);
+                            mc.level.playLocalSound(at.x, at.y, at.z, net.minecraft.sounds.SoundEvents.AMETHYST_CLUSTER_BREAK,
+                                    net.minecraft.sounds.SoundSource.PLAYERS, 0.5f, 0.9f + rnd.nextFloat() * 0.4f, false);
+                            break;
+                        }
+                    }
+                    fx.crystal[k] = next;
+                    fx.crystalV[k] = v;
+                }
+                // let go: a small push outward from the line and a little lift, each its own way
+                if (loose && fx.crystalV[k] != null && time - fx.ended < 0.6 && !fx.shattered[k]) {
+                    double a = k * 2.4;
+                    fx.crystalV[k] = fx.crystalV[k].add(ab[0].scale(Math.cos(a) * 0.08)).add(ab[1].scale(Math.sin(a) * 0.08)).add(0, 0.08, 0);
+                }
+            }
+        }
+        for (int k = 0; k < count; k++) {
+            if (fx.shattered[k]) continue;
+            double t = (k + 1.0) / (count + 0.5);
+            double size = width * (0.28 + 0.3 * t);
+            // tumbling as it falls; turning slowly while it hangs
+            double turn = loose ? (time - fx.ended) * 0.35 * (k % 2 == 0 ? 1 : -1) + k : time * 0.04 * (k % 2 == 0 ? 1 : -1) + k;
+            Vec3 axis = loose ? dir.add(ab[0].scale(Math.sin(turn) * 0.8)).normalize() : dir;
+            Vec3 at = fx.crystal[k].subtract(cam);
+            octahedron(vc, m, at, axis, basis(axis), size, size * 1.9, turn, color, 1);
+        }
+    }
+
+    /** A faceted crystal: four corners round its waist, two points along {@code dir}; lit faces lighter than the rest. */
+    private static void octahedron(VertexConsumer vc, Matrix4f m, Vec3 c, Vec3 dir, Vec3[] ab, double r, double h, double turn, int color, double alpha) {
+        int a = (int) (Math.min(1, alpha) * 200);
+        Vec3 top = c.add(dir.scale(h * 0.5)), bottom = c.subtract(dir.scale(h * 0.5));
+        Vec3[] w = new Vec3[4];
+        for (int i = 0; i < 4; i++) {
+            double t = turn + i * Math.PI / 2;
+            w[i] = c.add(ab[0].scale(Math.cos(t) * r)).add(ab[1].scale(Math.sin(t) * r));
+        }
+        for (int i = 0; i < 4; i++) {
+            Vec3 p0 = w[i], p1 = w[(i + 1) & 3];
+            int lit = i % 2 == 0 ? 0xF0FFFF : color;
+            v(vc, m, top, lit, a); v(vc, m, p0, lit, a / 2); v(vc, m, p1, lit, a / 2); v(vc, m, top, lit, a);
+            v(vc, m, bottom, color, a / 2); v(vc, m, p1, color, a / 3); v(vc, m, p0, color, a / 3); v(vc, m, bottom, color, a / 2);
+        }
+    }
+
+    /**
+     * {@link #fan} for wide additive light: a shader pack that cuts low alpha away clips a quad faded from full to none
+     * along its diagonal into dark wedges, so the fade is laid in bands.
+     */
+    private static void glowFan(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, Vec3 side, double wa, double wb, int color, double alphaA, double alphaB) {
+        // nested bands, each one even all over: under a shader pack a triangle takes one vertex's colour, so anything
+        // shaded across a quad breaks into wedges, while even bands stay whole and step down like a pixel glow
+        int bands = 3;
+        double al = (alphaA + alphaB) * 0.5;
+        for (int k = 0; k < bands; k++) {
+            double i1 = (double) (k + 1) / bands;
+            double f = 1 - (double) k / bands;
+            double band = al * f * f * 0.6 + (k == 0 ? al * 0.4 : 0);
+            Vec3 a1n = a.add(side.scale(-wa * i1)), a1p = a.add(side.scale(wa * i1));
+            Vec3 b1n = b.add(side.scale(-wb * i1)), b1p = b.add(side.scale(wb * i1));
+            int alpha = (int) (Math.max(0, Math.min(1, band / (k + 1.0) * (k == 0 ? 1 : 1.6))) * 255);
+            v(vc, m, a1n, color, alpha);
+            v(vc, m, b1n, color, alpha);
+            v(vc, m, b1p, color, alpha);
+            v(vc, m, a1p, color, alpha);
+        }
+    }
+
+    /** A vertex of glow, its alpha clamped. */
+    private static void glowV(VertexConsumer vc, Matrix4f m, Vec3 p, int color, double a) {
+        v(vc, m, p, color, (int) (Math.max(0, Math.min(1, a)) * 255));
+    }
+
+    private static int dim(int color, double f) {
+        f = Math.max(0, Math.min(1, f));
+        return ((int) (((color >> 16) & 0xFF) * f) << 16) | ((int) (((color >> 8) & 0xFF) * f) << 8) | (int) ((color & 0xFF) * f);
     }
 
     private static double fade(double t) {

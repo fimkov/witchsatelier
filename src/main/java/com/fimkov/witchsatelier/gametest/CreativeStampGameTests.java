@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
+import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.glyph.page.GlyphStamp;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
@@ -84,6 +85,33 @@ public final class CreativeStampGameTests {
         int strokes = GlyphLevelData.get(h.getLevel()).near(plane, c.x(), c.y(), 3).size();
         if (strokes < 2) h.fail("the stamp should lay the glyph's strokes, got " + strokes);
         if (mine(h, player).isEmpty()) h.fail("the stamped glyph should be read and cast");
+        h.succeed();
+    }
+
+    /** An open stamp lies inert until one stroke over its gap closes the ring; then it is read and cast. */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void anOpenStampWaitsForTheRingToBeClosed(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h, GameType.CREATIVE);
+        // a raised block of its own, so no neighbouring test's ink lies on the same plane
+        for (int x = 2; x <= 8; x++) for (int z = 2; z <= 8; z++) h.setBlock(x, 3, z, Blocks.STONE);
+        SurfacePlane plane = SurfacePlane.of(h.absolutePos(new BlockPos(5, 3, 5)), Direction.UP);
+        Pt c = plane.toUV(Vec3.atCenterOf(h.absolutePos(new BlockPos(5, 3, 5))).add(0, 0.5, 0));
+        float scale = 1.5f;
+        if (!GlyphStamp.stampBlock(player, plane, c.x(), c.y(), (float) (Math.PI / 2), scale, "lantern", 100, true))
+            h.fail("an open stamp should go down");
+        if (!mine(h, player).isEmpty()) h.fail("an open stamp must not cast before its ring is closed");
+        double rr = GlyphLibrary.OUTER_RADIUS * scale;
+        java.util.List<double[]> close = new java.util.ArrayList<>();
+        double[] arc = new double[2 * 25];
+        for (int i = 0; i < 25; i++) {
+            double a = Math.toRadians(GlyphStamp.OPEN_GAP_AT_DEG - 34 + i * 68 / 24.0);
+            arc[i * 2] = c.x() + Math.cos(a) * rr;
+            arc[i * 2 + 1] = c.y() + Math.sin(a) * rr;
+        }
+        close.add(arc);
+        GlyphService.handleStamp(player, plane, close, 100, GlyphService.REACH + 1 + rr);
+        if (mine(h, player).isEmpty()) h.fail("closing the ring should cast the glyph");
         h.succeed();
     }
 

@@ -96,6 +96,13 @@ public final class GlyphService {
     public static final int WORN_FX = 1 << 20;
 
     public static final int WORN_SINKING = 1 << 21;
+    /**
+     * On a spell's fx, in the bits the program keeps for regions (which the client has no use for): Molten Ground,
+     * Scorching Gale and a reversed spell. The program's own MAGMA and SCORCH bits are WORN_FX's and WORN_SINKING's here.
+     */
+    public static final int FX_MAGMA = 1 << 22, FX_SCORCH = 1 << 23, FX_INVERTED = 1 << 24;
+    private static final int FX_CLEARED = SpellProgram.MAGMA | SpellProgram.SCORCH | SpellProgram.REGION_IN | SpellProgram.REGION_OUT
+            | SpellProgram.REGION_SIDE | (7 << SpellProgram.REGION_OCTANT);
     /** On a spell's fx: it is a Pyreball, whose ball the client draws (in the Drawn style) round what it cooks. */
     public static final int PYRE_FX = 1 << 29;
     /** Worn flight with no heel seal: she is held up on the air and rises and sinks, but only drifts across it. */
@@ -1405,7 +1412,8 @@ public final class GlyphService {
         double reach = Math.max(96, s.fxLength + 32);
         boolean hover = s.worn && (s.soleThrust <= 0
                 || (p.form() == SpellProgram.Form.LIFT && ServerConfig.get(ServerConfig.HEEL_THRUST) == 0));
-        int mods = p.mods() | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0)
+        int mods = (p.mods() & ~FX_CLEARED) | (p.has(SpellProgram.MAGMA) ? FX_MAGMA : 0) | (p.has(SpellProgram.SCORCH) ? FX_SCORCH : 0)
+                | (p.inverted() ? FX_INVERTED : 0) | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0)
                 | (s.pyre ? PYRE_FX : 0) | (hover ? WORN_HOVER : 0);
         // a spell in the hand or worn moves with its caster: its message goes every tick
         boolean moves = s.handheld || s.worn;

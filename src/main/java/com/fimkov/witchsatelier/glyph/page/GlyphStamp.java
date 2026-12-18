@@ -120,10 +120,23 @@ public final class GlyphStamp {
      * times and turned so the glyph's top points {@code turn} radians from the x axis (pi/2 keeps it upright).
      */
     public static List<float[]> placed(GlyphLibrary.Recipe recipe, double x, double y, double scale, double turn) {
+        return placed(recipe, x, y, scale, turn, false);
+    }
+
+    /** The gap an open stamp leaves in its outer ring, in degrees, and where it sits (low on the right, where a hand ends a ring). */
+    public static final double OPEN_GAP_DEG = 40, OPEN_GAP_AT_DEG = 300;
+
+    /**
+     * As above; when {@code open}, the outer ring is left unclosed by a short gap, so the stamp lies inert until a
+     * hand closes it with one stroke, as a grimoire page's glyph does.
+     */
+    public static List<float[]> placed(GlyphLibrary.Recipe recipe, double x, double y, double scale, double turn, boolean open) {
         double rot = turn - Math.PI / 2, c = Math.cos(rot) * scale, s = Math.sin(rot) * scale;
         List<float[]> out = new ArrayList<>();
-        for (PageStroke st : clean(recipe).strokes()) {
-            float[] p = st.pts(), q = new float[p.length];
+        List<PageStroke> all = clean(recipe).strokes();
+        for (int k = 0; k < all.size(); k++) {
+            PageStroke st = all.get(k);
+            float[] p = k == 0 && open ? opened(st.pts()) : st.pts(), q = new float[p.length];
             for (int i = 0; i + 1 < p.length; i += 2) {
                 q[i] = (float) (x + p[i] * c - p[i + 1] * s);
                 q[i + 1] = (float) (y + p[i] * s + p[i + 1] * c);
@@ -131,6 +144,32 @@ public final class GlyphStamp {
             out.add(q);
         }
         return out;
+    }
+
+    /** The outer ring with its gap cut out, its points running from the far side of the gap round to the near side. */
+    static float[] opened(float[] ring) {
+        int n = ring.length / 2;
+        boolean[] keep = new boolean[n];
+        int first = -1;
+        for (int i = 0; i < n; i++) {
+            double a = Math.toDegrees(Math.atan2(ring[i * 2 + 1], ring[i * 2]));
+            double d = Math.abs(((a - OPEN_GAP_AT_DEG) % 360 + 540) % 360 - 180);
+            keep[i] = d > OPEN_GAP_DEG / 2;
+            if (!keep[i] && first < 0) first = i;
+        }
+        if (first < 0) return ring;
+        // start just past the gap and go once round, skipping the gap (and the ring's closing point, which repeats the first)
+        int start = first;
+        while (!keep[start % n]) start++;
+        float[] out = new float[n * 2];
+        int m = 0;
+        for (int j = 0; j < n; j++) {
+            int i = (start + j) % n;
+            if (!keep[i]) continue;
+            out[m++] = ring[i * 2];
+            out[m++] = ring[i * 2 + 1];
+        }
+        return java.util.Arrays.copyOf(out, m);
     }
 
     private static final Map<String, Page> CLEAN = new java.util.concurrent.ConcurrentHashMap<>();
@@ -182,23 +221,28 @@ public final class GlyphStamp {
      */
     public static boolean stampPage(ServerPlayer player, InteractionHand hand, int page, BlockPos sheet, String glyph,
                                     float x, float y, float scale, int width) {
-        return stampPage(player, hand, page, sheet, glyph, x, y, scale, (float) (Math.PI / 2), width);
+        return stampPage(player, hand, page, sheet, glyph, x, y, scale, (float) (Math.PI / 2), width, false);
     }
 
     /** A stamp on a page as above, its top turned {@code turn} (upright at pi/2). */
     public static boolean stampPage(ServerPlayer player, InteractionHand hand, int page, BlockPos sheet, String glyph,
-                                    float x, float y, float scale, float turn, int width) {
+                                    float x, float y, float scale, float turn, int width, boolean open) {
         GlyphLibrary.Recipe recipe = GlyphLibrary.byName(glyph);
         if (!mayStamp(player) || recipe == null || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(scale) || !Float.isFinite(turn)
                 || scale < PAGE_SCALE_MIN || scale > PAGE_SCALE_MAX || Math.abs(x) > 1.6f || Math.abs(y) > 1.6f) return false;
         if (!ready(player)) return false;
-        List<float[]> strokes = placed(recipe, x, y, scale, turn);
+        List<float[]> strokes = placed(recipe, x, y, scale, turn, open);
         return sheet != null ? SheetService.handleStamp(player, sheet, strokes, width)
                 : PageService.handleStamp(player, hand, page, strokes, width);
     }
 
     /** A stamp on the world: centred at ({@code u}, {@code v}) of the plane, {@code scale} blocks per glyph unit, its top turned {@code turn}. */
     public static boolean stampBlock(ServerPlayer player, SurfacePlane plane, double u, double v, float turn, float scale, String glyph, int width) {
+        return stampBlock(player, plane, u, v, turn, scale, glyph, width, false);
+    }
+
+    /** As above; an {@code open} stamp leaves its outer ring unclosed (see {@link #placed(GlyphLibrary.Recipe, double, double, double, double, boolean)}). */
+    public static boolean stampBlock(ServerPlayer player, SurfacePlane plane, double u, double v, float turn, float scale, String glyph, int width, boolean open) {
         GlyphLibrary.Recipe recipe = GlyphLibrary.byName(glyph);
         if (!mayStamp(player) || recipe == null || !Double.isFinite(u) || !Double.isFinite(v) || !Float.isFinite(turn)
                 || !Float.isFinite(scale) || scale < BLOCK_SCALE_MIN || scale > BLOCK_SCALE_MAX) return false;
@@ -206,7 +250,7 @@ public final class GlyphStamp {
         if (!ready(player)) return false;
         List<double[]> strokes = new ArrayList<>();
         // laid round the origin and moved in doubles: far from the world's centre a float would blur the line
-        for (float[] f : placed(recipe, 0, 0, scale, turn)) {
+        for (float[] f : placed(recipe, 0, 0, scale, turn, open)) {
             double[] d = new double[f.length];
             for (int i = 0; i + 1 < f.length; i += 2) {
                 d[i] = u + f[i];

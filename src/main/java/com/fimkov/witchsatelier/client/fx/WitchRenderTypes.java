@@ -62,6 +62,27 @@ public final class WitchRenderTypes extends RenderType {
                     .createCompositeState(false));
 
     /**
+     * {@link #GLOW} and {@link #VEIL} drawn with the lightning shader. They look the same without a shader pack, but
+     * Iris draws the lightning shader as light, where it draws the plain colour shader as a solid surface: the flight
+     * trail's soft-edged lines turned into flat bright blocks under Photon. Photon draws lightning white.
+     */
+    public static final RenderType GLOW_LIT = create("witchsatelier_glow_lit", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
+            4096, false, false, CompositeState.builder()
+                    .setShaderState(RENDERTYPE_LIGHTNING_SHADER)
+                    .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .setCullState(NO_CULL)
+                    .createCompositeState(false));
+
+    public static final RenderType VEIL_LIT = create("witchsatelier_veil_lit", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
+            4096, false, true, CompositeState.builder()
+                    .setShaderState(RENDERTYPE_LIGHTNING_SHADER)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .setCullState(NO_CULL)
+                    .createCompositeState(false));
+
+    /**
      * Additive glow motes. The particle engine turns depth testing on once per pass, then runs every sheet's
      * {@code begin} in turn, so a sheet drawn earlier in the same pass (the pack's other mods add their own) can
      * leave depth testing off or the depth function changed; this sheet sets its whole depth and blend state

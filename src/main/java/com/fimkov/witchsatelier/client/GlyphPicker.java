@@ -44,6 +44,15 @@ public final class GlyphPicker {
     static float blockScale = 2f;
     /** How far the stamp is turned from upright, by Ctrl and the wheel, in radians. */
     static float pageTurn, blockTurn;
+    /** Whether a stamp leaves its outer ring open, to be closed by hand; the wheel's click switches it. */
+    static boolean leaveOpen;
+
+    /** Switches between a closed stamp and one left open. */
+    static void toggleOpen() {
+        leaveOpen = !leaveOpen;
+        var p = Minecraft.getInstance().player;
+        if (p != null) p.playNotifySound(SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.5f, leaveOpen ? 0.8f : 1.2f);
+    }
 
     /** Ctrl and the wheel turn the stamp a sixteenth of a circle a notch. */
     /** Sets the world stamp's turn, for the visual check's films. */

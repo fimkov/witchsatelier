@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.2.0
+
+A 2.2 server needs 2.2 clients: older clients are turned away when they join.
+
+### New combinations
+- Scorching Gale: Wind with two Fire lunes and two Dispersions. Hot wind rolls out in waves, melting snow and ice, drying what is wet, pushing creatures back and singeing them.
+- Molten Ground: Earth with two Fire lunes and two Dispersions. The ground under the glyph glows red hot and burns whoever stands on it, sneaking or not; it slows them and sets them alight. When the glyph stops, the ground cools back to what it was.
+
+### Spells look like themselves
+- Every element now has its own look instead of the same widening rings. Fire runs out as tongues of flame, earth heaves up in clods, wind flings out sickles, Sunlit Spill turns slow sun rays, Crystal Shard breaks shards out of the ground, Stifling Air breathes slow mist.
+- Pulls spiral in: a pale whirl of wind, a blue whirlpool, a burning firestorm. Mire closes in with slow rings of mud and bubbles.
+- Ember Rain and Rain of Light fall in lines from a faint cloud and land with a little ring. Wind Underfoot lifts in winding strands of wind, Rising Water in rising rings.
+- Beams grow out of the glyph and draw back into it instead of switching on and off. Pillar of Flame is three twisting tongues of fire. Light Beam and Lance of Light are white strokes winding round a thin core like ink. Crystal Lance is a chain of real crystals that sway on their thread, then fall and shatter when the spell ends.
+- Shots leave their own trails: drops and spray, a glinting crystal thread, grit and dust, a streak of fire and smoke, a corkscrew of wind.
+- Glyphs that work in place have their own look: Quickening Soil, Warming Hearth, Sylph Step, Breath of the Deep and Sand Cage.
+- A glyph coming alive throws out a ring with its element's touch.
+- Spilling Water on the ground wells up as a blue spring. A Floatglow Lamp lights the stones under the feet of whoever it follows.
+- Earthen Wall rises as a round wall two or three blocks high with an uneven top, made of the ground it stands on.
+
+### Water
+- Glyph plates hold up under water and flowing water no longer washes them off.
+- A Raincleaver stuck in the ground keeps a bubble of air round itself, and water no longer pushes it out. Its right-click tunnel through water now follows where you look, up and down too, reaches fourteen blocks and stays open for twelve seconds.
+- Beast Repellent keeps the ground clear below it even when its plate is high on a wall, and shows its edge with motes of light.
+
+### Creative glyph stamp
+- Wheel click switches between stamping a closed glyph and leaving its ring open, so you can close it yourself. The page screen has a button for it too.
+
 ## 2.1.0
 
 A 2.1 server needs 2.1 clients: older clients are turned away when they join.
