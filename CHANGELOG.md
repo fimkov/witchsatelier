@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.2
+
+2.2.x clients and servers play together.
+
+### Fixes
+- The pen shows through your drawing hand when Hand Opacity is turned down, instead of being hidden behind it.
+
 ## 2.2.1
 
 2.2.0 and 2.2.1 clients and servers play together.
