@@ -66,7 +66,7 @@ public final class Obliviation {
         if (spell.caster == null || !(level.getEntity(spell.caster) instanceof LivingEntity c)) return null;
         Vec3 eye = c.getEyePosition(), end = eye.add(c.getLookAngle().scale(PALM_REACH));
         HitResult wall = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c));
-        if (wall.getType() != HitResult.Type.MISS) end = wall.getLocation();
+        if (wall.getType() != HitResult.Type.MISS) end = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, wall, eye, end);
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(level, c, eye, end, new AABB(eye, end).inflate(1),
                 e -> e instanceof LivingEntity && e != c && e.isAlive() && !e.isSpectator(), 0.3f);
         return hit != null ? (LivingEntity) hit.getEntity() : null;

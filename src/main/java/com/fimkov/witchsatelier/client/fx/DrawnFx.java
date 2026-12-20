@@ -34,7 +34,7 @@ public final class DrawnFx {
 
     /** Whether the drawn strokes show: always, but for the harness's clean close-ups. */
     public static boolean drawn() {
-        return !devPlain;
+        return !devPlain && com.fimkov.witchsatelier.config.ClientConfig.drawnEffects();
     }
 
     public static TextureAtlasSprite inkSprite() {

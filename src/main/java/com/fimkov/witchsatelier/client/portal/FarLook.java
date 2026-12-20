@@ -151,7 +151,7 @@ public final class FarLook {
             clipped.end();
         }
         long started = System.nanoTime();
-        if (PARTICLES && !particlesFailed) particles(mc, near, far, cone, cam, rot, pt);
+        if (PARTICLES && !particlesFailed && com.fimkov.witchsatelier.config.ClientConfig.farParticles()) particles(mc, near, far, cone, cam, rot, pt);
         spent[spent.length - 1] += System.nanoTime() - started;
     }
 

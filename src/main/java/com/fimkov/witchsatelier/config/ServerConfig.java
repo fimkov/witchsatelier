@@ -13,7 +13,7 @@ public final class ServerConfig {
     public static final ModConfigSpec.BooleanValue RAIN_WASHES_INK, WATER_WASHES_INK;
 
     public static final ModConfigSpec.DoubleValue LIFT_SPEED, HEEL_THRUST;
-    public static final ModConfigSpec.IntValue SOLE_WEAR_SECONDS;
+    public static final ModConfigSpec.IntValue SOLE_WEAR_SECONDS, HAND_SPOUT_HEIGHT;
 
     public static final ModConfigSpec.IntValue HUNT_THRESHOLD, DEBT_DECAY_PER_MINUTE;
     public static final ModConfigSpec.DoubleValue HUNT_CHANCE;
@@ -61,6 +61,8 @@ public final class ServerConfig {
                 .defineInRange("heelThrustMultiplier", 1.0, 0, 1.5);
         SOLE_WEAR_SECONDS = builder.comment("Seconds between ink wear on active flight soles. Zero disables flight wear.")
                 .defineInRange("soleWearIntervalSeconds", 60, 0, 3600);
+        HAND_SPOUT_HEIGHT = builder.comment("How high above the ground a Rising Water spout cast from the hand can carry its witch, in blocks.")
+                .defineInRange("handSpoutMaxHeight", 12, 2, 32);
         builder.pop();
 
         builder.push("pact");

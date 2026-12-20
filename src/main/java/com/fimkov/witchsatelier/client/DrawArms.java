@@ -175,8 +175,9 @@ final class DrawArms {
             pole.sub(new Vector3f(d).mul(pole.dot(d))).normalize();
             elbow = new Vector3f(s).add(new Vector3f(d).mul(along)).add(pole.mul(out));
         }
-        float opacity = ink == null ? 1 : ink.opacity(hand, elbow, s, g.guiWidth(), g.guiHeight(), dt);
-        boolean fading = opacity < 1;
+        float opacity = (ink == null ? 1 : ink.opacity(hand, elbow, s, g.guiWidth(), g.guiHeight(), dt))
+                * com.fimkov.witchsatelier.config.ClientConfig.handOpacity();
+        boolean fading = opacity < 0.999f;
         MultiBufferSource buffers = g.bufferSource();
         if (fading) {
             RenderType translucent = RenderType.entityTranslucentCull(p.getSkin().texture());

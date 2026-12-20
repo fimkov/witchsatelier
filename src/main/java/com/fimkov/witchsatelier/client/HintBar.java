@@ -38,6 +38,7 @@ public final class HintBar {
 
     public void render(GuiGraphics g, Font font, int width, int height, boolean on, Component title, List<Hint> hints,
                        BiConsumer<GuiGraphics, int[]> icon) {
+        on &= com.fimkov.witchsatelier.config.ClientConfig.keyHints();
         long now = Util.getMillis();
         float dt = last == 0 ? 0.016f : Math.min(0.05f, (now - last) / 1000f);
         last = now;

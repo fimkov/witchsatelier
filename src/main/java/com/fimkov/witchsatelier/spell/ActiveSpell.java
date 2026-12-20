@@ -764,8 +764,8 @@ public final class ActiveSpell {
         ClipContext.Fluid fluids = p.element() == Sigil.FIRE || p.element() == Sigil.WATER ? ClipContext.Fluid.SOURCE_ONLY : ClipContext.Fluid.NONE;
         BlockHitResult hit = level.clip(new ClipContext(from.add(dir.scale(0.1)), to, ClipContext.Block.COLLIDER, fluids, CollisionContext.empty()));
         if (hit.getType() == HitResult.Type.BLOCK) {
-            to = hit.getLocation();
-            len = to.distanceTo(from);
+            to = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, hit, from, to);
+            len = Math.min(len, to.distanceTo(from));
         }
 
         fxLength = (float) len;
@@ -1118,8 +1118,8 @@ public final class ActiveSpell {
     void hitscan(ServerLevel level, Vec3 from, Vec3 dir, double range, float damage, int pierce) {
         Vec3 to = from.add(dir.scale(range));
         BlockHitResult bh = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
-        if (bh.getType() == HitResult.Type.BLOCK) to = bh.getLocation();
-        double len = to.distanceTo(from);
+        if (bh.getType() == HitResult.Type.BLOCK) to = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, bh, from, to);
+        double len = Math.min(range, to.distanceTo(from));
         List<Entity> hit = new ArrayList<>();
         List<Double> at = new ArrayList<>();
         LivingEntity by = casterEntity(level);
@@ -1588,9 +1588,10 @@ public final class ActiveSpell {
         Vec3 o = p.origin();
         if (stoneReach == 0) {
             if (ticksLeft <= 1) return;
-            stoneReach = PetrificationSettings.radius(p);
+            boolean blood = drawnInBlood(level);
+            stoneReach = PetrificationSettings.radius(p, blood);
             stoneBranches = new StoneBranches(o, p.normal(), frame, stoneReach,
-                    PetrificationSettings.branches(), PetrificationSettings.branchLength(), id);
+                    PetrificationSettings.branches(blood), PetrificationSettings.branchLength(blood), id);
             ticksLeft = Math.max(ticksLeft, STONE_WINDUP + (int) Math.ceil(stoneReach) * STONE_WAVE_INTERVAL + stoneBranches.duration() + 22);
         }
         double reach = stoneReach;
@@ -1915,7 +1916,7 @@ public final class ActiveSpell {
         Vec3 dir = p.direction();
         BlockHitResult hit = level.clip(new ClipContext(from, from.add(dir.scale(len)), ClipContext.Block.COLLIDER, ClipContext.Fluid.SOURCE_ONLY, CollisionContext.empty()));
         boolean hitBlock = hit.getType() == HitResult.Type.BLOCK;
-        if (hitBlock) len = hit.getLocation().distanceTo(from);
+        if (hitBlock) len = Math.min(len, com.fimkov.witchsatelier.compat.Ships.hitPoint(level, hit, from, from.add(dir.scale(len))).distanceTo(from));
         fxLength = (float) len;
         fxWidth = (float) width;
 
@@ -1934,7 +1935,7 @@ public final class ActiveSpell {
         if (age == 1 || age % 30 == 0) level.playSound(null, from.x, from.y, from.z, ModSounds.WATER_RUSH.get(), SoundSource.PLAYERS, 0.8f, 0.9f + level.random.nextFloat() * 0.2f);
 
         if (hitBlock) {
-            Vec3 h = hit.getLocation();
+            Vec3 h = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, hit, from, from.add(dir.scale(len + 1)));
             Vec3 n = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
             for (int i = 0; i < 5; i++) {
                 Vec3 v = n.scale(0.15 + level.random.nextDouble() * 0.15).add(level.random.nextGaussian() * 0.15, 0.12 + level.random.nextDouble() * 0.15, level.random.nextGaussian() * 0.15);
@@ -2212,7 +2213,15 @@ public final class ActiveSpell {
         if (p.form() == Form.BIRD && birds.isEmpty() && age > 1) ticksLeft = Math.min(ticksLeft, 2);
     }
 
+    /** The longest line a spell looks along for creatures; anything longer is a bad aim, not a reach. */
+    static final double MAX_REACH = 128;
+
     List<Entity> entitiesAlong(ServerLevel level, Vec3 from, Vec3 dir, double len, double width) {
+        // a broken aim or reach must not ask the level for every creature in millions of blocks (issue #9)
+        if (!Double.isFinite(len) || !Double.isFinite(width) || !Double.isFinite(dir.lengthSqr()) || dir.lengthSqr() < 1e-8) return List.of();
+        dir = dir.normalize();
+        len = Math.min(Math.max(0, len), MAX_REACH);
+        width = Math.min(Math.max(0, width), 16);
         Vec3 to = from.add(dir.scale(len));
         List<Entity> out = new ArrayList<>();
         for (Entity e : level.getEntities((Entity) null, new AABB(from, to).inflate(width + 1), Entity::isAlive)) {
@@ -2424,7 +2433,7 @@ public final class ActiveSpell {
         Vec3 from = p.origin().add(p.normal().scale(0.3));
         Vec3 to = p.origin().add(p.normal().scale(height));
         BlockHitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
-        if (hit.getType() == HitResult.Type.BLOCK) to = hit.getLocation().subtract(p.normal().scale(0.8));
+        if (hit.getType() == HitResult.Type.BLOCK) to = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, hit, from, to).subtract(p.normal().scale(0.8));
         return to.distanceTo(p.origin()) < 0.6 ? p.origin().add(p.normal().scale(0.6)) : to;
     }
 
@@ -2514,18 +2523,102 @@ public final class ActiveSpell {
         }
     }
 
+    /** How fast a Rising Platform of Water climbs, in blocks a tick; its riders and its drawn column keep this pace. */
+    public static final double WATER_RISE_PER_TICK = 0.25;
+    /** A little lift over a still hover, so a late motion packet does not let a rider sag. */
+    private static final double HOLD_UP = 0.02;
+
     private void waterRise(ServerLevel level) {
         SpellProgram p = program;
+        if (handheld) { waterRideFromHand(level); return; }
         double r = Math.max(0.7, p.radius() * 0.8);
-        double h = handheld ? 3 : Math.min(16, 2 + p.power() * 0.15 + p.radius() * 1.2);
-        double top = Math.min(h, age / 4.0);
-        Vec3 o = handheld ? heldBeside(level).subtract(0, 1.5, 0) : p.origin();
-        Vec3 n = handheld ? new Vec3(0, 1, 0) : p.normal();
+        double h = Math.min(16, 2 + p.power() * 0.15 + p.radius() * 1.2);
+        double top = Math.min(h, age * WATER_RISE_PER_TICK);
+        boolean growing = top < h;
+        Vec3 o = p.origin();
+        Vec3 n = p.normal();
         fxLength = (float) top;
         fxWidth = (float) r;
+        waterRiseLook(level, o, n, r, top, false);
+        AABB column = new AABB(o, o.add(n.scale(top + 0.5))).inflate(r);
+        for (Entity e : level.getEntities((Entity) null, column, Entity::isAlive)) {
+            Vec3 rel = e.position().subtract(o);
+            double along = rel.dot(n);
+            if (along < -0.5 || along > top + 0.5 || rel.subtract(n.scale(along)).length() > r) continue;
+            Vec3 v = e.getDeltaMovement();
+            double gap = top - along;
+            double vy;
+            // a rider crouching sinks through the water, slowly, to get down again
+            if (e.isShiftKeyDown()) vy = Math.max(v.y, -0.18);
+            // the feet are carried to the crest and kept on it, climbing with it while it grows
+            else vy = Math.max(-0.1, Math.min(0.6, (growing ? WATER_RISE_PER_TICK : 0) + gap * 0.4));
+            double slow = gap > 0.6 ? 0.8 : 1;
+            e.setDeltaMovement(v.x * slow, vy, v.z * slow);
+            e.hurtMarked = true;
+            e.resetFallDistance();
+            SpellHits.catchFall(e, casterEntity(level), caster);
+            if (e instanceof ServerPlayer sp) Airborne.hold(sp);
+            e.clearFire();
+        }
+        if (age % 10 == 0) {
+            BlockPos c = BlockPos.containing(o);
+            int rr = (int) Math.ceil(r), hh = (int) Math.ceil(top);
+            for (BlockPos bp : BlockPos.betweenClosed(c.offset(-rr, 0, -rr), c.offset(rr, hh, rr))) {
+                if (level.getBlockState(bp).is(net.minecraft.tags.BlockTags.FIRE)) level.removeBlock(bp, false);
+            }
+        }
+    }
+
+
+    /**
+     * Rising Water from the hand: a spout of water wells up from the ground under the witch and carries them where they
+     * look: looking up they climb, looking down they sink, looking ahead they stay where they are.
+     */
+    private void waterRideFromHand(ServerLevel level) {
+        LivingEntity rider = casterEntity(level);
+        if (rider == null) return;
+        double max = ServerConfig.get(ServerConfig.HAND_SPOUT_HEIGHT);
+        double r = 0.7;
+        Vec3 feet = rider.position();
+        double ground = groundUnder(level, feet, max + 4);
+        double above = feet.y - ground;
+        double top = Math.max(0.3, Math.min(above, max));
+        Vec3 o = new Vec3(feet.x, feet.y - top, feet.z);
+        fxLength = (float) top;
+        fxWidth = (float) r;
+        waterRiseLook(level, o, new Vec3(0, 1, 0), r, top, true);
+        // pitch is negative looking up; a dead zone round the horizon holds her still
+        float pitch = rider.getXRot();
+        double want = Math.abs(pitch) < 15 ? 0 : -Math.signum(pitch) * Math.min(1, (Math.abs(pitch) - 15) / 45.0) * 0.35;
+        if (want > 0 && above >= max) want = 0;
+        if (rider.isShiftKeyDown()) want = Math.min(want, -0.2);
+        Vec3 v = rider.getDeltaMovement();
+        rider.setDeltaMovement(v.x, want + HOLD_UP, v.z);
+        rider.hurtMarked = true;
+        rider.resetFallDistance();
+        SpellHits.catchFall(rider, rider, caster);
+        if (rider instanceof ServerPlayer sp) Airborne.hold(sp);
+        rider.clearFire();
+    }
+
+    /** The height of the first solid ground at most {@code depth} blocks under {@code at}, or {@code depth} below it. */
+    private static double groundUnder(ServerLevel level, Vec3 at, double depth) {
+        BlockPos.MutableBlockPos bp = BlockPos.containing(at.x, at.y - 0.01, at.z).mutable();
+        for (int i = 0; i < depth; i++, bp.move(net.minecraft.core.Direction.DOWN)) {
+            var state = level.getBlockState(bp);
+            var shape = state.getCollisionShape(level, bp);
+            if (!shape.isEmpty()) return Math.min(at.y, bp.getY() + shape.max(net.minecraft.core.Direction.Axis.Y));
+            if (!state.getFluidState().isEmpty()) return Math.min(at.y, bp.getY() + state.getFluidState().getHeight(level, bp));
+        }
+        return at.y - depth;
+    }
+
+    /** Bubbles up a rising water column, drops spilling off its crest and its sound; {@code flat} lays it out level. */
+    private void waterRiseLook(ServerLevel level, Vec3 o, Vec3 n, double r, double top, boolean flat) {
         for (int k = 0; k < 4; k++) {
             double a = level.random.nextDouble() * Math.PI * 2, rr = Math.sqrt(level.random.nextDouble()) * r, along = level.random.nextDouble() * top;
-            Vec3 at = o.add(n.scale(along)).add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(rr));
+            Vec3 side = flat ? new Vec3(Math.cos(a), 0, Math.sin(a)) : frame.planeVector(Math.cos(a), Math.sin(a));
+            Vec3 at = o.add(n.scale(along)).add(side.scale(rr));
             level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, at.x, at.y, at.z, 1, 0, 0.1, 0, 0.1);
             if (k == 0) level.sendParticles(Drawn.splash(), at.x, at.y, at.z, 2, 0.1, 0.1, 0.1, 0.05);
         }
@@ -2534,25 +2627,6 @@ public final class ActiveSpell {
             level.sendParticles(Drawn.drop(), crest.x, crest.y, crest.z, 6, r * 0.6, 0.05, r * 0.6, 0);
         }
         if (age % 20 == 1) level.playSound(null, o.x, o.y, o.z, SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, SoundSource.BLOCKS, 0.8f, 1f);
-        AABB column = new AABB(o, o.add(n.scale(top + 0.5))).inflate(r);
-        for (Entity e : level.getEntities((Entity) null, column, Entity::isAlive)) {
-            Vec3 rel = e.position().subtract(o);
-            double along = rel.dot(n);
-            if (along < -0.5 || along > top + 0.5 || rel.subtract(n.scale(along)).length() > r) continue;
-            Vec3 v = e.getDeltaMovement();
-            double lift = along < top - 0.6 ? 0.32 : 0.08;
-            e.setDeltaMovement(v.x * 0.8, Math.max(v.y, lift), v.z * 0.8);
-            e.hurtMarked = true;
-            SpellHits.catchFall(e, casterEntity(level), caster);
-            e.clearFire();
-        }
-        if (age % 10 == 0 && !handheld) {
-            BlockPos c = BlockPos.containing(o);
-            int rr = (int) Math.ceil(r), hh = (int) Math.ceil(top);
-            for (BlockPos bp : BlockPos.betweenClosed(c.offset(-rr, 0, -rr), c.offset(rr, hh, rr))) {
-                if (level.getBlockState(bp).is(net.minecraft.tags.BlockTags.FIRE)) level.removeBlock(bp, false);
-            }
-        }
     }
 
     private void windWall(ServerLevel level) {

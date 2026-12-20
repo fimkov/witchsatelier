@@ -136,6 +136,27 @@ public final class CanonSpellGameTests {
                 .thenSucceed();
     }
 
+    /** Once the column stands full, its rider rests on the crest instead of bobbing or sinking through it. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void risingWaterKeepsItsRiderOnTheCrest(GameTestHelper h) {
+        SurfacePlane plane = floor(h);
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(5, 1, 5));
+        double start = pig.getY();
+        double[] seen = new double[1];
+        draw(h, plane, "rising_water", 1.4);
+        h.startSequence()
+                .thenWaitUntil(() -> lit(h, plane, "rising_water"))
+                .thenWaitUntil(() -> { if (pig.getY() < start + 2) h.fail("the water should carry the pig up"); })
+                .thenIdle(80)
+                .thenExecute(() -> seen[0] = pig.getY())
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    if (Math.abs(pig.getY() - seen[0]) > 0.25) h.fail("the pig should rest on the crest, it moved " + (pig.getY() - seen[0]));
+                    if (pig.fallDistance > 0.5f) h.fail("a rider on the crest should not be falling");
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void aWaterCageHoldsTheNearestCreature(GameTestHelper h) {
         SurfacePlane plane = floor(h);
