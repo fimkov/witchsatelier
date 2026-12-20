@@ -470,6 +470,7 @@
   "witchsatelier.configuration.liftSpeedMultiplier": "Lift Speed",
   "witchsatelier.configuration.heelThrustMultiplier": "Heel Thrust",
   "witchsatelier.configuration.soleWearIntervalSeconds": "Sole Wear Interval",
+  "witchsatelier.configuration.handSpoutMaxHeight": "Hand Spout Height",
   "witchsatelier.configuration.pact": "The Pact",
   "witchsatelier.configuration.huntThreshold": "Hunt Threshold",
   "witchsatelier.configuration.debtDecayPerMinute": "Debt Fading Per Minute",

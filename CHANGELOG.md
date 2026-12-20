@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.2.1
+
+2.2.0 and 2.2.1 clients and servers play together.
+
+### Water
+- Rising Platform of Water stands as a real column of water, as wide and as tall as its ring makes it, and it grows at the pace it lifts you, so nobody sinks through it.
+- Riders stand on the crest of Rising Water; crouch to sink back down.
+- Rising Water cast from the hand raises a spout from the ground under you that goes where you look: look up to climb, down to sink, ahead to stay put. It reaches 12 blocks above the ground by default.
+- Spilling Water's spring grows with its ring: a bigger ring wells up wider and higher, with ripples running out further.
+
+### Forbidden magic
+- Petrification drawn in blood ink grows half again as large and throws out more and longer crystal branches.
+
+### Settings
+- The mod has a settings screen in the mod list (Mods, Witch's Atelier, Config), with every setting named and explained.
+- New client settings: Hand Opacity (how solid your drawing hand looks on pages, blocks and gear; the pen stays solid), Key Hints, Hand-Drawn Spell Effects, Floatglow Lights the Ground, and two for Windowways that help on slower computers: Windows Within Windows and Far Side Particles.
+- New world setting: Hand Spout Height, how high a Rising Water spout from the hand can carry you.
+
+### Fixes
+- A wind beam, or any beam, jet or shot, aimed at a Sable or Create Aeronautics ship froze the game and flooded the log. It now stops at the ship, and a wind beam pushes it.
+- Clearer descriptions for the four signs drawn alone (Windowway, Crystal Ward, Puppet Dance, Night Eye).
+
 ## 2.2.0
 
 A 2.2 server needs 2.2 clients: older clients are turned away when they join.

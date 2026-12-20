@@ -2569,8 +2569,6 @@ public final class ActiveSpell {
         }
     }
 
-    /** The tallest a spout from the hand will carry its witch above the ground. */
-    private static final double HAND_SPOUT_MAX = 12;
 
     /**
      * Rising Water from the hand: a spout of water wells up from the ground under the witch and carries them where they
@@ -2579,11 +2577,12 @@ public final class ActiveSpell {
     private void waterRideFromHand(ServerLevel level) {
         LivingEntity rider = casterEntity(level);
         if (rider == null) return;
+        double max = ServerConfig.get(ServerConfig.HAND_SPOUT_HEIGHT);
         double r = 0.7;
         Vec3 feet = rider.position();
-        double ground = groundUnder(level, feet, HAND_SPOUT_MAX + 4);
+        double ground = groundUnder(level, feet, max + 4);
         double above = feet.y - ground;
-        double top = Math.max(0.3, Math.min(above, HAND_SPOUT_MAX));
+        double top = Math.max(0.3, Math.min(above, max));
         Vec3 o = new Vec3(feet.x, feet.y - top, feet.z);
         fxLength = (float) top;
         fxWidth = (float) r;
@@ -2591,7 +2590,7 @@ public final class ActiveSpell {
         // pitch is negative looking up; a dead zone round the horizon holds her still
         float pitch = rider.getXRot();
         double want = Math.abs(pitch) < 15 ? 0 : -Math.signum(pitch) * Math.min(1, (Math.abs(pitch) - 15) / 45.0) * 0.35;
-        if (want > 0 && above >= HAND_SPOUT_MAX) want = 0;
+        if (want > 0 && above >= max) want = 0;
         if (rider.isShiftKeyDown()) want = Math.min(want, -0.2);
         Vec3 v = rider.getDeltaMovement();
         rider.setDeltaMovement(v.x, want + HOLD_UP, v.z);

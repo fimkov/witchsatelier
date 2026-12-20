@@ -224,7 +224,7 @@ public final class StrangerMagic {
     /** A Spilling Water glyph's spring, as the Stranger's: where it wells up, how high its jet stands, and its ticks. */
     private static final class Fountain {
         Vec3 at;
-        double height;
+        double height, halfWidth = CELL / 2, spread = 1.9;
         float born, kept;
     }
 
@@ -233,12 +233,19 @@ public final class StrangerMagic {
 
     /** Keeps the spring of the water spell {@code id} running this tick, welling up at {@code at}. */
     public static void keepFountain(long id, Vec3 at, double height) {
+        keepFountain(id, at, height, CELL / 2, 1.9);
+    }
+
+    /** As {@link #keepFountain(long, Vec3, double)}, with a jet {@code halfWidth} half-wide whose rings run out to {@code spread}. */
+    public static void keepFountain(long id, Vec3 at, double height, double halfWidth, double spread) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         float t = mc.level.getGameTime();
         Fountain f = FOUNTAINS.computeIfAbsent(id, k -> { Fountain n = new Fountain(); n.born = t; return n; });
         f.at = at;
         f.height = height;
+        f.halfWidth = halfWidth;
+        f.spread = spread;
         f.kept = t;
     }
 
@@ -258,9 +265,11 @@ public final class StrangerMagic {
             float jet = fountainLevel(f, t);
             if (jet < 0.25f) continue;
             double top = f.at.y + f.height * jet;
-            for (int i = 0; i < 3; i++) {
-                double a = RANDOM.nextDouble() * Math.PI * 2, out = 0.05 + RANDOM.nextDouble() * 0.07;
-                mc.level.addParticle(ParticleTypes.SPLASH, f.at.x, top, f.at.z, Math.cos(a) * out, 0.12 + RANDOM.nextDouble() * 0.1, Math.sin(a) * out);
+            int splashes = (int) Math.ceil(3 * Math.max(1, f.halfWidth / (CELL / 2) * 0.5));
+            for (int i = 0; i < splashes; i++) {
+                double a = RANDOM.nextDouble() * Math.PI * 2, out = 0.05 + RANDOM.nextDouble() * 0.07, off = RANDOM.nextDouble() * f.halfWidth;
+                mc.level.addParticle(ParticleTypes.SPLASH, f.at.x + Math.cos(a) * off, top, f.at.z + Math.sin(a) * off,
+                        Math.cos(a) * out, 0.12 + RANDOM.nextDouble() * 0.1, Math.sin(a) * out);
             }
             if (RANDOM.nextFloat() < 0.4f) mc.level.addParticle(ParticleTypes.BUBBLE_POP, f.at.x + RANDOM.nextGaussian() * 0.3, f.at.y + 0.06,
                     f.at.z + RANDOM.nextGaussian() * 0.3, 0, 0.02, 0);
@@ -279,7 +288,7 @@ public final class StrangerMagic {
         Vec3 p = f.at;
         double gx = Math.floor(p.x / CELL) * CELL, gz = Math.floor(p.z / CELL) * CELL;
         double y = p.y + 0.03;
-        int reach = 8;
+        int reach = (int) Math.ceil(f.spread / CELL) + 2;
         float s = t - f.born;
         for (int i = -reach; i <= reach; i++) for (int j = -reach; j <= reach; j++) {
             double cx = gx + i * CELL, cz = gz + j * CELL;
@@ -287,18 +296,21 @@ public final class StrangerMagic {
             float a = 0;
             for (int k = 0; k < 3; k++) {
                 float ra = ((s + 10 * k) % 30) / 30f;
-                double rr = 0.3 + 1.6 * (1 - (1 - ra) * (1 - ra));
+                double rr = f.halfWidth + 0.2 + (f.spread - f.halfWidth - 0.2) * (1 - (1 - ra) * (1 - ra));
                 if (Math.abs(d - rr) < CELL * 0.6) a = Math.max(a, (1 - ra) * 0.6f * jet);
             }
             if (a <= 0.01f) continue;
             float u0 = ((i & 3) * 4) / 16f, v0 = ((j & 3) * 4) / 16f;
             flat(vc, pose, new Vec3(cx, y + 0.006, cz).subtract(eye), CELL, still, u0, v0, 0x4F8FE8, a);
         }
-        double h = f.height * jet, w = CELL / 2;
+        double h = f.height * jet, w = f.halfWidth;
         Vec3 base = new Vec3(p.x, y, p.z).subtract(eye);
-        column(vc, pose, base, w, h, flow, still, 0x3F76E4, 0.85f);
-        double bob = 0.04 * Math.sin(s * 0.5);
-        column(vc, pose, base.add(0, h - 0.12 + bob, 0), w * 1.75, 0.18, flow, still, 0x6FA8F0, 0.8f * jet);
+        // a thin jet keeps the Stranger's look; a wide one lays its water on a block at a time, or it stretches
+        if (w > 0.5) tiledColumn(vc, pose, base, w, h, flow, still, 0x3F76E4, 0.85f);
+        else column(vc, pose, base, w, h, flow, still, 0x3F76E4, 0.85f);
+        double bob = 0.04 * Math.sin(s * 0.5), head = w > 0.5 ? w + 0.12 : w * 1.75;
+        if (w > 0.5) tiledColumn(vc, pose, base.add(0, h - 0.12 + bob, 0), head, 0.18, flow, still, 0x6FA8F0, 0.8f * jet);
+        else column(vc, pose, base.add(0, h - 0.12 + bob, 0), head, 0.18, flow, still, 0x6FA8F0, 0.8f * jet);
         buffers.endBatch(WATER);
     }
 

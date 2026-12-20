@@ -176,7 +176,7 @@ public final class SpellFxClient {
                     && ((p.form() & 0xFF) >> 4) - 1 == Sigil.WATER.ordinal() && (p.mods() & SpellProgram.STEED) == 0
                     && Ships.toWorld(mc.level, BlockPos.containing(p.ox(), p.oy() - 0.2, p.oz()), 1) == null)
                 com.fimkov.witchsatelier.client.StrangerMagic.keepFountain(p.id(), new Vec3(p.ox(), p.oy(), p.oz()),
-                        Math.min(2.4, 0.9 + p.radius() * 0.45));
+                        Math.min(6, 0.9 + p.radius() * 0.7), net.minecraft.util.Mth.clamp(p.radius() * 0.18, 0.125, 1.2), net.minecraft.util.Mth.clamp(p.radius() * 1.1, 1.9, 7));
             // a Rising Platform of Water stands as real water, as wide and tall as the column that carries its riders
             if (now - fx.seen <= 40 && waterPillar(mc, p))
                 com.fimkov.witchsatelier.client.StrangerMagic.keepPillar(p.id(), new Vec3(p.ox(), p.oy(), p.oz()), p.width(), p.length(),
