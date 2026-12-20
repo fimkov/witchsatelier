@@ -764,8 +764,8 @@ public final class ActiveSpell {
         ClipContext.Fluid fluids = p.element() == Sigil.FIRE || p.element() == Sigil.WATER ? ClipContext.Fluid.SOURCE_ONLY : ClipContext.Fluid.NONE;
         BlockHitResult hit = level.clip(new ClipContext(from.add(dir.scale(0.1)), to, ClipContext.Block.COLLIDER, fluids, CollisionContext.empty()));
         if (hit.getType() == HitResult.Type.BLOCK) {
-            to = hit.getLocation();
-            len = to.distanceTo(from);
+            to = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, hit, from, to);
+            len = Math.min(len, to.distanceTo(from));
         }
 
         fxLength = (float) len;
@@ -1118,8 +1118,8 @@ public final class ActiveSpell {
     void hitscan(ServerLevel level, Vec3 from, Vec3 dir, double range, float damage, int pierce) {
         Vec3 to = from.add(dir.scale(range));
         BlockHitResult bh = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
-        if (bh.getType() == HitResult.Type.BLOCK) to = bh.getLocation();
-        double len = to.distanceTo(from);
+        if (bh.getType() == HitResult.Type.BLOCK) to = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, bh, from, to);
+        double len = Math.min(range, to.distanceTo(from));
         List<Entity> hit = new ArrayList<>();
         List<Double> at = new ArrayList<>();
         LivingEntity by = casterEntity(level);
@@ -1916,7 +1916,7 @@ public final class ActiveSpell {
         Vec3 dir = p.direction();
         BlockHitResult hit = level.clip(new ClipContext(from, from.add(dir.scale(len)), ClipContext.Block.COLLIDER, ClipContext.Fluid.SOURCE_ONLY, CollisionContext.empty()));
         boolean hitBlock = hit.getType() == HitResult.Type.BLOCK;
-        if (hitBlock) len = hit.getLocation().distanceTo(from);
+        if (hitBlock) len = Math.min(len, com.fimkov.witchsatelier.compat.Ships.hitPoint(level, hit, from, from.add(dir.scale(len))).distanceTo(from));
         fxLength = (float) len;
         fxWidth = (float) width;
 
@@ -1935,7 +1935,7 @@ public final class ActiveSpell {
         if (age == 1 || age % 30 == 0) level.playSound(null, from.x, from.y, from.z, ModSounds.WATER_RUSH.get(), SoundSource.PLAYERS, 0.8f, 0.9f + level.random.nextFloat() * 0.2f);
 
         if (hitBlock) {
-            Vec3 h = hit.getLocation();
+            Vec3 h = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, hit, from, from.add(dir.scale(len + 1)));
             Vec3 n = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
             for (int i = 0; i < 5; i++) {
                 Vec3 v = n.scale(0.15 + level.random.nextDouble() * 0.15).add(level.random.nextGaussian() * 0.15, 0.12 + level.random.nextDouble() * 0.15, level.random.nextGaussian() * 0.15);
@@ -2213,7 +2213,15 @@ public final class ActiveSpell {
         if (p.form() == Form.BIRD && birds.isEmpty() && age > 1) ticksLeft = Math.min(ticksLeft, 2);
     }
 
+    /** The longest line a spell looks along for creatures; anything longer is a bad aim, not a reach. */
+    static final double MAX_REACH = 128;
+
     List<Entity> entitiesAlong(ServerLevel level, Vec3 from, Vec3 dir, double len, double width) {
+        // a broken aim or reach must not ask the level for every creature in millions of blocks (issue #9)
+        if (!Double.isFinite(len) || !Double.isFinite(width) || !Double.isFinite(dir.lengthSqr()) || dir.lengthSqr() < 1e-8) return List.of();
+        dir = dir.normalize();
+        len = Math.min(Math.max(0, len), MAX_REACH);
+        width = Math.min(Math.max(0, width), 16);
         Vec3 to = from.add(dir.scale(len));
         List<Entity> out = new ArrayList<>();
         for (Entity e : level.getEntities((Entity) null, new AABB(from, to).inflate(width + 1), Entity::isAlive)) {
@@ -2425,7 +2433,7 @@ public final class ActiveSpell {
         Vec3 from = p.origin().add(p.normal().scale(0.3));
         Vec3 to = p.origin().add(p.normal().scale(height));
         BlockHitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
-        if (hit.getType() == HitResult.Type.BLOCK) to = hit.getLocation().subtract(p.normal().scale(0.8));
+        if (hit.getType() == HitResult.Type.BLOCK) to = com.fimkov.witchsatelier.compat.Ships.hitPoint(level, hit, from, to).subtract(p.normal().scale(0.8));
         return to.distanceTo(p.origin()) < 0.6 ? p.origin().add(p.normal().scale(0.6)) : to;
     }
 

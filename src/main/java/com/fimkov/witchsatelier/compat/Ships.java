@@ -38,6 +38,20 @@ public final class Ships {
         return SABLE && SableShips.toWorld(level, pos, 1f) != null;
     }
 
+    /**
+     * Where a ray from {@code from} to {@code to} met a block, in the world. With Sable a ray that hits a ship reports
+     * the point where the ship's blocks are kept (plot space), millions of blocks away; that point is mapped back to
+     * where the ship is seen. A point that still lies off the ray (or is not a number) gives {@code to}.
+     */
+    public static Vec3 hitPoint(Level level, net.minecraft.world.phys.HitResult hit, Vec3 from, Vec3 to) {
+        if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return to;
+        Vec3 at = hit.getLocation();
+        if (SABLE) at = seen(level, at);
+        if (!Double.isFinite(at.x) || !Double.isFinite(at.y) || !Double.isFinite(at.z)) return to;
+        double reach = from.distanceTo(to);
+        return at.distanceTo(from) > reach + 1 || at.distanceTo(to) > reach + 1 ? to : at;
+    }
+
     public static Vec3 seen(Level level, Vec3 kept) {
         UnaryOperator<Vec3> f = toWorld(level, BlockPos.containing(kept), 1f);
         return f == null ? kept : f.apply(kept);

@@ -1799,7 +1799,7 @@ public final class SpellFxClient {
         Vec3 from = o.add(n.scale(0.3)), to = o.add(n.scale(height));
         var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(from, to, net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
-        if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) to = hit.getLocation().subtract(n.scale(0.8));
+        if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) to = com.fimkov.witchsatelier.compat.Ships.hitPoint(mc.level, hit, from, to).subtract(n.scale(0.8));
         if (to.distanceTo(o) < 0.6) to = o.add(n.scale(0.6));
         return to.add(lean.scale(0.8));
     }

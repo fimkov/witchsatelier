@@ -308,4 +308,21 @@ public final class RegressionGameTests {
                 })
                 .thenSucceed();
     }
+
+    /**
+     * Issue #9: with Sable, a ray that hits a ship reports where the ship's blocks are kept, millions of blocks away.
+     * A hit point off the ray is never used as the end of a beam.
+     */
+    @GameTest(template = "empty")
+    public static void aHitFarOffTheRayEndsTheBeamAtItsReach(GameTestHelper h) {
+        Vec3 from = new Vec3(0, 64, 0), to = new Vec3(0, 64, 40);
+        var far = new net.minecraft.world.phys.BlockHitResult(new Vec3(-149000, 1568248, -2.89e7), Direction.NORTH,
+                BlockPos.containing(-149000, 1568248, -2.89e7), false);
+        Vec3 end = com.fimkov.witchsatelier.compat.Ships.hitPoint(h.getLevel(), far, from, to);
+        if (!end.equals(to)) h.fail("a hit far off the ray should give the ray's end, not " + end);
+        var near = new net.minecraft.world.phys.BlockHitResult(new Vec3(0, 64, 12), Direction.NORTH, BlockPos.containing(0, 64, 12), false);
+        if (com.fimkov.witchsatelier.compat.Ships.hitPoint(h.getLevel(), near, from, to).distanceTo(new Vec3(0, 64, 12)) > 1e-6)
+            h.fail("a hit on the ray should stay where it is");
+        h.succeed();
+    }
 }
