@@ -205,6 +205,8 @@ final class DrawScreenShots {
     }
 
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int timer) {
+        String faded = System.getProperty("witchsatelier.handopacity");
+        if (faded != null) com.fimkov.witchsatelier.config.ClientConfig.HAND_OPACITY.set(Integer.parseInt(faded));
         int t = DELAY + 50 - timer;
         if (now.name().equals("drawscreen_world_floor")) {
             if (t == 20 && !ClientDrawing.active()) worldStroke();
