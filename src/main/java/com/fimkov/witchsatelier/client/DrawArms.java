@@ -132,11 +132,14 @@ final class DrawArms {
         Vector3f grip = new Vector3f(nib).add(new Vector3f(dir).mul(BookPoses.PEN_GRIP * PEN * 1.15f));
         // the fist closes below and behind the shaft, so the shaft shows above it
         Vector3f hand = new Vector3f(grip).add(sx * 0.03f, -0.03f, -0.012f);
-        twoBone(g, p, side, hand, shoulder, 0, ink, dt);
+        // the pen goes down first: a see-through hand drawn over it then lets it show, instead of hiding it behind
+        // the depth the hand wrote
         PoseStack ps = new PoseStack();
         ps.translate(nib.x, nib.y, nib.z);
         ps.scale(PEN, PEN, PEN);
         BookPoses.renderPen(ps, g.bufferSource(), 0xF000F0, p, pen, dir);
+        g.bufferSource().endBatch();
+        twoBone(g, p, side, hand, shoulder, 0, ink, dt);
         end(g);
     }
 
