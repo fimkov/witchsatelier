@@ -68,7 +68,11 @@ public final class BlockStamp {
         Minecraft mc = Minecraft.getInstance();
         if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK || mc.player == null) return null;
         SurfacePlane plane = SurfacePlane.of(bh.getBlockPos(), bh.getDirection());
-        return new Aim(plane, plane.toUV(bh.getLocation()), TraceGuide.upAngle(plane, mc.player.getLookAngle()) + GlyphPicker.blockTurn);
+        // on a ship the block is kept in its plot: turn the look into the plot's frame so "up" matches the ship
+        Vec3 look = mc.player.getLookAngle();
+        var toPlot = com.fimkov.witchsatelier.compat.Ships.toPlot(mc.level, bh.getBlockPos(), 1f, true);
+        if (toPlot != null) look = toPlot.apply(look);
+        return new Aim(plane, plane.toUV(bh.getLocation()), TraceGuide.upAngle(plane, look) + GlyphPicker.blockTurn);
     }
 
     static void render(VertexConsumer vc, Matrix4f pose, Vec3 cam, float inkWidth) {

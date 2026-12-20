@@ -246,7 +246,8 @@ public final class GlyphStamp {
         GlyphLibrary.Recipe recipe = GlyphLibrary.byName(glyph);
         if (!mayStamp(player) || recipe == null || !Double.isFinite(u) || !Double.isFinite(v) || !Float.isFinite(turn)
                 || !Float.isFinite(scale) || scale < BLOCK_SCALE_MIN || scale > BLOCK_SCALE_MAX) return false;
-        if (plane.toWorld(u, v, 0).distanceTo(player.getEyePosition()) > GlyphService.REACH + 1) return false;
+        // on a Sable sub-level the plane lies where its blocks are kept, so the eye is taken there too
+        if (plane.toWorld(u, v, 0).distanceTo(GlyphService.eyeFor(player.serverLevel(), plane, u, v, player)) > GlyphService.REACH + 1) return false;
         if (!ready(player)) return false;
         List<double[]> strokes = new ArrayList<>();
         // laid round the origin and moved in doubles: far from the world's centre a float would blur the line

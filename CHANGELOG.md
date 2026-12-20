@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.3
+
+2.2.x clients and servers play together.
+
+### Fixes
+- The creative glyph stamp works on Sable ships and machines, such as Create Aeronautics craft, Let it Walk walkers and Flight Control craft. Before, every stamp on them was refused.
+
 ## 2.2.2
 
 2.2.x clients and servers play together.
