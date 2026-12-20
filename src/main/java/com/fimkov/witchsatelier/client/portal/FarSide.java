@@ -688,7 +688,8 @@ final class FarSide {
     private static List<PortalFrame> nestedWindows(View view, Vec3 cam) {
         PortalFrame near = view.near, far = view.far;
         Minecraft mc = Minecraft.getInstance();
-        if (near == null || mc.level == null || nestedThisFrame >= MAX_NESTED || NO_NESTED) return List.of();
+        if (near == null || mc.level == null || nestedThisFrame >= MAX_NESTED || NO_NESTED
+                || !com.fimkov.witchsatelier.config.ClientConfig.nestedWindows()) return List.of();
         Vec3 eye = PortalFrame.mapPoint(near, far, cam);
         List<PortalFrame> out = new ArrayList<>();
         for (PortalFrame g : WindowwayClient.frames(mc.level)) {

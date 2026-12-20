@@ -177,13 +177,17 @@ public final class SpellFxClient {
                     && Ships.toWorld(mc.level, BlockPos.containing(p.ox(), p.oy() - 0.2, p.oz()), 1) == null)
                 com.fimkov.witchsatelier.client.StrangerMagic.keepFountain(p.id(), new Vec3(p.ox(), p.oy(), p.oz()),
                         Math.min(2.4, 0.9 + p.radius() * 0.45));
+            // a Rising Platform of Water stands as real water, as wide and tall as the column that carries its riders
+            if (now - fx.seen <= 40 && waterPillar(mc, p))
+                com.fimkov.witchsatelier.client.StrangerMagic.keepPillar(p.id(), new Vec3(p.ox(), p.oy(), p.oz()), p.width(), p.length(),
+                        p.handheld() ? p.caster() : null);
             // a Floatglow Lamp lights the stones under the feet of whoever it drifts after, as Olruggio's glowstone path
             // and the Stranger's do (not from the hand, and not when it is held still by a Convergence)
             if (!p.handheld() && now - fx.seen <= 40 && FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT
                     && ((p.form() & 0xFF) >> 4) - 1 == Sigil.LIGHT.ordinal()) {
                 Vec3 o = new Vec3(p.ox(), p.oy(), p.oz());
                 net.minecraft.world.entity.player.Player near = mc.level.getNearestPlayer(o.x, o.y + 3, o.z, 8, false);
-                if (near != null && !near.isSpectator())
+                if (near != null && !near.isSpectator() && com.fimkov.witchsatelier.config.ClientConfig.glowstonePath())
                     com.fimkov.witchsatelier.client.GlowstonePath.keepPool(p.id(), near.position(), new Vec3(0, 1, 0), 1.9);
             }
             if (isLantern(p)) {
@@ -571,7 +575,7 @@ public final class SpellFxClient {
                     }
                     if (OFF.contains("column")) { }
                     else if (el == Sigil.WIND.ordinal() || el == Sigil.WIND_UNDERFOOT.ordinal()) liftWind(vc, m, lo, n, p.width(), p.length(), life * fade, time);
-                    else if (el == Sigil.WATER.ordinal()) liftWater(vc, m, lo, n, p.width(), p.length(), life * fade, time);
+                    else if (el == Sigil.WATER.ordinal()) { if (!waterPillar(mc, p)) liftWater(vc, m, lo, n, p.width(), p.length(), life * fade, time); }
                     else column(vc, m, lo, n, p.width(), p.length(), color, 0.22 * life * fade);
                     if (!OFF.contains("cloud")) clouds.add(new Cloud(m, lo.add(n.scale(0.05)), faceLeft, faceUp, Math.min(0.9, Math.max(0.4, radius * 0.45)), color, life * fade, p.id()));
                 }
@@ -1362,6 +1366,14 @@ public final class SpellFxClient {
     }
 
     /** Water lifting: rings of water rising through the column and thinning out. */
+    /** Whether this spell is a Rising Platform of Water drawn as a standing column (not on a moving ship, not worn). */
+    private static boolean waterPillar(Minecraft mc, Payloads.SpellFx p) {
+        if ((p.mods() & GlyphService.WORN_FX) != 0 || (p.mods() & GlyphService.PYRE_FX) != 0) return false;
+        if (FORMS[Math.floorMod(p.form() & 15, FORMS.length)] != Form.LIFT || ((p.form() & 0xFF) >> 4) - 1 != Sigil.WATER.ordinal()) return false;
+        if (p.handheld()) return p.caster() != null && mc.level != null && mc.level.getPlayerByUUID(p.caster()) != null;
+        return p.ny() > 0.5f && (p.mods() & GlyphService.FX_INVERTED) == 0 && Ships.toWorld(mc.level, BlockPos.containing(p.ox(), p.oy() - 0.2, p.oz()), 1) == null;
+    }
+
     private static void liftWater(VertexConsumer vc, Matrix4f m, Vec3 base, Vec3 n, double r, double h, double alpha, double time) {
         Vec3[] ab = basis(n);
         for (int k = 0; k < 5; k++) {

@@ -48,6 +48,8 @@ public final class WitchsAtelier {
     public WitchsAtelier(IEventBus modBus, net.neoforged.fml.ModContainer container) {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
                 ServerConfig.SPEC);
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
+                com.fimkov.witchsatelier.config.ClientConfig.SPEC);
         ModBlocks.BLOCKS.register(modBus);
         ModBlocks.BLOCK_ENTITIES.register(modBus);
         WitchAttire.MATERIALS.register(modBus);

@@ -155,7 +155,7 @@ public final class StrangerMagic {
 
     static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (!mc.isPaused()) tickFountains(mc);
+        if (!mc.isPaused()) { tickFountains(mc); tickPillars(mc); }
         if (mc.level == null || mc.player == null) {
             watched = null;
             return;
@@ -302,6 +302,151 @@ public final class StrangerMagic {
         buffers.endBatch(WATER);
     }
 
+    // ------------------------------------------------------------------------------------------------ rising water
+
+    /**
+     * A Rising Platform of Water drawn as standing water, as wide and as tall as the column that carries its riders, its
+     * crest kept level with the server's from tick to tick so nobody sinks through it or floats above it.
+     */
+    private static final class Pillar {
+        Vec3 at;
+        double halfWidth, from, to;
+        float changed, kept, born;
+        /** For a spout from the hand: who rides it, and the height of the ground under them. */
+        java.util.UUID rider;
+        double ground;
+    }
+
+    private static final java.util.Map<Long, Pillar> PILLARS = new java.util.HashMap<>();
+    private static final float PILLAR_FADE = 10;
+
+    /** Keeps the water column of spell {@code id} standing this tick on {@code at}, {@code height} tall. */
+    public static void keepPillar(long id, Vec3 at, double radius, double height, java.util.UUID rider) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        float t = mc.level.getGameTime();
+        Pillar f = PILLARS.computeIfAbsent(id, k -> { Pillar n = new Pillar(); n.born = t; n.from = 0; n.to = 0; return n; });
+        if (f.to != height) {
+            f.from = pillarHeight(f, t);
+            f.to = height;
+            f.changed = t;
+        }
+        f.at = at;
+        f.halfWidth = Math.max(0.35, radius * 0.85);
+        f.kept = t;
+        f.rider = rider;
+        if (rider != null) {
+            Player p = mc.level.getPlayerByUUID(rider);
+            if (p != null) f.ground = p.getY() - height;
+        }
+    }
+
+    /** The column's height at {@code t}: moved from its last height to the newest over one tick, as its riders are. */
+    private static double pillarHeight(Pillar f, float t) {
+        float k = Mth.clamp(t - f.changed, 0, 1);
+        return f.from + (f.to - f.from) * k;
+    }
+
+    private static float pillarAlpha(Pillar f, float t) {
+        float in = Mth.clamp((t - f.born) / 4, 0, 1);
+        float gone = Math.max(0, t - f.kept - 2);
+        return in * (1 - StrangerRenderer.smooth(Math.min(1, gone / PILLAR_FADE)));
+    }
+
+    private static void tickPillars(Minecraft mc) {
+        if (PILLARS.isEmpty()) return;
+        if (mc.level == null) { PILLARS.clear(); return; }
+        float t = mc.level.getGameTime();
+        PILLARS.values().removeIf(f -> t - f.kept > PILLAR_FADE + 4);
+        for (Pillar f : PILLARS.values()) {
+            if (t - f.kept > 2) continue;
+            Vec3 base = pillarBase(mc, f, 1);
+            double h = pillarHeight(f, t), w = f.halfWidth;
+            if (h < 0.2) continue;
+            int n = (int) Math.ceil(2 + w * 3);
+            for (int i = 0; i < n; i++) {
+                // water spills off the rim of the crest and runs down the sides
+                double edge = RANDOM.nextDouble() * 2 - 1, out = 0.05 + RANDOM.nextDouble() * 0.06;
+                int side = RANDOM.nextInt(4);
+                double x = side < 2 ? (side == 0 ? -w : w) : edge * w, z = side < 2 ? edge * w : (side == 2 ? -w : w);
+                double dx = side < 2 ? Math.signum(x) * out : 0, dz = side < 2 ? 0 : Math.signum(z) * out;
+                mc.level.addParticle(ParticleTypes.SPLASH, base.x + x, base.y + h, base.z + z, dx, 0.1 + RANDOM.nextDouble() * 0.08, dz);
+            }
+            if (RANDOM.nextFloat() < 0.5f) mc.level.addParticle(ParticleTypes.BUBBLE_POP, base.x + (RANDOM.nextDouble() * 2 - 1) * (w + 0.4),
+                    base.y + 0.06, base.z + (RANDOM.nextDouble() * 2 - 1) * (w + 0.4), 0, 0.02, 0);
+        }
+    }
+
+    /** Where the column stands: on its glyph, or for a spout from the hand, on the ground right under its rider. */
+    private static Vec3 pillarBase(Minecraft mc, Pillar f, float partial) {
+        if (f.rider == null || mc.level == null) return f.at;
+        Player p = mc.level.getPlayerByUUID(f.rider);
+        if (p == null) return f.at;
+        Vec3 feet = p.getPosition(partial);
+        return new Vec3(feet.x, f.ground, feet.z);
+    }
+
+    private static void pillar(PoseStack.Pose pose, Vec3 eye, Pillar f, float t, float partial) {
+        float a = pillarAlpha(f, t);
+        if (a <= 0.01f) return;
+        Minecraft mc = Minecraft.getInstance();
+        Vec3 base = pillarBase(mc, f, partial);
+        double h;
+        if (f.rider != null) {
+            Player p = mc.level.getPlayerByUUID(f.rider);
+            h = p == null ? pillarHeight(f, t) : p.getPosition(partial).y - f.ground;
+        } else h = pillarHeight(f, t);
+        // a column whose glyph has stopped sinks back into it
+        float gone = Math.max(0, t - f.kept - 2);
+        h *= 1 - StrangerRenderer.smooth(Math.min(1, gone / PILLAR_FADE));
+        if (h < 0.05) return;
+        TextureAtlasSprite still = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(ResourceLocation.withDefaultNamespace("block/water_still"));
+        TextureAtlasSprite flow = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(ResourceLocation.withDefaultNamespace("block/water_flow"));
+        var buffers = mc.renderBuffers().bufferSource();
+        VertexConsumer vc = buffers.getBuffer(WATER);
+        Vec3 b = base.subtract(eye).add(0, 0.02, 0);
+        double w = f.halfWidth;
+        tiledColumn(vc, pose, b, w, h, flow, still, 0x3F76E4, 0.78f * a);
+        // the crest: a lip of brighter water a little wider than the column, bobbing
+        double bob = 0.03 * Math.sin((t - f.born) * 0.5);
+        tiledColumn(vc, pose, b.add(0, Math.max(0, h - 0.14) + bob, 0), w + 0.1, Math.min(h, 0.14), flow, still, 0x6FA8F0, 0.8f * a);
+        buffers.endBatch(WATER);
+    }
+
+    /** A box of water {@code w} half-wide and {@code h} tall on {@code base}, its texture laid on one block at a time. */
+    private static void tiledColumn(VertexConsumer vc, PoseStack.Pose pose, Vec3 base, double w, double h, TextureAtlasSprite side,
+                                    TextureAtlasSprite top, int rgb, float a) {
+        double[][] c = {{-w, -w}, {w, -w}, {w, w}, {-w, w}};
+        double span = 2 * w;
+        for (int k = 0; k < 4; k++) {
+            double[] p0 = c[k], p1 = c[(k + 1) & 3];
+            for (double s0 = 0; s0 < span - 1e-4; s0 += 1) {
+                double s1 = Math.min(span, s0 + 1);
+                double x0 = p0[0] + (p1[0] - p0[0]) * s0 / span, z0 = p0[1] + (p1[1] - p0[1]) * s0 / span;
+                double x1 = p0[0] + (p1[0] - p0[0]) * s1 / span, z1 = p0[1] + (p1[1] - p0[1]) * s1 / span;
+                float u1 = (float) (s1 - s0);
+                // the flowing face runs down from the crest, whole blocks first, the part block at the foot
+                for (double y1 = h; y1 > 1e-4; y1 -= 1) {
+                    double y0 = Math.max(0, y1 - 1);
+                    float v1 = (float) (y1 - y0);
+                    water(vc, pose, base.add(x0, y0, z0), side, 0, v1, rgb, a, 0);
+                    water(vc, pose, base.add(x0, y1, z0), side, 0, 0, rgb, a, 0);
+                    water(vc, pose, base.add(x1, y1, z1), side, u1, 0, rgb, a, 0);
+                    water(vc, pose, base.add(x1, y0, z1), side, u1, v1, rgb, a, 0);
+                }
+            }
+        }
+        Vec3 t = base.add(0, h, 0);
+        for (double i = 0; i < span - 1e-4; i += 1) for (double j = 0; j < span - 1e-4; j += 1) {
+            double i1 = Math.min(span, i + 1), j1 = Math.min(span, j + 1);
+            float ui = (float) (i1 - i), uj = (float) (j1 - j);
+            water(vc, pose, t.add(-w + i, 0, -w + j), top, 0, 0, rgb, a, 1);
+            water(vc, pose, t.add(-w + i, 0, -w + j1), top, 0, uj, rgb, a, 1);
+            water(vc, pose, t.add(-w + i1, 0, -w + j1), top, ui, uj, rgb, a, 1);
+            water(vc, pose, t.add(-w + i1, 0, -w + j), top, ui, 0, rgb, a, 1);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ render
 
     static void render(RenderLevelStageEvent event) {
@@ -313,6 +458,7 @@ public final class StrangerMagic {
         PoseStack.Pose pose = event.getPoseStack().last();
         float now = mc.level.getGameTime() + partial;
         for (Fountain f : FOUNTAINS.values()) if (f.at.distanceToSqr(eye) < 96 * 96) fountain(pose, eye, f, now);
+        for (Pillar f : PILLARS.values()) if (f.at.distanceToSqr(eye) < 128 * 128) pillar(pose, eye, f, now, partial);
         for (StrangerEntity e : mc.level.getEntitiesOfClass(StrangerEntity.class, new AABB(eye, eye).inflate(48))) {
             float t = e.showTime(partial);
             if (t < 0) continue;
