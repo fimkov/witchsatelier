@@ -132,6 +132,26 @@ public final class SpellFxClient {
 
     private SpellFxClient() {}
 
+    /** Whether a glyph in invisible ink keeps its circle and motes from this viewer: from all but its author with a pen in hand. */
+    static boolean hides(Payloads.SpellFx p) {
+        if ((p.mods() & GlyphService.FX_HIDDEN) == 0) return false;
+        LocalPlayer me = Minecraft.getInstance().player;
+        return me == null || !me.getUUID().equals(p.caster()) || !com.fimkov.witchsatelier.item.InkPenItem.showsHiddenInk(me);
+    }
+
+    /** A placed spell's fx where it is seen: on a ship its place is kept with the ship's blocks, far from the ship. */
+    private static Payloads.SpellFx inWorld(net.minecraft.world.level.Level level, Payloads.SpellFx p) {
+        if (level == null || p.handheld() || (p.mods() & GlyphService.WORN_FX) != 0) return p;
+        Vec3 o = new Vec3(p.ox(), p.oy(), p.oz()), n = new Vec3(p.nx(), p.ny(), p.nz()), d = new Vec3(p.dx(), p.dy(), p.dz());
+        var onShip = Ships.toWorld(level, BlockPos.containing(o.subtract(n.scale(0.2))), 1);
+        if (onShip == null) return p;
+        Vec3 so = onShip.apply(o);
+        n = onShip.apply(o.add(n)).subtract(so).normalize();
+        d = onShip.apply(o.add(d)).subtract(so).normalize();
+        return new Payloads.SpellFx(p.id(), p.color(), p.form(), false, p.caster(), so.x, so.y, so.z, (float) n.x, (float) n.y, (float) n.z,
+                (float) d.x, (float) d.y, (float) d.z, p.radius(), p.length(), p.width(), p.ticksLeft(), p.duration(), p.mods(), p.stream());
+    }
+
     public static void accept(Payloads.SpellFx p) {
         var level = Minecraft.getInstance().level;
         double now = level == null ? 0 : level.getGameTime();
@@ -143,8 +163,10 @@ public final class SpellFxClient {
             FX.put(p.id(), fx);
 
             // one ring a spell (its layers come as their own payloads, without the worn flag)
-            if ((p.mods() & GlyphService.WORN_FX) == 0 && p.id() > 0)
-                DrawnFx.glyphRing(p.ox(), p.oy(), p.oz(), p.nx(), p.ny(), p.nz(), p.handheld() ? 0.32 : p.radius(), 0xFF000000 | p.color());
+            if ((p.mods() & GlyphService.WORN_FX) == 0 && p.id() > 0 && !hides(p)) {
+                Payloads.SpellFx at = inWorld(level, p);
+                DrawnFx.glyphRing(at.ox(), at.oy(), at.oz(), at.nx(), at.ny(), at.nz(), p.handheld() ? 0.32 : p.radius(), 0xFF000000 | p.color());
+            }
             var me = Minecraft.getInstance().player;
             if (me != null && p.handheld() && p.id() > 0 && me.getUUID().equals(p.caster())) {
                 boolean off = PageKind.of(me.getOffhandItem()) != null;
@@ -181,9 +203,11 @@ public final class SpellFxClient {
             if (now - fx.seen <= 40 && waterPillar(mc, p))
                 com.fimkov.witchsatelier.client.StrangerMagic.keepPillar(p.id(), new Vec3(p.ox(), p.oy(), p.oz()), p.width(), p.length(),
                         p.handheld() ? p.caster() : null);
+            p = inWorld(mc.level, p);
+            boolean hidden = hides(p);
             // a Floatglow Lamp lights the stones under the feet of whoever it drifts after, as Olruggio's glowstone path
             // and the Stranger's do (not from the hand, and not when it is held still by a Convergence)
-            if (!p.handheld() && now - fx.seen <= 40 && FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT
+            if (!hidden && !p.handheld() && now - fx.seen <= 40 && FORMS[Math.floorMod(p.form() & 15, FORMS.length)] == Form.LIFT
                     && ((p.form() & 0xFF) >> 4) - 1 == Sigil.LIGHT.ordinal()) {
                 Vec3 o = new Vec3(p.ox(), p.oy(), p.oz());
                 net.minecraft.world.entity.player.Player near = mc.level.getNearestPlayer(o.x, o.y + 3, o.z, 8, false);
@@ -191,7 +215,7 @@ public final class SpellFxClient {
                     com.fimkov.witchsatelier.client.GlowstonePath.keepPool(p.id(), near.position(), new Vec3(0, 1, 0), 1.9);
             }
             if (isLantern(p)) {
-                lanternSparkle(mc, fx, now, drawn);
+                if (!hidden) lanternSparkle(mc, fx, now, drawn);
                 continue;
             }
             if (!drawn || p.length() <= 0) continue;
@@ -506,13 +530,16 @@ public final class SpellFxClient {
             }
             int el = ((p.form() & 0xFF) >> 4) - 1;
             boolean lamp = isLantern(p);
-            if (OFF.contains("rings")) {  } else if (age < 18) {
+            // a glyph in invisible ink: no circle, and of a lamp nothing but its light; what a spell does still shows
+            boolean hidden = hides(p), rings = !hidden && !OFF.contains("rings");
+            if (hidden && (lamp || form == Form.LIFT && el == Sigil.LIGHT.ordinal())) continue;
+            if (!rings) {  } else if (age < 18) {
                 double f = Math.min(1, Math.max(0, age / 18.0));
                 ring(vc, m, ringAt, ab, radius * (0.85 + 0.75 * f), radius * (0.08 + 0.12 * (1 - f)), color, (1 - f) * 0.95, 1, 0);
                 if (!p.handheld()) introLook(vc, m, ringAt, n, ab, el, radius, f, color, time);
             }
             double spin = time * 0.02;
-            if (!OFF.contains("rings")) {
+            if (rings) {
                 // under a lantern the plate's ring steps back, so its light is what is seen
                 ring(vc, m, ringAt, ab, radius, radius * 0.035, color, (lamp ? 0.3 : 0.55) * life * fade, 4, spin);
                 // over an open Windowway the inner ring would lie across the far side, as if on glass: it stays off

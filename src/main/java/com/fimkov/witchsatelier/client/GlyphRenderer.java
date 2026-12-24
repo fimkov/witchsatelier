@@ -146,12 +146,14 @@ public final class GlyphRenderer {
     private static void glyphs(VertexConsumer vc, Matrix4f pose, Vec3 cam, double time, UUID me,
                                com.fimkov.witchsatelier.client.portal.FarLook far) {
         InkMeshes.Out out = new InkMeshes.Out(vc, pose, cam, card && far == null);
+        var viewer = Minecraft.getInstance().player;
+        boolean atWork = viewer != null && com.fimkov.witchsatelier.item.InkPenItem.showsHiddenInk(viewer);
         for (ClientGlyphs.Entry en : ClientGlyphs.INSTANCE.all()) {
             InkStroke s = en.stroke();
             float w = inkWidth(s.width());
 
-            // only its author ever sees invisible ink, lit or not; the spell it casts shows as usual
-            if (s.ink().invisible && !s.author().equals(me)) continue;
+            // only its author ever sees invisible ink, lit or not, and only with a pen or a rag in hand
+            if (s.ink().invisible && (!atWork || !s.author().equals(me))) continue;
             SurfacePlane plane = en.plane();
             double[] uv = en.abs();
             if (far != null) {

@@ -126,7 +126,7 @@ public final class WitchsAtelier {
         NeoForge.EVENT_BUS.addListener(ModBrewing::register);
         if (ModList.get().isLoaded("sable")) {
             try {
-                SableCompat.init();
+                SableCompat.init(modBus);
                 LOGGER.info("Sable found: glyph magic moves physics ships too");
             } catch (Throwable t) {
                 LOGGER.warn("Sable is installed but its API did not match; ships will not feel glyph magic", t);

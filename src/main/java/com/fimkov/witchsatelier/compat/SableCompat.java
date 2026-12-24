@@ -9,12 +9,14 @@ import com.fimkov.witchsatelier.spell.SpellProgram;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.physics.mass.MassData;
+import dev.ryanhcode.sable.api.sublevel.SubLevelObserver;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
 import dev.ryanhcode.sable.platform.SableEventPlatform;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -28,8 +30,41 @@ import java.util.function.Predicate;
 public final class SableCompat {
     private SableCompat() {}
 
-    public static void init() {
+    public static void init(net.neoforged.bus.api.IEventBus modBus) {
+        modBus.addListener((net.neoforged.neoforge.event.RegisterGameTestsEvent e) -> e.register(ShipGameTests.class));
         SableEventPlatform.INSTANCE.onPhysicsTick(SableCompat::physicsTick);
+        SableEventPlatform.INSTANCE.onSubLevelContainerReady((level, ships) -> {
+            if (level instanceof ServerLevel server) ships.addObserver(new SubLevelObserver() {
+                // the place a lost ship's blocks were kept in is given to the next one: its glyphs must not wait there,
+                // nor any left by ships lost before this was looked after (a ship loaded again keeps its own)
+                @Override
+                public void onSubLevelAdded(SubLevel ship) {
+                    if (justBuilt()) clearInk(server, ship);
+                }
+
+                @Override
+                public void onSubLevelRemoved(SubLevel ship, SubLevelRemovalReason why) {
+                    if (why == SubLevelRemovalReason.REMOVED) clearInk(server, ship);
+                }
+            });
+        });
+    }
+
+    /**
+     * Rubs out what ink is now where {@code ship} is kept, once this tick is over. Not at once: a spell that ends takes
+     * its light out of the world, and Sable, which wakes any ship near a changed block, brings the whole game down when
+     * that ship is the one it is just removing.
+     */
+    private static void clearInk(ServerLevel level, SubLevel ship) {
+        var ink = GlyphService.inkWhere(level, at -> ship.getPlot().contains(at));
+        if (ink.isEmpty()) return;
+        var server = level.getServer();
+        server.tell(new net.minecraft.server.TickTask(server.getTickCount(), () -> GlyphService.eraseStrokes(level, ink)));
+    }
+
+    /** Whether the ship being added is a new one. Sable tells its observers the same of a ship loaded with its chunk. */
+    private static boolean justBuilt() {
+        return StackWalker.getInstance().walk(calls -> calls.limit(12).anyMatch(c -> c.getMethodName().equals("allocateNewSubLevel")));
     }
 
     private static final Predicate<SpellProgram> FLIGHT = Ships.FLIGHT;

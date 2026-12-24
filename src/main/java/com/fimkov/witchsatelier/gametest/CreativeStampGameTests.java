@@ -88,6 +88,28 @@ public final class CreativeStampGameTests {
         h.succeed();
     }
 
+    /** A glyph wholly in invisible ink is known as hidden, so its circle and motes stay out of sight; any other is not. */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void aGlyphInInvisibleInkIsHidden(GameTestHelper h) {
+        for (InkType ink : new InkType[]{InkType.INVISIBLE, InkType.CONJURING}) {
+            int y = ink == InkType.INVISIBLE ? 2 : 4;
+            for (int x = 2; x <= 8; x++) for (int z = 2; z <= 8; z++) h.setBlock(x, y, z, Blocks.STONE);
+            ServerPlayer player = witch(h, GameType.CREATIVE);
+            InkPenItem.setLoaded(player.getMainHandItem(), ink, InkPenItem.NIB_CAPACITY);
+            SurfacePlane plane = SurfacePlane.of(h.absolutePos(new BlockPos(5, y, 5)), Direction.UP);
+            Pt c = plane.toUV(Vec3.atCenterOf(h.absolutePos(new BlockPos(5, y, 5))).add(0, 0.5, 0));
+            if (!GlyphStamp.stampBlock(player, plane, c.x(), c.y(), (float) (Math.PI / 2), 1.5f, "floatglow_lamp", 100)) h.fail("the stamp should go down");
+            List<ActiveSpell> cast = mine(h, player);
+            if (cast.isEmpty()) h.fail("the glyph should be cast in " + ink.id + " ink");
+            if (cast.get(0).hiddenInk(h.getLevel()) != ink.invisible) h.fail(ink.id + " ink: hidden should be " + ink.invisible);
+            if (!InkPenItem.showsHiddenInk(player)) h.fail("a pen in hand should show hidden ink");
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            if (InkPenItem.showsHiddenInk(player)) h.fail("an empty hand should not show hidden ink");
+            GlyphService.stop(h.getLevel(), cast.get(0));
+        }
+        h.succeed();
+    }
+
     /** An open stamp lies inert until one stroke over its gap closes the ring; then it is read and cast. */
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void anOpenStampWaitsForTheRingToBeClosed(GameTestHelper h) {

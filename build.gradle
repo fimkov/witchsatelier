@@ -109,6 +109,15 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'witchsatelier_create'
         }
 
+        // Glyphs on Sable ships. Put sable-neoforge-1.21.1-<version>.jar into run-gametest-sable/mods first.
+        gameTestSable {
+            type = "gameTestServer"
+            gameDirectory = project.file('run-gametest-sable')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'witchsatelier_sable'
+            systemProperty 'witchsatelier.syncReading', 'true'
+            systemProperty 'witchsatelier.shipsurvey', project.findProperty('shipsurvey') ?: ''
+        }
+
         data {
             data()
 
