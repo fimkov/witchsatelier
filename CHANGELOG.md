@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.4
+
+2.2.x clients and servers play together.
+
+### Changes
+- A glyph drawn in invisible ink now hides its circle and motes too. A Floatglow Lamp or Lantern in it leaves only its light. Hold a pen or a rag and you see your own hidden glyphs again; other players never do.
+
+### Fixes
+- Lamps and lanterns on Sable ships and machines light the world they pass through, and a Floatglow Lamp keeps up with its ship instead of leaving lights behind.
+- On such ships Petrification crystallises the ship and not the land around it, earth magic is raised out of the deck's own material, Quickening Soil grows the ship's crops, and a Warming Hearth melts the ship's snow.
+- The ink of a destroyed ship no longer lingers and spoils glyphs drawn on the next one.
+
 ## 2.2.3
 
 2.2.x clients and servers play together.
