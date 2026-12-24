@@ -231,4 +231,13 @@ public class InkPenItem extends Item {
         lines.add(Component.translatable("item.witchsatelier.ink_pen.hint_wash").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("item.witchsatelier.ink_pen.hint_draw").withStyle(ChatFormatting.GRAY));
     }
+
+    /** Whether {@code p} has a pen or a rag in hand, and so sees their own invisible ink and the glyphs drawn in it. */
+    public static boolean showsHiddenInk(net.minecraft.world.entity.player.Player p) {
+        for (var hand : net.minecraft.world.InteractionHand.values()) {
+            var item = p.getItemInHand(hand).getItem();
+            if (item instanceof InkPenItem || item instanceof RagItem) return true;
+        }
+        return false;
+    }
 }

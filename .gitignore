@@ -36,6 +36,7 @@ bin/
 run/
 run-gametest/
 run-gametest-create/
+run-gametest-sable/
 run-smoke/
 run-smoke-client/
 run-shaders/

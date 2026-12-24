@@ -317,6 +317,37 @@ public final class ActiveSpell {
         return all > 0 && blood * 2 > all;
     }
 
+    private boolean hidden;
+    private int hiddenTick = -1;
+
+    /** Whether every line of this glyph is in invisible ink: then its circle and motes show only to its author at work. */
+    public boolean hiddenInk(ServerLevel level) {
+        if (plane == null || handheld || strokes.isEmpty()) return false;
+        if (hiddenTick >= 0 && age - hiddenTick < 20) return hidden;
+        hiddenTick = age;
+        var data = com.fimkov.witchsatelier.glyph.storage.GlyphLevelData.get(level);
+        boolean any = false, all = true;
+        for (long id : strokes) {
+            var s = data.get(id);
+            if (s == null) continue;
+            any = true;
+            all &= s.ink().invisible;
+        }
+        return hidden = any && all;
+    }
+
+    /** Particles that are only the glyph's look, not what the spell does: of a hidden glyph, for its author at work alone. */
+    private <T extends net.minecraft.core.particles.ParticleOptions> void look(ServerLevel level, T what, double x, double y, double z,
+                                                                             int count, double dx, double dy, double dz, double speed) {
+        if (!hiddenInk(level)) {
+            level.sendParticles(what, x, y, z, count, dx, dy, dz, speed);
+            return;
+        }
+        if (caster != null && level.getPlayerByUUID(caster) instanceof net.minecraft.server.level.ServerPlayer author
+                && com.fimkov.witchsatelier.item.InkPenItem.showsHiddenInk(author))
+            level.sendParticles(author, what, false, x, y, z, count, dx, dy, dz, speed);
+    }
+
     private boolean stopped;
 
     public boolean stopped() {
@@ -337,8 +368,16 @@ public final class ActiveSpell {
 
     /** Set while a glyph on a Sable ship ticks in world space: maps a world point back onto the ship (plot space). */
     private java.util.function.UnaryOperator<Vec3> shipToPlot;
+    /** Its way back: a point kept on the ship to where it is now in the world. */
+    private java.util.function.UnaryOperator<Vec3> shipToWorld;
     /** The spell as kept (plot space) while it ticks in world space on a ship. */
     private SpellProgram shipPlot;
+    private GlyphFrame shipFrame;
+
+    /** Where {@code at}, a point among the blocks this spell works on, is seen: on a ship, where the ship is now. */
+    private Vec3 seenAt(Vec3 at) {
+        return shipToWorld != null && shipToPlot == null ? shipToWorld.apply(at) : at;
+    }
 
     /**
      * A glyph drawn on a Sable ship is kept where the ship's blocks are stored (plot space), far from where the ship is
@@ -364,7 +403,9 @@ public final class ActiveSpell {
             @Override public Vec3 planeVector(double du, double dv) { return turn.apply(plotFrame.planeVector(du, dv)); }
         };
         shipToPlot = back;
+        shipToWorld = place;
         shipPlot = plot;
+        shipFrame = plotFrame;
         try {
             return tickAs(level);
         } finally {
@@ -372,19 +413,27 @@ public final class ActiveSpell {
             program = program == world ? plot : program.moved(back, backTurn);
             frame = plotFrame;
             shipToPlot = null;
+            shipToWorld = null;
             shipPlot = null;
+            shipFrame = null;
         }
     }
 
     /** Runs {@code r} with the spell as kept on its ship (plot space), for code that works on the ship's blocks. */
     private void onShipBlocks(Runnable r) {
-        if (shipPlot == null) { r.run(); return; }
+        if (shipPlot == null || shipToPlot == null) { r.run(); return; }
         SpellProgram world = program;
+        GlyphFrame worldFrame = frame;
+        var back = shipToPlot;
         program = shipPlot;
+        frame = shipFrame;
+        shipToPlot = null;
         try {
             r.run();
         } finally {
             program = world;
+            frame = worldFrame;
+            shipToPlot = back;
         }
     }
 
@@ -395,7 +444,10 @@ public final class ActiveSpell {
 
     /** Whether the spell may change the block at {@code pos}; never while it ticks in world space on a ship. */
     private boolean mayChange(ServerLevel level, BlockPos pos, boolean breaking) {
-        return shipToPlot == null && Earthworks.mayChange(level, pos, caster, breaking);
+        if (shipToPlot != null || !Earthworks.mayChange(level, pos, caster, breaking)) return false;
+        // a ship's own block: whoever holds the land it is over now has a say too
+        return shipToWorld == null || !(caster != null && level.getPlayerByUUID(caster) instanceof net.minecraft.server.level.ServerPlayer sp)
+                || com.fimkov.witchsatelier.util.Claims.mayMark(sp, level, BlockPos.containing(seenAt(Vec3.atCenterOf(pos))));
     }
 
     /** Whether the spell is ticking in world space on a Sable ship. */
@@ -555,13 +607,13 @@ public final class ActiveSpell {
         if (!handheld) level.playSound(null, o.x, o.y, o.z, ModSounds.GLYPH_HUM.get(), SoundSource.PLAYERS, 0.6f, 0.9f + level.random.nextFloat() * 0.2f);
         var voice = ModSounds.element(program.element());
         if (voice != null) level.playSound(null, o.x, o.y, o.z, voice, SoundSource.PLAYERS, 0.8f, 0.9f + level.random.nextFloat() * 0.2f);
-        burstParticles(level, o, ElementLook.particle(program.element()), 30, program.radius() * 0.6);
+        if (!hiddenInk(level)) burstParticles(level, o, ElementLook.particle(program.element()), 30, program.radius() * 0.6);
 
         for (int k = 0; k < 18; k++) {
             double a = k * Math.PI * 2 / 18;
             Vec3 at = o.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(program.radius()));
             Vec3 v = program.normal().scale(0.04);
-            level.sendParticles(ElementLook.rune(program.element(), program.centerSign()), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
+            look(level, ElementLook.rune(program.element(), program.centerSign()), at.x, at.y, at.z, 0, v.x, v.y, v.z, 1);
         }
 
         BlockPos front = BlockPos.containing(o.add(program.normal().scale(0.3)));
@@ -1382,20 +1434,34 @@ public final class ActiveSpell {
         // a Light lantern's look (its light and rare sparkles) is drawn by each client: no motes over the network
         boolean lightLantern = p.element() == Sigil.LIGHT && lanternLight(p) > 0;
         if (!lightLantern && !aura(level)) {
-            if (age % 2 == 0) level.sendParticles(ElementLook.particle(p.element()), o.x, o.y, o.z, 2, p.radius() * 0.2, 0.1, p.radius() * 0.2, 0.01);
+            if (age % 2 == 0) look(level, ElementLook.particle(p.element()), o.x, o.y, o.z, 2, p.radius() * 0.2, 0.1, p.radius() * 0.2, 0.01);
         }
         if (moving) {
             if (lanternLight(p) > 0) lightAlong(level, BlockPos.containing(o));
         } else if (handheld && lanternLight(p) > 0 && (age == 1 || age % 4 == 0)) carryLight(level, BlockPos.containing(o));
-        else if (age == 1) {
-            BlockPos front = BlockPos.containing(o);
+        else if (age == 1) onShipBlocks(() -> {
+            // on a ship, the ship's own cell in front of the glyph
+            BlockPos front = BlockPos.containing(program.origin().add(program.normal().scale(0.4)));
             switch (p.element()) {
                 case LIGHT, CRYSTAL -> placeTemp(level, front, light(lanternLight(p)));
                 case WATER -> { if (p.normal().y > 0.5) placeTemp(level, front, Blocks.WATER.defaultBlockState()); }
                 case FIRE -> { if (!p.gentle() && p.normal().y > 0.5 && BaseFireBlock.canBePlacedAt(level, front, Direction.UP)) placeTemp(level, front, BaseFireBlock.getState(level, front)); }
                 default -> {}
             }
+        });
+        if (shipToPlot != null && lanternLight(p) > 0 && age % 5 == 1) lightRoundShip(level, BlockPos.containing(o), lanternLight(p));
+        onShipBlocks(() -> tendBlocks(level));
+        if (p.element() == Sigil.WIND_UNDERFOOT || p.element() == Sigil.AERIFORMS) {
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(o, o).inflate(Math.max(1, p.radius()) + 1))) {
+                e.addEffect(new MobEffectInstance(p.element() == Sigil.AERIFORMS ? MobEffects.WATER_BREATHING : MobEffects.JUMP, 40, 1));
+                if (p.element() == Sigil.WIND_UNDERFOOT) e.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 40, 0));
+            }
         }
+    }
+
+    /** What Quickening Soil and a Warming Hearth do to the blocks round them; on a ship, to the ship's own. */
+    private void tendBlocks(ServerLevel level) {
+        SpellProgram p = program;
         if (p.element() == Sigil.EARTH && age % 20 == 0) {
             double r = 2 + p.radius() * 2;
             BlockPos c = BlockPos.containing(p.origin());
@@ -1424,7 +1490,8 @@ public final class ActiveSpell {
             for (BlockPos at : growing.subList(0, Math.min(3, growing.size()))) {
                 BlockState st = level.getBlockState(at);
                 ((BonemealableBlock) st.getBlock()).performBonemeal(level, level.random, at, st);
-                level.sendParticles(ParticleTypes.HAPPY_VILLAGER, at.getX() + 0.5, at.getY() + 0.6, at.getZ() + 0.5, 4, 0.3, 0.3, 0.3, 0);
+                Vec3 seen = com.fimkov.witchsatelier.compat.Ships.seen(level, Vec3.atCenterOf(at));
+                look(level, ParticleTypes.HAPPY_VILLAGER, seen.x, seen.y + 0.1, seen.z, 4, 0.3, 0.3, 0.3, 0);
             }
         }
         if (p.element() == Sigil.FIRE && p.gentle() && age % 10 == 0) {
@@ -1444,13 +1511,8 @@ public final class ActiveSpell {
             cold.sort(Comparator.comparingDouble(bp -> bp.distToCenterSqr(p.origin())));
             for (BlockPos bp : cold.subList(0, Math.min(3, cold.size()))) {
                 melt(level, bp);
-                level.sendParticles(Drawn.cloud(1f), bp.getX() + 0.5, bp.getY() + 0.8, bp.getZ() + 0.5, 2, 0.2, 0.1, 0.2, 0.01);
-            }
-        }
-        if (p.element() == Sigil.WIND_UNDERFOOT || p.element() == Sigil.AERIFORMS) {
-            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(o, o).inflate(Math.max(1, p.radius()) + 1))) {
-                e.addEffect(new MobEffectInstance(p.element() == Sigil.AERIFORMS ? MobEffects.WATER_BREATHING : MobEffects.JUMP, 40, 1));
-                if (p.element() == Sigil.WIND_UNDERFOOT) e.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 40, 0));
+                Vec3 seen = com.fimkov.witchsatelier.compat.Ships.seen(level, Vec3.atCenterOf(bp));
+                look(level, Drawn.cloud(1f), seen.x, seen.y + 0.3, seen.z, 2, 0.2, 0.1, 0.2, 0.01);
             }
         }
     }
@@ -1475,7 +1537,7 @@ public final class ActiveSpell {
                     if (age % 2 == 0) for (int k = 0; k < 3; k++) {
                         double a = age * 0.09 + k * Math.PI * 2 / 3;
                         Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(r * 1.05)).add(p.normal().scale(0.3 + 0.25 * Math.sin(age * 0.12 + k)));
-                        level.sendParticles(Drawn.sandCurl(0.9f), at.x, at.y, at.z, 1, 0.05, 0.05, 0.05, 0);
+                        look(level, Drawn.sandCurl(0.9f), at.x, at.y, at.z, 1, 0.05, 0.05, 0.05, 0);
                     }
                     return true;
                 }
@@ -1483,22 +1545,22 @@ public final class ActiveSpell {
                 if (age % 40 < 16 && age % 2 == 0) {
                     double ring = (1 + (age % 40) / 16.0 * 2.5) * r;
                     int n = (int) (ring * 5);
-                    BlockState under = level.getBlockState(BlockPos.containing(c.subtract(p.normal().scale(0.5))));
+                    BlockState under = level.getBlockState(plotPos(BlockPos.containing(c.subtract(p.normal().scale(0.5)))));
                     if (under.isAir()) under = Blocks.DIRT.defaultBlockState();
                     var grit = new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, under);
                     for (int k = 0; k < n; k++) {
                         if (rnd.nextInt(3) != 0) continue;
                         double a = k * Math.PI * 2 / n;
                         Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(ring));
-                        level.sendParticles(grit, at.x, at.y + 0.05, at.z, 1, 0.05, 0.02, 0.05, 0.05);
+                        look(level, grit, at.x, at.y + 0.05, at.z, 1, 0.05, 0.02, 0.05, 0.05);
                     }
                 }
                 if (age % 3 == 0) {
                     double a = rnd.nextDouble() * Math.PI * 2, rr = Math.sqrt(rnd.nextDouble()) * r * 3;
                     Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(rr));
-                    level.sendParticles(ParticleTypes.COMPOSTER, at.x, at.y + 0.1, at.z, 0, 0, 1, 0, 0.04);
+                    look(level, ParticleTypes.COMPOSTER, at.x, at.y + 0.1, at.z, 0, 0, 1, 0, 0.04);
                 }
-                if (age % 9 == 0) level.sendParticles(ParticleTypes.SPORE_BLOSSOM_AIR, c.x, c.y + 0.6, c.z, 1, r, 0.3, r, 0);
+                if (age % 9 == 0) look(level, ParticleTypes.SPORE_BLOSSOM_AIR, c.x, c.y + 0.6, c.z, 1, r, 0.3, r, 0);
                 return true;
             }
             case FIRE -> {
@@ -1507,10 +1569,10 @@ public final class ActiveSpell {
                 if (age % 2 == 0) for (int k = 0; k < 6; k++) {
                     double a = age * 0.03 + k * Math.PI / 3;
                     Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(r * 0.85)).add(p.normal().scale(0.1));
-                    level.sendParticles(Drawn.flame(0.7f + 0.2f * (float) Math.sin(age * 0.3 + k)), at.x, at.y, at.z, 0, 0, 1, 0, 0.03);
+                    look(level, Drawn.flame(0.7f + 0.2f * (float) Math.sin(age * 0.3 + k)), at.x, at.y, at.z, 0, 0, 1, 0, 0.03);
                 }
-                if (age % 5 == 0) level.sendParticles(Drawn.ember(0.7f), c.x, c.y + 0.3, c.z, 1, r * 0.5, 0.1, r * 0.5, 0.02);
-                if (age % 12 == 0) level.sendParticles(Drawn.smoke(0.7f), c.x, c.y + 0.6, c.z, 1, r * 0.3, 0.1, r * 0.3, 0.01);
+                if (age % 5 == 0) look(level, Drawn.ember(0.7f), c.x, c.y + 0.3, c.z, 1, r * 0.5, 0.1, r * 0.5, 0.02);
+                if (age % 12 == 0) look(level, Drawn.smoke(0.7f), c.x, c.y + 0.6, c.z, 1, r * 0.3, 0.1, r * 0.3, 0.01);
                 return true;
             }
             case WIND_UNDERFOOT -> {
@@ -1521,21 +1583,21 @@ public final class ActiveSpell {
                     double rr = r * (0.9 - 0.4 * h);
                     Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(rr)).add(p.normal().scale(h * 2.2));
                     Vec3 t = frame.planeVector(-Math.sin(a), Math.cos(a));
-                    level.sendParticles(Drawn.streak(1f), at.x, at.y, at.z, 0, t.x, t.y + 0.3, t.z, 0.2);
+                    look(level, Drawn.streak(1f), at.x, at.y, at.z, 0, t.x, t.y + 0.3, t.z, 0.2);
                 }
-                if (age % 10 == 0) level.sendParticles(Drawn.sickle(1f), c.x, c.y + 0.4, c.z, 1, r * 0.4, 0.2, r * 0.4, 0);
+                if (age % 10 == 0) look(level, Drawn.sickle(1f), c.x, c.y + 0.4, c.z, 1, r * 0.4, 0.2, r * 0.4, 0);
                 return true;
             }
             case AERIFORMS -> {
                 // Breath of the Deep: slow breaths of mist from the glyph, and bubbles of air rising and bursting
                 double breath = Math.sin(age * 0.07);
-                if (breath > 0.3 && age % 3 == 0) level.sendParticles(Drawn.cloud(0.9f), c.x, c.y + 0.2, c.z, 1, r * 0.5, 0.05, r * 0.5, 0.01);
+                if (breath > 0.3 && age % 3 == 0) look(level, Drawn.cloud(0.9f), c.x, c.y + 0.2, c.z, 1, r * 0.5, 0.05, r * 0.5, 0.01);
                 if (age % 4 == 0) {
                     double a = rnd.nextDouble() * Math.PI * 2, rr = Math.sqrt(rnd.nextDouble()) * r;
                     Vec3 at = c.add(frame.planeVector(Math.cos(a), Math.sin(a)).scale(rr));
-                    level.sendParticles(ElementLook.droplet(), at.x, at.y + 0.2, at.z, 0, 0, 1, 0, 0.05);
+                    look(level, ElementLook.droplet(), at.x, at.y + 0.2, at.z, 0, 0, 1, 0, 0.05);
                 }
-                if (age % 7 == 0) level.sendParticles(ParticleTypes.BUBBLE_POP, c.x, c.y + 1.2, c.z, 2, r * 0.5, 0.4, r * 0.5, 0);
+                if (age % 7 == 0) look(level, ParticleTypes.BUBBLE_POP, c.x, c.y + 1.2, c.z, 2, r * 0.5, 0.4, r * 0.5, 0);
                 return true;
             }
             default -> { return false; }
@@ -1590,8 +1652,8 @@ public final class ActiveSpell {
             if (ticksLeft <= 1) return;
             boolean blood = drawnInBlood(level);
             stoneReach = PetrificationSettings.radius(p, blood);
-            stoneBranches = new StoneBranches(o, p.normal(), frame, stoneReach,
-                    PetrificationSettings.branches(blood), PetrificationSettings.branchLength(blood), id);
+            onShipBlocks(() -> stoneBranches = new StoneBranches(program.origin(), program.normal(), frame, stoneReach,
+                    PetrificationSettings.branches(blood), PetrificationSettings.branchLength(blood), id));
             ticksLeft = Math.max(ticksLeft, STONE_WINDUP + (int) Math.ceil(stoneReach) * STONE_WAVE_INTERVAL + stoneBranches.duration() + 22);
         }
         double reach = stoneReach;
@@ -1608,16 +1670,19 @@ public final class ActiveSpell {
         if (stoneFront < reach && (age - STONE_WINDUP) % STONE_WAVE_INTERVAL == 0) {
             double from = stoneFront;
             stoneFront = Math.min(reach, stoneFront + 1);
-            spreadStone(level, o, from, stoneFront);
-            if (stoneFront >= reach) spikes(level, o, reach);
+            // on a ship it is the ship that turns to crystal
+            onShipBlocks(() -> {
+                spreadStone(level, program.origin(), from, stoneFront);
+                if (stoneFront >= reach) spikes(level, program.origin(), reach);
+            });
             level.playSound(null, o.x, o.y, o.z, SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.HOSTILE,
                     from == 0 ? 1.15f : 0.6f, 0.55f + (float) (stoneFront / reach) * 0.38f);
         }
         // Some spears break out while the crystal front is still spreading.
         if (stoneFront >= reach - 1 && age % StoneBranches.PULSE == 0) {
-            stoneBranches.grow(
+            onShipBlocks(() -> stoneBranches.grow(
                     pos -> level.hasChunkAt(pos) && level.getBlockState(pos).is(ModBlocks.PETRIFIED.get()),
-                    cell -> growStoneBranch(level, cell));
+                    cell -> growStoneBranch(level, cell)));
         }
         double r = stoneFront + 0.5;
         boolean brimhatCast = caster != null && level.getEntity(caster) instanceof BrimhatEntity;
@@ -1640,18 +1705,23 @@ public final class ActiveSpell {
         }
     }
 
+    /** The space of the block at {@code pos} where it is seen (see {@link #seenAt}). */
+    private AABB cellSeen(BlockPos pos) {
+        return AABB.ofSize(seenAt(Vec3.atCenterOf(pos)), 1, 1, 1);
+    }
+
     private boolean growStoneBranch(ServerLevel level, StoneBranches.Cell cell) {
         BlockPos pos = cell.pos();
         if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)) return false;
         BlockState state = level.getBlockState(pos);
         if (state.is(ModBlocks.PETRIFIED.get()) || state.is(ModBlocks.PETRIFIED_CLUSTER.get())) return true;
         if (!PetrifiedBlock.takes(level, pos) || !mayChange(level, pos, false)) return false;
-        if (state.isAir() && !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos).inflate(0.15), LivingEntity::isAlive).isEmpty()) return false;
+        if (state.isAir() && !level.getEntitiesOfClass(LivingEntity.class, cellSeen(pos).inflate(0.15), LivingEntity::isAlive).isEmpty()) return false;
         if (cell.tip() && state.isAir()) PetrifiedBlock.spike(level, pos, cell.facing());
         else if (!PetrifiedBlock.petrify(level, pos)) return false;
-        Vec3 center = Vec3.atCenterOf(pos);
+        Vec3 center = seenAt(Vec3.atCenterOf(pos));
         level.sendParticles(Drawn.star(), center.x, center.y, center.z, cell.tip() ? 6 : 2, 0.25, 0.25, 0.25, 0.025);
-        if (cell.tip()) level.playSound(null, pos, SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.HOSTILE, 0.65f, 1.28f);
+        if (cell.tip()) level.playSound(null, BlockPos.containing(center), SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.HOSTILE, 0.65f, 1.28f);
         return true;
     }
 
@@ -1661,7 +1731,7 @@ public final class ActiveSpell {
         BlockPos ground = plane != null ? BlockPos.containing(o.subtract(plane.normal().scale(0.3))) : null;
         Vec3 n = plane != null ? plane.normal() : null;
         double keep = program.radius() + 0.8;
-        List<AABB> living = level.getEntitiesOfClass(LivingEntity.class, new AABB(o, o).inflate(to + 2), e -> e.isAlive() && !e.isSpectator())
+        List<AABB> living = level.getEntitiesOfClass(LivingEntity.class, AABB.ofSize(seenAt(o), 0, 0, 0).inflate(to + 2), e -> e.isAlive() && !e.isSpectator())
                 .stream().map(e -> e.getBoundingBox().inflate(0.3)).toList();
         int taken = 0;
         for (BlockPos pos : BlockPos.betweenClosed(c.offset(-r, -r, -r), c.offset(r, r, r))) {
@@ -1672,11 +1742,13 @@ public final class ActiveSpell {
                 double along = rel.dot(n);
                 if (along > -0.5 && along < 2.5 && rel.subtract(n.scale(along)).length() <= keep) continue;
             }
-            AABB cell = new AABB(pos);
+            AABB cell = cellSeen(pos);
             if (level.getBlockState(pos).isAir() && living.stream().anyMatch(cell::intersects)) continue;
             if (!level.getBlockState(pos).isAir() && !mayChange(level, pos, false)) continue;
-            if (PetrifiedBlock.petrify(level, pos) && taken++ % 7 == 0)
-                level.sendParticles(Drawn.star(), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 1, 0.4, 0.4, 0.4, 0.02);
+            if (PetrifiedBlock.petrify(level, pos) && taken++ % 7 == 0) {
+                Vec3 at = seenAt(Vec3.atCenterOf(pos));
+                level.sendParticles(Drawn.star(), at.x, at.y, at.z, 1, 0.4, 0.4, 0.4, 0.02);
+            }
         }
     }
 
@@ -2253,8 +2325,12 @@ public final class ActiveSpell {
     }
 
     private void placeTemp(ServerLevel level, BlockPos at, BlockState state) {
+        placeTempAt(level, plotPos(at), state);
+    }
+
+    /** As {@link #placeTemp}, at a position where the block is kept (on a ship, the ship's own). */
+    private void placeTempAt(ServerLevel level, BlockPos pos, BlockState state) {
         if (stopped || moving) return;
-        BlockPos pos = plotPos(at);
         BlockState current = level.getBlockState(pos);
 
         if (!current.isAir() && !(current.canBeReplaced() && current.getFluidState().isEmpty())) return;
@@ -2280,7 +2356,7 @@ public final class ActiveSpell {
     private void earthWall(ServerLevel level, Vec3 o, double r, int step) {
         if (plane == null || program.normal().y < 0.5 || step < 1) return;
         BlockPos below = BlockPos.containing(o.subtract(0, 0.5, 0));
-        BlockState ground = level.getBlockState(below);
+        BlockState ground = level.getBlockState(plotPos(below));
         boolean stone = ground.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE);
         BlockState mat = Earthworks.conjured(ground, (stone ? Blocks.COBBLESTONE : Blocks.COARSE_DIRT).defaultBlockState());
         int full = Math.min(3, 2 + (int) (program.power() / 12));
@@ -2322,7 +2398,7 @@ public final class ActiveSpell {
         fxWidth = (float) p.radius();
         if (age % 8 != 0 || step > h) return;
         BlockPos below = BlockPos.containing(p.origin().subtract(0, 0.5, 0));
-        BlockState mat = Earthworks.conjured(level.getBlockState(below), Blocks.PACKED_MUD.defaultBlockState());
+        BlockState mat = Earthworks.conjured(level.getBlockState(plotPos(below)), Blocks.PACKED_MUD.defaultBlockState());
         int rr = (int) Math.max(0, Math.min(2, Math.round(p.radius() * 0.6)));
         BlockPos c = BlockPos.containing(p.origin().add(0, 0.5, 0)).above(step - 1);
         for (int dx = -rr; dx <= rr; dx++) for (int dz = -rr; dz <= rr; dz++) {
@@ -2341,7 +2417,7 @@ public final class ActiveSpell {
     private void raisePillar(ServerLevel level, Vec3 from, Vec3 dir, double height) {
         if (plane == null) return;
         BlockPos base = plane.blockAt(plane.toUV(from).x(), plane.toUV(from).y());
-        BlockState mat = Earthworks.conjured(level.getBlockState(base), Blocks.DIRT.defaultBlockState());
+        BlockState mat = Earthworks.conjured(level.getBlockState(plotPos(base)), Blocks.DIRT.defaultBlockState());
         for (int i = 1; i <= (int) height; i++) {
             BlockPos at = BlockPos.containing(from.add(dir.scale(i - 0.5)));
             if (!level.getBlockState(at).canBeReplaced()) break;
@@ -2351,7 +2427,36 @@ public final class ActiveSpell {
 
     private final java.util.Map<UUID, Integer> cooking = new java.util.HashMap<>();
     private Vec3 lamp;
+    private Vec3 lampKept;
+    /** The cell a hanging lamp lights, where it is kept (on a ship, the ship's own). */
     private BlockPos lampLight;
+
+    /** Moves the light of a hanging lamp to {@code where} (in the world), leaving none behind. */
+    private void lampLight(ServerLevel level, Vec3 where, int bright) {
+        BlockPos at = BlockPos.containing(where);
+        // the point itself is mapped, not its cell: a turning ship would have it hop between two of its own
+        BlockPos cell = shipToPlot == null ? at : BlockPos.containing(shipToPlot.apply(where));
+        if (!cell.equals(lampLight)) {
+            clearTemp(level, lampLight);
+            lampLight = cell;
+        }
+        placeTempAt(level, cell, light(bright));
+        lightRoundShip(level, at, bright);
+    }
+
+    /**
+     * A light on a ship is a block of the ship's and lights only the ship. The world it passes through is lit by
+     * another, in the cell the lamp is in now: timed, so a ship that sails off or is unloaded leaves none for long.
+     */
+    private void lightRoundShip(ServerLevel level, BlockPos at, int bright) {
+        if (shipToPlot == null) return;
+        if (at.equals(movingLight) && TimedBlocks.extend(level, at, MOVING_LIGHT_TICKS)) return;
+        dropMovingLight(level);
+        if (!level.getBlockState(at).isAir()) return;
+        TimedBlocks.set(level, at, light(bright), MOVING_LIGHT_TICKS);
+        movingLight = at.immutable();
+    }
+
     private UUID caged;
 
     private boolean regional() {
@@ -2415,9 +2520,9 @@ public final class ActiveSpell {
         tempAt.add(to.immutable());
     }
 
-    private void clearTemp(ServerLevel level, BlockPos at) {
-        if (at == null) return;
-        BlockPos pos = plotPos(at);
+    /** Takes away a block this spell keeps at {@code pos} (where it is kept: on a ship, the ship's own position). */
+    private void clearTemp(ServerLevel level, BlockPos pos) {
+        if (pos == null) return;
         for (var it = temps.iterator(); it.hasNext(); ) {
             TempBlock t = it.next();
             if (!t.pos().equals(pos)) continue;
@@ -2457,10 +2562,8 @@ public final class ActiveSpell {
         // no loose flames: the client draws one inked ball of flame round the food (SpellFxClient#pyreball), as Coco's
         // yams sit in the fire (ch. 8)
         if (age % 30 == 1) level.playSound(null, ball.x, ball.y, ball.z, SoundEvents.FIRE_AMBIENT, SoundSource.BLOCKS, 0.6f, 0.9f + level.random.nextFloat() * 0.2f);
-        if (!handheld && (age == 1 || age % 40 == 0)) {
-            BlockPos at = BlockPos.containing(ball);
-            if (!at.equals(lampLight)) { clearTemp(level, lampLight); lampLight = at; }
-            placeTemp(level, at, light(13));
+        if (!handheld && (age == 1 || age % (shipToPlot == null ? 40 : 5) == 0)) {
+            lampLight(level, ball, 13);
         }
         AABB around = new AABB(ball, ball).inflate(size + 0.5);
         for (var it : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, around.inflate(0.4))) {
@@ -2508,18 +2611,16 @@ public final class ActiveSpell {
             }
             target = target.add(0, Math.sin(age * 0.05) * 0.15, 0);
         }
+        // on a ship the lamp rides along: it is kept where it hangs over the ship, not where that was in the world
+        if (lampKept != null && shipToWorld != null) lamp = shipToWorld.apply(lampKept);
         lamp = lamp == null ? home : lamp.add(target.subtract(lamp).scale(handheld ? 0.5 : 0.08));
+        lampKept = shipToPlot == null ? null : shipToPlot.apply(lamp);
         fxLength = 0;
         fxWidth = (float) Math.min(0.6, 0.25 + p.radius() * 0.1);
-        if (age % 2 == 0) level.sendParticles(Drawn.star(Sigil.LIGHT, 0.8f), lamp.x, lamp.y, lamp.z, 1, 0.12, 0.12, 0.12, 0.003);
-        if (age % 6 == 0) level.sendParticles(ParticleTypes.GLOW, lamp.x, lamp.y, lamp.z, 1, 0.2, 0.2, 0.2, 0.0);
+        if (age % 2 == 0) look(level, Drawn.star(Sigil.LIGHT, 0.8f), lamp.x, lamp.y, lamp.z, 1, 0.12, 0.12, 0.12, 0.003);
+        if (age % 6 == 0) look(level, ParticleTypes.GLOW, lamp.x, lamp.y, lamp.z, 1, 0.2, 0.2, 0.2, 0.0);
         if (age % 5 == 0) {
-            BlockPos at = BlockPos.containing(lamp);
-            if (!at.equals(lampLight)) {
-                clearTemp(level, lampLight);
-                lampLight = at;
-            }
-            placeTemp(level, at, light(Math.min(15, 10 + (int) (p.power() * 0.2))));
+            lampLight(level, lamp, Math.min(15, 10 + (int) (p.power() * 0.2)));
         }
     }
 
@@ -2695,7 +2796,7 @@ public final class ActiveSpell {
         fxWidth = height;
         if (age % 4 != 0 || step < 1 || step > length) return;
         BlockPos under = BlockPos.containing(p.origin().subtract(n.scale(0.5)));
-        BlockState mat = Earthworks.conjured(level.getBlockState(under), Blocks.PACKED_MUD.defaultBlockState());
+        BlockState mat = Earthworks.conjured(level.getBlockState(plotPos(under)), Blocks.PACKED_MUD.defaultBlockState());
         Vec3 base = p.origin().add(along.scale(step));
         boolean any = false;
         for (int j = 0; j < height; j++) {
@@ -2893,7 +2994,7 @@ public final class ActiveSpell {
         fxLength = (float) Math.min(front, reach);
         if (front > reach) return;
         Vec3[] b = basis(n);
-        BlockState ground = level.getBlockState(BlockPos.containing(o.subtract(n.scale(0.5))));
+        BlockState ground = level.getBlockState(plotPos(BlockPos.containing(o.subtract(n.scale(0.5)))));
         if (ground.isAir()) ground = Blocks.STONE.defaultBlockState();
         int steps = (int) Math.max(10, front * Math.PI * 2 / 0.8);
         for (int k = 0; k < steps; k++) {

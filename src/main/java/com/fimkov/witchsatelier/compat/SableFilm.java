@@ -29,4 +29,16 @@ public final class SableFilm {
         var pose = new dev.ryanhcode.sable.companion.math.Pose3d(ship.logicalPose());
         return pose::transformPositionInverse;
     }
+
+    /** Holds every ship at a steady {@code speed} (blocks a second), without turning. Call it each tick. */
+    public static void drift(ServerLevel level, Vec3 speed) {
+        var ships = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level);
+        if (ships == null) return;
+        for (var ship : ships.getAllSubLevels()) {
+            if (!(ship instanceof dev.ryanhcode.sable.sublevel.ServerSubLevel own)) continue;
+            var body = ships.physicsSystem().getPhysicsHandle(own);
+            body.addLinearAndAngularVelocity(new org.joml.Vector3d(speed.x, speed.y, speed.z).sub(body.getLinearVelocity(new org.joml.Vector3d())),
+                    body.getAngularVelocity(new org.joml.Vector3d()).negate());
+        }
+    }
 }

@@ -101,6 +101,8 @@ public final class GlyphService {
      * Scorching Gale and a reversed spell. The program's own MAGMA and SCORCH bits are WORN_FX's and WORN_SINKING's here.
      */
     public static final int FX_MAGMA = 1 << 22, FX_SCORCH = 1 << 23, FX_INVERTED = 1 << 24;
+    /** On a spell's fx: its glyph is all in invisible ink, so its circle shows only to its author with a pen in hand. */
+    public static final int FX_HIDDEN = 1 << 25;
     private static final int FX_CLEARED = SpellProgram.MAGMA | SpellProgram.SCORCH | SpellProgram.REGION_IN | SpellProgram.REGION_OUT
             | SpellProgram.REGION_SIDE | (7 << SpellProgram.REGION_OCTANT);
     /** On a spell's fx: it is a Pyreball, whose ball the client draws (in the Drawn style) round what it cooks. */
@@ -410,6 +412,18 @@ public final class GlyphService {
             if (plane.toWorld(s.u(0), s.v(0), 0).distanceTo(center) <= radius) gone.add(id);
         }
         removeStrokes(level, gone);
+    }
+
+    /** The ink whose first point {@code where} holds. */
+    public static List<Long> inkWhere(ServerLevel level, java.util.function.Predicate<Vec3> where) {
+        GlyphLevelData data = GlyphLevelData.get(level);
+        List<Long> found = new ArrayList<>();
+        for (long id : data.ids()) {
+            InkStroke s = data.get(id);
+            SurfacePlane plane = data.planeOf(id);
+            if (s != null && plane != null && s.size() > 0 && where.test(plane.toWorld(s.u(0), s.v(0), 0))) found.add(id);
+        }
+        return found;
     }
 
     public static void onBlocksRemoved(ServerLevel level, Collection<BlockPos> positions) {
@@ -1414,7 +1428,8 @@ public final class GlyphService {
                 || (p.form() == SpellProgram.Form.LIFT && ServerConfig.get(ServerConfig.HEEL_THRUST) == 0));
         int mods = (p.mods() & ~FX_CLEARED) | (p.has(SpellProgram.MAGMA) ? FX_MAGMA : 0) | (p.has(SpellProgram.SCORCH) ? FX_SCORCH : 0)
                 | (p.inverted() ? FX_INVERTED : 0) | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0)
-                | (s.pyre ? PYRE_FX : 0) | (hover ? WORN_HOVER : 0);
+                | (s.pyre ? PYRE_FX : 0) | (hover ? WORN_HOVER : 0)
+                | (s.hiddenInk(level) ? FX_HIDDEN : 0);
         // a spell in the hand or worn moves with its caster: its message goes every tick
         boolean moves = s.handheld || s.worn;
         fxTo(level, s, near, reach, moves, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),
@@ -1428,7 +1443,7 @@ public final class GlyphService {
             Vec3 ld = l.direction();
             fxTo(level, s, near, Math.max(96, len + 32), moves, new Payloads.SpellFx(-(s.id * 8 + k + 1), ElementLook.color(l.element(), l.centerSign()), fxForm(l),
                     s.handheld && !s.worn, s.caster == null ? InkStroke.NOBODY : s.caster, o.x, o.y, o.z, (float) n.x, (float) n.y, (float) n.z,
-                    (float) ld.x, (float) ld.y, (float) ld.z, (float) l.radius(), len, wid, ticksLeft, p.duration(), 0,
+                    (float) ld.x, (float) ld.y, (float) ld.z, (float) l.radius(), len, wid, ticksLeft, p.duration(), mods & FX_HIDDEN,
                     (byte) (k < s.layerStream.length ? s.layerStream[k] : 0)));
         }
     }

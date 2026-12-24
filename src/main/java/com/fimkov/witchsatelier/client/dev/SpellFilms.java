@@ -89,7 +89,11 @@ final class SpellFilms {
         if (ModList.get().isLoaded("sable")) {
             out.add(shipFilm());
             out.add(flyingShipFilm());
+            out.add(lampShipFilm());
         }
+        out.add(hiddenLamps("lamps_conjuring", InkType.CONJURING, false));
+        out.add(hiddenLamps("lamps_invisible", InkType.INVISIBLE, false));
+        out.add(hiddenLamps("lamps_invisible_pen", InkType.INVISIBLE, true));
         out.add(voidBasinFilm());
         out.add(bootsFilm());
         for (int look = 0; look < 4; look++) out.add(soleSealsFilm(look));
@@ -769,6 +773,52 @@ final class SpellFilms {
             if (t == CLOSE_AT + 13) report(l, "windowway");
         };
         return film("windowway", setup, during, 240);
+    }
+
+    /** Six Floatglow Lamps by night in one ink, seen by their author with a pen in hand or without. */
+    private static VisualCheck.Shot hiddenLamps(String name, InkType ink, boolean pen) {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, true);
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            net.minecraft.world.item.ItemStack held = net.minecraft.world.item.ItemStack.EMPTY;
+            if (pen) {
+                held = new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.INK_PEN.get());
+                com.fimkov.witchsatelier.item.InkPenItem.setLoaded(held, ink, com.fimkov.witchsatelier.item.InkPenItem.NIB_CAPACITY);
+            }
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, held);
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, net.minecraft.world.item.ItemStack.EMPTY);
+            for (int x : new int[]{-5, 0, 5}) for (int z : new int[]{-5, 0}) {
+                BlockPos at = B.offset(x, 0, z);
+                SurfacePlane floor = SurfacePlane.of(at, Direction.UP);
+                Glyph g = page(GlyphLibrary.byName("floatglow_lamp"), floor, floor.toUV(Vec3.atCenterOf(at).add(0, 0.5, 0)), 1.6, new Vec3(0, 0, -1));
+                GlyphService.inscribe(l, floor, g.open(), ink, p);
+                GlyphService.inscribe(l, floor, g.closer(), ink, p);
+            }
+        };
+        return new VisualCheck.Shot(name, 340, setup, new Vec3(0.5, 225.6, 9.0), 180, 24, false);
+    }
+
+    /** A Floatglow Lamp on a deck that sails off sideways by night, past a wall its light falls on. */
+    private static VisualCheck.Shot lampShipFilm() {
+        Glyph[] g = new Glyph[1];
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, true);
+            for (int x = -12; x <= 12; x++) for (int y = 1; y <= 8; y++) l.setBlock(B.offset(x, y, -5), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            for (int x = -9; x <= -5; x++) for (int z = -2; z <= 2; z++) l.setBlock(B.offset(x, 2, z), Blocks.SPRUCE_PLANKS.defaultBlockState(), 3);
+            var toPlot = SableFilm.assemble(l, B.offset(-9, 2, -2), B.offset(-5, 2, 2));
+            if (toPlot == null) return;
+            Vec3 top = toPlot.apply(new Vec3(B.getX() - 6.5, B.getY() + 3, B.getZ() + 0.5));
+            SurfacePlane plane = SurfacePlane.of(BlockPos.containing(top.x, top.y - 0.5, top.z), Direction.UP);
+            g[0] = page(GlyphLibrary.byName("floatglow_lamp"), plane, plane.toUV(top), 1.6, new Vec3(0, 0, -1));
+            GlyphService.inscribe(l, plane, g[0].open(), null);
+            GlyphService.inscribe(l, plane, g[0].closer(), null);
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            if (t == 30) report(l, "ship_lamp");
+            SableFilm.drift(l, new Vec3(t < 30 ? 0 : 1.6, 0.05, 0));
+        };
+        return new VisualCheck.Shot("film_ship_lamp", 10, setup, new Vec3(0.5, 226.5, 12.0), 180, 14, false, 200, during);
     }
 
     private static VisualCheck.Shot shipFilm() {

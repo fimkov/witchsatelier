@@ -31,7 +31,7 @@
   "item.witchsatelier.blood_ink": "Blood Ink",
   "item.witchsatelier.conjuring_ink.desc": "Woodcruor brewed with glowstone. Water washes it away.",
   "item.witchsatelier.waterproof_ink.desc": "Survives water and rain.",
-  "item.witchsatelier.invisible_ink.desc": "Only you can see what you draw with it.",
+  "item.witchsatelier.invisible_ink.desc": "Only you can see what you draw with it, and only with a pen or a rag in your hand. The circle and the motes of a glyph drawn in it stay hidden too; its spell still works.",
   "item.witchsatelier.lasting_ink.desc": "Its lines wear far more slowly: rain and passing feet take much longer to break a glyph drawn with it.",
   "item.witchsatelier.blood_ink.desc": "Forbidden. Three times the power, far less control.",
   "item.witchsatelier.ink.hint": "Pour into an inkwell · sneak + use plain conjuring ink to bleed into it",

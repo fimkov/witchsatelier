@@ -113,7 +113,9 @@ public final class GlowstonePath {
         // the ground the light falls on: under a floor glyph its own block, under any other straight down
         Vec3 from = origin.add(normal.scale(0.3));
         var hit = mc.level.clip(new ClipContext(from, from.add(0, -6, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
-        if (hit.getType() != HitResult.Type.BLOCK || hit.getDirection() != Direction.UP) {
+        // (a ship's blocks are kept far off, so its deck is not lit this way)
+        if (hit.getType() != HitResult.Type.BLOCK || hit.getDirection() != Direction.UP
+                || com.fimkov.witchsatelier.compat.Ships.onShip(mc.level, hit.getBlockPos())) {
             p.center = origin;
             p.tops = List.of();
             return;
