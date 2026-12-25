@@ -81,13 +81,13 @@ public class InkPenItem extends Item {
     }
 
     /**
-     * Pulls the vial off: the pen is left plain in the hand, and the vial goes to the other hand if it is free,
-     * else into the inventory, else to the ground. A soft cork pop.
+     * Pulls the vial off: the pen is left plain in the hand, and the vial, a tiny full inkwell, goes to the other hand if
+     * it is free (so the pen draws at once), else into the inventory, else to the ground. A soft cork pop.
      */
     public static void detach(Player player, ItemStack pen) {
         if (!inkAttached(pen)) return;
         pen.remove(ModComponents.INK_ATTACHED.get());
-        ItemStack ink = new ItemStack(ModItems.CONJURING_INK.get());
+        ItemStack ink = ModItems.INK_VIAL.get().full(InkType.CONJURING);
         InteractionHand other = player.getMainHandItem() == pen ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         if (player.getItemInHand(other).isEmpty()) player.setItemInHand(other, ink);
         else if (!player.getInventory().add(ink)) player.drop(ink, false);

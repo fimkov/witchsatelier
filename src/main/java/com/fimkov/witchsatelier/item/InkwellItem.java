@@ -1,6 +1,8 @@
 package com.fimkov.witchsatelier.item;
 
+import com.fimkov.witchsatelier.block.InkwellBlock;
 import com.fimkov.witchsatelier.block.InkwellBlockEntity;
+import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.ink.LoadedInk;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import net.minecraft.ChatFormatting;
@@ -23,6 +25,22 @@ public class InkwellItem extends BlockItem {
         super(block, props.stacksTo(1));
     }
 
+    /** The most ink this kind of well holds, in ink units. */
+    public int capacity() {
+        return getBlock() instanceof InkwellBlock well ? well.capacity() : InkwellBlockEntity.CAPACITY;
+    }
+
+    private static int capacity(ItemStack stack) {
+        return stack.getItem() instanceof InkwellItem well ? well.capacity() : InkwellBlockEntity.CAPACITY;
+    }
+
+    /** This well filled to the brim. */
+    public ItemStack full(InkType ink) {
+        ItemStack stack = new ItemStack(this);
+        setContents(stack, new LoadedInk(ink, capacity()));
+        return stack;
+    }
+
     public static LoadedInk contents(ItemStack stack) {
         return stack.get(ModComponents.INKWELL_INK.get());
     }
@@ -30,7 +48,7 @@ public class InkwellItem extends BlockItem {
     /** How full the well reads on its icon and model: 0 empty, then a third, two thirds, full; as the block's fill. */
     public static int fillLevel(ItemStack stack) {
         LoadedInk c = contents(stack);
-        return c == null ? 0 : com.fimkov.witchsatelier.block.InkwellBlock.fillFor(c.amount());
+        return c == null ? 0 : InkwellBlock.fillFor(c.amount(), capacity(stack));
     }
 
     public static void setContents(ItemStack stack, LoadedInk ink) {
@@ -44,8 +62,8 @@ public class InkwellItem extends BlockItem {
         LoadedInk c = contents(self);
         if (c != null && c.amount() > 0 && c.type() != bottle.ink) return false;
         int now = c == null ? 0 : c.amount();
-        if (now >= InkwellBlockEntity.CAPACITY) return false;
-        setContents(self, new LoadedInk(bottle.ink, Math.min(InkwellBlockEntity.CAPACITY, now + InkBottleItem.UNITS)));
+        if (now >= capacity()) return false;
+        setContents(self, new LoadedInk(bottle.ink, Math.min(capacity(), now + InkBottleItem.UNITS)));
         other.shrink(1);
         ItemStack glass = new ItemStack(Items.GLASS_BOTTLE);
         if (!player.getInventory().add(glass)) player.drop(glass, false);
@@ -61,7 +79,7 @@ public class InkwellItem extends BlockItem {
     @Override
     public int getBarWidth(ItemStack stack) {
         LoadedInk c = contents(stack);
-        return c == null ? 0 : Math.round(13f * c.amount() / InkwellBlockEntity.CAPACITY);
+        return c == null ? 0 : Math.round(13f * c.amount() / capacity());
     }
 
     @Override

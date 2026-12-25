@@ -27,7 +27,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class InkwellBlock extends BaseEntityBlock {
-    public static final MapCodec<InkwellBlock> CODEC = simpleCodec(InkwellBlock::new);
+    public static final MapCodec<? extends InkwellBlock> CODEC = simpleCodec(InkwellBlock::new);
     public static final IntegerProperty FILL = IntegerProperty.create("fill", 0, 3);
     public static final EnumProperty<InkType> INK = EnumProperty.create("ink", InkType.class);
     private static final VoxelShape SHAPE = Block.box(4, 0, 4, 12, 10, 12);
@@ -43,9 +43,15 @@ public class InkwellBlock extends BaseEntityBlock {
         if (!level.isClientSide && level.getBlockEntity(pos) instanceof InkwellBlockEntity well) well.refreshState();
     }
 
-    public static int fillFor(int amount) {
+    /** The most ink this well holds, in ink units. */
+    public int capacity() {
+        return InkwellBlockEntity.CAPACITY;
+    }
+
+    /** How full a well of that capacity reads: 0 empty, then a third, two thirds, full. */
+    public static int fillFor(int amount, int capacity) {
         if (amount <= 0) return 0;
-        return amount < InkwellBlockEntity.CAPACITY / 3 ? 1 : amount < InkwellBlockEntity.CAPACITY * 2 / 3 ? 2 : 3;
+        return amount < capacity / 3 ? 1 : amount < capacity * 2 / 3 ? 2 : 3;
     }
 
     @Override

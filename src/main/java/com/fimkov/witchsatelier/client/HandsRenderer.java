@@ -175,7 +175,7 @@ public final class HandsRenderer {
     private static void freeHand(PoseStack ps, MultiBufferSource buffers, int light, LocalPlayer player, HumanoidArm arm, PenDetach.Phase ph) {
         InteractionHand hand = arm == player.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         ItemStack held = player.getItemInHand(hand);
-        boolean carries = ph.fling() > 0 || ph.recoil() > 0 ? held.getItem() instanceof com.fimkov.witchsatelier.item.InkBottleItem : false;
+        boolean carries = ph.fling() > 0 || ph.recoil() > 0 ? held.getItem() instanceof InkwellItem : false;
         if (!held.isEmpty() && !carries) return; // a hand already full does not help: the pen hand does it alone
         float f = arm == HumanoidArm.RIGHT ? 1 : -1;
         float h = ph.hold(), fl = ph.fling();

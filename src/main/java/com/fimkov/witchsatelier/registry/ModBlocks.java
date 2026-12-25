@@ -7,6 +7,7 @@ import com.fimkov.witchsatelier.block.DrawingSheetBlockEntity;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
+import com.fimkov.witchsatelier.block.InkVialBlock;
 import com.fimkov.witchsatelier.block.InkwellBlock;
 import com.fimkov.witchsatelier.block.InkwellBlockEntity;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
@@ -57,8 +58,11 @@ public final class ModBlocks {
     public static final DeferredBlock<InkwellBlock> INKWELL = BLOCKS.registerBlock("inkwell", InkwellBlock::new,
             BlockBehaviour.Properties.of().strength(0.3f).sound(SoundType.GLASS).noOcclusion().pushReaction(PushReaction.DESTROY));
 
+    public static final DeferredBlock<InkVialBlock> INK_VIAL = BLOCKS.registerBlock("ink_vial", InkVialBlock::new,
+            BlockBehaviour.Properties.of().strength(0.2f).sound(SoundType.GLASS).noOcclusion().pushReaction(PushReaction.DESTROY));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<InkwellBlockEntity>> INKWELL_BE = BLOCK_ENTITIES.register("inkwell",
-            () -> BlockEntityType.Builder.of(InkwellBlockEntity::new, INKWELL.get()).build(null));
+            () -> BlockEntityType.Builder.of(InkwellBlockEntity::new, INKWELL.get(), INK_VIAL.get()).build(null));
 
 
     public static final DeferredBlock<WashingBarrelBlock> WASHING_BARREL = BLOCKS.registerBlock("washing_barrel",

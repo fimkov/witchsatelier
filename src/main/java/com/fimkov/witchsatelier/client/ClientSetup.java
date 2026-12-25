@@ -94,6 +94,11 @@ public final class ClientSetup {
     }
 
     /** The ink as the glass shows it: lit, not the deep pen colour, so a dark ink still reads as a body of colour. */
+    /** Ink through the Stranger's rose glass: conjuring ink shows plum, as in the first episode; other inks their own colour. */
+    static int vialTint(InkType t) {
+        return t == InkType.CONJURING ? 0xFF9E5298 : inkGlow(t);
+    }
+
     static int inkGlow(InkType t) {
         return switch (t) {
             case CONJURING -> 0xFF7656E0;
@@ -234,6 +239,9 @@ public final class ClientSetup {
         modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
                 (state, level, pos, tint) -> tint == 0 ? inkGlow(state.getValue(InkwellBlock.INK)) : -1,
                 ModBlocks.INKWELL.get()));
+        modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
+                (state, level, pos, tint) -> tint == 0 ? vialTint(state.getValue(InkwellBlock.INK)) : -1,
+                ModBlocks.INK_VIAL.get()));
         modBus.addListener(GapModel::colours);
         modBus.addListener(GapModel::wrap);
         modBus.addListener(InkwellModels::registerAdditional);
@@ -245,6 +253,10 @@ public final class ClientSetup {
             var c = InkwellItem.contents(stack);
             return c == null ? -1 : inkGlow(c.type());
         }, ModItems.INKWELL.get()));
+        modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
+            var c = tint == 0 ? InkwellItem.contents(stack) : null;
+            return c == null ? -1 : vialTint(c.type());
+        }, ModItems.INK_VIAL.get()));
 
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
             if (tint != 1) return -1;

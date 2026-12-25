@@ -59,6 +59,9 @@ public final class ModItems {
 
     public static final DeferredItem<InkwellItem> INKWELL = ITEMS.registerItem("inkwell",
             p -> new InkwellItem(ModBlocks.INKWELL.get(), p));
+    /** The round vial off the Stranger's pen, a tiny inkwell. */
+    public static final DeferredItem<InkwellItem> INK_VIAL = ITEMS.registerItem("ink_vial",
+            p -> new InkwellItem(ModBlocks.INK_VIAL.get(), p));
     public static final DeferredItem<BlockItem> SILVERWOOD_LOG = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_LOG);
     public static final DeferredItem<BlockItem> SILVERWOOD_LEAVES = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_LEAVES);
     public static final DeferredItem<BlockItem> SILVERWOOD_SAPLING = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_SAPLING);
@@ -171,6 +174,7 @@ public final class ModItems {
                 out.accept(VOID_BASIN.get());
                 out.accept(GLOWSTONE_PATH.get());
                 out.accept(INKWELL.get());
+                out.accept(INK_VIAL.get().full(InkType.CONJURING));
                 out.accept(APPRENTICE_HAT.get());
                 out.accept(WITCH_HAT.get());
                 out.accept(SILVERWOOD_SAPLING.get());

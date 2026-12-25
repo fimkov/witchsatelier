@@ -26,7 +26,25 @@
           }
         ]
       }
+    },
+    "vial": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "witchsatelier:ink_vial"
+            ]
+          }
+        ]
+      }
     }
   },
+  "requirements": [
+    [
+      "got",
+      "vial"
+    ]
+  ],
   "parent": "witchsatelier:witch/woodcruor"
 }
