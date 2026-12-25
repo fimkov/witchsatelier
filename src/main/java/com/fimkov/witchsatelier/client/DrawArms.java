@@ -8,7 +8,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
@@ -178,30 +177,14 @@ final class DrawArms {
             pole.sub(new Vector3f(d).mul(pole.dot(d))).normalize();
             elbow = new Vector3f(s).add(new Vector3f(d).mul(along)).add(pole.mul(out));
         }
-        float opacity = (ink == null ? 1 : ink.opacity(hand, elbow, s, g.guiWidth(), g.guiHeight(), dt))
-                * com.fimkov.witchsatelier.config.ClientConfig.handOpacity();
-        boolean fading = opacity < 0.999f;
-        MultiBufferSource buffers = g.bufferSource();
-        if (fading) {
-            RenderType translucent = RenderType.entityTranslucentCull(p.getSkin().texture());
-            buffers = type -> g.bufferSource().getBuffer(translucent);
-            RenderSystem.setShaderColor(1, 1, 1, opacity);
-        }
-        try {
-            PoseStack ps = new PoseStack();
-            // The upper arm reaches the shoulder from beneath the forearm at the elbow.
-            float reach = s.distance(elbow) + 0.04f;
-            upperArm(ps, buffers, p, side, s, elbow, reach / BONE);
-            BookHands.arm(ps, buffers, 0xF000F0, p, side, hand, elbow, roll);
-        } finally {
-            if (fading) {
-                try {
-                    g.bufferSource().endBatch();
-                } finally {
-                    RenderSystem.setShaderColor(1, 1, 1, 1);
-                }
-            }
-        }
+        float fade = ink == null ? 0 : ink.fade(hand, elbow, s, g.guiWidth(), g.guiHeight(), dt);
+        MultiBufferSource buffers = HandFade.over(g.bufferSource(), p, hand, fade, com.fimkov.witchsatelier.config.ClientConfig.handOpacity());
+        PoseStack ps = new PoseStack();
+        // The upper arm reaches the shoulder from beneath the forearm at the elbow.
+        float reach = s.distance(elbow) + 0.04f;
+        upperArm(ps, buffers, p, side, s, elbow, reach / BONE);
+        BookHands.arm(ps, buffers, 0xF000F0, p, side, hand, elbow, roll);
+        g.bufferSource().endBatch();
     }
 
     /** {@link BookHands#arm}, drawn {@code stretch} times as long, its hand end at {@code end}, coming from {@code from}. */
@@ -233,7 +216,7 @@ final class DrawArms {
 
         private final List<Stroke> strokes = new ArrayList<>();
         private float x, y, scaleX, scaleY;
-        private float alpha = 1;
+        private float fade, clearFor;
 
         void startFrame(Matrix4f pose, float cx, float cy, float r) {
             strokes.clear();
@@ -247,20 +230,22 @@ final class DrawArms {
             if (count > 0) strokes.add(new Stroke(points, count));
         }
 
-        float opacity(Vector3f hand, Vector3f elbow, Vector3f shoulder, int w, int h, float dt) {
+        /** How see-through the arm is, 0 to 1: at once when it comes over ink, and back only once it has been clear of it a while. */
+        float fade(Vector3f hand, Vector3f elbow, Vector3f shoulder, int w, int h, float dt) {
             boolean covered = false;
             if (!strokes.isEmpty()) {
                 Vector2f tip = screen(hand, w, h);
                 Vector2f joint = screen(elbow, w, h);
                 Vector2f root = screen(shoulder, w, h);
-                // Half the sleeve width at the hand, projected with the same perspective as the arm.
-                float radius = 0.085f * h / (2 * TAN * Math.max(0.1f, -hand.z));
+                // the sleeve's width at the hand and a little over, projected with the same perspective as the arm
+                float radius = 0.11f * h / (2 * TAN * Math.max(0.1f, -hand.z));
                 covered = covers(tip, joint, radius) || covers(joint, root, radius);
             }
-            float target = covered ? 0.24f : 1f;
-            alpha += (target - alpha) * (1 - (float) Math.exp(-dt * (covered ? 18 : 10)));
-            if (!covered && alpha > 0.995f) alpha = 1;
-            return alpha;
+            clearFor = covered ? 0 : clearFor + dt;
+            boolean show = covered || fade > 0 && clearFor < 0.6f;
+            fade += ((show ? 1 : 0) - fade) * (1 - (float) Math.exp(-dt * (show ? 14 : 5)));
+            if (!show && fade < 0.004f) fade = 0;
+            return fade;
         }
 
         private boolean covers(Vector2f a, Vector2f b, float radius) {
