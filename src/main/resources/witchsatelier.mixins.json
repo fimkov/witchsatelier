@@ -9,6 +9,7 @@
     "ServerGamePacketListenerAccess",
     "ServerGamePacketListenerMixin",
     "ServerChunkCacheMixin",
+    "ChunkMapMixin",
     "PlayerReachMixin",
     "ServerPlayerGameModeMixin",
     "LivingEntityBlowMixin",
