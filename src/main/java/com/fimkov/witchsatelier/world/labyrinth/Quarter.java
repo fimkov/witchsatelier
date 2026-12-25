@@ -7,14 +7,14 @@ package com.fimkov.witchsatelier.world.labyrinth;
 enum Quarter {
     //      level low  bar  comm slim tall  lane covered
     SUNKEN(0, 30, 12, 34, 16, 8, 2, 0.55, "polished_deepslate", "smooth_stone", "deepslate", "polished_deepslate", "deepslate", "deepslate", "polished_deepslate"),
-    COURT(1, 62, 18, 16, 4, 0, 3, 0.1, "polished_tuff", "smooth_stone", "polished_andesite", "polished_andesite", "tuff", "polished_tuff", "tuff"),
+    COURT(1, 62, 18, 16, 4, 0, 3, 0.1, "polished_tuff", "smooth_stone", "andesite", "polished_andesite", "tuff", "polished_tuff", "tuff"),
     OLD(1, 26, 4, 34, 34, 2, 2, 0.45, "tuff", "smooth_stone", "andesite", "tuff", "tuff", "tuff", "tuff_bricks"),
     ROWS(2, 34, 46, 14, 4, 2, 3, 0.15, "stone", "smooth_stone", "andesite", "andesite", "stone", "stone", "andesite"),
     MIDDLE(2, 34, 12, 40, 10, 4, 3, 0.25, "polished_tuff", "smooth_stone", "andesite", "polished_tuff", "polished_tuff", "polished_tuff", "tuff"),
-    HALLS(2, 30, 22, 36, 4, 8, 3, 0.25, "andesite", "smooth_stone", "polished_andesite", "andesite", "stone", "andesite", "cyan_terracotta"),
+    HALLS(2, 30, 22, 36, 4, 8, 3, 0.25, "andesite", "smooth_stone", "stone", "andesite", "stone", "andesite", "cyan_terracotta"),
     TALL(3, 14, 8, 36, 14, 28, 2, 0.35, "cyan_terracotta", "smooth_stone", "stone", "stone", "polished_tuff", "cyan_terracotta", "polished_tuff"),
     FOOT(3, 24, 8, 44, 20, 4, 2, 0.35, "stone", "smooth_stone", "stone", "stone", "stone", "stone", "polished_tuff"),
-    UPPER(4, 40, 26, 24, 4, 6, 3, 0.1, "stone", "clay", "polished_andesite", "stone", "stone", "stone", "andesite");
+    UPPER(4, 40, 26, 24, 4, 6, 3, 0.1, "stone", "andesite", "andesite", "stone", "stone", "stone", "andesite");
 
     /** The terrace it stands on, 0 the lowest. */
     final int level;

@@ -264,6 +264,8 @@ final class CityHouses {
         s.box(h.x0, h.floor, h.z0, h.x1, h.roof - 2, h.z1, wall);
         s.box(h.x0 + 1, h.floor, h.z0 + 1, h.x1 - 1, h.roof - 2, h.z1 - 1, AIR);
         s.box(h.x0, h.roof - 1, h.z0, h.x1, h.roof - 1, h.z1, roof);
+        // plain within its rim: laid with slabs all over it would look tiled
+        s.box(h.x0 + 1, h.roof - 1, h.z0 + 1, h.x1 - 1, h.roof - 1, h.z1 - 1, of("andesite"));
         if (h.floor - 1 >= 28) s.box(h.x0 + 1, h.floor - 1, h.z0 + 1, h.x1 - 1, h.floor - 1, h.z1 - 1, floor);
         if (!h.open) { crown(h); return; }
         for (int k = 1; k < h.storeys; k++) s.box(h.x0 + 1, h.storey(k) - 1, h.z0 + 1, h.x1 - 1, h.storey(k) - 1, h.z1 - 1, floor);

@@ -93,7 +93,7 @@ public final class LabyrinthAir {
             float s = sky / 15f, b = block / 15f;
             s = (float) Math.pow(s, 2.1);
             b = b / (3.2f - 2.2f * b) * (0.93f + 0.05f * redFlicker);
-            out.set(Mth.lerp(s, 0.050f, 0.72f), Mth.lerp(s, 0.066f, 0.82f), Mth.lerp(s, 0.105f, 0.94f));
+            out.set(Mth.lerp(s, 0.080f, 0.72f), Mth.lerp(s, 0.100f, 0.82f), Mth.lerp(s, 0.150f, 0.94f));
             out.add(b * 0.98f, b * 0.70f, b * 0.42f);
         }
     }
@@ -142,14 +142,14 @@ public final class LabyrinthAir {
             float[] s = shafts.get(i);
             Vec3 foot = new Vec3(s[0], s[1], s[2]).subtract(eye), top = new Vec3(s[3], s[4], s[5]).subtract(eye);
             if (foot.lengthSqr() > 300 * 300) continue;
-            beam(bb, m, foot, top, s[6], s[7], 0.15f * s[8], 0);
+            beam(bb, m, foot, top, s[6], s[7], 0.24f * s[8], 0);
             // within it narrower ones, each breathing for itself
             Vec3 axis = top.subtract(foot).normalize(), a = axis.cross(new Vec3(0, 0, 1)).normalize(), b = axis.cross(a);
             for (int k = 0; k < 5; k++) {
                 double way = hash(i, k) * Math.PI * 2, off = Math.sqrt(hash(i, k + 9)) * 0.62, breath = 0.55 + 0.45 * Math.sin(time * (0.13 + 0.09 * hash(i, k + 17)) + k * 2.1);
                 Vec3 to = a.scale(Math.cos(way) * off).add(b.scale(Math.sin(way) * off));
                 float wide = (float) (0.16 + 0.2 * hash(i, k + 25));
-                beam(bb, m, foot.add(to.scale(s[6])), top.add(to.scale(s[7])), s[6] * wide, s[7] * wide, (float) (0.17 * s[8] * breath), 1);
+                beam(bb, m, foot.add(to.scale(s[6])), top.add(to.scale(s[7])), s[6] * wide, s[7] * wide, (float) (0.25 * s[8] * breath), 1);
             }
             if (foot.lengthSqr() < 90 * 90) dust(bb, m, foot, top, a, b, s, i, time);
         }

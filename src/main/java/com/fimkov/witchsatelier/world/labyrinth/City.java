@@ -568,10 +568,10 @@ final class City {
         feet.add(new int[]{(court[0] + court[2]) / 2 + between(-6, 6), (court[1] + court[3]) / 2 + between(-6, 6)});
         feet.add(new int[]{flights.x(27, 22), flights.z(27, 22)});
         feet.add(new int[]{spellFrame.x(8, -6), spellFrame.z(8, -6)});
-        int most = between(8, 10);
+        int most = between(12, 14);
         for (int t = 0; t < 300 && feet.size() < most; t++) {
             int x = between(M + 14, E - 15), z = between(M + 14, E - 15);
-            if (feet.stream().allMatch(f -> Math.hypot(f[0] - x, f[1] - z) > 55)) feet.add(new int[]{x, z});
+            if (feet.stream().allMatch(f -> Math.hypot(f[0] - x, f[1] - z) > 42)) feet.add(new int[]{x, z});
         }
         // the light falls the same way everywhere, give or take
         double main = rnd.nextDouble() * Math.PI * 2;
@@ -591,7 +591,7 @@ final class City {
                     s.set(x, Math.min(top + 6, 157), z, CityBlocks.GLEAM);
                 }
             }
-            shafts.add(new LabyrinthPlan.Shaft(f[0] + 0.5f, y, f[1] + 0.5f, tx + 0.5f, top + 5, tz + 0.5f, between(5, 9), 2.5f + rnd.nextFloat(), 0.6f + rnd.nextFloat() * 0.4f));
+            shafts.add(new LabyrinthPlan.Shaft(f[0] + 0.5f, y, f[1] + 0.5f, tx + 0.5f, top + 5, tz + 0.5f, between(6, 11), 2.5f + rnd.nextFloat(), 0.6f + rnd.nextFloat() * 0.4f));
         }
     }
 

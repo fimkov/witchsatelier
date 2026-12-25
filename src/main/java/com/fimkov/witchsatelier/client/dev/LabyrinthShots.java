@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.client.dev;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.registry.ModEntities;
+import com.fimkov.witchsatelier.world.labyrinth.CityBlocks;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan.Spot;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
@@ -45,6 +46,8 @@ final class LabyrinthShots {
             still(out, cell, "corner", p -> new View(new Vec3(34, 104, 34), new Vec3(150, 46, 150)));
             still(out, cell, "high", p -> new View(new Vec3(250, 118, 40), new Vec3(130, 44, 150)));
             still(out, cell, "court", p -> new View(at(p.bed).add(-17, 2.6, -17), at(p.bed).add(8, 7, 8)));
+            still(out, cell, "stairs", p -> { Vec3 f = at(p.stairsFoot), up = at(p.stairsTop).subtract(f); return new View(f.add(up.multiply(0.02, 0, 0.02)).add(0, 2.2, 0), f.add(up.scale(0.8)).add(0, 1, 0)); });
+            still(out, cell, "terrace", p -> { Vec3 f = at(p.stairsTop); return new View(f.add(0, 3.2, 0), at(p.bed).add(0, 9, 0)); });
             still(out, cell, "face", p -> new View(new Vec3(p.face.x() + 0.5 + DX[p.face.side()] * 21 + DZ[p.face.side()] * 7, p.face.y() + 2, p.face.z() + 0.5 + DZ[p.face.side()] * 21 + DX[p.face.side()] * 7), new Vec3(p.face.x() + 0.5, p.face.y(), p.face.z() + 0.5)));
             still(out, cell, "gate", p -> { var g = p.gates.get(cell % 4); return new View(new Vec3(g.x() + 0.5 + DX[g.side()] * 27 + DZ[g.side()] * 3, g.y() + 2, g.z() + 0.5 + DZ[g.side()] * 27 + DX[g.side()] * 3), new Vec3(g.x() + 0.5, g.y() + 9, g.z() + 0.5)); });
             for (int s = 0; s < 5; s++) {
@@ -77,18 +80,44 @@ final class LabyrinthShots {
 
     private static View food(LabyrinthPlan p, LabyrinthPlan.Scene scene) {
         for (var f : p.food) if (f.scene() == scene) {
-            Vec3 mid = Vec3.ZERO;
-            int n = 0;
-            for (var h : p.held) if (Math.abs(h.x() - f.at().x()) + Math.abs(h.z() - f.at().z()) < 6 && Math.abs(h.y() - f.at().y()) < 5) { mid = mid.add(h.x() + 0.5, h.y() + 0.5, h.z() + 0.5); n++; }
-            for (var h : p.laid) if (Math.abs(h.x() - f.at().x()) + Math.abs(h.z() - f.at().z()) < 6 && Math.abs(h.y() - f.at().y()) < 5) { mid = mid.add(h.x() + 0.5, h.y(), h.z() + 0.5); n++; }
-            Vec3 eye = at(f.at()).add(0, 1.62, 0);
-            return new View(eye, n == 0 ? eye.add(2, -1.5, 2) : mid.scale(1.0 / n));
+            Spot thing = f.at();
+            double near = 99;
+            List<Spot> things = new ArrayList<>();
+            for (var h : p.held) things.add(new Spot(h.x(), h.y(), h.z()));
+            for (var h : p.laid) things.add(new Spot(h.x(), h.y(), h.z()));
+            for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++) for (int y = -3; y <= 3; y++)
+                if (CityBlocks.names().get(p.at(f.at().x() + x, f.at().y() + y, f.at().z() + z)).contains("berries")) things.add(new Spot(f.at().x() + x, f.at().y() + y, f.at().z() + z));
+            for (Spot h : things) {
+                double d = at(h).distanceTo(at(f.at()));
+                if (d < near) { near = d; thing = h; }
+            }
+            return looksAt(p, thing);
         }
         return new View(new Vec3(144, 90, 144), new Vec3(144, 40, 150));
     }
 
+    /** From wherever somebody on foot sees that place best: some way off and nothing between. */
+    private static View looksAt(LabyrinthPlan p, Spot thing) {
+        Vec3 to = at(thing).add(0, 0.6, 0), eye = to.add(0, 1, 0.1);
+        double best = 0;
+        for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) for (int y = -2; y <= 3; y++) {
+            Spot s = new Spot(thing.x() + x, thing.y() + y, thing.z() + z);
+            if (!p.walked(s)) continue;
+            Vec3 from = at(s).add(0, 1.62, 0);
+            double d = from.distanceTo(to), how = d > 5.5 ? 11 - d : d;
+            if (how <= best) continue;
+            boolean clear = true;
+            for (double q = 0; q < d - 0.9 && clear; q += 0.1) {
+                Vec3 v = from.lerp(to, q / d);
+                clear = p.at((int) v.x, (int) v.y, (int) v.z) == CityBlocks.AIR;
+            }
+            if (clear) { best = how; eye = from; }
+        }
+        return new View(eye, to);
+    }
+
     private static View room(LabyrinthPlan p, Spot s) {
-        return new View(at(s).add(0, 1.62, 0), new Vec3((s.x() / 4) * 4 + 6, s.y() + 1, s.z() + 5));
+        return looksAt(p, s);
     }
 
     private static void still(List<VisualCheck.Shot> out, int cell, String name, Pick pick) {
@@ -160,12 +189,16 @@ final class LabyrinthShots {
                 if (run.get(i).x() != run.get(i + 1).x() || run.get(i).z() != run.get(i + 1).z()) way.add(new Vec3(half.x, Math.max(run.get(i).y(), run.get(i + 1).y()) + 4.5, half.z));
             }
         }
-        way.add(corner.add(at(p.bed)).add(0, 9, 0));
+        way.add(corner.add(at(p.bed)).add(-13, 11, -13));
         Vec3 face = corner.add(p.face.x() + 0.5, p.face.y(), p.face.z() + 0.5);
         Vec3 out = new Vec3(DX[p.face.side()], 0, DZ[p.face.side()]);
         way.add(corner.add(at(p.bed)).lerp(face, 0.5).add(0, 44, 0));
         way.add(face.add(out.scale(34)).add(0, 12, 0));
         way.add(face.add(out.scale(15)));
+        for (int i = 0; i + 1 < way.size(); i++) if (!clear(p, corner, way.get(i), way.get(i + 1))) {
+            Vec3 round = round(p, corner, way.get(i), way.get(i + 1));
+            if (round != null) way.add(++i, round);
+        }
         for (int i = 0; i < way.size(); i++) see.add(i < way.size() - 3 ? way.get(i + 1).add(0, i < 2 ? -34 : 0, 0) : face);
         path = way;
         looks = see;
@@ -175,6 +208,29 @@ final class LabyrinthShots {
         if (dragon != null) dragon.discard();
         wake(lab, p, corner);
         WitchsAtelier.LOGGER.info("[visualcheck] labyrinth flight over {} points", way.size());
+    }
+
+    /** Whether the camera gets from one place to the other with some room about it. */
+    private static boolean clear(LabyrinthPlan p, Vec3 corner, Vec3 a, Vec3 b) {
+        double far = a.distanceTo(b);
+        for (double s = 0; s <= far; s += 0.7) {
+            Vec3 v = a.lerp(b, s / far).subtract(corner);
+            for (int x = -2; x <= 2; x += 2) for (int y = -1; y <= 1; y++) for (int z = -2; z <= 2; z += 2)
+                if (p.at((int) v.x + x, (int) v.y + y, (int) v.z + z) != CityBlocks.AIR) return false;
+        }
+        return true;
+    }
+
+    /** The place nearest to the middle from which both are to be reached, or null. */
+    private static Vec3 round(LabyrinthPlan p, Vec3 corner, Vec3 a, Vec3 b) {
+        var rnd = net.minecraft.util.RandomSource.create(3);
+        Vec3 mid = a.lerp(b, 0.5), best = null;
+        for (int t = 0; t < 4000; t++) {
+            Vec3 v = mid.add((rnd.nextDouble() - 0.5) * 80, rnd.nextDouble() * 30 - 5, (rnd.nextDouble() - 0.5) * 80), in = v.subtract(corner);
+            if (in.x < 20 || in.z < 20 || in.x > 268 || in.z > 268 || in.y > 122) continue;
+            if ((best == null || v.distanceTo(mid) < best.distanceTo(mid)) && clear(p, corner, a, v) && clear(p, corner, v, b)) best = v;
+        }
+        return best;
     }
 
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int t) {

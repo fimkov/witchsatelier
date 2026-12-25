@@ -92,6 +92,8 @@ public final class LabyrinthPlan {
     public final List<Held> held;
     public final List<Laid> laid;
     public final List<Shaft> shafts;
+    /** The great stairs: a place before their foot in the middle, and one on the landing they lead up to. */
+    public final Spot stairsFoot, stairsTop;
     /** The middle lines of the wide streets, corner by corner; the first is the ring round the city and ends where it begins. */
     public final List<List<Spot>> streets;
     /** The name of the quarter in each ninth, for the log. */
@@ -115,6 +117,8 @@ public final class LabyrinthPlan {
         gates = List.copyOf(city.gates);
         face = city.face;
         shafts = List.copyOf(city.shafts);
+        stairsFoot = new Spot(city.flights.x(17, 2), city.stairsLow, city.flights.z(17, 2));
+        stairsTop = new Spot(city.flights.x(17, 33), city.stairsLow + 12, city.flights.z(17, 33));
         court = city.court;
         tower = new int[]{city.spellTower.x0, city.spellTower.z0, city.spellTower.x1, city.spellTower.z1};
         bed = new Spot((court[0] + court[2]) / 2, Quarter.COURT.height(), (court[1] + court[3]) / 2);
