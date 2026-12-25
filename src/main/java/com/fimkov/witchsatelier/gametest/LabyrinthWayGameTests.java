@@ -408,7 +408,7 @@ public final class LabyrinthWayGameTests {
         }).thenWaitUntil(() -> {
             Vec3 to = LabyrinthLives.spellAt(lab(h), q[0].position()).subtract(q[0].position());
             float want = (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90;
-            if (q[0].act() != BrushbuddyEntity.Act.SNIFF || Math.abs(net.minecraft.util.Mth.wrapDegrees(q[0].getYRot() - want)) > 15) h.fail("it has not turned its nose to the tower yet");
+            if (q[0].act() != BrushbuddyEntity.Act.SNIFF || Math.abs(net.minecraft.util.Mth.wrapDegrees(q[0].getYRot() - want)) > 15) h.fail("it has not turned its nose to the tower yet: " + q[0].act() + " " + q[0].getYRot() + " for " + want + ", lived " + q[0].tickCount + ", on ground " + q[0].onGround() + ", " + q[0].distanceTo(p) + " from her, removed " + q[0].getRemovalReason() + ", at " + q[0].position() + ", chunk ticks " + lab(h).isPositionEntityTicking(q[0].blockPosition()));
         }).thenExecute(v::done).thenSucceed();
     }
 

@@ -167,7 +167,9 @@ final class BrushbuddyGoals {
             q.setYRot(yaw);
             q.setYBodyRot(yaw);
             q.setYHeadRot(yaw);
-            if (++t == 12) {
+            // the sniff takes over from here, so the nose has to be round first
+            if (++t >= 12 && Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - want)) < 1) {
+                t = 60;
                 q.act(Act.SNIFF);
                 q.sound(ModSounds.BRUSHBUDDY_SNIFF.get(), 0.5f);
             }
