@@ -163,11 +163,16 @@ public final class LabyrinthWayGameTests {
         }
     }
 
-    /** One step on into the wall, as far as the wall lets her. */
+    /** One step on into the wall, as far as the wall lets her, and the word of her client that she walks on. */
     private static void step(ServerPlayer p, ArchWall wall) {
         if (p.level().dimension() == LabyrinthDragonEntity.LABYRINTH && wall.floor().distSqr(p.blockPosition()) > 400) return;
         Vec3 to = wall.before(0.31), by = to.subtract(p.position());
         if (by.length() > 0.02) p.setPos(p.position().add(by.scale(Math.min(1, 0.2 / by.length()))));
+        presses(p, wall);
+    }
+
+    private static void presses(ServerPlayer p, ArchWall wall) {
+        for (Passages.Passage one : Passages.in(p.serverLevel())) if (one.wall.equals(wall)) Passages.push(p, one.id);
     }
 
     private static boolean inside(ServerPlayer p) {
@@ -276,7 +281,7 @@ public final class LabyrinthWayGameTests {
         int[] hits = {0}, looked = {0}, ran = {0};
         Vec3[] was = {s.position()};
         List<Vec3> trail = new ArrayList<>();
-        boolean[] ready = {false};
+        boolean[] ready = {false}, met = {false};
         h.onEachTick(() -> {
             if (inside(now(h, p)) || !(ready[0] |= ready(s))) return;
             if (s.isAlive()) {
@@ -287,19 +292,21 @@ public final class LabyrinthWayGameTests {
                     least[0] = Math.min(least[0], d);
                     most[0] = Math.max(most[0], d);
                     fast[0] = Math.max(fast[0], s.position().subtract(was[0]).horizontalDistance());
-                    if (Math.abs(net.minecraft.util.Mth.wrapDegrees(s.getYHeadRot() - s.yBodyRot)) > 40) looked[0]++;
+                    if (s.over() != 0) looked[0]++;
                     if (ran[0] % 30 == 0 && s.hurt(h.getLevel().damageSources().playerAttack(p), 100)) hits[0]++;
                 }
                 was[0] = s.position();
                 if (trail.isEmpty() || trail.get(trail.size() - 1).distanceTo(s.position()) > 0.5) trail.add(s.position());
             }
+            met[0] |= s.runPhase() == StrangerRun.Phase.MEET;
             // she runs after him the way he went, as fast as somebody sprinting and leaping
-            if (s.runPhase() != StrangerRun.Phase.LOOK || !s.isAlive()) {
+            if (s.runPhase().ordinal() > StrangerRun.Phase.MEET.ordinal() || !s.isAlive()) {
                 Vec3 to = trail.isEmpty() ? wall.before(0.31) : trail.get(0);
                 if (!s.isAlive() && trail.size() <= 1) to = wall.before(0.31);
                 Vec3 by = to.subtract(p.position());
                 if (by.length() < 0.6 && !trail.isEmpty()) trail.remove(0);
                 if (by.length() > 0.01) p.setPos(p.position().add(by.scale(Math.min(1, 0.29 / by.length()))));
+                presses(p, wall);
             }
         });
         h.startSequence().thenWaitUntil(() -> { if (!inside(now(h, p))) h.fail("she is not in the labyrinth: he " + s.runPhase() + " " + h.relativeVec(s.position()) + ", she " + h.relativeVec(p.position())); }).thenExecute(() -> {
@@ -313,6 +320,7 @@ public final class LabyrinthWayGameTests {
             if (least[0] < 1.5) h.fail("he let himself be caught: " + least[0]);
             if (most[0] > 24) h.fail("he ran out of sight: " + most[0]);
             if (looked[0] < 5) h.fail("he never looked back");
+            if (!met[0]) h.fail("he did not hold her eye before he ran");
         }).thenIdle(20).thenExecute(() -> { out(h, p); if (!before.equals(all(h))) h.fail("the passage left something"); }).thenSucceed();
     }
 
@@ -339,6 +347,93 @@ public final class LabyrinthWayGameTests {
             if (!before.equals(all(h))) h.fail("something was changed");
             if (!here || lately || lives(h).all().size() != lives) h.fail("something happened to her who stayed: " + here + " " + lately);
             if (!Passages.in(h.getLevel()).isEmpty()) h.fail("a passage opened for nobody");
+        }).thenSucceed();
+    }
+
+    private interface Gone { void go(ServerPlayer p); }
+
+    /** She is suddenly no longer there while he runs, or while he draws: he goes his way, and his arch shuts by itself. */
+    private static void without(GameTestHelper h, StrangerRun.Phase when, Gone how) {
+        houses(h);
+        ArchWall wall = new ArchWall(h.absolutePos(new BlockPos(22, 1, 25)), Direction.SOUTH);
+        ServerPlayer p = player(h, h.absoluteVec(new Vec3(8.5, 1, 33.5)));
+        List<BlockState> before = all(h);
+        StrangerEntity s = stands(h, p, new Vec3(16.5, 1, 40.5), wall);
+        Cell[] cell = {null};
+        h.startSequence().thenWaitUntil(() -> { if (!ready(s)) h.fail("no labyrinth is ready yet"); })
+                .thenExecute(() -> s.hurt(h.getLevel().damageSources().playerAttack(p), 1)).thenWaitUntil(() -> {
+            if (!s.isAlive()) h.fail("he is gone already");
+            if (s.runPhase() != when || when == StrangerRun.Phase.DRAW && s.run().passage() == null) h.fail("he is not so far: " + s.runPhase());
+        }).thenExecute(() -> {
+            for (var one : Passages.in(h.getLevel())) cell[0] = one.leadsTo();
+            how.go(p);
+        }).thenWaitUntil(() -> { if (s.isAlive()) h.fail("he is still there, " + s.runPhase()); })
+                .thenWaitUntil(() -> { if (!Passages.in(h.getLevel()).isEmpty()) h.fail("his arch is still there"); }).thenExecute(() -> {
+            out(h, p);
+            if (!before.equals(all(h))) h.fail("something was changed");
+            LabyrinthLives.Ready next = lives(h).ready(server(h));
+            lives(h).release(next);
+            if (cell[0] != null && !cell[0].equals(next.cell)) h.fail("the labyrinth nobody went into is wasted: " + cell[0] + ", next is " + next.cell);
+        }).thenSucceed();
+    }
+
+    private static void dies(ServerPlayer p) {
+        p.setInvulnerable(false);
+        p.die(p.damageSources().generic());
+        p.setHealth(0);
+    }
+
+    @GameTest(template = TOWN, batch = "labyrinth_way_quits", timeoutTicks = 24000, skyAccess = true)
+    public static void sheQuitsWhileHeDraws(GameTestHelper h) {
+        without(h, StrangerRun.Phase.DRAW, p -> out(h, p));
+    }
+
+    @GameTest(template = TOWN, batch = "labyrinth_way_quits_early", timeoutTicks = 24000, skyAccess = true)
+    public static void sheQuitsWhileHeRuns(GameTestHelper h) {
+        without(h, StrangerRun.Phase.RUN, p -> out(h, p));
+    }
+
+    @GameTest(template = TOWN, batch = "labyrinth_way_dies", timeoutTicks = 24000, skyAccess = true)
+    public static void sheDiesWhileHeDraws(GameTestHelper h) {
+        without(h, StrangerRun.Phase.DRAW, LabyrinthWayGameTests::dies);
+    }
+
+    @GameTest(template = TOWN, batch = "labyrinth_way_elsewhere", timeoutTicks = 24000, skyAccess = true)
+    public static void sheIsInAnotherWorldWhileHeDraws(GameTestHelper h) {
+        without(h, StrangerRun.Phase.DRAW, p -> p.teleportTo(server(h).getLevel(Level.END), 0.5, 80, 0.5, 0, 0));
+    }
+
+    @GameTest(template = TOWN, batch = "labyrinth_way_far", timeoutTicks = 24000, skyAccess = true)
+    public static void sheIsFarAwayWhileHeRuns(GameTestHelper h) {
+        without(h, StrangerRun.Phase.RUN, p -> p.setPos(p.getX() + 3000, p.getY() + 60, p.getZ()));
+    }
+
+    /** She never turns round to him: he goes again, and the night is not used up. */
+    @GameTest(template = TOWN, batch = "labyrinth_way_unnoticed", timeoutTicks = 4000, skyAccess = true)
+    public static void unnoticedHeMayComeAgain(GameTestHelper h) {
+        houses(h);
+        ServerPlayer p = player(h, h.absoluteVec(new Vec3(12.5, 1, 27.5)));
+        List<BlockState> before = all(h);
+        long night = Math.floorDiv(h.getLevel().getDayTime(), 24000L);
+        StrangerEntity s = StrangerRun.appear(p);
+        if (s == null) h.fail("he found no place");
+        Vec3[] at = {s.position()};
+        int[] moved = {0};
+        h.onEachTick(() -> {
+            if (s.isAlive() && s.position().distanceTo(at[0]) > 1) moved[0]++;
+            at[0] = s.position();
+            // away from him, wherever he is
+            Vec3 to = p.getEyePosition().subtract(s.position());
+            p.setYRot((float) Math.toDegrees(Math.atan2(-to.x, to.z)));
+            p.setYHeadRot(p.getYRot());
+        });
+        h.startSequence().thenWaitUntil(() -> { if (s.isAlive()) h.fail("he is still there, " + s.runPhase()); }).thenExecute(() -> {
+            WitchsAtelier.LOGGER.info("[trace] unnoticed: he tried {} other places", moved[0]);
+            boolean used = lives(h).ranOn(p.getUUID(), night);
+            out(h, p);
+            if (used) h.fail("a night she never saw him in is used up");
+            if (moved[0] == 0) h.fail("he never tried a better place");
+            if (!before.equals(all(h))) h.fail("something was changed");
         }).thenSucceed();
     }
 
@@ -375,9 +470,18 @@ public final class LabyrinthWayGameTests {
             passes.setPos(passes.position().add(0.4, 0, 0));
         }).thenExecute(() -> {
             if (!inside(a)) h.fail("the first did not get in");
+            Vec3 eye = a.getEyePosition(), far = eye.add(Vec3.directionFromRotation(0, a.getYRot()).scale(24));
+            double open = lab(h).clip(new net.minecraft.world.level.ClipContext(eye, far, net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, a)).getLocation().distanceTo(eye);
+            WitchsAtelier.LOGGER.info("[trace] arrival: sees {} blocks far", open);
+            if (open < 7) h.fail("the first she sees of the labyrinth is a wall " + open + " off");
             if (lab(h).getEntitiesOfClass(net.minecraft.world.entity.animal.Wolf.class, a.getBoundingBox().inflate(6), w -> a.getUUID().equals(w.getOwnerUUID())).size() != 1) h.fail("her dog did not follow her in");
             if (inside(passes)) h.fail("she who only walked past was pulled in");
-        }).thenExecuteFor(20, () -> v.walk(b)).thenExecute(() -> {
+            // knocked against the open arch by somebody else
+            stands.setPos(v.wall.before(0.8));
+        }).thenExecuteFor(20, () -> {
+            v.walk(b);
+            if (stands.position().distanceTo(v.wall.foot()) > 0.4) stands.setPos(stands.position().add(v.wall.before(0.31).subtract(stands.position()).scale(0.4)));
+        }).thenExecute(() -> {
             if (!inside(b)) h.fail("the second did not get in");
             if (inside(stands)) h.fail("she who only stood there was pulled in");
             if (!Cell.at(a.getX(), a.getZ()).equals(Cell.at(b.getX(), b.getZ())) || lives(h).lifeOf(a.getUUID()) != lives(h).lifeOf(b.getUUID())) h.fail("they are in two labyrinths");
@@ -497,6 +601,9 @@ public final class LabyrinthWayGameTests {
             ItemEntity lost = new ItemEntity(lab(h), p.getX(), p.getY(), p.getZ(), new ItemStack(Items.DIAMOND, 3));
             lost.setNeverPickUp();
             lab(h).addFreshEntity(lost);
+            // rubble of the city, and nobody's
+            lab(h).addFreshEntity(new ItemEntity(lab(h), p.getX(), p.getY(), p.getZ(), new ItemStack(Items.COBBLED_DEEPSLATE, 64)));
+            for (ItemEntity i : lab(h).getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(3))) i.setNeverPickUp();
             dragon[0] = v.life().dragon();
             LabyrinthPlan plan = Labyrinths.plan(lab(h), v.ready.cell);
             Direction out = switch (plan.face.side()) { case 0 -> Direction.EAST; case 1 -> Direction.WEST; case 2 -> Direction.SOUTH; default -> Direction.NORTH; };
@@ -505,6 +612,7 @@ public final class LabyrinthWayGameTests {
             undo.to(lab(h), v.life(), face, out);
         }).thenWaitUntil(() -> home(h, v, p)).thenExecute(() -> {
             if (p.getInventory().countItem(Items.EMERALD) != 5 || p.getInventory().countItem(Items.DIAMOND) != 3) h.fail("she did not bring everything: " + p.getInventory().countItem(Items.EMERALD) + " " + p.getInventory().countItem(Items.DIAMOND));
+            if (p.getInventory().countItem(Items.COBBLED_DEEPSLATE) > 0) h.fail("the rubble came home with her");
             if (v.life() != null || lab(h).getEntity(dragon[0]) != null) h.fail("the labyrinth or its dragon is still there");
             if (!lives(h).lately(p.getUUID(), 1000)) h.fail("it should be known that she was in one");
         }).thenExecute(v::done).thenSucceed();
@@ -540,6 +648,8 @@ public final class LabyrinthWayGameTests {
         ServerPlayer[] back = {null};
         h.startSequence().thenWaitUntil(v::opens).thenExecuteFor(70, () -> { for (ServerPlayer one : v.people) if (!inside(one)) v.walk(one); }).thenExecute(() -> {
             for (ServerPlayer one : v.people) if (!inside(one)) h.fail("not all are in");
+            sits(h, away);
+            sits(h, dead);
             out(h, away);
             dead.setInvulnerable(false);
             dead.die(lab(h).damageSources().generic());
@@ -554,8 +664,83 @@ public final class LabyrinthWayGameTests {
             ServerPlayer woke = server(h).getPlayerList().respawn(dead, false, Entity.RemovalReason.KILLED);
             if (inside(woke)) h.fail("she came to in a labyrinth that is over");
         }).thenWaitUntil(() -> { home(h, v, away); home(h, v, dead); }).thenIdle(10).thenExecute(() -> {
+            if (dogs(h, away) != 1 || dogs(h, dead) != 1) h.fail("their dogs, told to sit, were left in there: " + dogs(h, away) + " " + dogs(h, dead));
             if (lives(h).awaited(away.getUUID()) || lives(h).awaited(dead.getUUID())) h.fail("they are home, and still awaited");
         }).thenExecute(v::done).thenSucceed();
+    }
+
+    /** A dog of hers that sits where she is. */
+    private static void sits(GameTestHelper h, ServerPlayer whose) {
+        var wolf = EntityType.WOLF.create(whose.serverLevel());
+        wolf.tame(whose);
+        wolf.setOrderedToSit(true);
+        wolf.setPos(whose.position());
+        whose.serverLevel().addFreshEntity(wolf);
+    }
+
+    private static int dogs(GameTestHelper h, ServerPlayer whose) {
+        ServerPlayer p = now(h, whose);
+        return p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.animal.Wolf.class, p.getBoundingBox().inflate(8), w -> p.getUUID().equals(w.getOwnerUUID())).size();
+    }
+
+    /** What she dropped and the dog she left sitting are far off and not loaded any more when she leaves, the last one, by herself. */
+    @GameTest(template = TOWN, batch = "labyrinth_way_left_behind", timeoutTicks = 24000, skyAccess = true)
+    public static void whatSheLeftFarOffComesHomeToo(GameTestHelper h) {
+        Visit v = new Visit(h, 1);
+        ServerPlayer first = v.people.get(0);
+        first.getInventory().add(new ItemStack(Items.DIAMOND, 7));
+        BlockPos[] fell = {null};
+        int view = server(h).getPlayerList().getViewDistance();
+        h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(first); if (!inside(first)) h.fail("not in yet"); })
+                .thenWaitUntil(() -> { if (!v.life().lit() || v.life().dragon() == null) h.fail("not all there yet"); }).thenExecute(() -> {
+            sits(h, first);
+            fell[0] = first.blockPosition();
+        }).thenIdle(60).thenExecute(() -> {
+            server(h).getPlayerList().setViewDistance(3);
+            first.setInvulnerable(false);
+            first.die(lab(h).damageSources().generic());
+            first.setHealth(0);
+            ServerPlayer p = server(h).getPlayerList().respawn(first, false, Entity.RemovalReason.KILLED);
+            // what the game does when her client asks to come to again
+            p.connection.player = p;
+            p.setInvulnerable(true);
+            BlockPos far = Labyrinths.plan(lab(h), v.ready.cell).respawns.stream().map(v.ready.cell::pos).max(java.util.Comparator.comparingDouble(b -> b.distSqr(fell[0]))).get();
+            p.teleportTo(lab(h), far.getX() + 0.5, far.getY(), far.getZ() + 0.5, 0, 0);
+            lab(h).getChunkSource().move(p);
+        }).thenWaitUntil(() -> {
+            if (lab(h).getChunkSource().getChunkNow(fell[0].getX() >> 4, fell[0].getZ() >> 4) != null || lab(h).areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(fell[0]))) {
+                slowly(2);
+                h.fail("that place is still loaded: chunk " + (lab(h).getChunkSource().getChunkNow(fell[0].getX() >> 4, fell[0].getZ() >> 4) != null) + ", she is " + Math.sqrt(fell[0].distSqr(now(h, first).blockPosition())) + " off, " + lab(h).getChunkSource().getChunkDebugData(new net.minecraft.world.level.ChunkPos(fell[0])) + ", tickets " + lab(h).getChunkSource().chunkMap.getDistanceManager().getDebugStatus());
+            }
+        }).thenExecute(() -> lives(h).leave(now(h, first))).thenWaitUntil(() -> {
+            home(h, v, first);
+            if (v.life() != null) h.fail("the labyrinth nobody is in is still there");
+        }).thenIdle(10).thenExecute(() -> {
+            server(h).getPlayerList().setViewDistance(view);
+            if (now(h, first).getInventory().countItem(Items.DIAMOND) != 7) h.fail("what she dropped is lost: " + now(h, first).getInventory().countItem(Items.DIAMOND));
+            if (dogs(h, first) != 1) h.fail("her dog is lost");
+        }).thenExecute(v::done).thenSucceed();
+    }
+
+    /** Beyond the world's border nobody could live: no labyrinth is made there. */
+    @GameTest(template = TOWN, batch = "labyrinth_way_border", timeoutTicks = 200, skyAccess = true)
+    public static void noLabyrinthLiesBeyondTheBorder(GameTestHelper h) {
+        var border = lab(h).getWorldBorder();
+        double size = border.getSize(), x = border.getCenterX(), z = border.getCenterZ();
+        Cell only = new Cell(-1, 1);
+        BlockPos c = only.corner();
+        border.setCenter(c.getX() + LabyrinthPlan.SIZE / 2.0, c.getZ() + LabyrinthPlan.SIZE / 2.0);
+        border.setSize(LabyrinthPlan.SIZE + 20);
+        LabyrinthLives.Ready there = lives(h).ready(server(h));
+        border.setSize(LabyrinthPlan.SIZE - 20);
+        LabyrinthLives.Ready none = lives(h).ready(server(h));
+        border.setCenter(x, z);
+        border.setSize(size);
+        lives(h).release(there);
+        lives(h).release(none);
+        if (there != null && !there.cell.equals(only)) h.fail("a labyrinth beyond the border: " + there.cell);
+        if (none != null) h.fail("a labyrinth where there is no room for one: " + none.cell);
+        h.succeed();
     }
 
     /** Turned off in the middle: everybody comes home, and no passage takes anybody any more. */

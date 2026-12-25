@@ -79,6 +79,7 @@ public class StrangerEntity extends WanderingTrader {
     private static final EntityDataAccessor<Boolean> HAS_STALL = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Vector3f> STALL = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.VECTOR3);
     private static final EntityDataAccessor<Byte> RUN = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> OVER = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Float> STALL_YAW = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.FLOAT);
 
     /** Both sides: the tick the seat last changed on (the client's own count). */
@@ -111,6 +112,7 @@ public class StrangerEntity extends WanderingTrader {
         b.define(STALL, new Vector3f());
         b.define(STALL_YAW, 0f);
         b.define(RUN, (byte) 0);
+        b.define(OVER, (byte) 0);
     }
 
     @Override
@@ -142,6 +144,15 @@ public class StrangerEntity extends WanderingTrader {
     /** Ticks since the phase last changed (with the frame's fraction). */
     public float runTime(float partialTick) {
         return tickCount - runAt + partialTick;
+    }
+
+    /** Which shoulder he looks back over while he runs: 1 the right one, -1 the left, 0 neither. */
+    public byte over() {
+        return entityData.get(OVER);
+    }
+
+    void over(int side) {
+        entityData.set(OVER, (byte) side);
     }
 
     public boolean running() {
@@ -618,6 +629,10 @@ public class StrangerEntity extends WanderingTrader {
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
         super.playStepSound(pos, state);
-        if (random.nextInt(2) == 0) playSound(ModSounds.CLOTH_RUSTLE.get(), 0.35f, 0.85f + random.nextFloat() * 0.3f);
+        if (running()) {
+            // round a corner he is followed by ear
+            playSound(state.getSoundType(level(), pos, this).getStepSound(), 0.6f, 1.05f);
+            playSound(ModSounds.CLOTH_RUSTLE.get(), 0.9f, 0.9f + random.nextFloat() * 0.2f);
+        } else if (random.nextInt(2) == 0) playSound(ModSounds.CLOTH_RUSTLE.get(), 0.35f, 0.85f + random.nextFloat() * 0.3f);
     }
 }

@@ -24,9 +24,9 @@ public final class LabyrinthPayloads {
 
     /**
      * A passage on a wall: the middle of its sill, the way the wall faces, how many ticks ago it began to be drawn, in how many
-     * it shuts (below 0 once it is shutting), and how long ago he ran in (-1 if he did not). Told again and again while it stands.
+     * it shuts (below 0 once it is shutting). Told again and again while it stands.
      */
-    public record Arch(long id, Vec3 foot, Direction face, int age, int left, int ran) implements CustomPacketPayload {
+    public record Arch(long id, Vec3 foot, Direction face, int age, int left) implements CustomPacketPayload {
         public static final Type<Arch> TYPE = Payloads.typeOf("labyrinth_arch");
         public static final StreamCodec<ByteBuf, Arch> CODEC = StreamCodec.of((buf, f) -> {
             buf.writeLong(f.id);
@@ -36,8 +36,7 @@ public final class LabyrinthPayloads {
             buf.writeByte(f.face.get3DDataValue());
             buf.writeInt(f.age);
             buf.writeInt(f.left);
-            buf.writeInt(f.ran);
-        }, buf -> new Arch(buf.readLong(), new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()), Direction.from3DDataValue(buf.readByte()), buf.readInt(), buf.readInt(), buf.readInt()));
+        }, buf -> new Arch(buf.readLong(), new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()), Direction.from3DDataValue(buf.readByte()), buf.readInt(), buf.readInt()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

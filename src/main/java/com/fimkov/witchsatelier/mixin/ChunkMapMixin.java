@@ -21,6 +21,7 @@ public abstract class ChunkMapMixin {
 
     @Inject(method = "scheduleUnload", at = @At("HEAD"), cancellable = true, require = 0)
     private void witchsatelier$notTakenBack(long pos, ChunkHolder holder, CallbackInfo ci) {
+        com.fimkov.witchsatelier.world.labyrinth.Labyrinths.guarded = true;
         if (pendingUnloads.get(pos) != holder) ci.cancel();
     }
 }

@@ -24,7 +24,7 @@ public final class Passages {
     private Passages() {}
 
     /** Ticks from the first stroke until the ring is drawn, until one can walk in, and from its shutting until nothing is left of it. */
-    public static final int DRAWN = 18, OPEN = 30, SHUT = 26;
+    public static final int DRAWN = 14, OPEN = 24, SHUT = 26;
     /** Half its breadth, where one goes in. */
     public static final double HALF = 0.95;
     private static final int SEEN = 96;
@@ -39,10 +39,8 @@ public final class Passages {
         public final Kind kind;
         final long born;
         long shutAt;
-        long ranIn = -1;
         /** Where one of the first kind leads. */
         final LabyrinthLives.Ready ready;
-        private final Map<UUID, Double> was = new HashMap<>();
         private final Map<UUID, Long> pushing = new HashMap<>();
 
         private Passage(ServerLevel level, ArchWall wall, Kind kind, LabyrinthLives.Ready ready, long born, long shutAt) {
@@ -64,10 +62,14 @@ public final class Passages {
             return level.getGameTime() >= shutAt;
         }
 
-        /** He has run in: from now on one sees him run on in there. */
-        public void ranIn() {
-            ranIn = level.getGameTime();
-            tell(this);
+        /** The labyrinth behind one of the first kind, or null. */
+        public Labyrinths.Cell leadsTo() {
+            return ready == null ? null : ready.cell;
+        }
+
+        /** Ticks since its first stroke. */
+        public long age() {
+            return level.getGameTime() - born;
         }
 
         public void shut() {
@@ -123,11 +125,16 @@ public final class Passages {
     private static void tell(Passage p) {
         long now = p.level.getGameTime();
         int left = p.shutAt == Long.MAX_VALUE ? Integer.MAX_VALUE : (int) (p.shutAt - now);
-        Net.toNear(p.level, p.wall.foot(), SEEN, new LabyrinthPayloads.Arch(p.id, p.wall.foot(), p.wall.face(), (int) Math.min(now - p.born, 1000000), left, p.ranIn < 0 ? -1 : (int) (now - p.ranIn)));
+        Net.toNear(p.level, p.wall.foot(), SEEN, new LabyrinthPayloads.Arch(p.id, p.wall.foot(), p.wall.face(), (int) Math.min(now - p.born, 1000000), left));
     }
 
     static void tick() {
-        ALL.removeIf(p -> p.level.getGameTime() - SHUT >= p.shutAt);
+        ALL.removeIf(p -> {
+            if (p.level.getGameTime() - SHUT < p.shutAt) return false;
+            // nobody went in: that labyrinth is the next one again
+            if (p.ready != null) LabyrinthLives.of(p.level.getServer()).release(p.ready);
+            return true;
+        });
         for (Passage p : List.copyOf(ALL)) {
             long now = p.level.getGameTime();
             Vec3 at = p.wall.foot();
@@ -142,22 +149,19 @@ public final class Passages {
     }
 
     /**
-     * Whether she walks into the arch this tick: she is in it, at the wall, and came nearer to it in this step, or is walking on
-     * against it as her client says. Standing before it, or being brushed along it, is not going in.
+     * Whether she walks into the arch: she is in it, at the wall, and her client says that it is her own feet that press on against
+     * it. Standing before it, being brushed along it, or being knocked or pushed into it is not going in.
      */
     private static boolean entering(Passage p, ServerPlayer who, long now) {
         Direction face = p.wall.face();
         Vec3 r = who.position().subtract(p.wall.foot());
         double off = r.x * face.getStepX() + r.z * face.getStepZ(), aside = Math.abs(r.x * face.getStepZ() - r.z * face.getStepX());
-        Double was = p.was.put(who.getUUID(), off);
         if (off > 0.45 || off < -0.7 || aside > HALF || r.y < -0.8 || r.y > 1.4) return false;
         Long pushed = p.pushing.get(who.getUUID());
-        // a leap from elsewhere is no step
-        return was != null && was - off > 0.04 && was - off < 2 || pushed != null && now - pushed <= 3;
+        return pushed != null && now - pushed <= 3;
     }
 
     private static void through(Passage p, ServerPlayer who) {
-        p.was.remove(who.getUUID());
         p.pushing.remove(who.getUUID());
         LabyrinthLives lives = LabyrinthLives.of(p.level.getServer());
         if (p.kind == Kind.IN) lives.enter(who, p);

@@ -2,6 +2,8 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.client.fx.WitchRenderTypes;
+import com.fimkov.witchsatelier.entity.StrangerEntity;
+import com.fimkov.witchsatelier.entity.StrangerRun;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
@@ -14,10 +16,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -32,6 +39,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToDoubleFunction;
 
 /**
  * The way into the labyrinth as it is seen. His glyph draws itself on the wall in light, its ring springs into an arch, and the arch
@@ -42,7 +50,8 @@ import java.util.Map;
 public final class PassageClient {
     private PassageClient() {}
 
-    private static final int LIGHT = 0xFFD98A, HOT = 0xFFF6DC;
+    /** The colour his spell on the tower burns in, so that the two are seen to be one. */
+    private static final int LIGHT = 0xC4B8FF, HOT = 0xFBF8FF;
     private static final int N = 56;
     private static final double MID = 1.42, RADIUS = 1.22;
     /** Half as wide, how high its straight sides, how high in all. */
@@ -52,7 +61,10 @@ public final class PassageClient {
         final Vec3 foot;
         final Direction face;
         long born;
-        long shut = Long.MAX_VALUE, ran = -1, told;
+        long shut = Long.MAX_VALUE, told;
+        /** He who goes in, from the moment he does, and whether he has been seen off. */
+        StrangerEntity he;
+        boolean gone;
 
         Arch(Vec3 foot, Direction face) {
             this.foot = foot;
@@ -64,6 +76,8 @@ public final class PassageClient {
     private static List<int[]> gates = List.of();
     private static long clock;
     private static int veil = -1, lifting = -1;
+    /** How far she is into an arch she walks into, 0 to 1, now and a tick ago; and how far the rings have come that rush past her in the dark. */
+    private static float near, nearWas, rush, rushWas;
     private static List<float[]> glyph;
 
     public static void register(IEventBus game, IEventBus modBus) {
@@ -86,13 +100,21 @@ public final class PassageClient {
         });
         a.told = clock;
         a.shut = p.left() == Integer.MAX_VALUE ? Long.MAX_VALUE : clock + p.left();
-        if (p.ran() >= 0 && a.ran < 0) a.ran = clock - p.ran();
     }
 
     /** How long ago a passage near there began to be drawn, for the hand that draws it; below 0 if there is none. */
     static float drawing(Vec3 near, float partial) {
         for (Arch a : ARCHES.values()) if (a.foot.distanceToSqr(near) < 81 && clock - a.born < 40) return clock - a.born + partial;
         return -1;
+    }
+
+    /** Where on the wall the line is growing just then. */
+    static Vec3 tip(Vec3 near, float partial) {
+        for (Arch a : ARCHES.values()) if (a.foot.distanceToSqr(near) < 81 && clock - a.born < 40) {
+            double[] at = outline(StrangerRenderer.smooth((clock - a.born + partial) / Passages.DRAWN), 0);
+            return on(a, at[0], at[1], 0);
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------------------------------------ each tick
@@ -103,33 +125,47 @@ public final class PassageClient {
         clock++;
         ARCHES.values().removeIf(a -> clock - a.told > 40 || clock > a.shut + Passages.SHUT);
         LocalPlayer p = mc.player;
+        nearWas = near;
+        rushWas = rush;
+        float in = 0;
         if (veil >= 0) {
             veil++;
-            boolean here = p != null && veil > 8 && mc.level.getChunkSource().hasChunk(p.chunkPosition().x, p.chunkPosition().z) && mc.levelRenderer.isSectionCompiled(p.blockPosition());
+            boolean here = p != null && veil > 12 && mc.level.getChunkSource().hasChunk(p.chunkPosition().x, p.chunkPosition().z) && mc.levelRenderer.isSectionCompiled(p.blockPosition());
             if (lifting < 0 && (here || veil > 200)) lifting = 0;
             if (lifting >= 0 && ++lifting > 28) veil = lifting = -1;
         }
         for (var en : ARCHES.entrySet()) {
             Arch a = en.getValue();
             long age = clock - a.born;
-            if (p != null && age >= Passages.OPEN && clock < a.shut && veil < 0) push(p, en.getKey(), a);
+            if (p != null && age >= Passages.OPEN && clock < a.shut && veil < 0) in = Math.max(in, push(p, en.getKey(), a));
             motes(a, age, mc.level.random);
+            if (!a.gone) follow(a, mc);
         }
+        near = Mth.approach(near, in, in > near ? 0.3f : 0.15f);
+        rush = near > 0 || veil >= 0 ? rush + 0.02f + 0.05f * Math.max(near, veil >= 0 ? 1 : 0) : 0;
+        if (p != null) signs(mc, mc.level.random);
     }
 
-    /** A body against the wall does not move any more, so the server is told that she walks on. */
-    private static void push(LocalPlayer p, long id, Arch a) {
+    /** A body against the wall does not move any more, so the server is told that she walks on. Gives how far in she is, by her own steps. */
+    private static float push(LocalPlayer p, long id, Arch a) {
         Vec3 r = p.position().subtract(a.foot);
         double off = r.x * a.face.getStepX() + r.z * a.face.getStepZ(), aside = Math.abs(r.x * a.face.getStepZ() - r.z * a.face.getStepX());
-        if (off > 0.45 || off < -0.7 || aside > Passages.HALF) return;
+        if (off > 1.9 || off < -0.7 || aside > Passages.HALF + 0.2 || Math.abs(r.y) > 1.4) return 0;
         float s = Mth.sin(p.getYRot() * Mth.DEG_TO_RAD), c = Mth.cos(p.getYRot() * Mth.DEG_TO_RAD);
         double x = p.input.leftImpulse * c - p.input.forwardImpulse * s, z = p.input.forwardImpulse * c + p.input.leftImpulse * s;
-        if (-(x * a.face.getStepX() + z * a.face.getStepZ()) > 0.15) PacketDistributor.sendToServer(new LabyrinthPayloads.Push(id));
+        if (-(x * a.face.getStepX() + z * a.face.getStepZ()) <= 0.15) return 0;
+        if (off <= 0.45 && aside <= Passages.HALF) PacketDistributor.sendToServer(new LabyrinthPayloads.Push(id));
+        return StrangerRenderer.smooth((float) (1.9 - off) / 1.5f);
     }
 
     /** Light flies off the line while it is drawn, and drifts in once it is open: the dark in there draws breath. */
     private static void motes(Arch a, long age, RandomSource rnd) {
         if (age >= 0 && age < Passages.DRAWN) {
+            Vec3 tip = tip(a.foot, 0.5f);
+            for (StrangerEntity e : Minecraft.getInstance().level.getEntitiesOfClass(StrangerEntity.class, AABB.ofSize(a.foot, 9, 5, 9))) if (tip != null && e.runPhase() == StrangerRun.Phase.DRAW) {
+                Vec3 to = tip.subtract(e.position().add(0, 1.15, 0)), hand = e.position().add(0, 1.15, 0).add(to.normalize().scale(0.7));
+                LightStreaks.add(hand, tip.subtract(hand).scale(0.16), HOT, 8, 0, 0.022f);
+            }
             double[] at = outline((float) StrangerRenderer.smooth((age + 0.5f) / Passages.DRAWN), 0);
             for (int i = 0; i < 2; i++)
                 LightStreaks.add(on(a, at[0], at[1], 0.05), dir(a, (rnd.nextDouble() - 0.5) * 0.14, rnd.nextDouble() * 0.12, 0.03 + rnd.nextDouble() * 0.08), LIGHT, 9 + rnd.nextInt(8), 0.008f, 0.018f);
@@ -176,8 +212,7 @@ public final class PassageClient {
         PoseStack.Pose pose = e.getPoseStack().last();
         gates(buffers.getBuffer(WitchRenderTypes.VEIL), pose, cam);
         buffers.endBatch(WitchRenderTypes.VEIL);
-        VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.LAYERS);
-        for (Arch a : ARCHES.values()) if (a.foot.distanceToSqr(cam) < 96 * 96) arch(a, vc, pose, cam, partial);
+        for (Arch a : ARCHES.values()) if (a.foot.distanceToSqr(cam) < 96 * 96) arch(a, buffers.getBuffer(WitchRenderTypes.LAYERS), pose, cam, partial);
         buffers.endBatch(WitchRenderTypes.LAYERS);
     }
 
@@ -207,12 +242,14 @@ public final class PassageClient {
                 double[] p = line[i], q = line[(i + 1) % N];
                 pen.quad(vc, 0, MID, p[0], p[1], q[0], q[1], 0, MID, 0.012, 0x05040A, deep, deep);
             }
-            float ran = a.ran < 0 ? -1 : clock - a.ran + partial;
-            double he = ran < 0 || ran > 100 ? -1 : 0.8 + ran * 0.25;
-            tunnel(pen, vc, line, eu, ev, eo, age, deep, he, 60);
-            if (he > 0) {
-                him(pen, vc, line, eu, ev, eo, he, ran, deep);
-                tunnel(pen, vc, line, eu, ev, eo, age, deep, -1, he);
+            double he = a.he == null || shut > 0 ? -1 : Math.max(0, depth(a, a.he.getPosition(partial)));
+            tunnel(pen, vc, line, eu, ev, eo, age, deep, he, 60, 0.015);
+            if (he >= 0) {
+                var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+                buffers.endBatch(WitchRenderTypes.LAYERS);
+                him(a, pose, cam, line, eu, ev, eo, partial);
+                vc = buffers.getBuffer(WitchRenderTypes.LAYERS);
+                tunnel(pen, vc, line, eu, ev, eo, age, deep, -1, he, 0.085);
             }
         }
         int upTo = Mth.ceil(drawn * N);
@@ -250,7 +287,7 @@ public final class PassageClient {
     }
 
     /** The outline again and again down the passage, drifting slowly inward, from depth {@code from} (or the wall) to {@code to}. */
-    private static void tunnel(Pen pen, VertexConsumer vc, double[][] line, double eu, double ev, double eo, float age, float deep, double from, double to) {
+    private static void tunnel(Pen pen, VertexConsumer vc, double[][] line, double eu, double ev, double eo, float age, float deep, double from, double to, double off) {
         double drift = age * 0.022 % 1.6;
         for (int d = 9; d >= 0; d--) {
             double at = (d + drift / 1.6) * 1.6;
@@ -261,46 +298,10 @@ public final class PassageClient {
                 double[] p = line[i], q = line[(i + 1) % N];
                 double[] b = {eu + (p[0] - eu) * k, ev + (p[1] - ev) * k}, c = {eu + (q[0] - eu) * k, ev + (q[1] - ev) * k};
                 if (!clip(line, b, c)) continue;
-                pen.line(vc, b, c, 0.16 * k, 0.015, LIGHT, a * 0.28f);
-                pen.line(vc, b, c, 0.045 * k, 0.016, LIGHT, a);
+                pen.line(vc, b, c, 0.16 * k, off, LIGHT, a * 0.28f);
+                pen.line(vc, b, c, 0.045 * k, off + 0.001, LIGHT, a);
             }
         }
-    }
-
-    /** Him in there, from behind: the cone of the hat, its brim, and the cloak thrown from side to side as he runs. */
-    private static final double[][] HAT = {{0, 2.62}, {0.2, 2.1}, {-0.2, 2.1}}, CLOAK = {{0.17, 1.8}, {0.34, 1.1}, {0.42, 0.42}, {-0.42, 0.42}, {-0.34, 1.1}, {-0.17, 1.8}};
-
-    private static void him(Pen pen, VertexConsumer vc, double[][] line, double eu, double ev, double eo, double at, float ran, float deep) {
-        double k = eo / (eo + at), step = ran * 0.55, bob = Math.abs(Math.sin(step)) * 0.08, sway = Math.sin(step) * 0.05, late = Math.sin(step - 0.9) * 0.16;
-        List<double[][]> shapes = new ArrayList<>();
-        shapes.add(moved(CLOAK, sway, bob, late));
-        shapes.add(moved(new double[][]{{0.5, 2.1}, {0.42, 2.03}, {-0.42, 2.03}, {-0.5, 2.1}, {-0.2, 2.18}, {0.2, 2.18}}, sway, bob, late));
-        shapes.add(moved(HAT, sway * 1.3, bob, late));
-        // his feet, the one behind the other
-        for (int f = -1; f <= 1; f += 2) {
-            double lift = Math.max(0, Math.sin(step) * f) * 0.22;
-            shapes.add(moved(new double[][]{{f * 0.13 + 0.07, 0.5}, {f * 0.13 + 0.07, lift}, {f * 0.13 - 0.07, lift}, {f * 0.13 - 0.07, 0.5}}, sway, bob, 0));
-        }
-        float there = deep * Mth.clamp((26 - (float) at) / 8, 0, 1);
-        List<double[][]> seen = new ArrayList<>();
-        for (double[][] shape : shapes) {
-            double[][] flat = new double[shape.length][];
-            for (int i = 0; i < shape.length; i++) flat[i] = new double[]{eu + (shape[i][0] - eu) * k, ev + (shape[i][1] - ev) * k};
-            flat = within(flat, line);
-            if (flat.length < 3) continue;
-            seen.add(flat);
-            for (int i = 1; i + 1 < flat.length; i++)
-                pen.quad(vc, flat[0][0], flat[0][1], flat[i][0], flat[i][1], flat[i + 1][0], flat[i + 1][1], flat[0][0], flat[0][1], 0.017, 0x020104, there, there);
-        }
-        for (double[][] flat : seen) for (int i = 0; i < flat.length; i++)
-            pen.line(vc, flat[i], flat[(i + 1) % flat.length], 0.03 * k, 0.018, LIGHT, 0.4f * there * (float) Math.exp(-at * 0.09));
-    }
-
-    private static double[][] moved(double[][] shape, double sway, double bob, double late) {
-        double[][] out = new double[shape.length][];
-        // what hangs lowest comes last
-        for (int i = 0; i < shape.length; i++) out[i] = new double[]{shape[i][0] + sway + late * Mth.clamp((1.8 - shape[i][1]) / 1.4, 0, 1), shape[i][1] + bob};
-        return out;
     }
 
     /** Cuts the line p to q to what lies inside the outline (which bulges outward everywhere); false if nothing does. */
@@ -324,25 +325,195 @@ public final class PassageClient {
         return true;
     }
 
-    /** The part of a shape that lies inside the outline. */
-    private static double[][] within(double[][] shape, double[][] line) {
-        List<double[]> now = List.of(shape);
-        for (int i = 0; i < line.length && !now.isEmpty(); i++) {
-            double[] a = line[i], b = line[(i + 1) % line.length];
-            double nx = -(b[1] - a[1]), ny = b[0] - a[0];
+    // ------------------------------------------------------------------------------------------------ him in there
+
+    /**
+     * He himself runs on in the dark behind the wall: what is drawn of him is laid on the wall as it would be seen through the arch from
+     * where one stands, cut to the arch and darker the deeper he is. Of him only what is behind the wall; the rest is where it is.
+     */
+    private static void him(Arch a, PoseStack.Pose pose, Vec3 cam, double[][] line, double eu, double ev, double eo, float partial) {
+        Minecraft mc = Minecraft.getInstance();
+        StrangerEntity e = a.he;
+        Vec3 at = new Vec3(Mth.lerp(partial, e.xo, e.getX()), Mth.lerp(partial, e.yo, e.getY()), Mth.lerp(partial, e.zo, e.getZ()));
+        double deep = depth(a, at);
+        if (deep < -1.6) return;
+        var buffers = mc.renderBuffers().bufferSource();
+        var how = mc.getEntityRenderDispatcher().getRenderer(e);
+        // it is the light of the arch that falls on his back
+        BlockPos before = BlockPos.containing(a.foot.add(dir(a, 0, 1, 0.5)));
+        int light = LightTexture.pack(Math.max(11, mc.level.getBrightness(LightLayer.BLOCK, before)), mc.level.getBrightness(LightLayer.SKY, before));
+        float yaw = Mth.rotLerp(partial, e.yRotO, e.getYRot());
+        PoseStack to = new PoseStack();
+        to.translate(at.x - cam.x, at.y - cam.y, at.z - cam.z);
+        // gone from the world already, but not yet all through the wall
+        if (e.isRemoved() && deep < 1) {
+            how.render(e, yaw, partial, to, buffers, light);
+            buffers.endBatch();
+        }
+        how.render(e, yaw, partial, to, type -> new OnWall(buffers.getBuffer(type), a, pose, cam, line, eu, ev, eo, deep), light);
+        buffers.endBatch();
+    }
+
+    /** How far behind the wall that place is. */
+    private static double depth(Arch a, Vec3 at) {
+        Vec3 r = at.subtract(a.foot);
+        return -(r.x * a.face.getStepX() + r.z * a.face.getStepZ());
+    }
+
+    /** Takes the four-cornered faces of a model and gives on what is seen of them through the arch. */
+    private static final class OnWall implements VertexConsumer {
+        private final VertexConsumer to;
+        private final Arch a;
+        private final PoseStack.Pose pose;
+        private final Vec3 cam;
+        private final double[][] line;
+        private final double eu, ev, eo, mid;
+        /** Of each corner: along the wall, up, how deep, then u, v, colour, overlay, light and normal. */
+        private final double[][] face = new double[4][];
+        private int n = -1;
+
+        OnWall(VertexConsumer to, Arch a, PoseStack.Pose pose, Vec3 cam, double[][] line, double eu, double ev, double eo, double mid) {
+            this.to = to;
+            this.a = a;
+            this.pose = pose;
+            this.cam = cam;
+            this.line = line;
+            this.eu = eu;
+            this.ev = ev;
+            this.eo = eo;
+            this.mid = mid;
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            Vec3 r = new Vec3(x, y, z).add(cam).subtract(a.foot);
+            Direction s = a.face.getClockWise();
+            face[++n] = new double[]{r.x * s.getStepX() + r.z * s.getStepZ(), r.y, -(r.x * a.face.getStepX() + r.z * a.face.getStepZ()), 0, 0, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0};
+            return this;
+        }
+
+        private VertexConsumer put(int at, double... of) {
+            System.arraycopy(of, 0, face[n], at, of.length);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int r, int g, int b, int alpha) {
+            return put(5, r, g, b, alpha);
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            return put(3, u, v);
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            return put(9, u, v);
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            return put(11, u, v);
+        }
+
+        /** The last thing told of a corner. */
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            put(13, x, y, z);
+            if (n == 3) {
+                n = -1;
+                give();
+            }
+            return this;
+        }
+
+        private void give() {
+            List<double[]> now = List.of(face[0].clone(), face[1].clone(), face[2].clone(), face[3].clone());
+            now = cut(now, p -> p[2] - 0.01);
+            for (double[] p : now) {
+                double k = eo / (eo + p[2]);
+                p[0] = eu + (p[0] - eu) * k;
+                p[1] = ev + (p[1] - ev) * k;
+            }
+            for (int i = 0; i < line.length && now.size() > 2; i++) {
+                double[] b = line[i], c = line[(i + 1) % line.length];
+                double nx = -(c[1] - b[1]), ny = c[0] - b[0];
+                now = cut(now, p -> (p[0] - b[0]) * nx + (p[1] - b[1]) * ny);
+            }
+            for (int i = 1; i + 1 < now.size(); i++) {
+                out(now.get(0));
+                out(now.get(i));
+                out(now.get(i + 1));
+                out(now.get(i + 1));
+            }
+        }
+
+        private void out(double[] p) {
+            // his near side lies over his far side, by a hair
+            Vec3 at = on(a, p[0], p[1], 0.05 - 0.028 * Mth.clamp((p[2] - mid) / 1.6, -1, 1)).subtract(cam);
+            double dark = Math.exp(-p[2] * 0.2) * Mth.clamp((13 - p[2]) / 5, 0, 1);
+            to.addVertex(pose, (float) at.x, (float) at.y, (float) at.z).setColor((int) (p[5] * dark), (int) (p[6] * dark), (int) (p[7] * dark), (int) p[8])
+                    .setUv((float) p[3], (float) p[4]).setUv1((int) p[9], (int) p[10]).setUv2((int) p[11], (int) p[12]).setNormal((float) p[13], (float) p[14], (float) p[15]);
+        }
+
+        private static List<double[]> cut(List<double[]> shape, ToDoubleFunction<double[]> in) {
             List<double[]> out = new ArrayList<>();
-            for (int j = 0; j < now.size(); j++) {
-                double[] p = now.get(j), q = now.get((j + 1) % now.size());
-                double hp = (p[0] - a[0]) * nx + (p[1] - a[1]) * ny, hq = (q[0] - a[0]) * nx + (q[1] - a[1]) * ny;
+            for (int j = 0; j < shape.size(); j++) {
+                double[] p = shape.get(j), q = shape.get((j + 1) % shape.size());
+                double hp = in.applyAsDouble(p), hq = in.applyAsDouble(q);
                 if (hp >= 0) out.add(p);
                 if (hp >= 0 != hq >= 0) {
-                    double t = hp / (hp - hq);
-                    out.add(new double[]{p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t});
+                    double[] m = p.clone();
+                    for (int k = 0; k < 5; k++) m[k] += (q[k] - p[k]) * hp / (hp - hq);
+                    out.add(m);
                 }
             }
-            now = out;
+            return out;
         }
-        return now.toArray(double[][]::new);
+    }
+
+    /** Keeps hold of him who goes in, and once he is gone from the world lets him run on until the dark has him. */
+    private static void follow(Arch a, Minecraft mc) {
+        if (a.he == null) {
+            for (StrangerEntity e : mc.level.getEntitiesOfClass(StrangerEntity.class, AABB.ofSize(a.foot, 8, 6, 8))) if (e.runPhase() == StrangerRun.Phase.GO) a.he = e;
+            return;
+        }
+        StrangerEntity e = a.he;
+        if (!e.isRemoved()) return;
+        double deep = depth(a, e.position());
+        if (deep > 13) {
+            a.he = null;
+            a.gone = true;
+            return;
+        }
+        e.setOldPosAndRot();
+        e.yBodyRotO = e.yBodyRot;
+        e.yHeadRotO = e.yHeadRot;
+        e.tickCount++;
+        Vec3 r = e.position().subtract(a.foot);
+        Direction s = a.face.getClockWise();
+        double u = r.x * s.getStepX() + r.z * s.getStepZ();
+        e.setPos(e.position().add(dir(a, -u * 0.25, -r.y * 0.3, -0.31)));
+        float in = a.face.getOpposite().toYRot();
+        e.setYRot(Mth.approachDegrees(e.getYRot(), in, 20));
+        e.yBodyRot = e.getYRot();
+        e.yHeadRot = Mth.approachDegrees(e.yHeadRot, in, 20);
+        e.walkAnimation.update(1, 0.4f);
+    }
+
+    /** His own small signs: a glint on the mask's eye while he stands and looks, and light shaken off as he runs, that shows which way he went. */
+    private static void signs(Minecraft mc, RandomSource rnd) {
+        for (StrangerEntity e : mc.level.getEntitiesOfClass(StrangerEntity.class, mc.player.getBoundingBox().inflate(48))) {
+            var phase = e.runPhase();
+            if (phase == StrangerRun.Phase.RUN && clock % 2 == 0)
+                LightStreaks.add(e.position().add((rnd.nextDouble() - 0.5) * 0.5, 0.3 + rnd.nextDouble() * 1.1, (rnd.nextDouble() - 0.5) * 0.5),
+                        e.getDeltaMovement().scale(0.2).add(0, 0.01, 0), LIGHT, 34 + rnd.nextInt(16), 0.0006f, 0.02f);
+            if (phase == StrangerRun.Phase.LOOK && e.tickCount % 60 == 20) {
+                Vec3 eye = e.getEyePosition().add(e.getViewVector(1).scale(0.36)), side = e.getViewVector(1).cross(new Vec3(0, 1, 0)).normalize();
+                for (int i = 0; i < 4; i++) LightStreaks.add(eye, side.scale(i < 2 ? (i * 2 - 1) * 0.07 : 0).add(0, i < 2 ? 0 : (i * 2 - 5) * 0.07, 0), HOT, 9, 0, 0.03f);
+            }
+        }
     }
 
     /** The lines of his glyph but for its ring, which is the arch's own. */
@@ -431,6 +602,7 @@ public final class PassageClient {
     public static float darkness(float partial) {
         float out = 0;
         if (veil >= 0) out = lifting < 0 ? 1 : 1 - StrangerRenderer.smooth((lifting + partial) / 28);
+        else out = 0.96f * Mth.lerp(partial, nearWas, near);
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return out;
         Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
@@ -444,6 +616,30 @@ public final class PassageClient {
     private static void dark(GuiGraphics g, DeltaTracker delta) {
         float k = darkness(delta.getGameTimeDeltaPartialTick(false));
         if (k > 0.003f) g.fill(0, 0, g.guiWidth(), g.guiHeight(), Math.round(k * 255) << 24 | 0x050409);
+        float partial = delta.getGameTimeDeltaPartialTick(false), go = Mth.lerp(partial, rushWas, rush);
+        if (rush <= 0) return;
+        // the arch's own line, again and again, comes towards her and past her: it goes on into the first moment over there
+        float bright = veil >= 0 ? lifting < 0 ? 1 : 1 - StrangerRenderer.smooth((lifting + partial - 10) / 18) : StrangerRenderer.smooth(Mth.lerp(partial, nearWas, near) * 1.4f - 0.3f);
+        var vc = g.bufferSource().getBuffer(RenderType.gui());
+        float unit = g.guiHeight() / 3.4f;
+        for (int j = 0; j < 5; j++) {
+            float at = (go + j / 5f) % 1, size = 0.06f * (float) Math.exp(at * 4.6f), lit = bright * 0.75f * StrangerRenderer.smooth(at / 0.35f) * (1 - StrangerRenderer.smooth((at - 0.8f) / 0.2f));
+            if (lit < 0.01f) continue;
+            for (int i = 0; i < N; i++) {
+                double[] p = outline(i / (float) N, 1), q = outline((i + 1) / (float) N, 1);
+                band(vc, g, p, q, size * unit, 0.99f, 1.01f, HOT, lit, lit);
+                band(vc, g, p, q, size * unit, 1.01f, 1.09f, LIGHT, lit * 0.6f, 0);
+                band(vc, g, p, q, size * unit, 0.92f, 0.99f, LIGHT, 0, lit * 0.6f);
+            }
+        }
+        g.flush();
+    }
+
+    private static void band(VertexConsumer vc, GuiGraphics g, double[] p, double[] q, float size, float in, float out, int rgb, float a, float b) {
+        int ai = Math.round(a * 255) << 24 | rgb, bi = Math.round(b * 255) << 24 | rgb;
+        double[][] at = {{p[0], p[1], in}, {q[0], q[1], in}, {q[0], q[1], out}, {p[0], p[1], out}};
+        for (int i = 3; i >= 0; i--)
+            vc.addVertex(g.pose().last(), (float) (g.guiWidth() / 2f + at[i][0] * size * at[i][2]), (float) (g.guiHeight() / 2f - (at[i][1] - MID) * size * at[i][2]), 0).setColor(i < 2 ? ai : bi);
     }
 
     /** The dark stands in for the loading screen, which would let go of every key she holds. */

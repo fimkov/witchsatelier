@@ -32,10 +32,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -90,8 +95,11 @@ public final class LabyrinthLives extends SavedData {
         int deaths;
         /** The way home that was opened for her when she had fallen too often. */
         ArchWall door;
-        final List<BlockPos> fell = new ArrayList<>();
+        /** Where she stood in the city first, or came to last. */
+        Vec3 inside;
         // not kept
+        /** While she lies dead: where she will come to, kept loaded for her. */
+        BlockPos next;
         Passages.Passage doorway;
         int searched;
     }
@@ -101,6 +109,9 @@ public final class LabyrinthLives extends SavedData {
     public static final class Life {
         public final Cell cell;
         final Map<UUID, Traveller> people = new LinkedHashMap<>();
+        /** The chunks where somebody fell and their things may lie, whoever has left since; and those the tame ones in the city were last seen in. */
+        final Set<Long> fell = new java.util.LinkedHashSet<>();
+        final Map<UUID, Long> pets = new HashMap<>();
         /** The strokes of the spell as he drew it; empty until it is drawn. Whether it has burned yet. */
         List<Long> ink = List.of();
         boolean lit;
@@ -155,6 +166,20 @@ public final class LabyrinthLives extends SavedData {
         /** Whether she still has to be moved, or only gets her things. */
         boolean move;
         final List<ItemStack> things = new ArrayList<>();
+        /** Her tame ones, as they would be saved. */
+        final List<CompoundTag> pets = new ArrayList<>();
+
+        void add(ItemStack s) {
+            s = s.copy();
+            for (ItemStack t : things) if (ItemStack.isSameItemSameComponents(s, t)) {
+                int n = Math.min(s.getCount(), t.getMaxStackSize() - t.getCount());
+                if (n > 0) {
+                    t.grow(n);
+                    s.shrink(n);
+                }
+            }
+            if (!s.isEmpty()) things.add(s);
+        }
     }
 
     private final Map<Cell, Life> lives = new LinkedHashMap<>();
@@ -166,6 +191,8 @@ public final class LabyrinthLives extends SavedData {
     /** How many labyrinths there have been: none is ever used again. */
     private int used;
     private final Set<Integer> spoken = new HashSet<>();
+    /** When it is worth trying again to have him turn up for somebody. Not kept. */
+    private final Map<UUID, Long> next = new HashMap<>();
 
     public static LabyrinthLives of(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(new Factory<>(LabyrinthLives::new, LabyrinthLives::load), NAME);
@@ -211,6 +238,9 @@ public final class LabyrinthLives extends SavedData {
         private BlockPos at;
         private float yaw;
         private boolean done, begun;
+        private List<Spot> rooms;
+        private int tried;
+        private View best;
         private long held = Long.MIN_VALUE / 2;
         Passages.Passage behind;
 
@@ -225,8 +255,11 @@ public final class LabyrinthLives extends SavedData {
         public boolean tick() {
             if (plan == null || !plan.isDone() || plan.isCompletedExceptionally()) return false;
             if (at == null) {
-                List<Spot> all = plan.join().arrivals;
-                at = cell.pos(all.get(lab.random.nextInt(all.size())));
+                if (rooms == null) {
+                    rooms = new ArrayList<>(plan.join().arrivals);
+                    java.util.Collections.shuffle(rooms, new java.util.Random(lab.random.nextLong()));
+                }
+                at = cell.pos(rooms.remove(0));
             }
             long now = lab.getGameTime();
             if (now - held >= 20) {
@@ -235,25 +268,52 @@ public final class LabyrinthLives extends SavedData {
             }
             if (!done && loaded(lab, at, 2)) {
                 settle();
+                // a poor view: another place, if there is one, and the best of them in the end
+                if (best.how < 13 && !rooms.isEmpty() && ++tried < 4) {
+                    at = null;
+                    held = Long.MIN_VALUE / 2;
+                    return false;
+                }
+                at = best.at;
+                wall = best.wall;
+                yaw = best.yaw;
+                held = now;
+                hold(lab, at, 3);
                 done = true;
             }
             return done && loaded(lab, at, 1);
         }
 
-        /** They come out of a wall of the room, looking into it. */
+        private record View(BlockPos at, ArchWall wall, float yaw, double how) {}
+
+        /** They come out of a wall in or about that house, looking out into the city: what one sees first is where one is. */
         private void settle() {
-            wall = ArchWall.near(lab, at, 5, 0);
-            if (wall != null && plan.join().walked(spot(wall.floor()))) {
-                at = wall.floor();
-                yaw = wall.face().toYRot();
-                return;
+            for (BlockPos p : BlockPos.betweenClosed(at.offset(-7, -1, -7), at.offset(7, 1, 7))) {
+                if (p.distSqr(at) > 45 || !lab.getBlockState(p).isAir() || !plan.join().walked(spot(p))) continue;
+                for (Direction face : Direction.Plane.HORIZONTAL) {
+                    if (!ArchWall.fits(lab, p, face)) continue;
+                    ArchWall w = new ArchWall(p.immutable(), face);
+                    view(w.floor(), w, w.before(0.9), face.toYRot(), 45);
+                }
             }
-            wall = null;
-            double most = -1;
-            for (Direction d : Direction.Plane.HORIZONTAL) {
-                double far = 0;
-                while (far < 20 && lab.getBlockState(at.above().relative(d, (int) far + 1)).isAir()) far++;
-                if (far > most) { most = far; yaw = d.toYRot(); }
+            if (best == null) view(at, null, Vec3.atBottomCenterOf(at), 0, 180);
+        }
+
+        /** How far one sees from there, at best, within so many degrees of that way: kept if it is farther than from all before. */
+        private void view(BlockPos at, ArchWall wall, Vec3 feet, float yaw, int within) {
+            Vec3 eye = feet.add(0, 1.62, 0);
+            int n = within / 9;
+            double[] far = new double[2 * n + 1];
+            for (int i = -n; i <= n; i++) for (float up : new float[]{0, -12}) {
+                Vec3 to = eye.add(Vec3.directionFromRotation(up, yaw + i * 9).scale(24));
+                var hit = lab.clip(new net.minecraft.world.level.ClipContext(eye, to, net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+                far[i + n] += hit.getLocation().distanceTo(eye) / 2;
+            }
+            for (int i = -n; i <= n; i++) {
+                double sum = 0;
+                for (int k = -2; k <= 2; k++) sum += far[Mth.clamp(i + k + n, 0, 2 * n)] / 5;
+                double how = Math.min(sum, far[i + n]) - Math.abs(i) * 0.15;
+                if (best == null || how > best.how) best = new View(at, wall, yaw + i * 9, how);
             }
         }
 
@@ -281,11 +341,17 @@ public final class LabyrinthLives extends SavedData {
         ServerLevel lab = labyrinth(server);
         if (lab == null) return null;
         int n = used;
-        while (spoken.contains(n)) n++;
+        // none beyond the world's border: people would be hurt there, and could touch nothing
+        while (spoken.contains(n) || !within(lab, cell(n))) if (++n > used + 4096) return null;
         Ready r = new Ready(n, lab);
         if (r.plan == null) return null;
         spoken.add(n);
         return r;
+    }
+
+    private static boolean within(ServerLevel lab, Cell cell) {
+        BlockPos c = cell.corner();
+        return lab.getWorldBorder().isWithinBounds(new AABB(c.getX() - 1, 0, c.getZ() - 1, c.getX() + LabyrinthPlan.SIZE + 1, 1, c.getZ() + LabyrinthPlan.SIZE + 1));
     }
 
     public void release(Ready ready) {
@@ -322,7 +388,7 @@ public final class LabyrinthLives extends SavedData {
     void enter(ServerPlayer who, Passages.Passage p) {
         Ready ready = p.ready;
         Life life = lives.get(ready.cell);
-        if (!allowed() || !ready.tick() || life == null && ready.begun || life != null && (life.ready != ready || life.ending())) {
+        if (!allowed() || !ready.tick() || !within(ready.lab, ready.cell) || life == null && ready.begun || life != null && (life.ready != ready || life.ending())) {
             if (ready.begun) p.shut();
             return;
         }
@@ -343,12 +409,19 @@ public final class LabyrinthLives extends SavedData {
         life.people.put(who.getUUID(), t);
         setDirty();
         Vec3 at = ready.place(who);
+        t.inside = at;
         // a tame one only sets out after her at ten blocks, and is beside her again at twelve
         List<TamableAnimal> pets = pets(p.level, who, who.getBoundingBox().inflate(14));
         send(who, ready.lab, at, ready.yaw);
         for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(ready.lab, at, Vec3.ZERO, ready.yaw, 0, DimensionTransition.DO_NOTHING));
+        if (!Labyrinths.guarded && !warned) {
+            warned = true;
+            WitchsAtelier.LOGGER.warn("The fix for chunks taken back while they are unloaded (ChunkMapMixin) has not run yet. If another mod replaces that part of the game, a world closed while a labyrinth is generated may hang.");
+        }
         WitchsAtelier.LOGGER.info("{} goes into labyrinth {} {}", who.getGameProfile().getName(), life.cell.x(), life.cell.z());
     }
+
+    private static boolean warned;
 
     private static List<TamableAnimal> pets(ServerLevel level, Player who, AABB box) {
         return level.getEntitiesOfClass(TamableAnimal.class, box, a -> a.isAlive() && a.isTame() && !a.isOrderedToSit() && !a.isPassenger() && !a.isLeashed() && who.getUUID().equals(a.getOwnerUUID()));
@@ -404,13 +477,19 @@ public final class LabyrinthLives extends SavedData {
             ServerLevel from = who.serverLevel();
             List<TamableAnimal> pets = from.dimension() == LabyrinthDragonEntity.LABYRINTH ? pets(from, who, who.getBoundingBox().inflate(48)) : List.of();
             DimensionTransition to = way(who, r);
-            if (from.dimension() == LabyrinthDragonEntity.LABYRINTH) from.getChunkSource().addRegionTicket(LINGER, who.chunkPosition(), 5, who.chunkPosition());
             send(who, to.newLevel(), to.pos(), to.yRot());
             for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(to.newLevel(), to.pos(), Vec3.ZERO, to.yRot(), 0, DimensionTransition.DO_NOTHING));
         }
         for (ItemStack s : r.things) if (!who.getInventory().add(s) && !s.isEmpty()) {
             ItemEntity e = who.drop(s, false);
             if (e != null) { e.setNoPickUpDelay(); e.setTarget(who.getUUID()); e.setExtendedLifetime(); }
+        }
+        for (CompoundTag tag : r.pets) {
+            Entity pet = EntityType.loadEntityRecursive(tag, who.serverLevel(), e -> {
+                e.moveTo(who.getX(), who.getY(), who.getZ(), e.getYRot(), e.getXRot());
+                return e;
+            });
+            if (pet != null) who.serverLevel().tryAddFreshEntityWithPassengers(pet);
         }
         returning.remove(who.getUUID());
         setDirty();
@@ -449,6 +528,8 @@ public final class LabyrinthLives extends SavedData {
             if (p != null && p.isAlive() && p.tickCount > 5) bringHome(p, returning.get(id));
         }
         if (!lives.isEmpty() && !allowed()) for (Life l : lives.values()) if (!l.ending()) end(l, Cause.TURNED_OFF);
+        // whichever way somebody leaves, the ground she stood on is let go ten seconds later, without a gap
+        if (server.getTickCount() % 20 == 0) for (ServerPlayer p : lab.players()) if (!p.isSpectator()) lab.getChunkSource().addRegionTicket(LINGER, p.chunkPosition(), 3, p.chunkPosition());
         for (Life l : List.copyOf(lives.values())) {
             if (l.ending()) finish(server, lab, l);
             else if (server.getTickCount() % 10 == 0) live(server, lab, l);
@@ -457,7 +538,7 @@ public final class LabyrinthLives extends SavedData {
     }
 
     private void live(MinecraftServer server, ServerLevel lab, Life l) {
-        boolean anybody = false;
+        boolean anybody = false, online = false;
         for (ServerPlayer p : lab.players()) if (!p.isSpectator() && !l.people.containsKey(p.getUUID()) && !returning.containsKey(p.getUUID()) && Cell.at(p.getX(), p.getZ()).equals(l.cell)) {
             // came in by some way of her own
             l.people.put(p.getUUID(), new Traveller());
@@ -469,6 +550,11 @@ public final class LabyrinthLives extends SavedData {
             if (p == null) {
                 anybody = true;
                 continue;
+            }
+            online = true;
+            if (!p.isAlive() && p.serverLevel() == lab && plan(lab, l) instanceof LabyrinthPlan plan) {
+                if (t.next == null || loaded(lab, t.next, 0) && !free(lab, t.next)) t.next = again(lab, l, plan, p.position());
+                hold(lab, t.next, 2);
             }
             if (p.isAlive() && (p.serverLevel() != lab || !Cell.at(p.getX(), p.getZ()).equals(l.cell))) {
                 // she found a way out of her own
@@ -486,8 +572,31 @@ public final class LabyrinthLives extends SavedData {
             end(l, Cause.NOBODY_LEFT);
             return;
         }
+        if (!online) {
+            // all of them are away from the game: it stays as it is, and its plan is read again when one comes back
+            l.asked = -1;
+            Labyrinths.forget(l);
+            return;
+        }
         spell(lab, l);
         dragon(lab, l);
+        if (server.getTickCount() % 40 == 0) seen(lab, l);
+    }
+
+    /** Keeps in mind where the tame ones in the city are, so that they can be fetched when it ends, wherever their people are then. */
+    private void seen(ServerLevel lab, Life l) {
+        Map<UUID, Long> now = new HashMap<>();
+        for (Mob pet : tame(lab, l)) now.put(pet.getUUID(), pet.chunkPosition().toLong());
+        // one not seen where it should be has died, or gone with somebody
+        l.pets.forEach((id, at) -> { if (!lab.areEntitiesLoaded(at)) now.putIfAbsent(id, at); });
+        if (now.equals(l.pets)) return;
+        l.pets.clear();
+        l.pets.putAll(now);
+        setDirty();
+    }
+
+    private static List<Mob> tame(ServerLevel lab, Life l) {
+        return lab.getEntitiesOfClass(Mob.class, l.box(), m -> m.isAlive() && m instanceof OwnableEntity o && o.getOwnerUUID() != null);
     }
 
     /** His spell is drawn on the tower before anybody can get near it, and from then on it is watched: it is a glyph like any other. */
@@ -612,13 +721,15 @@ public final class LabyrinthLives extends SavedData {
         Life l = all.lives.get(Cell.at(dead.getX(), dead.getZ()));
         Traveller t = l == null ? null : l.people.get(dead.getUUID());
         if (t == null) return null;
-        LabyrinthPlan plan = Labyrinths.plan(dead.serverLevel(), l.cell);
-        if (plan == null) return null;
         t.deaths++;
         all.setDirty();
         ServerLevel lab = dead.serverLevel();
-        BlockPos at = again(lab, l, plan, dead.position());
-        return new DimensionTransition(lab, Vec3.atBottomCenterOf(at), Vec3.ZERO, lab.random.nextFloat() * 360, 0, DimensionTransition.DO_NOTHING);
+        // the plan is at hand but for the first moments after a start; it is not waited for
+        LabyrinthPlan plan = plan(lab, l);
+        Vec3 at = t.next != null ? Vec3.atBottomCenterOf(t.next) : plan != null ? Vec3.atBottomCenterOf(again(lab, l, plan, dead.position())) : t.inside != null ? t.inside : dead.position();
+        t.next = null;
+        t.inside = at;
+        return new DimensionTransition(lab, at, Vec3.ZERO, lab.random.nextFloat() * 360, 0, DimensionTransition.DO_NOTHING);
     }
 
     /** Well away from the dragon, and of such places one not too far from where she fell. */
@@ -633,13 +744,17 @@ public final class LabyrinthLives extends SavedData {
             safe = List.of(all.get(0));
         }
         List<BlockPos> near = new ArrayList<>(safe);
-        near.sort(Comparator.comparingDouble(p -> Math.abs(flat(p, fell) - 45)));
+        near.sort(Comparator.comparingDouble(p -> Math.abs(flat(p, fell) - 45) + (flat(p, fell) < 20 ? 60 : 0)));
         List<BlockPos> some = new ArrayList<>(near.subList(0, Math.min(3, near.size())));
         java.util.Collections.shuffle(some, new java.util.Random(lab.random.nextLong()));
-        // somebody may have walled it up
         some.addAll(near);
-        for (BlockPos p : some) if (lab.getBlockState(p).getCollisionShape(lab, p).isEmpty() && lab.getBlockState(p.above()).getCollisionShape(lab, p.above()).isEmpty()) return p;
+        // somebody may have walled it up; what is not loaded is not asked, that would have it generated on the spot
+        for (BlockPos p : some) if (!loaded(lab, p, 0) || free(lab, p)) return p;
         return some.get(0);
+    }
+
+    private static boolean free(ServerLevel lab, BlockPos p) {
+        return lab.getBlockState(p).getCollisionShape(lab, p).isEmpty() && lab.getBlockState(p.above()).getCollisionShape(lab, p.above()).isEmpty();
     }
 
     private static double flat(BlockPos p, Vec3 to) {
@@ -651,14 +766,12 @@ public final class LabyrinthLives extends SavedData {
         if (!(e.getEntity() instanceof ServerPlayer p) || p.serverLevel().dimension() != LabyrinthDragonEntity.LABYRINTH || e.isCanceled()) return;
         LabyrinthLives all = of(p.server);
         Life l = all.lives.get(Cell.at(p.getX(), p.getZ()));
-        Traveller t = l == null ? null : l.people.get(p.getUUID());
-        if (t == null || e.getDrops().isEmpty()) return;
+        if (l == null || e.getDrops().isEmpty()) return;
         for (ItemEntity i : e.getDrops()) {
             i.setUnlimitedLifetime();
             i.getPersistentData().putUUID(FELL, p.getUUID());
         }
-        t.fell.add(p.blockPosition());
-        if (t.fell.size() > 12) t.fell.remove(0);
+        l.fell.add(p.chunkPosition().toLong());
         all.setDirty();
     }
 
@@ -680,28 +793,53 @@ public final class LabyrinthLives extends SavedData {
     }
 
     private void finish(MinecraftServer server, ServerLevel lab, Life l) {
-        // the places where people fell are loaded, so that what lies there comes home too; not longer than a few seconds
-        Set<BlockPos> piles = new HashSet<>();
-        for (Traveller t : l.people.values()) piles.addAll(t.fell);
-        for (BlockPos p : piles) if ((time - l.endingSince) % 20 == 0) hold(lab, p, 1);
-        boolean there = piles.stream().allMatch(p -> loaded(lab, p, 0) && lab.areEntitiesLoaded(ChunkPos.asLong(p)));
-        if (there && time - l.endingSince >= 2 || time - l.endingSince > 200) bringAllHome(server, lab, l);
+        // the places where people fell and where the tame ones are get loaded, so that they come home too; not longer than some seconds
+        Set<Long> fetch = new HashSet<>(l.fell);
+        fetch.addAll(l.pets.values());
+        boolean there = true;
+        for (long c : fetch) {
+            BlockPos at = new ChunkPos(c).getMiddleBlockPosition(60);
+            if ((time - l.endingSince) % 20 == 0) hold(lab, at, 1);
+            there &= loaded(lab, at, 1) && lab.areEntitiesLoaded(c);
+        }
+        if (there && time - l.endingSince >= 2 || time - l.endingSince > 400) bringAllHome(server, lab, l);
     }
 
+    /**
+     * Everybody, and with them what is theirs: what the fallen dropped, what somebody threw down, and whatever else lies about but for
+     * plain blocks, which are the city's rubble. And every tame one, wherever it sits, to its owner, now or when they come back.
+     */
     private void bringAllHome(MinecraftServer server, ServerLevel lab, Life l) {
         for (var e : l.people.entrySet()) {
             shutDoor(e.getValue());
             home(e.getKey(), e.getValue());
         }
         for (ItemEntity i : List.copyOf(lab.getEntitiesOfClass(ItemEntity.class, l.box(), Entity::isAlive))) {
-            UUID whose = i.getPersistentData().hasUUID(FELL) ? i.getPersistentData().getUUID(FELL) : i.getOwner() instanceof Player p ? p.getUUID() : null;
-            if (whose == null || !l.people.containsKey(whose) && !i.getPersistentData().hasUUID(FELL)) {
+            CompoundTag tag = new CompoundTag();
+            i.addAdditionalSaveData(tag);
+            UUID whose = i.getPersistentData().hasUUID(FELL) ? i.getPersistentData().getUUID(FELL) : tag.hasUUID("Thrower") && l.people.containsKey(tag.getUUID("Thrower")) ? tag.getUUID("Thrower") : null;
+            if (whose == null) {
+                if (!tag.hasUUID("Thrower") && i.getItem().getItem() instanceof BlockItem && i.getItem().isComponentsPatchEmpty()) continue;
                 Player near = lab.getNearestPlayer(i, -1);
                 whose = near != null && l.people.containsKey(near.getUUID()) ? near.getUUID() : l.people.isEmpty() ? null : l.people.keySet().iterator().next();
             }
             if (whose == null) continue;
-            returning.computeIfAbsent(whose, k -> new Return()).things.add(i.getItem().copy());
+            returning.computeIfAbsent(whose, k -> new Return()).add(i.getItem());
             i.discard();
+        }
+        for (Mob pet : tame(lab, l)) {
+            UUID whose = ((OwnableEntity) pet).getOwnerUUID();
+            Return r = returning.computeIfAbsent(whose, k -> new Return());
+            pet.stopRiding();
+            pet.ejectPassengers();
+            if (pet.isLeashed()) {
+                pet.dropLeash(true, false);
+                r.add(new ItemStack(Items.LEAD));
+            }
+            CompoundTag tag = new CompoundTag();
+            if (!pet.saveAsPassenger(tag)) continue;
+            r.pets.add(tag);
+            pet.discard();
         }
         for (UUID id : l.people.keySet()) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
@@ -709,6 +847,7 @@ public final class LabyrinthLives extends SavedData {
         }
         if (l.dragon != null && lab.getEntity(l.dragon) instanceof Entity d) d.discard();
         GlyphService.eraseStrokes(lab, l.ink);
+        Labyrinths.forget(l);
         lives.remove(l.cell);
         setDirty();
     }
@@ -747,6 +886,14 @@ public final class LabyrinthLives extends SavedData {
     public void ran(UUID who, long night) {
         ran.put(who, night);
         setDirty();
+    }
+
+    public long next(UUID who) {
+        return next.getOrDefault(who, 0L);
+    }
+
+    public void next(UUID who, long time) {
+        next.put(who, time);
     }
 
     /** Where the spell of the labyrinth that place is in hangs, or null: for those who smell it. */
@@ -807,7 +954,11 @@ public final class LabyrinthLives extends SavedData {
                 p.putUUID("Who", id);
                 put(p, t.dim, t.at, t.yaw);
                 p.putInt("Deaths", t.deaths);
-                p.putLongArray("Fell", t.fell.stream().map(BlockPos::asLong).toList());
+                if (t.inside != null) {
+                    CompoundTag in = new CompoundTag();
+                    put(in, LabyrinthDragonEntity.LABYRINTH, t.inside, 0);
+                    p.put("Inside", in);
+                }
                 if (t.door != null) {
                     p.putLong("Door", t.door.floor().asLong());
                     p.putByte("DoorFace", (byte) t.door.face().get3DDataValue());
@@ -815,6 +966,8 @@ public final class LabyrinthLives extends SavedData {
                 people.add(p);
             });
             one.put("People", people);
+            one.putLongArray("Fell", List.copyOf(l.fell));
+            one.put("Pets", times(l.pets));
             all.add(one);
         }
         tag.put("Lives", all);
@@ -827,6 +980,9 @@ public final class LabyrinthLives extends SavedData {
             ListTag things = new ListTag();
             for (ItemStack s : r.things) if (!s.isEmpty()) things.add(s.save(registries));
             one.put("Things", things);
+            ListTag pets = new ListTag();
+            pets.addAll(r.pets);
+            one.put("Pets", pets);
             back.add(one);
         });
         tag.put("Returning", back);
@@ -844,6 +1000,8 @@ public final class LabyrinthLives extends SavedData {
             l.ink = java.util.Arrays.stream(one.getLongArray("Ink")).boxed().toList();
             l.lit = one.getBoolean("Lit");
             if (one.hasUUID("Dragon")) l.dragon = one.getUUID("Dragon");
+            for (long f : one.getLongArray("Fell")) l.fell.add(f);
+            for (Tag q : one.getList("Pets", Tag.TAG_COMPOUND)) l.pets.put(((CompoundTag) q).getUUID("Who"), ((CompoundTag) q).getLong("At"));
             for (Tag q : one.getList("People", Tag.TAG_COMPOUND)) {
                 CompoundTag p = (CompoundTag) q;
                 Traveller w = new Traveller();
@@ -851,7 +1009,7 @@ public final class LabyrinthLives extends SavedData {
                 w.at = pos(p);
                 w.yaw = p.getFloat("Yaw");
                 w.deaths = p.getInt("Deaths");
-                for (long f : p.getLongArray("Fell")) w.fell.add(BlockPos.of(f));
+                if (p.contains("Inside")) w.inside = pos(p.getCompound("Inside"));
                 if (p.contains("Door")) w.door = new ArchWall(BlockPos.of(p.getLong("Door")), Direction.from3DDataValue(p.getByte("DoorFace")));
                 l.people.put(p.getUUID("Who"), w);
             }
@@ -865,6 +1023,7 @@ public final class LabyrinthLives extends SavedData {
             r.yaw = one.getFloat("Yaw");
             r.move = one.getBoolean("Move");
             for (Tag s : one.getList("Things", Tag.TAG_COMPOUND)) ItemStack.parse(registries, s).ifPresent(r.things::add);
+            for (Tag q : one.getList("Pets", Tag.TAG_COMPOUND)) r.pets.add((CompoundTag) q);
             out.returning.put(one.getUUID("Who"), r);
         }
         return out;

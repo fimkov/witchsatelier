@@ -108,6 +108,13 @@ public final class Labyrinths {
         return s == null ? null : s.plan;
     }
 
+    /** Set by the first chunk that is put away under the eyes of {@code ChunkMapMixin}: the fix is in force. */
+    public static volatile boolean guarded;
+
+    static void forget(Object who) {
+        STAYS.remove(who);
+    }
+
     private static Stay stay(Object who, ServerLevel labyrinth, Cell cell) {
         Stay s = STAYS.get(who);
         if (s != null && s.cell.equals(cell) && !s.plan.isCompletedExceptionally()) return s;

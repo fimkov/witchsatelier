@@ -32,14 +32,14 @@ import java.util.List;
 /**
  * The way into the labyrinth, played through: {@code film_way_chase} is one run of it before the eyes of somebody who truly runs, on
  * her own keys, after him, in through the arch, about the city, through a gate and home again; {@code film_way_side} and
- * {@code film_way_arch} see him from outside.
+ * {@code film_way_arch} see him from outside, and in {@code film_way_wait} she does not follow.
  */
 final class WayShots {
     private WayShots() {}
 
     private static final BlockPos B = VisualCheck.BASE;
     private static final double G = 221;
-    private static final ArchWall WALL = new ArchWall(B.offset(19, 1, -8), Direction.SOUTH);
+    private static final ArchWall WALL = new ArchWall(B.offset(5, 1, -27), Direction.SOUTH), NEAR = new ArchWall(B.offset(19, 1, -8), Direction.SOUTH);
 
     private static volatile StrangerEntity he;
     private static volatile List<Vec3> path = List.of();
@@ -53,9 +53,10 @@ final class WayShots {
 
     static List<VisualCheck.Shot> shots() {
         return List.of(
-                new VisualCheck.Shot("film_way_chase", 120, WayShots::town, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 1500, (l, t) -> chase(l, t, false)),
-                new VisualCheck.Shot("film_way_side", 120, l -> { town(l); fill(l, -16, 1, -8, 16, 12, 7, Blocks.AIR); fill(l, -16, 0, -8, 16, 0, 7, Blocks.GRASS_BLOCK); }, new Vec3(-12.5, G + 1.3, 1.9), 0, 4, false, 330, (l, t) -> chase(l, t, false)),
-                new VisualCheck.Shot("film_way_arch", 120, WayShots::town, new Vec3(16, G + 1.9, -2.5), 200, 4, false, 420, (l, t) -> chase(l, t, true)));
+                new VisualCheck.Shot("film_way_chase", 120, WayShots::town, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 1650, (l, t) -> chase(l, t, WALL)),
+                new VisualCheck.Shot("film_way_side", 120, l -> { town(l); fill(l, -16, 1, -8, 16, 12, 7, Blocks.AIR); fill(l, -16, 0, -8, 16, 0, 7, Blocks.GRASS_BLOCK); store(l, 13, -14); }, new Vec3(-12.5, G + 1.3, 1.9), 0, 4, false, 330, (l, t) -> chase(l, t, NEAR)),
+                new VisualCheck.Shot("film_way_arch", 120, WayShots::town, new Vec3(2.5, G + 1.9, -20.5), 200, 4, false, 420, (l, t) -> chase(l, t, null)),
+                new VisualCheck.Shot("film_way_wait", 120, WayShots::town, new Vec3(-9.5, G + 1.62, 9.5), -90, 2, true, 460, (l, t) -> chase(l, t, WALL)));
     }
 
     // ------------------------------------------------------------------------------------------------ the place
@@ -86,7 +87,9 @@ final class WayShots {
         fill(l, -34, -1, -34, 34, -1, 34, Blocks.DIRT);
         fill(l, -34, 0, -34, 34, 0, 34, Blocks.GRASS_BLOCK);
         fill(l, -24, 0, 8, 21, 0, 10, Blocks.DIRT_PATH);
-        fill(l, 18, 0, -7, 20, 0, 10, Blocks.DIRT_PATH);
+        fill(l, 18, 0, -12, 20, 0, 10, Blocks.DIRT_PATH);
+        fill(l, 4, 0, -12, 20, 0, -10, Blocks.DIRT_PATH);
+        fill(l, 4, 0, -26, 6, 0, -10, Blocks.DIRT_PATH);
         house(l, "plains_small_house_1", -15, -1, Rotation.CLOCKWISE_180);
         house(l, "plains_small_house_4", -6, 0, Rotation.CLOCKWISE_180);
         house(l, "plains_medium_house_1", 4, -4, Rotation.CLOCKWISE_180);
@@ -95,15 +98,18 @@ final class WayShots {
         house(l, "plains_small_house_2", 9, 12, Rotation.NONE);
         house(l, "plains_small_house_5", 23, 3, Rotation.CLOCKWISE_90);
         house(l, "plains_small_house_7", 23, -6, Rotation.CLOCKWISE_90);
+        house(l, "plains_medium_house_2", 9, -24, Rotation.NONE);
+        house(l, "plains_small_house_6", -7, -20, Rotation.CLOCKWISE_90);
+        house(l, "plains_small_house_8", 23, -16, Rotation.CLOCKWISE_90);
+        // walls between the houses, so that the lanes are the way
+        for (int x = -34; x <= 34; x++) if (x < 17 || x > 21) if (l.getBlockState(B.offset(x, 1, 2)).canBeReplaced()) l.setBlock(B.offset(x, 1, 2), Blocks.COBBLESTONE_WALL.defaultBlockState(), 3);
         // the store at the end of the lane, whose wall he runs to
-        fill(l, 13, 1, -14, 25, 5, -9, Blocks.STONE_BRICKS);
-        fill(l, 12, 6, -15, 26, 6, -8, Blocks.SPRUCE_SLAB);
-        for (int x : new int[]{13, 25}) fill(l, x, 1, -9, x, 5, -9, Blocks.STRIPPED_SPRUCE_LOG);
+        store(l, -1, -33);
         for (int x = -34; x <= 34; x++) for (int y = 0; y <= 10; y++) for (int z = -34; z <= 34; z++) {
             BlockPos at = B.offset(x, y, z);
             if (l.getBlockState(at).is(Blocks.JIGSAW)) l.setBlock(at, y == 0 ? Blocks.DIRT_PATH.defaultBlockState() : Blocks.AIR.defaultBlockState(), 2);
         }
-        for (int[] q : new int[][]{{-18, 7}, {-8, 11}, {3, 7}, {16, 11}, {23, -6}}) {
+        for (int[] q : new int[][]{{-18, 7}, {-8, 11}, {3, 7}, {16, 11}, {22, -8}, {8, -13}, {2, -20}}) {
             fill(l, q[0], 1, q[1], q[0], 2, q[1], Blocks.SPRUCE_FENCE);
             l.setBlock(B.offset(q[0], 3, q[1]), Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, false), 3);
         }
@@ -114,9 +120,17 @@ final class WayShots {
         mc.execute(() -> { mc.options.renderDistance().set(12); mc.options.fov().set(70); mc.options.autoJump().set(true); });
     }
 
+    private static void store(ServerLevel l, int x0, int z0) {
+        fill(l, x0, 1, z0, x0 + 12, 5, z0 + 5, Blocks.STONE_BRICKS);
+        fill(l, x0 - 1, 6, z0 - 1, x0 + 13, 6, z0 + 6, Blocks.SPRUCE_SLAB);
+        for (int x : new int[]{x0, x0 + 12}) fill(l, x, 1, z0 + 5, x, 5, z0 + 5, Blocks.STRIPPED_SPRUCE_LOG);
+    }
+
     // ------------------------------------------------------------------------------------------------ on the server
 
-    private static void chase(ServerLevel l, int t, boolean far) {
+    /** {@code to} is null when only the arch is filmed. */
+    private static void chase(ServerLevel l, int t, ArchWall to) {
+        boolean far = to == null;
         ServerPlayer p = VisualCheck.player(l.getServer());
         if (t == 1) {
             for (var e : l.getEntitiesOfClass(StrangerEntity.class, new AABB(B).inflate(60))) e.discard();
@@ -125,11 +139,11 @@ final class WayShots {
             s.setYHeadRot(90);
             s.setYBodyRot(90);
             s.debugSeat(StrangerEntity.STANDING, true);
-            StrangerRun.begin(s, p, WALL);
+            StrangerRun.begin(s, p, far ? WALL : to);
             l.addFreshEntity(s);
             he = s;
-            if (l.getBlockState(B.offset(-12, 1, 2)).isAir() && l.getBlockState(B.offset(-10, 1, 0)).isAir() && l.getBlockState(B.offset(6, 2, 0)).isAir()) s.moveTo(B.getX() - 13.5, G, B.getZ() + 6.5, -90, 0);
-            if (far) s.moveTo(B.getX() + 19.5, G, B.getZ() + 8.5, 180, 0);
+            if (to == NEAR) s.moveTo(B.getX() - 13.5, G, B.getZ() + 6.5, -90, 0);
+            if (far) s.moveTo(B.getX() + 5.5, G, B.getZ() - 9.5, 180, 0);
             p.getInventory().clearContent();
             Minecraft.getInstance().execute(() -> Minecraft.getInstance().gui.getChat().clearMessages(false));
             p.getAbilities().flying = false;
@@ -158,14 +172,14 @@ final class WayShots {
             faceFrom = face.add(DX[f.side()] * 15 + DZ[f.side()] * 4, -3, DZ[f.side()] * 15 + DX[f.side()] * 4);
             WitchsAtelier.LOGGER.info("[visualcheck] way: in at film tick {}, {} blocks to the stairs", t, path.size());
         }
-        if (t == 800) go(p, lab, gate, beyond);
-        if (t == 1050) {
+        if (t == 1000) go(p, lab, gate, beyond);
+        if (t == 1230) {
             p.getAbilities().flying = true;
             p.onUpdateAbilities();
             go(p, lab, faceFrom, face.subtract(faceFrom));
         }
         // the ring is cut
-        if (t == 1230) {
+        if (t == 1400) {
             BlockPos at = BlockPos.containing(face).above((int) Math.round(LabyrinthLives.SPELL_RADIUS));
             lab.destroyBlock(at, false);
             GlyphService.onBlocksRemoved(lab, List.of(at));
@@ -197,18 +211,27 @@ final class WayShots {
             Vec3 at = s.isAlive() || trail.isEmpty() ? s.position() : trail.get(trail.size() - 1);
             int cut = at.x > B.getX() + 13 ? 2 : 1;
             Vec3 eye = cut == 2 ? new Vec3(B.getX() + 16.4, G + 1.9, B.getZ() - 2.6) : at.add(0.5, 1.3, -4.6);
-            fly(p, eye, cut == 2 && !s.isAlive() ? WALL.foot().add(0, 1.4, 0) : at.add(0, 1.2, 0), t < 3 || cut != inAt ? 1 : 0.22);
+            fly(p, eye, cut == 2 && !s.isAlive() ? NEAR.foot().add(0, 1.4, 0) : at.add(0, 1.2, 0), t < 3 || cut != inAt ? 1 : 0.22);
             inAt = cut;
             return;
         }
         if (now.name().endsWith("arch")) {
             if (t < 1 || s == null) return;
-            fly(p, new Vec3(B.getX() + 17.6, G + 1.9, B.getZ() - 2.2), WALL.foot().add(0, 1.4, 0), t < 3 ? 1 : 0.1);
+            fly(p, new Vec3(B.getX() + 2.4, G + 1.9, B.getZ() - 20.4), WALL.foot().add(0, 1.4, 0), t < 3 ? 1 : 0.1);
+            return;
+        }
+        if (now.name().endsWith("wait")) {
+            if (t < 1 || s == null) return;
+            // she only looks after him
+            Vec3 d = (s.isAlive() ? s.getEyePosition() : p.getEyePosition().add(9, 0, 0)).subtract(p.getEyePosition());
+            p.setYRot(p.getYRot() + Mth.wrapDegrees(yaw(d) - p.getYRot()) * 0.15f);
+            p.setXRot(p.getXRot() + ((float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())) - p.getXRot()) * 0.15f);
+            mc.options.fov().set(t < 60 ? 70 : 32);
             return;
         }
         var o = mc.options;
         if (t < 0) return;
-        if (t >= 1490) {
+        if (t >= 1640) {
             o.keyUp.setDown(false);
             o.keySprint.setDown(false);
             path = List.of();
@@ -220,17 +243,17 @@ final class WayShots {
         float turn = 0.2f;
         if (!lab && inAt < 0) {
             if (s == null || t < 24) look = new Vec3(B.getX() + 1.5, G + 1.7, B.getZ() + 4);
-            else if (t < 48 || s.runPhase() == StrangerRun.Phase.LOOK) { look = s.getEyePosition(); turn = 0.12f; }
+            else if (t < 48 || s.runPhase() == StrangerRun.Phase.LOOK || s.runPhase() == StrangerRun.Phase.MEET) { look = s.getEyePosition(); turn = 0.12f; }
             else {
                 while (trail.size() > 1 && trail.get(0).subtract(p.position()).horizontalDistance() < 1.4) trail.remove(0);
                 want = s.isAlive() || trail.size() > 1 ? trail.get(0) : WALL.before(0.2);
                 Vec3 far = trail.size() > 4 ? trail.get(4) : s.isAlive() ? s.position() : WALL.foot();
                 look = far.add(0, 1.55, 0);
             }
-        } else if (lab && t < 800) {
+        } else if (lab && t < 1000) {
             int k = t - inAt;
             // she stands and turns round once to see where she is, then walks out into the street
-            if (k > 40 && k < 130) {
+            if (k > 50 && k < 130) {
                 p.setYRot(p.getYRot() + 4f * Mth.sin((k - 40) / 90f * Mth.PI) * 1.57f * 0.9f);
                 p.setXRot(p.getXRot() + (-8 - p.getXRot()) * 0.05f);
             } else if (k >= 130 && !path.isEmpty()) {
@@ -245,10 +268,10 @@ final class WayShots {
                 look = way.get(Math.min(way.size() - 1, near + 5)).add(0, 1.9, 0);
                 turn = 0.13f;
             }
-        } else if (lab && t < 1050 && gate != null) {
+        } else if (lab && t < 1230 && gate != null) {
             want = p.position().add(beyond.scale(3));
             look = p.getEyePosition().add(beyond.scale(9));
-            if (t < 830) want = null;
+            if (t < 1030) want = null;
         } else if (lab && face != null) look = face;
         if (look != null) {
             Vec3 d = look.subtract(p.getEyePosition());
