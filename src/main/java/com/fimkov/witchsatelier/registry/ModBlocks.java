@@ -144,9 +144,21 @@ public final class ModBlocks {
     /** The rock the labyrinth's city lies in: looks like the stone beside it, cannot be broken or had. */
     public static final DeferredBlock<net.minecraft.world.level.block.Block> LABYRINTH_ROCK = BLOCKS.registerSimpleBlock("labyrinth_rock", labyrinth(Blocks.STONE)),
             LABYRINTH_DEEP_ROCK = BLOCKS.registerSimpleBlock("labyrinth_deep_rock", labyrinth(Blocks.DEEPSLATE)),
+            LABYRINTH_CRAG = BLOCKS.registerSimpleBlock("labyrinth_crag", labyrinth(Blocks.ANDESITE)),
             LABYRINTH_GLEAM = BLOCKS.registerBlock("labyrinth_gleam", com.fimkov.witchsatelier.block.LabyrinthVaultBlock::new, labyrinth(Blocks.SEA_LANTERN).lightLevel(s -> 15));
     public static final DeferredBlock<com.fimkov.witchsatelier.block.LabyrinthVaultBlock> LABYRINTH_VAULT = BLOCKS.registerBlock("labyrinth_vault",
             com.fimkov.witchsatelier.block.LabyrinthVaultBlock::new, labyrinth(Blocks.STONE));
+
+    /** Its woodwork, grey with age and crumbling at a touch: floor boards, shutters, the ends of the roof beams. Nothing of it can be had. */
+    public static final DeferredBlock<net.minecraft.world.level.block.Block> LABYRINTH_BOARDS = BLOCKS.registerSimpleBlock("labyrinth_boards", rotten());
+    public static final DeferredBlock<net.minecraft.world.level.block.TrapDoorBlock> LABYRINTH_SHUTTER = BLOCKS.registerBlock("labyrinth_shutter",
+            p -> new net.minecraft.world.level.block.TrapDoorBlock(net.minecraft.world.level.block.state.properties.BlockSetType.DARK_OAK, p), rotten().noOcclusion());
+    public static final DeferredBlock<com.fimkov.witchsatelier.block.LabyrinthBeamBlock> LABYRINTH_BEAM = BLOCKS.registerBlock("labyrinth_beam",
+            com.fimkov.witchsatelier.block.LabyrinthBeamBlock::new, rotten().noOcclusion());
+
+    private static BlockBehaviour.Properties rotten() {
+        return BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).sound(SoundType.WOOD).strength(1f).noLootTable();
+    }
 
     private static BlockBehaviour.Properties labyrinth(net.minecraft.world.level.block.Block like) {
         return BlockBehaviour.Properties.of().mapColor(like.defaultMapColor()).sound(like.defaultBlockState().getSoundType())

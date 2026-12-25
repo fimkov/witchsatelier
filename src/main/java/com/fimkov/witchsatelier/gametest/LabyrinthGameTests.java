@@ -106,6 +106,10 @@ public final class LabyrinthGameTests {
             short b = p.at(x, y, z);
             if (b != CityBlocks.SPELL_FACE && (kinds.get(b).endsWith("concrete") || kinds.get(b).endsWith("terracotta"))) h.fail(at + "a wall was left undressed at " + x + " " + y + " " + z);
         }
+        // nothing hangs in the air that would fall as soon as somebody touches it
+        for (int x = 0; x < LabyrinthPlan.SIZE; x++) for (int z = 0; z < LabyrinthPlan.SIZE; z++) for (int y = LabyrinthPlan.BOTTOM + 1; y < LabyrinthPlan.TOP; y++)
+            if (LabyrinthGenerator.state(p.at(x, y, z)).getBlock() instanceof net.minecraft.world.level.block.Fallable && CityBlocks.kind(p.at(x, y - 1, z)) != CityBlocks.Kind.SOLID)
+                h.fail(at + kinds.get(p.at(x, y, z)) + " hangs over nothing at " + x + " " + y + " " + z);
         // the face: whole, clear before it, and its stone nowhere else
         int faced = 0;
         for (int x = 0; x < LabyrinthPlan.SIZE; x++) for (int z = 0; z < LabyrinthPlan.SIZE; z++) for (int y = LabyrinthPlan.BOTTOM; y < LabyrinthPlan.TOP; y++) if (p.at(x, y, z) == CityBlocks.SPELL_FACE) faced++;
@@ -151,7 +155,7 @@ public final class LabyrinthGameTests {
     }
 
     private static boolean rock(short b) {
-        return b == CityBlocks.ROCK || b == CityBlocks.DEEP_ROCK || b == CityBlocks.VAULT || b == CityBlocks.GLEAM;
+        return b == CityBlocks.ROCK || b == CityBlocks.CRAG || b == CityBlocks.DEEP_ROCK || b == CityBlocks.VAULT || b == CityBlocks.GLEAM;
     }
 
     /** Five by five and seven high, with something under it. */
@@ -241,7 +245,7 @@ public final class LabyrinthGameTests {
             WitchsAtelier.LOGGER.info("[labyrinth] the dragon was {} blocks from its bed after {} ticks", Math.round(farthest[0]), walker.tickCount);
             walker.discard();
             try {
-                blast(h, l, corner.offset(LabyrinthPlan.WALL - 1, 70, 144));
+                blast(h, l, outerWall(l, corner));
             } finally {
                 free.run();
             }
@@ -285,11 +289,12 @@ public final class LabyrinthGameTests {
         }
         // the rock holds against everything
         LabyrinthDragonEntity d = ModEntities.LABYRINTH_DRAGON.get().create(l);
-        for (Block b : new Block[]{ModBlocks.LABYRINTH_ROCK.get(), ModBlocks.LABYRINTH_DEEP_ROCK.get(), ModBlocks.LABYRINTH_VAULT.get(), ModBlocks.LABYRINTH_GLEAM.get()}) {
+        for (Block b : new Block[]{ModBlocks.LABYRINTH_ROCK.get(), ModBlocks.LABYRINTH_DEEP_ROCK.get(), ModBlocks.LABYRINTH_CRAG.get(), ModBlocks.LABYRINTH_VAULT.get(), ModBlocks.LABYRINTH_GLEAM.get()}) {
             BlockState s = b.defaultBlockState();
             if (s.getDestroySpeed(l, corner) >= 0 || b.getExplosionResistance() < 1000000 || !s.is(DragonBreak.SPARED) || BuiltInRegistries.ITEM.containsKey(BuiltInRegistries.BLOCK.getKey(b))) h.fail(b + " can be broken or had");
         }
-        BlockPos wall = corner.offset(LabyrinthPlan.WALL - 1, 70, 144);
+        BlockPos wall = outerWall(l, corner);
+        if (!rock(p.at(wall.getX() - corner.getX(), wall.getY(), wall.getZ() - corner.getZ()))) h.fail("the outer wall is not of rock");
         if (DragonBreak.may(l, wall, d, true)) h.fail("the dragon breaks the outer wall");
         // nearly every house is one to the dragon: where it makes out none, whoever hides is safe for good
         List<Spot> missed = new ArrayList<>(p.homes);
@@ -298,10 +303,18 @@ public final class LabyrinthGameTests {
         if (missed.size() * 100 > p.homes.size() * 12) h.fail("the dragon does not know " + missed.size() + " of " + p.homes.size() + " houses for houses, as at " + missed.get(0));
     }
 
+    /** The first block of the outer wall there, which is hollowed here and there. */
+    private static BlockPos outerWall(ServerLevel l, BlockPos corner) {
+        BlockPos wall = corner.offset(LabyrinthPlan.WALL - 1, 70, 144);
+        while (l.getBlockState(wall).isAir()) wall = wall.west();
+        return wall;
+    }
+
     /** Last of all, for it takes the house beside the wall with it. */
     private static void blast(GameTestHelper h, ServerLevel l, BlockPos wall) {
+        BlockState before = l.getBlockState(wall);
         l.explode(null, wall.getX() + 1.5, wall.getY(), wall.getZ(), 12, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
-        if (!l.getBlockState(wall).is(ModBlocks.LABYRINTH_ROCK.get())) h.fail("the outer wall was blown up");
+        if (l.getBlockState(wall) != before) h.fail("the outer wall was blown up");
     }
 
     private static void holds(GameTestHelper h, ServerLevel l, Cell cell, LabyrinthPlan p) {

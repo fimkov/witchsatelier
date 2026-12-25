@@ -20,14 +20,14 @@ public final class CityBlocks {
     private static volatile Kind[] kinds = new Kind[0];
 
     private static final String[] LET_THROUGH = {"cobweb", "button", "vines", "sweet_berry", "mushroom", "tripwire_hook", "dead_bush"};
-    private static final String[] SMALL = {"candle", "cake", "decorated_pot", "flower_pot", "potted", "carpet", "chain", "lectern", "campfire", "trapdoor", "_wall", "iron_bars", "_fence", "lantern", "grindstone", "bell"};
+    private static final String[] SMALL = {"candle", "cake", "decorated_pot", "flower_pot", "potted", "carpet", "chain", "lectern", "campfire", "trapdoor", "shutter", "labyrinth_beam", "_wall", "iron_bars", "_fence", "lantern", "grindstone", "bell"};
 
     public static final short AIR = of("air");
     /** The rock round the city, under it and over it: none of these can be broken. */
-    public static final short ROCK = of("witchsatelier:labyrinth_rock"), DEEP_ROCK = of("witchsatelier:labyrinth_deep_rock"),
+    public static final short ROCK = of("witchsatelier:labyrinth_rock"), DEEP_ROCK = of("witchsatelier:labyrinth_deep_rock"), CRAG = of("witchsatelier:labyrinth_crag"),
             VAULT = of("witchsatelier:labyrinth_vault"), GLEAM = of("witchsatelier:labyrinth_gleam");
     /** What the labyrinth's spell is drawn on, and nothing else in the city is made of. */
-    public static final short SPELL_FACE = of("white_concrete");
+    public static final short SPELL_FACE = of("calcite");
 
     public static synchronized short of(String name) {
         Short known = IDS.get(name);

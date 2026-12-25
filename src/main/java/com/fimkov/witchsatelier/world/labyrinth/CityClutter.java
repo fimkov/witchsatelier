@@ -49,7 +49,7 @@ final class CityClutter {
         for (Floor r : yards) {
             Frame f = frame(r);
             int u = f.wide() / 2, v = f.deep() / 2, y = r.y;
-            if (chance(0.72) && bare(f, u - 1, v - 1, u + 1, v + 1, y, 5)) {
+            if (chance(0.9) && bare(f, u - 1, v - 1, u + 1, v + 1, y, 5)) {
                 if (chance(0.45)) cross(f, u, y, v);
                 else fountain(f, u, y, v);
             }
@@ -72,7 +72,7 @@ final class CityClutter {
         f.set(u, y, v, of("stone_brick_wall"));
         f.set(u, y + 1, v, of("stone_brick_wall"));
         f.set(u, y + 2, v, CityBlocks.slab("stone_brick", false));
-        f.set(u, y - 1, v, of("gravel"));
+        f.set(u, y - 1, v, of("cobbled_deepslate"));
     }
 
     /** One wheel is off. */
@@ -80,17 +80,16 @@ final class CityClutter {
         if (f.wide() < 5 || !chance(0.35)) return false;
         int u = rnd.nextInt(f.wide() - 4);
         if (!bare(f, u, 0, u + 3, 1, y, 2)) return false;
-        f.set(u, y, 0, CityBlocks.slab("dark_oak", false));
-        f.set(u + 1, y, 0, CityBlocks.slab("dark_oak", true));
-        f.set(u + 2, y, 0, CityBlocks.slab("dark_oak", true));
+        f.set(u, y, 0, of("witchsatelier:labyrinth_shutter"));
+        for (int k = 1; k <= 2; k++) f.set(u + k, y, 0, of("witchsatelier:labyrinth_shutter[half=top]"));
         f.set(u + 1, y, 1, wheel(f.in() ^ 1));
-        if (chance(0.5)) f.set(u + 2, y + 1, 0, of("composter"));
-        if (chance(0.6)) f.set(u + 3, y, 1, of("dark_oak_trapdoor"));
+        if (chance(0.5)) f.set(u + 2, y + 1, 0, of("witchsatelier:labyrinth_boards"));
+        if (chance(0.6)) f.set(u + 3, y, 1, of("witchsatelier:labyrinth_shutter"));
         return true;
     }
 
     private static short wheel(int faces) {
-        return of("dark_oak_trapdoor[facing=" + FACING[faces] + ",open=true]");
+        return of("witchsatelier:labyrinth_shutter[facing=" + FACING[faces] + ",open=true]");
     }
 
     /** Corners of the alleys, out of everybody's way. */
@@ -104,7 +103,7 @@ final class CityClutter {
             boolean corner = walls == 2 && s.solid(x + 1, y, z) != s.solid(x - 1, y, z);
             if (!corner || !chance(0.3)) continue;
             int what = rnd.nextInt(5);
-            s.set(x, y, z, what == 0 ? of("composter") : what == 1 ? of("dark_oak_log[axis=x]") : what == 2 ? CityBlocks.slab("dark_oak", false) : what == 3 ? of("cobblestone_wall") : CityBlocks.slab("cobblestone", false));
+            s.set(x, y, z, what < 2 ? of("witchsatelier:labyrinth_boards") : what == 2 ? CityBlocks.slab("dark_oak", false) : what == 3 ? of("cobblestone_wall") : CityBlocks.slab("cobblestone", false));
         }
     }
 
@@ -139,7 +138,7 @@ final class CityClutter {
                         break;
                     }
                 }
-                case 4 -> { for (int k = 0; k < 2; k++) if (bare(f, k, 0, k, 0, y, 2) && chance(0.8)) f.set(k, y, 0, k == 0 ? of("composter") : of("dark_oak_log[axis=" + (f.side() < 2 ? "x" : "z") + "]")); }
+                case 4 -> { for (int k = 0; k < 2; k++) if (bare(f, k, 0, k, 0, y, 2) && chance(0.8)) f.set(k, y, 0, k == 0 ? of("witchsatelier:labyrinth_boards") : of("witchsatelier:labyrinth_boards")); }
                 default -> { for (int k = 0; k < 4; k++) { int a = rnd.nextInt(w), b = rnd.nextInt(f.deep()); if (bare(f, a, b, a, b, y, 2) && chance(0.5)) f.set(a, y, b, CityBlocks.slab(k % 2 == 0 ? "cobblestone" : "dark_oak", false)); } }
             }
         }

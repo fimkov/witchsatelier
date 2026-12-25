@@ -62,6 +62,7 @@ final class LabyrinthShots {
                 still(out, cell, "street" + s, p -> street(p, n));
             }
             for (var scene : LabyrinthPlan.Scene.values()) still(out, cell, "food_" + scene.name().toLowerCase(java.util.Locale.ROOT), p -> food(p, scene));
+            for (String thing : new String[]{"cross", "fountain", "loom", "hearth", "cart", "arcade", "niche", "beam"}) still(out, cell, "near_" + thing, p -> near(p, thing));
             still(out, cell, "arrival", p -> room(p, p.arrivals.get(0)));
         }
         // the same place in fair weather and while it storms outside
@@ -106,6 +107,37 @@ final class LabyrinthShots {
             return looksAt(p, thing);
         }
         return new View(new Vec3(144, 90, 144), new Vec3(144, 40, 150));
+    }
+
+    private static String name(LabyrinthPlan p, int x, int y, int z) {
+        return CityBlocks.names().get(p.at(x, y, z));
+    }
+
+    /** One of the mason's works, whichever of its kind is seen best by somebody on foot. */
+    private static View near(LabyrinthPlan p, String thing) {
+        View best = new View(new Vec3(144, 90, 144), new Vec3(144, 40, 150));
+        double most = 0;
+        for (int x = 20; x < 268; x++) for (int z = 20; z < 268; z++) for (int y = 36; y < 76; y++) {
+            String here = name(p, x, y, z);
+            boolean is = switch (thing) {
+                case "cross" -> here.startsWith("chiseled_stone_bricks") && name(p, x, y + 2, z).startsWith("stone_brick_wall");
+                case "fountain" -> here.startsWith("stone_brick_slab") && name(p, x, y - 1, z).startsWith("stone_brick_wall") && name(p, x, y - 2, z).startsWith("stone_brick_wall");
+                case "loom" -> here.startsWith("loom");
+                case "hearth" -> here.startsWith("cobbled_deepslate_slab") && name(p, x, y + 2, z).equals("stone_bricks") && name(p, x, y + 1, z).equals("air");
+                case "cart" -> here.equals("witchsatelier:labyrinth_shutter[half=top]");
+                case "beam" -> here.startsWith("witchsatelier:labyrinth_beam");
+                case "niche" -> here.endsWith("_slab[type=top]") && name(p, x, y - 1, z).equals("air") && CityBlocks.kind(p.at(x, y - 2, z)) == CityBlocks.Kind.SOLID && CityBlocks.kind(p.at(x, y + 1, z)) == CityBlocks.Kind.SOLID && CityBlocks.kind(p.at(x, y - 3, z)) == CityBlocks.Kind.SOLID;
+                case "arcade" -> here.equals("air") && (name(p, x - 1, y, z).endsWith("_stairs[facing=west,half=top]") && name(p, x + 1, y, z).endsWith("_stairs[facing=east,half=top]")
+                        || name(p, x, y, z - 1).endsWith("_stairs[facing=north,half=top]") && name(p, x, y, z + 1).endsWith("_stairs[facing=south,half=top]"))
+                        && name(p, x, y - 3, z).equals("air") && (p.at(x + 1, y - 1, z) != CityBlocks.AIR || p.at(x - 1, y - 1, z) != CityBlocks.AIR || p.at(x, y - 1, z + 1) != CityBlocks.AIR || p.at(x, y - 1, z - 1) != CityBlocks.AIR);
+                default -> false;
+            };
+            if (!is) continue;
+            View v = looksAt(p, new Spot(x, y, z));
+            double d = v.eye.distanceTo(v.at), how = d < 1.7 ? 0 : Math.min(d, 11 - d) + Math.hypot(v.eye.x - v.at.x, v.eye.z - v.at.z) * 0.2;
+            if (how > most) { most = how; best = v; }
+        }
+        return best;
     }
 
     /** From wherever somebody on foot sees that place best: some way off and nothing between. */

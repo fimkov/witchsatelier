@@ -318,18 +318,20 @@ final class CityHouses {
             s.box(x - 1, h.roof + high - 1, z - 1, x + 1, h.roof + high - 1, z + 1, roof);
             s.box(Math.min(x, x + in), h.roof, z, Math.max(x, x + in), h.roof + 1, z, AIR);
             for (int k = 0; k <= 2; k++) s.keep(x + in * k, h.roof, z);
+            city.huts.add(new int[]{x - 1, z - 1, x + 1, z + 1, h.roof + high});
             h.topped = true;
         } else if (!(h.open && h.hatch) && h.wide() >= 8 && h.deep() >= 6 && city.chance(0.34)) {
             int w = city.between(3, Math.min(5, h.wide() - 4)), d = city.between(3, Math.min(5, h.deep() - 3)), high = city.between(1, 4);
             int x = rnd.nextBoolean() ? h.x0 : h.x1 - w + 1, z = rnd.nextBoolean() ? h.z0 : h.z1 - d + 1;
             s.box(x, h.roof, z, x + w - 1, h.roof + high - 2, z + d - 1, wall);
             s.box(x, h.roof + high - 1, z, x + w - 1, h.roof + high - 1, z + d - 1, roof);
+            if (city.chance(0.6)) city.huts.add(new int[]{x, z, x + w - 1, z + d - 1, h.roof + high});
             h.topped = true;
         }
         // a corner worn off
         if (city.chance(0.3)) {
             int x = rnd.nextBoolean() ? h.x0 : h.x1, z = rnd.nextBoolean() ? h.z0 : h.z1, n = city.between(1, 2), d = x == h.x0 ? 0 : 1;
-            for (int k = 0; k < n; k++) if (s.air(x + DX[d] * k, h.roof, z) && s.get(x + DX[d] * k, h.roof - 1, z) == roof) s.set(x + DX[d] * k, h.roof - 1, z, CityBlocks.slab("smooth_stone", false));
+            for (int k = 0; k < n; k++) if (s.air(x + DX[d] * k, h.roof, z) && s.get(x + DX[d] * k, h.roof - 1, z) == roof) s.set(x + DX[d] * k, h.roof - 1, z, CityBlocks.slab("andesite", false));
         }
     }
 
