@@ -481,6 +481,7 @@
   "witchsatelier.configuration.checkIntervalSeconds": "Visit Check Interval",
   "witchsatelier.configuration.spawnChance": "Visit Chance",
   "witchsatelier.configuration.onlyNearVillages": "Only Near Villages",
+  "witchsatelier.configuration.certainEveningVisit": "Always There In The Evening",
   "witchsatelier.configuration.visitDurationSeconds": "Visit Length",
   "witchsatelier.configuration.combat": "Combat",
   "witchsatelier.configuration.combatLimits": "Combat Glyphs Rest",

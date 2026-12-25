@@ -20,7 +20,7 @@ public final class ServerConfig {
 
     public static final ModConfigSpec.IntValue STRANGER_CHECK_SECONDS, STRANGER_VISIT_SECONDS;
     public static final ModConfigSpec.DoubleValue STRANGER_CHANCE;
-    public static final ModConfigSpec.BooleanValue STRANGER_NEAR_VILLAGES;
+    public static final ModConfigSpec.BooleanValue STRANGER_NEAR_VILLAGES, STRANGER_EVENINGS;
 
     // WA 2.0.1: combat circles, the Tidal Ring's flood and the Vapor Bubble's charge
     public static final ModConfigSpec.BooleanValue COMBAT_LIMITS, VAPOR_BUBBLE_NEEDS_CHARGE;
@@ -77,11 +77,13 @@ public final class ServerConfig {
         builder.push("stranger");
         STRANGER_CHECK_SECONDS = builder.comment("Seconds between checks for a natural Stranger visit in the Overworld.")
                 .defineInRange("checkIntervalSeconds", 60, 1, 3600);
-        STRANGER_CHANCE = builder.comment("Probability per eligible player per check, from zero to one. Zero disables natural visits.")
+        STRANGER_CHANCE = builder.comment("Probability per eligible player per check, from zero to one. Zero disables all natural visits.")
                 .defineInRange("spawnChance", 0.012, 0, 1);
         STRANGER_NEAR_VILLAGES = builder.comment("Whether the Stranger only visits players near a village.")
                 .define("onlyNearVillages", true);
-        STRANGER_VISIT_SECONDS = builder.comment("How long the Stranger stays after a natural visit, in seconds.")
+        STRANGER_EVENINGS = builder.comment("Whether the Stranger is certain to sit in every village a player comes near between dusk and dawn, once a night, until dawn. Off, evenings go by spawnChance like the day. A spawnChance of zero turns these visits off too.")
+                .define("certainEveningVisit", true);
+        STRANGER_VISIT_SECONDS = builder.comment("How long the Stranger stays after a natural visit by chance, in seconds.")
                 .defineInRange("visitDurationSeconds", 1200, 30, 7200);
         builder.pop();
 

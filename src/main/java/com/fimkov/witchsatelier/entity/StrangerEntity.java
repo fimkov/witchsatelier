@@ -174,6 +174,20 @@ public class StrangerEntity extends WanderingTrader {
         restrictTo(BlockPos.containing(pos), 8);
     }
 
+    /** Come for the evening: he stays while it is dark and leaves at dawn. */
+    private boolean tillDawn;
+
+    public void stayTillDawn() {
+        tillDawn = true;
+        setDespawnDelay(NIGHT);
+    }
+
+    public boolean staysTillDawn() {
+        return tillDawn;
+    }
+
+    private static final int NIGHT = 24000;
+
     @Override
     public boolean isImmobile() {
         int d = getDespawnDelay();
@@ -335,6 +349,14 @@ public class StrangerEntity extends WanderingTrader {
             return;
         }
         int leaveAt = VANISH_TICKS + STAND_TICKS;
+        if (tillDawn && level() instanceof ServerLevel here) {
+            if (StrangerSpawner.dusk(here)) {
+                if (getDespawnDelay() > 0 && getDespawnDelay() < NIGHT / 2) setDespawnDelay(NIGHT);
+            } else {
+                tillDawn = false;
+                if (getDespawnDelay() > leaveAt + 3) setDespawnDelay(leaveAt + 3);
+            }
+        }
         // a showing holds the Stranger here until it is over
         if (showing() && getDespawnDelay() > 0 && getDespawnDelay() <= leaveAt + 2) setDespawnDelay(leaveAt + 3);
         if (getDespawnDelay() == leaveAt && seat() == SEATED) setSeat(STANDING);
@@ -414,6 +436,7 @@ public class StrangerEntity extends WanderingTrader {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putByte("Seat", seat() == STARTLED ? STANDING : seat());
+        if (tillDawn) tag.putBoolean("TillDawn", true);
         if (hasStall()) {
             Vec3 s = stall();
             tag.putDouble("StallX", s.x);
@@ -426,6 +449,7 @@ public class StrangerEntity extends WanderingTrader {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        tillDawn = tag.getBoolean("TillDawn");
         if (tag.contains("Seat")) entityData.set(SEAT, tag.getByte("Seat"));
         if (tag.contains("StallX")) {
             entityData.set(HAS_STALL, true);
