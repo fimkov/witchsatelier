@@ -32,6 +32,17 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> CLOTH_RUSTLE = sound("cloth_rustle");
     public static final DeferredHolder<SoundEvent, SoundEvent> CORK_POP = sound("cork_pop");
 
+    // the Quillkit: vanilla sounds, softened in sounds.json
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_SQUEAK = sound("quillkit_squeak");
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_SNIFF = sound("quillkit_sniff");
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_PURR = sound("quillkit_purr");
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_YAWN = sound("quillkit_yawn");
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_SLEEP = sound("quillkit_sleep");
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_SHAKE = sound("quillkit_shake");
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_STARTLE = sound("quillkit_startle");
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_DIP = sound("quillkit_dip");
+    public static final DeferredHolder<SoundEvent, SoundEvent> QUILLKIT_PERCH = sound("quillkit_perch");
+
     public static final DeferredHolder<SoundEvent, SoundEvent> BAD_APPLE = sound("bad_apple");
 
     public static SoundEvent element(Sigil s) {

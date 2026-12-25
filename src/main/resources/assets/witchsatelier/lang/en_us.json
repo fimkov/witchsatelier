@@ -676,5 +676,20 @@
   "screen.witchsatelier.pen_bench.body.turned": "Turned",
   "screen.witchsatelier.pen_bench.body.branch": "Branch",
   "screen.witchsatelier.pen_bench.twig": "Twig",
-  "hint.witchsatelier.pen.snap": "snap off"
+  "hint.witchsatelier.pen.snap": "snap off",
+  "entity.witchsatelier.quillkit": "Quillkit",
+  "item.witchsatelier.quillkit_spawn_egg": "Quillkit Spawn Egg",
+  "subtitles.witchsatelier.quillkit_squeak": "Quillkit chirps",
+  "subtitles.witchsatelier.quillkit_sniff": "Quillkit sniffs",
+  "subtitles.witchsatelier.quillkit_purr": "Quillkit purrs",
+  "subtitles.witchsatelier.quillkit_yawn": "Quillkit yawns",
+  "subtitles.witchsatelier.quillkit_sleep": "Quillkit breathes softly",
+  "subtitles.witchsatelier.quillkit_shake": "Quillkit shakes itself dry",
+  "subtitles.witchsatelier.quillkit_startle": "Quillkit startles",
+  "subtitles.witchsatelier.quillkit_dip": "Quillkit dips its tail",
+  "subtitles.witchsatelier.quillkit_perch": "Quillkit hops",
+  "witchsatelier.configuration.quillkit": "Quillkits",
+  "witchsatelier.configuration.quillkitSpawnChance": "Spawn Chance",
+  "witchsatelier.configuration.quillkitPrints": "Quillkit Prints",
+  "tag.item.witchsatelier.quillkit_treats": "Quillkit Treats"
 }

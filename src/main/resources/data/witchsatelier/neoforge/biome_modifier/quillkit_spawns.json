@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#witchsatelier:spawns_quillkits",
+  "spawners": {
+    "type": "witchsatelier:quillkit",
+    "weight": 5,
+    "minCount": 1,
+    "maxCount": 2
+  }
+}

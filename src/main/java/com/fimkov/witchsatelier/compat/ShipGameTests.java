@@ -310,6 +310,38 @@ public final class ShipGameTests {
         });
     }
 
+    /** A Quillkit on a deck comes to ink being drawn on that deck, keeps its feet and does not slip through. */
+    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 260, batch = "quillkit")
+    public static void aQuillkitWatchesInkOnItsShip(GameTestHelper h) {
+        Deck deck = deck(h, true);
+        ServerLevel level = h.getLevel();
+        ServerPlayer witch = witch(h, InkType.CONJURING);
+        var kit = new com.fimkov.witchsatelier.entity.QuillkitEntity[1];
+        boolean[] watched = {false};
+        h.runAfterDelay(5, () -> {
+            Vec3 g = deck.world(deck.glyph());
+            kit[0] = com.fimkov.witchsatelier.registry.ModEntities.QUILLKIT.get().create(level);
+            kit[0].moveTo(g.x + 2.6, g.y + 0.05, g.z, 0, 0);
+            level.addFreshEntity(kit[0]);
+        });
+        h.onEachTick(() -> {
+            if (kit[0] == null) return;
+            com.fimkov.witchsatelier.entity.InkScent.drawn(witch, deck.glyph(), 0x3A2A78);
+            if (kit[0].act() == com.fimkov.witchsatelier.entity.QuillkitEntity.Act.WATCH) watched[0] = true;
+        });
+        h.runAfterDelay(240, () -> {
+            Vec3 g = deck.world(deck.glyph());
+            Vec3 at = kit[0].position();
+            com.fimkov.witchsatelier.entity.InkScent.forget(witch.getUUID());
+            kit[0].discard();
+            if (!watched[0]) h.fail("it should come and watch, is at " + at.subtract(g));
+            if (Math.abs(at.y - g.y) > 0.3) h.fail("it should stand on the deck, is " + (at.y - g.y) + " off it");
+            dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level)
+                    .removeSubLevel(deck.ship(), dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED);
+            h.succeed();
+        });
+    }
+
     /** Beast Repellent on a ship clears the ship's deck. */
     @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 120, batch = "repel")
     public static void aRepellentClearsTheShipsDeck(GameTestHelper h) {

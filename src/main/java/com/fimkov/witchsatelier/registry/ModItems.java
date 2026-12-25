@@ -116,6 +116,9 @@ public final class ModItems {
     public static final DeferredItem<DeferredSpawnEggItem> KNIGHT_MORALIS_SPAWN_EGG = ITEMS.registerItem("knight_moralis_spawn_egg",
             p -> new DeferredSpawnEggItem(ModEntities.KNIGHT_MORALIS, 0xE8ECF2, 0x6A7A9A, p));
 
+    public static final DeferredItem<DeferredSpawnEggItem> QUILLKIT_SPAWN_EGG = ITEMS.registerItem("quillkit_spawn_egg",
+            p -> new DeferredSpawnEggItem(ModEntities.QUILLKIT, 0xA8623A, 0xF2E6CC, p));
+
     public static final DeferredItem<GlyphPlateItem> GLYPH_PLATE = ITEMS.registerItem("glyph_plate",
             p -> new GlyphPlateItem(ModBlocks.GLYPH_PLATE.get(), p));
 
@@ -155,6 +158,7 @@ public final class ModItems {
                 out.accept(STRANGER_SPAWN_EGG.get());
                 out.accept(BRIMHAT_SPAWN_EGG.get());
                 out.accept(KNIGHT_MORALIS_SPAWN_EGG.get());
+                out.accept(QUILLKIT_SPAWN_EGG.get());
                 out.accept(BRIMHAT_HAT.get());
                 out.accept(IGUIN_HAT.get());
                 out.accept(IGUIN_CLOAK.get());

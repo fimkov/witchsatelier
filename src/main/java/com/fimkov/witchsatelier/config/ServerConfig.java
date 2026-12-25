@@ -27,6 +27,8 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue COMBAT_DURATION_SECONDS, COMBAT_COOLDOWN_SECONDS, FLOOD_RADIUS, FLOOD_BLOCKS,
             VAPOR_BUBBLE_BUCKETS;
 
+    public static final ModConfigSpec.DoubleValue QUILLKIT_CHANCE;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
@@ -105,6 +107,11 @@ public final class ServerConfig {
                 .define("vaporBubbleNeedsCharge", false);
         VAPOR_BUBBLE_BUCKETS = builder.comment("How many buckets of water a charged Vapor Bubble holds.")
                 .defineInRange("vaporBubbleBuckets", 16, 1, 256);
+        builder.pop();
+
+        builder.push("quillkit");
+        QUILLKIT_CHANCE = builder.comment("How often a Quillkit appears where the world would place one, from zero to one. Zero stops them appearing by themselves.")
+                .defineInRange("quillkitSpawnChance", 0.5, 0, 1);
         builder.pop();
 
         SPEC = builder.build();

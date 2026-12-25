@@ -108,6 +108,7 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.spell.Mining.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.trade.WandererInkTrades::onTrades);
         NeoForge.EVENT_BUS.addListener(StrangerSpawner::onLevelTick);
+        com.fimkov.witchsatelier.entity.QuillkitPerch.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.worldgen.StrangerPassage::addToPools);
         com.fimkov.witchsatelier.world.PassageStars.register(modBus, NeoForge.EVENT_BUS);
         com.fimkov.witchsatelier.windowway.WindowwayService.register(modBus);
