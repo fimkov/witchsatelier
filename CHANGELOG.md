@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.5
+
+2.2.x clients and servers play together.
+
+### Changes
+- Beast Repellent keeps beasts out of a ball of light instead of a ring, so it reaches above and below the glyph as far as to the sides.
+
+### Fixes
+- The ring of light motes round a Beast Repellent in invisible ink is hidden too, like the rest of the glyph.
+- A Floatglow Lamp lights the floor under your feet on Sable ships and machines, such as Let it Walk walkers.
+- A Floatglow Lamp or a Pyreball no longer pushes up ships that pass over it.
+- Rising winds, wind pushes and water columns no longer drag at players in creative flight, which felt like wading through water.
+
 ## 2.2.4
 
 2.2.x clients and servers play together.
