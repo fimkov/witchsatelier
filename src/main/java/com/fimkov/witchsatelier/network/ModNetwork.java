@@ -62,7 +62,8 @@ public final class ModNetwork {
         // 6: book offers and answers for the Stranger.
         // 7: an unanswered Stranger offer can close without being counted as a permanent refusal.
         // 9: no Stranger offers any more (the book is handed over in the scene); creative glyph stamps; the pen-maker's table.
-        PayloadRegistrar r = event.registrar("10");
+        // 11: a crossing can be asked for ahead of time, and a refusal says whom it is for.
+        PayloadRegistrar r = event.registrar("11");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());
@@ -170,8 +171,10 @@ public final class ModNetwork {
         r.playToClient(Payloads.WindowwayRefuse.TYPE, Payloads.WindowwayRefuse.CODEC, (p, ctx) -> { if (client != null) client.windowwayRefuse(p); });
         r.playToClient(Payloads.WindowwayCarried.TYPE, Payloads.WindowwayCarried.CODEC, (p, ctx) -> { if (client != null) client.windowwayCarried(p); });
         r.playToServer(Payloads.PortalCross.TYPE, Payloads.PortalCross.CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer sp) WindowwayService.handleCross(sp, p.id(), p.expectedLink(), p.carried(),
-                    new WindowwayService.Report(p.from().orElse(null), p.vel().orElse(null), p.feet().orElse(null)));
+            if (!(ctx.player() instanceof ServerPlayer sp)) return;
+            var report = new WindowwayService.Report(p.from().orElse(null), p.vel().orElse(null), p.feet().orElse(null));
+            if (p.ahead()) WindowwayService.askedAhead(sp, p.id(), p.expectedLink(), report);
+            else WindowwayService.handleCross(sp, p.id(), p.expectedLink(), p.carried(), report);
         });
         r.playToServer(Payloads.FarBreak.TYPE, Payloads.FarBreak.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;

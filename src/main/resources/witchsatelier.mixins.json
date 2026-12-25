@@ -34,6 +34,11 @@
     "client.CompositeStateAccess",
     "client.TextureShardAccess",
     "client.ItemRendererToolInkMixin",
-    "client.ItemRendererGlyphMixin"
+    "client.ItemRendererGlyphMixin",
+    "client.IrisPipelineMixin",
+    "client.IrisSettingsMixin",
+    "client.HandLightMixin",
+    "client.AttackStrengthAccess",
+    "client.LastHeldAccess"
   ]
 }

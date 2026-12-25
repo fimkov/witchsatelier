@@ -625,10 +625,15 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** Window {@code id} would not take someone: its picture flickers and dims for a moment. */
-    public record WindowwayRefuse(long id) implements CustomPacketPayload {
+    /**
+     * Window {@code id} would not take {@code who} (an entity's id, or -1): its picture flickers and dims for a moment;
+     * {@code quiet} when she had only asked ahead and is not at the window yet, which nobody is shown.
+     */
+    public record WindowwayRefuse(long id, int who, boolean quiet) implements CustomPacketPayload {
         public static final Type<WindowwayRefuse> TYPE = typeOf("windowway_refuse");
-        public static final StreamCodec<ByteBuf, WindowwayRefuse> CODEC = ByteBufCodecs.VAR_LONG.map(WindowwayRefuse::new, WindowwayRefuse::id);
+        public static final StreamCodec<ByteBuf, WindowwayRefuse> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_LONG, WindowwayRefuse::id, ByteBufCodecs.INT, WindowwayRefuse::who,
+                ByteBufCodecs.BOOL, WindowwayRefuse::quiet, WindowwayRefuse::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -654,15 +659,22 @@ public final class Payloads {
 
     /**
      * A client saw its player go through a window. {@code carried}: it stepped her through itself, carrying her middle
-     * {@code from} across and setting her feet at {@code feet}; {@code vel} is her speed as she went in.
+     * {@code from} across and setting her feet at {@code feet}; {@code vel} is her speed as she went in. {@code ahead}:
+     * she is only about to go in, and the server is asked early so its answer comes in time.
      */
-    public record PortalCross(long id, long expectedLink, boolean carried, Optional<Vec3> from, Optional<Vec3> vel, Optional<Vec3> feet)
+    public record PortalCross(long id, long expectedLink, boolean carried, boolean ahead, Optional<Vec3> from, Optional<Vec3> vel, Optional<Vec3> feet)
             implements CustomPacketPayload {
         public static final Type<PortalCross> TYPE = typeOf("portal_cross");
-        public static final StreamCodec<ByteBuf, PortalCross> CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_LONG, PortalCross::id, ByteBufCodecs.VAR_LONG, PortalCross::expectedLink,
-                ByteBufCodecs.BOOL, PortalCross::carried, MAYBE_VEC, PortalCross::from, MAYBE_VEC, PortalCross::vel,
-                MAYBE_VEC, PortalCross::feet, PortalCross::new);
+        public static final StreamCodec<ByteBuf, PortalCross> CODEC = StreamCodec.of((buf, p) -> {
+            ByteBufCodecs.VAR_LONG.encode(buf, p.id);
+            ByteBufCodecs.VAR_LONG.encode(buf, p.expectedLink);
+            buf.writeBoolean(p.carried);
+            buf.writeBoolean(p.ahead);
+            MAYBE_VEC.encode(buf, p.from);
+            MAYBE_VEC.encode(buf, p.vel);
+            MAYBE_VEC.encode(buf, p.feet);
+        }, buf -> new PortalCross(ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf), buf.readBoolean(), buf.readBoolean(),
+                MAYBE_VEC.decode(buf), MAYBE_VEC.decode(buf), MAYBE_VEC.decode(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

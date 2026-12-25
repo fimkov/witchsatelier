@@ -67,19 +67,37 @@ final class CrossSpeedShots {
 
     private static final class Slow extends ChannelDuplexHandler {
         private long in, out;
+        /** What waits on the line, in order: two messages due at the same moment may not overtake each other. */
+        private final java.util.ArrayDeque<Runnable> coming = new java.util.ArrayDeque<>(), going = new java.util.ArrayDeque<>();
+
+        private static void next(java.util.ArrayDeque<Runnable> line) {
+            Runnable first;
+            synchronized (line) { first = line.poll(); }
+            if (first != null) first.run();
+        }
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object msg) {
             in = Math.max(in, System.nanoTime() + lag * 1_000_000L);
-            ctx.executor().schedule(() -> { ctx.fireChannelRead(msg); }, in - System.nanoTime(), TimeUnit.NANOSECONDS);
+            synchronized (coming) { coming.add(() -> ctx.fireChannelRead(msg)); }
+            ctx.executor().schedule(() -> next(coming), in - System.nanoTime(), TimeUnit.NANOSECONDS);
         }
 
         @Override
         public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) {
             boolean word = msg instanceof ServerboundCustomPayloadPacket p && p.payload() instanceof Payloads.PortalCross;
             out = Math.max(out, System.nanoTime() + (lag + (word ? stall : 0)) * 1_000_000L);
-            ctx.executor().schedule(() -> { ctx.writeAndFlush(msg, promise); }, out - System.nanoTime(), TimeUnit.NANOSECONDS);
+            synchronized (going) { going.add(() -> ctx.writeAndFlush(msg, promise)); }
+            ctx.executor().schedule(() -> next(going), out - System.nanoTime(), TimeUnit.NANOSECONDS);
         }
+    }
+
+    /** Slows this client's connection from here on: {@code each} milliseconds each way, and {@code held} more after a crossing. */
+    static void slow(Minecraft mc, int each, int held) {
+        var pipe = mc.getConnection().getConnection().channel().pipeline();
+        if (pipe.get("witchsatelier_slow") == null) pipe.addBefore("packet_handler", "witchsatelier_slow", new Slow());
+        lag = each;
+        stall = held;
     }
 
     private static Vec3 lastPos, lastVel = Vec3.ZERO;
@@ -90,10 +108,7 @@ final class CrossSpeedShots {
 
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int timer) {
         if (mc.player == null || mc.getConnection() == null) return;
-        var pipe = mc.getConnection().getConnection().channel().pipeline();
-        if (pipe.get("witchsatelier_slow") == null) pipe.addBefore("packet_handler", "witchsatelier_slow", new Slow());
-        lag = now.name().endsWith("lan") ? 0 : 100;
-        stall = now.name().endsWith("stall") ? 250 : 0;
+        slow(mc, now.name().endsWith("lan") ? 0 : 100, now.name().endsWith("stall") ? 250 : 0);
         if (mc.getSingleplayerServer() != null) WaymarkShots.runDue(mc.getSingleplayerServer());
         int t = now.delay() + 50 - timer - 100;
         if (t < 0) return;
