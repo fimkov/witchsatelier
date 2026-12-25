@@ -10,6 +10,7 @@ import com.fimkov.witchsatelier.glyph.recognize.GlyphAnalyzer;
 import com.fimkov.witchsatelier.glyph.recognize.GlyphReading;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
+import com.fimkov.witchsatelier.spell.ActiveSpell;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -106,8 +107,10 @@ public final class UnreadInkGameTests {
 
     private static void check(GameTestHelper h, int left, List<float[]> heard, Runnable then) {
         h.runAfterDelay(1, () -> {
-            // these ticks run as fast as they can, so while a reading is still under way they do not count
-            if (heard.isEmpty() && left > 0) check(h, GlyphService.readsPending() ? left : left - 1, heard, then);
+            // these ticks run as fast as they can, so while a reading is still under way they do not count; and what is
+            // heard first may come before the reading that lights the glyph
+            boolean reading = GlyphService.readsPending();
+            if (reading || heard.isEmpty() && left > 0) check(h, reading ? left : left - 1, heard, then);
             else h.runAfterDelay(2, then);
         });
     }
@@ -123,13 +126,15 @@ public final class UnreadInkGameTests {
         Pt c = middle(h);
         var strokes = new GlyphSketch(c, 1.4).ring(0, 362).sigil(Sigil.LIGHT, 0.8).strokes;
         strokes.add(0, unreadable(h, strokes, new Pt(c.x() + 0.95, c.y()), 0.5));
+        List<ActiveSpell> spells = new ArrayList<>();
         drawn(h, strokes, heard -> {
-            var spells = GlyphService.activeSpells(h.getLevel()).stream().filter(s -> s.program.origin().distanceTo(h.absoluteVec(new Vec3(5.5, 1, 5.5))) < 4).toList();
             if (spells.size() != 1) h.fail("the glyph should work in spite of the tangle, spells " + spells.size());
             else if (spells.get(0).unread.size() != 1) h.fail("one stroke went unread, kept " + spells.get(0).unread);
             if (heard.stream().noneMatch(s -> s[0] == 0.5f)) h.fail("the unread mark should hiss softly");
             h.succeed();
         });
+        // looked at as soon as it is lit: so untidy a glyph may misfire on its first turn, by the game's own rule
+        GlyphService.activeSpells(h.getLevel()).stream().filter(s -> s.program.origin().distanceTo(h.absoluteVec(new Vec3(5.5, 1, 5.5))) < 4).forEach(spells::add);
     }
 
     @GameTest(template = "empty", timeoutTicks = 2000)

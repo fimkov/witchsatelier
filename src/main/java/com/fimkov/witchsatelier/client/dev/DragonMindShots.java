@@ -49,6 +49,27 @@ final class DragonMindShots {
 
     static void filmed(int t) {
         filmed = t;
+        inWalls(t);
+    }
+
+    /** Counts what of the drawn body stands in blocks: the joints of its neck, tail, wings and trunk. */
+    private static void inWalls(int t) {
+        Minecraft mc = Minecraft.getInstance();
+        if (t < 0 || d == null || mc.level == null || !(mc.level.getEntity(d.getId()) instanceof LabyrinthDragonEntity e) || !(e.motion instanceof com.fimkov.witchsatelier.client.model.DragonMotion m)) return;
+        int[] from = {0, 5, 12, 26, 38, 95}, to = {5, 12, 13, 38, 38, 117};
+        String[] names = {"trunk", "neck", "head", "tail", "", "wings"};
+        StringBuilder out = new StringBuilder();
+        var at = new org.joml.Vector3f();
+        for (int g = 0; g < from.length; g++) {
+            int in = 0;
+            for (int i = from[g]; i < to[g]; i++) {
+                m.point(i, 0, 0, 0, at);
+                BlockPos p = BlockPos.containing(e.getX() + at.x, e.getY() + at.y, e.getZ() + at.z);
+                if (mc.level.getBlockState(p).isCollisionShapeFullBlock(mc.level, p)) in++;
+            }
+            if (in > 0) out.append(' ').append(names[g]).append(' ').append(in);
+        }
+        WitchsAtelier.LOGGER.info("[visualcheck] walls {}{}", t, out);
     }
 
     static boolean owns(VisualCheck.Shot s) {
@@ -57,7 +78,7 @@ final class DragonMindShots {
 
     /** The camera goes with the hunt: over the prey's shoulder, high enough to see over the roofs. */
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int t) {
-        filmed = t;
+        filmed(t);
         if (mc.player == null || v == null || d == null || t < 0 && eye != null) return;
         Vec3 prey = v.position().add(0, 1.2, 0), beast = d.position().add(0, 4, 0), off = prey.subtract(beast).multiply(1, 0, 1);
         off = off.length() < 1 ? new Vec3(0, 0, -1) : off.normalize();
@@ -184,7 +205,11 @@ final class DragonMindShots {
     }
 
     private static VisualCheck.Shot at(String name, int ticks, Vec3 eye, float yaw, float pitch, Consumer<ServerLevel> set) {
-        var s = film(name, ticks, set, (l, t) -> {});
+        return at(name, ticks, eye, yaw, pitch, set, (l, t) -> {});
+    }
+
+    private static VisualCheck.Shot at(String name, int ticks, Vec3 eye, float yaw, float pitch, Consumer<ServerLevel> set, BiConsumer<ServerLevel, Integer> during) {
+        var s = film(name, ticks, set, during);
         return new VisualCheck.Shot("film_dragonmindat_" + name, s.delay(), l -> { s.setup().accept(l); boxes = false; }, eye, yaw, pitch, false, ticks, s.during());
     }
 

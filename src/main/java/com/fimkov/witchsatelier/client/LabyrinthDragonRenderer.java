@@ -1,6 +1,8 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.registry.ModSounds;
+import net.minecraft.sounds.SoundSource;
 import com.fimkov.witchsatelier.client.model.DragonMesh;
 import com.fimkov.witchsatelier.client.model.DragonMotion;
 import com.fimkov.witchsatelier.client.model.DragonShape;
@@ -51,6 +53,7 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
         super(ctx);
         shadowRadius = 2.4f;
         shadowStrength = 0.8f;
+        LabyrinthDragonEntity.mover = e -> move(e, 0);
     }
 
     private static ResourceLocation texture(String name) {
@@ -64,20 +67,13 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
 
     @Override
     public void render(LabyrinthDragonEntity e, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int packedLight) {
-        level = e.level();
-        DragonMotion m = e.motion instanceof DragonMotion had ? had : new DragonMotion(e.getId());
-        e.motion = m;
         double x = Mth.lerp(partial, e.xOld, e.getX()), y = Mth.lerp(partial, e.yOld, e.getY()), z = Mth.lerp(partial, e.zOld, e.getZ());
-        m.update(e.tickCount + (double) partial, x, y, z, Mth.rotLerp(partial, e.yBodyRotO, e.yBodyRot), e.onGround(), e.act(),
-                Math.max(0, e.tickCount - e.actSince + partial), e.left(), e.mood(), e.gaze(), this);
-        for (int i = 0; i < m.thudCount; i++) dust(m.thuds[i]);
-        m.thudCount = 0;
+        DragonMotion m = move(e, partial);
         if (!e.isInvisible()) {
-            feet = y;
             float[] fog = clear(e, buffers);
             light(m, x, y, z, packedLight);
-            // red for a blow only: it lies dead for seconds, and its colours should be seen
-            int overlay = OverlayTexture.pack(OverlayTexture.u(0), OverlayTexture.v(e.hurtTime > 0));
+            // no red: a blow is seen in how it flinches and in the scales it loses
+            int overlay = OverlayTexture.NO_OVERLAY;
             mesh.draw(m, pose.last().pose(), buffers.getBuffer(RenderType.entityCutout(SKIN)), light, overlay, -1);
             mesh.eyes(m, pose.last().pose(), buffers.getBuffer(RenderType.eyes(GLOW)), LightTexture.FULL_BRIGHT, overlay);
             if (fog != null) {
@@ -87,6 +83,38 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
             }
         }
         super.render(e, yaw, partial, pose, buffers, packedLight);
+    }
+
+    /** Takes its body on to this moment. Every tick does, drawn or not: its steps are heard behind one's back too. */
+    private DragonMotion move(LabyrinthDragonEntity e, float partial) {
+        level = e.level();
+        feet = Mth.lerp(partial, e.yOld, e.getY());
+        DragonMotion m = e.motion instanceof DragonMotion had ? had : new DragonMotion(e.getId());
+        if (e.motion == m && e.hurtTime > 0 && e.hurtTime == e.hurtDuration && e.flinched != e.tickCount) {
+            e.flinched = e.tickCount;
+            m.struck(Mth.sin((e.getHurtDir() + 90) * Mth.DEG_TO_RAD) >= 0 ? 1 : -1, 0.8f);
+        }
+        e.motion = m;
+        m.update(e.tickCount + (double) partial, Mth.lerp(partial, e.xOld, e.getX()), feet, Mth.lerp(partial, e.zOld, e.getZ()), Mth.rotLerp(partial, e.yBodyRotO, e.yBodyRot), e.onGround(), e.act(),
+                Math.max(0, e.tickCount - e.actSince + partial), e.left(), e.mood(), e.gaze(), this);
+        for (int i = 0; i < m.thudCount; i++) {
+            dust(m.thuds[i]);
+            float power = m.thuds[i].power();
+            // feet that come down together are one blow, not a rattle
+            if (e.isSilent() || power < 0.5f || e.tickCount - e.trod < (power > e.trodden * 1.4f ? 2 : 6)) continue;
+            e.trod = e.tickCount;
+            e.trodden = power;
+            tread(m.thuds[i]);
+        }
+        m.thudCount = 0;
+        return m;
+    }
+
+    /** A foot comes down: the paw, and the ground under its weight. */
+    private void tread(DragonMotion.Thud t) {
+        float hard = Math.min(1, 0.25f + 0.4f * t.power()), pitch = (1.06f - 0.06f * Math.min(3, t.power())) * (0.94f + 0.12f * level.random.nextFloat());
+        level.playLocalSound(t.x(), t.y(), t.z(), ModSounds.DRAGON_STEP.get(), SoundSource.HOSTILE, hard, pitch, false);
+        level.playLocalSound(t.x(), t.y(), t.z(), ModSounds.DRAGON_STEP_DEEP.get(), SoundSource.HOSTILE, hard, pitch * (0.95f + 0.1f * level.random.nextFloat()), false);
     }
 
     /** Far off in its labyrinth the fog dims it by half at most. Gives back the fog as it was, or null if it is left alone. */

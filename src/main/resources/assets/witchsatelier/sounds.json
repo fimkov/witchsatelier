@@ -450,56 +450,32 @@
     "subtitle": "subtitles.witchsatelier.dragon_step",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/step1",
-        "volume": 0.7,
+        "name": "minecraft:mob/zoglin/step1",
+        "volume": 0.9,
         "pitch": 0.55,
         "attenuation_distance": 96
       },
       {
-        "name": "minecraft:mob/ravager/step2",
-        "volume": 0.7,
+        "name": "minecraft:mob/zoglin/step2",
+        "volume": 0.9,
         "pitch": 0.55,
         "attenuation_distance": 96
       },
       {
-        "name": "minecraft:mob/ravager/step3",
-        "volume": 0.7,
+        "name": "minecraft:mob/zoglin/step3",
+        "volume": 0.9,
         "pitch": 0.55,
         "attenuation_distance": 96
       },
       {
-        "name": "minecraft:mob/ravager/step4",
-        "volume": 0.7,
+        "name": "minecraft:mob/zoglin/step4",
+        "volume": 0.9,
         "pitch": 0.55,
         "attenuation_distance": 96
       },
       {
-        "name": "minecraft:mob/ravager/step5",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/warden/step_1",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/warden/step_2",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/warden/step_3",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/warden/step_4",
-        "volume": 0.7,
+        "name": "minecraft:mob/zoglin/step5",
+        "volume": 0.9,
         "pitch": 0.55,
         "attenuation_distance": 96
       }
@@ -666,5 +642,33 @@
       }
     ],
     "subtitle": "subtitles.witchsatelier.dragon_roar"
+  },
+  "dragon_step_deep": {
+    "sounds": [
+      {
+        "name": "minecraft:mob/warden/step_1",
+        "volume": 1.0,
+        "pitch": 0.7,
+        "attenuation_distance": 96
+      },
+      {
+        "name": "minecraft:mob/warden/step_2",
+        "volume": 1.0,
+        "pitch": 0.7,
+        "attenuation_distance": 96
+      },
+      {
+        "name": "minecraft:mob/warden/step_3",
+        "volume": 1.0,
+        "pitch": 0.7,
+        "attenuation_distance": 96
+      },
+      {
+        "name": "minecraft:mob/warden/step_4",
+        "volume": 1.0,
+        "pitch": 0.7,
+        "attenuation_distance": 96
+      }
+    ]
   }
 }
