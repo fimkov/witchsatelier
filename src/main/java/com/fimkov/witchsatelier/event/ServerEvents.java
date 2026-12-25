@@ -38,6 +38,11 @@ public final class ServerEvents {
         bus.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Load e) -> {
             if (e.getLevel() instanceof ServerLevel level) TimedBlocks.onChunkLoad(level, e.getChunk().getPos());
         });
+        // a cloud lasts no longer than its ink: sleeping on one leaves the sleeper's bed their home
+        bus.addListener((net.neoforged.neoforge.event.entity.player.PlayerSetSpawnEvent e) -> {
+            if (!e.isForced() && e.getNewSpawn() != null && e.getEntity().level().dimension() == e.getSpawnLevel()
+                    && e.getEntity().level().getBlockState(e.getNewSpawn()).is(com.fimkov.witchsatelier.registry.ModBlocks.CLOUD.get())) e.setCanceled(true);
+        });
         com.fimkov.witchsatelier.glyph.page.DrawingPoses.register(bus);
         // on both sides: a client's own arrows fly on into a window too
         bus.addListener(com.fimkov.witchsatelier.windowway.ThrownThrough::onImpact);
@@ -50,6 +55,7 @@ public final class ServerEvents {
         if (e.getLevel() instanceof ServerLevel level) {
             GlyphService.tick(level);
             WindowwayService.tick(level);
+            com.fimkov.witchsatelier.spell.CloudBed.tick(level);
             TimedBlocks.tick(level);
             WorldGlyphs.tick(level);
         }
@@ -96,6 +102,7 @@ public final class ServerEvents {
             WorldGlyphs.tick(level);
             GlyphService.shutdown(level);
             WindowwayService.closeAll(level);
+            com.fimkov.witchsatelier.spell.CloudBed.clearLevel(level);
             TimedBlocks.restoreAll(level);
             com.fimkov.witchsatelier.glyph.storage.GlyphLevelData.get(level).flushWear();
         }
@@ -129,6 +136,7 @@ public final class ServerEvents {
     private static void onLevelUnload(LevelEvent.Unload e) {
         if (e.getLevel() instanceof ServerLevel level) {
             WindowwayService.closeAll(level);
+            com.fimkov.witchsatelier.spell.CloudBed.clearLevel(level);
             TimedBlocks.onUnload(level);
             GlyphService.clearLevel(level);
             com.fimkov.witchsatelier.spell.Earthworks.clearLevel(level.dimension());

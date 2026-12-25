@@ -1536,6 +1536,8 @@ public final class GlyphService {
                 | (p.inverted() ? FX_INVERTED : 0) | (s.worn ? WORN_FX : 0) | (s.worn && p.inverted() ? WORN_SINKING : 0)
                 | (s.pyre ? PYRE_FX : 0) | (hover ? WORN_HOVER : 0)
                 | (s.hiddenInk(level) ? FX_HIDDEN : 0);
+        // once the cloud has swelled, no more air streams in to it
+        if (s.cloudStands()) mods &= ~SpellProgram.GATHER;
         // a spell in the hand or worn moves with its caster: its message goes every tick
         boolean moves = s.handheld || s.worn;
         fxTo(level, s, near, reach, moves, new Payloads.SpellFx(s.id, ElementLook.color(p.element(), p.centerSign()), fxForm(p),
@@ -1820,7 +1822,7 @@ public final class GlyphService {
     public static boolean isDrawable(Level level, SurfacePlane plane, double u, double v) {
         BlockPos pos = plane.blockAt(u, v);
         BlockState s = level.getBlockState(pos);
-        if (s.isAir() || s.getCollisionShape(level, pos).isEmpty()) return false;
+        if (s.isAir() || s.is(ModBlocks.CLOUD.get()) || s.getCollisionShape(level, pos).isEmpty()) return false;
         BlockPos front = pos.relative(plane.face());
         BlockState f = level.getBlockState(front);
         return !f.isFaceSturdy(level, front, plane.face().getOpposite());

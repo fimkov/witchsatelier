@@ -175,6 +175,24 @@ public final class ShipGameTests {
         });
     }
 
+    /** Tetia's Cloud lies in the world, so on a ship there is none: no block of it on the ship or beside it. */
+    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 120, batch = "cloud")
+    public static void noCloudSwellsOnAShip(GameTestHelper h) {
+        Deck deck = deck(h, true);
+        ActiveSpell[] spell = new ActiveSpell[1];
+        h.runAfterDelay(5, () -> spell[0] = stamp(h, deck, witch(h, InkType.CONJURING), "tetias_cloud"));
+        h.runAfterDelay(60, () -> {
+            if (spell[0] == null || !com.fimkov.witchsatelier.spell.CloudBed.asked(spell[0].program)) h.fail("the glyph should be read on a ship");
+            int n = 0;
+            for (BlockPos c : new BlockPos[]{deck.middle(), BlockPos.containing(deck.world(deck.glyph()))})
+                for (BlockPos p : BlockPos.betweenClosed(c.offset(-6, -3, -6), c.offset(6, 5, 6)))
+                    if (h.getLevel().getBlockState(p).is(com.fimkov.witchsatelier.registry.ModBlocks.CLOUD.get())) n++;
+            sink(h, deck, spell[0]);
+            if (n != 0) h.fail("cloud blocks on or by the ship: " + n);
+            h.succeed();
+        });
+    }
+
     /** Petrification on a ship takes the ship, not the land it stands over. An unowned glyph, as mob griefing lets it. */
     @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 200, batch = "stone")
     public static void petrificationTakesTheShip(GameTestHelper h) {

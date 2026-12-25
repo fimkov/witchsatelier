@@ -859,6 +859,7 @@ public final class VisualCheck {
         SHOTS.addAll(PenBenchShots.shots());
         SHOTS.addAll(GalleryShots.shots());
         SHOTS.addAll(ShipInkShots.shots());
+        SHOTS.addAll(CloudShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1107,6 +1108,7 @@ public final class VisualCheck {
         if (BookAnimShots.owns(now)) BookAnimShots.clientTick(mc, now, timer);
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
         if (VaporShots.owns(now)) VaporShots.clientTick(mc, now, timer);
+        if (CloudShots.owns(now)) CloudShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (RecruitShots.owns(now)) RecruitShots.clientTick(mc, now, timer);
         if (ModelShots.owns(now)) ModelShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         // particle shots keep their particles coming every tick, not only while a film records
@@ -1198,6 +1200,7 @@ public final class VisualCheck {
         WaymarkShots.finish(mc);
         RemoteShots.finish(mc);
         VaporShots.finish(mc);
+        CloudShots.finish();
         PenAnimShots.finish(mc);
         mc.options.hideGui = !s.firstPerson();
         server.execute(() -> {

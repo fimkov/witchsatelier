@@ -132,5 +132,14 @@ public final class ModBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.PenBenchBlockEntity>> PEN_BENCH_BE =
             BLOCK_ENTITIES.register("pen_bench", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.PenBenchBlockEntity::new, PEN_BENCH.get()).build(null));
 
+    /** Tetia's Cloud (see CloudBed): only ever conjured, so it has no item and drops nothing. */
+    public static final DeferredBlock<com.fimkov.witchsatelier.block.CloudBlock> CLOUD = BLOCKS.registerBlock("cloud",
+            com.fimkov.witchsatelier.block.CloudBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).strength(-1f, 0f).noLootTable()
+                    .sound(com.fimkov.witchsatelier.block.CloudBlock.SOUND).noOcclusion().pushReaction(PushReaction.DESTROY)
+                    .isValidSpawn((st, l, p, e) -> false).isRedstoneConductor((st, l, p) -> false).isViewBlocking((st, l, p) -> false)
+                    .isSuffocating((st, l, p) -> false).lightLevel(st -> st.getValue(com.fimkov.witchsatelier.block.CloudBlock.HEART) ? 6 : 0));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.CloudBlockEntity>> CLOUD_BE =
+            BLOCK_ENTITIES.register("cloud", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.CloudBlockEntity::new, CLOUD.get()).build(null));
+
     private ModBlocks() {}
 }

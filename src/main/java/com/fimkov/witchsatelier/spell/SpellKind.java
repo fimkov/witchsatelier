@@ -58,7 +58,7 @@ public final class SpellKind {
             // signs in the middle
             "windowway", Kind.UTILITY, "waymark_window", Kind.UTILITY, "night_eye", Kind.UTILITY,
             "veil_of_unseeing", Kind.UTILITY, "seal_of_obliviation", Kind.UTILITY,
-            "puppet_dance", Kind.COMBAT,
+            "puppet_dance", Kind.COMBAT, "tetias_cloud", Kind.UTILITY,
             // the forbidden library: every one of them is aimed at a body
             "petrification", Kind.COMBAT, "spike", Kind.COMBAT, "scalewolf_curse", Kind.COMBAT,
             "creeping_blight", Kind.COMBAT, "stolen_breath", Kind.COMBAT, "marionette", Kind.COMBAT, "dread", Kind.COMBAT,
