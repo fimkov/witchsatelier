@@ -1132,11 +1132,16 @@ public final class WindowwayService {
         return inWindow(f, player, was);
     }
 
-    /** Her speed going in: as her client tells it, when that is a speed anyone can have, else as the server last saw it. */
+    /**
+     * Her speed going in: as her client tells it, when that is a speed anyone can have. With no word from her client (a
+     * connection held up just then, so the server makes the crossing itself) it is the last step her client made: the
+     * server's own idea of a player's speed is next to nothing, and she would drop to a standstill in the window.
+     */
     private static Vec3 speedOf(ServerPlayer player, Report r) {
         Vec3 v = r.vel();
         if (v != null && Double.isFinite(v.x) && Double.isFinite(v.y) && Double.isFinite(v.z) && v.length() <= FAST) return v;
-        return player.getDeltaMovement();
+        Vec3 step = player.getKnownMovement(), own = player.getDeltaMovement();
+        return step.lengthSqr() > own.lengthSqr() && step.length() <= FAST ? step : own;
     }
 
     /** How far from where the server would set her down her client may have set her, for the server to go by it. */

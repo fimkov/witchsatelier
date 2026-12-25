@@ -201,6 +201,30 @@ public final class WindowwayExitTests {
                 .thenSucceed();
     }
 
+    /** A crossing the server makes with no word of her speed from her client keeps the speed of her last step. */
+    @GameTest(template = "empty", timeoutTicks = 80, batch = "ww_exit_speed")
+    public static void aLateWordKeepsHerSpeed(GameTestHelper h) {
+        room(h);
+        ServerPlayer witch = witch(h);
+        var a = bare(h, WEST, witch);
+        var b = bare(h, DOOR, witch);
+        h.startSequence()
+                .thenExecuteAfter(3, () -> {
+                    PortalFrame west = frame(h, WEST), door = frame(h, DOOR);
+                    if (west.link() != door.id()) h.fail("the window and the door should pair");
+                    Vec3 step = west.n().scale(-0.9);
+                    witch.setDeltaMovement(Vec3.ZERO);
+                    witch.setKnownMovement(step);
+                    stepInto(h, witch, WEST);
+                    cameOutClear(h, witch, DOOR, true, "window to door, with no word from her client");
+                    Vec3 want = PortalFrame.mapDir(west, door, step), got = witch.getDeltaMovement();
+                    if (got.distanceTo(want) > 1e-3) h.fail("she should come out moving " + want + ", not " + got);
+                    wipe(h, a, b);
+                    leave(h, witch);
+                })
+                .thenSucceed();
+    }
+
     /**
      * Steps her into {@code s}, her middle a tenth of a block past its plane, and has her client say it carried her
      * through to where the server would set her down, moved by {@code off}. Returns where her client set her down.

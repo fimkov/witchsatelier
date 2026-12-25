@@ -448,7 +448,7 @@ final class WaymarkShots {
     }
 
     /** The same, onto a Sill in the Nether. */
-    private static void crossNetherStage(ServerLevel l) {
+    static void crossNetherStage(ServerLevel l) {
         MinecraftServer server = l.getServer();
         ServerPlayer me = VisualCheck.player(server);
         ServerLevel nether = server.getLevel(Level.NETHER);
@@ -568,7 +568,7 @@ final class WaymarkShots {
     }
 
     /** Runs, on the server, the work that has come due; called each client tick of a waymark shot. */
-    private static void runDue(MinecraftServer server) {
+    static void runDue(MinecraftServer server) {
         server.execute(() -> {
             List<Runnable> due = new ArrayList<>();
             synchronized (LATER) {
