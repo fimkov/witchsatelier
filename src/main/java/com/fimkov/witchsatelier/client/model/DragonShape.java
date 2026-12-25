@@ -23,8 +23,8 @@ public final class DragonShape {
     public static final int NECKS = 7, TAILS = 12, SPINES = 5;
     public static final int HIPS = 0, WAIST = 1, CHEST = 4, NECK = 5, HEAD = NECK + NECKS, JAW = HEAD + 1, GULLET = JAW + 1, TONGUE = GULLET + 1,
             LID = TONGUE + 3, PUPIL = LID + 2, HORN = PUPIL + 2, SIDE = HORN + 2, TAIL = SIDE + 2, SPINE = TAIL + TAILS, LEG = SPINE + SPINES;
-    /** Of a leg: upper, lower, foot, shoulder blade, then two for each of four toes. Legs go left fore, right fore, left hind, right hind. */
-    public static final int LEG_BONES = 12, WING = LEG + 4 * LEG_BONES;
+    /** Of a leg: upper, lower, foot, shoulder blade, then two for each of four toes, and the knee. Legs go left fore, right fore, left hind, right hind. */
+    public static final int LEG_BONES = 13, KNEE = 12, WING = LEG + 4 * LEG_BONES;
     /** Of a wing: upper arm, forearm, thumb, then two for each of four fingers. The left wing first. */
     public static final int WING_BONES = 11, BONES = WING + 2 * WING_BONES;
 
@@ -43,6 +43,8 @@ public final class DragonShape {
         public String name;
         public int bone, u, v, w, h, d;
         public boolean mirror;
+        /** Its ends are cut to meet its neighbours' at the joints: the pieces of neck and tail, which bend as one skin. */
+        public boolean mitred;
         /** Eight corners, bit 0 for +x, bit 1 for +y, bit 2 for +z; then the three axes the faces look along. */
         public final float[] corner = new float[24], axis = new float[9];
     }
@@ -55,7 +57,7 @@ public final class DragonShape {
 
     private static final List<Box> made = new ArrayList<>();
     private static float density = 8;
-    private static boolean mirror;
+    private static boolean mirror, mitred;
     private static final Matrix4f place = new Matrix4f();
 
     /**
@@ -70,6 +72,7 @@ public final class DragonShape {
         b.h = h;
         b.d = d;
         b.mirror = mirror;
+        b.mitred = mitred;
         float hw = w / density / 2, hh = h / density / 2, l = d / density, m = mirror ? -1 : 1;
         Vector3f p = new Vector3f();
         for (int i = 0; i < 8; i++) {
@@ -129,12 +132,13 @@ public final class DragonShape {
         place.identity();
     }
 
-    private static void tooth(int bone, boolean up, float x, float z, boolean big) {
-        float s = up ? 1 : -1;
-        put(x / 16, s * (big ? 1.2f : 0.9f) / 16, z / 16);
-        box(big ? "fang" : "tooth", bone, 2, big ? 3 : 2, 2, 0, 0, -1 / 16f);
-        put(x / 16, s * (big ? 3.2f : 2.3f) / 16, z / 16);
-        box("toothtip", bone, 1, 1, 1, 0, 0, -0.5f / 16);
+    /** A tooth is a cube set on its edge and sunk half into the gum, so a plain triangle shows. Across the tip of a jaw it is turned the other way. */
+    private static void tooth(int bone, float x, float y, float z, boolean big, boolean across) {
+        float half = (big ? 4 : 3) / 32f;
+        put(x / 16, y / 16, z / 16);
+        if (across) place.rotateY((float) Math.PI / 2);
+        place.rotateX((float) Math.PI / 4);
+        box(big ? "fang" : "tooth", bone, 2, big ? 4 : 3, big ? 4 : 3, 0, 0, -half);
         place.identity();
     }
 
@@ -155,26 +159,28 @@ public final class DragonShape {
         }
         // neck and tail: a wide box with a narrower one over and under it, so the section is round rather than square
         int[] nw = {15, 13, 12, 11, 10, 9, 8}, nh = {12, 11, 10, 9, 8, 7, 6};
+        mitred = true;
         for (int i = 0; i < NECKS; i++) {
             float half = nh[i] / 16f;
-            box("neck" + i + ".main", NECK + i, nw[i], nh[i], 9, 0, 0, -0.1f);
-            box("neck" + i + ".ridge", NECK + i, nw[i] - 4, 1, 9, 0, half + 0.06f, -0.1f);
-            box("neck" + i + ".belly", NECK + i, nw[i] - 3, 2, 9, 0, -half - 0.1f, -0.1f);
+            box("neck" + i + ".main", NECK + i, nw[i], nh[i], 8, 0, 0, 0);
+            box("neck" + i + ".ridge", NECK + i, nw[i] - 4, 1, 8, 0, half + 0.06f, 0);
+            box("neck" + i + ".belly", NECK + i, nw[i] - 3, 2, 8, 0, -half - 0.1f, 0);
         }
         int[] tw = {14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3}, th = {11, 10, 9, 8, 8, 7, 6, 5, 5, 4, 3, 2};
         for (int i = 0; i < TAILS; i++) {
             float half = th[i] / 16f;
-            box("tail" + i + ".main", TAIL + i, tw[i], th[i], 9, 0, 0, -0.1f);
-            if (i < 9) box("tail" + i + ".ridge", TAIL + i, tw[i] - (i < 6 ? 4 : 3), 1, 9, 0, half + 0.06f, -0.1f);
-            if (i < 9) box("tail" + i + ".belly", TAIL + i, tw[i] - (i < 6 ? 4 : 3), 1, 9, 0, -half - 0.06f, -0.1f);
+            box("tail" + i + ".main", TAIL + i, tw[i], th[i], 8, 0, 0, 0);
+            if (i < 9) box("tail" + i + ".ridge", TAIL + i, tw[i] - (i < 6 ? 4 : 3), 1, 8, 0, half + 0.06f, 0);
+            if (i < 9) box("tail" + i + ".belly", TAIL + i, tw[i] - (i < 6 ? 4 : 3), 1, 8, 0, -half - 0.06f, 0);
         }
+        mitred = false;
         for (int i = 0; i < SPINES; i++) {
             int l = Math.round(SPINE_L[i] * 8);
             box("spine.a" + l, SPINE + i, 2, 2, l / 2, 0, 0, -0.1f);
             box("spine.b" + l, SPINE + i, 1, 1, l - l / 2 + 1, 0, 0, l / 2 / 8f - 0.12f);
         }
         // thorns in groups: behind the head, down the neck, on the shoulders, over the hips
-        thorn(NECK + 6, 0.32f, 0.35f, 6, 0.1f);
+        thorn(NECK + 6, 0.30f, 0.20f, 6, 0.75f);
         thorn(NECK + 5, 0.36f, 0.35f, 6, 0.1f);
         thorn(NECK + 3, 0.42f, 0.5f, 6, 0.15f);
         thorn(NECK + 2, 0.48f, 0.4f, 6, 0.15f);
@@ -218,20 +224,23 @@ public final class DragonShape {
             horn("side", SIDE + s, SIDE_AT, new int[]{6, 5, 4, 2});
         }
         mirror = false;
-        box("jaw.back", JAW, 14, 4, 17, 0, -2.2f * q, -1 * q);
-        box("jaw.mid", JAW, 11, 4, 16, 0, -2.1f * q, 15 * q);
+        box("jaw.back", JAW, 14, 7, 17, 0, -3.7f * q, -1 * q);
+        box("jaw.mid", JAW, 11, 5, 16, 0, -2.6f * q, 15 * q);
         box("jaw.tip", JAW, 9, 4, 13, 0, -1.9f * q, 30 * q);
-        box("gullet", GULLET, 11, 6, 5, 0, -0.6f * q, -3 * q);
-        box("tongue0", TONGUE, 7, 2, 13, 0, 0, 0);
-        box("tongue1", TONGUE + 1, 5, 2, 12, 0, 0, 0);
+        // the dark of the throat: it turns by half with the jaw and shuts what opens behind the hinge
+        box("gullet", GULLET, 13, 13, 9, 0, -1.5f * q, -8 * q);
+        box("tongue0", TONGUE, 7, 3, 13, 0, 0, 0);
+        box("tongue1", TONGUE + 1, 6, 2, 12, 0, 0, 0);
         box("tongue2", TONGUE + 2, 4, 2, 9, 0, 0, 0);
         for (int s = -1; s <= 1; s += 2) {
-            // upper teeth stand outside the lower jaw, lower ones inside the upper
-            for (int i = 0; i < 4; i++) gum(s * (6.4f - i * 0.12f), 15.5f + i * 4.3f, i == 3);
-            for (int i = 0; i < 3; i++) gum(s * (5.3f - i * 0.1f), 32.8f + i * 4.2f, i == 1);
-            gum(s * 3.9f, 45.6f, true);
-            for (int i = 0; i < 6; i++) tooth(JAW, true, s * (i < 3 ? 4.6f : i < 5 ? 3.7f - (i - 3) * 0.2f : 3.3f), 17.5f + i * 4.3f, i == 4);
-            tooth(JAW, true, s * 1.6f, 41.6f, true);
+            // upper teeth stand outside the lower jaw, lower ones go up inside the upper
+            for (int i = 0; i < 4; i++) tooth(HEAD, s * (6.1f - i * 0.1f), -3.3f - i * 0.70f, 16 + i * 4.8f, i == 3, false);
+            for (int i = 0; i < 3; i++) tooth(HEAD, s * 4.6f, -4.5f - i * 0.52f, 34.5f + i * 4.6f, i == 1, false);
+            tooth(HEAD, s * 3.4f, -6.3f, 47.6f, true, false);
+            tooth(HEAD, s * 1.3f, -7.0f, 51.0f, false, true);
+            for (int i = 0; i < 5; i++) tooth(JAW, s * (i == 0 ? 5.6f : i < 3 ? 4.6f : 3.7f), 0.2f, 13.6f + i * 5.0f, i == 3, false);
+            tooth(JAW, s * 3.6f, 0.4f, 39.4f, true, false);
+            tooth(JAW, s * 1.4f, 0.4f, 42.0f, false, true);
         }
 
         density = 8;
@@ -268,7 +277,8 @@ public final class DragonShape {
         x = sheet("wing", 0, 0, 104, 64);
         x = sheet("frill", x, 0, 40, 42);
         x = sheet("frill.side", x, 0, 30, 42);
-        sheet("fork", x, 0, 12, 20);
+        x = sheet("fork", x, 0, 12, 20);
+        sheet("web", x, 0, 18, 14);
         x = 0;
         y = 65;
         for (Box b : order) {
@@ -297,30 +307,21 @@ public final class DragonShape {
         return u + w + 1;
     }
 
-    /** An upper tooth, its root on the slanting edge of the snout. */
-    private static void gum(float x, float z, boolean big) {
-        float y = z < 31 ? -3.4f - (z - 15) * 0.145f : z < 44 ? -4.7f - (z - 33) * 0.10f : -6.3f;
-        put(x / 16, (y - (big ? 1.2f : 0.7f)) / 16, z / 16);
-        box(big ? "fang" : "tooth", HEAD, 2, big ? 3 : 2, 2, 0, 0, -1 / 16f);
-        put(x / 16, (y - (big ? 3.2f : 2.1f)) / 16, z / 16);
-        box("toothtip", HEAD, 1, 1, 1, 0, 0, -0.5f / 16);
-        place.identity();
-    }
-
     private static void limb(String n, int bone) {
         if (n.equals("fore")) {
             box(n + ".blade", bone + 3, 4, 15, 12, 0, 0, -0.75f);
             box(n + ".up", bone, 8, 12, 12, 0, -0.05f, -0.6f);
-            box(n + ".mid", bone, 6, 9, 10, 0, 0, 0.8f);
-            box(n + ".elbow", bone + 1, 7, 8, 7, 0, -0.08f, -0.4f);
-            box(n + ".low", bone + 1, 5, 6, 14, 0, 0, 0.4f);
+            box(n + ".mid", bone, 6, 9, 9, 0, 0, 0.75f);
+            // short, so its corners never stand out of the bend it covers
+            box(n + ".elbow", bone + KNEE, 7, 9, 6, 0, 0, -0.375f);
+            box(n + ".low", bone + 1, 5, 6, 17, 0, 0, 0);
             box(n + ".wrist", bone + 2, 6, 5, 6, 0, 0, -0.15f);
         } else {
             box(n + ".blade", bone + 3, 4, 12, 13, 0, 0, -0.85f);
-            box(n + ".up", bone, 9, 15, 13, 0, -0.10f, -0.65f);
-            box(n + ".mid", bone, 7, 11, 11, 0, 0.02f, 0.85f);
-            box(n + ".knee", bone + 1, 8, 9, 8, 0, 0, -0.42f);
-            box(n + ".low", bone + 1, 5, 7, 13, 0, -0.05f, 0.5f);
+            box(n + ".up", bone, 9, 15, 12, 0, -0.10f, -0.65f);
+            box(n + ".mid", bone, 8, 12, 10, 0, 0, 0.8f);
+            box(n + ".knee", bone + KNEE, 7, 11, 6, 0, 0, -0.375f);
+            box(n + ".low", bone + 1, 5, 7, 17, 0, -0.05f, 0);
             box(n + ".meta", bone + 2, 6, 5, 13, 0, 0, -0.22f);
         }
         for (int t = 0; t < 4; t++) {

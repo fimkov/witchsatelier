@@ -22,6 +22,9 @@ public final class DragonMotion {
     /** The ground: the top of the highest thing to stand on at x, z that is not above the given height; very low if none. */
     public interface Ground {
         float top(double x, double z, double from);
+
+        /** The box, from this block's own corner, that keeps a body out of it: its lower then its upper corner; false if nothing does. */
+        boolean block(int x, int y, int z, float[] box);
     }
 
     /** A blow on the ground this step made: where, and how hard (1 a walking foot). */
@@ -71,7 +74,7 @@ public final class DragonMotion {
     // goals that are not springs' ------------------------------------------------------------------------------------
     final boolean[] freed = new boolean[4];
     final float[] stance = new float[8], toes = new float[4];
-    float sweeping, lying, curling;
+    float sweeping, lying, curling, limp;
 
     // the way it goes ------------------------------------------------------------------------------------------------
     float run, going, turning, vy, breath, beat, beating, landing;
@@ -84,6 +87,8 @@ public final class DragonMotion {
     private float backGround, foreGround, backVel, foreVel, sag, airborne;
     private boolean grounded;
     private float phase, lain, gone;
+    /** Laid out at once in the shape it would rest in. */
+    private boolean settling;
 
     private final float[] footX = new float[4], footY = new float[4], footZ = new float[4], footYaw = new float[4], footSwing = new float[4],
             fromX = new float[4], fromY = new float[4], fromZ = new float[4], fromYaw = new float[4], toX = new float[4], toY = new float[4], toZ = new float[4],
@@ -94,6 +99,11 @@ public final class DragonMotion {
     private final float[] tail = new float[(TAILS + 1) * 3];
     private final float[] wing = new float[2 * WING_BONES * 3], wingVel = new float[2 * WING_BONES * 3];
     private final float[] neckLag = new float[3];
+    /** How far walls keep the head from where it would be, in the world's directions. */
+    private final float[] shoved = new float[3];
+    /** How hard they press it, and the way into the wall as the body sees it; how much shorter than its curve needs the neck then is. */
+    float shove, wallYaw;
+    private float cramped;
 
     /** Thuds since the renderer last looked. */
     public final Thud[] thuds = new Thud[8];
@@ -145,7 +155,7 @@ public final class DragonMotion {
     }
 
     void calmTail() {
-        sweeping = lying = curling = 0;
+        sweeping = lying = curling = limp = 0;
         Arrays.fill(toes, 0);
     }
 
@@ -159,23 +169,23 @@ public final class DragonMotion {
         freeCurl[i] = curl;
     }
 
-    /** Sends the head so that its snout, this long, comes to what it looks at. */
-    void reach(float k, float snout, float over) {
+    /** Sends the head so that what it looks at comes to a place in its own frame: this far along the snout and this far under it. */
+    void reach(float k, float along, float under) {
         if (!gazing) {
             DragonActs.place(this, k, 0, 4.2f, 9.6f);
             DragonActs.aim(this, k, 0, -0.35f, 0);
             return;
         }
-        float bz = NECK_ROOT + 0.8f, dx = gx, dy = gy - 4.4f, dz = gz - bz, flat = Math.max(0.5f, (float) Math.sqrt(dx * dx + dz * dz));
-        // straight at what is far; at what is close the head comes down from above, so the neck keeps room to stretch
-        float dip = (float) Math.atan2(-dy, flat), yaw = (float) Math.atan2(dx, dz), px = 0, py = 0, pz = 0;
-        for (int i = 0; i < 12; i++) {
-            float level = (float) Math.cos(dip) * snout;
+        float bz = NECK_ROOT + 0.8f + val[HZ], dx = gx, dy = gy - 4.4f, dz = gz - bz, flat = Math.max(0.5f, (float) Math.sqrt(dx * dx + dz * dz));
+        // straight at what is far; at what is close the head comes from higher up, so the neck keeps room to stretch, but never stabs straight down
+        float dip = Math.min((float) Math.atan2(-dy, flat), 0.8f), yaw = (float) Math.atan2(dx, dz), px = 0, py = 0, pz = 0;
+        while (true) {
+            float sin = (float) Math.sin(dip), cos = (float) Math.cos(dip), level = cos * along - sin * under;
             px = gx - (float) Math.sin(yaw) * level;
             pz = gz - (float) Math.cos(yaw) * level;
-            py = gy + (float) Math.sin(dip) * snout + over;
-            if (px * px + (py - 4.4f) * (py - 4.4f) + (pz - bz) * (pz - bz) > 4.3f * 4.3f || dip > 1.25f) break;
-            dip += 0.12f;
+            py = gy + sin * along + cos * under;
+            if (dip >= 0.8f || px * px + (py - 4.4f) * (py - 4.4f) + (pz - bz) * (pz - bz) > 4.3f * 4.3f) break;
+            dip = Math.min(dip + 0.12f, 0.8f);
         }
         float rx = px, ry = py - 4.4f, rz = pz - bz, r = (float) Math.sqrt(rx * rx + ry * ry + rz * rz), most = Math.min(1, (REACH - 0.15f) / Math.max(r, 0.1f));
         DragonActs.place(this, k, rx * most, 4.4f + ry * most, bz + rz * most);
@@ -270,6 +280,8 @@ public final class DragonMotion {
         airborne = onGround ? 0 : 1;
         Arrays.fill(vel, 0);
         Arrays.fill(wingVel, 0);
+        Arrays.fill(shoved, 0);
+        shove = cramped = sag = 0;
         look(gaze);
         DragonActs.goals(this);
         System.arraycopy(goal, 0, val, 0, CHANNELS);
@@ -290,7 +302,12 @@ public final class DragonMotion {
             tail[i * 3 + 2] = a.z;
         }
         for (int w = 0; w < 2; w++) for (int i = 0; i < WING_BONES; i++) wingGoal(w, i, wing, (w * WING_BONES + i) * 3);
-        for (int i = 0; i < 160; i++) step(0.02f, px, py, pz, yaw, onGround, gaze);
+        // it stands by its goals already: a second is enough for what hangs on it to come to rest
+        lain = lying;
+        settling = true;
+        tail(0.04f);
+        settling = false;
+        for (int i = 0; i < 24; i++) step(0.04f, px, py, pz, yaw, onGround, gaze);
         thudCount = 0;
         pose();
     }
@@ -391,9 +408,11 @@ public final class DragonMotion {
         for (int i = 0; i < 2; i++) goal[FLAP + i] -= Math.clamp(vel[HY] * 0.16f + backVel * 0.05f, -0.25f, 0.25f) * (1 - airborne);
         goal[HY] += 0.05f * breath;
         goal[NY] += 0.07f * (float) Math.sin(breathPhase - 0.7f);
+        // pressed back by a wall it gives ground, so the neck keeps its curve
+        goal[HZ] -= Math.min(1.4f, 1.5f * cramped);
         for (int i = 0; i < CHANNELS; i++) {
-            float w = rate[i];
             // a spring too stiff for the step would ring
+            float w = Math.min(rate[i], 1.1f / dt);
             vel[i] += (w * w * (goal[i] - val[i]) - 2 * DAMP[i] * w * vel[i]) * dt;
             val[i] += vel[i] * dt;
         }
@@ -404,6 +423,7 @@ public final class DragonMotion {
         feet(dt, speed);
         stand(dt);
         torso();
+        fend(dt);
         for (int i = 0; i < 3; i++) neckLag[i] += (vel[NX + i] - neckLag[i]) * (1 - (float) Math.exp(-9 * dt));
         tail(dt);
         wings(dt);
@@ -478,7 +498,7 @@ public final class DragonMotion {
                     wasFree[i] = true;
                     stepping[i] = false;
                 }
-                float w = freeRate[i];
+                float w = Math.min(freeRate[i], 1.1f / dt);
                 for (int k = i * 3; k < i * 3 + 3; k++) {
                     freeVel[k] += (w * w * (freeGoal[k] - freeAt[k]) - 1.7f * w * freeVel[k]) * dt;
                     freeAt[k] += freeVel[k] * dt;
@@ -620,7 +640,7 @@ public final class DragonMotion {
     private void ankle(int i, Vector3f hip, Vector3f out) {
         float s = (float) Math.sin(footYaw[i]), co = (float) Math.cos(footYaw[i]), y = footY[i] + lift[i] + BALL;
         float hx = hip.x - footX[i], hy = hip.y - y, hz = hip.z - footZ[i], hl = Math.max(0.01f, (float) Math.sqrt(hx * hx + hy * hy + hz * hz));
-        float back = i < 2 ? -0.16f : -0.46f, own = i < 2 ? 0.55f : 0.62f, lean = 1 - own + 0.1f * footCurl[i];
+        float back = i < 2 ? -0.16f : -0.46f, own = (i < 2 ? 0.55f : 0.62f) * (1 - 0.85f * limp), lean = 1 - own + 0.1f * footCurl[i];
         out.set(s * back * own + hx / hl * lean, 0.89f * own + hy / hl * lean, co * back * own + hz / hl * lean).normalize(i < 2 ? PALM : META);
         out.add(footX[i], y, footZ[i]);
     }
@@ -674,6 +694,7 @@ public final class DragonMotion {
             float hold = stiff * (12 * (1 - u) * (1 - u) + 1.5f + 6 * free + 5 * swept);
             float sink = 1 - (float) Math.exp(-dt * Math.max(hold, 5));
             hold = 1 - (float) Math.exp(-dt * hold);
+            if (settling) hold = sink = 1;
             float x = tail[k], y = tail[k + 1], z = tail[k + 2];
             float rx = x + (tail[k - 3] + wx * TAIL_L - x) * hold - tail[k - 3], ry = y + (tail[k - 2] + wy * TAIL_L - y) * sink - tail[k - 2], rz = z + (tail[k - 1] + wz * TAIL_L - z) * hold - tail[k - 1];
             float l = Math.max(1e-4f, (float) Math.sqrt(rx * rx + ry * ry + rz * rz));
@@ -872,35 +893,89 @@ public final class DragonMotion {
         return v * v;
     }
 
+    /** Balls about the head that must stay out of walls and floor: aside, up, ahead, radius. The last two go with the side horns. */
+    private static final float[][] BALLS = {{0, 0, 0.3f, 0.60f}, {0, 0, 1.1f, 0.55f}, {0, -0.02f, 1.8f, 0.48f}, {0, -0.05f, 2.5f, 0.44f}, {0, -0.10f, 3.0f, 0.40f}, {1.72f, 0, -0.30f, 0.14f}, {-1.72f, 0, -0.30f, 0.14f}};
+
+    /** Where the springs would have the back of the head, into b, and the way it is turned. */
+    private void headGoal() {
+        float yaw = bodyYaw(), s = (float) Math.sin(yaw), co = (float) Math.cos(yaw);
+        at(chest, 0, 0.12f, 1.5f, a);
+        b.set(px + val[NX] * co + val[NZ] * s, base() + val[NY], pz + val[NZ] * co - val[NX] * s);
+        axes(headAxes, yaw + val[HYAW], val[HPITCH], val[HROLL]);
+        // no further than the neck is long, nor ever drawn in so far that it would have to knot
+        float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, chord = Math.max(0.1f, (float) Math.sqrt(dx * dx + dy * dy + dz * dz)), k = Math.clamp(chord, NEAR, REACH) / chord;
+        b.set(a.x + dx * k, a.y + dy * k, a.z + dz * k);
+    }
+
+    /** Holds the head out of walls and floor. It is pressed out as it moves and slides along them; let go, it comes back softly. */
+    private void fend(float dt) {
+        headGoal();
+        float back = (float) Math.exp(-5 * dt), x = b.x + shoved[0] * back, y = b.y + shoved[1] * back, z = b.z + shoved[2] * back;
+        float[] h = headAxes, at = away;
+        for (int pass = 0; pass < 2; pass++) for (int i = 0; i < BALLS.length; i++) {
+            float[] o = BALLS[i];
+            float side = i < 5 ? 0 : 0.35f * Math.min(0, val[FRILL]);
+            float ox = o[0] * (1 + 0.4f * side), oz = o[2] + 1.2f * side;
+            at[0] = x + h[0] * ox + h[3] * o[1] + h[6] * oz;
+            at[1] = y + h[1] * ox + h[4] * o[1] + h[7] * oz;
+            at[2] = z + h[2] * ox + h[5] * o[1] + h[8] * oz;
+            float x0 = at[0], y0 = at[1], z0 = at[2];
+            press(at, o[3]);
+            x += at[0] - x0;
+            y += at[1] - y0;
+            z += at[2] - z0;
+        }
+        shoved[0] = x - b.x;
+        shoved[1] = y - b.y;
+        shoved[2] = z - b.z;
+        float level = (float) Math.hypot(shoved[0], shoved[2]);
+        if (level > 0.05f) wallYaw = wrap((float) Math.atan2(-shoved[0], -shoved[2]) - bodyYaw());
+        shove += (level - shove) * (1 - (float) Math.exp(-4 * dt));
+        cramped = Math.max(0, NEAR - 0.2f - (float) Math.sqrt(sq(x - a.x) + sq(y - a.y) + sq(z - a.z)));
+    }
+
+    private final float[] away = new float[3], box = new float[6];
+
+    /** Moves a ball out of every block it touches, the shortest way that leads into the open. */
+    private void press(float[] c, float r) {
+        int bx = (int) ox, by = (int) oy, bz = (int) oz;
+        for (int i = (int) Math.floor(c[0] - r); i <= (int) Math.floor(c[0] + r); i++)
+            for (int j = (int) Math.floor(c[1] - r); j <= (int) Math.floor(c[1] + r); j++)
+                for (int k = (int) Math.floor(c[2] - r); k <= (int) Math.floor(c[2] + r); k++) {
+                    if (!ground.block(bx + i, by + j, bz + k, box)) continue;
+                    float dx = c[0] - i, dy = c[1] - j, dz = c[2] - k;
+                    float qx = dx - Math.clamp(dx, box[0], box[3]), qy = dy - Math.clamp(dy, box[1], box[4]), qz = dz - Math.clamp(dz, box[2], box[5]), d = qx * qx + qy * qy + qz * qz;
+                    if (d >= r * r) continue;
+                    if (d > 1e-6f) {
+                        d = (float) Math.sqrt(d);
+                        float out = (r - d) / d;
+                        c[0] += qx * out;
+                        c[1] += qy * out;
+                        c[2] += qz * out;
+                        continue;
+                    }
+                    // its middle is inside
+                    float x0 = dx - box[0], x1 = box[3] - dx, y0 = dy - box[1], y1 = box[4] - dy, z0 = dz - box[2], z1 = box[5] - dz, best = 9;
+                    int way = 3;
+                    for (int w = 0; w < 6; w++) {
+                        float out = switch (w) { case 0 -> x0; case 1 -> x1; case 2 -> y0; case 3 -> y1; case 4 -> z0; default -> z1; };
+                        int step = (w & 1) * 2 - 1, n = w >> 1;
+                        if (out < best && !ground.block(bx + i + (n == 0 ? step : 0), by + j + (n == 1 ? step : 0), bz + k + (n == 2 ? step : 0), other)) {
+                            best = out;
+                            way = w;
+                        }
+                    }
+                    c[way >> 1] += ((way & 1) * 2 - 1) * ((best < 9 ? best : 1) + r);
+                }
+    }
+
+    private final float[] other = new float[6];
+
     private void neckAndHead() {
         float yaw = bodyYaw(), s = (float) Math.sin(yaw), co = (float) Math.cos(yaw), ground = base();
-        at(chest, 0, 0.12f, 1.5f, a);
-        b.set(px + val[NX] * co + val[NZ] * s, ground + val[NY], pz + val[NZ] * co - val[NX] * s);
-        axes(headAxes, yaw + val[HYAW], val[HPITCH], val[HROLL]);
-        // neither the back of the skull nor the snout goes into the ground
-        float g = airborne > 0.5f ? -9999 : top(b.x, b.z, b.y + 1.2f);
-        if (b.y < g + 0.55f) b.y = g + 0.55f;
-        if (airborne < 0.5f) {
-            float tx = b.x + headAxes[6] * 2.9f, tz = b.z + headAxes[8] * 2.9f, ty = b.y + headAxes[7] * 2.9f, tg = top(tx, tz, ty + 1.2f);
-            if (ty < tg + 0.42f) b.y += tg + 0.42f - ty;
-        }
-        float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, chord = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (chord > REACH) {
-            b.set(a.x + dx / chord * REACH, a.y + dy / chord * REACH, a.z + dz / chord * REACH);
-            dx = b.x - a.x;
-            dy = b.y - a.y;
-            dz = b.z - a.z;
-            chord = REACH;
-        }
-        if (chord < NEAR) {
-            // nor is the head ever drawn in so far that the neck would have to knot
-            float k = NEAR / Math.max(chord, 0.5f);
-            b.set(a.x + dx * k, a.y + dy * k, a.z + dz * k);
-            dx *= k;
-            dy *= k;
-            dz *= k;
-            chord = Math.max(0.5f, chord) * k;
-        }
+        headGoal();
+        b.add(shoved[0], shoved[1], shoved[2]);
+        float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, chord = Math.max(0.5f, (float) Math.sqrt(dx * dx + dy * dy + dz * dz));
         neckLagX = neckLag[0] * co + neckLag[2] * s;
         neckLagY = neckLag[1];
         neckLagZ = neckLag[2] * co - neckLag[0] * s;
@@ -991,8 +1066,9 @@ public final class DragonMotion {
             } else ex = 0.5f * noise(seconds * 0.6f, 33) - 0.1f;
             on(PUPIL + i, HEAD, m2.set(m1).translate(m * ex * 1.5f * q, (0.0f + ey) * q, 8 * q));
             eyeGlow[i] = lid;
+            // laid back, the great horns stay clear of the spikes on the neck
             float up = val[FRILL];
-            on(HORN + i, HEAD, m1.translation(m * 5.2f * q, 7.5f * q, 4.5f * q).rotateY((float) Math.PI - m * (0.50f + 0.10f * up)).rotateX(-0.58f - 0.20f * up));
+            on(HORN + i, HEAD, m1.translation(m * 5.2f * q, 7.5f * q, 4.5f * q).rotateY((float) Math.PI - m * (0.50f + 0.10f * up)).rotateX(-0.58f - 0.20f * Math.max(up, -0.2f)));
             on(SIDE + i, HEAD, m1.translation(m * 7.5f * q, -0.5f * q, 5 * q).rotateY(m * (2.02f - 0.30f * up)).rotateX(0.04f - 0.08f * up));
         }
     }
@@ -1057,9 +1133,26 @@ public final class DragonMotion {
         float cos = Math.clamp((l1 * l1 + l * l - l2 * l2) / (2 * l1 * l), -1, 1), sin = (float) Math.sqrt(1 - cos * cos);
         float kx = a.x + (dx * cos + c.x * sin) * l1, ky = a.y + (dy * cos + c.y * sin) * l1, kz = a.z + (dz * cos + c.z * sin) * l1;
         float ex = a.x + dx * l, ey = a.y + dy * l, ez = a.z + dz * l;
+        // folded or lying, a knee rests on the ground rather than in it: the leg turns about the line from hip to foot until it does
+        float least = base() + 0.42f;
+        if (ky < least && sin > 0.05f && airborne < 0.5f) {
+            float ux = -dx * dy, uy = 1 - dy * dy, uz = -dz * dy, ul = (float) Math.sqrt(uy);
+            if (ul > 0.1f) {
+                float need = Math.clamp((least - a.y - dy * cos * l1) / (sin * l1) / ul, -1, 1), hx = dy * uz - dz * uy, hy = dz * ux - dx * uz, hz = dx * uy - dy * ux;
+                // the steepest way up across that line, and the level one on the side the knee already is
+                float flat = (float) Math.sqrt(1 - need * need) * (c.x * hx + c.y * hy + c.z * hz < 0 ? -1 : 1) / ul;
+                c.set(ux / ul * need + hx * flat, uy / ul * need + hy * flat, uz / ul * need + hz * flat);
+                kx = a.x + (dx * cos + c.x * sin) * l1;
+                ky = a.y + (dy * cos + c.y * sin) * l1;
+                kz = a.z + (dz * cos + c.z * sin) * l1;
+            }
+        }
         along(body, 0, 0.25f, 1, d);
         bone(o, a.x, a.y, a.z, kx - a.x, ky - a.y, kz - a.z, d.x, d.y, d.z);
         bone(o + 1, kx, ky, kz, ex - kx, ey - ky, ez - kz, d.x, d.y, d.z);
+        // the knee's own piece stands halfway between the two it joins
+        float n1 = 1 / l1, n2 = 1 / l2;
+        bone(o + KNEE, kx, ky, kz, (kx - a.x) * n1 + (ex - kx) * n2, (ky - a.y) * n1 + (ey - ky) * n2, (kz - a.z) * n1 + (ez - kz) * n2, d.x, d.y, d.z);
         float sy = (float) Math.sin(footYaw[i]), cy = (float) Math.cos(footYaw[i]);
         bone(o + 2, ex, ey, ez, bx - ex, by - ey, bz - ez, sy, 0.35f, cy);
         // the blade slides over the ribs with the upper arm

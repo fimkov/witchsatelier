@@ -64,7 +64,7 @@ final class DragonShots {
         out.add(film("tail", 60, new Vec3(11.5, G + 9.5, 14), 148, 25, 100, l -> hunting(l, 8, 1), strike(Act.TAIL, true)));
         out.add(film("smash", 60, close.add(-3, 0, -2), -112, -1, 100, l -> hunting(l, 0, 7), strike(Act.SMASH, false)));
         out.add(film("roar", 58, new Vec3(-10, G + 3.5, 18), -148, -9, 120, l -> hunting(l, 0, 13), strike(Act.ROAR, false)));
-        out.add(film("peer", 54, new Vec3(-13, G + 4, 10), -112, 4, 230, l -> {
+        out.add(film("peer", 54, new Vec3(11, G + 5, 4.5), 72, 12, 230, l -> {
             at(l, 0, 0, 0);
             house(l, -3, 9, 7, 6, 4);
             l.setBlock(B.offset(0, 2, 9), Blocks.AIR.defaultBlockState(), 2);
@@ -90,7 +90,11 @@ final class DragonShots {
             if (t > 10) go(0, 0.09);
             if (t == 60) d.hurt(l.damageSources().generic(), 1);
         }));
-        out.add(film("die", 56, new Vec3(-15, G + 8, 15), -133, 17, 170, l -> at(l, 0, 0, 0).mood(Mood.HURT), (l, t) -> { if (t == 15) d.act(Act.DIE); if (t == 144) d.setNoAi(true); }));
+        // killed in earnest; only the corpse is kept from fading before the fall is over
+        out.add(film("die", 62, new Vec3(11.5, G + 8, 14), 138, 18, 170, l -> at(l, 0, 0, 0).mood(Mood.HURT), (l, t) -> {
+            if (t == 15) { d.hurt(l.damageSources().generic(), 10000); d.act(Act.DIE); }
+            d.deathTime = Math.min(d.deathTime, 1);
+        }));
         return out;
     }
 
@@ -108,6 +112,11 @@ final class DragonShots {
         LATE.run = null;
         var server = mc.getSingleplayerServer();
         if (server != null) server.execute(r);
+    }
+
+    /** The body goes where it is turned at once, as it does under its own mind, not when the game's common creature would follow its head. */
+    static void turnTick(Minecraft mc) {
+        if (mc.level != null) for (var e : mc.level.entitiesForRendering()) if (e instanceof LabyrinthDragonEntity c) c.yBodyRot = c.getYRot();
     }
 
     private static BiConsumer<ServerLevel, Integer> strike(Act a, boolean left) {
@@ -161,7 +170,7 @@ final class DragonShots {
 
     private static void hunting(ServerLevel l, double x, double z) {
         at(l, 0, 0, 0).mood(Mood.HUNTING);
-        d.gaze(new Vec3(x, G + 1.2, z));
+        d.gaze(new Vec3(x, G + 0.9, z));
         figure(l, x, z);
     }
 

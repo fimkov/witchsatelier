@@ -12,7 +12,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -71,7 +71,8 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
         m.thudCount = 0;
         if (!e.isInvisible()) {
             light(m, x, y, z, packedLight);
-            int overlay = LivingEntityRenderer.getOverlayCoords(e, 0);
+            // red for a blow only: it lies dead for seconds, and its colours should be seen
+            int overlay = OverlayTexture.pack(OverlayTexture.u(0), OverlayTexture.v(e.hurtTime > 0));
             mesh.draw(m, pose.last().pose(), buffers.getBuffer(RenderType.entityCutout(SKIN)), light, overlay, -1);
             mesh.eyes(m, pose.last().pose(), buffers.getBuffer(RenderType.eyes(GLOW)), LightTexture.FULL_BRIGHT, overlay);
         }
@@ -99,6 +100,20 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
             if (top > y - 1 && top <= from + 1e-4) return (float) top;
         }
         return -10000;
+    }
+
+    @Override
+    public boolean block(int x, int y, int z, float[] box) {
+        BlockState s = level.getBlockState(at.set(x, y, z));
+        if (s.isAir()) return false;
+        VoxelShape shape = s.getCollisionShape(level, at);
+        if (shape.isEmpty()) return false;
+        for (int i = 0; i < 3; i++) {
+            Direction.Axis a = Direction.Axis.VALUES[i];
+            box[i] = (float) shape.min(a);
+            box[i + 3] = (float) shape.max(a);
+        }
+        return true;
     }
 
     /** Light where each bone is. It comes and goes softly, so a bone that passes from block to block does not blink. */
@@ -133,7 +148,7 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
         BlockState s = level.getBlockState(at.set(t.x(), t.y() - 0.2, t.z()));
         if (s.isAir() || s.getRenderShape() == RenderShape.INVISIBLE) return;
         RandomSource r = level.random;
-        boolean hard = t.power() > 1.5f;
+        boolean hard = t.power() >= 2.4f;
         var crumbs = new BlockParticleOption(ParticleTypes.BLOCK, s);
         var cloud = new BlockParticleOption(ParticleTypes.DUST_PILLAR, s);
         int n = Math.min(40, Math.round(7 * t.power()));

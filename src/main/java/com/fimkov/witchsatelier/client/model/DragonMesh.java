@@ -19,7 +19,7 @@ public final class DragonMesh {
     private static final float SHINE = 0.62f;
 
     private final float[] r = new float[BONES * 12];
-    private final float[] corner = new float[24], normal = new float[9];
+    private final float[] corner = new float[24], normal = new float[9], cut = new float[(NECKS + TAILS + 2) * 12];
     private final Vector3f p = new Vector3f();
 
     // a membrane's edges and grid
@@ -59,6 +59,7 @@ public final class DragonMesh {
         return FACES[face][i];
     }
 
+    private static final int[] EYES = java.util.stream.IntStream.range(0, BOXES.length).filter(i -> BOXES[i].name.equals("eye")).toArray();
     private static final float[] UV = new float[BOXES.length * 24];
 
     static {
@@ -79,13 +80,17 @@ public final class DragonMesh {
         this.overlay = overlay;
         this.color = color;
         carry(m, pose);
+        joints(NECK, NECKS, 0);
+        joints(TAIL, TAILS, NECKS + 1);
         for (int i = 0; i < BOXES.length; i++) {
             Box b = BOXES[i];
-            box(b, i * 24, light[b.bone]);
+            if (b.mitred) mitred(b, i * 24, light[b.bone]);
+            else box(b, i * 24, light[b.bone]);
         }
         wing(m, 0, light);
         wing(m, 1, light);
         frill(light[HEAD]);
+        web(light[HEAD]);
         fork(light[SPINE]);
         out = null;
     }
@@ -102,6 +107,43 @@ public final class DragonMesh {
                 r[o + c * 3] = p.x;
                 r[o + c * 3 + 1] = p.y;
                 r[o + c * 3 + 2] = p.z;
+            }
+        }
+    }
+
+    /** The cuts between the pieces of a chain: at each joint halfway between its two pieces' directions, wide enough that neither gets thinner there. */
+    private void joints(int first, int n, int at) {
+        for (int i = 0; i <= n; i++) {
+            int a = (first + Math.max(i - 1, 0)) * 12, b = (i < n ? first + i : first == NECK ? HEAD : first + n - 1) * 12, o = (at + i) * 12;
+            for (int c = 0; c < 2; c++) {
+                float x = (r[a + c * 3] + r[b + c * 3]) / 2, y = (r[a + c * 3 + 1] + r[b + c * 3 + 1]) / 2, z = (r[a + c * 3 + 2] + r[b + c * 3 + 2]) / 2;
+                float own = r[b + c * 3] * r[b + c * 3] + r[b + c * 3 + 1] * r[b + c * 3 + 1] + r[b + c * 3 + 2] * r[b + c * 3 + 2], k = Math.min(1.5f, own / Math.max(1e-4f, x * x + y * y + z * z));
+                cut[o + c * 3] = x * k;
+                cut[o + c * 3 + 1] = y * k;
+                cut[o + c * 3 + 2] = z * k;
+            }
+            // the two ends reach a little into what they grow from
+            float in = i == 0 ? -0.15f : i < n ? 0 : first == NECK ? 0.05f : TAIL_L + 0.05f;
+            for (int q = 0; q < 3; q++) cut[o + 9 + q] = r[b + 9 + q] + r[b + 6 + q] * in;
+        }
+    }
+
+    private void mitred(Box b, int uvAt, int light) {
+        float[] c = b.corner, q = corner;
+        int near = (b.bone < TAIL ? b.bone - NECK : b.bone - TAIL + NECKS + 1) * 12;
+        for (int i = 0; i < 8; i++) {
+            int o = i < 4 ? near : near + 12;
+            float x = c[i * 3], y = c[i * 3 + 1];
+            for (int k = 0; k < 3; k++) q[i * 3 + k] = cut[o + k] * x + cut[o + 3 + k] * y + cut[o + 9 + k];
+        }
+        for (int f = 0; f < 6; f++) {
+            int[] at = FACES[f];
+            int v0 = at[0] * 3, v1 = at[1] * 3, v2 = at[2] * 3, v3 = at[3] * 3, k = uvAt + f * 4;
+            float ux = q[v2] - q[v0], uy = q[v2 + 1] - q[v0 + 1], uz = q[v2 + 2] - q[v0 + 2], vx = q[v3] - q[v1], vy = q[v3 + 1] - q[v1 + 1], vz = q[v3 + 2] - q[v1 + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = 1 / Math.max(1e-5f, (float) Math.sqrt(nx * nx + ny * ny + nz * nz));
+            for (int i = 0; i < 4; i++) {
+                int v = at[i] * 3;
+                out.addVertex(q[v], q[v + 1], q[v + 2], color, i < 2 ? UV[k] : UV[k + 2], i == 0 || i == 3 ? UV[k + 1] : UV[k + 3], overlay, light, nx * l, ny * l, nz * l);
             }
         }
     }
@@ -265,6 +307,29 @@ public final class DragonMesh {
         }
     }
 
+    /** The corners of the mouth: a dark skin from the upper jaw to the lower one, drawn in deeper the wider it gapes. */
+    private void web(int light) {
+        Sheet place = SHEETS.get("web");
+        for (int s = -1; s <= 1; s += 2) {
+            for (int i = 0; i <= 4; i++) {
+                float t = i / 4f;
+                point(HEAD, s * 5.9f / 16, (-3.4f - 1.0f * t) / 16, (3 + 16.5f * t) / 16, edgeA, i);
+                point(JAW, s * 5.6f / 16, -0.4f / 16, (-0.5f + 16.5f * t) / 16, edgeB, i);
+                for (int j = 0; j <= ACROSS; j++) {
+                    float v = j / (float) ACROSS, in = 0.40f * 4 * v * (1 - v) * t;
+                    int o = i * (ACROSS + 1) + j;
+                    for (int q = 0; q < 3; q++) {
+                        float x = edgeA[i * 3 + q] + (edgeB[i * 3 + q] - edgeA[i * 3 + q]) * v;
+                        grid[o * 3 + q] = x + ((edgeA[q] + edgeB[q]) / 2 - x) * in;
+                    }
+                    uv[o * 2] = (place.u() + t * place.w()) / TEX;
+                    uv[o * 2 + 1] = (place.v() + v * place.h()) / TEX;
+                }
+            }
+            weave(4, ACROSS, light, light);
+        }
+    }
+
     private void fork(int light) {
         Sheet place = SHEETS.get("fork");
         for (int s = 0; s < SPINES - 1; s++) {
@@ -314,9 +379,8 @@ public final class DragonMesh {
     /** The eyes' own faint light, over the drawn eyes. */
     public void eyes(DragonMotion m, Matrix4f pose, VertexConsumer to, int light, int overlay) {
         carry(m, pose);
-        for (int i = 0; i < BOXES.length; i++) {
+        for (int i : EYES) {
             Box b = BOXES[i];
-            if (!b.name.equals("eye")) continue;
             float open = 1 - m.eyeGlow[b.mirror ? 1 : 0];
             if (open < 0.15f) continue;
             int g = Math.round(150 * open);

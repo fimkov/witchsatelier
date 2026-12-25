@@ -1119,6 +1119,7 @@ public final class VisualCheck {
         if (RecruitShots.owns(now)) RecruitShots.clientTick(mc, now, timer);
         if (now.name().contains("brushbuddy")) BrushbuddyShots.clientTick(mc, now);
         if (now.name().startsWith("dragon_")) DragonShots.clientTick(mc, timer);
+        if (now.name().equals("film_dragon_turn")) DragonShots.turnTick(mc);
         if (ModelShots.owns(now)) ModelShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {
