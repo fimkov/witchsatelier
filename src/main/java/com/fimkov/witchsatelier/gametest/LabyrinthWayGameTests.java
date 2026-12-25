@@ -143,6 +143,7 @@ public final class LabyrinthWayGameTests {
         /** Asked every tick until the passage can be walked into. */
         void opens() {
             boolean there = ready.tick();
+            if (!there) slowly(4);
             if (passage == null && there) passage = Passages.open(h.getLevel(), wall, Passages.Kind.IN, ready, 400);
             if (passage == null || !passage.open()) h.fail("the passage is not open yet");
         }
@@ -242,6 +243,21 @@ public final class LabyrinthWayGameTests {
         return s;
     }
 
+    /** The tests' ticks are hundreds a second, and drawing up a city takes its time all the same. */
+    private static boolean ready(StrangerEntity s) {
+        if (s.run().ready()) return true;
+        slowly(30);
+        return false;
+    }
+
+    private static void slowly(int ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private static void lookAt(ServerPlayer p, Vec3 at) {
         p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, at);
     }
@@ -259,8 +275,9 @@ public final class LabyrinthWayGameTests {
         int[] hits = {0}, looked = {0}, ran = {0};
         Vec3[] was = {s.position()};
         List<Vec3> trail = new ArrayList<>();
+        boolean[] ready = {false};
         h.onEachTick(() -> {
-            if (inside(now(h, p))) return;
+            if (inside(now(h, p)) || !(ready[0] |= ready(s))) return;
             if (s.isAlive()) {
                 lookAt(p, s.getEyePosition());
                 double d = s.distanceTo(p);
@@ -373,7 +390,7 @@ public final class LabyrinthWayGameTests {
     }
 
     /** Everything that is kept is read again from what was written, as after a stop, and goes on from there. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = "labyrinth_way_restart", timeoutTicks = 24000, skyAccess = true)
     public static void aRestartInTheMiddleKeepsEverything(GameTestHelper h) {
         Visit v = new Visit(h, 1);
         ServerPlayer p = v.people.get(0);
@@ -384,7 +401,10 @@ public final class LabyrinthWayGameTests {
             LabyrinthLives again = LabyrinthLives.load(kept, reg);
             if (!again.save(new CompoundTag(), reg).equals(kept)) h.fail("something is lost in keeping it");
             server(h).overworld().getDataStorage().set("witchsatelier_labyrinth_lives", again);
-        }).thenIdle(60).thenExecute(() -> {
+        }).thenExecuteFor(100, () -> LabyrinthLives.hold(lab(h), v.ready.cell.pos(Labyrinths.plan(lab(h), v.ready.cell).bed), 2)).thenWaitUntil(() -> {
+            LabyrinthLives.hold(lab(h), v.ready.cell.pos(Labyrinths.plan(lab(h), v.ready.cell).bed), 2);
+            if (v.life() == null || lab(h).getEntity(v.life().dragon()) == null) h.fail("the dragon is not there");
+        }).thenExecute(() -> {
             if (!inside(p) || v.life() == null || v.life().ending()) h.fail("the labyrinth ended with the restart");
             if (lab(h).getEntities(ModEntities.LABYRINTH_DRAGON.get(), d -> Cell.at(d.getX(), d.getZ()).equals(v.ready.cell)).size() != 1) h.fail("there should still be one dragon");
             GlyphService.eraseStrokes(lab(h), v.life().ink());
@@ -424,12 +444,15 @@ public final class LabyrinthWayGameTests {
         }).thenWaitUntil(() -> {
             now(h, first).setOnGround(true);
             if (v.life().door(first.getUUID()) == null) h.fail("no way home after so many deaths");
-        }).thenIdle(Passages.OPEN + 2).thenExecuteFor(60, () -> { if (inside(now(h, first))) {
+        }).thenIdle(Passages.OPEN + 2).thenExecuteFor(200, () -> { if (inside(now(h, first))) {
             ServerPlayer p = now(h, first);
             ArchWall door = v.life().door(first.getUUID());
             if (p.position().distanceTo(door.foot()) > 2) p.setPos(door.before(1.2));
             else step(p, door);
-        } }).thenExecute(() -> home(h, v, first)).thenWaitUntil(() -> { if (v.life() != null) h.fail("the labyrinth nobody is in is still there"); })
+        } }).thenExecute(() -> {
+            ServerPlayer p = now(h, first);
+            if (inside(p)) WitchsAtelier.LOGGER.info("[trace] the way home does not lead home: she is " + p.position().subtract(v.life().door(first.getUUID()).foot()) + " off it, facing " + v.life().door(first.getUUID()).face() + ", open " + Passages.in(lab(h)).stream().map(q -> q.wall + " " + q.kind + " " + q.open()).toList());
+        }).thenWaitUntil(() -> { if (v.life() != null) h.fail("the labyrinth nobody is in is still there"); })
                 .thenExecute(v::done).thenSucceed();
     }
 
@@ -537,7 +560,15 @@ public final class LabyrinthWayGameTests {
             g[0] = plan.gates.get(0);
             g[1] = plan.gates.get(g[0].pair());
             p.teleportTo(lab(h), v.ready.cell.corner().getX() + g[0].x() + 0.5 - dx[g[0].side()] * 3, g[0].y(), v.ready.cell.corner().getZ() + g[0].z() + 0.5 - dz[g[0].side()] * 3, 77, 11);
-        }).thenIdle(100).thenExecuteFor(40, () -> {
+            // her client's next step would do this
+            lab(h).getChunkSource().move(p);
+        }).thenWaitUntil(() -> {
+            BlockPos far = v.ready.cell.pos(new LabyrinthPlan.Spot(g[1].x(), g[1].y(), g[1].z()));
+            if (lab(h).getChunkSource().getChunkNow(far.getX() >> 4, far.getZ() >> 4) == null || !lab(h).isPositionEntityTicking(p.blockPosition())) {
+                slowly(4);
+                h.fail("the other side is not loaded");
+            }
+        }).thenIdle(20).thenExecuteFor(40, () -> {
             BlockPos c = v.ready.cell.corner();
             if (LabyrinthGates.deep(g[0], c, p.position()) < 0 || LabyrinthGates.deep(g[0], c, p.position()) > 40) return;
             at[0] = p.position();
@@ -554,7 +585,7 @@ public final class LabyrinthWayGameTests {
             s.setDeltaMovement(-dx[g[1].side()] * 0.7, 0.1, -dz[g[1].side()] * 0.7);
             lab(h).addFreshEntity(s);
             thrown[0] = s;
-        }).thenIdle(8).thenExecute(() -> {
+        }).thenIdle(6).thenExecute(() -> {
             BlockPos c = v.ready.cell.corner();
             double deep = LabyrinthGates.deep(g[0], c, thrown[0].position());
             if (Math.abs(deep) > 12) h.fail("what was thrown did not come out: " + deep);

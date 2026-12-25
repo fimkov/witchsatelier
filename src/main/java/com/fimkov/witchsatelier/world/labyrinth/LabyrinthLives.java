@@ -72,7 +72,9 @@ public final class LabyrinthLives extends SavedData {
     /** On a dragon: it belongs to a labyrinth people went into, and is gone with it. On an item: whose it was who fell there. */
     private static final String BOUND = "witchsatelier_labyrinth", FELL = "witchsatelier_fell";
     /** These hold a place for some seconds and run out by themselves: nothing of a labyrinth ever stays loaded for good. */
-    private static final TicketType<ChunkPos> TICKET = TicketType.create(WitchsAtelier.MODID + "_labyrinth", Comparator.comparingLong(ChunkPos::toLong), 60);
+    private static final TicketType<ChunkPos> TICKET = TicketType.create(WitchsAtelier.MODID + "_labyrinth", Comparator.comparingLong(ChunkPos::toLong), 60),
+            /** Where somebody has just left: let go ten seconds later, so that chunks are not dropped and wanted again in one breath. */
+            LINGER = TicketType.create(WitchsAtelier.MODID + "_labyrinth_left", Comparator.comparingLong(ChunkPos::toLong), 200);
 
     /** His spell: the eye that sees them wander, and closed ground on every side. No page of the library has it. */
     public static final GlyphLibrary.Recipe SPELL = new GlyphLibrary.Recipe("endless_labyrinth", null, SignType.VISION, 0.5,
@@ -190,7 +192,7 @@ public final class LabyrinthLives extends SavedData {
                 if (life == null || !d.getUUID().equals(life.dragon)) e.setCanceled(true);
             }
         });
-        bus.addListener((ServerStoppedEvent e) -> { Passages.clear(); LabyrinthGates.clear(); LOST.clear(); });
+        bus.addListener((ServerStoppedEvent e) -> { Passages.clear(); LOST.clear(); });
     }
 
     public static boolean allowed() {
@@ -303,7 +305,7 @@ public final class LabyrinthLives extends SavedData {
         };
     }
 
-    static void hold(ServerLevel level, BlockPos at, int reach) {
+    public static void hold(ServerLevel level, BlockPos at, int reach) {
         ChunkPos c = new ChunkPos(at);
         level.getChunkSource().addRegionTicket(TICKET, c, reach, c);
     }
@@ -401,6 +403,7 @@ public final class LabyrinthLives extends SavedData {
             ServerLevel from = who.serverLevel();
             List<TamableAnimal> pets = from.dimension() == LabyrinthDragonEntity.LABYRINTH ? pets(from, who, who.getBoundingBox().inflate(48)) : List.of();
             DimensionTransition to = way(who, r);
+            if (from.dimension() == LabyrinthDragonEntity.LABYRINTH) from.getChunkSource().addRegionTicket(LINGER, who.chunkPosition(), 5, who.chunkPosition());
             send(who, to.newLevel(), to.pos(), to.yRot());
             for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(to.newLevel(), to.pos(), Vec3.ZERO, to.yRot(), 0, DimensionTransition.DO_NOTHING));
         }
@@ -557,6 +560,7 @@ public final class LabyrinthLives extends SavedData {
 
     /** She has fallen too often: a way home opens near where she came to again, and stands there for as long as she is in the labyrinth. */
     private void mercy(ServerLevel lab, ServerPlayer p, Traveller t) {
+        if (!loaded(lab, p.blockPosition(), 1)) return;
         if (t.door == null) {
             ArchWall wall = ArchWall.near(lab, p.blockPosition(), 9, 1);
             // she must never be left without one: after a while it stands free in the room before her
@@ -583,7 +587,7 @@ public final class LabyrinthLives extends SavedData {
                 continue;
             }
             int n = LOST.merge(p, 1, Integer::sum);
-            if (n < 60 || n % 60 != 0 || !p.onGround()) continue;
+            if (n < 60 || n % 60 != 0 || !p.onGround() || !loaded(lab, p.blockPosition(), 1)) continue;
             ArchWall wall = ArchWall.near(lab, p.blockPosition(), 9, 1);
             Passages.open(lab, wall != null ? wall : new ArchWall(p.blockPosition().relative(p.getDirection(), 2), p.getDirection().getOpposite()), Passages.Kind.HOME, null, 1100);
         }

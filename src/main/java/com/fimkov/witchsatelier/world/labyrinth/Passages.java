@@ -8,7 +8,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -135,8 +134,10 @@ public final class Passages {
             if (now - p.born == DRAWN) p.level.playSound(null, at.x, at.y + 1.2, at.z, ModSounds.WINDOWWAY.get(), SoundSource.NEUTRAL, 1f, 0.55f);
             if (now == p.shutAt) p.level.playSound(null, at.x, at.y + 1.2, at.z, SoundEvents.DEEPSLATE_PLACE, SoundSource.NEUTRAL, 1f, 0.5f);
             if ((now - p.born) % 10 == 0) tell(p);
-            if (p.open()) for (ServerPlayer who : p.level.getEntitiesOfClass(ServerPlayer.class, new AABB(at, at).inflate(4), w -> w.isAlive() && !w.isSpectator() && !w.isPassenger()))
-                if (entering(p, who, now)) through(p, who);
+            // the place behind it is held without a gap until the last one is through
+            if (p.ready != null && now < p.shutAt) p.ready.tick();
+            if (p.open()) for (ServerPlayer who : List.copyOf(p.level.players()))
+                if (who.isAlive() && !who.isSpectator() && !who.isPassenger() && who.distanceToSqr(at) < 16 && entering(p, who, now)) through(p, who);
         }
     }
 

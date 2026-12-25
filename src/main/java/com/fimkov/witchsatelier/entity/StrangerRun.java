@@ -64,6 +64,11 @@ public final class StrangerRun {
         ready = LabyrinthLives.of(quarry.server).ready(quarry.server);
     }
 
+    /** Whether the labyrinth he leads to can be gone into by now; asking makes it so, in time. */
+    public boolean ready() {
+        return ready != null && ready.tick();
+    }
+
     public ArchWall goal() {
         return goal;
     }
@@ -307,7 +312,7 @@ public final class StrangerRun {
             }
         }
         // ahead by what can nearly be made good: the nearer she comes, the faster he is, and he idles when she falls back
-        double want = age - struck < 16 ? 0.36 : off < 5 ? 0.315 : off < 9 ? 0.285 : off < 14 ? 0.24 : 0.17;
+        double want = age - struck < 16 ? 0.36 : off < 4 ? 0.32 : off < 6.5 ? 0.285 : off < 10 ? 0.25 : off < 15 ? 0.21 : 0.16;
         speed += (want - speed) * 0.2;
         // a mob's stride grows with the square of what it is told
         nav.setSpeedModifier(Math.sqrt(speed * 0.454) / he.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED));
@@ -315,7 +320,7 @@ public final class StrangerRun {
         int beat = phaseAge % 52;
         if (beat > 18 && beat < (off > 12 ? 44 : 34)) headTo(p.getEyePosition(), 80, 14);
         if (left < 7.5 && waking && passage == null && off < 26) cast(level);
-        if (left < 2.2) {
+        if (left < 1.1 || left < 2.5 && nav.isDone()) {
             nav.stop();
             phase(Phase.DRAW);
             return;

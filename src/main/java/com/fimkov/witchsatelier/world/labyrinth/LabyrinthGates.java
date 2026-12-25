@@ -13,11 +13,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * The gates in the outer walls: each is a deep hollow that grows dark, and whoever walks on into the dark comes out of the gate
@@ -30,14 +27,6 @@ public final class LabyrinthGates {
     /** How deep in a gate one is taken to the other. */
     public static final double DEEP = 7;
     private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
-    /** How deep in which gate each was last seen. */
-    private static final Map<UUID, Seen> WAS = new HashMap<>();
-
-    private record Seen(int gate, double deep) {}
-
-    static void clear() {
-        WAS.clear();
-    }
 
     /** How far in a gate that place is, counted from the face of the wall; less than nothing in front of it. */
     public static double deep(LabyrinthPlan.Gate g, BlockPos corner, Vec3 at) {
@@ -58,11 +47,6 @@ public final class LabyrinthGates {
     }
 
     static void tick(ServerLevel lab) {
-        if (lab.players().isEmpty()) {
-            WAS.clear();
-            return;
-        }
-        Set<Cell> cells = new HashSet<>();
         Map<Cell, LabyrinthPlan> plans = new HashMap<>();
         for (ServerPlayer p : List.copyOf(lab.players())) {
             Cell cell = Cell.at(p.getX(), p.getZ());
@@ -72,12 +56,11 @@ public final class LabyrinthGates {
             plans.put(cell, plan);
             if (p.isAlive()) near(lab, cell, plan, p);
         }
-        for (var e : plans.entrySet()) if (cells.add(e.getKey())) {
+        for (var e : plans.entrySet()) {
             BlockPos corner = e.getKey().corner();
             for (int i = 0; i < e.getValue().gates.size(); i++) {
                 LabyrinthPlan.Gate g = e.getValue().gates.get(i);
                 Vec3 mid = new Vec3(corner.getX() + g.x() + 0.5 - DX[g.side()] * DEEP, g.y(), corner.getZ() + g.z() + 0.5 - DZ[g.side()] * DEEP);
-                if (!lab.isPositionEntityTicking(BlockPos.containing(mid))) continue;
                 for (Entity one : lab.getEntities((Entity) null, new AABB(mid, mid).inflate(6, 1, 6).expandTowards(0, g.high(), 0), LabyrinthGates::carried))
                     pass(lab, e.getValue(), corner, i, one);
             }
@@ -102,15 +85,10 @@ public final class LabyrinthGates {
 
     private static void pass(ServerLevel lab, LabyrinthPlan plan, BlockPos corner, int gate, Entity e) {
         LabyrinthPlan.Gate g = plan.gates.get(gate);
-        double deep = deep(g, corner, e.position());
-        Seen was = WAS.put(e.getUUID(), new Seen(gate, deep));
-        if (!within(g, corner, e.position()) || deep < DEEP) return;
-        // what flies fast is first seen when it is already in the dark
-        double before = was != null && was.gate == gate ? was.deep : deep(g, corner, new Vec3(e.xo, e.yo, e.zo));
-        if (before >= DEEP) return;
+        // beyond that plane here is before it over there, so nobody is ever sent back and forth
+        if (!within(g, corner, e.position()) || deep(g, corner, e.position()) <= DEEP) return;
         Vec3 step = step(plan, g), to = e.position().add(step);
-        if (!lab.noCollision(e, e.getBoundingBox().move(step).deflate(0.05))) return;
-        WAS.put(e.getUUID(), new Seen(g.pair(), deep(plan.gates.get(g.pair()), corner, to)));
+        if (lab.getChunkSource().getChunkNow(BlockPos.containing(to).getX() >> 4, BlockPos.containing(to).getZ() >> 4) == null || !lab.noCollision(e, e.getBoundingBox().move(step).deflate(0.05))) return;
         if (e instanceof ServerPlayer p) {
             p.connection.teleport(to.x, to.y, to.z, p.getYRot(), p.getXRot(), RelativeMovement.ALL);
             lab.getChunkSource().move(p);
