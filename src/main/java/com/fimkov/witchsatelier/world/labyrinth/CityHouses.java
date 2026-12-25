@@ -524,6 +524,7 @@ final class CityHouses {
                 f.set(u + 1, h.floor + 3, 0, CityBlocks.corbel(Quarter.STAIR, f.more()));
             } else f.box(u, h.floor, 0, u, h.floor + (h.roof - h.floor >= 5 && city.chance(0.4) ? 2 : 1), 0, AIR);
             for (int v = -1; v <= 1; v++) for (int k = wide ? -1 : 0; k <= (wide ? 1 : 0); k++) s.keep(f.x(u + k, v), h.floor, f.z(u + k, v));
+            city.holes.add(new CityMason.Hole(h, f, wide ? u - 1 : u, h.floor, wide ? 3 : 1, true));
             made++;
         }
     }
@@ -536,11 +537,11 @@ final class CityHouses {
         List<Integer> us = new ArrayList<>();
         boolean row = false;
         if (h.type == House.BAR && w > 12) {
-            if (p < 0.25) return;
+            if (p < 0.12) return;
             int u = city.between(2, 4);
             while (u < w - 2) { us.add(u); u += city.between(4, 9); }
-        } else if (p < (tall ? 0.25 : 0.42)) return;
-        else if (p < 0.72 && !tall) us.add(city.chance(0.5) ? w / 3 : w - 1 - w / 3);
+        } else if (p < (tall ? 0.12 : 0.24)) return;
+        else if (p < 0.6 && !tall) us.add(city.chance(0.5) ? w / 3 : w - 1 - w / 3);
         else if (p < 0.9 || w < 9) {
             int u = Math.max(1, w / 2 - 2 + rnd.nextInt(2) - (w < 8 ? 1 : 0));
             us.add(u);
@@ -554,17 +555,24 @@ final class CityHouses {
             int from = h.storey(k), high = h.storey(k + 1) - from;
             if (high < 4) continue;
             int y = row ? h.roof - 4 : from + (high >= 6 ? 2 : 1);
-            for (int u : us) {
-                int ox = f.x(u, -1), oz = f.z(u, -1);
-                if (u < 1 || u > w - 2 || !clear(ox, y, oz) || !clear(f.x(u, -2), y, f.z(u, -2))) continue;
-                boolean whole = true;
-                for (int a = -1; a <= 1; a++) for (int b = -1; b <= 2; b++) whole &= f.solid(u + a, y + b, 0) && f.s().get(f.x(u + a, 0), y + b, f.z(u + a, 0)) != CityBlocks.SPELL_FACE;
-                if (!whole) continue;
-                int ix = f.x(u, 1), iz = f.z(u, 1);
-                if (h.open && !clear(ix, y, iz)) continue;
-                f.box(u, y, 0, u, y + 1, 0, AIR);
-                if (!h.open) f.box(u, y, 1, u, y + 1, 1, dark);
+            for (int at : us) {
+                // nobody measured: some are missing, some sit a little aside or higher
+                int u = row ? at : at + (city.chance(0.4) ? city.between(-1, 1) : 0), up = !row && high >= 5 && city.chance(0.3) ? 1 : 0;
+                if (!row && city.chance(0.2)) continue;
+                y += up;
+                window(h, f, u, y, dark);
+                y -= up;
             }
         }
+    }
+
+    private void window(House h, Frame f, int u, int y, short dark) {
+        int w = f.wide(), ox = f.x(u, -1), oz = f.z(u, -1);
+        if (u < 1 || u > w - 2 || !clear(ox, y, oz) || !clear(f.x(u, -2), y, f.z(u, -2))) return;
+        for (int a = -1; a <= 1; a++) for (int b = -1; b <= 2; b++) if (!f.solid(u + a, y + b, 0) || f.s().get(f.x(u + a, 0), y + b, f.z(u + a, 0)) == CityBlocks.SPELL_FACE) return;
+        if (h.open && !clear(f.x(u, 1), y, f.z(u, 1))) return;
+        f.box(u, y, 0, u, y + 1, 0, AIR);
+        if (!h.open) f.box(u, y, 1, u, y + 1, 1, dark);
+        city.holes.add(new CityMason.Hole(h, f, u, y, 1, false));
     }
 }

@@ -26,7 +26,7 @@ final class CityPits {
     /** Mends all of them; {@code taken} are places where something lies. Returns where one can walk then. */
     static BitSet mend(CityStone s, BitSet taken, int x, int y, int z) {
         BitSet walk = s.walk(x, y, z);
-        for (int round = 0; round < 5; round++) {
+        for (int round = 0; round < 9; round++) {
             List<Pit> pits = find(s, walk);
             if (pits.isEmpty()) return walk;
             for (Pit p : pits) if (!ladder(s, walk, taken, p) && (p.cells.size() <= 60 || round > 1)) fill(s, taken, p);
@@ -41,7 +41,8 @@ final class CityPits {
 
     private static List<Pit> find(CityStone s, BitSet walk) {
         List<Pit> out = new ArrayList<>();
-        BitSet known = new BitSet();
+        // as long as the whole city in bits: one for all pits, wiped after each
+        BitSet known = new BitSet(), seen = new BitSet();
         for (int i = walk.nextSetBit(0); i >= 0; i = walk.nextSetBit(i + 1)) {
             int y = i % CityStone.H + CityStone.Y0, z = i / CityStone.H % CityMap.N, x = i / CityStone.H / CityMap.N;
             for (int d = 0; d < 4; d++) {
@@ -49,7 +50,7 @@ final class CityPits {
                 if (ty == y || ty < 0) continue;
                 int t = CityStone.at(tx, ty, tz);
                 if (walk.get(t) || known.get(t)) continue;
-                Pit p = pit(s, walk, known, tx, ty, tz, y);
+                Pit p = pit(s, walk, known, seen, tx, ty, tz, y);
                 if (p != null) out.add(p);
             }
         }
@@ -68,12 +69,13 @@ final class CityPits {
     }
 
     /** All that is reached from there, by falling too; null when that leads to where one can walk. */
-    private static Pit pit(CityStone s, BitSet walk, BitSet known, int x0, int y0, int z0, int from) {
+    private static Pit pit(CityStone s, BitSet walk, BitSet known, BitSet seen, int x0, int y0, int z0, int from) {
         List<int[]> cells = new ArrayList<>();
         ArrayDeque<int[]> open = new ArrayDeque<>();
-        BitSet seen = new BitSet();
+        List<Integer> marked = new ArrayList<>();
         open.add(new int[]{x0, y0, z0});
         seen.set(CityStone.at(x0, y0, z0));
+        marked.add(CityStone.at(x0, y0, z0));
         boolean out = false;
         while (!open.isEmpty() && !out) {
             int[] c = open.poll();
@@ -88,12 +90,16 @@ final class CityPits {
                     if (seen.get(i) || k < 2 && !s.moves(c[0], c[1], c[2], x, y, z)) continue;
                     if (walk.get(i)) { out = true; break; }
                     seen.set(i);
+                    marked.add(i);
                     open.add(new int[]{x, y, z});
                 }
             }
         }
+        for (int i : marked) {
+            seen.clear(i);
+            if (!out) known.set(i);
+        }
         if (out) return null;
-        known.or(seen);
         return new Pit(cells, from);
     }
 

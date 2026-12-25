@@ -13,6 +13,8 @@ final class House {
     boolean open, hatch;
     /** Set when something else than a house stands or runs on its roof. */
     boolean topped;
+    /** Set when part of its roof or wall is gone, so that nobody is hidden in it. */
+    boolean broken;
     String wall;
     int storeys = 1;
     /** The ladder to its roof: where, and which way along x it is left. */

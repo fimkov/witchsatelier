@@ -39,6 +39,8 @@ final class City {
     int stairsLow;
     LabyrinthPlan.Face face;
     House spellTower;
+    /** Every door and window, for the mason to dress. */
+    final List<CityMason.Hole> holes = new ArrayList<>();
 
     private record Pillar(double x, double z, int from, double leanX, double leanZ, double r, boolean square) {
         double x(int y) { return x + leanX * (y - from); }
@@ -80,6 +82,7 @@ final class City {
         in.join();
         stand();
         in.open();
+        new CityMason(this).dress();
         overhead();
         return true;
     }
@@ -414,12 +417,24 @@ final class City {
             f.box(u, y, 0, u, y + 2, 0, AIR);
             for (int v = -1; v <= 1; v++) s.keep(f.x(u, v), y, f.z(u, v));
         }
-        // it lies two steps deep in a frame that stands out over the ledge
-        short stone = of(spellTower.wall);
-        for (int u : new int[]{0, 16}) f.box(u, y, -2, u, y + 14, -1, stone);
-        for (int u : new int[]{1, 15}) f.box(u, y + 3, -1, u, y + 13, -1, stone);
+        // it lies two steps deep in a carved frame that stands out over the ledge
+        short stone = of("stone_bricks"), carved = of("chiseled_stone_bricks"), smooth = of("andesite");
+        for (int u : new int[]{0, 16}) {
+            f.box(u, y, -2, u, y + 14, -1, stone);
+            for (int v = -2; v <= -1; v++) for (int k : new int[]{0, 6, 12}) f.set(u, y + k, v, k == 0 ? smooth : carved);
+        }
+        for (int u : new int[]{1, 15}) for (int k = 3; k <= 12; k++) f.set(u, y + k, -1, k % 4 == 0 ? smooth : of("cracked_stone_bricks"));
         f.box(1, y + 13, -1, 15, y + 13, -1, stone);
-        f.box(1, y + 14, -2, 15, y + 14, -1, of("smooth_stone"));
+        for (int u = 0; u <= 16; u++) {
+            f.set(u, y + 14, -2, u % 4 == 0 ? carved : smooth);
+            f.set(u, y + 14, -1, smooth);
+            f.set(u, y + 15, -2, CityBlocks.stair("stone_brick", f.in()));
+            f.set(u, y + 15, -1, stone);
+            if (u % 2 == 1) f.set(u, y + 13, -2, CityBlocks.corbel("stone_brick", f.in()));
+            // a blind arch over it takes the weight
+            int top = (int) Math.round(4.2 * Math.sqrt(1 - (u - 8) * (u - 8) / 72.0)), next = (int) Math.round(4.2 * Math.sqrt(Math.max(0, 1 - (Math.abs(u - 8) + 1) * (Math.abs(u - 8) + 1) / 72.0)));
+            for (int k = Math.min(top, next + 1); k <= top; k++) f.set(u, y + 15 + k, -1, u == 8 ? carved : stone);
+        }
         face = new LabyrinthPlan.Face(f.x(8, 0), y + 6, f.z(8, 0), f.side(), 13, 13);
     }
 
@@ -496,7 +511,7 @@ final class City {
         return map.quarter(flights.x(17, 33), flights.z(17, 33)).wall;
     }
 
-    private static double noise(int salt, double x, double z) {
+    static double noise(int salt, double x, double z) {
         int a = (int) Math.floor(x), b = (int) Math.floor(z);
         double u = x - a, v = z - b;
         u = u * u * (3 - 2 * u);
@@ -504,7 +519,7 @@ final class City {
         return (dot(salt, a, b) * (1 - u) + dot(salt, a + 1, b) * u) * (1 - v) + (dot(salt, a, b + 1) * (1 - u) + dot(salt, a + 1, b + 1) * u) * v;
     }
 
-    private static double dot(int salt, int a, int b) {
+    static double dot(int salt, int a, int b) {
         long h = (salt * 31L + a) * 0x9E3779B97F4A7C15L + b * 0xC2B2AE3D27D4EB4FL;
         h = (h ^ h >>> 29) * 0xBF58476D1CE4E5B9L;
         return ((h ^ h >>> 32) & 0xFFFF) / 65535.0;
@@ -587,12 +602,21 @@ final class City {
 
     /** The pillars, through whatever stands in their way. */
     private void stand() {
+        short plain = of("stone"), pale = of("andesite"), dark = of("tuff");
+        int salt = 7;
         for (Pillar p : pillars) for (int y = Math.max(28, p.from - 8); y < CityStone.Y1; y++) {
-            // one stone from foot to vault: it is the haze that makes them fade
-            short b = of("stone");
             int cx = (int) Math.round(p.x(y)), cz = (int) Math.round(p.z(y)), r = (int) Math.ceil(p.r) + 1;
             for (int x = cx - r; x <= cx + r; x++) for (int z = cz - r; z <= cz + r; z++)
-                if (CityMap.inside(x, z) && p.holds(x, z, y, 0) && y < sky[at(x, z)]) s.set(x, y, z, b);
+                if (CityMap.inside(x, z) && p.holds(x, z, y, 0) && y < sky[at(x, z)]) {
+                    short b = plain;
+                    // one stone from foot to vault, for the haze to fade; water has drawn long streaks down it
+                    if (!p.holds(x, z, y, -1.5)) {
+                        double round = Math.atan2(z - p.z(y), x - p.x(y)) * p.r / 1.7, streak = noise(salt + (int) p.x, round, y / 26.0);
+                        if (streak > 0.72) b = dark;
+                        else if (streak < 0.3) b = pale;
+                    }
+                    s.set(x, y, z, b);
+                }
         }
     }
 

@@ -190,7 +190,7 @@ final class LabyrinthShots {
     }
 
     private static void still(List<VisualCheck.Shot> out, int cell, String name, Pick pick) {
-        out.add(new VisualCheck.Shot("labyrinth_" + cell + "_" + name, 330, l -> {
+        out.add(new VisualCheck.Shot("labyrinth_" + cell + "_" + name, name.matches("over|corner|high") ? 600 : 330, l -> {
             ServerLevel lab = l.getServer().getLevel(LabyrinthDragonEntity.LABYRINTH);
             boolean storm = name.startsWith("storm");
             l.getServer().overworld().setWeatherParameters(storm ? 0 : 100000, storm ? 100000 : 0, storm, storm);

@@ -60,20 +60,23 @@ public final class LabyrinthPlan {
             return which == null ? kinds[0] : kinds[which[y << 8 | z << 4 | x] & 255];
         }
 
-        static Part of(short[] all) {
+        /** {@code known} holds zeros, one for every kind there is, and does so again afterwards. */
+        static Part of(short[] all, short[] known) {
             short[] kinds = new short[16];
             byte[] which = new byte[4096];
             int n = 0;
             for (int i = 0; i < 4096; i++) {
-                int k = 0;
-                while (k < n && kinds[k] != all[i]) k++;
-                if (k == n) {
+                int k = known[all[i]] - 1;
+                if (k < 0) {
+                    k = n;
                     if (n == kinds.length) kinds = Arrays.copyOf(kinds, n * 2);
                     if (n == 256) throw new IllegalStateException("too many kinds of blocks in one section of a labyrinth");
                     kinds[n++] = all[i];
+                    known[all[i]] = (short) n;
                 }
                 which[i] = (byte) k;
             }
+            for (int k = 0; k < n; k++) known[kinds[k]] = 0;
             return new Part(Arrays.copyOf(kinds, n), n == 1 ? null : which);
         }
     }
@@ -136,11 +139,11 @@ public final class LabyrinthPlan {
 
     private static LabyrinthPlan of(long seed, City city, CityLarder larder, BitSet walk) {
         Part[][] parts = new Part[CHUNKS * CHUNKS][(TOP - BOTTOM) / 16];
-        short[] part = new short[4096];
+        short[] part = new short[4096], known = new short[CityBlocks.names().size()];
         for (int c = 0; c < parts.length; c++) for (int k = 0; k < parts[c].length; k++) {
             for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 0; y < 16; y++)
                 part[y << 8 | z << 4 | x] = city.s.all[CityStone.at(c / CHUNKS * 16 + x, BOTTOM + k * 16 + y, c % CHUNKS * 16 + z)];
-            parts[c][k] = Part.of(part);
+            parts[c][k] = Part.of(part, known);
         }
         List<List<Spot>> ways = new ArrayList<>();
         for (int[][] road : city.map.roads) ways.add(Arrays.stream(road).map(p -> new Spot(p[0], city.map.top[CityMap.at(p[0], p[1])], p[1])).toList());

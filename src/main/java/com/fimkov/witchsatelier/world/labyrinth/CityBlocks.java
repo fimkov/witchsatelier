@@ -20,7 +20,7 @@ public final class CityBlocks {
     private static volatile Kind[] kinds = new Kind[0];
 
     private static final String[] LET_THROUGH = {"cobweb", "button", "vines", "sweet_berry", "mushroom", "tripwire_hook", "dead_bush"};
-    private static final String[] SMALL = {"candle", "cake", "decorated_pot", "flower_pot", "potted", "carpet", "chain", "lectern", "campfire", "trapdoor", "_wall"};
+    private static final String[] SMALL = {"candle", "cake", "decorated_pot", "flower_pot", "potted", "carpet", "chain", "lectern", "campfire", "trapdoor", "_wall", "iron_bars", "_fence", "lantern", "grindstone", "bell"};
 
     public static final short AIR = of("air");
     /** The rock round the city, under it and over it: none of these can be broken. */
@@ -44,6 +44,10 @@ public final class CityBlocks {
     /** All the states known so far, by number. */
     public static synchronized List<String> names() {
         return List.copyOf(NAMES);
+    }
+
+    static synchronized String name(short id) {
+        return NAMES.get(id);
     }
 
     public static Kind kind(short id) {

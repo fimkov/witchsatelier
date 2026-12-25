@@ -78,6 +78,11 @@ final class CityLarder {
             }
         }
         dress();
+        CityClutter clutter = new CityClutter(city);
+        clutter.yards(floors(yards));
+        clutter.rooms(floors(ground));
+        clutter.rooms(floors(upper));
+        CityMason.joinUp(s);
         BitSet taken = new BitSet();
         for (LabyrinthPlan.Laid l : laid) taken.set(CityStone.at(l.x(), l.y(), l.z()));
         BitSet after = CityPits.mend(s, taken, cx, cy, cz);
@@ -86,6 +91,10 @@ final class CityLarder {
         shelter(after, cx, cz);
         homes(after);
         return after;
+    }
+
+    private static List<CityClutter.Floor> floors(List<Room> rooms) {
+        return rooms.stream().map(r -> new CityClutter.Floor(r.x0, r.z0, r.x1, r.z1, r.y)).toList();
     }
 
     /** Scenes of one kind lie far from each other, and any two not side by side. */
@@ -421,7 +430,7 @@ final class CityLarder {
     /** A place in every house one can walk into, on its lowest floor. */
     private void homes(BitSet after) {
         for (Room r : ground) {
-            if (r.house.type == House.TOWER) continue;
+            if (r.house.type == House.TOWER || r.house.broken) continue;
             search:
             for (int a = r.x0; a <= r.x1; a++) for (int b = r.z0; b <= r.z1; b++) {
                 if (!after.get(CityStone.at(a, r.y, b)) || !s.air(a, r.y, b) || !s.air(a, r.y + 1, b)) continue;
@@ -439,7 +448,7 @@ final class CityLarder {
             List<Spot> to = pass == 0 ? arrivals : respawns;
             if (to.size() >= (pass == 0 ? 12 : 16)) break;
             int x = (r.x0 + r.x1) / 2, z = (r.z0 + r.z1) / 2, edge = Math.min(Math.min(x - M, E - 1 - x), Math.min(z - M, E - 1 - z)), y = r.y;
-            if (r.house.type == House.TOWER || Math.hypot(x - cx, z - cz) < (pass == 0 ? 70 : 45) || pass == 0 && edge > 52) continue;
+            if (r.house.type == House.TOWER || r.house.broken || Math.hypot(x - cx, z - cz) < (pass == 0 ? 70 : 45) || pass == 0 && edge > 52) continue;
             boolean near = false;
             for (Spot o : to) near |= Math.hypot(o.x() - x, o.z() - z) < (pass == 0 ? 34 : 38);
             // not where they would trip over a scene

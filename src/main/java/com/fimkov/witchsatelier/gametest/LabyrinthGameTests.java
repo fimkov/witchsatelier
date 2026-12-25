@@ -100,6 +100,12 @@ public final class LabyrinthGameTests {
             for (int y = s.y() + 2; y < s.y() + 30; y++) roof |= p.at(s.x(), y, s.z()) != CityBlocks.AIR;
             if (!roof) h.fail(at + "people come in under the open at " + s);
         }
+        // the mason has been over every wall
+        List<String> kinds = CityBlocks.names();
+        for (int x = 0; x < LabyrinthPlan.SIZE; x++) for (int z = 0; z < LabyrinthPlan.SIZE; z++) for (int y = LabyrinthPlan.BOTTOM; y < LabyrinthPlan.TOP; y++) {
+            short b = p.at(x, y, z);
+            if (b != CityBlocks.SPELL_FACE && (kinds.get(b).endsWith("concrete") || kinds.get(b).endsWith("terracotta"))) h.fail(at + "a wall was left undressed at " + x + " " + y + " " + z);
+        }
         // the face: whole, clear before it, and its stone nowhere else
         int faced = 0;
         for (int x = 0; x < LabyrinthPlan.SIZE; x++) for (int z = 0; z < LabyrinthPlan.SIZE; z++) for (int y = LabyrinthPlan.BOTTOM; y < LabyrinthPlan.TOP; y++) if (p.at(x, y, z) == CityBlocks.SPELL_FACE) faced++;
