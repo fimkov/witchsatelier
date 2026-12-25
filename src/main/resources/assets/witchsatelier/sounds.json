@@ -450,56 +450,26 @@
     "subtitle": "subtitles.witchsatelier.dragon_step",
     "sounds": [
       {
-        "name": "minecraft:mob/ravager/step1",
-        "volume": 0.7,
+        "name": "minecraft:mob/enderdragon/hit1",
+        "volume": 0.5,
         "pitch": 0.55,
         "attenuation_distance": 96
       },
       {
-        "name": "minecraft:mob/ravager/step2",
-        "volume": 0.7,
+        "name": "minecraft:mob/enderdragon/hit2",
+        "volume": 0.5,
         "pitch": 0.55,
         "attenuation_distance": 96
       },
       {
-        "name": "minecraft:mob/ravager/step3",
-        "volume": 0.7,
+        "name": "minecraft:mob/enderdragon/hit3",
+        "volume": 0.5,
         "pitch": 0.55,
         "attenuation_distance": 96
       },
       {
-        "name": "minecraft:mob/ravager/step4",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/ravager/step5",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/warden/step_1",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/warden/step_2",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/warden/step_3",
-        "volume": 0.7,
-        "pitch": 0.55,
-        "attenuation_distance": 96
-      },
-      {
-        "name": "minecraft:mob/warden/step_4",
-        "volume": 0.7,
+        "name": "minecraft:mob/enderdragon/hit4",
+        "volume": 0.5,
         "pitch": 0.55,
         "attenuation_distance": 96
       }
@@ -666,5 +636,33 @@
       }
     ],
     "subtitle": "subtitles.witchsatelier.dragon_roar"
+  },
+  "dragon_step_claws": {
+    "sounds": [
+      {
+        "name": "minecraft:block/deepslate/break1",
+        "volume": 0.55,
+        "pitch": 0.6,
+        "attenuation_distance": 96
+      },
+      {
+        "name": "minecraft:block/deepslate/break2",
+        "volume": 0.55,
+        "pitch": 0.6,
+        "attenuation_distance": 96
+      },
+      {
+        "name": "minecraft:block/deepslate/break3",
+        "volume": 0.55,
+        "pitch": 0.6,
+        "attenuation_distance": 96
+      },
+      {
+        "name": "minecraft:block/deepslate/break4",
+        "volume": 0.55,
+        "pitch": 0.6,
+        "attenuation_distance": 96
+      }
+    ]
   }
 }

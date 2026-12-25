@@ -158,8 +158,11 @@ final class DragonShots {
 
     private static LabyrinthDragonEntity at(ServerLevel l, double x, double z, float yaw) {
         // the side it curls to and the eye it looks with go by its number: the same in every take
-        do d = ModEntities.LABYRINTH_DRAGON.get().create(l);
-        while ((d.getId() & 3) != 1);
+        // (its parts take numbers too, twelve in all, so something small moves the count on)
+        do {
+            EntityType.MARKER.create(l);
+            d = ModEntities.LABYRINTH_DRAGON.get().create(l);
+        } while ((d.getId() & 3) != 1);
         d.moveTo(x, G, z, yaw, 0);
         d.setPersistenceRequired();
         d.setSilent(true);

@@ -25,8 +25,7 @@ final class DragonVoice {
         ROAR(200, new Layer(ModSounds.DRAGON_ROAR, 0), new Layer(ModSounds.DRAGON_ROAR_DEEP, 0), new Layer(ModSounds.DRAGON_ROAR_THROAT, 1), new Layer(ModSounds.DRAGON_ROAR_CHEST, 3)),
         GROWL(56, new Layer(ModSounds.DRAGON_GROWL, 0), new Layer(ModSounds.DRAGON_GROWL_DEEP, 2)),
         HURT(72, new Layer(ModSounds.DRAGON_HURT, 0), new Layer(ModSounds.DRAGON_HURT_DEEP, 1)),
-        DEATH(200, new Layer(ModSounds.DRAGON_DEATH, 0), new Layer(ModSounds.DRAGON_DEATH_CHEST, 2), new Layer(ModSounds.DRAGON_DEATH_BREATH, 34)),
-        STEP(96, new Layer(ModSounds.DRAGON_STEP, 0));
+        DEATH(200, new Layer(ModSounds.DRAGON_DEATH, 0), new Layer(ModSounds.DRAGON_DEATH_CHEST, 2), new Layer(ModSounds.DRAGON_DEATH_BREATH, 34));
 
         /** How far it carries, in blocks. The sounds' own reach in sounds.json is the same. */
         final int reach;
@@ -55,7 +54,7 @@ final class DragonVoice {
         long now = level.getGameTime();
         // one pitch for all, or they fall apart into several animals
         float pitch = 1 + dragon.getRandom().nextFloat() * 0.08f;
-        Vec3 from = dragon.position().add(0, call == Call.STEP ? 0.5 : 6, 0);
+        Vec3 from = dragon.position().add(0, 6, 0);
         for (Layer l : call.layers) due.add(new Due(now + l.delay, l.sound.get(), from, pitch, volume, false, call.reach));
         if (call == Call.ROAR || call == Call.DEATH) for (int k = 0; k < 3; k++)
             due.add(new Due(now + 2 + k * 9, ModSounds.DRAGON_FAR.get(), from, 1, volume * (1 - 0.32f * k), true, call.reach));

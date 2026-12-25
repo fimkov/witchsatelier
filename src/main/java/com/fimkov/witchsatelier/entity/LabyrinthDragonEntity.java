@@ -4,6 +4,10 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.spell.CloudBed;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -113,6 +117,10 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     /** Client only: how it stands from frame to frame, and the client tick its act began. */
     public Object motion;
     public int actSince;
+    /** Client: the ticks it last flinched and trod, and how hard; and what takes its drawn body on, set by its renderer. */
+    public int flinched, trod;
+    public float trodden;
+    public static java.util.function.Consumer<LabyrinthDragonEntity> mover = e -> {};
     /** Led by a scene and not by its own mind. */
     public boolean puppet;
 
@@ -263,7 +271,10 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         Vec3[] at = DragonBody.place(yBodyRot, g == null ? null : g.subtract(position()), act(), sinceAct(), left(), tail);
         for (int i = 0; i < parts.length; i++) parts[i].put(position().add(at[i]), !placed);
         placed = true;
-        if (level().isClientSide) return;
+        if (level().isClientSide) {
+            mover.accept(this);
+            return;
+        }
         voice.tick();
         if (isAlive()) shoulder();
     }
@@ -356,12 +367,22 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     boolean hurt(DragonPart part, DamageSource source, float amount) {
         boolean open = part.kind == DragonBody.Part.HEAD && mind.blows.open();
         if (!hurt(source, amount * part.kind.hurt)) return false;
+        if (level() instanceof ServerLevel level) scales(level, part, source);
         // struck on the head while it is thrown out: it reels, but not again and again
         if (open && amount >= 4 && isAlive() && level().getGameTime() - staggered > 260) {
             staggered = level().getGameTime();
             act(Act.STAGGER, random.nextBoolean());
         }
         return true;
+    }
+
+    /** Scales fly from where it was struck. */
+    private void scales(ServerLevel level, DragonPart part, DamageSource source) {
+        var box = part.getBoundingBox();
+        Vec3 from = source.getDirectEntity() == null ? source.getSourcePosition() : source.getDirectEntity() instanceof LivingEntity one ? one.getEyePosition() : source.getDirectEntity().position();
+        Vec3 at = from == null ? box.getCenter() : box.contains(from) ? from : box.clip(from, box.getCenter()).orElse(box.getCenter());
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BLUE_TERRACOTTA.defaultBlockState()), at.x, at.y, at.z, 14, 0.18, 0.18, 0.18, 0.12);
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.LIGHT_BLUE_TERRACOTTA.defaultBlockState()), at.x, at.y, at.z, 6, 0.15, 0.15, 0.15, 0.12);
     }
 
     @Override
@@ -529,6 +550,6 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
 
     @Override
     protected void playStepSound(BlockPos pos, BlockState state) {
-        if (!level().isClientSide) voice.say(DragonVoice.Call.STEP, mood() == Mood.CALM ? 0.7f : 1);
+        // each client sounds its steps itself, as the feet it draws come down
     }
 }
