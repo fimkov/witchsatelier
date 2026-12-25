@@ -115,7 +115,8 @@ final class DragonSearch {
             if (n.guess < best.guess) best = n;
             if (there(n)) { best = n; reached = done = true; break; }
             spread(n);
-            if ((looked & 7) == 0 && System.nanoTime() > until) break;
+            // one place with leaps to all sides may already mean reading hundreds of columns
+            if (System.nanoTime() > until) break;
         }
         last = best;
     }
@@ -169,6 +170,8 @@ final class DragonSearch {
         // on a ledge only an edge of it would hold: better a place under its middle
         if ((ground.column(x, z) >>> (y - 1) & 1) == 0) cost += 1.5f;
         if (ground.hot(x, z)) cost += 25;
+        // it swims, but slower than it walks
+        if (ground.afloat(x, z, y)) cost += 1.2f;
         cost += (float) shy.applyAsDouble(ground.at(x, y, z));
         float all = from.cost + cost;
         if (all >= n.cost) return;

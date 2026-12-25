@@ -17,6 +17,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -88,6 +91,22 @@ final class DragonMindShots {
                     v.setShiftKeyDown(true);
                     dragon(l, -7.5, 0, -20.5);
                 }, (l, t) -> {}),
+                film("circle", 420, l -> { city(l); prey(l, 0.5, 0, -1.5); dragon(l, 0.5, 0, 0.5); }, (l, t) -> {
+                    // someone who runs round under it, and after it when it springs away
+                    double a = t * 0.11;
+                    Vec3 want = new Vec3(d.getX() + Math.sin(a) * 2.4, G, d.getZ() + Math.cos(a) * 2.4), by = want.subtract(v.position());
+                    v.setPos(by.length() > 0.28 ? v.position().add(by.normalize().scale(0.28)) : want);
+                }),
+                film("pool", 420, l -> {
+                    city(l);
+                    box(l, -9, -9, -9, 9, 0, 9, Blocks.SMOOTH_STONE);
+                    box(l, -8, -8, -8, 8, 0, 8, Blocks.WATER);
+                    prey(l, 0.5, -1, 0.5);
+                    dragon(l, 0.5, 0, -20.5);
+                }, (l, t) -> {
+                    // from the middle on the swimmer is gone, and it has to come out by itself
+                    v.setPos(t < 240 ? new Vec3(0.5 + Math.sin(t * 0.05) * 4, G - 1.3, 0.5) : new Vec3(-60, G, -60));
+                }),
                 film("cloud", 420, l -> {
                     city(l);
                     CloudBed.grow(l, new Vec3(0.5, G, 0.5), new Vec3(0, 1, 0), 3.2, null, true);
@@ -109,7 +128,7 @@ final class DragonMindShots {
 
     private static void strike(float amount) {
         d.invulnerableTime = 0;
-        d.hurt(d.damageSources().mobAttack(v), amount);
+        d.hurt(d.damageSources().arrow(new Arrow(v.level(), v, new ItemStack(Items.ARROW), null), v), amount);
     }
 
     private static void box(ServerLevel l, int x0, int y0, int z0, int x1, int y1, int z1, Block b) {

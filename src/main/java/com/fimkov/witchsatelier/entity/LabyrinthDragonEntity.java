@@ -216,6 +216,14 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         return Math.abs(at.x - g.x) <= range && Math.abs(at.z - g.z) <= range;
     }
 
+    /** The nearest place to that one within its ground. */
+    Vec3 inside(Vec3 at) {
+        if (within(at)) return at;
+        Vec3 g = guard();
+        double most = Math.max(0, range - 0.5);
+        return new Vec3(Mth.clamp(at.x, g.x - most, g.x + most), at.y, Mth.clamp(at.z, g.z - most, g.z + most));
+    }
+
     /** Whom it is after, for whatever asks a mob's target. */
     void aimAt(LivingEntity e) {
         if (getTarget() == e) return;
@@ -411,7 +419,8 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     @Override
     public void onRemovedFromLevel() {
         super.onRemovedFromLevel();
-        DragonSenses.LISTENING.remove(this);
+        // in singleplayer the client's copy leaves whenever nobody is near: that must not deafen the real one
+        if (!level().isClientSide) DragonSenses.LISTENING.remove(this);
     }
 
     // ------------------------------------------------------------------------------------------------ kept, and heard

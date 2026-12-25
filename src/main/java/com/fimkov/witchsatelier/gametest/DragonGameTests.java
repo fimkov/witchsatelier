@@ -22,6 +22,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
@@ -30,6 +31,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -95,6 +97,11 @@ public final class DragonGameTests {
     }
 
     private static void shoot(LabyrinthDragonEntity d, ServerPlayer p, float amount) {
+        d.invulnerableTime = 0;
+        d.hurt(d.damageSources().arrow(new Arrow(d.level(), p, new ItemStack(Items.ARROW), null), p), amount);
+    }
+
+    private static void hit(LabyrinthDragonEntity d, ServerPlayer p, float amount) {
         d.invulnerableTime = 0;
         d.hurt(d.damageSources().playerAttack(p), amount);
     }
@@ -166,6 +173,8 @@ public final class DragonGameTests {
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 500)
     public static void theDragonComesToANoise(GameTestHelper h) {
         town(h);
+        // under a roof of rock, as in the labyrinth: no sky to tell a house by
+        box(h, 0, 27, 0, 47, 27, 47, Blocks.STONE);
         LabyrinthDragonEntity d = dragon(h, 3.5, 1, 3.5, 0);
         Vec3 at = new Vec3(24.5, 1, 17.5);
         boolean[] wary = {false};
@@ -173,7 +182,11 @@ public final class DragonGameTests {
         h.onEachTick(() -> wary[0] |= d.mood() == Mood.WARY);
         h.startSequence().thenIdle(25).thenWaitUntil(() -> {
             if (!wary[0] || d.position().distanceTo(h.absoluteVec(at)) > 9) h.fail("it should come to the noise: " + tell(h, d));
-        }).thenExecute(() -> end(h, d));
+        }).thenIdle(60).thenExecute(() -> {
+            double[] cost = DragonProbe.cost(d);
+            WitchsAtelier.LOGGER.info("[dragon] going to a noise costs {} ms on the average, {} ms at most in {}", String.format("%.3f", cost[0]), String.format("%.3f", cost[1]), DragonProbe.dearest(d));
+            end(h, d);
+        });
     }
 
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 900)
@@ -249,13 +262,13 @@ public final class DragonGameTests {
     public static void shotAtFromOutOfReachItTakesCover(GameTestHelper h) {
         ground(h);
         box(h, 36, 1, 36, 38, 24, 38, Blocks.OBSIDIAN);
-        box(h, 8, 1, 22, 24, 9, 26, Blocks.OBSIDIAN);
+        box(h, 8, 1, 20, 24, 9, 26, Blocks.OBSIDIAN);
         LabyrinthDragonEntity d = dragon(h, 24.5, 1, 32.5, 0);
         ServerPlayer p = witch(h, 35.85, 25, 35.85);
         int[] t = {0};
         h.onEachTick(() -> { if (++t[0] % 30 == 5 && open(h, p.getEyePosition(), d.position().add(0, 5, 0), d)) shoot(d, p, 1); });
         h.startSequence().thenIdle(60).thenWaitUntil(() -> {
-            if (open(h, p.getEyePosition(), d.position().add(0, 5, 0), d) || !DragonProbe.plan(d).equals("COVER")) h.fail("it should be out of their sight: " + tell(h, d));
+            if (open(h, p.getEyePosition(), d.position().add(0, 5, 0), d) || !DragonProbe.plan(d).equals("COVER") && !DragonProbe.plan(d).equals("LEAVE")) h.fail("it should be out of their sight: " + tell(h, d));
         }).thenExecute(() -> end(h, d, p));
     }
 
@@ -271,7 +284,7 @@ public final class DragonGameTests {
         ServerPlayer p = witch(h, 26.5, 1, 32.5);
         p.setShiftKeyDown(true);
         int[] peered = {0}, longest = {0};
-        h.runAfterDelay(65, () -> shoot(d, p, 1));
+        h.runAfterDelay(65, () -> DragonProbe.show(d, p));
         h.onEachTick(() -> {
             peered[0] = d.act() == Act.PEER ? peered[0] + 1 : 0;
             longest[0] = Math.max(longest[0], peered[0]);
@@ -291,7 +304,7 @@ public final class DragonGameTests {
         LabyrinthDragonEntity d = dragon(h, 23.5, 1, 8.5, 0);
         ServerPlayer p = witch(h, 25.4, 1, 29.4);
         p.setShiftKeyDown(true);
-        h.runAfterDelay(65, () -> shoot(d, p, 1));
+        h.runAfterDelay(65, () -> DragonProbe.show(d, p));
         h.onEachTick(() -> p.setHealth(20));
         h.startSequence().thenIdle(70).thenWaitUntil(() -> {
             int gone = 0;
@@ -320,7 +333,7 @@ public final class DragonGameTests {
         });
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 500)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 800)
     public static void aBlowIsSeenComingAndLandsOnce(GameTestHelper h) {
         ground(h);
         LabyrinthDragonEntity d = dragon(h, 24.5, 1, 10.5, 0);
@@ -349,6 +362,8 @@ public final class DragonGameTests {
             }
             had[0] = p.getHealth();
         });
+        // it may look the other way for a while: this is not about being noticed
+        h.runAfterDelay(65, () -> DragonProbe.show(d, p));
         h.startSequence().thenWaitUntil(() -> { if (hits[0] < 3) h.fail("it should have struck three times, not " + hits[0] + ": " + tell(h, d)); })
                 .thenExecute(() -> end(h, d, p));
     }
@@ -599,8 +614,246 @@ public final class DragonGameTests {
             WitchsAtelier.LOGGER.info("[dragon] a hunting tick costs {} ms on the average, {} ms at most; it went {} blocks in 400 ticks",
                     String.format("%.3f", cost[0]), String.format("%.3f", cost[1]), Math.round(walked[0]));
             if (walked[0] < 30) h.fail("it should be after her: " + walked[0] + " blocks, " + tell(h, d));
+            WitchsAtelier.LOGGER.info("[dragon] the longest was {}", DragonProbe.dearest(d));
             if (cost[0] > 4) h.fail("it thinks too long: " + cost[0] + " ms");
             end(h, d, p);
         });
+    }
+
+    // ------------------------------------------------------------------------------------------------ not to be made a fool of
+
+    /** Counts the ticks it means to walk and does not, and fails when they are too many. */
+    private static void neverFrozen(GameTestHelper h, LabyrinthDragonEntity d) {
+        int[] stood = {0};
+        Vec3[] was = {d.position()};
+        h.onEachTick(() -> {
+            stood[0] = DragonProbe.walking(d) && d.position().distanceTo(was[0]) < 0.02 ? stood[0] + 1 : 0;
+            was[0] = d.position();
+            if (stood[0] > 80) h.fail("it stands frozen: " + tell(h, d));
+        });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 900)
+    public static void itNeverStandsFrozen(GameTestHelper h) {
+        town(h);
+        LabyrinthDragonEntity d = dragon(h, 3.5, 1, 3.5, 0);
+        ServerPlayer p = witch(h, 17.5, 1, 17.5);
+        neverFrozen(h, d);
+        h.runAfterDelay(5, () -> shoot(d, p, 1));
+        h.onEachTick(() -> p.setHealth(20));
+        // she gets away over the roofs, out of its sight
+        h.runAfterDelay(120, () -> { p.setShiftKeyDown(true); put(h, p, 45.5, 1, 45.5); p.setGameMode(GameType.SPECTATOR); });
+        h.runAfterDelay(850, () -> end(h, d, p));
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 500)
+    public static void itStrikesWhoeverHitsItFromPastItsBorder(GameTestHelper h) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 24.5, 0);
+        d.guard(h.absolutePos(new BlockPos(24, 1, 24)), 12);
+        ServerPlayer p = witch(h, 24.5, 1, 38);
+        int[] t = {0};
+        h.onEachTick(() -> { if (++t[0] % 12 == 0 && d.distanceTo(p) < 9) hit(d, p, 1); });
+        h.startSequence().thenExecuteAfter(5, () -> shoot(d, p, 1))
+                .thenWaitUntil(() -> { if (p.getHealth() >= p.getMaxHealth()) h.fail("it should strike back: " + tell(h, d)); })
+                .thenExecute(() -> {
+                    if (h.relativeVec(d.position()).z > 38) h.fail("it left its ground: " + tell(h, d));
+                    end(h, d, p);
+                });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 900)
+    public static void shotFromPastItsBorderItGoesOutOfSight(GameTestHelper h) {
+        ground(h);
+        box(h, 12, 1, 10, 22, 9, 14, Blocks.OBSIDIAN);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 22.5, 0);
+        d.guard(h.absolutePos(new BlockPos(20, 1, 14)), 13);
+        ServerPlayer p = witch(h, 24.5, 1, 45.5);
+        int[] t = {0}, hidden = {0};
+        h.onEachTick(() -> {
+            boolean seen = open(h, p.getEyePosition(), d.position().add(0, 5, 0), d);
+            if (++t[0] % 20 == 5 && seen) shoot(d, p, 1);
+            hidden[0] = seen ? 0 : hidden[0] + 1;
+            if (h.relativeVec(d.position()).z > 31) h.fail("it left its ground: " + tell(h, d));
+        });
+        h.startSequence().thenWaitUntil(() -> { if (hidden[0] < 60) h.fail("it should keep out of their sight: " + tell(h, d)); }).thenExecute(() -> end(h, d, p));
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1300)
+    public static void deepWaterDoesNotHoldIt(GameTestHelper h) {
+        box(h, 0, 0, 0, 47, 13, 47, Blocks.STONE);
+        box(h, 12, 1, 12, 36, 13, 36, Blocks.WATER);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 14, 5.5, 0);
+        ServerPlayer p = witch(h, 24.5, 12.6, 24.5);
+        neverFrozen(h, d);
+        boolean[] bitten = {false};
+        h.onEachTick(() -> {
+            bitten[0] |= p.getHealth() < p.getMaxHealth();
+            p.setHealth(20);
+            put(h, p, 24.5, 12.6, 24.5);
+        });
+        h.startSequence().thenWaitUntil(() -> { if (!bitten[0]) h.fail("it should bite a swimmer: " + tell(h, d)); })
+                .thenExecute(() -> { d.setPos(h.absoluteVec(new Vec3(24.5, 11, 22.5))); p.setGameMode(GameType.SPECTATOR); })
+                .thenIdle(20)
+                .thenWaitUntil(() -> {
+                    Vec3 at = h.relativeVec(d.position());
+                    if (at.y < 13.9 || d.isInWater()) h.fail("it should be out of the water: " + tell(h, d));
+                }).thenExecute(() -> end(h, d, p));
+    }
+
+    private static void circled(GameTestHelper h, double far) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 24.5, 0);
+        ServerPlayer p = witch(h, 24.5, 1, 24.5 + far);
+        int[] hits = {0};
+        double[] turn = {0};
+        Vec3[] at = {p.position()};
+        h.onEachTick(() -> {
+            if (p.getHealth() < 20) hits[0]++;
+            p.setHealth(20);
+            // round and round it, and after it when it springs away
+            turn[0] += 0.26 / far;
+            Vec3 want = d.position().add(Math.sin(turn[0]) * far, 0, Math.cos(turn[0]) * far).multiply(1, 0, 1).add(0, h.absoluteVec(new Vec3(0, 1, 0)).y, 0), by = want.subtract(at[0]);
+            at[0] = by.length() > 0.29 ? at[0].add(by.normalize().scale(0.29)) : want;
+            p.setPos(at[0]);
+            p.setDeltaMovement(Vec3.ZERO);
+        });
+        h.startSequence().thenWaitUntil(() -> { if (hits[0] < 3) h.fail("whoever circles under it should be struck, " + hits[0] + " times: " + tell(h, d)); })
+                .thenExecute(() -> end(h, d, p));
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 800)
+    public static void circlingUnderItsBellyIsNoSafePlace(GameTestHelper h) {
+        circled(h, 1.5);
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 800)
+    public static void circlingAtItsFlankIsNoSafePlace(GameTestHelper h) {
+        circled(h, 2.5);
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 200)
+    public static void anotherOfItsNumberLeavingDoesNotDeafenIt(GameTestHelper h) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 6.5, 0), twin = ModEntities.LABYRINTH_DRAGON.get().create(h.getLevel());
+        twin.setId(d.getId());
+        twin.onRemovedFromLevel();
+        h.startSequence().thenIdle(10).thenExecute(() -> sound(h, GameEvent.INSTRUMENT_PLAY, null, new Vec3(24.5, 1, 30.5)))
+                .thenWaitUntil(() -> { if (!DragonProbe.plan(d).equals("LOOK")) h.fail("it should have heard that: " + tell(h, d)); })
+                .thenExecute(() -> end(h, d));
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 300)
+    public static void aSpellDoesNotTellItWhoCastIt(GameTestHelper h) {
+        ground(h);
+        box(h, 0, 1, 30, 47, 26, 31, Blocks.STONE);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 8.5, 0);
+        ServerPlayer p = witch(h, 24.5, 1, 42.5);
+        p.setShiftKeyDown(true);
+        boolean[] went = {false};
+        h.runAfterDelay(10, () -> d.hurt(d.damageSources().indirectMagic(p, p), 3));
+        h.onEachTick(() -> {
+            went[0] |= DragonProbe.plan(d).equals("SEARCH");
+            if (DragonProbe.after(d, p)) h.fail("it knows whose spell that was: " + tell(h, d));
+        });
+        h.runAfterDelay(200, () -> {
+            if (!went[0]) h.fail("it should look about for whoever did that: " + tell(h, d));
+            end(h, d, p);
+        });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1700)
+    public static void itDoesNotBeatAtBarsForEver(GameTestHelper h) {
+        ground(h);
+        box(h, 18, 1, 26, 30, 7, 36, Blocks.OBSIDIAN);
+        box(h, 19, 1, 26, 29, 6, 35, Blocks.AIR);
+        for (int x = 19; x <= 29; x++) for (int y = 1; y <= 6; y++)
+            h.setBlock(new BlockPos(x, y, 26), Blocks.IRON_BARS.defaultBlockState().setValue(IronBarsBlock.EAST, true).setValue(IronBarsBlock.WEST, true));
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 14.5, 0);
+        ServerPlayer p = witch(h, 24.5, 1, 29.5);
+        int[] blows = {0}, hunting = {0};
+        Act[] was = {Act.NONE};
+        h.onEachTick(() -> {
+            p.setHealth(20);
+            if (d.act() == Act.SMASH && was[0] != Act.SMASH) blows[0]++;
+            was[0] = d.act();
+            hunting[0] = DragonProbe.plan(d).equals("HUNT") ? hunting[0] + 1 : 0;
+            if (hunting[0] > 500 || blows[0] > 9) h.fail("it should try something else by now, or give up: " + blows[0] + " blows, " + tell(h, d));
+        });
+        h.runAfterDelay(1600, () -> {
+            if (blows[0] == 0) h.fail("it should have tried the bars");
+            end(h, d, p);
+        });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1700)
+    public static void itLeavesAnArcherItCannotGetAt(GameTestHelper h) {
+        ground(h);
+        box(h, 30, 1, 30, 32, 24, 32, Blocks.OBSIDIAN);
+        LabyrinthDragonEntity d = dragon(h, 18.5, 1, 18.5, 0);
+        ServerPlayer p = witch(h, 31.5, 25, 31.5);
+        int[] t = {0}, away = {0};
+        // no place out of their sight in this court: off it goes all the same, and stays off
+        h.onEachTick(() -> {
+            if (++t[0] % 20 == 5) shoot(d, p, 1);
+            away[0] = Math.hypot(d.getX() - p.getX(), d.getZ() - p.getZ()) > 16 && !DragonProbe.after(d, p) ? away[0] + 1 : 0;
+        });
+        h.startSequence().thenWaitUntil(() -> { if (away[0] < 100) h.fail("it should keep away from there: " + tell(h, d)); }).thenExecute(() -> end(h, d, p));
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 200)
+    public static void itsFeetDoNotReachDownAShaftNorBehindIt(GameTestHelper h) {
+        box(h, 14, 0, 14, 34, 20, 34, Blocks.OBSIDIAN);
+        box(h, 24, 1, 30, 24, 20, 30, Blocks.AIR);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 21, 24.5, 0);
+        Husk deep = h.spawnWithNoFreeWill(EntityType.HUSK, new Vec3(24.5, 1, 30.5)), behind = h.spawnWithNoFreeWill(EntityType.HUSK, new Vec3(24.5, 21, 18.5));
+        h.startSequence().thenIdle(5).thenExecute(() -> DragonProbe.strike(d, Act.SMASH, deep.position()))
+                .thenIdle(Act.SMASH.ticks + 4).thenExecute(() -> {
+                    if (deep.getHealth() < deep.getMaxHealth()) h.fail("struck at the bottom of a shaft");
+                    d.setYRot(0);
+                    DragonProbe.strike(d, Act.SMASH, behind.position());
+                }).thenIdle(Act.SMASH.ticks + 4).thenExecute(() -> {
+                    if (behind.getHealth() < behind.getMaxHealth()) h.fail("struck behind its back");
+                    d.setYRot(0);
+                    DragonProbe.strike(d, Act.SNAP, behind.position());
+                }).thenIdle(Act.SNAP.ticks + 4).thenExecute(() -> {
+                    if (behind.getHealth() < behind.getMaxHealth()) h.fail("bitten behind its back");
+                    deep.discard();
+                    behind.discard();
+                    end(h, d);
+                });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 700)
+    public static void onItsWayToCoverItTurnsOnWhoeverIsAtItsSide(GameTestHelper h) {
+        ground(h);
+        box(h, 36, 1, 36, 38, 24, 38, Blocks.OBSIDIAN);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 32.5, 0);
+        ServerPlayer archer = witch(h, 37.5, 25, 37.5), other = witch(h, 2.5, 1, 2.5);
+        other.setGameMode(GameType.SPECTATOR);
+        int[] t = {0};
+        h.onEachTick(() -> { other.setHealth(20); if (++t[0] % 30 == 5) shoot(d, archer, 1); });
+        h.startSequence().thenWaitUntil(() -> { if (!DragonProbe.plan(d).equals("COVER")) h.fail("it should take cover: " + tell(h, d)); })
+                .thenExecute(() -> {
+                    other.setGameMode(GameType.SURVIVAL);
+                    other.setPos(d.position().add(4, 0, 0));
+                    hit(d, other, 4);
+                })
+                .thenIdle(6).thenExecute(() -> {
+                    if (!DragonProbe.after(d, other) || !DragonProbe.plan(d).equals("HUNT")) h.fail("it should turn on the one beside it: " + tell(h, d));
+                    end(h, d, archer, other);
+                });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 400)
+    public static void itDoesNotHuntTheDead(GameTestHelper h) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 8.5, 0);
+        ServerPlayer p = witch(h, 24.5, 1, 30.5);
+        h.startSequence().thenWaitUntil(() -> { if (!DragonProbe.after(d, p)) h.fail("it should be after her: " + tell(h, d)); })
+                .thenIdle(30).thenExecute(() -> p.setHealth(0))
+                .thenIdle(12).thenExecuteFor(100, () -> {
+                    if (DragonProbe.after(d, p) || DragonProbe.plan(d).equals("SEARCH") || DragonProbe.plan(d).equals("HUNT")) h.fail("she is dead, and it hunts her still: " + tell(h, d));
+                }).thenExecute(() -> end(h, d, p));
     }
 }

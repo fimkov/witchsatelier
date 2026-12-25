@@ -18,10 +18,14 @@ import java.util.List;
 final class DragonWay {
     private static final long SEARCH_NANOS = 500_000;
     private static final double GRAVITY = 0.05;
+    private static final long SPOTS_NANOS = 700_000;
+    /** Water over its feet when it swims: a little less than what the search counts with, so that a bank as high as its step still is one. */
+    private static final double DRAUGHT = DragonGround.DRAUGHT - 0.15;
 
     private final LabyrinthDragonEntity dragon;
     private final DragonGround ground = new DragonGround();
-    private DragonGround scout;
+    private DragonGround scout, field;
+    private Spots spots;
 
     private Vec3 goal;
     private double near, up, down, pace;
@@ -40,9 +44,19 @@ final class DragonWay {
     private double fellFrom = Double.NaN;
     private Leap leap;
     private DragonSearch.Step gathering;
+    /** What it keeps before it while it leaps aside, or null when it looks where it leaps. */
+    private Vec3 facing;
+    /** Whether this leap is meant for whoever is under it. */
+    private boolean stamping;
+    /** Whether the goal lies past its border, so that it only goes as far as that. */
+    private boolean fenced;
 
     private Vec3 mark = Vec3.ZERO;
+    private float markYaw;
     private int still, stuck, stuckFor;
+    /** Ticks it has been told to go and has not moved, whatever the reason; and where. */
+    private int idle;
+    private Vec3 idleAt = Vec3.ZERO;
     /** Places where it got nowhere, kept off for a while. */
     private final List<Vec3> shut = new ArrayList<>();
 
@@ -82,12 +96,16 @@ final class DragonWay {
 
     /**
      * Go there, to within {@code near} on the flat and with the goal at most {@code up} over and {@code down} under its feet.
-     * Told the same again it only goes on.
+     * Told the same again it only goes on. Past its border it never goes: then it comes as near as it may.
      *
      * @param pace share of its full speed; {@code keen}: leaps come easier to it
      */
     void go(Vec3 goal, double near, double up, double down, double pace, boolean keen) {
         boolean fresh = this.goal == null || pathGoal == null;
+        Vec3 may = dragon.inside(goal);
+        fenced = may != goal;
+        if (fenced) near = Math.max(1, near - may.distanceTo(goal));
+        goal = may;
         this.goal = goal;
         this.near = near;
         this.up = up;
@@ -108,7 +126,7 @@ final class DragonWay {
     }
 
     private double shy(Vec3 at) {
-        double cost = dragon.mind.dread(at);
+        double cost = dragon.mind.dread(at) + (dragon.within(at) ? 0 : 30);
         for (Vec3 s : shut) if (s.distanceToSqr(at) < 6) cost += 14;
         return cost;
     }
@@ -122,6 +140,8 @@ final class DragonWay {
         steps = List.of();
         next = 0;
         still = 0;
+        idle = 0;
+        fenced = false;
         this.face = face;
     }
 
@@ -129,6 +149,8 @@ final class DragonWay {
         if (goal == null) return true;
         Vec3 p = dragon.position();
         double dy = goal.y - p.y;
+        // the way there is walked to its end: the search and the feet need not agree to the last half block
+        if (reaches && search == null && pathGoal != null && pathGoal.distanceToSqr(goal) < 1 && next > 0 && next >= steps.size() && !leaping()) return true;
         return Math.hypot(goal.x - p.x, goal.z - p.z) <= near + 0.8 && dy <= up + 0.5 && -dy <= down + 0.5;
     }
 
@@ -137,9 +159,14 @@ final class DragonWay {
         return goal != null && search == null && !reaches && pathGoal != null;
     }
 
-    /** Hopeless, and as near as it can come. */
+    /** As near as it may come to someone past its border. */
+    boolean fenced() {
+        return fenced && arrived();
+    }
+
+    /** Hopeless, and as near as it can come; or it simply does not get on, whatever holds it. */
     boolean spent() {
-        return hopeless() && next >= steps.size() && leap == null && gathering == null;
+        return goal != null && idle > 90 || hopeless() && next >= steps.size() && leap == null && gathering == null;
     }
 
     boolean flying() {
@@ -164,6 +191,12 @@ final class DragonWay {
         return stuck;
     }
 
+    /** Whether anything solid is right before it, higher than it steps. */
+    boolean blocked() {
+        Vec3 on = DragonBody.turned(new Vec3(0, DragonBody.STEP, 2.5), dragon.getYRot());
+        return !dragon.level().noCollision(dragon, dragon.getBoundingBox().contract(0, DragonBody.STEP, 0).move(on));
+    }
+
     /** What stood in its way is broken: it looks again. */
     void freed() {
         stuck = 0;
@@ -180,19 +213,47 @@ final class DragonWay {
         return y < 0 ? null : scout.at(x, y, z);
     }
 
-    /** Places it could stand on within {@code far} of {@code about}, as they come: some of them low, some of them roofs. */
-    List<Vec3> spots(Vec3 about, double close, double far, int tries) {
-        if (scout == null) scout = new DragonGround();
-        scout.open((ServerLevel) dragon.level(), about.x, about.y, about.z);
-        RandomSource r = dragon.getRandom();
-        List<Vec3> out = new ArrayList<>();
-        for (int i = 0; i < tries; i++) {
-            double a = r.nextDouble() * Math.PI * 2, d = Mth.lerp(Math.sqrt(r.nextDouble()), close, far);
-            int x = scout.cellX(about.x + Math.cos(a) * d), z = scout.cellZ(about.z + Math.sin(a) * d);
-            int y = scout.standNear(x, z, scout.cellY(about.y), DragonSearch.LEAP_UP + 6, 24);
-            if (y >= 0 && !scout.hot(x, z)) out.add(scout.at(x, y, z));
+    /** A look round for places to stand, spread over some ticks: reading that much of the city at once would be felt. */
+    private static final class Spots {
+        final Vec3 about;
+        final double close, far;
+        final List<Vec3> found = new ArrayList<>();
+        int left, asked;
+
+        Spots(Vec3 about, double close, double far, int tries) {
+            this.about = about;
+            this.close = close;
+            this.far = far;
+            left = tries;
         }
-        return out;
+    }
+
+    /** Places it could stand on within {@code far} of {@code about}, as they come: some of them low, some of them roofs, none in water. Null while it still looks: ask again next tick. */
+    List<Vec3> spots(Vec3 about, double close, double far, int tries) {
+        if (field == null) field = new DragonGround();
+        int now = dragon.tickCount;
+        if (spots == null || now - spots.asked > 3 || spots.close != close || spots.far != far || spots.about.distanceToSqr(about) > 16) {
+            field.open((ServerLevel) dragon.level(), about.x, about.y, about.z);
+            spots = new Spots(about, close, far, tries);
+        }
+        Spots s = spots;
+        s.asked = now;
+        look(field, s, System.nanoTime() + SPOTS_NANOS);
+        if (s.left > 0) return null;
+        spots = null;
+        return s.found;
+    }
+
+    private void look(DragonGround in, Spots s, long until) {
+        RandomSource r = dragon.getRandom();
+        while (s.left > 0) {
+            s.left--;
+            double a = r.nextDouble() * Math.PI * 2, d = Mth.lerp(Math.sqrt(r.nextDouble()), s.close, s.far);
+            int x = in.cellX(s.about.x + Math.cos(a) * d), z = in.cellZ(s.about.z + Math.sin(a) * d);
+            int y = in.standNear(x, z, in.cellY(s.about.y), DragonSearch.LEAP_UP + 6, 24);
+            if (y >= 0 && !in.hot(x, z) && !in.afloat(x, z, y)) s.found.add(in.at(x, y, z));
+            if (System.nanoTime() > until) return;
+        }
     }
 
 
@@ -215,12 +276,19 @@ final class DragonWay {
             stuck = 0;
             shut.clear();
         }
+        if (goal == null || leaping() || dragon.busy() || arrived() || dragon.position().distanceToSqr(idleAt) > 0.25) {
+            idle = 0;
+            idleAt = dragon.position();
+        } else idle++;
         boolean wants = goal != null && next < steps.size() && leap == null && gathering == null && !dragon.busy() && slowed() > 0.05;
-        if (!wants) { still = 0; mark = dragon.position(); return; }
+        if (!wants) { still = 0; mark = dragon.position(); markYaw = dragon.getYRot(); return; }
         if (++still < 25) return;
         still = 0;
         Vec3 p = dragon.position();
-        if (p.distanceToSqr(mark) < 0.8) {
+        // so large a body needs its time to turn on the spot: that is no obstacle
+        boolean turned = Math.abs(Mth.wrapDegrees(dragon.getYRot() - markYaw)) > 25;
+        markYaw = dragon.getYRot();
+        if (!turned && p.distanceToSqr(mark) < 0.8) {
             stuck++;
             stuckFor = 300;
             shut.add(steps.get(next).at());
@@ -228,10 +296,12 @@ final class DragonWay {
             sinceSearch = 100;
             look();
             // the search shuns the place; and should that not do, it leaps to wherever it can
-            if (stuck == 2 || stuck == 4) for (Vec3 s : spots(p, 5, 13, 16)) {
-                if (!clearLeap(p, s)) continue;
-                gather(new DragonSearch.Step(s, Math.max(p.y, s.y)));
-                break;
+            if (stuck == 2 || stuck == 4) {
+                if (scout == null) scout = new DragonGround();
+                scout.open((ServerLevel) dragon.level(), p.x, p.y, p.z);
+                Spots round = new Spots(p, 5, 13, 12);
+                look(scout, round, Long.MAX_VALUE);
+                for (Vec3 s : round.found) if (pounce(s, null)) { stuck = 1; break; }
             }
         }
         mark = p;
@@ -246,15 +316,26 @@ final class DragonWay {
         return true;
     }
 
-    /** Leaps there at once if the air is free; what is under it then feels it land. */
-    boolean pounce(Vec3 to) {
+    /** Leaps there at once if the air is free, keeping {@code facing} before it if that is given; what is under it then feels it land. */
+    boolean pounce(Vec3 to, Vec3 facing) {
         if (leaping() || !dragon.onGround() || !clearLeap(dragon.position(), to)) return false;
         gather(new DragonSearch.Step(to, Math.max(dragon.getY(), to.y)));
+        this.facing = facing;
+        return true;
+    }
+
+    /** Leaps up where it stands, to come down with its whole weight on whoever stays under it. */
+    boolean stamp() {
+        if (leaping() || !dragon.onGround() || !dragon.level().noCollision(dragon, dragon.getBoundingBox().deflate(0.05).expandTowards(0, 5, 0))) return false;
+        gather(new DragonSearch.Step(dragon.position(), dragon.getY() + 3));
+        stamping = true;
         return true;
     }
 
     private void gather(DragonSearch.Step to) {
         gathering = to;
+        facing = null;
+        stamping = false;
         speed = 0;
         dragon.act(Act.CROUCH);
     }
@@ -263,6 +344,22 @@ final class DragonWay {
         // bonds and cold slow it, but never hold the whole of it
         double now = dragon.getAttributeValue(Attributes.MOVEMENT_SPEED), own = dragon.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
         return own <= 0 ? 0 : Math.max(0.3, now / own);
+    }
+
+    /** How much still water stands over its feet, by most of its body; 0 on dry land. */
+    private double draught() {
+        if (!dragon.isInWater()) return 0;
+        double[] deep = new double[5];
+        net.minecraft.core.BlockPos.MutableBlockPos p = new net.minecraft.core.BlockPos.MutableBlockPos();
+        int feet = Mth.floor(dragon.getY() + 0.1);
+        for (int i = 0; i < 5; i++) {
+            double x = dragon.getX() + (i == 1 ? 1.8 : i == 2 ? -1.8 : 0), z = dragon.getZ() + (i == 3 ? 1.8 : i == 4 ? -1.8 : 0);
+            int y = feet;
+            while (y < feet + 48 && DragonGround.still(dragon.level().getBlockState(p.set(x, y, z)))) y++;
+            if (y > feet) deep[i] = y - 0.11 - dragon.getY();
+        }
+        java.util.Arrays.sort(deep);
+        return deep[2];
     }
 
     /** The body's own movement, instead of what vanilla makes of a mob's. */
@@ -284,7 +381,11 @@ final class DragonWay {
         Vec3 dir = Vec3.ZERO;
         double want = 0;
         boolean free = !dragon.busy() && !dragon.asleep() && !dragon.stiff() && !dragon.isDeadOrDying();
-        if (gathering != null) turn(gathering.at(), 7);
+        double deep = draught();
+        // where it is too deep to wade it swims, and swimming it stands as well as on ground: it bites, climbs out and leaps from there
+        boolean afloat = deep > DRAUGHT + 0.2 || deep > DRAUGHT - 1 && !dragon.verticalCollisionBelow;
+        if (afloat) dragon.setOnGround(true);
+        if (gathering != null) turn(facing != null ? facing : gathering.at(), 7);
         else if (free && goal != null && next < steps.size() && !arrived()) {
             Vec3 p = dragon.position();
             DragonSearch.Step s = steps.get(next);
@@ -292,7 +393,7 @@ final class DragonWay {
             while (true) {
                 double off = Math.hypot(s.at().x - p.x, s.at().z - p.z);
                 boolean leapNext = next + 1 < steps.size() && steps.get(next + 1).leap();
-                if (s.leap() || off > (leapNext ? 0.35 : 0.9) || Math.abs(s.at().y - p.y) > 1.2) break;
+                if (s.leap() || off > (leapNext || next + 1 == steps.size() ? 0.35 : 0.9) || Math.abs(s.at().y - p.y) > 1.2) break;
                 if (++next >= steps.size()) break;
                 s = steps.get(next);
             }
@@ -307,7 +408,7 @@ final class DragonWay {
                     dir = new Vec3(s.at().x - p.x, 0, s.at().z - p.z);
                     double left = dir.length();
                     dir = left < 1e-3 ? Vec3.ZERO : dir.scale(1 / left);
-                    want = Math.min(pace * slowed() * dragon.getAttributeBaseValue(Attributes.MOVEMENT_SPEED) * (0.12 + 0.88 * steer * steer), Math.max(0.12, left));
+                    want = Math.min(pace * slowed() * dragon.getAttributeBaseValue(Attributes.MOVEMENT_SPEED) * (0.12 + 0.88 * steer * steer) * (afloat ? 0.6 : 1), Math.max(0.12, left));
                 }
             }
         } else if (free && face != null) turn(face, 5);
@@ -315,16 +416,16 @@ final class DragonWay {
         speed = Mth.lerp(0.22, speed, want);
         if (want == 0 && speed < 0.02) speed = 0;
 
-        boolean wet = dragon.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
         if (dragon.onGround() || Double.isNaN(fellFrom)) { fall = 0; fellFrom = dragon.getY(); }
         fellFrom = Math.max(fellFrom, dragon.getY());
-        fall = wet ? 0.12 : Math.max(dragon.act() == Act.GLIDE ? -0.42 : -1, fall - 0.08);
+        fall = afloat ? Mth.lerp(0.3, fall, Mth.clamp((deep - DRAUGHT) * 0.25, -0.2, 0.3)) : Math.max(dragon.act() == Act.GLIDE ? -0.42 : -1, fall - 0.08);
         dragon.setDeltaMovement(dir.x * speed, fall, dir.z * speed);
         dragon.move(MoverType.SELF, dragon.getDeltaMovement());
+        if (afloat) dragon.setOnGround(true);
         double fell = fellFrom - dragon.getY();
         if (dragon.onGround()) {
             if (fell > 2.5 && free) { dragon.act(Act.LAND); landed(null); }
-            else if (dragon.act() == Act.GLIDE) dragon.act(Act.NONE);
+            else if (dragon.act() == Act.GLIDE || dragon.act() == Act.LEAP) dragon.act(Act.NONE);
             dragon.setDeltaMovement(dragon.getDeltaMovement().multiply(1, 0, 1));
         } else if (fell > 3.5 && free) dragon.act(Act.GLIDE);
     }
@@ -343,7 +444,7 @@ final class DragonWay {
     private void fly() {
         Leap l = leap;
         l.t++;
-        turn(l.to, 9);
+        turn(facing != null ? facing : l.to, 9);
         Vec3 now = dragon.position(), want = l.at(l.t);
         Vec3 by = want.subtract(now);
         if (by.length() > 2.6) by = by.normalize().scale(2.6);
@@ -354,6 +455,7 @@ final class DragonWay {
         // a long way down it spreads its wings
         if (sinking && dragon.act() == Act.LEAP && dragon.getY() - l.to.y > 6) dragon.act(Act.GLIDE);
         boolean off = dragon.horizontalCollision && Math.hypot(want.x - dragon.getX(), want.z - dragon.getZ()) > 1.6;
+        if (sinking && !dragon.onGround() && draught() > DRAUGHT - 0.8) dragon.setOnGround(true);
         if (sinking && dragon.onGround() || l.t > l.whole + 6 || off) {
             leap = null;
             fall = Math.min(0, by.y);
@@ -363,7 +465,8 @@ final class DragonWay {
             else sinceSearch = 1000;
             if (dragon.onGround()) {
                 Act was = dragon.act();
-                if (was == Act.LEAP || was == Act.GLIDE) dragon.act(Act.LAND);
+                // sprung back from someone it is on its feet at once, to bite as they come after it
+                if (was == Act.LEAP || was == Act.GLIDE) dragon.act(facing != null ? Act.NONE : Act.LAND);
                 landed(l.from);
             }
             dragon.setDeltaMovement(Vec3.ZERO);
@@ -373,6 +476,7 @@ final class DragonWay {
     private void landed(Vec3 from) {
         speed = 0;
         dragon.sound(com.fimkov.witchsatelier.registry.ModSounds.DRAGON_STEP, 3, 0.7f);
-        dragon.mind.blows.landing(from);
+        dragon.mind.blows.landing(from != null && (stamping || from.distanceTo(dragon.position()) > 5));
+        stamping = false;
     }
 }

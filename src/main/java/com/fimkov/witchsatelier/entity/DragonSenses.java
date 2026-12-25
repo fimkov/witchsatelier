@@ -5,6 +5,7 @@ import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.Mood;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
+import com.google.common.collect.MapMaker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
@@ -35,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
 /**
  * What the dragon sees, hears and smells, and what it makes of it. Whatever thinks for the dragon asks here and never the
@@ -52,8 +52,15 @@ final class DragonSenses {
         Vec3 at = Vec3.ZERO, speed = Vec3.ZERO;
         double tall = 1.8, anger;
         long seenAt = -10000, feltAt = -10000;
-        /** Ticks it has gone without a way to them, and how often it broke off for that. */
-        int beyond, balked;
+        /**
+         * Ticks it has gone without a way to them, how often in all it had to break off, and how many blows in a row it dealt at
+         * what stands between them without so much as a crack.
+         */
+        int beyond, balked, vain;
+        /** Where a perch of theirs would not give, or null. */
+        Vec3 firm;
+        /** Found dead. */
+        boolean dead;
         private Vec3 before;
         private final EnumMap<Act, Double> dodges = new EnumMap<>(Act.class);
 
@@ -67,7 +74,18 @@ final class DragonSenses {
 
         void felt(Act a, boolean hit) {
             dodges.merge(a, hit ? -1.0 : 1.0, (x, y) -> Mth.clamp(x + y, 0, 5));
-            if (hit) dodges.replaceAll((k, v) -> v * 0.7);
+            if (!hit) return;
+            dodges.replaceAll((k, v) -> v * 0.7);
+            balked = 0;
+        }
+
+        /** Where they will be in so many ticks if they go on as they do: straight on, or round it when they circle close by. */
+        Vec3 ahead(Vec3 round, double ticks) {
+            double x = at.x - round.x, z = at.z - round.z, flat = Math.hypot(x, z);
+            double out = (x * speed.x + z * speed.z) / Math.max(flat, 0.01), over = (x * speed.z - z * speed.x) / Math.max(flat, 0.01);
+            if (flat > 5 || flat < 0.5 || Math.abs(out) > Math.abs(over)) return at.add(speed.scale(ticks));
+            double a = Math.atan2(z, x) + Mth.clamp(over / flat * ticks, -3, 3), far = Mth.clamp(flat + out * ticks, 0.8, 8);
+            return new Vec3(round.x + Math.cos(a) * far, at.y, round.z + Math.sin(a) * far);
         }
     }
 
@@ -125,8 +143,8 @@ final class DragonSenses {
     private static final int SPELL_CARRIES = 24;
     private static final double SIGHT = 56;
 
-    /** The dragons in loaded chunks, for the sounds to be told to. */
-    static final Set<LabyrinthDragonEntity> LISTENING = Collections.newSetFromMap(new WeakHashMap<>());
+    /** The dragons in loaded chunks, for the sounds to be told to; each for itself, since entities count as equal by their number alone. */
+    static final Set<LabyrinthDragonEntity> LISTENING = Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
 
     private final LabyrinthDragonEntity dragon;
     final Map<UUID, Quarry> quarries = new LinkedHashMap<>();
@@ -163,9 +181,13 @@ final class DragonSenses {
     }
 
     /** Whether it could take that creature for prey at all. */
-    boolean minds(LivingEntity e) {
-        if (!e.isAlive() || e.isSpectator() || e == dragon || e.level() != dragon.level()) return false;
-        return !(e instanceof Player p && p.getAbilities().invulnerable) && dragon.within(e.position());
+    private boolean living(LivingEntity e) {
+        return e.isAlive() && !e.isSpectator() && e != dragon && e.level() == dragon.level() && !(e instanceof Player p && p.getAbilities().invulnerable);
+    }
+
+    /** Whether it cares who that is: anyone on its ground, and past its border whoever stands close to it or has hurt it. */
+    private boolean minds(LivingEntity e, Quarry q) {
+        return living(e) && (dragon.within(e.position()) || e.distanceTo(dragon) < (q != null && q.seen ? 22 : 16) || q != null && q.anger > 0.5);
     }
 
     Vec3 eye() {
@@ -181,14 +203,15 @@ final class DragonSenses {
         Vec3 eye = eye(), gaze = dragon.gaze();
         Vec3 ahead = eyeAt != null && gaze != null ? gaze.subtract(eyeAt) : gaze != null ? gaze.subtract(dragon.position().add(0, 6, 0)) : DragonBody.turned(new Vec3(0, 0, 1), dragon.getYRot());
         ahead = ahead.normalize();
-        for (Player p : dragon.level().players()) if (minds(p) && p.distanceToSqr(dragon) < SIGHT * SIGHT) quarries.computeIfAbsent(p.getUUID(), Quarry::new);
+        for (Player p : dragon.level().players()) if (minds(p, null) && p.distanceToSqr(dragon) < SIGHT * SIGHT) quarries.computeIfAbsent(p.getUUID(), Quarry::new);
         var it = quarries.values().iterator();
         while (it.hasNext()) {
             Quarry q = it.next();
             LivingEntity e = body(q);
-            if (e == null || !minds(e)) {
+            if (e == null || !minds(e, q)) {
                 // gone from the world: it still believes in them for a while
                 q.seen = false;
+                q.dead = e != null && !e.isAlive();
                 if (now - Math.max(q.seenAt, q.feltAt) > 1200 || e != null) it.remove();
                 continue;
             }
@@ -219,6 +242,8 @@ final class DragonSenses {
         Vec3 mid = e.position().add(0, e.getBbHeight() * 0.5, 0), to = mid.subtract(eye);
         double d = to.length();
         boolean known = q.seen;
+        // whoever runs about between its legs is felt, whichever way it looks
+        if (!e.isShiftKeyDown() && dragon.getBoundingBox().inflate(0.4, 0, 0.4).intersects(e.getBoundingBox())) return 1;
         double range = SIGHT * e.getVisibilityPercent(dragon);
         if (e.isCurrentlyGlowing()) range = SIGHT;
         else {
@@ -346,22 +371,35 @@ final class DragonSenses {
             believe(new Guess(spot.at(), 0.35 * Math.pow(0.5, fooledAt(spot.at())), now, Kind.SMELL));
     }
 
-    /** Struck: it feels from which side, and by touch who, if they stand by it. */
-    void struck(LivingEntity by, Vec3 from, float amount) {
-        if (by == null || !minds(by)) {
+    /**
+     * Struck by someone. By touch it knows who stands by it, and whence an arrow came roughly; but not who is behind a spell or
+     * a blast, nor where they are. Returns whom it blames, or null when it knows only the place it was struck at.
+     */
+    Quarry struck(LivingEntity by, Entity with, Vec3 from, float amount) {
+        if (by == null || !living(by)) {
             if (from != null) believe(new Guess(from, 0.5, now(), Kind.BLOW));
-            return;
+            return null;
         }
         Quarry q = quarries.computeIfAbsent(by.getUUID(), Quarry::new);
+        // the grudge is kept for when it does see them
         q.anger = Math.min(60, q.anger + amount);
-        q.feltAt = now();
-        if (q.seen) return;
-        double d = by.distanceTo(dragon), off = d < 7 ? 0 : d * 0.1;
+        if (q.seen) { q.feltAt = now(); return q; }
+        double d = by.distanceTo(dragon);
+        boolean touch = d < 7;
+        if (!touch && !(with instanceof Projectile)) {
+            believe(new Guess(with == null || with == by ? dragon.position() : with.position(), 0.5, now(), Kind.BLOW));
+            return null;
+        }
         RandomSource r = dragon.getRandom();
-        q.at = by.position().add(r.nextGaussian() * off, 0, r.nextGaussian() * off);
+        double off = touch ? 0 : Mth.clamp(r.nextGaussian(), -1.5, 1.5) * 0.15, far = touch ? 1 : 1 + Mth.clamp(r.nextGaussian(), -1.5, 1.5) * 0.18;
+        Vec3 felt = dragon.position().add(by.position().subtract(dragon.position()).multiply(far, 1, far).yRot((float) off));
+        // a second arrow from there makes it surer
+        q.at = !touch && now() - q.feltAt < 60 ? q.at.lerp(felt, 0.4) : felt;
+        q.feltAt = now();
         q.speed = Vec3.ZERO;
-        if (d < 7) q.notice = 1;
+        if (touch) q.notice = 1;
         believe(new Guess(q.at, 0.9, now(), Kind.BLOW));
+        return q;
     }
 
     private void believe(Guess g) {

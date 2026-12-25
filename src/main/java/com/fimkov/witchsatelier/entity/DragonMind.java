@@ -7,7 +7,6 @@ import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.Mood;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.spell.CloudBed;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -15,17 +14,13 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.CollisionContext;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * How the labyrinth dragon thinks. It follows one {@link Plan} at a time; {@link #choose} drops it for a better one when the
@@ -47,6 +42,8 @@ final class DragonMind {
         PERCH,
         /** Out of the sight of someone it cannot reach. */
         COVER,
+        /** Away from someone it has tried in vain to get at. */
+        LEAVE,
         SEARCH,
         /** Badly hurt: up to a high place to breathe. */
         WITHDRAW,
@@ -56,11 +53,15 @@ final class DragonMind {
     /** The narrowest cloud it lies down on: as wide as its body curled up, with the head and the tail hanging over. */
     static final double BED = 3.4;
     private static final double ROUNDS = 30;
+    private static final Act[] BLOWS = {Act.SNAP, Act.CLAW, Act.TAIL, Act.SMASH};
+    /** How often it breaks off from someone before it leaves them alone. */
+    private static final int TRIES = 4;
 
     private final LabyrinthDragonEntity dragon;
     final DragonSenses senses;
     final DragonWay way;
     final DragonBlows blows;
+    private final DragonHouse house;
 
     private Plan plan = Plan.REST;
     private int since, wait = 40, stage;
@@ -71,14 +72,19 @@ final class DragonMind {
     private Quarry shunned;
     private boolean careful;
     private int withdrawn, sinceGuard, idle;
+    /** Ticks it has stood before someone it sees and cannot touch. */
+    private int barred;
+    /** Ticks someone has kept under its body or at its flank, too near for its jaws. */
+    private int crowded;
+    private boolean stamps;
+    /** Its prey is dead: one more look at them, then it goes its way. */
+    private boolean closing;
 
-    private record Opening(Vec3 hole, Vec3 outside, Vec3 stand) {}
-    private Vec3 den;
-    private final List<Opening> openings = new ArrayList<>();
-    private Opening opening;
+    private DragonHouse.Opening opening;
     private int roofs, claws;
     private boolean feigned;
     private final Deque<Vec3> trail = new ArrayDeque<>();
+    private Vec3 lookRound;
 
     private record Dread(Vec3 at, long until) {}
     private final List<Dread> dreads = new ArrayList<>();
@@ -89,6 +95,7 @@ final class DragonMind {
     private long wakefulUntil;
     /** Nanoseconds thought and ticks thought in, for measuring. */
     long nanos, nanosMost;
+    String dearest = "";
     int ticks;
 
     DragonMind(LabyrinthDragonEntity dragon) {
@@ -96,6 +103,7 @@ final class DragonMind {
         senses = new DragonSenses(dragon);
         way = new DragonWay(dragon);
         blows = new DragonBlows(dragon);
+        house = new DragonHouse(dragon, way);
     }
 
     private ServerLevel level() {
@@ -116,6 +124,7 @@ final class DragonMind {
 
     void tick() {
         long began = System.nanoTime();
+        Plan was = plan;
         senses.tick();
         if (!dozing()) {
             blows.tick();
@@ -127,7 +136,10 @@ final class DragonMind {
         }
         long took = System.nanoTime() - began;
         nanos += took;
-        nanosMost = Math.max(nanosMost, took);
+        if (took > nanosMost) {
+            nanosMost = took;
+            dearest = was + (plan == was ? " " : ">" + plan + " ") + dragon.act();
+        }
         ticks++;
     }
 
@@ -139,13 +151,15 @@ final class DragonMind {
         stage = 0;
         to = null;
         opening = null;
-        idle = 0;
+        idle = barred = 0;
+        lookRound = null;
         way.hold(null);
     }
 
     private void rest(int ticks) {
         become(Plan.REST);
         wait = ticks;
+        closing = false;
     }
 
     // ------------------------------------------------------------------------------------------------ choosing
@@ -164,14 +178,20 @@ final class DragonMind {
             become(Plan.WITHDRAW);
             return;
         }
-        Quarry best = null;
+        if (prey != null && prey.dead) slain();
+        Quarry best = null, near = null;
         double most = 0;
         for (Quarry q : senses.quarries.values()) {
             if (!q.seen && q != prey) continue;
-            if (q == shunned && now < shunUntil && q.at.distanceTo(dragon.position()) > 13) continue;
+            boolean handy = handy(q);
+            if (q == shunned && now < shunUntil && !handy) continue;
+            if (handy && (near == null || worth(q) > worth(near))) near = q;
             double s = worth(q);
             if (best == null || s > most) { best = q; most = s; }
         }
+        // on its way out of someone's sight it still turns on whoever is before it
+        boolean off = plan == Plan.COVER || plan == Plan.LEAVE || plan == Plan.PERCH;
+        if (off && near != null) best = near;
         if (best != null && best.seen) {
             if (best != prey) blows.rest = Math.max(blows.rest, 6);
             prey = best;
@@ -190,8 +210,8 @@ final class DragonMind {
                     return;
                 }
             }
-            boolean inDen = plan == Plan.PEEK && den != null && den.distanceTo(prey.at) < 5;
-            if (first || plan == Plan.SEARCH || plan == Plan.FEIGN || plan == Plan.LOOK || plan == Plan.REST || plan == Plan.PATROL || plan == Plan.TO_BED || plan == Plan.PEEK && !inDen)
+            boolean inDen = plan == Plan.PEEK && house.den != null && house.den.distanceTo(prey.at) < 5;
+            if (first || off && prey == near || plan == Plan.LEAVE || plan == Plan.SEARCH || plan == Plan.FEIGN || plan == Plan.LOOK || plan == Plan.REST || plan == Plan.PATROL || plan == Plan.TO_BED || plan == Plan.PEEK && !inDen)
                 become(Plan.HUNT);
         } else if (prey != null && plan == Plan.REST) {
             prey = null;
@@ -207,15 +227,15 @@ final class DragonMind {
                 to = null;
             }
         }
-        if (prey == null && dragon.mood() != Mood.CALM && plan != Plan.LOOK && plan != Plan.PEEK && plan != Plan.SEARCH && plan != Plan.COVER) {
+        if (prey == null && dragon.mood() != Mood.CALM && plan != Plan.LOOK && plan != Plan.PEEK && plan != Plan.SEARCH && plan != Plan.COVER && plan != Plan.LEAVE) {
             if (uneasyUntil == 0) uneasyUntil = now + 260;
             else if (now > uneasyUntil) { dragon.mood(Mood.CALM); uneasyUntil = 0; }
         } else uneasyUntil = 0;
         if (prey == null && (plan == Plan.REST || plan == Plan.PATROL) && now > wakefulUntil && now - hurtAt > 200) {
-            CloudBed near = CloudBed.nearest(level(), dragon.position(), 30, BED);
-            if (near != null && near.risen() && dragon.within(near.centre()) && near.restingPlace(dragon.getDimensions(dragon.getPose())) != null
-                    && (near.centre().distanceTo(dragon.position()) < 11 || senses.sees(senses.eye(), near.centre().add(0, 2, 0)))) {
-                bed = near;
+            CloudBed cloud = CloudBed.nearest(level(), dragon.position(), 30, BED);
+            if (cloud != null && cloud.risen() && dragon.within(cloud.centre()) && cloud.restingPlace(dragon.getDimensions(dragon.getPose())) != null
+                    && (cloud.centre().distanceTo(dragon.position()) < 11 || senses.sees(senses.eye(), cloud.centre().add(0, 2, 0)))) {
+                bed = cloud;
                 become(Plan.TO_BED);
             }
         }
@@ -225,7 +245,19 @@ final class DragonMind {
 
     /** Whom it turns to among several: whoever hurts it, whoever is near and can be got at. */
     private double worth(Quarry q) {
-        return q.anger / 8 + (q.seen ? 2 : 0) + Math.max(0, 2.5 - q.at.distanceTo(dragon.position()) / 14) - (q.beyond > 20 ? 2.5 : 0) - q.balked + (q == prey ? 0.8 : 0) + 10;
+        // the grudge weighs less against someone it has tried to get at in vain
+        return q.anger / (q.balked > 0 ? 24 : 8) + (q.seen ? 2 : 0) + Math.max(0, 2.5 - q.at.distanceTo(dragon.position()) / 14) - (q.beyond > 20 ? 2.5 : 0) - q.balked + (q == prey ? 0.8 : 0) + 10;
+    }
+
+    /** Whom it was after is dead. It has no more business there than a sniff at the place, unless there is someone else. */
+    private void slain() {
+        Vec3 at = prey.at;
+        prey = null;
+        senses.drop();
+        if (dragon.mood() != Mood.HURT) dragon.mood(Mood.WARY);
+        rest(110);
+        closing = true;
+        dragon.gaze(at);
     }
 
     private void carryOn() {
@@ -238,13 +270,14 @@ final class DragonMind {
             case HUNT -> hunt();
             case PERCH -> perch();
             case COVER -> cover();
+            case LEAVE -> leave();
             case SEARCH -> search();
             case WITHDRAW -> withdraw();
             case TO_BED -> toBed();
         }
         // what will not let it by it breaks, where it may
         if (way.stuck() >= 2 && !blows.striking() && !way.leaping() && !dragon.busy() && way.going() && DragonBreak.allowed(level(), dragon)) {
-            blows.begin(Act.SMASH, false, null, dragon.position().add(DragonBody.turned(new Vec3(0, 2, 4), dragon.getYRot())));
+            if (way.blocked()) blows.begin(Act.SMASH, false, null, dragon.position().add(DragonBody.turned(new Vec3(0, 2, 4), dragon.getYRot())));
             way.freed();
         }
     }
@@ -258,7 +291,12 @@ final class DragonMind {
 
     private void resting() {
         way.hold(null);
-        glance();
+        if (closing && since > 12) {
+            closing = false;
+            sniff();
+            return;
+        }
+        if (!closing) glance();
         if (since == 30 && random().nextInt(3) == 0) sniff();
         if (since < wait) return;
         become(Plan.PATROL);
@@ -267,11 +305,13 @@ final class DragonMind {
     private void patrol() {
         if (to == null) {
             Vec3 guard = dragon.guard();
-            boolean home = ++sinceGuard >= 4 || dragon.position().distanceTo(guard) > ROUNDS + 14;
+            boolean home = (sinceGuard >= 3 || dragon.position().distanceTo(guard) > ROUNDS + 14) && !watched(guard);
             if (home) { sinceGuard = 0; to = guard; stage = 0; }
             else {
                 List<Vec3> spots = way.spots(guard, 5, ROUNDS, 14);
-                spots.removeIf(s -> s.distanceTo(dragon.position()) < 9 || dread(s) > 0 || !dragon.within(s));
+                if (spots == null) return;
+                sinceGuard++;
+                spots.removeIf(s -> s.distanceTo(dragon.position()) < 9 || dread(s) > 0 || !dragon.within(s) || watched(s));
                 // now and then the highest roof, else wherever
                 boolean out = random().nextInt(3) == 0;
                 if (out) spots.sort(Comparator.comparingDouble(s -> -s.y));
@@ -310,7 +350,9 @@ final class DragonMind {
             way.go(to, 4.5, 8, 5, 0.68, false);
             if (since % 40 == 0) dragon.gaze(to.add(0, 1, 0));
             if (!way.arrived() && !way.spent() && since < 500) return;
-            if (houseNear(to)) { feigned = true; become(Plan.PEEK); return; }
+            Boolean in = house.find(to, true);
+            if (in == null) return;
+            if (in) { feigned = true; peekIn(); return; }
             way.hold(to);
             sniff();
             stage = 2;
@@ -332,95 +374,26 @@ final class DragonMind {
         rest(50);
     }
 
-    /** The house someone may be in who is about there: it does not know the place to the block. */
-    private boolean houseNear(Vec3 at) {
+    private void peekIn() {
         roofs = claws = 0;
-        for (int far : new int[]{0, 3, 6}) for (int x = -far; x <= far; x += Math.max(1, far)) for (int z = -far; z <= far; z += Math.max(1, far)) {
-            if (far > 0 && x == 0 && z == 0) continue;
-            den = at.add(x, 0, z);
-            BlockPos p = BlockPos.containing(den);
-            // no house without a roof: most places are done with here
-            if (level().isLoaded(p) && level().getHeight(Heightmap.Types.MOTION_BLOCKING, p.getX(), p.getZ()) > p.getY() + 1 && houseRound(den)) return true;
-        }
-        den = at;
-        return false;
-    }
-
-    /**
-     * Feels its way through the room about a place, in thought: whether it is shut in by walls, and where its openings are.
-     * A window or a door is a gap one or two blocks wide with the open behind it; what is wider is no wall at all.
-     */
-    private boolean houseRound(Vec3 in) {
-        openings.clear();
-        BlockPos from = BlockPos.containing(in.x, in.y + 0.2, in.z);
-        if (!passes(from)) from = from.above();
-        if (!passes(from)) return false;
-        Set<BlockPos> known = new HashSet<>(Set.of(from));
-        Deque<BlockPos> open = new ArrayDeque<>(List.of(from));
-        while (!open.isEmpty()) {
-            BlockPos p = open.poll();
-            if (known.size() > 900 || p.distManhattan(from) > 16) return false;
-            for (Direction d : Direction.values()) {
-                BlockPos n = p.relative(d);
-                if (known.contains(n) || !passes(n)) continue;
-                known.add(n);
-                if (d != Direction.DOWN && gap(n, d) && free(n, d)) {
-                    Vec3 hole = Vec3.atCenterOf(n), out = Vec3.atLowerCornerOf(d.getNormal());
-                    if (openings.stream().noneMatch(o -> o.hole.distanceTo(hole) < 1.6))
-                        openings.add(new Opening(hole, hole.add(out.scale(0.9)), before(new Vec3(hole.x, in.y, hole.z), out)));
-                } else open.add(n);
-            }
-        }
-        return true;
-    }
-
-    /** Where to stand to put its head to an opening: a neck's length off, nearer where the street is narrow. */
-    private Vec3 before(Vec3 foot, Vec3 out) {
-        for (double d : new double[]{7, 6, 5.5, 5, 4.5, 4}) {
-            Vec3 at = way.standing(foot.add(out.x * d, 0, out.z * d), 3, 3);
-            if (at != null) return at;
-        }
-        return foot.add(out.x * 7, 0, out.z * 7);
-    }
-
-    private boolean passes(BlockPos p) {
-        return !level().isLoaded(p) || level().getBlockState(p).getVisualShape(level(), p, CollisionContext.empty()).isEmpty();
-    }
-
-    /** Whether something shuts that block in on both sides across the way, and over or under it. */
-    private boolean gap(BlockPos p, Direction way) {
-        int held = 0;
-        for (Direction.Axis a : Direction.Axis.values()) {
-            if (a == way.getAxis()) continue;
-            Direction one = Direction.get(Direction.AxisDirection.POSITIVE, a), two = one.getOpposite();
-            boolean near = !passes(p.relative(one)), far = !passes(p.relative(two));
-            if (near && far || near && !passes(p.relative(two, 2)) || far && !passes(p.relative(one, 2))) held++;
-        }
-        return held == 2;
-    }
-
-    private boolean free(BlockPos p, Direction way) {
-        for (int k = 1; k <= 4; k++) if (!passes(p.relative(way, k))) return false;
-        // a corridor goes on between its walls; outside they end
-        return !gap(p.relative(way, 2), way);
+        become(Plan.PEEK);
     }
 
     private void peek() {
         if (stage == 0) {
-            opening = openings.stream().min(Comparator.comparingDouble(o -> o.stand.distanceToSqr(dragon.position()))).orElse(null);
-            openings.remove(opening);
+            opening = house.next();
             since = 0;
             stage = opening == null ? 3 : 1;
             return;
         }
         if (stage == 1) {
-            way.go(opening.stand, 1.2, 12, 12, 0.75, true);
-            dragon.gaze(opening.hole);
+            way.go(opening.stand(), 1.2, 12, 12, 0.75, true);
+            dragon.gaze(opening.hole());
             if (!way.arrived() && !way.spent() && since < 200) return;
             Vec3 neck = dragon.position().add(DragonBody.neckBase(dragon.getYRot()));
-            way.hold(opening.hole);
-            if (neck.distanceTo(opening.hole) > DragonBody.REACH + 3.5) { stage = 0; return; }
-            if (way.turn(opening.hole, 6) > 25) return;
+            way.hold(opening.hole());
+            if (neck.distanceTo(opening.hole()) > DragonBody.REACH + 3.5) { stage = 0; return; }
+            if (way.turn(opening.hole(), 6) > 25) return;
             dragon.act(Act.PEER);
             stage = 2;
             since = 0;
@@ -428,19 +401,19 @@ final class DragonMind {
             return;
         }
         if (stage == 2) {
-            way.hold(opening.hole);
+            way.hold(opening.hole());
             dragon.act(Act.PEER);
-            dragon.gaze(opening.hole);
-            if (since > 12) senses.eyeAt = opening.outside;
+            dragon.gaze(opening.hole());
+            if (since > 12) senses.eyeAt = opening.outside();
             boolean seen = prey != null && prey.seen;
             if (seen && since > 34 && blows.rest <= 0) {
                 // it has looked at them long enough: a claw through the opening, or the roof off
                 senses.eyeAt = null;
-                Vec3 in = opening.hole.add(opening.hole.subtract(opening.outside).normalize().scale(1.3));
+                Vec3 in = opening.hole().add(opening.hole().subtract(opening.outside()).normalize().scale(1.3));
                 if (claws < 3 && prey.at.add(0, 0.9, 0).distanceTo(in) < 2.6 && prey.dodged(Act.CLAW) < 2.5) {
                     claws++;
                     lastBlow = Act.CLAW;
-                    blows.clawInto(prey, in, opening.outside);
+                    blows.clawInto(prey, in, opening.outside());
                     since = 0;
                 } else stage = 3;
                 return;
@@ -455,7 +428,7 @@ final class DragonMind {
         // seen all it can see
         dragon.act(Act.NONE);
         senses.eyeAt = null;
-        Vec3 in = prey != null && prey.at.distanceTo(den) < 6 ? prey.at : den;
+        Vec3 in = prey != null && prey.at.distanceTo(house.den) < 6 ? prey.at : house.den;
         boolean sure = prey != null && now() - Math.max(prey.seenAt, prey.feltAt) < 700;
         if (sure && DragonBreak.allowed(level(), dragon) && roofs < 5 && (roofs == 0 || blows.broke > 0)) {
             Vec3 top = roofOver(in);
@@ -475,7 +448,7 @@ final class DragonMind {
             } else { become(Plan.HUNT); return; }
         }
         if (!feigned && prey != null) { feigned = true; become(Plan.FEIGN); return; }
-        if (prey == null) { to = den; nothing(); }
+        if (prey == null) { to = house.den; nothing(); }
         else startSearch();
     }
 
@@ -490,7 +463,9 @@ final class DragonMind {
 
     private void feign() {
         if (to == null) {
+            Vec3 den = house.den;
             List<Vec3> spots = way.spots(den, 11, 20, 18);
+            if (spots == null) return;
             spots.removeIf(s -> !dragon.within(s) || senses.sees(den.add(0, 1.6, 0), s.add(0, 4, 0)));
             if (spots.isEmpty()) { startSearch(); return; }
             to = spots.get(random().nextInt(spots.size()));
@@ -502,11 +477,13 @@ final class DragonMind {
             if (way.arrived() || way.spent() || since > 260) { stage = 1; since = 0; }
             return;
         }
-        way.hold(den);
-        dragon.gaze(den.add(0, 2, 0));
+        way.hold(house.den);
+        dragon.gaze(house.den.add(0, 2, 0));
         if (since < wait) return;
         // nobody came out: one more look in
-        if (houseRound(den)) { roofs = claws = 0; become(Plan.PEEK); }
+        Boolean in = house.find(house.den, false);
+        if (in == null) return;
+        if (in) peekIn();
         else startSearch();
     }
 
@@ -525,17 +502,48 @@ final class DragonMind {
             if (!way.arrived() && !way.spent() && since < 400) return;
             // it is up there, only not to be seen from here
             if (way.spent() && q.at.y - pos.y > 8 && lost < 130) { become(Plan.PERCH); return; }
-            if (houseNear(q.at)) become(Plan.PEEK);
+            Boolean in = house.find(q.at, true);
+            if (in == null) return;
+            if (in) peekIn();
             else startSearch();
             return;
         }
         since = 0;
         dragon.gaze(q.at.add(0, q.tall * 0.6, 0));
         double flat = Math.hypot(q.at.x - pos.x, q.at.z - pos.z), up = q.at.y - pos.y, gap = q.at.distanceTo(pos);
+        // blow after blow at what stands between them, and it holds: another way in, or none
+        if (q.vain >= 3) {
+            Boolean in = q.balked > 0 ? Boolean.FALSE : house.find(q.at, false);
+            if (in == null) return;
+            q.vain = 2;
+            if (in) { ++q.balked; peekIn(); }
+            else balk(q);
+            return;
+        }
+        crowded = flat < 4.2 && Math.abs(up) < 3 ? crowded + (flat < 2.2 ? 2 : 1) : Math.max(0, crowded - 2);
+        if (crowded > 30 && blows.rest <= 4 && dragon.onGround()) {
+            // they keep under it and go round with it: it comes down on them, or springs back and has them before it
+            if (stamps) {
+                stamps = false;
+                if (way.stamp()) { crowded = 10; return; }
+            }
+            List<Vec3> spots = way.spots(pos, 8, 13, 30);
+            if (spots == null) return;
+            crowded = 15;
+            stamps = random().nextInt(3) > 0;
+            spots.removeIf(s -> !dragon.within(s) || Math.abs(s.y - pos.y) > 6 || !senses.sees(s.add(0, 5.5, 0), q.at.add(0, 1.2, 0)));
+            for (Vec3 s : spots) if (way.pounce(s, q.at)) { crowded = 0; blows.rest = 0; return; }
+        }
         if (blows.rest <= 0 && dragon.onGround() && choseBlow(q)) return;
 
         boolean near = flat < 9 && up > -4 && up < 9.5;
-        q.beyond = way.spent() && !near ? q.beyond + 1 : Math.max(0, q.beyond - 1);
+        if (near && dragon.tickCount % 5 == 0) {
+            LivingEntity body = senses.body(q);
+            barred = body == null || clear(body) ? 0 : barred + 5;
+            // no blow is worth another try and nothing else has come of it
+            if (barred > 160) { q.vain = 3; return; }
+        }
+        q.beyond = (way.spent() || way.fenced()) && !near ? q.beyond + 1 : Math.max(0, q.beyond - 1);
         if (q.beyond > 16) { become(Plan.PERCH); return; }
 
         // someone running is cut off, not trailed after
@@ -557,8 +565,9 @@ final class DragonMind {
         }
         idle = flat < reach + 1 && blows.rest <= 0 ? idle + 1 : 0;
         if (idle > 45) {
-            idle = 0;
             List<Vec3> spots = way.spots(q.at, 5.5, 10, 14);
+            if (spots == null) return;
+            idle = 0;
             spots.removeIf(s -> !dragon.within(s) || !senses.sees(s.add(0, 5.5, 0), q.at.add(0, 1.2, 0)));
             if (!spots.isEmpty()) { to = spots.getFirst(); return; }
         }
@@ -570,25 +579,28 @@ final class DragonMind {
     private boolean choseBlow(Quarry q) {
         LivingEntity body = senses.body(q);
         if (!q.seen || body == null) return false;
-        Vec3 pos = dragon.position(), soon = q.at.add(q.speed.scale(10)), own = DragonBody.own(soon.subtract(pos), dragon.getYRot());
-        double flat = Math.hypot(own.x, own.z), turn = Math.abs(Math.atan2(own.x, own.z)) * Mth.RAD_TO_DEG;
-        Vec3 neck = pos.add(DragonBody.neckBase(dragon.getYRot()));
-        boolean clear = blows.clear(level(), neck, body);
+        Vec3 pos = dragon.position(), back = pos.add(DragonBody.turned(new Vec3(0, 1.2, DragonBody.HIP_Z - 1), dragon.getYRot()));
+        boolean clear = clear(body);
         Act best = null;
+        Vec3 aim = null;
         double most = 0.12;
-        for (Act a : new Act[]{Act.SNAP, Act.CLAW, Act.TAIL, Act.SMASH}) {
+        for (Act a : BLOWS) {
+            // where they will be when it falls, and how far off its line that still is once it has turned as far as it can by then
+            Vec3 soon = q.ahead(pos, a.hit * 0.9), own = DragonBody.own(soon.subtract(pos), dragon.getYRot());
+            double flat = Math.hypot(own.x, own.z), turn = Math.abs(Math.atan2(own.x, own.z)) * Mth.RAD_TO_DEG;
             double fit = switch (a) {
-                case SNAP -> clear && turn < 55 && flat > 2.5 && neck.distanceTo(soon.add(0, 1, 0)) < DragonBody.REACH + 0.6 ? flat > 5.5 ? 1.2 : 0.8 : 0;
-                case CLAW -> clear && turn < 75 && flat < 6.8 && own.y > -4 && own.y < 4 ? 1.1 : 0;
-                case TAIL -> turn > 100 && flat < 11 && own.y > -1 && own.y < 1.5 ? 1.4 : 0;
-                case SMASH -> turn < 40 && flat > 1.5 && flat < 7.8 && own.y > -2.5 && own.y < 4 ? clear ? 0.7 : 1 : 0;
+                case SNAP -> clear && turn < 45 + 45 && flat > 2.5 && Math.hypot(flat - 2.9, own.y - 4.6) < DragonBody.REACH + 0.6 ? flat > 5.5 ? 1.2 : 0.8 : 0;
+                case CLAW -> clear && turn < 40 + 62 && flat < 6.8 && own.y > -4 && own.y < 4 ? 1.1 : 0;
+                case TAIL -> turn > 80 && own.y > -1 && own.y < 1.5 && swept(own) && blows.clear(level(), back, body) ? 1.4 : 0;
+                case SMASH -> turn < 60 + 30 && flat > 1.5 && flat < 7.8 && own.y > -2.5 && own.y < 4 ? clear ? 0.7 : 1 : 0;
                 default -> 0;
             };
             if (fit == 0) continue;
             fit *= Math.pow(0.5, q.dodged(a)) * (a == lastBlow ? 0.6 : 1) * (0.75 + random().nextDouble() * 0.5);
-            if (fit > most) { most = fit; best = a; }
+            if (fit > most) { most = fit; best = a; aim = soon; }
         }
-        if (best == null && flat < 3.5 && own.y < -1 && !clear && DragonBreak.allowed(level(), dragon) && (lastBlow != Act.SMASH || blows.broke > 0)) {
+        double flat = Math.hypot(q.at.x - pos.x, q.at.z - pos.z), up = q.at.y - pos.y;
+        if (best == null && flat < 3.5 && up < -1 && up > -8 && !clear && DragonBreak.allowed(level(), dragon) && (lastBlow != Act.SMASH || blows.broke > 0)) {
             // right under its feet, with a roof between
             lastBlow = Act.SMASH;
             way.hold(null);
@@ -597,13 +609,30 @@ final class DragonMind {
         }
         if (best == null) {
             // all of it was stepped out of too often: it moves, and by and by dares again
-            if (flat < 9 && dragon.tickCount % 20 == 0) for (Act a : new Act[]{Act.SNAP, Act.CLAW, Act.TAIL, Act.SMASH}) if (q.dodged(a) > 1.5 && random().nextInt(5) == 0) q.felt(a, true);
+            if (flat < 9 && dragon.tickCount % 20 == 0) for (Act a : BLOWS) if (q.dodged(a) > 1.5 && (a != Act.SMASH || clear) && random().nextInt(5) == 0) q.felt(a, true);
             return false;
         }
         lastBlow = best;
         way.hold(null);
-        blows.begin(best, best == Act.CLAW ? own.x > 0 : random().nextBoolean(), q, soon.add(0, best == Act.SMASH ? 0.2 : q.tall * 0.5, 0));
+        blows.begin(best, best == Act.CLAW ? DragonBody.own(aim.subtract(pos), dragon.getYRot()).x > 0 : random().nextBoolean(), q, aim.add(0, best == Act.SMASH ? 0.2 : q.tall * 0.5, 0));
         return true;
+    }
+
+    /** Whether someone is where its blows can get at them now, with nothing between that has turned them aside before. */
+    private boolean handy(Quarry q) {
+        if (!q.seen || Math.hypot(q.at.x - dragon.getX(), q.at.z - dragon.getZ()) > 10 || Math.abs(q.at.y - dragon.getY()) > 6 || dragon.inside(q.at).distanceTo(q.at) > 6) return false;
+        LivingEntity body = senses.body(q);
+        return q.vain < 2 || body != null && clear(body);
+    }
+
+    private boolean clear(LivingEntity body) {
+        return blows.clear(level(), dragon.position().add(DragonBody.neckBase(dragon.getYRot())), body);
+    }
+
+    /** Whether the tail's swing passes there. */
+    private static boolean swept(Vec3 own) {
+        double z = DragonBody.HIP_Z - 1 - own.z, far = Math.hypot(own.x, z);
+        return far > 1 && far < DragonBody.TAIL - 1.5 && Math.abs(Math.atan2(own.x, z)) * Mth.RAD_TO_DEG < DragonBody.SWEEP - 8;
     }
 
     private void perch() {
@@ -612,19 +641,20 @@ final class DragonMind {
         Vec3 pos = dragon.position(), at = q.at;
         double flat = Math.hypot(at.x - pos.x, at.z - pos.z), up = at.y - pos.y;
         dragon.gaze(at);
-        if (flat < 8 && up < 8 && up > -3) { q.beyond = 0; become(Plan.HUNT); return; }
-        boolean may = DragonBreak.allowed(level(), dragon) && stage < 2;
-        if (!may || since > 220) { q.beyond = 0; become(Plan.COVER); return; }
+        if (flat < 8 && up < 8 && up > -4) { q.beyond = 0; become(Plan.HUNT); return; }
+        if (up <= -4) { rim(q, flat); return; }
+        boolean may = DragonBreak.allowed(level(), dragon) && stage < 2 && (q.firm == null || q.firm.distanceTo(at) > 4);
+        if (!may || since > 220) { balk(q); return; }
         way.go(new Vec3(at.x, pos.y, at.z), 5.5, 50, 50, 1.1, true);
         if (!way.arrived() && !way.spent()) return;
-        if (flat > 8.6) { q.beyond = 0; become(Plan.COVER); return; }
+        if (flat > 8.6) { balk(q); return; }
         if (since > 4 && lastBlow == Act.SMASH && blows.broke > 0) {
             // something gave: perhaps there is a way now
             lastBlow = Act.NONE;
             way.freed();
             if (q.at.y - pos.y < 8) { q.beyond = 0; become(Plan.HUNT); return; }
         } else if (lastBlow == Act.SMASH && since > 4 && blows.rest > 0 && blows.broke == 0) {
-            stage++;
+            if (++stage >= 2) q.firm = at;
             lastBlow = Act.NONE;
         }
         Vec3 under = new Vec3(at.x, Math.min(at.y - 1, pos.y + 8), at.z);
@@ -636,22 +666,95 @@ final class DragonMind {
         since = 5;
     }
 
+    /** Someone is down where it cannot follow: it looks in over the rim for a while, then waits for them out of sight. */
+    private void rim(Quarry q, double flat) {
+        if (stage == 0) {
+            way.go(q.at, 5.5, 50, 50, 1, true);
+            if (!way.arrived() && !way.spent() && since < 220) return;
+            stage = 1;
+            since = 0;
+            return;
+        }
+        way.hold(q.at);
+        if (flat < 10) dragon.act(Act.PEER);
+        if (since < 90) return;
+        q.beyond = 0;
+        if (++q.balked >= TRIES) { giveUp(q); return; }
+        house.den = q.at;
+        become(Plan.FEIGN);
+    }
+
+    /** One more try at someone came to nothing: out of their sight, or, when it has been often enough, away from there. */
+    private void balk(Quarry q) {
+        q.beyond = 0;
+        if (++q.balked >= TRIES) giveUp(q);
+        else become(Plan.COVER);
+    }
+
+    /** It leaves them where they are, and for a good while does not mind them while they keep off. Later it may try once more. */
+    private void giveUp(Quarry q) {
+        q.balked = TRIES - 1;
+        q.beyond = 0;
+        q.anger = 0.6;
+        shunned = q;
+        shunUntil = now() + 900;
+        if (prey == q) prey = null;
+        if (dragon.mood() != Mood.HURT) dragon.mood(Mood.WARY);
+        become(Plan.LEAVE);
+    }
+
+    /** Whether whoever it has left alone would see it there. */
+    private boolean watched(Vec3 at) {
+        return shunned != null && now() < shunUntil && senses.sees(shunned.at.add(0, 1.6, 0), at.add(0, 5, 0));
+    }
+
+    private static double flat(Vec3 a, Vec3 b) {
+        return Math.hypot(a.x - b.x, a.z - b.z);
+    }
+
+    private void leave() {
+        if (shunned == null) { rest(60); return; }
+        if (to == null) {
+            Vec3 pos = dragon.position();
+            List<Vec3> spots = way.spots(pos, 6, 40, 48);
+            if (spots == null) return;
+            // out of sight at best; else away from them or along, but not back past them, nor to the foot of where they stand
+            spots.removeIf(s -> !dragon.within(s) || flat(s, shunned.at) < 14 && flat(s, shunned.at) < flat(pos, shunned.at) + 4
+                    || watched(s) && s.distanceTo(shunned.at) < pos.distanceTo(shunned.at) - 3);
+            if (spots.isEmpty()) spots.add(pos);
+            double[] worth = spots.stream().mapToDouble(s -> s.distanceTo(shunned.at) + (watched(s) ? 0 : 30)).toArray();
+            int best = 0;
+            for (int i = 1; i < worth.length; i++) if (worth[i] > worth[best]) best = i;
+            to = spots.get(best);
+            wait = 160 + random().nextInt(160);
+        }
+        if (stage == 0) {
+            way.go(to, 2, 4, 4, 1.1, true);
+            dragon.gaze(null);
+            if (way.arrived() || way.spent() || since > 400) { stage = 1; since = 0; }
+            return;
+        }
+        way.hold(shunned.at);
+        glance();
+        if (since > wait) become(Plan.PATROL);
+    }
+
     private void cover() {
         Quarry q = prey;
         if (q == null) { rest(60); return; }
-        Vec3 eye = q.at.add(0, 1.6, 0);
         if (to == null) {
-            List<Vec3> spots = way.spots(dragon.position(), 5, 28, 80);
-            spots.removeIf(s -> !dragon.within(s) || senses.sees(eye, s.add(0, 5, 0)) || senses.sees(eye, s.add(0, 2, 0)));
+            Vec3 eye = q.at.add(0, 1.6, 0), pos = dragon.position();
+            List<Vec3> spots = way.spots(pos, 5, 30, 48);
+            if (spots == null) return;
+            spots.removeIf(s -> !dragon.within(s));
+            List<Vec3> hidden = new ArrayList<>(spots);
+            // right under someone up there is no cover: they need only lean out
+            hidden.removeIf(s -> eye.y > pos.y + 6 && flat(s, eye) < 9 || senses.sees(eye, s.add(0, 5, 0)) || senses.sees(eye, s.add(0, 2, 0)));
             // near at hand, but round another side of them each time
-            Vec3 from = dragon.position().subtract(q.at).multiply(1, 0, 1).normalize();
-            spots.sort(Comparator.comparingDouble(s -> s.distanceTo(dragon.position()) + 6 * s.subtract(q.at).multiply(1, 0, 1).normalize().dot(from)));
-            if (!spots.isEmpty()) to = spots.getFirst();
-            else {
-                // nowhere to hide: away from them, out of the reach of their arrows
-                Vec3 far = dragon.position().add(from.scale(24));
-                to = dragon.within(far) ? far : dragon.guard();
-            }
+            Vec3 from = pos.subtract(q.at).multiply(1, 0, 1).normalize();
+            to = hidden.stream().min(Comparator.comparingDouble(s -> s.distanceTo(pos) + 6 * s.subtract(q.at).multiply(1, 0, 1).normalize().dot(from)))
+                    // nowhere to hide: as far from them as it can get
+                    .orElseGet(() -> spots.stream().max(Comparator.comparingDouble(s -> s.distanceTo(q.at))).orElse(pos));
             wait = 50 + random().nextInt(90);
         }
         if (stage == 0) {
@@ -662,32 +765,32 @@ final class DragonMind {
         }
         way.hold(q.at);
         dragon.gaze(q.at);
-        if (now() - hurtAt < 5 && since > 5) { become(Plan.COVER); return; }
-        boolean near = q.seen && q.at.distanceTo(dragon.position()) < 11 && Math.abs(q.at.y - dragon.getY()) < 8;
-        if (since < wait && !near) return;
+        if (since < wait) return;
         q.beyond = 0;
-        if (near || ++q.balked < 3) { become(Plan.HUNT); return; }
-        // three times in vain: it leaves them there, and does not mind them while they keep off
-        q.balked = 1;
-        q.anger = 0;
-        shunned = q;
-        shunUntil = now() + 900;
-        prey = null;
-        dragon.mood(Mood.WARY);
-        become(Plan.PATROL);
-        to = dragon.guard();
+        become(Plan.HUNT);
     }
 
     private void startSearch() {
-        trail.clear();
-        Quarry q = prey;
-        Vec3 last = q != null ? q.at : to != null ? to : dragon.position();
-        Vec3 way = q != null ? q.speed.multiply(1, 0, 1) : Vec3.ZERO;
+        startSearch(prey != null ? prey.at : to != null ? to : dragon.position());
+    }
+
+    /** Outward from a place, first the way they went when that is known. */
+    private void startSearch(Vec3 about) {
         become(Plan.SEARCH);
-        // outward from where they were: first the way they went, then round about, nearest first
-        List<Vec3> spots = this.way.spots(last, 5, 26, 20);
+        trail.clear();
+        lookRound = about;
+        wait = 900;
+    }
+
+    /** Where to search, once it has looked about: nearest first, rather on the side they went to. Whether that is settled. */
+    private boolean trailed() {
+        if (lookRound == null) return true;
+        Vec3 last = lookRound, run = prey == null ? Vec3.ZERO : prey.speed.multiply(1, 0, 1);
+        List<Vec3> spots = way.spots(last, 5, 26, 20);
+        if (spots == null) return false;
+        lookRound = null;
         spots.removeIf(s -> !dragon.within(s));
-        Vec3 head = way.length() > 0.05 ? way.normalize() : Vec3.ZERO;
+        Vec3 head = run.length() > 0.05 ? run.normalize() : Vec3.ZERO;
         spots.sort(Comparator.comparingDouble(s -> s.distanceTo(last) - 14 * s.subtract(last).normalize().dot(head)));
         Vec3 before = last;
         for (Vec3 s : spots) {
@@ -695,10 +798,11 @@ final class DragonMind {
             trail.add(s);
             before = s;
         }
-        wait = 900;
+        return true;
     }
 
     private void search() {
+        if (!trailed()) return;
         if (since > wait || trail.isEmpty() && to == null) {
             // it lets them go, slowly
             prey = null;
@@ -723,7 +827,8 @@ final class DragonMind {
     private void withdraw() {
         if (to == null) {
             Vec3 pos = dragon.position();
-            List<Vec3> spots = way.spots(pos, 12, 34, 110);
+            List<Vec3> spots = way.spots(pos, 12, 34, 60);
+            if (spots == null) return;
             spots.removeIf(s -> !dragon.within(s));
             Vec3 foe = prey == null ? pos : prey.at;
             spots.sort(Comparator.comparingDouble(s -> -(s.y - pos.y) - 0.6 * Math.min(24, s.distanceTo(foe)) - (senses.sees(foe.add(0, 1.6, 0), s.add(0, 4, 0)) ? 0 : 9)));
@@ -833,22 +938,39 @@ final class DragonMind {
     void hurt(DamageSource source, float amount) {
         hurtAt = now();
         drowsy = 0;
-        Entity by = source.getEntity();
         Vec3 from = source.getSourcePosition();
-        // what hurt it where it stood, with nobody by, it keeps away from
-        if (by == null || source.getDirectEntity() != by && by.distanceToSqr(dragon) > 100 && !(source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile)) {
-            Vec3 at = from != null && by == null ? from : dragon.position();
-            if (dreads.stream().noneMatch(d -> d.at.distanceTo(at) < 3)) dreads.add(new Dread(at, now() + 6000));
-            if (dreads.size() > 24) dreads.removeFirst();
-        }
-        LivingEntity who = by instanceof LivingEntity e && e != dragon ? e : null;
+        LivingEntity who = source.getEntity() instanceof LivingEntity e && e != dragon ? e : null;
         boolean slept = dragon.asleep();
         if (slept) wake(null);
-        senses.struck(who, from, amount);
-        if (who == null || !senses.minds(who)) return;
-        Quarry q = senses.quarries.get(who.getUUID());
-        if (q == null) return;
-        if (prey == null) {
+        Quarry q = senses.struck(who, source.getDirectEntity(), from, amount);
+        if (q == null) {
+            // what hurt it where it stood, with nobody by, it keeps away from
+            Vec3 at = who == null && from != null ? from : dragon.position();
+            if (dreads.stream().noneMatch(d -> d.at.distanceTo(at) < 3)) dreads.add(new Dread(at, now() + 6000));
+            if (dreads.size() > 24) dreads.removeFirst();
+            if (prey == null && !slept && (plan == Plan.REST || plan == Plan.PATROL && who != null || plan == Plan.LOOK && who != null)) {
+                // it does not lie there and wonder: off that spot, and to see who it was
+                if (dragon.mood() == Mood.CALM) dragon.mood(Mood.WARY);
+                startSearch(at);
+                senses.drop();
+            }
+            if (plan == Plan.COVER && prey != null) foiled(prey);
+            return;
+        }
+        boolean touch = who.distanceTo(dragon) < 7;
+        if (plan == Plan.WITHDRAW) { if (prey == null) prey = q; return; }
+        // someone at its flank while it is after, or on its way from, another
+        if (touch && q != prey && (prey == null || !handy(prey)) || touch && (plan == Plan.COVER || plan == Plan.LEAVE)) {
+            prey = q;
+            q.beyond = 0;
+            if (dragon.mood() != Mood.HURT) dragon.mood(Mood.HUNTING);
+            if (plan != Plan.HUNT) become(Plan.HUNT);
+        }
+        else if (q == shunned && now() < shunUntil) {
+            // still in their sight: it goes on, it does not come back for more
+            if (prey == null && (plan != Plan.LEAVE || stage == 1)) become(Plan.LEAVE);
+        }
+        else if (prey == null) {
             prey = q;
             q.beyond = 0;
             if (dragon.mood() != Mood.HURT) dragon.mood(Mood.HUNTING);
@@ -856,15 +978,28 @@ final class DragonMind {
         }
         else if (q == prey && (plan == Plan.SEARCH || plan == Plan.FEIGN)) become(Plan.HUNT);
         // shot at while it waits or while they are out of reach: it does not stand there
-        else if (plan == Plan.COVER && stage == 1) become(Plan.COVER);
+        else if (plan == Plan.COVER) foiled(prey);
         else if (q == prey && q.beyond > 8 && plan == Plan.HUNT) become(Plan.PERCH);
+    }
+
+    /** Struck where it meant to be safe, or long on the way there. */
+    private void foiled(Quarry q) {
+        if (stage == 1 || since > 100) balk(q);
+    }
+
+    void show(LivingEntity e) {
+        prey = senses.quarries.computeIfAbsent(e.getUUID(), Quarry::new);
+        prey.at = e.position();
+        prey.feltAt = now();
+        dragon.mood(Mood.HUNTING);
+        become(Plan.HUNT);
     }
 
     /** All it was after is gone from its mind. */
     void forget() {
         senses.quarries.clear();
         senses.drop();
-        prey = null;
+        prey = shunned = null;
         if (dragon.asleep()) return;
         dragon.mood(Mood.CALM);
         rest(60);

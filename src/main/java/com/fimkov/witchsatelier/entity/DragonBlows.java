@@ -30,12 +30,14 @@ final class DragonBlows {
 
     private final LabyrinthDragonEntity dragon;
     private Act blow;
-    private boolean left, judged, hitMark;
+    /** {@code aims}: it falls where it is meant to, and not on whatever its swing passes. */
+    private boolean left, judged, hitMark, aims;
     private DragonSenses.Quarry mark;
     private Vec3 aim = Vec3.ZERO;
     /** Outside a window it claws into: the blow is felt from there. */
     private Vec3 through;
-    private boolean roof;
+    /** A blow at a place and not at someone: the aim does not follow them. */
+    private boolean roof, fixed;
     private double lead;
     private final Set<Integer> struck = new HashSet<>();
     /** Ticks until it may strike again. */
@@ -54,14 +56,28 @@ final class DragonBlows {
         this.mark = mark;
         this.aim = aim;
         through = null;
-        roof = false;
+        roof = fixed = false;
         judged = hitMark = false;
         broke = 0;
+        aims = act == Act.SNAP || act == Act.SMASH;
         struck.clear();
         // it does not always lead by the same: someone who keeps turning back is caught by the blow that does not lead
         lead = mark != null && mark.dodged(act) > 0 && dragon.getRandom().nextBoolean() ? 0.15 : 0.75 + dragon.getRandom().nextDouble() * 0.35;
-        dragon.gaze(aim);
+        dragon.gaze(held());
         dragon.act(act, left);
+    }
+
+    /** Where the blow would fall as it stands now: neither neck nor feet reach round behind it, whatever they are meant for. */
+    private Vec3 held() {
+        if (blow == Act.SNAP) {
+            Vec3 from = from();
+            return from.add(DragonBody.turned(DragonBody.before(DragonBody.own(aim.subtract(from), dragon.getYRot()), DragonBody.SNAP_SIDE), dragon.getYRot()));
+        }
+        if (blow != Act.SMASH) return aim;
+        Vec3 feet = dragon.position(), own = DragonBody.own(aim.subtract(feet), dragon.getYRot());
+        // what is under its own feet it can always stamp through
+        if (roof && Math.hypot(own.x, own.z) < 2.5) return aim;
+        return feet.add(DragonBody.turned(DragonBody.before(own, DragonBody.SMASH_SIDE), dragon.getYRot()));
     }
 
     /** A claw put in at an opening, felt from {@code outside} of it. */
@@ -76,6 +92,7 @@ final class DragonBlows {
         begin(Act.SMASH, false, null, at);
         this.mark = mark;
         this.roof = roof;
+        fixed = true;
     }
 
     boolean striking() {
@@ -95,12 +112,13 @@ final class DragonBlows {
             return;
         }
         int t = dragon.actTick();
-        boolean follows = mark != null && mark.seen && through == null && !roof && blow != Act.TAIL;
+        boolean follows = mark != null && mark.seen && through == null && !fixed && blow != Act.TAIL;
         if (follows && t < blow.hit - FIXED) {
-            aim = mark.at.add(0, mark.tall * 0.5, 0).add(mark.speed.scale((blow.hit - t) * lead));
-            dragon.gaze(aim);
+            aim = mark.ahead(dragon.position(), (blow.hit - t) * lead).add(0, mark.tall * 0.5, 0);
+            if (blow == Act.CLAW) dragon.gaze(aim);
         }
         if (blow != Act.TAIL && t < blow.hit - FIXED) dragon.way.turn(aim, blow == Act.SNAP ? 5 : 4);
+        if (aims && t <= blow.hit) dragon.gaze(held());
         ServerLevel level = (ServerLevel) dragon.level();
         switch (blow) {
             case SNAP -> { if (t == blow.hit) snap(level); }
@@ -117,7 +135,11 @@ final class DragonBlows {
     private void judge() {
         if (judged) return;
         judged = true;
-        if (mark != null) mark.felt(blow, hitMark);
+        if (mark == null) return;
+        mark.felt(blow, hitMark);
+        LivingEntity e = dragon.mind.senses.body(mark);
+        if (hitMark || broke > 0) mark.vain = 0;
+        else if (e != null && !clear((ServerLevel) dragon.level(), from(), e)) mark.vain++;
     }
 
     private void end() {
@@ -137,7 +159,7 @@ final class DragonBlows {
     // ------------------------------------------------------------------------------------------------ the four
 
     private void snap(ServerLevel level) {
-        Vec3 from = from(), way = aim.subtract(from);
+        Vec3 from = from(), way = held().subtract(from);
         if (way.length() > DragonBody.REACH) way = way.normalize().scale(DragonBody.REACH);
         Vec3 to = from.add(way);
         HitResult wall = clip(level, from, to);
@@ -188,13 +210,16 @@ final class DragonBlows {
 
     private void smash(ServerLevel level) {
         Vec3 feet = dragon.position(), from = feet.add(0, 4.5, 0);
-        Vec3 flat = aim.subtract(feet).multiply(1, 0, 1);
-        Vec3 at = flat.length() > 8.5 ? feet.add(flat.normalize().scale(8.5)).add(0, aim.y - feet.y, 0) : aim;
+        Vec3 to = held(), flat = to.subtract(feet).multiply(1, 0, 1);
+        // reared up it reaches so high and no higher, and a blow down a shaft ends at its rim
+        double deep = Mth.clamp(to.y, feet.y - (roof ? 8 : 2.5), feet.y + 10);
+        Vec3 at = flat.length() > 8.5 ? feet.add(flat.normalize().scale(8.5)).add(0, deep - feet.y, 0) : new Vec3(to.x, deep, to.z);
         double lowest = roof ? at.y - 3.4 : feet.y - 0.01;
         // where the feet come down only counts if they get there: not behind a wall
         Vec3 down = new Vec3(at.x, Math.max(at.y, feet.y) + 1.2, at.z);
         boolean lands = clip(level, from, down).getType() == HitResult.Type.MISS;
         for (LivingEntity e : near(level, new AABB(at, at).inflate(5, 3, 5))) {
+            if (!roof && e.getY() + e.getBbHeight() < feet.y - 3) continue;
             double d = e.position().distanceTo(new Vec3(at.x, Mth.clamp(e.getY(), at.y - 2, at.y + 2), at.z));
             if (d > 4.8 || d > 3 && !e.onGround() || !(lands && clear(level, down, e)) && !clear(level, from, e)) continue;
             Vec3 out = e.position().subtract(at).multiply(1, 0, 1);
@@ -204,12 +229,12 @@ final class DragonBlows {
         dust(level, at);
     }
 
-    /** It has come down from a leap or a fall: whoever is under it or close by feels it, and what holds only an edge of it gives way. */
-    void landing(Vec3 from) {
+    /** It has come down from a leap or a fall; when {@code heavy}, whoever is under it or close by feels it, and what holds only an edge of it gives way. */
+    void landing(boolean heavy) {
         ServerLevel level = (ServerLevel) dragon.level();
         Vec3 feet = dragon.position();
         struck.clear();
-        if (from != null && from.distanceTo(feet) > 5 && dragon.mood() != LabyrinthDragonEntity.Mood.CALM) {
+        if (heavy && dragon.mood() != LabyrinthDragonEntity.Mood.CALM) {
             DragonSenses.Quarry was = mark;
             for (LivingEntity e : near(level, dragon.getBoundingBox().inflate(1.8, 0.5, 1.8))) {
                 Vec3 out = e.position().subtract(feet).multiply(1, 0, 1);
@@ -235,7 +260,7 @@ final class DragonBlows {
     private void dust(ServerLevel level, Vec3 at) {
         net.minecraft.core.BlockPos p = net.minecraft.core.BlockPos.containing(at.x, at.y - 0.5, at.z);
         BlockState s = level.getBlockState(p);
-        if (!s.isAir()) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, s), at.x, at.y + 0.2, at.z, 60, 1.8, 0.2, 1.8, 0.2);
+        if (!s.isAir() && s.getFluidState().isEmpty()) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, s), at.x, at.y + 0.2, at.z, 60, 1.8, 0.2, 1.8, 0.2);
     }
 
     // ------------------------------------------------------------------------------------------------ what a blow does

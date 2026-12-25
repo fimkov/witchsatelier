@@ -71,6 +71,15 @@ public final class DragonBody {
         return turned(world, -yaw);
     }
 
+    /** How far to either side of straight ahead the neck strikes, and how far the raised forefeet come down, in degrees. */
+    public static final float SNAP_SIDE = 60, SMASH_SIDE = 45;
+
+    /** A point of the body's own frame brought round to at most {@code most} degrees off straight ahead, as far away as before. */
+    public static Vec3 before(Vec3 own, float most) {
+        double at = Math.atan2(own.x, own.z), to = Mth.clamp(at, -most * Mth.DEG_TO_RAD, most * Mth.DEG_TO_RAD), flat = Math.hypot(own.x, own.z);
+        return at == to ? own : new Vec3(Math.sin(to) * flat, own.y, Math.cos(to) * flat);
+    }
+
     /** One tick of the tail trailing after the hips: each link turns after the one before it. {@code tail} holds the yaw of each. */
     public static void follow(float[] tail, float yaw) {
         float before = yaw;
@@ -117,6 +126,7 @@ public final class DragonBody {
 
         Vec3 from = new Vec3(0, 5.6 + 2.2 * rear - 3 * down, 2.9 - rear);
         Vec3 gaze = look == null ? null : own(look, yaw).subtract(from);
+        if (gaze != null && act == Act.SNAP) gaze = before(gaze, SNAP_SIDE);
         // the head at rest, turned to what it looks at as far as the neck allows
         Vec3 head = new Vec3(0, HEAD_Y, HEAD_Z);
         if (gaze != null) {

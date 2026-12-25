@@ -53,6 +53,21 @@ public final class DragonProbe {
         return q == null ? 0 : q.dodged(blow);
     }
 
+    /** Whether it means to be going somewhere now, and nothing it does keeps it from that. */
+    public static boolean walking(LabyrinthDragonEntity d) {
+        return d.mind.way.going() && !d.mind.way.leaping() && !d.busy() && !d.asleep();
+    }
+
+    /** As if it had just had them in sight there. */
+    public static void show(LabyrinthDragonEntity d, LivingEntity e) {
+        d.mind.show(e);
+    }
+
+    /** What it was at in the longest tick since {@link #cost} was last asked. */
+    public static String dearest(LabyrinthDragonEntity d) {
+        return d.mind.dearest;
+    }
+
     /** Milliseconds a tick of thinking took on the average, and the longest; then counts anew. */
     public static double[] cost(LabyrinthDragonEntity d) {
         DragonMind m = d.mind;
