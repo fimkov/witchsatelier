@@ -48,5 +48,9 @@ config="${mod_id}.create.mixins.json"
 requiredMods=["create"]
 
 [[mixins]]
+config="${mod_id}.distanthorizons.mixins.json"
+requiredMods=["distanthorizons"]
+
+[[mixins]]
 config="${mod_id}.simulated.mixins.json"
 requiredMods=["simulated"]

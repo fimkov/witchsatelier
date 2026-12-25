@@ -64,7 +64,8 @@ public final class ModNetwork {
         // 7: an unanswered Stranger offer can close without being counted as a permanent refusal.
         // 9: no Stranger offers any more (the book is handed over in the scene); creative glyph stamps; the pen-maker's table.
         // 11: a crossing can be asked for ahead of time, and a refusal says whom it is for.
-        PayloadRegistrar r = event.registrar("11");
+        // 12: the labyrinth's shafts of light.
+        PayloadRegistrar r = event.registrar("12");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());
@@ -168,6 +169,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.DrawingPose.TYPE, Payloads.DrawingPose.CODEC, (p, ctx) -> { if (client != null) client.drawingPose(p); });
         r.playToClient(Payloads.Techniques.TYPE, Payloads.Techniques.CODEC, (p, ctx) -> { if (client != null) client.techniques(p); });
         r.playToClient(Payloads.StarShower.TYPE, Payloads.StarShower.CODEC, (p, ctx) -> com.fimkov.witchsatelier.world.PassageStars.toClient(p));
+        r.playToClient(Payloads.LabyrinthLight.TYPE, Payloads.LabyrinthLight.CODEC, (p, ctx) -> com.fimkov.witchsatelier.world.labyrinth.Labyrinths.toClient(p));
         r.playToClient(Payloads.WindowwaySync.TYPE, Payloads.WindowwaySync.CODEC, (p, ctx) -> { if (client != null) client.windowways(p); });
         r.playToClient(Payloads.WindowwayLink.TYPE, Payloads.WindowwayLink.CODEC, (p, ctx) -> { if (client != null) client.windowwayLink(p); });
         r.playToClient(Payloads.WindowwayRefuse.TYPE, Payloads.WindowwayRefuse.CODEC, (p, ctx) -> { if (client != null) client.windowwayRefuse(p); });

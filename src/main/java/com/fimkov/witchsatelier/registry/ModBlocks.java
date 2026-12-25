@@ -141,5 +141,17 @@ public final class ModBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.CloudBlockEntity>> CLOUD_BE =
             BLOCK_ENTITIES.register("cloud", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.CloudBlockEntity::new, CLOUD.get()).build(null));
 
+    /** The rock the labyrinth's city lies in: looks like the stone beside it, cannot be broken or had. */
+    public static final DeferredBlock<net.minecraft.world.level.block.Block> LABYRINTH_ROCK = BLOCKS.registerSimpleBlock("labyrinth_rock", labyrinth(Blocks.STONE)),
+            LABYRINTH_DEEP_ROCK = BLOCKS.registerSimpleBlock("labyrinth_deep_rock", labyrinth(Blocks.DEEPSLATE)),
+            LABYRINTH_GLEAM = BLOCKS.registerBlock("labyrinth_gleam", com.fimkov.witchsatelier.block.LabyrinthVaultBlock::new, labyrinth(Blocks.SEA_LANTERN).lightLevel(s -> 15));
+    public static final DeferredBlock<com.fimkov.witchsatelier.block.LabyrinthVaultBlock> LABYRINTH_VAULT = BLOCKS.registerBlock("labyrinth_vault",
+            com.fimkov.witchsatelier.block.LabyrinthVaultBlock::new, labyrinth(Blocks.STONE));
+
+    private static BlockBehaviour.Properties labyrinth(net.minecraft.world.level.block.Block like) {
+        return BlockBehaviour.Properties.of().mapColor(like.defaultMapColor()).sound(like.defaultBlockState().getSoundType())
+                .strength(-1f, 3600000f).noLootTable().pushReaction(PushReaction.BLOCK).isValidSpawn((s, l, p, e) -> false);
+    }
+
     private ModBlocks() {}
 }

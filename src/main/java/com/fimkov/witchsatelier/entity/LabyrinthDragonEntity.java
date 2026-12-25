@@ -450,6 +450,13 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         entityData.set(FAR_SEEN, on);
     }
 
+    /** Only those in the same labyrinth see it: the next one lies in the same world, far beyond the rock. */
+    @Override
+    public boolean broadcastToPlayer(net.minecraft.server.level.ServerPlayer player) {
+        return super.broadcastToPlayer(player) && (level().dimension() != LABYRINTH
+                || com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell.at(getX(), getZ()).equals(com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell.at(player.getX(), player.getZ())));
+    }
+
     /** On a client that has not the ground under it loaded it moves all the same. */
     @Override
     public boolean isAlwaysTicking() {

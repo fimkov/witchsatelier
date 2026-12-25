@@ -1,0 +1,7 @@
+{
+  "type": "witchsatelier:labyrinth",
+  "generator": {
+    "type": "witchsatelier:labyrinth",
+    "biome": "witchsatelier:labyrinth"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.fimkov.witchsatelier.mixin.distanthorizons",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": [
+    "IgnoredDimensionMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

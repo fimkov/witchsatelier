@@ -55,6 +55,7 @@ public final class WitchsAtelier {
         WitchAttire.MATERIALS.register(modBus);
         ModEntities.ENTITIES.register(modBus);
         ModFeatures.FEATURES.register(modBus);
+        com.fimkov.witchsatelier.world.labyrinth.Labyrinths.register(modBus, NeoForge.EVENT_BUS);
         ModStructures.TYPES.register(modBus);
         ModStructures.PIECES.register(modBus);
         MagicTrigger.TRIGGERS.register(modBus);

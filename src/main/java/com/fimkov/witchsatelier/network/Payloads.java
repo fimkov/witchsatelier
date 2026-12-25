@@ -588,6 +588,27 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** The shafts of light in the labyrinth the receiver is in: where each comes down, where it comes from, how broad it is there and how strong. */
+    public record LabyrinthLight(List<float[]> shafts) implements CustomPacketPayload {
+        public static final Type<LabyrinthLight> TYPE = typeOf("labyrinth_light");
+        public static final StreamCodec<ByteBuf, LabyrinthLight> CODEC = StreamCodec.of((buf, f) -> {
+            buf.writeByte(f.shafts.size());
+            for (float[] s : f.shafts) for (int i = 0; i < 9; i++) buf.writeFloat(s[i]);
+        }, buf -> {
+            int n = buf.readUnsignedByte();
+            List<float[]> out = new java.util.ArrayList<>(n);
+            for (int k = 0; k < n; k++) {
+                float[] s = new float[9];
+                for (int i = 0; i < 9; i++) s[i] = buf.readFloat();
+                out.add(s);
+            }
+            return new LabyrinthLight(out);
+        });
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     /** Every window of the receiver's dimension, and the far ends of those that look somewhere she cannot see. */
     public record WindowwaySync(List<PortalFrame> frames, List<FarFrame> far) implements CustomPacketPayload {
         public static final Type<WindowwaySync> TYPE = typeOf("windowway_sync");

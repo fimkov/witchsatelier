@@ -76,4 +76,11 @@ public final class DragonProbe {
         m.ticks = 0;
         return out;
     }
+
+    /** Whether it would find a way on its own feet or by leaps between two places over loaded ground; the way's length, or -1. */
+    public static double way(ServerLevel level, Vec3 from, Vec3 to) {
+        DragonSearch s = new DragonSearch(level, new DragonGround(), from, to, 3, 3, 3, false, v -> 0);
+        while (!s.done) s.run(50_000_000);
+        return s.reached ? s.length() : -1;
+    }
 }

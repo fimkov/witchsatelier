@@ -1,0 +1,208 @@
+package com.fimkov.witchsatelier.client.dev;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
+import com.fimkov.witchsatelier.registry.ModEntities;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan.Spot;
+import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
+import com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The labyrinth's city ({@code labyrinth_*}): stills from places its plan names, and one flight over and through it
+ * ({@code film_labyrinth_flight}). The first number of a still is the labyrinth it is taken in.
+ */
+final class LabyrinthShots {
+    private LabyrinthShots() {}
+
+    private record View(Vec3 eye, Vec3 at) {}
+
+    private interface Pick { View of(LabyrinthPlan p); }
+
+    private static LabyrinthDragonEntity dragon;
+    private static List<Vec3> path = List.of(), looks = List.of();
+
+    private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
+
+    static boolean owns(VisualCheck.Shot s) {
+        return s.name().contains("labyrinth_");
+    }
+
+    static List<VisualCheck.Shot> shots() {
+        List<VisualCheck.Shot> out = new ArrayList<>();
+        for (int c = 0; c < 3; c++) {
+            int cell = c;
+            // from a high roof over the city
+            still(out, cell, "over", p -> new View(new Vec3(p.tower[0] + 8, p.face.y() + 23, p.tower[1] + 7), new Vec3(144, 44, 144)));
+            still(out, cell, "corner", p -> new View(new Vec3(34, 104, 34), new Vec3(150, 46, 150)));
+            still(out, cell, "high", p -> new View(new Vec3(250, 118, 40), new Vec3(130, 44, 150)));
+            still(out, cell, "court", p -> new View(at(p.bed).add(-17, 2.6, -17), at(p.bed).add(8, 7, 8)));
+            still(out, cell, "face", p -> new View(new Vec3(p.face.x() + 0.5 + DX[p.face.side()] * 21 + DZ[p.face.side()] * 7, p.face.y() + 2, p.face.z() + 0.5 + DZ[p.face.side()] * 21 + DX[p.face.side()] * 7), new Vec3(p.face.x() + 0.5, p.face.y(), p.face.z() + 0.5)));
+            still(out, cell, "gate", p -> { var g = p.gates.get(cell % 4); return new View(new Vec3(g.x() + 0.5 + DX[g.side()] * 27 + DZ[g.side()] * 3, g.y() + 2, g.z() + 0.5 + DZ[g.side()] * 27 + DX[g.side()] * 3), new Vec3(g.x() + 0.5, g.y() + 9, g.z() + 0.5)); });
+            for (int s = 0; s < 5; s++) {
+                int n = s;
+                still(out, cell, "street" + s, p -> street(p, n));
+            }
+            for (var scene : LabyrinthPlan.Scene.values()) still(out, cell, "food_" + scene.name().toLowerCase(java.util.Locale.ROOT), p -> food(p, scene));
+            still(out, cell, "arrival", p -> room(p, p.arrivals.get(0)));
+        }
+        still(out, 0, "dragon", p -> new View(at(p.bed).add(-26, 14, -20), at(p.bed).add(2, 4, 2)));
+        out.add(new VisualCheck.Shot("film_labyrinth_flight", 700, l -> flight(l, 0), Vec3.ZERO, 0, 0, false, 900, (l, t) -> {}));
+        return out;
+    }
+
+    private static Vec3 at(Spot s) {
+        return new Vec3(s.x() + 0.5, s.y(), s.z() + 0.5);
+    }
+
+    /** Down one of the main streets from its end, at a person's height. */
+    private static View street(LabyrinthPlan p, int n) {
+        List<Spot> road = p.streets.get(n * 3 % p.streets.size());
+        Spot best = road.get(0), to = road.get(1);
+        double most = 0;
+        for (int i = 0; i + 1 < road.size(); i++) {
+            double d = at(road.get(i)).distanceTo(at(road.get(i + 1)));
+            if (d > most) { most = d; best = road.get(i); to = road.get(i + 1); }
+        }
+        return new View(at(best).add(1.5, 1.7, 1.5), at(to).add(0, 5, 0));
+    }
+
+    private static View food(LabyrinthPlan p, LabyrinthPlan.Scene scene) {
+        for (var f : p.food) if (f.scene() == scene) {
+            Vec3 mid = Vec3.ZERO;
+            int n = 0;
+            for (var h : p.held) if (Math.abs(h.x() - f.at().x()) + Math.abs(h.z() - f.at().z()) < 6 && Math.abs(h.y() - f.at().y()) < 5) { mid = mid.add(h.x() + 0.5, h.y() + 0.5, h.z() + 0.5); n++; }
+            for (var h : p.laid) if (Math.abs(h.x() - f.at().x()) + Math.abs(h.z() - f.at().z()) < 6 && Math.abs(h.y() - f.at().y()) < 5) { mid = mid.add(h.x() + 0.5, h.y(), h.z() + 0.5); n++; }
+            Vec3 eye = at(f.at()).add(0, 1.62, 0);
+            return new View(eye, n == 0 ? eye.add(2, -1.5, 2) : mid.scale(1.0 / n));
+        }
+        return new View(new Vec3(144, 90, 144), new Vec3(144, 40, 150));
+    }
+
+    private static View room(LabyrinthPlan p, Spot s) {
+        return new View(at(s).add(0, 1.62, 0), new Vec3((s.x() / 4) * 4 + 6, s.y() + 1, s.z() + 5));
+    }
+
+    private static void still(List<VisualCheck.Shot> out, int cell, String name, Pick pick) {
+        out.add(new VisualCheck.Shot("labyrinth_" + cell + "_" + name, 330, l -> {
+            ServerLevel lab = l.getServer().getLevel(LabyrinthDragonEntity.LABYRINTH);
+            Cell c = new Cell(cell, 0);
+            LabyrinthPlan plan = Labyrinths.plan(lab, c);
+            View v = pick.of(plan);
+            Vec3 corner = Vec3.atLowerCornerOf(c.corner());
+            place(l, lab, corner.add(v.eye), corner.add(v.at));
+            if (dragon != null) { dragon.discard(); dragon = null; }
+            if (name.equals("dragon")) wake(lab, plan, corner);
+        }, Vec3.ZERO, 0, 0, false));
+    }
+
+    private static void wake(ServerLevel lab, LabyrinthPlan plan, Vec3 corner) {
+        lab.setChunkForced((int) (corner.x + plan.bed.x()) >> 4, (int) (corner.z + plan.bed.z()) >> 4, true);
+        dragon = ModEntities.LABYRINTH_DRAGON.get().create(lab);
+        Vec3 bed = corner.add(at(plan.bed));
+        dragon.moveTo(bed.x, bed.y, bed.z, 40, 0);
+        dragon.setYBodyRot(40);
+        dragon.setYHeadRot(40);
+        dragon.guard(net.minecraft.core.BlockPos.containing(bed), 24);
+        dragon.setPersistenceRequired();
+        dragon.puppet = true;
+        lab.addFreshEntity(dragon);
+    }
+
+    /** The camera's player is put there; the shot itself would put her back into the overworld, so this comes a tick later. */
+    private static void place(ServerLevel l, ServerLevel lab, Vec3 eye, Vec3 to) {
+        Vec3 d = to.subtract(eye);
+        float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitch = (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> { mc.options.renderDistance().set(18); mc.options.fov().set(70); });
+        Runnable go = () -> {
+            ServerPlayer p = VisualCheck.player(l.getServer());
+            p.teleportTo(lab, eye.x, eye.y - p.getEyeHeight(), eye.z, yaw, pitch);
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+            p.setDeltaMovement(Vec3.ZERO);
+        };
+        VisualCheck.later(l, 2, go);
+        VisualCheck.later(l, 60, go);
+    }
+
+    // ------------------------------------------------------------------------------------------------ the flight
+
+    /** Along the roofs from the highest tower, down into a street and through it, out over the court and up to the spell's tower. */
+    private static void flight(ServerLevel l, int cell) {
+        ServerLevel lab = l.getServer().getLevel(LabyrinthDragonEntity.LABYRINTH);
+        Cell c = new Cell(cell, 0);
+        LabyrinthPlan p = Labyrinths.plan(lab, c);
+        Vec3 corner = Vec3.atLowerCornerOf(c.corner());
+        List<Vec3> way = new ArrayList<>(), see = new ArrayList<>();
+        way.add(corner.add(40, 112, 40));
+        way.add(corner.add(80, 92, 74));
+        // the street out of the court that is longest
+        List<Spot> road = p.streets.get(1);
+        for (List<Spot> r : p.streets.subList(1, Math.min(5, p.streets.size()))) if (at(r.get(0)).distanceTo(at(r.get(3))) > at(road.get(0)).distanceTo(at(road.get(3)))) road = r;
+        List<Spot> run = new ArrayList<>(road);
+        if (at(run.get(0)).distanceTo(at(p.bed)) < at(run.get(3)).distanceTo(at(p.bed))) java.util.Collections.reverse(run);
+        way.add(corner.add(at(run.get(0))).add(0, 26, 0));
+        for (int i = 0; i < run.size(); i++) {
+            way.add(corner.add(at(run.get(i))).add(0, 4, 0));
+            if (i + 1 < run.size()) {
+                Vec3 half = corner.add(at(run.get(i)).lerp(at(run.get(i + 1)), 0.5));
+                int y = 120;
+                while (y > 40 && lab.getBlockState(net.minecraft.core.BlockPos.containing(half.x, y - 1, half.z)).isAir()) y--;
+                if (run.get(i).x() != run.get(i + 1).x() || run.get(i).z() != run.get(i + 1).z()) way.add(new Vec3(half.x, Math.max(run.get(i).y(), run.get(i + 1).y()) + 4.5, half.z));
+            }
+        }
+        way.add(corner.add(at(p.bed)).add(0, 9, 0));
+        Vec3 face = corner.add(p.face.x() + 0.5, p.face.y(), p.face.z() + 0.5);
+        Vec3 out = new Vec3(DX[p.face.side()], 0, DZ[p.face.side()]);
+        way.add(corner.add(at(p.bed)).lerp(face, 0.5).add(0, 44, 0));
+        way.add(face.add(out.scale(34)).add(0, 12, 0));
+        way.add(face.add(out.scale(15)));
+        for (int i = 0; i < way.size(); i++) see.add(i < way.size() - 3 ? way.get(i + 1).add(0, i < 2 ? -34 : 0, 0) : face);
+        path = way;
+        looks = see;
+        place(l, lab, way.get(0), see.get(0));
+        // the whole city is made before the film begins
+        for (int x = 0; x < LabyrinthPlan.CHUNKS; x++) for (int z = 0; z < LabyrinthPlan.CHUNKS; z++) lab.setChunkForced((c.corner().getX() >> 4) + x, (c.corner().getZ() >> 4) + z, true);
+        if (dragon != null) dragon.discard();
+        wake(lab, p, corner);
+        WitchsAtelier.LOGGER.info("[visualcheck] labyrinth flight over {} points", way.size());
+    }
+
+    static void clientTick(Minecraft mc, VisualCheck.Shot now, int t) {
+        if (!now.name().startsWith("film_labyrinth") || t < 0 || path.isEmpty() || mc.player == null) return;
+        double along = 0;
+        double[] far = new double[path.size()];
+        for (int i = 1; i < far.length; i++) far[i] = along += path.get(i).distanceTo(path.get(i - 1)) * (i < 3 ? 0.6 : 1) + 2;
+        double u = t / 895.0, at = far[far.length - 1] * Mth.clamp(u * u * (3 - 2 * u) * 0.35 + u * 0.65, 0, 1);
+        int i = 0;
+        while (i < far.length - 2 && far[i + 1] < at) i++;
+        double f = Mth.clamp((at - far[i]) / Math.max(0.01, far[i + 1] - far[i]), 0, 1);
+        Vec3 eye = curve(path, i, f), to = curve(looks, i, f), d = to.subtract(eye);
+        var p = mc.player;
+        p.getAbilities().flying = true;
+        p.setDeltaMovement(Vec3.ZERO);
+        p.xo = p.xOld = p.getX(); p.yo = p.yOld = p.getY(); p.zo = p.zOld = p.getZ();
+        p.yRotO = p.getYRot(); p.xRotO = p.getXRot();
+        p.setPos(eye.x, eye.y - p.getEyeHeight(), eye.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitch = (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
+        p.setYRot(p.yRotO + Mth.wrapDegrees(yaw - p.yRotO) * (t < 3 ? 1 : 0.14f));
+        p.setXRot(p.xRotO + (Mth.clamp(pitch, -50, 60) - p.xRotO) * (t < 3 ? 1 : 0.14f));
+    }
+
+    private static Vec3 curve(List<Vec3> p, int i, double f) {
+        Vec3 a = p.get(Math.max(0, i - 1)), b = p.get(i), c = p.get(Math.min(p.size() - 1, i + 1)), d = p.get(Math.min(p.size() - 1, i + 2));
+        // rounded only a little, so that it stays within the street
+        Vec3 ta = c.subtract(a).scale(0.22), tb = d.subtract(b).scale(0.22);
+        double g = f * f, h = g * f;
+        return b.scale(2 * h - 3 * g + 1).add(ta.scale(h - 2 * g + f)).add(c.scale(-2 * h + 3 * g)).add(tb.scale(h - g));
+    }
+}
