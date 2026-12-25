@@ -110,11 +110,11 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
         return m;
     }
 
-    /** A foot comes down: the weight of it, and stone giving under the claws. */
+    /** A foot comes down: the paw, and the ground under its weight. */
     private void tread(DragonMotion.Thud t) {
         float hard = Math.min(1, 0.25f + 0.4f * t.power()), pitch = (1.06f - 0.06f * Math.min(3, t.power())) * (0.94f + 0.12f * level.random.nextFloat());
         level.playLocalSound(t.x(), t.y(), t.z(), ModSounds.DRAGON_STEP.get(), SoundSource.HOSTILE, hard, pitch, false);
-        level.playLocalSound(t.x(), t.y(), t.z(), ModSounds.DRAGON_STEP_CLAWS.get(), SoundSource.HOSTILE, hard, pitch * (0.95f + 0.1f * level.random.nextFloat()), false);
+        level.playLocalSound(t.x(), t.y(), t.z(), ModSounds.DRAGON_STEP_DEEP.get(), SoundSource.HOSTILE, hard, pitch * (0.95f + 0.1f * level.random.nextFloat()), false);
     }
 
     /** Far off in its labyrinth the fog dims it by half at most. Gives back the fog as it was, or null if it is left alone. */

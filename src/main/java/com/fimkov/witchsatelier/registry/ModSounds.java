@@ -63,7 +63,7 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_HURT_DEEP = sound("dragon_hurt_deep");
     public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_DEATH_CHEST = sound("dragon_death_chest");
     public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_DEATH_BREATH = sound("dragon_death_breath");
-    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_STEP_CLAWS = sound("dragon_step_claws");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_STEP_DEEP = sound("dragon_step_deep");
     public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_FAR = sound("dragon_far");
 
     public static final DeferredHolder<SoundEvent, SoundEvent> BAD_APPLE = sound("bad_apple");
