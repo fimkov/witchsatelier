@@ -507,8 +507,10 @@ final class City {
         }
     }
 
+    /** The wall of the quarter they climb to; the darkest stone is black in a face this great, and gives way to the terrace's. */
     private String stairStone() {
-        return map.quarter(flights.x(17, 33), flights.z(17, 33)).wall;
+        String wall = map.quarter(flights.x(17, 33), flights.z(17, 33)).wall;
+        return wall.equals("gray_concrete") ? Quarter.TERRACE : wall;
     }
 
     static double noise(int salt, double x, double z) {

@@ -408,9 +408,10 @@ final class LabyrinthShots {
         for (int up = 4; up <= 30; up += 2) for (int turn = -4; turn <= 4; turn++) {
             Vec3 one = who.add(off.yRot(turn * 0.4f).scale(Math.max(5, 12 - up * 0.2))).add(0, up, 0);
             double how = up * 1.6 + Math.abs(turn) * 1.2 + (eye == null ? 0 : one.distanceTo(eye) * 0.9);
-            if (how < least && sees(about, one.subtract(home), who.subtract(home), 0.5) && sees(about, one.subtract(home), beast.subtract(home), 4)) { least = how; want = one; }
+            if (how < least && open(one.subtract(home)) && sees(about, one.subtract(home), who.subtract(home), 0.5) && sees(about, one.subtract(home), beast.subtract(home), 4)) { least = how; want = one; }
         }
-        if (want == null) want = who.add(off.scale(5)).add(0, 30, 0);
+        // nothing shows both, the prey is under a roof: it stays where it is
+        if (want == null) want = eye != null ? eye : who.add(off.scale(5)).add(0, 30, 0);
         Vec3 to = who.lerp(beast, 0.4);
         // a cut, where gliding on would take it through a house
         boolean first = eye == null || !open(eye.lerp(want, 0.07).subtract(home));

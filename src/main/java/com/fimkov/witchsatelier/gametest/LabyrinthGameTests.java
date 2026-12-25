@@ -118,6 +118,7 @@ public final class LabyrinthGameTests {
         }
         String flaw = p.flaw();
         if (flaw != null) h.fail(at + flaw);
+        for (var held : p.held) if (p.at(held.x(), held.y(), held.z()) != CityBlocks.of(held.block())) h.fail(at + "something stands in the place of a " + held.block());
         // the dragon gets from each place of its rounds to all others in legs it can find a way over
         java.util.Set<Spot> led = new java.util.HashSet<>(List.of(p.rounds.get(0)));
         for (int was = 0; was != led.size(); ) {
@@ -239,7 +240,11 @@ public final class LabyrinthGameTests {
         }).thenExecute(() -> {
             WitchsAtelier.LOGGER.info("[labyrinth] the dragon was {} blocks from its bed after {} ticks", Math.round(farthest[0]), walker.tickCount);
             walker.discard();
-            free.run();
+            try {
+                blast(h, l, corner.offset(LabyrinthPlan.WALL - 1, 70, 144));
+            } finally {
+                free.run();
+            }
         }).thenSucceed();
     }
 
@@ -286,13 +291,17 @@ public final class LabyrinthGameTests {
         }
         BlockPos wall = corner.offset(LabyrinthPlan.WALL - 1, 70, 144);
         if (DragonBreak.may(l, wall, d, true)) h.fail("the dragon breaks the outer wall");
-        l.explode(null, wall.getX() + 1.5, wall.getY(), wall.getZ(), 12, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
-        if (!l.getBlockState(wall).is(ModBlocks.LABYRINTH_ROCK.get())) h.fail("the outer wall was blown up");
         // nearly every house is one to the dragon: where it makes out none, whoever hides is safe for good
         List<Spot> missed = new ArrayList<>(p.homes);
         missed.removeIf(s -> DragonProbe.house(d, Vec3.atBottomCenterOf(cell.pos(s))));
         WitchsAtelier.LOGGER.info("[labyrinth] the dragon makes out {} of {} houses", p.homes.size() - missed.size(), p.homes.size());
         if (missed.size() * 100 > p.homes.size() * 12) h.fail("the dragon does not know " + missed.size() + " of " + p.homes.size() + " houses for houses, as at " + missed.get(0));
+    }
+
+    /** Last of all, for it takes the house beside the wall with it. */
+    private static void blast(GameTestHelper h, ServerLevel l, BlockPos wall) {
+        l.explode(null, wall.getX() + 1.5, wall.getY(), wall.getZ(), 12, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+        if (!l.getBlockState(wall).is(ModBlocks.LABYRINTH_ROCK.get())) h.fail("the outer wall was blown up");
     }
 
     private static void holds(GameTestHelper h, ServerLevel l, Cell cell, LabyrinthPlan p) {
