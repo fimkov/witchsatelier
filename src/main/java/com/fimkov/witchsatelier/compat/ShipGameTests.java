@@ -64,6 +64,12 @@ public final class ShipGameTests {
         ServerSubLevel sub = SubLevelAssemblyHelper.assembleBlocks(h.getLevel(), middle, blocks,
                 new BoundingBox3i(BlockPos.min(a, b), BlockPos.max(a, b)));
         Vec3 kept = sub.logicalPose().transformPositionInverse(Vec3.atCenterOf(middle));
+        // held still at first: Sable now and then lets a ship built this early fall through the test's floor
+        for (int t = 1; t < 10; t++) h.runAfterDelay(t, () -> {
+            if (sub.isRemoved()) return;
+            var body = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(h.getLevel()).physicsSystem().getPhysicsHandle(sub);
+            body.addLinearAndAngularVelocity(body.getLinearVelocity(new org.joml.Vector3d()).negate(), body.getAngularVelocity(new org.joml.Vector3d()).negate());
+        });
         return new Deck(sub, BlockPos.containing(kept));
     }
 
@@ -528,6 +534,40 @@ public final class ShipGameTests {
     private static void sinkShip(GameTestHelper h, Deck deck) {
         dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(h.getLevel())
                 .removeSubLevel(deck.ship(), dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED);
+    }
+
+    /** A ship that breaks in two takes each glyph along with the part it is on, and the other part keeps nothing of it. */
+    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 100, skyAccess = true, batch = "split")
+    public static void inkGoesWithItsHalfOfAShip(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ActiveSpell spell = stamp(h, slip(h), witch(h, InkType.CONJURING), "floatglow_lamp");
+        if (spell == null) h.fail("the lamp should be cast");
+        Deck[] ship = new Deck[2];
+        List<String>[] was = new List[1];
+        h.runAfterDelay(5, () -> ship[0] = launch(h, 2, 8));
+        h.runAfterDelay(10, () -> {
+            BlockPos m = ship[0].middle();
+            was[0] = lines(h, m, p -> p.subtract(Vec3.atCenterOf(m)));
+            // all of the deck but its last row
+            BlockPos lo = m.offset(-3, 0, -3), hi = m.offset(2, 5, 3);
+            List<BlockPos> part = new ArrayList<>();
+            for (BlockPos p : BlockPos.betweenClosed(lo, hi)) if (!level.getBlockState(p).isAir()) part.add(p.immutable());
+            ServerSubLevel off = SubLevelAssemblyHelper.assembleBlocks(level, m, part, new BoundingBox3i(lo, hi));
+            ship[1] = new Deck(off, off.getPlot().getCenterBlock());
+            if (!lines(h, m, p -> p).isEmpty()) h.fail("no ink should be left on the half without the glyph");
+        });
+        h.runAfterDelay(50, () -> {
+            BlockPos m = ship[1].middle();
+            same(h, "split", was[0], lines(h, m, p -> p.subtract(Vec3.atCenterOf(m))));
+            if (!GlyphService.activeSpells(level).contains(spell)) h.fail("the lamp should burn on");
+            if (lights(level, m, 6) != 1) h.fail("one light on the half with the lamp, not " + lights(level, m, 6));
+            if (lights(level, ship[0].middle(), 6) != 0) h.fail("no light should be left on the other half");
+            GlyphService.stop(level, spell);
+            GlyphService.eraseStrokes(level, List.copyOf(spell.strokes));
+            sinkShip(h, ship[1]);
+            sinkShip(h, ship[0]);
+            h.succeed();
+        });
     }
 
     /** Old ink waiting where a new ship is kept is rubbed out, the ink the ship brings along is not. */

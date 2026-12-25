@@ -2574,11 +2574,12 @@ public final class ActiveSpell {
 
     /** The blocks were set down (see {@link com.fimkov.witchsatelier.glyph.GlyphCarry}): the spell runs on from there. */
     public void carried(ServerLevel level, com.fimkov.witchsatelier.glyph.Turn turn, SurfacePlane to, Set<Long> ids) {
-        GlyphFrame was = frame;
+        // worked out once: a frame that asked the one before it would grow with every voyage
+        Vec3 fu = turn.turn(frame.planeVector(1, 0)), fv = turn.turn(frame.planeVector(0, 1)), fn = turn.turn(frame.normal());
         plane = to;
         frame = new GlyphFrame() {
-            @Override public Vec3 normal() { return turn.turn(was.normal()); }
-            @Override public Vec3 planeVector(double du, double dv) { return turn.turn(was.planeVector(du, dv)); }
+            @Override public Vec3 normal() { return fn; }
+            @Override public Vec3 planeVector(double du, double dv) { return fu.scale(du).add(fv.scale(dv)); }
         };
         strokes.clear();
         strokes.addAll(ids);
@@ -2607,6 +2608,18 @@ public final class ActiveSpell {
         ticksLeft = Math.max(1, Math.min(ticksLeft, left[0]));
         coolLeft = left[1];
         burst = left[2];
+    }
+
+    /** Lets go of the blocks this spell keeps up where {@code gone} says, leaving them as they are: their ship is no more. */
+    public void abandon(ServerLevel level, java.util.function.Predicate<BlockPos> gone) {
+        temps.removeIf(t -> {
+            if (!gone.test(t.pos())) return false;
+            tempAt.remove(t.pos());
+            TimedBlocks.release(level, t.pos());
+            return true;
+        });
+        toShine.removeIf(t -> gone.test(t.pos()));
+        if (lampLight != null && gone.test(lampLight)) lampLight = null;
     }
 
     /** Takes away a block this spell keeps at {@code pos} (where it is kept: on a ship, the ship's own position). */

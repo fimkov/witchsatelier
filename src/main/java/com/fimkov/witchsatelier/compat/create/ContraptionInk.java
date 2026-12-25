@@ -27,7 +27,7 @@ public final class ContraptionInk {
         try {
             Set<BlockPos> set = new HashSet<>();
             for (BlockPos p : blocks.keySet()) set.add(p.offset(at));
-            GlyphCarry.Lifted ink = GlyphCarry.lift(level, set, false);
+            GlyphCarry.Lifted ink = GlyphCarry.lift(level, set, false, false);
             return ink.isEmpty() ? null : ink.moved(Turn.shift(BlockPos.ZERO.subtract(at)));
         } catch (RuntimeException e) {
             WitchsAtelier.LOGGER.error("Taking the ink along on a contraption failed", e);

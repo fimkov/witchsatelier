@@ -35,7 +35,7 @@ final class ShipInkShots {
         return out;
     }
 
-    private static final int BUILD = 60, SAIL = 80, STOP = 150, LAND = 160;
+    private static final int BUILD = 40, RISE = 60, SAIL = 80, SINK = 150, STOP = 170, LAND = 180;
 
     private static VisualCheck.Shot sail(String name, boolean night) {
         BlockPos[] from = new BlockPos[1];
@@ -55,10 +55,10 @@ final class ShipInkShots {
                 var toPlot = SableFilm.assemble(l, B.offset(-9, 2, -1), B.offset(-1, 5, 1));
                 if (toPlot != null) from[0] = BlockPos.containing(toPlot.apply(Vec3.atCenterOf(B.offset(-5, 3, 0))));
             }
-            if (t >= BUILD && t < LAND) SableFilm.drift(l, t < SAIL || t >= STOP ? Vec3.ZERO : new Vec3(3, 0.25, 0));
-            if (t == LAND && from[0] != null) SableFilm.land(l, from[0], B.offset(6, 4, -1), Rotation.CLOCKWISE_90);
+            if (t >= BUILD && t < LAND) SableFilm.drift(l, t < RISE || t >= STOP ? Vec3.ZERO : t < SAIL ? new Vec3(0, 0.7, 0) : t < SINK ? new Vec3(2.2, 0, 0) : new Vec3(0, -0.6, 0));
+            if (t == LAND && from[0] != null) SableFilm.land(l, from[0], B.offset(3, 3, 0), Rotation.CLOCKWISE_90);
         };
-        return new VisualCheck.Shot(name, 10, setup, new Vec3(0.5, 226.2, 10.5), 180, 16, false, 230, during);
+        return new VisualCheck.Shot(name, 10, setup, new Vec3(-6, 225.6, 7.5), 208, 18, false, 250, during);
     }
 
     private static void ink(ServerLevel l, String recipe, BlockPos on, Direction face, Vec3 at, double radius, Vec3 up, boolean lit) {

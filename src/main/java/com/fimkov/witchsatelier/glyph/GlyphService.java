@@ -1227,6 +1227,7 @@ public final class GlyphService {
         if (level.getGameTime() % 20 == 7) washSweep(level);
         wear(level);
         rereadMoved(level);
+        GlyphCarry.tick(level);
         Map<Long, ActiveSpell> spells = ACTIVE.get(level.dimension());
         if (spells == null || spells.isEmpty()) return;
         for (Iterator<ActiveSpell> it = new ArrayList<>(spells.values()).iterator(); it.hasNext(); ) {

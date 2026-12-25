@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.glyph;
 
+import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.glyph.model.SignType;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
@@ -52,6 +53,49 @@ public final class GlyphCarry {
 
     private static final Map<ResourceKey<Level>, Map<Long, Rest>> RESUME = new HashMap<>();
 
+    /**
+     * Ticks a client needs to see blocks go onto a ship or off it. The news about ink would be drawn at once and the
+     * ink would leave its blocks, or hang in the air where they are yet to come, so it is held back this long.
+     */
+    private static final int SEEN_AFTER = 2;
+
+    /** News for clients held back (see {@link #SEEN_AFTER}); the server's own ink is already where it belongs. */
+    private record News(long due, Runnable tell) {}
+
+    private static final Map<ResourceKey<Level>, List<News>> NEWS = new HashMap<>();
+
+    private static void tellLater(ServerLevel level, int ticks, Runnable tell) {
+        NEWS.computeIfAbsent(level.dimension(), k -> new ArrayList<>()).add(new News(level.getGameTime() + ticks, tell));
+    }
+
+    static void tick(ServerLevel level) {
+        List<News> all = NEWS.get(level.dimension());
+        if (all == null || all.isEmpty()) return;
+        long now = level.getGameTime();
+        List<News> due = new ArrayList<>();
+        all.removeIf(n -> n.due <= now && due.add(n));
+        due.forEach(n -> n.tell.run());
+    }
+
+    /** Tells clients of ink set down, as it is by now: some of it may have been rubbed out or have changed since. */
+    private static void tellSettled(ServerLevel level, Map<SurfacePlane, List<InkStroke>> added, Collection<ActiveSpell> spells) {
+        GlyphLevelData data = GlyphLevelData.get(level);
+        Map<Long, byte[]> wear = new HashMap<>();
+        added.forEach((plane, strokes) -> {
+            List<InkStroke> now = new ArrayList<>();
+            for (InkStroke s : strokes) {
+                InkStroke is = data.get(s.id());
+                if (is == null) continue;
+                now.add(is);
+                byte[] w = data.wear(s.id());
+                if (w != null) wear.put(s.id(), w);
+            }
+            GlyphService.sendAdded(level, null, plane, now);
+        });
+        GlyphService.sendWear(level, wear);
+        for (ActiveSpell s : spells) if (!s.stopped()) GlyphService.tellLit(level, s);
+    }
+
     /** One line, or the part of one, that rides. */
     private static final class Piece {
         SurfacePlane plane;
@@ -93,7 +137,6 @@ public final class GlyphCarry {
             GlyphLevelData data = GlyphLevelData.get(level);
             Map<SurfacePlane, List<InkStroke>> added = new LinkedHashMap<>();
             Map<SurfacePlane, List<InkStroke>> wake = new LinkedHashMap<>(), read = new LinkedHashMap<>();
-            Map<Long, byte[]> wear = new HashMap<>();
             Map<ActiveSpell, Set<Long>> of = new LinkedHashMap<>();
             Map<ActiveSpell, SurfacePlane> on = new HashMap<>();
             for (Piece whole : pieces) {
@@ -102,10 +145,7 @@ public final class GlyphCarry {
                     InkStroke s = InkStroke.of(data.newId(), p.uv, p.like.ink(), p.like.author(), p.like.state(), p.like.color(), p.like.width());
                     data.add(p.plane, s);
                     data.setVersion(s.id(), p.version);
-                    if (p.wear != null) {
-                        data.setWear(s.id(), p.wear);
-                        wear.put(s.id(), p.wear);
-                    }
+                    if (p.wear != null) data.setWear(s.id(), p.wear);
                     if (p.key != null) data.setKey(List.of(s.id()), p.key);
                     added.computeIfAbsent(p.plane, k -> new ArrayList<>()).add(s);
                     if (p.spell != null) {
@@ -121,12 +161,13 @@ public final class GlyphCarry {
                     }
                 }
             }
-            added.forEach((plane, strokes) -> GlyphService.sendAdded(level, null, plane, strokes));
-            GlyphService.sendWear(level, wear);
-            of.forEach((spell, ids) -> {
-                spell.carried(level, turn, on.get(spell), ids);
-                GlyphService.tellLit(level, spell);
-            });
+            of.forEach((spell, ids) -> spell.carried(level, turn, on.get(spell), ids));
+            if (!added.isEmpty()) {
+                // aboard, ink told of before the ship itself is not seen yet; ashore it would hang in the air
+                List<ActiveSpell> spells = List.copyOf(of.keySet());
+                if (Ships.onShip(level, turn.to())) tellSettled(level, added, spells);
+                else tellLater(level, SEEN_AFTER, () -> tellSettled(level, added, spells));
+            }
             wake.values().forEach(s -> GlyphService.rereadLater(level, s, READ_AFTER, true));
             read.values().forEach(s -> GlyphService.rereadLater(level, s, READ_AFTER, false));
             pieces.clear();
@@ -221,11 +262,12 @@ public final class GlyphCarry {
     /**
      * Takes the ink off {@code blocks}, which are about to be moved but still stand. Spells that cannot ride end now,
      * while the blocks they hold can still be put back. With {@code running}, a spell all of whose ink rides goes along
-     * as it is; without, it ends too and is taken up again from its ink.
+     * as it is; without, it ends too and is taken up again from its ink. {@code ship}: the blocks go onto a ship or off one.
      */
-    public static Lifted lift(ServerLevel level, Set<BlockPos> blocks, boolean running) {
+    public static Lifted lift(ServerLevel level, Set<BlockPos> blocks, boolean running, boolean ship) {
         Lifted out = new Lifted();
         AppleShows.blocksGone(level, blocks);
+        shutWindows(level, blocks);
         GlyphLevelData data = GlyphLevelData.get(level);
         if (blocks.isEmpty() || data.ids().isEmpty()) return out;
 
@@ -328,10 +370,25 @@ public final class GlyphCarry {
         GlyphService.sendWear(level, stayWear);
         // not GlyphService#removeStrokes: that reads every spell it touches again, and these are looked after here
         for (long id : riding.keySet()) data.remove(id);
-        GlyphService.sendRemoved(level, riding.keySet().stream().mapToLong(Long::longValue).toArray());
+        long[] gone = riding.keySet().stream().mapToLong(Long::longValue).toArray();
+        if (gone.length > 0) {
+            // (a contraption shows no ink on the way: off it comes at once)
+            if (!ship) GlyphService.sendRemoved(level, gone);
+            else tellLater(level, SEEN_AFTER, () -> GlyphService.sendRemoved(level, gone));
+        }
         wake.values().forEach(s -> GlyphService.rereadLater(level, s, READ_AFTER, true));
         read.values().forEach(s -> GlyphService.rereadLater(level, s, READ_AFTER, false));
         return out;
+    }
+
+    /**
+     * Puts back the wall of windows with no ink of their own (cast from a page or an arrow) that hollow {@code blocks},
+     * and any hollow a window left there: whoever moves the blocks must find the wall itself, or it is lost.
+     */
+    private static void shutWindows(ServerLevel level, Set<BlockPos> blocks) {
+        for (ActiveSpell s : GlyphService.activeSpells(level))
+            if (s.strokes.isEmpty() && WindowwayService.hollows(s, blocks)) GlyphService.stopSpell(level, s, false, WindowwayService.Reason.ERASED);
+        WindowwayService.healStray(level, blocks);
     }
 
     private static boolean touches(long chain, Collection<ActiveSpell> a, Collection<ActiveSpell> b) {
@@ -387,6 +444,7 @@ public final class GlyphCarry {
     }
 
     static void clearLevel(ResourceKey<Level> dim) {
+        NEWS.remove(dim);
         RESUME.remove(dim);
     }
 }

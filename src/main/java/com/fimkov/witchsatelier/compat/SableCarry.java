@@ -38,7 +38,7 @@ public final class SableCarry {
             turn = Turn.of(way::apply, set.iterator().next());
             // every change to blocks (light put out, a window shut) is made now: once the blocks have moved, the ship they
             // were on may be going, and Sable does not survive a change beside a ship it is removing
-            ink = GlyphCarry.lift(level, set, to == level);
+            ink = GlyphCarry.lift(level, set, to == level, true);
             timed = TimedBlocks.lift(level, set);
         } catch (RuntimeException e) {
             WitchsAtelier.LOGGER.error("Taking the ink along to a ship failed", e);

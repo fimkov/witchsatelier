@@ -216,6 +216,47 @@ public final class ContraptionInkGameTests {
                 .thenSucceed();
     }
 
+    /** A page with a plain Window on it, as an arrow or a hand casts onto a wall. */
+    static com.fimkov.witchsatelier.glyph.page.GlyphPages.Page windowPage() {
+        var g = new com.fimkov.witchsatelier.gametest.GlyphSketch(new Pt(0, 0), 1.0).ring(0, 362).centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 0.55);
+        List<com.fimkov.witchsatelier.glyph.page.GlyphPages.PageStroke> strokes = new ArrayList<>();
+        for (double[] d : g.strokes) {
+            float[] f = new float[d.length];
+            for (int i = 0; i < d.length; i++) f[i] = (float) d[i];
+            strokes.add(new com.fimkov.witchsatelier.glyph.page.GlyphPages.PageStroke(f, InkType.CONJURING));
+        }
+        return new com.fimkov.witchsatelier.glyph.page.GlyphPages.Page(List.copyOf(strokes));
+    }
+
+    /** A window cast from a page has no ink on the wall, but hollows it all the same: the wall must not be lost. */
+    @GameTest(template = "empty", templateNamespace = GlyphPressGameTests.NAMESPACE, timeoutTicks = 150, batch = "ink5")
+    public static void aPagedWindowLeavesTheWallWhole(GameTestHelper h) {
+        BlockPos hub = rig(h, Direction.UP, 1);
+        UUID who = UUID.randomUUID();
+        for (BlockPos on : List.of(hub, new BlockPos(1, 0, 1))) {
+            SurfacePlane p = SurfacePlane.of(h.absolutePos(on), Direction.UP);
+            var s = com.fimkov.witchsatelier.glyph.page.PageService.castOnSurface(h.getLevel(), windowPage(), p, Vec3.atCenterOf(h.absolutePos(on)).add(0, 0.5, 0), who);
+            if (s == null || s.program.centerSign() != SignType.WINDOW) h.fail("the page should cast a window");
+        }
+        MechanicalBearingBlockEntity bearing = bearing(h, hub, Direction.UP);
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    if (!h.getBlockState(hub).is(ModBlocks.WINDOWWAY_GAP.get())) h.fail("the sheet should be hollowed first");
+                })
+                .thenExecute(() -> start(h, hub, Direction.UP))
+                .thenWaitUntil(() -> {
+                    if (bearing.getMovedContraption() == null) h.fail("the bearing should assemble");
+                })
+                .thenExecute(() -> {
+                    int n = bearing.getMovedContraption().getContraption().getBlocks().size();
+                    if (n != 9) h.fail("the sheet should go whole, " + n + " of 9 blocks do");
+                    land(h, hub, Direction.UP, bearing);
+                    if (count(h, Blocks.OAK_PLANKS) != 9) h.fail("the sheet should be set down whole, " + count(h, Blocks.OAK_PLANKS) + " planks are");
+                    for (ActiveSpell s : GlyphService.activeSpells(h.getLevel())) if (who.equals(s.caster)) GlyphService.stop(h.getLevel(), s);
+                })
+                .thenSucceed();
+    }
+
     /** A wall an open Windowway hollows is carried whole, the window shuts, and it opens again where the wall is set down. */
     @GameTest(template = "empty", templateNamespace = GlyphPressGameTests.NAMESPACE, timeoutTicks = 300, batch = "ink4")
     public static void aWindowShutsOnAContraption(GameTestHelper h) {
