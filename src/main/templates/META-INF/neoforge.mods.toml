@@ -38,3 +38,15 @@ and nothing happens until you close the ring.
 
 [[mixins]]
 config="${mod_id}.mixins.json"
+
+[[mixins]]
+config="${mod_id}.sable.mixins.json"
+requiredMods=["sable"]
+
+[[mixins]]
+config="${mod_id}.create.mixins.json"
+requiredMods=["create"]
+
+[[mixins]]
+config="${mod_id}.simulated.mixins.json"
+requiredMods=["simulated"]

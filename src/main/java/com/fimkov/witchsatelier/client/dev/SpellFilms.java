@@ -1283,7 +1283,7 @@ final class SpellFilms {
         return new VisualCheck.Shot("film_" + name, 10, setup, EYE, 180, 24, false, length, during);
     }
 
-    private static void stage(ServerLevel l, boolean night) {
+    static void stage(ServerLevel l, boolean night) {
         if (ModList.get().isLoaded("sable")) SableFilm.clearShips(l);
         for (var spell : GlyphService.activeSpells(l)) GlyphService.stop(l, spell);
         GlyphService.eraseArea(l, Vec3.atCenterOf(B), 24);
@@ -1418,7 +1418,7 @@ final class SpellFilms {
         }
     }
 
-    private static void report(ServerLevel l, String name) {
+    static void report(ServerLevel l, String name) {
         List<String> running = new ArrayList<>();
         for (var s : GlyphService.activeSpells(l)) {
             if (Ships.seen(l, s.program.origin()).distanceTo(Vec3.atCenterOf(B)) < 16) running.add(s.program.summary());

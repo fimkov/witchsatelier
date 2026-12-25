@@ -347,6 +347,28 @@ public final class WindowwayService {
         }
     }
 
+    /** Whether the window a glyph opened hollows any of {@code blocks}. */
+    public static boolean hollows(ActiveSpell spell, Set<BlockPos> blocks) {
+        Open o = BY_SPELL.get(spell.id);
+        if (o != null) for (BlockPos p : o.gaps) if (blocks.contains(p)) return true;
+        return false;
+    }
+
+    /**
+     * Ink that is being carried off with its blocks: a window the network still knows by it (shut, waiting for its
+     * chunk to wake) is forgotten, for it is not there any more.
+     */
+    public static void inkTaken(ServerLevel level, long stroke) {
+        UUID wid = GlyphLevelData.get(level).windowIdOf(List.of(stroke));
+        if (wid == null) return;
+        WindowwayNetwork net = WindowwayNetwork.get(level.getServer());
+        Station st = net.station(wid);
+        if (st == null) return;
+        net.forget(wid);
+        relink(level.getServer(), st.mark());
+        sync(level);
+    }
+
     public static void close(ServerLevel level, long spellId, Reason reason) {
         Open me = BY_SPELL.remove(spellId);
         if (me == null) return;

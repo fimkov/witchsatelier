@@ -41,4 +41,12 @@ public final class SableFilm {
                     body.getAngularVelocity(new org.joml.Vector3d()).negate());
         }
     }
+
+    /** Takes the only ship apart, {@code turned} by quarter turns, its {@code from} (in the coordinates of its blocks) going to {@code to}. */
+    public static void land(ServerLevel level, BlockPos from, BlockPos to, net.minecraft.world.level.block.Rotation turned) {
+        List<BlockPos> blocks = new ArrayList<>();
+        for (BlockPos p : BlockPos.betweenClosed(from.offset(-12, -12, -12), from.offset(12, 12, 12))) if (!level.getBlockState(p).isAir()) blocks.add(p.immutable());
+        SubLevelAssemblyHelper.moveBlocks(level, new SubLevelAssemblyHelper.AssemblyTransform(from, to,
+                turned == net.minecraft.world.level.block.Rotation.NONE ? 0 : 4 - turned.ordinal(), turned, level), blocks);
+    }
 }

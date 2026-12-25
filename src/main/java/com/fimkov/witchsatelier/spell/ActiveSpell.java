@@ -81,7 +81,8 @@ import java.util.UUID;
 public final class ActiveSpell {
     public final long id;
 
-    public final SurfacePlane plane;
+    /** The face the glyph is drawn on; it changes only when its blocks are carried off (see {@link #carried}). */
+    public SurfacePlane plane;
 
     public GlyphFrame frame;
 
@@ -387,6 +388,10 @@ public final class ActiveSpell {
      */
     private boolean tickOnShip(ServerLevel level) {
         if (handheld || worn || plane == null) return tickAs(level);
+        if (!toShine.isEmpty()) {
+            for (TempBlock t : toShine) placeTempAt(level, t.pos(), t.placed());
+            toShine.clear();
+        }
         BlockPos anchor = BlockPos.containing(program.origin().subtract(program.normal().scale(0.2)));
         var place = com.fimkov.witchsatelier.compat.Ships.toWorld(level, anchor, 1f);
         if (place == null) return tickAs(level);
@@ -2531,12 +2536,77 @@ public final class ActiveSpell {
 
     /** A block this spell keeps up was pushed by a piston from {@code from} to {@code to}: it is kept there now. */
     public void tempMoved(BlockPos from, BlockPos to) {
+        tempMoved(from, to, null);
+    }
+
+    /** As {@link #tempMoved(BlockPos, BlockPos)}, the block turned to {@code as} on the way (null: as it was). */
+    public void tempMoved(BlockPos from, BlockPos to, BlockState as) {
         if (!tempAt.remove(from)) return;
         for (var it = temps.listIterator(); it.hasNext(); ) {
             TempBlock t = it.next();
-            if (t.pos().equals(from)) it.set(new TempBlock(to.immutable(), t.placed()));
+            if (t.pos().equals(from)) it.set(new TempBlock(to.immutable(), as == null ? t.placed() : as));
         }
         tempAt.add(to.immutable());
+    }
+
+    /** Light this spell keeps in air round blocks that are being carried off, to shine again where they went. */
+    private final List<TempBlock> toShine = new ArrayList<>();
+
+    /**
+     * Whether the spell can go along running when {@code blocks}, which hold all its ink, are carried off: the blocks
+     * it keeps up must be among them. Light may be anywhere, it is put out and lit again. (Earth it raised on the land
+     * beside a ship is no part of the ship: such a spell ends and raises it anew.)
+     */
+    public boolean ridesWith(Set<BlockPos> blocks) {
+        for (TempBlock t : temps) if (!t.placed().is(Blocks.LIGHT) && !blocks.contains(t.pos())) return false;
+        return true;
+    }
+
+    /** The blocks this spell's ink is on are about to be carried off: takes away the light it leaves in the air there. */
+    public void lift(ServerLevel level, Set<BlockPos> blocks) {
+        dropMovingLight(level);
+        for (TempBlock t : List.copyOf(temps)) {
+            if (blocks.contains(t.pos())) continue;
+            clearTemp(level, t.pos());
+            toShine.add(t);
+        }
+    }
+
+    /** The blocks were set down (see {@link com.fimkov.witchsatelier.glyph.GlyphCarry}): the spell runs on from there. */
+    public void carried(ServerLevel level, com.fimkov.witchsatelier.glyph.Turn turn, SurfacePlane to, Set<Long> ids) {
+        GlyphFrame was = frame;
+        plane = to;
+        frame = new GlyphFrame() {
+            @Override public Vec3 normal() { return turn.turn(was.normal()); }
+            @Override public Vec3 planeVector(double du, double dv) { return turn.turn(was.planeVector(du, dv)); }
+        };
+        strokes.clear();
+        strokes.addAll(ids);
+        program = program.moved(turn::place, turn::turn);
+        toShine.replaceAll(t -> new TempBlock(turn.place(t.pos()), t.placed()));
+        if (lampLight != null) lampLight = turn.place(lampLight);
+        Vec3 hung = lampKept != null ? lampKept : lamp;
+        lamp = lampKept = hung == null ? null : turn.place(hung);
+        // these begin again from the new place: water poured stays where it is, crystal grown is grown through
+        flood = null;
+        curseAnchor = null;
+        if (stoneBranches != null) {
+            boolean blood = drawnInBlood(level);
+            stoneBranches = new StoneBranches(program.origin(), program.normal(), frame, stoneReach,
+                    PetrificationSettings.branches(blood), PetrificationSettings.branchLength(blood), id);
+        }
+    }
+
+    /** What is left of the spell, for the same glyph read again elsewhere to {@link #takeUp}; null for one that waits to be set off. */
+    public int[] left() {
+        return waiting() || program.has(SpellProgram.TREAD) ? null : new int[]{ticksLeft, coolLeft, burst};
+    }
+
+    /** Goes on with what another casting of the same glyph had left. */
+    public void takeUp(int[] left) {
+        ticksLeft = Math.max(1, Math.min(ticksLeft, left[0]));
+        coolLeft = left[1];
+        burst = left[2];
     }
 
     /** Takes away a block this spell keeps at {@code pos} (where it is kept: on a ship, the ship's own position). */

@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.fimkov.witchsatelier.mixin.sable",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "SubLevelAssemblyHelperMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
