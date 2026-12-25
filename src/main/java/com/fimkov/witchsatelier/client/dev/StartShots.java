@@ -70,7 +70,7 @@ final class StartShots {
         out.add(new VisualCheck.Shot("start_smoke_works_film", 40, l -> marks(l, true), over, 180, 45, false, 110, (l, t) -> close(l, t, 1.3)));
         out.add(new VisualCheck.Shot("start_small_puff_film", 40, StartShots::small, new Vec3(0.5, 222.3, 1.7), 180, 45, false, 80, (l, t) -> close(l, t, 0.33)));
         out.add(new VisualCheck.Shot("start_stranger_staged", 80, StartShots::staged, new Vec3(1.5, 223, 9.5), 170, 8, false));
-        out.add(new VisualCheck.Shot("start_stranger_village", 40, StartShots::stage, EYE, 0, 10, false, 460, StartShots::village));
+        out.add(new VisualCheck.Shot("start_stranger_village", 40, StartShots::stage, EYE, 0, 10, false, 640, StartShots::village));
         return out;
     }
 
@@ -274,9 +274,9 @@ final class StartShots {
             BlockPos at = l.findNearestMapStructure(StructureTags.VILLAGE, new BlockPos(9000, 64, 9000), 100, false);
             WitchsAtelier.LOGGER.info("[visualcheck] start: village at {}", at);
             if (at == null) return;
-            l.setDayTime(l.getDayTime() - l.getDayTime() % 24000 + 13000);
-            l.getChunk(at);
-            p.teleportTo(l, at.getX() + 60, l.getHeight(Heightmap.Types.MOTION_BLOCKING, at.getX() + 60, at.getZ()) + 6, at.getZ(), -90, 0);
+            l.setDayTime(l.getDayTime() - l.getDayTime() % 24000 + 12500);
+            for (int dx = -2; dx <= 6; dx++) for (int dz = -3; dz <= 3; dz++) l.getChunk((at.getX() >> 4) + dx, (at.getZ() >> 4) + dz);
+            p.teleportTo(l, at.getX() + 60, l.getHeight(Heightmap.Types.MOTION_BLOCKING, at.getX() + 60, at.getZ()) + 14, at.getZ(), 90, 18);
         }
         if (t >= 40 && t % 40 == 0) {
             long from = System.nanoTime();
@@ -287,14 +287,14 @@ final class StartShots {
             WitchsAtelier.LOGGER.info("[visualcheck] start: t={} villages {} (scan {} us) passages {} strangers {} tillDawn {}", t, near.size(), took / 1000,
                     near.isEmpty() ? "-" : near.get(0).seats().stream().map(s -> BlockPos.containing(s.at()).toShortString()).toList(),
                     here.stream().map(s -> s.blockPosition().toShortString()).toList(), here.stream().map(StrangerEntity::staysTillDawn).toList());
-            if (t >= 280 && !here.isEmpty()) {
-                // before him, the way he faces
+            if (t >= 280 && t % 400 == 0 && !here.isEmpty() || t == 280 && !here.isEmpty()) {
+                // before him, the way he faces: from the street, then close
                 var s = here.get(0);
                 Vec3 f = Vec3.directionFromRotation(0, s.stallYaw());
-                Vec3 eye = s.position().add(f.scale(3.2)).add(0, 1.5, 0);
+                Vec3 eye = s.position().add(f.scale(t < 400 ? 9 : 3.2)).add(0, t < 400 ? 1.2 : 1.5, 0);
                 p.getAbilities().flying = true;
                 p.onUpdateAbilities();
-                p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, s.stallYaw() + 180, 14);
+                p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, s.stallYaw() + 180, t < 400 ? 6 : 14);
             }
         }
     }
@@ -348,7 +348,7 @@ final class StartShots {
         }
         if (now.name().endsWith("3p")) {
             mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-            Vec3 at = EYE.add(1.25, 0.55, -1.35), d = EYE.add(0, -0.55, -0.35).subtract(at);
+            Vec3 at = EYE.add(-0.9, 0.95, -1.75), d = EYE.add(0, -0.6, -0.45).subtract(at);
             PenMotion.debugCamAt = at;
             PenMotion.debugCamYaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
             PenMotion.debugCamPitch = (float) Math.toDegrees(-Math.atan2(d.y, Math.hypot(d.x, d.z)));

@@ -93,12 +93,12 @@ public final class ClientSetup {
         };
     }
 
-    /** The ink as the glass shows it: lit, not the deep pen colour, so a dark ink still reads as a body of colour. */
     /** Ink through the Stranger's rose glass: conjuring ink shows plum, as in the first episode; other inks their own colour. */
     static int vialTint(InkType t) {
         return t == InkType.CONJURING ? 0xFF9E5298 : inkGlow(t);
     }
 
+    /** The ink as the glass shows it: lit, not the deep pen colour, so a dark ink still reads as a body of colour. */
     static int inkGlow(InkType t) {
         return switch (t) {
             case CONJURING -> 0xFF7656E0;

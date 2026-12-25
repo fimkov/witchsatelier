@@ -17,7 +17,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class InkVialBlock extends InkwellBlock {
     public static final int CAPACITY = InkBottleItem.UNITS;
     public static final MapCodec<InkVialBlock> VIAL_CODEC = simpleCodec(InkVialBlock::new);
-    private static final VoxelShape SHAPE = Block.box(5.4, 0, 5.4, 10.6, 7, 10.6);
+    private static final VoxelShape SHAPE = Block.box(5.3, 0, 5.3, 10.7, 7.1, 10.7);
 
     public InkVialBlock(Properties props) {
         super(props);
