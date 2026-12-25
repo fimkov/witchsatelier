@@ -35,6 +35,11 @@ public final class ServerConfig {
     public static final ModConfigSpec.DoubleValue DRAGON_DAMAGE;
     public static final ModConfigSpec.BooleanValue DRAGON_BREAKS;
 
+    // the way into the labyrinth
+    public static final ModConfigSpec.BooleanValue LABYRINTH_OPEN;
+    public static final ModConfigSpec.DoubleValue LABYRINTH_CHANCE;
+    public static final ModConfigSpec.IntValue LABYRINTH_MERCY;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
@@ -133,6 +138,15 @@ public final class ServerConfig {
                 .defineInRange("dragonDamageMultiplier", 1.0, 0, 5);
         DRAGON_BREAKS = builder.comment("Whether the Labyrinth Dragon may break blocks with its blows and landings, where the mobGriefing rule allows it. Hard blocks and those that hold something are always spared.")
                 .define("dragonBreaksBlocks", true);
+        builder.pop();
+
+        builder.push("labyrinth");
+        LABYRINTH_OPEN = builder.comment("Whether the Stranger may turn up in the evening for those who have his book, run from them and open a way into his labyrinth for whoever follows. Turned off, everybody in a labyrinth comes home.")
+                .define("strangerLeadsIntoLabyrinth", true);
+        LABYRINTH_CHANCE = builder.comment("How likely he is to turn up on any one night for each player who has his book, from zero to one. He runs only from those near their own home or a village, and leaves those alone for eight days who have been in a labyrinth.")
+                .defineInRange("strangerRunsChance", 0.12, 0, 1);
+        LABYRINTH_MERCY = builder.comment("After how many deaths in one labyrinth a way home opens near the place somebody comes to again.")
+                .defineInRange("deathsUntilWayHome", 3, 1, 100);
         builder.pop();
 
         SPEC = builder.build();

@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.world.labyrinth;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
+import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
@@ -68,6 +69,8 @@ public final class Labyrinths {
     public static void register(IEventBus modBus, IEventBus bus) {
         GENERATORS.register(modBus);
         bus.addListener(Labyrinths::onPlayerTick);
+        bus.addListener(LabyrinthCommand::register);
+        LabyrinthLives.register(bus);
         bus.addListener((LevelEvent.Load e) -> {
             if (e.getLevel() instanceof ServerLevel l && l.dimension() == LabyrinthDragonEntity.LABYRINTH && l.getChunkSource().getGenerator() instanceof LabyrinthGenerator g)
                 g.keepIn(l.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve("witchsatelier_labyrinths"));
@@ -142,5 +145,6 @@ public final class Labyrinths {
         BlockPos c = cell.corner();
         PacketDistributor.sendToPlayer(p, new Payloads.LabyrinthLight(s.plan.join().shafts.stream().map(f -> new float[]{
                 c.getX() + f.x(), f.y(), c.getZ() + f.z(), c.getX() + f.topX(), f.topY(), c.getZ() + f.topZ(), f.radius(), f.topRadius(), f.strength()}).toList()));
+        PacketDistributor.sendToPlayer(p, new LabyrinthPayloads.Gates(s.plan.join().gates.stream().map(g -> new int[]{c.getX() + g.x(), g.y(), c.getZ() + g.z(), g.side(), g.wide(), g.high()}).toList()));
     }
 }

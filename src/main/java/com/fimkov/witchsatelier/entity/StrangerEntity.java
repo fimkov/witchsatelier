@@ -78,6 +78,7 @@ public class StrangerEntity extends WanderingTrader {
     private static final EntityDataAccessor<Integer> TARGET = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> HAS_STALL = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Vector3f> STALL = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Byte> RUN = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Float> STALL_YAW = SynchedEntityData.defineId(StrangerEntity.class, EntityDataSerializers.FLOAT);
 
     /** Both sides: the tick the seat last changed on (the client's own count). */
@@ -109,12 +110,86 @@ public class StrangerEntity extends WanderingTrader {
         b.define(HAS_STALL, false);
         b.define(STALL, new Vector3f());
         b.define(STALL_YAW, 0f);
+        b.define(RUN, (byte) 0);
     }
 
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
         if (SEAT.equals(key) && level().isClientSide && tickCount > 1) seatAt = tickCount;
+        if (RUN.equals(key)) runAt = tickCount;
+    }
+
+    // ------------------------------------------------------------------------------------------------- the run
+
+    /** Server side: what he is about while he leads somebody into his labyrinth, or null on all his other visits. */
+    private StrangerRun run;
+    /** Found in a saved world, left from a run that was broken off. */
+    private boolean leftOver;
+    private int runAt = -10000;
+
+    /** What he does on his run, for all to see: nothing of the kind, stands and looks, runs, waits, draws the passage, goes in. */
+    public StrangerRun.Phase runPhase() {
+        return StrangerRun.Phase.ALL[Mth.clamp(entityData.get(RUN), 0, StrangerRun.Phase.ALL.length - 1)];
+    }
+
+    public void runPhase(StrangerRun.Phase phase) {
+        if (runPhase() == phase) return;
+        entityData.set(RUN, (byte) phase.ordinal());
+        runAt = tickCount;
+    }
+
+    /** Ticks since the phase last changed (with the frame's fraction). */
+    public float runTime(float partialTick) {
+        return tickCount - runAt + partialTick;
+    }
+
+    public boolean running() {
+        return run != null;
+    }
+
+    public StrangerRun run() {
+        return run;
+    }
+
+    /** From now on he is only there for this, and never sits down again. */
+    void begin(StrangerRun run) {
+        this.run = run;
+        tillDawn = false;
+        setDespawnDelay(0);
+        goalSelector.removeAllGoals(g -> true);
+        targetSelector.removeAllGoals(g -> true);
+        clearRestriction();
+        getNavigation().stop();
+        getAttribute(Attributes.STEP_HEIGHT).setBaseValue(1.05);
+        getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(80);
+    }
+
+    /** Light of foot: no crop is trodden down, no plate pressed and no wire tripped by him while he runs. */
+    @Override
+    public boolean canTrample(BlockState state, BlockPos pos, float fallDistance) {
+        return !running() && super.canTrample(state, pos, fallDistance);
+    }
+
+    @Override
+    public boolean isIgnoringBlockTriggers() {
+        return running() || super.isIgnoringBlockTriggers();
+    }
+
+    @Override
+    public boolean canBeLeashed() {
+        return !running() && super.canBeLeashed();
+    }
+
+    @Override
+    public boolean startRiding(Entity vehicle, boolean force) {
+        return !running() && super.startRiding(vehicle, force);
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (run != null) run.over();
+        super.remove(reason);
     }
 
     // ------------------------------------------------------------------------------------------------- the stall
@@ -221,7 +296,7 @@ public class StrangerEntity extends WanderingTrader {
     @Override
     public boolean isImmobile() {
         int d = getDespawnDelay();
-        return super.isImmobile() || isAlive() && (atStall() || d > 0 && d <= VANISH_TICKS + STAND_TICKS);
+        return super.isImmobile() || isAlive() && (atStall() || leftOver || d > 0 && d <= VANISH_TICKS + STAND_TICKS);
     }
 
     @Override
@@ -329,6 +404,7 @@ public class StrangerEntity extends WanderingTrader {
 
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (running() || runPhase() != StrangerRun.Phase.NONE) return InteractionResult.PASS;
         if (level().isClientSide || player.getPersistentData().getBoolean(GIFT_TAG)) return super.mobInteract(player, hand);
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (seat() != SEATED || getDespawnDelay() > 0 && getDespawnDelay() <= VANISH_TICKS + STAND_TICKS) return InteractionResult.CONSUME;
@@ -344,6 +420,11 @@ public class StrangerEntity extends WanderingTrader {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (running() && !source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            // whoever strikes at him strikes his cloak
+            if (source.getEntity() != null) run.struck();
+            return false;
+        }
         boolean hit = super.hurt(source, amount);
         if (hit && !level().isClientSide) {
             lastHurt = tickCount;
@@ -376,6 +457,15 @@ public class StrangerEntity extends WanderingTrader {
         super.aiStep();
         if (level().isClientSide) {
             clientEffects();
+            return;
+        }
+        if (leftOver) {
+            discard();
+            return;
+        }
+        if (run != null) {
+            if (getDespawnDelay() == VANISH_TICKS) level().broadcastEntityEvent(this, VANISH_EVENT);
+            else if (getDespawnDelay() <= 0) run.tick();
             return;
         }
         int leaveAt = VANISH_TICKS + STAND_TICKS;
@@ -465,6 +555,7 @@ public class StrangerEntity extends WanderingTrader {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        if (running()) tag.putBoolean("Running", true);
         tag.putByte("Seat", seat() == STARTLED ? STANDING : seat());
         if (tillDawn) {
             tag.putBoolean("TillDawn", true);
@@ -482,6 +573,7 @@ public class StrangerEntity extends WanderingTrader {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        leftOver = tag.getBoolean("Running");
         tillDawn = tag.getBoolean("TillDawn");
         tillNight = tag.getLong("TillNight");
         if (tag.contains("Seat")) entityData.set(SEAT, tag.getByte("Seat"));

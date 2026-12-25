@@ -33,6 +33,7 @@ public final class StrangerSpawner {
         double chance = ServerConfig.get(ServerConfig.STRANGER_CHANCE);
         if (chance > 0 && level.getGameTime() % EVENING_PERIOD == 0 && dusk(level) && ServerConfig.get(ServerConfig.STRANGER_EVENINGS)
                 && level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING)) evenings(level);
+        if (level.getGameTime() % EVENING_PERIOD == 50 && level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING)) StrangerRun.evening(level);
         int period = ServerConfig.get(ServerConfig.STRANGER_CHECK_SECONDS) * 20;
         if (chance <= 0 || level.getGameTime() % period != 0 || !level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING)) return;
         boolean nearVillages = ServerConfig.get(ServerConfig.STRANGER_NEAR_VILLAGES);
@@ -139,7 +140,7 @@ public final class StrangerSpawner {
 
     /** Whether he is here already; one who came by himself then stays the night. */
     private static boolean hosted(ServerLevel level, AABB round) {
-        List<StrangerEntity> here = level.getEntitiesOfClass(StrangerEntity.class, round, StrangerEntity::isAlive);
+        List<StrangerEntity> here = level.getEntitiesOfClass(StrangerEntity.class, round, s -> s.isAlive() && !s.running());
         for (StrangerEntity s : here) if (s.getDespawnDelay() > 0) s.stayTillDawn();
         return !here.isEmpty();
     }

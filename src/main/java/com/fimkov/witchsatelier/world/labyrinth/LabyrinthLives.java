@@ -1,0 +1,867 @@
+package com.fimkov.witchsatelier.world.labyrinth;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.config.ServerConfig;
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
+import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.ink.InkType;
+import com.fimkov.witchsatelier.glyph.model.SignType;
+import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
+import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
+import com.fimkov.witchsatelier.glyph.surface.InkStroke;
+import com.fimkov.witchsatelier.glyph.surface.StrokeState;
+import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
+import com.fimkov.witchsatelier.network.LabyrinthPayloads;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.registry.ModEntities;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan.Spot;
+import com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell;
+import com.fimkov.witchsatelier.worldgen.WorldGlyphs;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * The labyrinths people are in: who went into which and from where, the spell that holds each up, its dragon, and how it ends. Kept
+ * with the world, so that a stop in the middle changes nothing. A labyrinth lives from the first who walks in through its passage
+ * until its spell is gone or nobody is left in it.
+ */
+public final class LabyrinthLives extends SavedData {
+    private static final String NAME = "witchsatelier_labyrinth_lives";
+    /** On a dragon: it belongs to a labyrinth people went into, and is gone with it. On an item: whose it was who fell there. */
+    private static final String BOUND = "witchsatelier_labyrinth", FELL = "witchsatelier_fell";
+    /** These hold a place for some seconds and run out by themselves: nothing of a labyrinth ever stays loaded for good. */
+    private static final TicketType<ChunkPos> TICKET = TicketType.create(WitchsAtelier.MODID + "_labyrinth", Comparator.comparingLong(ChunkPos::toLong), 60);
+
+    /** His spell: the eye that sees them wander, and closed ground on every side. No page of the library has it. */
+    public static final GlyphLibrary.Recipe SPELL = new GlyphLibrary.Recipe("endless_labyrinth", null, SignType.VISION, 0.5,
+            List.of(new GlyphLibrary.Signs(SignType.REGION, 4, 45, 0.26)), null);
+    /** Its ring on the tower's face, which is thirteen blocks wide. */
+    public static final double SPELL_RADIUS = 5.6;
+
+    /** Where somebody came from; no place at all for one who got in some other way, and is sent to where she would wake. */
+    static final class Traveller {
+        ResourceKey<Level> dim;
+        Vec3 at;
+        float yaw;
+        int deaths;
+        /** The way home that was opened for her when she had fallen too often. */
+        ArchWall door;
+        final List<BlockPos> fell = new ArrayList<>();
+        // not kept
+        Passages.Passage doorway;
+        int searched;
+    }
+
+    public enum Cause { SPELL_GONE, NOBODY_LEFT, TURNED_OFF, COMMAND }
+
+    public static final class Life {
+        public final Cell cell;
+        final Map<UUID, Traveller> people = new LinkedHashMap<>();
+        /** The strokes of the spell as he drew it; empty until it is drawn. Whether it has burned yet. */
+        List<Long> ink = List.of();
+        boolean lit;
+        UUID dragon;
+        // not kept
+        Ready ready;
+        Cause cause;
+        long endingSince, asked = -1;
+        int dark;
+
+        Life(Cell cell) {
+            this.cell = cell;
+        }
+
+        public Set<UUID> people() {
+            return Set.copyOf(people.keySet());
+        }
+
+        public List<Long> ink() {
+            return ink;
+        }
+
+        public UUID dragon() {
+            return dragon;
+        }
+
+        public boolean lit() {
+            return lit;
+        }
+
+        public boolean ending() {
+            return cause != null;
+        }
+
+        /** The way home opened for that one, or null. */
+        public ArchWall door(UUID who) {
+            Traveller t = people.get(who);
+            return t == null ? null : t.door;
+        }
+
+        AABB box() {
+            BlockPos c = cell.corner();
+            return new AABB(c.getX(), 0, c.getZ(), c.getX() + LabyrinthPlan.SIZE, 160, c.getZ() + LabyrinthPlan.SIZE);
+        }
+    }
+
+    /** Somebody to be brought home as soon as she can be: when she comes back to the game, or to life. And what is to be handed to her. */
+    private static final class Return {
+        ResourceKey<Level> dim;
+        Vec3 at;
+        float yaw;
+        /** Whether she still has to be moved, or only gets her things. */
+        boolean move;
+        final List<ItemStack> things = new ArrayList<>();
+    }
+
+    private final Map<Cell, Life> lives = new LinkedHashMap<>();
+    private final Map<UUID, Return> returning = new LinkedHashMap<>();
+    /** When each was last in a labyrinth, by the overworld's time. */
+    private final Map<UUID, Long> left = new HashMap<>();
+    /** The last night he ran from each. */
+    private final Map<UUID, Long> ran = new HashMap<>();
+    /** How many labyrinths there have been: none is ever used again. */
+    private int used;
+    private final Set<Integer> spoken = new HashSet<>();
+
+    public static LabyrinthLives of(MinecraftServer server) {
+        return server.overworld().getDataStorage().computeIfAbsent(new Factory<>(LabyrinthLives::new, LabyrinthLives::load), NAME);
+    }
+
+    public static ServerLevel labyrinth(MinecraftServer server) {
+        return server.getLevel(LabyrinthDragonEntity.LABYRINTH);
+    }
+
+    public static void register(IEventBus bus) {
+        bus.addListener((ServerTickEvent.Post e) -> {
+            Passages.tick();
+            ServerLevel lab = labyrinth(e.getServer());
+            if (lab == null) return;
+            of(e.getServer()).tick(e.getServer(), lab);
+            LabyrinthGates.tick(lab);
+        });
+        bus.addListener(LabyrinthLives::onDrops);
+        bus.addListener((EntityJoinLevelEvent e) -> {
+            // the dragon of a labyrinth that ended while it was not loaded
+            if (e.loadedFromDisk() && e.getEntity() instanceof LabyrinthDragonEntity d && e.getLevel() instanceof ServerLevel l && d.getPersistentData().getBoolean(BOUND)
+                    && l.dimension() == LabyrinthDragonEntity.LABYRINTH) {
+                Life life = of(l.getServer()).lives.get(Cell.at(d.getX(), d.getZ()));
+                if (life == null || !d.getUUID().equals(life.dragon)) e.setCanceled(true);
+            }
+        });
+        bus.addListener((ServerStoppedEvent e) -> { Passages.clear(); LabyrinthGates.clear(); LOST.clear(); });
+    }
+
+    public static boolean allowed() {
+        return ServerConfig.get(ServerConfig.LABYRINTH_OPEN);
+    }
+
+    // ------------------------------------------------------------------------------------------------ before anybody goes in
+
+    /** A labyrinth made ready behind a passage not yet open: drawn up on another thread, and the place people come to loaded a little at a time. */
+    public static final class Ready {
+        final int number;
+        public final Cell cell;
+        private final ServerLevel lab;
+        final CompletableFuture<LabyrinthPlan> plan;
+        private ArchWall wall;
+        private BlockPos at;
+        private float yaw;
+        private boolean done, begun;
+        private long held = Long.MIN_VALUE / 2;
+        Passages.Passage behind;
+
+        private Ready(int number, ServerLevel lab) {
+            this.number = number;
+            this.lab = lab;
+            cell = cell(number);
+            plan = Labyrinths.planLater(lab, cell);
+        }
+
+        /** Asked every tick; true once somebody can be set down there. Never waits for anything. */
+        public boolean tick() {
+            if (plan == null || !plan.isDone() || plan.isCompletedExceptionally()) return false;
+            if (at == null) {
+                List<Spot> all = plan.join().arrivals;
+                at = cell.pos(all.get(lab.random.nextInt(all.size())));
+            }
+            long now = lab.getGameTime();
+            if (now - held >= 20) {
+                held = now;
+                hold(lab, at, 3);
+            }
+            if (!done && loaded(lab, at, 2)) {
+                settle();
+                done = true;
+            }
+            return done && loaded(lab, at, 1);
+        }
+
+        /** They come out of a wall of the room, looking into it. */
+        private void settle() {
+            wall = ArchWall.near(lab, at, 5, 0);
+            if (wall != null && plan.join().walked(spot(wall.floor()))) {
+                at = wall.floor();
+                yaw = wall.face().toYRot();
+                return;
+            }
+            wall = null;
+            double most = -1;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                double far = 0;
+                while (far < 20 && lab.getBlockState(at.above().relative(d, (int) far + 1)).isAir()) far++;
+                if (far > most) { most = far; yaw = d.toYRot(); }
+            }
+        }
+
+        private Spot spot(BlockPos p) {
+            BlockPos r = p.subtract(cell.corner());
+            return new Spot(r.getX(), r.getY(), r.getZ());
+        }
+
+        /** The place for one more, beside those who are there already. */
+        private Vec3 place(ServerPlayer who) {
+            Vec3 first = wall != null ? wall.before(0.9) : Vec3.atBottomCenterOf(at);
+            for (int r = 0; r <= 2; r++) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) {
+                BlockPos p = at.offset(x, 0, z);
+                if (Math.max(Math.abs(x), Math.abs(z)) != r || r > 0 && !plan.join().walked(spot(p))) continue;
+                Vec3 v = r == 0 ? first : Vec3.atBottomCenterOf(p);
+                AABB box = who.getDimensions(who.getPose()).makeBoundingBox(v);
+                if (lab.noCollision(who, box.deflate(0.01)) && lab.getEntitiesOfClass(Player.class, box).isEmpty()) return v;
+            }
+            return first;
+        }
+    }
+
+    /** Begins to make the next labyrinth ready. One nobody goes into in the end is the next one again. Null where there is no labyrinth of ours. */
+    public Ready ready(MinecraftServer server) {
+        ServerLevel lab = labyrinth(server);
+        if (lab == null) return null;
+        int n = used;
+        while (spoken.contains(n)) n++;
+        Ready r = new Ready(n, lab);
+        if (r.plan == null) return null;
+        spoken.add(n);
+        return r;
+    }
+
+    public void release(Ready ready) {
+        if (ready != null && !ready.begun) spoken.remove(ready.number);
+    }
+
+    /** The labyrinths lie one beside the other in a square that grows outwards. */
+    static Cell cell(int n) {
+        int ring = (int) Math.floor((Math.sqrt(n) + 1) / 2);
+        if (ring == 0) return new Cell(0, 0);
+        int side = ring * 2, k = n - (side - 1) * (side - 1), leg = k / side, on = k % side;
+        return switch (leg) {
+            case 0 -> new Cell(ring, -ring + 1 + on);
+            case 1 -> new Cell(ring - 1 - on, ring);
+            case 2 -> new Cell(-ring, ring - 1 - on);
+            default -> new Cell(-ring + 1 + on, -ring);
+        };
+    }
+
+    static void hold(ServerLevel level, BlockPos at, int reach) {
+        ChunkPos c = new ChunkPos(at);
+        level.getChunkSource().addRegionTicket(TICKET, c, reach, c);
+    }
+
+    static boolean loaded(ServerLevel level, BlockPos at, int reach) {
+        ChunkPos c = new ChunkPos(at);
+        for (int x = -reach; x <= reach; x++) for (int z = -reach; z <= reach; z++) if (level.getChunkSource().getChunkNow(c.x + x, c.z + z) == null) return false;
+        return true;
+    }
+
+    // ------------------------------------------------------------------------------------------------ in and out
+
+    /** She goes in through that passage, and with her the tame ones at her heels. */
+    void enter(ServerPlayer who, Passages.Passage p) {
+        Ready ready = p.ready;
+        Life life = lives.get(ready.cell);
+        if (!allowed() || !ready.tick() || life == null && ready.begun || life != null && (life.ready != ready || life.ending())) {
+            if (ready.begun) p.shut();
+            return;
+        }
+        if (life == null) {
+            life = new Life(ready.cell);
+            life.ready = ready;
+            ready.begun = true;
+            used = Math.max(used, ready.number + 1);
+            lives.put(ready.cell, life);
+            if (ready.wall != null) ready.behind = Passages.behind(ready.lab, ready.wall, p);
+        }
+        for (Life other : lives.values()) if (other != life) other.people.remove(who.getUUID());
+        returning.computeIfPresent(who.getUUID(), (k, r) -> { r.move = false; return r; });
+        Traveller t = new Traveller();
+        t.dim = p.level.dimension();
+        t.at = p.wall.before(1.3);
+        t.yaw = p.wall.face().toYRot();
+        life.people.put(who.getUUID(), t);
+        setDirty();
+        Vec3 at = ready.place(who);
+        List<TamableAnimal> pets = pets(p.level, who, who.getBoundingBox().inflate(8));
+        send(who, ready.lab, at, ready.yaw);
+        for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(ready.lab, at, Vec3.ZERO, ready.yaw, 0, DimensionTransition.DO_NOTHING));
+        WitchsAtelier.LOGGER.info("{} goes into labyrinth {} {}", who.getGameProfile().getName(), life.cell.x(), life.cell.z());
+    }
+
+    private static List<TamableAnimal> pets(ServerLevel level, Player who, AABB box) {
+        return level.getEntitiesOfClass(TamableAnimal.class, box, a -> a.isAlive() && a.isTame() && !a.isOrderedToSit() && !a.isPassenger() && !a.isLeashed() && who.getUUID().equals(a.getOwnerUUID()));
+    }
+
+    private static void send(ServerPlayer who, ServerLevel to, Vec3 at, float yaw) {
+        Net.toPlayer(who, new LabyrinthPayloads.Veil());
+        who.stopRiding();
+        who.teleportTo(to, at.x, at.y, at.z, yaw, 0);
+        who.setDeltaMovement(Vec3.ZERO);
+        who.resetFallDistance();
+    }
+
+    /** She walks out alone, by a way home; whoever stays, stays. */
+    public boolean leave(ServerPlayer who) {
+        for (Life life : lives.values()) {
+            Traveller t = life.people.remove(who.getUUID());
+            if (t == null) continue;
+            shutDoor(t);
+            Return r = home(who.getUUID(), t);
+            // the dead are brought home when they come to
+            if (who.isAlive()) bringHome(who, r);
+            return true;
+        }
+        // nobody knows where she came from: she wakes where she would have
+        if (who.level().dimension() != LabyrinthDragonEntity.LABYRINTH) return false;
+        Return r = home(who.getUUID(), new Traveller());
+        if (who.isAlive()) bringHome(who, r);
+        return true;
+    }
+
+    private Return home(UUID who, Traveller t) {
+        Return r = returning.computeIfAbsent(who, k -> new Return());
+        r.dim = t.dim;
+        r.at = t.at;
+        r.yaw = t.yaw;
+        r.move = true;
+        left.put(who, now());
+        setDirty();
+        return r;
+    }
+
+    private long time;
+
+    private long now() {
+        return time;
+    }
+
+    /** Moves her home and hands her what was brought along; her tame ones come too. */
+    private void bringHome(ServerPlayer who, Return r) {
+        if (r.move) {
+            r.move = false;
+            ServerLevel from = who.serverLevel();
+            List<TamableAnimal> pets = from.dimension() == LabyrinthDragonEntity.LABYRINTH ? pets(from, who, who.getBoundingBox().inflate(48)) : List.of();
+            DimensionTransition to = way(who, r);
+            send(who, to.newLevel(), to.pos(), to.yRot());
+            for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(to.newLevel(), to.pos(), Vec3.ZERO, to.yRot(), 0, DimensionTransition.DO_NOTHING));
+        }
+        for (ItemStack s : r.things) if (!who.getInventory().add(s) && !s.isEmpty()) {
+            ItemEntity e = who.drop(s, false);
+            if (e != null) { e.setNoPickUpDelay(); e.setTarget(who.getUUID()); e.setExtendedLifetime(); }
+        }
+        returning.remove(who.getUUID());
+        setDirty();
+    }
+
+    /** Where she went in; if that has been built over since, the nearest free place, and if there is none, where she would wake. */
+    private static DimensionTransition way(ServerPlayer who, Return r) {
+        ServerLevel level = r.dim == null ? null : who.server.getLevel(r.dim);
+        if (level != null && r.at != null) {
+            BlockPos at = BlockPos.containing(r.at);
+            for (int reach = 0; reach <= 4; reach++) for (int y = 0; y <= reach; y++) for (int up = y == 0 ? 1 : -1; up <= 1; up += 2)
+                for (int x = -reach; x <= reach; x++) for (int z = -reach; z <= reach; z++) {
+                    if (reach > 0 && Math.max(Math.abs(x), Math.abs(z)) < reach && y < reach) continue;
+                    Vec3 v = reach == 0 ? r.at : Vec3.atBottomCenterOf(at.offset(x, y * up, z));
+                    if (stands(level, who, v)) return new DimensionTransition(level, v, Vec3.ZERO, r.yaw, 0, DimensionTransition.DO_NOTHING);
+                }
+            BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at);
+            if (stands(level, who, Vec3.atBottomCenterOf(top))) return new DimensionTransition(level, Vec3.atBottomCenterOf(top), Vec3.ZERO, r.yaw, 0, DimensionTransition.DO_NOTHING);
+        }
+        DimensionTransition wakes = who.findRespawnPositionAndUseSpawnBlock(true, DimensionTransition.DO_NOTHING);
+        return wakes.newLevel().dimension() != LabyrinthDragonEntity.LABYRINTH ? wakes : new DimensionTransition(who.server.overworld(), who, DimensionTransition.DO_NOTHING);
+    }
+
+    private static boolean stands(ServerLevel level, ServerPlayer who, Vec3 at) {
+        BlockPos below = BlockPos.containing(at.x, at.y - 0.1, at.z);
+        return com.fimkov.witchsatelier.windowway.ExitCheck.free(level, who, at) && !level.getBlockState(below).getCollisionShape(level, below).isEmpty();
+    }
+
+    // ------------------------------------------------------------------------------------------------ while they are in it
+
+    private void tick(MinecraftServer server, ServerLevel lab) {
+        time = server.overworld().getGameTime();
+        for (UUID id : List.copyOf(returning.keySet())) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            // a moment after she joined, so that her client is in the world it is taken out of
+            if (p != null && p.isAlive() && p.tickCount > 5) bringHome(p, returning.get(id));
+        }
+        if (!lives.isEmpty() && !allowed()) for (Life l : lives.values()) if (!l.ending()) end(l, Cause.TURNED_OFF);
+        for (Life l : List.copyOf(lives.values())) {
+            if (l.ending()) finish(server, lab, l);
+            else if (server.getTickCount() % 10 == 0) live(server, lab, l);
+        }
+        if (server.getTickCount() % 20 == 0) lost(lab);
+    }
+
+    private void live(MinecraftServer server, ServerLevel lab, Life l) {
+        boolean anybody = false;
+        for (ServerPlayer p : lab.players()) if (!p.isSpectator() && !l.people.containsKey(p.getUUID()) && !returning.containsKey(p.getUUID()) && Cell.at(p.getX(), p.getZ()).equals(l.cell)) {
+            // came in by some way of her own
+            l.people.put(p.getUUID(), new Traveller());
+            setDirty();
+        }
+        for (UUID id : List.copyOf(l.people.keySet())) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            Traveller t = l.people.get(id);
+            if (p == null) {
+                anybody = true;
+                continue;
+            }
+            if (p.isAlive() && (p.serverLevel() != lab || !Cell.at(p.getX(), p.getZ()).equals(l.cell))) {
+                // she found a way out of her own
+                shutDoor(t);
+                l.people.remove(id);
+                left.put(id, now());
+                setDirty();
+                continue;
+            }
+            // whoever died for good may look on, but holds no labyrinth open
+            if (!(server.isHardcore() && p.isSpectator())) anybody = true;
+            if (p.isAlive() && t.deaths >= ServerConfig.get(ServerConfig.LABYRINTH_MERCY)) mercy(lab, p, t);
+        }
+        if (!anybody) {
+            end(l, Cause.NOBODY_LEFT);
+            return;
+        }
+        spell(lab, l);
+        dragon(lab, l);
+    }
+
+    /** His spell is drawn on the tower before anybody can get near it, and from then on it is watched: it is a glyph like any other. */
+    private void spell(ServerLevel lab, Life l) {
+        if (l.ink.isEmpty()) {
+            LabyrinthPlan plan = plan(lab, l);
+            if (plan == null) return;
+            BlockPos mid = l.cell.corner().offset(plan.face.x(), plan.face.y(), plan.face.z());
+            hold(lab, mid, 2);
+            if (!loaded(lab, mid, 1)) return;
+            Direction face = switch (plan.face.side()) { case 0 -> Direction.EAST; case 1 -> Direction.WEST; case 2 -> Direction.SOUTH; default -> Direction.NORTH; };
+            SurfacePlane plane = SurfacePlane.of(mid, face);
+            l.ink = GlyphService.inscribe(lab, plane, WorldGlyphs.strokes(SPELL, plane, mid, face, SPELL_RADIUS, false, lab.random), InkType.LASTING, null).stream().map(InkStroke::id).toList();
+            l.asked = lab.getGameTime();
+            setDirty();
+            return;
+        }
+        boolean burns = burns(lab, l);
+        if (!l.lit) {
+            if (burns) {
+                l.lit = true;
+                setDirty();
+                return;
+            }
+            // it is read on another thread; the wall is kept loaded until it burns
+            LabyrinthPlan plan = plan(lab, l);
+            if (plan != null) hold(lab, l.cell.corner().offset(plan.face.x(), plan.face.y(), plan.face.z()), 2);
+            if (l.asked < 0) l.asked = lab.getGameTime();
+            if (lab.getGameTime() - l.asked < 400) return;
+        }
+        // ink that is only being read again is dark for a moment
+        l.dark = burns ? 0 : l.dark + 1;
+        if (l.dark >= 3) end(l, Cause.SPELL_GONE);
+    }
+
+    /** Whether anything of the spell as he drew it still burns: a ring that is cut, washed or broken goes dark as a whole. */
+    private static boolean burns(ServerLevel lab, Life l) {
+        GlyphLevelData data = GlyphLevelData.get(lab);
+        for (long id : l.ink) {
+            InkStroke s = data.get(id);
+            if (s != null && s.state() == StrokeState.ACTIVE) return true;
+        }
+        return false;
+    }
+
+    private void dragon(ServerLevel lab, Life l) {
+        if (l.dragon != null) return;
+        LabyrinthPlan plan = plan(lab, l);
+        if (plan == null) return;
+        BlockPos bed = l.cell.pos(plan.bed);
+        hold(lab, bed, 2);
+        if (!loaded(lab, bed, 1) || !lab.areEntitiesLoaded(ChunkPos.asLong(bed))) return;
+        LabyrinthDragonEntity d = ModEntities.LABYRINTH_DRAGON.get().create(lab);
+        float yaw = lab.random.nextInt(4) * 90 + 35;
+        d.moveTo(bed.getX() + 0.5, bed.getY(), bed.getZ() + 0.5, yaw, 0);
+        d.setYBodyRot(yaw);
+        d.setYHeadRot(yaw);
+        d.setPersistenceRequired();
+        d.getPersistentData().putBoolean(BOUND, true);
+        Labyrinths.settle(d, plan, l.cell);
+        d.act(LabyrinthDragonEntity.Act.SLEEP);
+        l.dragon = d.getUUID();
+        lab.addFreshEntity(d);
+        setDirty();
+    }
+
+    private static LabyrinthPlan plan(ServerLevel lab, Life l) {
+        var later = Labyrinths.planFor(l, lab, l.cell);
+        return later == null || !later.isDone() || later.isCompletedExceptionally() ? null : later.join();
+    }
+
+    /** She has fallen too often: a way home opens near where she came to again, and stands there for as long as she is in the labyrinth. */
+    private void mercy(ServerLevel lab, ServerPlayer p, Traveller t) {
+        if (t.door == null) {
+            ArchWall wall = ArchWall.near(lab, p.blockPosition(), 9, 1);
+            // she must never be left without one: after a while it stands free in the room before her
+            if (wall == null && p.onGround() && ++t.searched > 10) wall = new ArchWall(p.blockPosition().relative(p.getDirection(), 2), p.getDirection().getOpposite());
+            if (wall == null) return;
+            t.door = wall;
+            setDirty();
+        }
+        if (t.doorway == null) t.doorway = Passages.open(lab, t.door, Passages.Kind.HOME, null, -1);
+    }
+
+    private static void shutDoor(Traveller t) {
+        if (t.doorway != null) t.doorway.shut();
+        t.doorway = null;
+    }
+
+    /** Those in the rock with no labyrinth that knows them, and how long: after a minute a way out opens before them too. */
+    private static final Map<Player, Integer> LOST = new WeakHashMap<>();
+
+    private void lost(ServerLevel lab) {
+        for (ServerPlayer p : lab.players()) {
+            if (!p.isAlive() || p.isCreative() || p.isSpectator() || lives.containsKey(Cell.at(p.getX(), p.getZ())) || returning.containsKey(p.getUUID())) {
+                LOST.remove(p);
+                continue;
+            }
+            int n = LOST.merge(p, 1, Integer::sum);
+            if (n < 60 || n % 60 != 0 || !p.onGround()) continue;
+            ArchWall wall = ArchWall.near(lab, p.blockPosition(), 9, 1);
+            Passages.open(lab, wall != null ? wall : new ArchWall(p.blockPosition().relative(p.getDirection(), 2), p.getDirection().getOpposite()), Passages.Kind.HOME, null, 1100);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ death
+
+    /**
+     * Where a dead player comes to again: in the city she died in, or where she came from if it has ended meanwhile. Null for
+     * everybody else. Her own bed is neither asked nor changed.
+     */
+    public static DimensionTransition wakes(ServerPlayer dead) {
+        LabyrinthLives all = of(dead.server);
+        Return r = all.returning.get(dead.getUUID());
+        if (r != null && r.move) {
+            r.move = false;
+            all.setDirty();
+            return way(dead, r);
+        }
+        if (dead.serverLevel().dimension() != LabyrinthDragonEntity.LABYRINTH) return null;
+        Life l = all.lives.get(Cell.at(dead.getX(), dead.getZ()));
+        Traveller t = l == null ? null : l.people.get(dead.getUUID());
+        if (t == null) return null;
+        LabyrinthPlan plan = Labyrinths.plan(dead.serverLevel(), l.cell);
+        if (plan == null) return null;
+        t.deaths++;
+        all.setDirty();
+        ServerLevel lab = dead.serverLevel();
+        BlockPos at = again(lab, l, plan, dead.position());
+        return new DimensionTransition(lab, Vec3.atBottomCenterOf(at), Vec3.ZERO, lab.random.nextFloat() * 360, 0, DimensionTransition.DO_NOTHING);
+    }
+
+    /** Well away from the dragon, and of such places one not too far from where she fell. */
+    private static BlockPos again(ServerLevel lab, Life l, LabyrinthPlan plan, Vec3 fell) {
+        Entity dragon = l.dragon == null ? null : lab.getEntity(l.dragon);
+        Vec3 beast = dragon != null ? dragon.position() : Vec3.atBottomCenterOf(l.cell.pos(plan.bed));
+        List<BlockPos> all = new ArrayList<>(plan.respawns.stream().map(l.cell::pos).toList());
+        List<BlockPos> safe = new ArrayList<>(all);
+        safe.removeIf(p -> flat(p, beast) < 60);
+        if (safe.isEmpty()) {
+            all.sort(Comparator.comparingDouble(p -> -flat(p, beast)));
+            safe = List.of(all.get(0));
+        }
+        List<BlockPos> near = new ArrayList<>(safe);
+        near.sort(Comparator.comparingDouble(p -> Math.abs(flat(p, fell) - 45)));
+        List<BlockPos> some = new ArrayList<>(near.subList(0, Math.min(3, near.size())));
+        java.util.Collections.shuffle(some, new java.util.Random(lab.random.nextLong()));
+        // somebody may have walled it up
+        some.addAll(near);
+        for (BlockPos p : some) if (lab.getBlockState(p).getCollisionShape(lab, p).isEmpty() && lab.getBlockState(p.above()).getCollisionShape(lab, p.above()).isEmpty()) return p;
+        return some.get(0);
+    }
+
+    private static double flat(BlockPos p, Vec3 to) {
+        return Math.hypot(p.getX() + 0.5 - to.x, p.getZ() + 0.5 - to.z);
+    }
+
+    /** What the fallen drop lies there until it is fetched, or until the labyrinth ends and it is brought to them. */
+    private static void onDrops(LivingDropsEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || p.serverLevel().dimension() != LabyrinthDragonEntity.LABYRINTH || e.isCanceled()) return;
+        LabyrinthLives all = of(p.server);
+        Life l = all.lives.get(Cell.at(p.getX(), p.getZ()));
+        Traveller t = l == null ? null : l.people.get(p.getUUID());
+        if (t == null || e.getDrops().isEmpty()) return;
+        for (ItemEntity i : e.getDrops()) {
+            i.setUnlimitedLifetime();
+            i.getPersistentData().putUUID(FELL, p.getUUID());
+        }
+        t.fell.add(p.blockPosition());
+        if (t.fell.size() > 12) t.fell.remove(0);
+        all.setDirty();
+    }
+
+    // ------------------------------------------------------------------------------------------------ the end
+
+    /**
+     * The one place where a labyrinth ends, whatever ended it. From here on its {@link Life} is {@code ending()}: nothing more
+     * happens in it, and {@link #finish} is asked every tick. For now that only fetches what lies about and brings everybody home.
+     * What is to happen between the two (the city coming down, the flight, the drop of blood) belongs into {@link #finish}, before
+     * {@link #bringAllHome}: it may take as long as it likes, everything it needs is in the {@link Life}, and a server that stops
+     * in the middle of it finds the spell gone again when it starts and comes back here.
+     */
+    public void end(Life l, Cause why) {
+        if (l.ending()) return;
+        l.cause = why;
+        l.endingSince = time;
+        WitchsAtelier.LOGGER.info("Labyrinth {} {} ends: {}", l.cell.x(), l.cell.z(), why);
+        if (l.ready != null) Passages.shut(l.ready);
+    }
+
+    private void finish(MinecraftServer server, ServerLevel lab, Life l) {
+        // the places where people fell are loaded, so that what lies there comes home too; not longer than a few seconds
+        Set<BlockPos> piles = new HashSet<>();
+        for (Traveller t : l.people.values()) piles.addAll(t.fell);
+        for (BlockPos p : piles) if ((time - l.endingSince) % 20 == 0) hold(lab, p, 1);
+        boolean there = piles.stream().allMatch(p -> loaded(lab, p, 0) && lab.areEntitiesLoaded(ChunkPos.asLong(p)));
+        if (there && time - l.endingSince >= 2 || time - l.endingSince > 200) bringAllHome(server, lab, l);
+    }
+
+    private void bringAllHome(MinecraftServer server, ServerLevel lab, Life l) {
+        for (var e : l.people.entrySet()) {
+            shutDoor(e.getValue());
+            home(e.getKey(), e.getValue());
+        }
+        for (ItemEntity i : List.copyOf(lab.getEntitiesOfClass(ItemEntity.class, l.box(), Entity::isAlive))) {
+            UUID whose = i.getPersistentData().hasUUID(FELL) ? i.getPersistentData().getUUID(FELL) : i.getOwner() instanceof Player p ? p.getUUID() : null;
+            if (whose == null || !l.people.containsKey(whose) && !i.getPersistentData().hasUUID(FELL)) {
+                Player near = lab.getNearestPlayer(i, -1);
+                whose = near != null && l.people.containsKey(near.getUUID()) ? near.getUUID() : l.people.isEmpty() ? null : l.people.keySet().iterator().next();
+            }
+            if (whose == null) continue;
+            returning.computeIfAbsent(whose, k -> new Return()).things.add(i.getItem().copy());
+            i.discard();
+        }
+        for (UUID id : l.people.keySet()) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p != null && p.isAlive()) bringHome(p, returning.get(id));
+        }
+        if (l.dragon != null && lab.getEntity(l.dragon) instanceof Entity d) d.discard();
+        GlyphService.eraseStrokes(lab, l.ink);
+        lives.remove(l.cell);
+        setDirty();
+    }
+
+    // ------------------------------------------------------------------------------------------------ asked by others
+
+    public Life lifeOf(UUID who) {
+        for (Life l : lives.values()) if (l.people.containsKey(who)) return l;
+        return null;
+    }
+
+    public Life at(Cell cell) {
+        return lives.get(cell);
+    }
+
+    public Collection<Life> all() {
+        return List.copyOf(lives.values());
+    }
+
+    /** Whether she is still to be brought home, or to be handed something. */
+    public boolean awaited(UUID who) {
+        return returning.containsKey(who);
+    }
+
+    /** Whether she has been in a labyrinth in the last so many ticks, or is in one. */
+    public boolean lately(UUID who, long ticks) {
+        Long at = left.get(who);
+        return lifeOf(who) != null || at != null && time - at < ticks;
+    }
+
+    public boolean ranOn(UUID who, long night) {
+        Long at = ran.get(who);
+        return at != null && at == night;
+    }
+
+    public void ran(UUID who, long night) {
+        ran.put(who, night);
+        setDirty();
+    }
+
+    /** Where the spell of the labyrinth that place is in hangs, or null: for those who smell it. */
+    public static Vec3 spellAt(ServerLevel level, Vec3 at) {
+        if (level.dimension() != LabyrinthDragonEntity.LABYRINTH) return null;
+        Life l = of(level.getServer()).lives.get(Cell.at(at.x, at.z));
+        LabyrinthPlan plan = l == null || l.ink.isEmpty() || l.ending() ? null : plan(level, l);
+        return plan == null ? null : Vec3.atCenterOf(l.cell.corner().offset(plan.face.x(), plan.face.y(), plan.face.z()));
+    }
+
+    // ------------------------------------------------------------------------------------------------ kept with the world
+
+    private static void put(CompoundTag tag, ResourceKey<Level> dim, Vec3 at, float yaw) {
+        if (dim == null || at == null) return;
+        tag.putString("Dim", dim.location().toString());
+        tag.putDouble("X", at.x);
+        tag.putDouble("Y", at.y);
+        tag.putDouble("Z", at.z);
+        tag.putFloat("Yaw", yaw);
+    }
+
+    private static ResourceKey<Level> dim(CompoundTag tag) {
+        ResourceLocation at = tag.contains("Dim") ? ResourceLocation.tryParse(tag.getString("Dim")) : null;
+        return at == null ? null : ResourceKey.create(Registries.DIMENSION, at);
+    }
+
+    private static Vec3 pos(CompoundTag tag) {
+        return tag.contains("X") ? new Vec3(tag.getDouble("X"), tag.getDouble("Y"), tag.getDouble("Z")) : null;
+    }
+
+    private static ListTag times(Map<UUID, Long> of) {
+        ListTag out = new ListTag();
+        of.forEach((id, at) -> {
+            CompoundTag one = new CompoundTag();
+            one.putUUID("Who", id);
+            one.putLong("At", at);
+            out.add(one);
+        });
+        return out;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putInt("Used", used);
+        tag.put("Left", times(left));
+        tag.put("Ran", times(ran));
+        ListTag all = new ListTag();
+        for (Life l : lives.values()) {
+            CompoundTag one = new CompoundTag();
+            one.putInt("CellX", l.cell.x());
+            one.putInt("CellZ", l.cell.z());
+            one.putLongArray("Ink", l.ink);
+            one.putBoolean("Lit", l.lit);
+            if (l.dragon != null) one.putUUID("Dragon", l.dragon);
+            ListTag people = new ListTag();
+            l.people.forEach((id, t) -> {
+                CompoundTag p = new CompoundTag();
+                p.putUUID("Who", id);
+                put(p, t.dim, t.at, t.yaw);
+                p.putInt("Deaths", t.deaths);
+                p.putLongArray("Fell", t.fell.stream().map(BlockPos::asLong).toList());
+                if (t.door != null) {
+                    p.putLong("Door", t.door.floor().asLong());
+                    p.putByte("DoorFace", (byte) t.door.face().get3DDataValue());
+                }
+                people.add(p);
+            });
+            one.put("People", people);
+            all.add(one);
+        }
+        tag.put("Lives", all);
+        ListTag back = new ListTag();
+        returning.forEach((id, r) -> {
+            CompoundTag one = new CompoundTag();
+            one.putUUID("Who", id);
+            put(one, r.dim, r.at, r.yaw);
+            one.putBoolean("Move", r.move);
+            ListTag things = new ListTag();
+            for (ItemStack s : r.things) if (!s.isEmpty()) things.add(s.save(registries));
+            one.put("Things", things);
+            back.add(one);
+        });
+        tag.put("Returning", back);
+        return tag;
+    }
+
+    public static LabyrinthLives load(CompoundTag tag, HolderLookup.Provider registries) {
+        LabyrinthLives out = new LabyrinthLives();
+        out.used = tag.getInt("Used");
+        for (Tag t : tag.getList("Left", Tag.TAG_COMPOUND)) out.left.put(((CompoundTag) t).getUUID("Who"), ((CompoundTag) t).getLong("At"));
+        for (Tag t : tag.getList("Ran", Tag.TAG_COMPOUND)) out.ran.put(((CompoundTag) t).getUUID("Who"), ((CompoundTag) t).getLong("At"));
+        for (Tag t : tag.getList("Lives", Tag.TAG_COMPOUND)) {
+            CompoundTag one = (CompoundTag) t;
+            Life l = new Life(new Cell(one.getInt("CellX"), one.getInt("CellZ")));
+            l.ink = java.util.Arrays.stream(one.getLongArray("Ink")).boxed().toList();
+            l.lit = one.getBoolean("Lit");
+            if (one.hasUUID("Dragon")) l.dragon = one.getUUID("Dragon");
+            for (Tag q : one.getList("People", Tag.TAG_COMPOUND)) {
+                CompoundTag p = (CompoundTag) q;
+                Traveller w = new Traveller();
+                w.dim = dim(p);
+                w.at = pos(p);
+                w.yaw = p.getFloat("Yaw");
+                w.deaths = p.getInt("Deaths");
+                for (long f : p.getLongArray("Fell")) w.fell.add(BlockPos.of(f));
+                if (p.contains("Door")) w.door = new ArchWall(BlockPos.of(p.getLong("Door")), Direction.from3DDataValue(p.getByte("DoorFace")));
+                l.people.put(p.getUUID("Who"), w);
+            }
+            out.lives.put(l.cell, l);
+        }
+        for (Tag t : tag.getList("Returning", Tag.TAG_COMPOUND)) {
+            CompoundTag one = (CompoundTag) t;
+            Return r = new Return();
+            r.dim = dim(one);
+            r.at = pos(one);
+            r.yaw = one.getFloat("Yaw");
+            r.move = one.getBoolean("Move");
+            for (Tag s : one.getList("Things", Tag.TAG_COMPOUND)) ItemStack.parse(registries, s).ifPresent(r.things::add);
+            out.returning.put(one.getUUID("Who"), r);
+        }
+        return out;
+    }
+}
