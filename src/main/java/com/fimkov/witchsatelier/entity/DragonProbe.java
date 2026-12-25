@@ -77,6 +77,14 @@ public final class DragonProbe {
         return out;
     }
 
+    /** Whether it makes out a house at that place, by the thought it gives to where somebody may hide. */
+    public static boolean house(LabyrinthDragonEntity d, Vec3 at) {
+        DragonHouse house = new DragonHouse(d, d.mind.way);
+        Boolean found;
+        do found = house.find(at, true); while (found == null);
+        return found;
+    }
+
     /** Whether it would find a way on its own feet or by leaps between two places over loaded ground; the way's length, or -1. */
     public static double way(ServerLevel level, Vec3 from, Vec3 to) {
         DragonSearch s = new DragonSearch(level, new DragonGround(), from, to, 3, 3, 3, false, v -> 0);

@@ -22,7 +22,7 @@ final class DragonHouse {
     /** A window or a door: the middle of it, just outside it, and where to stand to put an eye to it. */
     record Opening(Vec3 hole, Vec3 outside, Vec3 stand) {}
 
-    private static final int CELLS = 140, ROOF = 10;
+    private static final int CELLS = 140, ROOF = 10, WIDE = 3;
     /** It does not know to the block where someone is: the place itself first, then round about it. */
     private static final List<Vec3> ABOUT = new ArrayList<>(List.of(Vec3.ZERO));
     static {
@@ -144,20 +144,23 @@ final class DragonHouse {
         return !level.isLoaded(p) || level.getBlockState(p).getVisualShape(level, p, CollisionContext.empty()).isEmpty();
     }
 
-    /** A gap one or two blocks wide: something shuts that block in on both sides across the way, and over or under it. */
+    /** A gap of up to three blocks each way: something shuts that block in on both sides across the way, and over or under it. */
     private boolean gap(BlockPos p, Direction way) {
         int held = 0;
         for (Direction.Axis a : Direction.Axis.values()) {
             if (a == way.getAxis()) continue;
             Direction one = Direction.get(Direction.AxisDirection.POSITIVE, a), two = one.getOpposite();
-            boolean near = !passes(p.relative(one)), far = !passes(p.relative(two));
-            if (near && far || near && !passes(p.relative(two, 2)) || far && !passes(p.relative(one, 2))) held++;
+            int near = 1, far = 1;
+            while (near <= WIDE && passes(p.relative(one, near))) near++;
+            while (far <= WIDE && passes(p.relative(two, far))) far++;
+            if (near + far - 1 <= WIDE) held++;
         }
         return held == 2;
     }
 
     private boolean free(BlockPos p, Direction way) {
-        for (int k = 1; k <= 4; k++) if (!passes(p.relative(way, k))) return false;
+        // an alley may be no wider than two
+        for (int k = 1; k <= 2; k++) if (!passes(p.relative(way, k))) return false;
         // a corridor goes on between its walls; outside they end
         return !gap(p.relative(way, 2), way);
     }

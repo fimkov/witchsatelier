@@ -32,6 +32,8 @@ import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import org.joml.Vector3f;
 
+import java.util.List;
+
 /**
  * The dragon of the endless labyrinth (episodes 5 and 6): blue scaled, pale bellied, a cream frill between its horns. The
  * labyrinth is its ground and it minds who walks there. The server picks what it does (an {@link Act}), how it feels (a
@@ -106,6 +108,7 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     final DragonVoice voice = new DragonVoice(this);
     private BlockPos guard;
     private int range = GROUND;
+    private List<Vec3> rounds = List.of();
     private boolean aiming;
     private long staggered = -10000, stoneUntil, stoneAgain;
     private int stoned;
@@ -221,6 +224,17 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     public void guard(BlockPos at, int range) {
         guard = at.immutable();
         this.range = range;
+    }
+
+    /** The same in a city whose streets it is to walk: the places it passes on its rounds, none far from the next. */
+    public void guard(BlockPos at, int range, List<BlockPos> rounds) {
+        guard(at, range);
+        this.rounds = rounds.stream().map(Vec3::atBottomCenterOf).toList();
+    }
+
+    /** Where it passes on its rounds; empty when it only keeps about its guard point. */
+    List<Vec3> rounds() {
+        return rounds;
     }
 
     boolean within(Vec3 at) {
@@ -476,6 +490,7 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         tag.putString("Mood", mood().name());
         tag.putLong("Guard", BlockPos.containing(guard()).asLong());
         tag.putInt("Range", range);
+        tag.putLongArray("Rounds", rounds.stream().mapToLong(r -> BlockPos.containing(r).asLong()).toArray());
         tag.putBoolean("Asleep", asleep());
         mind.save(tag);
     }
@@ -486,6 +501,7 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         for (Mood m : Mood.ALL) if (m.name().equals(tag.getString("Mood"))) mood(m);
         if (tag.contains("Guard")) guard = BlockPos.of(tag.getLong("Guard"));
         if (tag.contains("Range")) range = tag.getInt("Range");
+        rounds = java.util.Arrays.stream(tag.getLongArray("Rounds")).mapToObj(r -> Vec3.atBottomCenterOf(BlockPos.of(r))).toList();
         if (tag.getBoolean("Asleep")) act(Act.SLEEP);
         mind.load(tag);
     }

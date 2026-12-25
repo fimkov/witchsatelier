@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -40,8 +41,10 @@ import java.util.List;
 public final class LabyrinthAir {
     private LabyrinthAir() {}
 
-    private static final float FOG_FROM = 14, FOG_TO = 235;
-    private static final float[] HAZE = {0.565f, 0.625f, 0.705f};
+    private static final float FOG_FROM = 34, FOG_TO = 235;
+    /** The blue of the biome's fog colour, what vanilla begins with. */
+    private static final float BIOME_BLUE = 0.69f;
+    private static final float[] HAZE = {0.74f, 0.79f, 0.86f};
 
     private static List<float[]> shafts = List.of();
     /** How open the place of the eye is, 0 in a cellar to 1 in a street; it follows slowly, as eyes do. */
@@ -93,7 +96,7 @@ public final class LabyrinthAir {
             float s = sky / 15f, b = block / 15f;
             s = (float) Math.pow(s, 2.1);
             b = b / (3.2f - 2.2f * b) * (0.93f + 0.05f * redFlicker);
-            out.set(Mth.lerp(s, 0.080f, 0.72f), Mth.lerp(s, 0.100f, 0.82f), Mth.lerp(s, 0.150f, 0.94f));
+            out.set(Mth.lerp(s, 0.080f, 0.85f), Mth.lerp(s, 0.100f, 0.88f), Mth.lerp(s, 0.150f, 0.92f));
             out.add(b * 0.98f, b * 0.70f, b * 0.42f);
         }
     }
@@ -102,7 +105,7 @@ public final class LabyrinthAir {
         if (!here() || e.getType() != FogType.NONE || e.getCamera().getEntity() instanceof net.minecraft.world.entity.LivingEntity l
                 && (l.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS) || l.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS))) return;
         float far = Minecraft.getInstance().gameRenderer.getRenderDistance();
-        e.setNearPlaneDistance(Math.min(FOG_FROM, far * 0.1f));
+        e.setNearPlaneDistance(Math.min(FOG_FROM, far * 0.18f));
         e.setFarPlaneDistance(Math.min(FOG_TO, far));
         e.setFogShape(FogShape.SPHERE);
         e.setCanceled(true);
@@ -118,7 +121,7 @@ public final class LabyrinthAir {
         open += (want - open) * (1 - (float) Math.exp(-dt * 2.5));
         float k = 0.34f + 0.66f * open;
         // vanilla has already dimmed the colour for blindness and the like: that is kept
-        float dim = Mth.clamp(e.getBlue() / 0.69f, 0, 1);
+        float dim = Mth.clamp(e.getBlue() / BIOME_BLUE, 0, 1);
         e.setRed(HAZE[0] * k * dim);
         e.setGreen(HAZE[1] * k * dim);
         e.setBlue(HAZE[2] * (0.4f + 0.6f * open) * dim);
@@ -155,7 +158,9 @@ public final class LabyrinthAir {
         }
         MeshData mesh = bb.build();
         if (mesh == null) return;
-        FxGlState.additive();
+        // light over light, but never past white: where shafts cross before the bright haze their form is kept
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR);
         FxGlState.depthTested(false);
         RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -200,7 +205,9 @@ public final class LabyrinthAir {
     }
 
     private static void point(BufferBuilder bb, Matrix4f m, float[] p, float u, float a) {
-        bb.addVertex(m, p[0] + p[3] * u, p[1] + p[4] * u, p[2] + p[5] * u).setColor(0.86f, 0.94f, 1f, Mth.clamp(p[6] * a, 0, 1));
+        // warm in the core, cold at the edge
+        float b = Mth.clamp(p[6] * a * 1.9f, 0, 1), warm = 1 - Math.abs(u);
+        bb.addVertex(m, p[0] + p[3] * u, p[1] + p[4] * u, p[2] + p[5] * u).setColor(b * Mth.lerp(warm, 0.86f, 1f), b * Mth.lerp(warm, 0.92f, 0.93f), b * Mth.lerp(warm, 1f, 0.76f), 1f);
     }
 
     private static void dust(BufferBuilder bb, Matrix4f m, Vec3 foot, Vec3 top, Vec3 a, Vec3 b, float[] s, int i, double time) {
@@ -215,7 +222,7 @@ public final class LabyrinthAir {
             Vec3 side = p.cross(new Vec3(0, 1, 0)).normalize().scale(0.022 + 0.02 * hash(i, 1100 + k)), up = side.cross(p).normalize().scale(side.length());
             for (int c = 0; c < 4; c++) {
                 double u = c == 0 || c == 3 ? -1 : 1, v = c < 2 ? -1 : 1;
-                bb.addVertex(m, (float) (p.x + side.x * u + up.x * v), (float) (p.y + side.y * u + up.y * v), (float) (p.z + side.z * u + up.z * v)).setColor(0.92f, 0.96f, 1f, bright);
+                bb.addVertex(m, (float) (p.x + side.x * u + up.x * v), (float) (p.y + side.y * u + up.y * v), (float) (p.z + side.z * u + up.z * v)).setColor(bright, 0.96f * bright, 0.88f * bright, 1f);
             }
         }
     }

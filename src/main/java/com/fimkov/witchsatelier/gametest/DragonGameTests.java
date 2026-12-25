@@ -313,6 +313,35 @@ public final class DragonGameTests {
         }).thenExecute(() -> end(h, d, p));
     }
 
+    /** Last seen in the open beside a house that has no way in: it does not stand there between looking in and hunting. */
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 900)
+    public static void aHouseBesideThemDoesNotHoldIt(GameTestHelper h) {
+        ground(h);
+        box(h, 20, 1, 22, 26, 6, 28, Blocks.OBSIDIAN);
+        box(h, 21, 1, 23, 25, 5, 27, Blocks.AIR);
+        LabyrinthDragonEntity d = dragon(h, 38.5, 1, 30.5, 90);
+        ServerPlayer p = witch(h, 23.5, 1, 30.5);
+        int[] turns = {0}, looked = {0};
+        String[] last = {""};
+        h.runAfterDelay(65, () -> {
+            DragonProbe.show(d, p);
+            // and gone
+            h.getLevel().getServer().getPlayerList().remove(p);
+            p.setPos(p.getX() + 4000, p.getY(), p.getZ());
+        });
+        h.onEachTick(() -> {
+            String now = DragonProbe.plan(d);
+            if (!now.equals(last[0]) && now.equals("PEEK")) looked[0]++;
+            if (!now.equals(last[0])) turns[0]++;
+            last[0] = now;
+            if (looked[0] > 4) h.fail("it goes back and forth: " + turns[0] + " times in " + h.getTick() + " ticks, " + tell(h, d));
+        });
+        h.startSequence().thenIdle(600).thenExecute(() -> {
+            WitchsAtelier.LOGGER.info("[dragon] beside a shut house it looked in {} times and changed its mind {} times", looked[0], turns[0]);
+            end(h, d);
+        });
+    }
+
     // ------------------------------------------------------------------------------------------------ its blows
 
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 100)

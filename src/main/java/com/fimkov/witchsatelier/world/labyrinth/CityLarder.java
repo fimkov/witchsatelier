@@ -40,7 +40,7 @@ final class CityLarder {
     final List<Food> food = new ArrayList<>();
     final List<LabyrinthPlan.Held> held = new ArrayList<>();
     final List<LabyrinthPlan.Laid> laid = new ArrayList<>();
-    final List<Spot> arrivals = new ArrayList<>(), respawns = new ArrayList<>();
+    final List<Spot> arrivals = new ArrayList<>(), respawns = new ArrayList<>(), homes = new ArrayList<>();
     private int points;
 
     CityLarder(City city) {
@@ -78,10 +78,13 @@ final class CityLarder {
             }
         }
         dress();
-        BitSet after = s.walk(cx, cy, cz);
+        BitSet taken = new BitSet();
+        for (LabyrinthPlan.Laid l : laid) taken.set(CityStone.at(l.x(), l.y(), l.z()));
+        BitSet after = CityPits.mend(s, taken, cx, cy, cz);
         // a scene nobody gets to is only scenery
         food.removeIf(f -> !after.get(CityStone.at(f.at().x(), f.at().y(), f.at().z())));
         shelter(after, cx, cz);
+        homes(after);
         return after;
     }
 
@@ -304,12 +307,12 @@ final class CityLarder {
         int u = f.wide() / 2, v = f.deep() / 2;
         if (y < 40 || !bare(f, u - 2, v - 2, u + 2, v + 2, y, 5) || !reached(f, u, y, v)) return null;
         for (int a = -2; a <= 2; a++) for (int b = -2; b <= 2; b++) for (int k = 1; k <= 10; k++) if (!f.solid(u + a, y - k, v + b)) return null;
-        for (int k : new int[]{-2, 2}) f.box(u + k, y, v, u + k, y + 2, v, of("polished_tuff_wall"));
+        for (int k : new int[]{-2, 2}) f.box(u + k, y, v, u + k, y + 2, v, of("stone_brick_wall"));
         for (int k = -2; k <= 2; k++) f.set(u + k, y + 3, v, CityBlocks.slab("smooth_stone", false));
         f.box(u - 1, y - 8, v - 1, u + 1, y - 1, v + 1, AIR);
         for (int k = -1; k <= 1; k++) {
             // it needs something whole to hang from
-            f.set(u + k, y + 3, v, of("polished_tuff"));
+            f.set(u + k, y + 3, v, of("stone"));
             int n = 3 + rnd.nextInt(3);
             for (int i = 0; i < n; i++) f.set(u + k, y + 2 - i, v, of(i == n - 1 ? "cave_vines[berries=" + (i % 2 == 0 || k == 0) + "]" : "cave_vines_plant[berries=" + (i % 2 == 0) + "]"));
         }
@@ -322,7 +325,9 @@ final class CityLarder {
     private Spot cistern(Frame f, int y) {
         int w = f.wide(), d = f.deep();
         if (w < 7 || d < 7 || y < 36 || !bare(f, 1, 1, w - 2, d - 2, y, 2) || !reached(f, 0, y, 0)) return null;
-        f.box(1, y - 4, 1, w - 2, y - 4, d - 2, of("clay"));
+        // nothing hollow beside it or under it, or it would run out there
+        for (int u = 0; u < w; u++) for (int v = 0; v < d; v++) for (int k = 1; k <= 5; k++) if (!f.solid(u, y - k, v)) return null;
+        f.box(1, y - 4, 1, w - 2, y - 4, d - 2, of("gravel"));
         f.box(1, y - 3, 1, w - 2, y - 1, d - 2, of("water"));
         for (int t = 0; t < 7; t++) {
             int u = 1 + rnd.nextInt(w - 2), v = 1 + rnd.nextInt(d - 2);
@@ -409,6 +414,19 @@ final class CityLarder {
             if (rnd.nextInt(3) == 0) for (int k = 5; k >= 2; k--) if (f.spare(w - 1, y + k, 0)) {
                 if (f.solid(w - 1, y + k + 1, 0) && f.solid(w - 1, y + k, -1)) f.set(w - 1, y + k, 0, of("cobweb"));
                 break;
+            }
+        }
+    }
+
+    /** A place in every house one can walk into, on its lowest floor. */
+    private void homes(BitSet after) {
+        for (Room r : ground) {
+            if (r.house.type == House.TOWER) continue;
+            search:
+            for (int a = r.x0; a <= r.x1; a++) for (int b = r.z0; b <= r.z1; b++) {
+                if (!after.get(CityStone.at(a, r.y, b)) || !s.air(a, r.y, b) || !s.air(a, r.y + 1, b)) continue;
+                homes.add(new Spot(a, r.y, b));
+                break search;
             }
         }
     }

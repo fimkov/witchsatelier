@@ -32,6 +32,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -108,6 +110,17 @@ public final class LabyrinthGameTests {
             if (p.at(x, y, z) != CityBlocks.SPELL_FACE) h.fail(at + "the spell's face has a hole");
             for (int k = 1; k <= 3; k++) if (p.at(x + DX[p.face.side()] * k, y, z + DZ[p.face.side()] * k) != CityBlocks.AIR) h.fail(at + "something stands before the spell's face");
         }
+        String flaw = p.flaw();
+        if (flaw != null) h.fail(at + flaw);
+        for (var held : p.held) if (p.at(held.x(), held.y(), held.z()) != CityBlocks.of(held.block())) h.fail(at + "something stands in the place of a " + held.block());
+        // the dragon gets from each place of its rounds to all others in legs it can find a way over
+        java.util.Set<Spot> led = new java.util.HashSet<>(List.of(p.rounds.get(0)));
+        for (int was = 0; was != led.size(); ) {
+            was = led.size();
+            for (Spot a : List.copyOf(led)) for (Spot b : p.rounds) if (Math.hypot(a.x() - b.x(), a.z() - b.z()) < 40) led.add(b);
+        }
+        if (led.size() < p.rounds.size() || p.rounds.size() < 40) h.fail(at + "the dragon's rounds fall apart: " + led.size() + " of " + p.rounds.size());
+        if (p.homes.size() < 250) h.fail(at + "too few houses can be entered: " + p.homes.size());
         if (p.gates.size() < 4) h.fail(at + "gates are missing");
         for (int i = 0; i < p.gates.size(); i++) {
             var g = p.gates.get(i);
@@ -167,7 +180,7 @@ public final class LabyrinthGameTests {
     }
 
     /** Every chunk of a city, made in any order, is the plan's; the dragon finds its way round it; and what it took. */
-    @GameTest(template = ANY, batch = BATCH, timeoutTicks = 6000)
+    @GameTest(template = ANY, batch = BATCH, timeoutTicks = 12000)
     public static void aWholeLabyrinthStandsInTheWorld(GameTestHelper h) {
         ServerLevel l = labyrinth(h);
         // the test world is kept from run to run, so one is taken that no earlier build has made; every failure is logged with it
@@ -185,6 +198,52 @@ public final class LabyrinthGameTests {
         for (int i = order.size() - 1; i > 0; i--) { int j = r.nextInt(i + 1); int[] t = order.get(i); order.set(i, order.get(j)); order.set(j, t); }
         long t = System.nanoTime();
         for (int[] c : order) l.setChunkForced((corner.getX() >> 4) + c[0], (corner.getZ() >> 4) + c[1], true);
+        // the test world is kept: whatever comes of this, the city does not stay loaded in it, nor its plan
+        Runnable free = () -> {
+            for (int[] c : order) l.setChunkForced((corner.getX() >> 4) + c[0], (corner.getZ() >> 4) + c[1], false);
+            try { Files.deleteIfExists(g.file(cell)); } catch (IOException e) { WitchsAtelier.LOGGER.warn("[labyrinth] plan not cleared", e); }
+        };
+        h.runAfterDelay(11980, free);
+        try {
+            stands(h, l, cell, p, g, order, t);
+        } catch (RuntimeException | Error e) {
+            free.run();
+            throw e;
+        }
+        LabyrinthDragonEntity walker = ModEntities.LABYRINTH_DRAGON.get().create(l);
+        walker.moveTo(Vec3.atBottomCenterOf(cell.pos(p.bed)));
+        double[] farthest = {0};
+        h.startSequence().thenWaitUntil(() -> {
+            // light as through the open in the streets, dark in the rooms; and the things that were left lie there
+            if (l.getBrightness(LightLayer.SKY, cell.pos(p.bed)) != 15) h.fail("the court is dark: " + l.getBrightness(LightLayer.SKY, cell.pos(p.bed)));
+            int frames = l.getEntitiesOfClass(ItemFrame.class, new AABB(Vec3.atLowerCornerOf(corner), Vec3.atLowerCornerOf(corner.offset(288, 160, 288)))).size();
+            if (frames != p.laid.size()) h.fail(frames + " things lie about, not " + p.laid.size());
+        }).thenExecute(() -> {
+            try {
+                holds(h, l, cell, p);
+            } catch (RuntimeException | Error e) {
+                free.run();
+                throw e;
+            }
+            // left to itself in its city the dragon goes about in all of it, not only about its bed
+            Labyrinths.settle(walker, p, cell);
+            l.addFreshEntity(walker);
+        }).thenWaitUntil(() -> {
+            farthest[0] = Math.max(farthest[0], Math.hypot(walker.getX() - corner.getX() - p.bed.x(), walker.getZ() - corner.getZ() - p.bed.z()));
+            if (farthest[0] < 80) h.fail("the dragon keeps to its court: " + Math.round(farthest[0]) + " blocks off at the most, " + DragonProbe.plan(walker));
+        }).thenExecute(() -> {
+            WitchsAtelier.LOGGER.info("[labyrinth] the dragon was {} blocks from its bed after {} ticks", Math.round(farthest[0]), walker.tickCount);
+            walker.discard();
+            try {
+                blast(h, l, corner.offset(LabyrinthPlan.WALL - 1, 70, 144));
+            } finally {
+                free.run();
+            }
+        }).thenSucceed();
+    }
+
+    private static void stands(GameTestHelper h, ServerLevel l, Cell cell, LabyrinthPlan p, LabyrinthGenerator g, List<int[]> order, long t) {
+        BlockPos corner = cell.corner();
         for (int[] c : order) l.getChunk((corner.getX() >> 4) + c[0], (corner.getZ() >> 4) + c[1]);
         double ms = (System.nanoTime() - t) / 1e6;
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
@@ -194,7 +253,7 @@ public final class LabyrinthGameTests {
                 BlockState want = LabyrinthGenerator.state(p.at(c[0] * 16 + x, y, c[1] * 16 + z));
                 at.set(corner.getX() + c[0] * 16 + x, y, corner.getZ() + c[1] * 16 + z);
                 BlockState is = chunk.getBlockState(at);
-                if (is != want && !is.is(want.getBlock())) h.fail("not as planned at " + at + ": " + is + " for " + want);
+                if (is != want) h.fail("not as planned at " + at + ": " + is + " for " + want);
             }
         }
         WitchsAtelier.LOGGER.info("[labyrinth] {} chunks in {} ms, {} ms of it to fill one; rock beside it {} ms a chunk", order.size(), Math.round(ms),
@@ -226,26 +285,84 @@ public final class LabyrinthGameTests {
         }
         BlockPos wall = corner.offset(LabyrinthPlan.WALL - 1, 70, 144);
         if (DragonBreak.may(l, wall, d, true)) h.fail("the dragon breaks the outer wall");
+        // nearly every house is one to the dragon: where it makes out none, whoever hides is safe for good
+        List<Spot> missed = new ArrayList<>(p.homes);
+        missed.removeIf(s -> DragonProbe.house(d, Vec3.atBottomCenterOf(cell.pos(s))));
+        WitchsAtelier.LOGGER.info("[labyrinth] the dragon makes out {} of {} houses", p.homes.size() - missed.size(), p.homes.size());
+        if (missed.size() * 100 > p.homes.size() * 12) h.fail("the dragon does not know " + missed.size() + " of " + p.homes.size() + " houses for houses, as at " + missed.get(0));
+    }
+
+    /** Last of all, for it takes the house beside the wall with it. */
+    private static void blast(GameTestHelper h, ServerLevel l, BlockPos wall) {
         l.explode(null, wall.getX() + 1.5, wall.getY(), wall.getZ(), 12, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
         if (!l.getBlockState(wall).is(ModBlocks.LABYRINTH_ROCK.get())) h.fail("the outer wall was blown up");
-        h.startSequence().thenWaitUntil(() -> {
-            // light as through the open in the streets, dark in the rooms; and the things that were left lie there
-            if (l.getBrightness(LightLayer.SKY, cell.pos(p.bed)) != 15) h.fail("the court is dark: " + l.getBrightness(LightLayer.SKY, cell.pos(p.bed)));
-            int frames = l.getEntitiesOfClass(ItemFrame.class, new AABB(Vec3.atLowerCornerOf(corner), Vec3.atLowerCornerOf(corner.offset(288, 160, 288)))).size();
-            if (frames != p.laid.size()) h.fail(frames + " things lie about, not " + p.laid.size());
-        }).thenExecute(() -> {
-            for (var held : p.held) {
-                BlockPos pos = corner.offset(held.x(), held.y(), held.z());
-                var be = l.getBlockEntity(pos);
-                if (be == null) h.fail(held.block() + " holds nothing at " + pos);
-                if (held.block().startsWith("barrel") && ((BarrelBlockEntity) be).getItem(0).getCount() != held.items().get(0).count()) h.fail("a barrel is empty");
-                if (held.block().equals("decorated_pot") && !held.items().isEmpty() && ((DecoratedPotBlockEntity) be).getTheItem().getCount() != held.items().get(0).count()) h.fail("a pot is empty");
-            }
-            int dark = 0;
-            for (Spot s : p.arrivals) if (l.getBrightness(LightLayer.SKY, cell.pos(s)) < 15) dark++;
-            if (dark < p.arrivals.size()) h.fail("people come in under the open");
-            for (int[] c : order) l.setChunkForced((corner.getX() >> 4) + c[0], (corner.getZ() >> 4) + c[1], false);
-        }).thenSucceed();
+    }
+
+    private static void holds(GameTestHelper h, ServerLevel l, Cell cell, LabyrinthPlan p) {
+        BlockPos corner = cell.corner();
+        for (var held : p.held) {
+            BlockPos pos = corner.offset(held.x(), held.y(), held.z());
+            var be = l.getBlockEntity(pos);
+            if (be == null) h.fail(held.block() + " holds nothing at " + pos);
+            if (held.block().startsWith("barrel") && ((BarrelBlockEntity) be).getItem(0).getCount() != held.items().get(0).count()) h.fail("a barrel is empty");
+            if (held.block().equals("decorated_pot") && !held.items().isEmpty() && ((DecoratedPotBlockEntity) be).getTheItem().getCount() != held.items().get(0).count()) h.fail("a pot is empty");
+        }
+        int dark = 0;
+        for (Spot s : p.arrivals) if (l.getBrightness(LightLayer.SKY, cell.pos(s)) < 15) dark++;
+        if (dark < p.arrivals.size()) h.fail("people come in under the open");
+    }
+
+    /** With more labyrinths lived in at once than plans are kept at hand, each is still drawn up only once. */
+    @GameTest(template = ANY, batch = BATCH, timeoutTicks = 2400)
+    public static void manyLabyrinthsAtOnceAreEachDrawnUpOnce(GameTestHelper h) {
+        ServerLevel l = labyrinth(h);
+        LabyrinthGenerator g = (LabyrinthGenerator) l.getChunkSource().getGenerator();
+        RandomSource any = RandomSource.create();
+        Cell first = new Cell(any.nextInt(4000) + 3000, any.nextInt(4000));
+        List<Object> people = new ArrayList<>();
+        List<Cell> cells = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            people.add(new Object());
+            cells.add(new Cell(first.x() + i, first.z()));
+        }
+        List<java.util.concurrent.CompletableFuture<LabyrinthPlan>> plans = new ArrayList<>();
+        for (int i = 0; i < 8; i++) plans.add(Labyrinths.planFor(people.get(i), l, cells.get(i)));
+        for (int round = 0; round < 40; round++) for (int i = 0; i < 8; i++) {
+            if (Labyrinths.planFor(people.get(i), l, cells.get(i)) != plans.get(i)) h.fail("a plan is drawn up twice while somebody waits for it");
+            // and so for the chunks round them, which ask the generator itself
+            if (g.plan(cells.get(i)) != plans.get(i)) h.fail("a plan somebody holds is drawn up again");
+        }
+        for (int i = 0; i < 8; i++) {
+            plans.get(i).join();
+            if (g.plan(cells.get(i)) != plans.get(i)) h.fail("a finished plan somebody holds is drawn up again");
+        }
+        // a plan kept with the world is taken from there, not drawn up by whatever this build would make of the seed
+        Cell other = new Cell(first.x() + 20, first.z());
+        try {
+            Files.copy(g.file(cells.get(3)), g.file(other));
+            LabyrinthPlan kept = g.plan(other).join(), was = plans.get(3).join();
+            if (kept.seed != was.seed || !kept.food.equals(was.food) || !kept.held.equals(was.held) || !kept.face.equals(was.face) || !kept.streets.equals(was.streets) || kept.walkable() != was.walkable()) h.fail("a kept plan came back another");
+            for (int x = 0; x < LabyrinthPlan.SIZE; x++) for (int z = 0; z < LabyrinthPlan.SIZE; z++) for (int y = LabyrinthPlan.BOTTOM; y < LabyrinthPlan.TOP; y++) if (kept.at(x, y, z) != was.at(x, y, z)) h.fail("a kept plan came back with another block");
+            for (Cell c : cells) Files.deleteIfExists(g.file(c));
+            Files.deleteIfExists(g.file(other));
+        } catch (IOException e) {
+            h.fail("a plan is not kept: " + e);
+        }
+        java.lang.ref.Reference.reachabilityFence(people);
+        h.succeed();
+    }
+
+    /** It storms outside; under the rock nobody notices, neither the haze nor the dragon's eyes. */
+    @GameTest(template = ANY, batch = "labyrinth_weather", timeoutTicks = 600)
+    public static void noWeatherComesIntoTheLabyrinth(GameTestHelper h) {
+        ServerLevel l = labyrinth(h), out = h.getLevel().getServer().overworld();
+        out.setWeatherParameters(0, 6000, true, true);
+        h.startSequence().thenWaitUntil(() -> { if (out.getThunderLevel(1) < 0.9 || out.getSkyDarken() < 3) h.fail("no storm outside"); }).thenExecute(() -> {
+            float rain = l.getRainLevel(1), thunder = l.getThunderLevel(1);
+            int dark = l.getSkyDarken();
+            out.setWeatherParameters(6000, 0, false, false);
+            if (rain > 0 || thunder > 0 || dark > 0) h.fail("the storm came into the labyrinth: " + rain + " " + thunder + " " + dark);
+        }).thenIdle(110).thenSucceed();
     }
 
     /** Two labyrinths of one world are not alike, and a dragon is told only to those in its own. */

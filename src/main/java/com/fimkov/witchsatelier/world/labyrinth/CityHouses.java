@@ -214,13 +214,13 @@ final class CityHouses {
                 for (int d = 0; d < 4; d++) {
                     int a = x + DX[d], b = z + DZ[d], q = at(a, b);
                     if (map.use[q] == FREE && !seen[q]) { seen[q] = true; queue[tail++] = q; }
-                    if (map.house[q] > 0) roof = Math.min(roof, city.houses.get(map.house[q] - 1).roof);
+                    if (map.house[q] > 0 && city.houses.get(map.house[q] - 1).type != House.TOWER) roof = Math.min(roof, city.houses.get(map.house[q] - 1).roof);
                     if (map.flat(a, b)) ground.merge(map.top[q], 1, Integer::sum);
                 }
             }
             int g = map.top[i];
             byte what = FILL;
-            int h = Math.max(g + 2, Math.min(roof == Integer.MAX_VALUE ? g + 3 : roof, g + 9) - city.between(1, 2));
+            int h = Math.max(g + 2, (roof == Integer.MAX_VALUE ? g + 2 : Math.min(roof - 1, g + 14)));
             if (ground.size() == 1 && ground.firstEntry().getValue() >= 2 && city.chance(0.35)) {
                 what = YARD;
                 h = ground.firstKey();
@@ -239,7 +239,7 @@ final class CityHouses {
             for (int k = 0; k < o[5]; k++) {
                 int x = o[0] + DX[o[2]] * k, z = o[1] + DZ[o[2]] * k, y = o[4] + Math.min(k, o[3] - 1);
                 s.box(x, o[4], z, x, y, z, wall);
-                s.set(x, y, z, k < o[3] ? CityBlocks.stair(stairStone(h.wall), o[2]) : of(h.quarter.roof));
+                s.set(x, y, z, k < o[3] ? CityBlocks.stair(Quarter.STAIR, o[2]) : of(Quarter.RIM));
                 s.box(x, y + 1, z, x, y + 3, z, AIR);
                 s.keep(x, y + 1, z);
                 if (k == o[3] - 1) for (int d = 0; d < 4; d++) s.keep(x + DX[d], h.roof, z + DZ[d]);
@@ -248,24 +248,14 @@ final class CityHouses {
         }
     }
 
-    /** The stone its steps are cut of: not every stone has stairs. */
-    static String stairStone(String wall) {
-        return switch (wall) {
-            case "deepslate", "polished_deepslate", "cyan_terracotta", "gray_concrete" -> "polished_deepslate";
-            case "tuff", "polished_tuff" -> "polished_tuff";
-            case "tuff_bricks" -> "tuff_brick";
-            case "andesite", "polished_andesite" -> "andesite";
-            default -> "stone";
-        };
-    }
-
     private void raise(House h) {
-        short wall = of(h.wall), roof = of(h.quarter.roof), floor = of(h.wall.equals("deepslate") || h.wall.equals("polished_deepslate") ? "deepslate_tiles" : "polished_deepslate");
+        short wall = of(h.wall), roof = of(Quarter.RIM), floor = of("polished_deepslate");
         s.box(h.x0, h.floor, h.z0, h.x1, h.roof - 2, h.z1, wall);
-        s.box(h.x0 + 1, h.floor, h.z0 + 1, h.x1 - 1, h.roof - 2, h.z1 - 1, AIR);
+        // one nobody can enter is solid
+        if (h.open) s.box(h.x0 + 1, h.floor, h.z0 + 1, h.x1 - 1, h.roof - 2, h.z1 - 1, AIR);
         s.box(h.x0, h.roof - 1, h.z0, h.x1, h.roof - 1, h.z1, roof);
         // plain within its rim: laid with slabs all over it would look tiled
-        s.box(h.x0 + 1, h.roof - 1, h.z0 + 1, h.x1 - 1, h.roof - 1, h.z1 - 1, of("andesite"));
+        s.box(h.x0 + 1, h.roof - 1, h.z0 + 1, h.x1 - 1, h.roof - 1, h.z1 - 1, of(Quarter.ROOF));
         if (h.floor - 1 >= 28) s.box(h.x0 + 1, h.floor - 1, h.z0 + 1, h.x1 - 1, h.floor - 1, h.z1 - 1, floor);
         if (!h.open) { crown(h); return; }
         for (int k = 1; k < h.storeys; k++) s.box(h.x0 + 1, h.storey(k) - 1, h.z0 + 1, h.x1 - 1, h.storey(k) - 1, h.z1 - 1, floor);
@@ -305,7 +295,7 @@ final class CityHouses {
 
     /** Steps inside a house, counted from its outer wall, solid below and open above. */
     private void run(House h, boolean alongX, int first, int row, int d, int from, int t) {
-        short step = CityBlocks.stair(stairStone(h.wall), d), body = of(h.wall);
+        short step = CityBlocks.stair(Quarter.STAIR, d), body = of(h.wall);
         for (int i = -1; i <= t; i++) {
             int a = first + (d % 2 == 0 ? i : -i), x = alongX ? h.x0 + a : h.x0 + row, z = alongX ? h.z0 + row : h.z0 + a;
             if (i == -1) { s.keep(x, from, z); continue; }
@@ -320,7 +310,7 @@ final class CityHouses {
     /** What stands on a roof: mostly nothing, or a second smaller box, or a rim one block high. */
     private void crown(House h) {
         if (h.topped) return;
-        short wall = of(h.wall), roof = of(h.quarter.roof);
+        short wall = of(h.wall), roof = of(Quarter.RIM);
         if (h.ladder != null && h.wide() >= 6 && h.deep() >= 6 && city.chance(0.75)) {
             // a hutch over the ladder
             int high = city.between(3, 4), x = h.ladder[0], z = h.ladder[1], in = h.ladder[2];
@@ -337,7 +327,7 @@ final class CityHouses {
             h.topped = true;
         }
         // a corner worn off
-        if (h.quarter.roof.equals("smooth_stone") && city.chance(0.3)) {
+        if (city.chance(0.3)) {
             int x = rnd.nextBoolean() ? h.x0 : h.x1, z = rnd.nextBoolean() ? h.z0 : h.z1, n = city.between(1, 2), d = x == h.x0 ? 0 : 1;
             for (int k = 0; k < n; k++) if (s.air(x + DX[d] * k, h.roof, z) && s.get(x + DX[d] * k, h.roof - 1, z) == roof) s.set(x + DX[d] * k, h.roof - 1, z, CityBlocks.slab("smooth_stone", false));
         }
@@ -397,11 +387,10 @@ final class CityHouses {
                 }
                 if (runs.isEmpty()) continue;
                 int[] r = runs.get(rnd.nextInt(runs.size()));
-                String stone = stairStone(h.quarter.terrace);
                 for (int k = 0; k < up; k++) {
                     int x = r[0] + DX[r[2]] * k, z = r[1] + DZ[r[2]] * k;
                     s.box(x, h.roof, z, x, h.roof + k - 1, z, of(h.wall));
-                    s.set(x, h.roof + k, z, CityBlocks.stair(stone, r[2]));
+                    s.set(x, h.roof + k, z, CityBlocks.stair(Quarter.STAIR, r[2]));
                     s.keep(x, h.roof + k + 1, z);
                 }
                 s.keep(r[0] - DX[r[2]], h.roof, r[1] - DZ[r[2]]);
@@ -448,7 +437,7 @@ final class CityHouses {
                 for (int y = from; y <= to + 2 && ok; y++) for (int px = x0; px <= x1 && ok; px++) for (int pz = z0; pz <= z1 && ok; pz++) ok = s.spare(px, y, pz);
                 if (!ok) continue;
                 s.box(x0, from, z0, x1, to, z1, of(city.houses.get(i0 - 1).wall));
-                s.box(x0, to, z0, x1, to, z1, of(q.roof));
+                s.box(x0, to, z0, x1, to, z1, of(Quarter.RIM));
                 break;
             }
         }
@@ -485,14 +474,22 @@ final class CityHouses {
             for (int[] c : cells) for (int d = 0; d < 9 && ok; d++) {
                 int x = c[0] + d / 3 - 1, z = c[1] + d % 3 - 1;
                 if (a.holds(x, z) || b.holds(x, z)) continue;
-                ok = CityMap.inside(x, z) && map.top[at(x, z)] >= y + 5 && s.solid(x, y, z) && s.solid(x, y + 2, z) && s.solid(x, y + 3, z);
+                // nor may it take the wall from behind a ladder
+                ok = CityMap.inside(x, z) && !held(x, y, z) && map.top[at(x, z)] >= y + 5 && s.solid(x, y, z) && s.solid(x, y + 2, z) && s.solid(x, y + 3, z);
             }
+            for (int[] c : cells) ok &= !held(c[0], y, c[1]);
             if (!ok) continue;
             for (int[] c : cells) for (int k = 0; k < 3; k++) {
                 if (s.solid(c[0], y + k, c[1])) s.set(c[0], y + k, c[1], AIR);
                 s.keep(c[0], y, c[1]);
             }
         }
+    }
+
+    /** Whether a ladder hangs on the wall there, within a tunnel's height. */
+    private boolean held(int x, int y, int z) {
+        for (int k = 0; k < 3; k++) for (int d = 0; d < 4; d++) if (s.get(x + DX[d], y + k, z + DZ[d]) == CityBlocks.ladder(d)) return true;
+        return false;
     }
 
     // ------------------------------------------------------------------------------------------------ doors and windows
@@ -523,9 +520,8 @@ final class CityHouses {
             boolean wide = f.wide() >= 8 && h.roof - h.floor >= 6 && at.contains(u - 1) && at.contains(u + 1) && city.chance(h.type == House.TOWER ? 0.8 : 0.16);
             if (wide) {
                 f.box(u - 1, h.floor, 0, u + 1, h.floor + 3, 0, AIR);
-                String stone = stairStone(h.wall);
-                f.set(u - 1, h.floor + 3, 0, CityBlocks.corbel(stone, f.less()));
-                f.set(u + 1, h.floor + 3, 0, CityBlocks.corbel(stone, f.more()));
+                        f.set(u - 1, h.floor + 3, 0, CityBlocks.corbel(Quarter.STAIR, f.less()));
+                f.set(u + 1, h.floor + 3, 0, CityBlocks.corbel(Quarter.STAIR, f.more()));
             } else f.box(u, h.floor, 0, u, h.floor + (h.roof - h.floor >= 5 && city.chance(0.4) ? 2 : 1), 0, AIR);
             for (int v = -1; v <= 1; v++) for (int k = wide ? -1 : 0; k <= (wide ? 1 : 0); k++) s.keep(f.x(u + k, v), h.floor, f.z(u + k, v));
             made++;
