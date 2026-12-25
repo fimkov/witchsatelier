@@ -87,6 +87,8 @@ public class InkPenItem extends Item {
     public static void detach(Player player, ItemStack pen) {
         if (!inkAttached(pen)) return;
         pen.remove(ModComponents.INK_ATTACHED.get());
+        // the pen stays the one it was under the ball, not a common feather pen
+        if (!pen.has(ModComponents.PEN_LOOK.get())) pen.set(ModComponents.PEN_LOOK.get(), PenLook.STRANGERS);
         ItemStack ink = ModItems.INK_VIAL.get().full(InkType.CONJURING);
         InteractionHand other = player.getMainHandItem() == pen ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         if (player.getItemInHand(other).isEmpty()) player.setItemInHand(other, ink);

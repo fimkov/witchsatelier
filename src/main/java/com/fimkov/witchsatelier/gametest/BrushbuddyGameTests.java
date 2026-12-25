@@ -190,6 +190,24 @@ public final class BrushbuddyGameTests {
         });
     }
 
+    /** Going on is asked every other tick only: whichever tick the dip falls on, what follows it must hold. */
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void brushbuddies_go_on_after_a_dip(GameTestHelper h) {
+        floor(h);
+        BrushbuddyEntity[] q = new BrushbuddyEntity[6];
+        for (int i = 0; i < q.length; i++) {
+            BlockPos rel = new BlockPos(2 + 3 * (i % 3), 1, 2 + 5 * (i / 3));
+            h.setBlock(rel, ModBlocks.INKWELL.get());
+            ((InkwellBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(rel))).pour(InkType.LASTING, 1024);
+            q[i] = buddy(h, rel.getX() + 0.5f, rel.getZ() + 2.5f);
+        }
+        int[] since = {0};
+        h.onEachTick(() -> {
+            for (BrushbuddyEntity b : q) if (b.ink() == 0) return;
+            if (++since[0] == 40) h.succeed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void brushbuddy_watches_the_pen(GameTestHelper h) {
         floor(h);

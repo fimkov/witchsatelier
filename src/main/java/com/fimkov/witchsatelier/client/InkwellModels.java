@@ -14,13 +14,13 @@ import net.neoforged.neoforge.client.model.BakedModelWrapper;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The inkwell and the ink vial have one model per fill level each (empty, a third, two thirds, full): the same icon and
- * in-hand model with the ink body as high as the ink it carries. The item's own model only picks among them.
+ * The inkwell has one model per fill level (empty, a third, two thirds, full): the same icon and in-hand model with the
+ * ink body as high as the ink it carries. The item's own model only picks among them.
  */
 public final class InkwellModels {
     private InkwellModels() {}
 
-    private static final String[] WELLS = {"inkwell", "ink_vial"};
+    private static final String[] WELLS = {"inkwell"};
 
     private static ModelResourceLocation level(String well, int fill) {
         return ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "item/" + well + "_f" + fill));

@@ -248,6 +248,8 @@ final class BrushbuddyGoals {
 
         @Override
         public void tick() {
+            // done, but whether to go on is only asked every other tick, and this runs on every one
+            if (spot == null) return;
             if (pen != null) {
                 InkScent.Spot now = InkScent.near(q.level(), q.position(), RANGE + 4, InkScent.FRESH);
                 if (now != null) { pen = now; spot = now.at(); color = now.color(); }

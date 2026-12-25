@@ -108,6 +108,7 @@ public final class PenGameTests {
         ItemStack again = InkPenItem.withInkAttached();
         player.setItemInHand(InteractionHand.MAIN_HAND, again);
         InkPenItem.detach(player, again);
+        if (!again.has(ModComponents.PEN_LOOK.get())) h.fail("the pen should stay the Stranger's own under the ball");
         if (player.getInventory().countItem(ModItems.INK_VIAL.get()) != 2) h.fail("a second vial should go into the inventory");
         h.succeed();
     }

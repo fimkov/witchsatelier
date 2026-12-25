@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -17,7 +18,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class InkVialBlock extends InkwellBlock {
     public static final int CAPACITY = InkBottleItem.UNITS;
     public static final MapCodec<InkVialBlock> VIAL_CODEC = simpleCodec(InkVialBlock::new);
-    private static final VoxelShape SHAPE = Block.box(5.3, 0, 5.3, 10.7, 7.1, 10.7);
+    /** How wide the ball is, in pixels. */
+    public static final float SIZE = 5.2f;
+    private static final VoxelShape SHAPE = Block.box(8 - SIZE / 2, 0, 8 - SIZE / 2, 8 + SIZE / 2, SIZE, 8 + SIZE / 2);
 
     public InkVialBlock(Properties props) {
         super(props);
@@ -31,6 +34,12 @@ public class InkVialBlock extends InkwellBlock {
     @Override
     protected MapCodec<? extends BaseEntityBlock> codec() {
         return VIAL_CODEC;
+    }
+
+    /** Drawn as a ball by its own renderer. */
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return RenderShape.ENTITYBLOCK_ANIMATED;
     }
 
     @Override

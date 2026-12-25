@@ -60,6 +60,8 @@ final class StartShots {
         List<VisualCheck.Shot> out = new ArrayList<>();
         if (!System.getProperty("witchsatelier.visualcheck", "all").contains("start_")) return out;
         out.add(new VisualCheck.Shot("start_vial_placed", 40, StartShots::row, new Vec3(0.5, 222.35, 2.1), 180, 32, false));
+        out.add(new VisualCheck.Shot("start_vial_close", 40, StartShots::row, new Vec3(0.1, 221.75, 1.15), 180, 28, false));
+        out.add(new VisualCheck.Shot("start_vial_capped", 40, StartShots::bench, EYE, 180, 5, true));
         out.add(new VisualCheck.Shot("start_vial_held", 40, l -> hold(l, vial(1024)), EYE, 180, 10, true));
         out.add(new VisualCheck.Shot("start_vial_held_low", 40, l -> hold(l, vial(300)), EYE, 180, 10, true));
         out.add(new VisualCheck.Shot("start_vial_film_1p", 40, StartShots::bench, EYE, 180, 5, true, VIAL_LEN, StartShots::survival));

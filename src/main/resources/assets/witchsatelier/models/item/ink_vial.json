@@ -1,3 +1,90 @@
 {
- "parent": "witchsatelier:item/ink_vial_f0"
+ "parent": "minecraft:builtin/entity",
+ "gui_light": "front",
+ "textures": {
+  "particle": "minecraft:block/pink_stained_glass"
+ },
+ "display": {
+  "gui": {
+   "scale": [
+    2.7,
+    2.7,
+    2.7
+   ]
+  },
+  "ground": {
+   "translation": [
+    0,
+    2,
+    0
+   ],
+   "scale": [
+    0.7,
+    0.7,
+    0.7
+   ]
+  },
+  "fixed": {
+   "scale": [
+    1.5,
+    1.5,
+    1.5
+   ]
+  },
+  "head": {
+   "translation": [
+    0,
+    12,
+    0
+   ]
+  },
+  "thirdperson_righthand": {
+   "translation": [
+    0,
+    2.6,
+    1.6
+   ],
+   "scale": [
+    0.62,
+    0.62,
+    0.62
+   ]
+  },
+  "thirdperson_lefthand": {
+   "translation": [
+    0,
+    2.6,
+    1.6
+   ],
+   "scale": [
+    0.62,
+    0.62,
+    0.62
+   ]
+  },
+  "firstperson_righthand": {
+   "translation": [
+    1,
+    2.5,
+    0
+   ],
+   "scale": [
+    0.62,
+    0.62,
+    0.62
+   ]
+  },
+  "firstperson_lefthand": {
+   "translation": [
+    1,
+    2.5,
+    0
+   ],
+   "scale": [
+    0.62,
+    0.62,
+    0.62
+   ]
+  }
+ }
 }
