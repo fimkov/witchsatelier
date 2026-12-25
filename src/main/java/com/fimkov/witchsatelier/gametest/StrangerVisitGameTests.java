@@ -107,6 +107,41 @@ public final class StrangerVisitGameTests {
         h.succeed();
     }
 
+    /** One whose chunk slept through the dawn gives way to tonight's visitor; alone, he is tonight's himself. */
+    @GameTest(template = "empty", timeoutTicks = 60, skyAccess = true, batch = "stranger_evening_left_over")
+    public static void oneLeftOverFromAnotherNightGivesWay(GameTestHelper h) {
+        floor(h);
+        var level = h.getLevel();
+        long time = level.getDayTime();
+        level.setDayTime(18000);
+        StrangerEntity old = sitting(h, 2);
+        level.setDayTime(18000 + 24000);
+        old.tick();
+        boolean kept = old.getDespawnDelay() > 2000;
+        level.setDayTime(18000 + 48000);
+        StrangerEntity tonight = sitting(h, 7);
+        old.tick();
+        tonight.tick();
+        int left = old.getDespawnDelay();
+        boolean stays = tonight.getDespawnDelay() > 2000;
+        level.setDayTime(time);
+        var zombie = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(5, 1, 5));
+        boolean hunted = net.minecraft.world.entity.ai.targeting.TargetingConditions.forCombat().test(zombie, tonight);
+        zombie.discard();
+        gone(h);
+        if (!kept) h.fail("alone, he should stay the next night too");
+        if (left <= 0 || left > 400 || !stays) h.fail("the one left over should go and tonight's stay, leaves in " + left);
+        if (hunted) h.fail("monsters should leave him be");
+        h.succeed();
+    }
+
+    private static StrangerEntity sitting(GameTestHelper h, int x) {
+        StrangerEntity s = h.spawn(com.fimkov.witchsatelier.registry.ModEntities.STRANGER.get(), new BlockPos(x, 1, 5));
+        s.sitAt(h.absoluteVec(new Vec3(x + 0.5, 1, 5.5)), 0);
+        s.stayTillDawn();
+        return s;
+    }
+
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void theVisitsAreKeptWithTheWorld(GameTestHelper h) {
         StrangerVisits v = new StrangerVisits();

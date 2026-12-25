@@ -24,6 +24,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.UseItemGoal;
 import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -176,9 +177,12 @@ public class StrangerEntity extends WanderingTrader {
 
     /** Come for the evening: he stays while it is dark and leaves at dawn. */
     private boolean tillDawn;
+    /** The night he came for (see {@link StrangerSpawner#night}). */
+    private long tillNight;
 
     public void stayTillDawn() {
         tillDawn = true;
+        if (level() instanceof ServerLevel here) tillNight = StrangerSpawner.night(here);
         setDespawnDelay(NIGHT);
     }
 
@@ -187,6 +191,32 @@ public class StrangerEntity extends WanderingTrader {
     }
 
     private static final int NIGHT = 24000;
+
+    /**
+     * Whether he is left over from an earlier night (his chunk was not loaded at dawn) in a village that has tonight's
+     * visitor already: then he goes. With no other about, he is tonight's.
+     */
+    private boolean relieved(ServerLevel here) {
+        long night = StrangerSpawner.night(here);
+        if (night == tillNight) return false;
+        if (!here.getEntitiesOfClass(StrangerEntity.class, getBoundingBox().inflate(160),
+                s -> s != this && s.isAlive() && s.tillDawn && s.tillNight == night).isEmpty()) return true;
+        tillNight = night;
+        return false;
+    }
+
+    /** Monsters pay him no heed: he sits out the whole night in a dark lane. */
+    @Override
+    public boolean canBeSeenAsEnemy() {
+        return false;
+    }
+
+    /** No draught of invisibility at nightfall, as the wandering trader's: he is there to be found. */
+    @Override
+    protected void registerGoals() {
+        super.registerGoals();
+        goalSelector.removeAllGoals(g -> g instanceof UseItemGoal<?>);
+    }
 
     @Override
     public boolean isImmobile() {
@@ -350,7 +380,7 @@ public class StrangerEntity extends WanderingTrader {
         }
         int leaveAt = VANISH_TICKS + STAND_TICKS;
         if (tillDawn && level() instanceof ServerLevel here) {
-            if (StrangerSpawner.dusk(here)) {
+            if (StrangerSpawner.dusk(here) && !relieved(here)) {
                 if (getDespawnDelay() > 0 && getDespawnDelay() < NIGHT / 2) setDespawnDelay(NIGHT);
             } else {
                 tillDawn = false;
@@ -436,7 +466,10 @@ public class StrangerEntity extends WanderingTrader {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putByte("Seat", seat() == STARTLED ? STANDING : seat());
-        if (tillDawn) tag.putBoolean("TillDawn", true);
+        if (tillDawn) {
+            tag.putBoolean("TillDawn", true);
+            tag.putLong("TillNight", tillNight);
+        }
         if (hasStall()) {
             Vec3 s = stall();
             tag.putDouble("StallX", s.x);
@@ -450,6 +483,7 @@ public class StrangerEntity extends WanderingTrader {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         tillDawn = tag.getBoolean("TillDawn");
+        tillNight = tag.getLong("TillNight");
         if (tag.contains("Seat")) entityData.set(SEAT, tag.getByte("Seat"));
         if (tag.contains("StallX")) {
             entityData.set(HAS_STALL, true);
