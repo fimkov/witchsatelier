@@ -467,7 +467,10 @@ public final class LabyrinthWayGameTests {
         }).thenWaitUntil(() -> {
             now(h, first).setOnGround(true);
             if (v.life().door(first.getUUID()) == null) h.fail("no way home after so many deaths");
-        }).thenIdle(Passages.OPEN + 2).thenExecuteFor(200, () -> { if (inside(now(h, first))) {
+        }).thenIdle(Passages.OPEN + 2).thenExecute(() -> {
+            // straight before it: a step that slides in along the wall counts only with the word of her client, and she has none
+            now(h, first).setPos(v.life().door(first.getUUID()).before(1.2));
+        }).thenExecuteFor(200, () -> { if (inside(now(h, first))) {
             ServerPlayer p = now(h, first);
             ArchWall door = v.life().door(first.getUUID());
             if (p.position().distanceTo(door.foot()) > 2) p.setPos(door.before(1.2));

@@ -343,7 +343,8 @@ public final class LabyrinthLives extends SavedData {
         life.people.put(who.getUUID(), t);
         setDirty();
         Vec3 at = ready.place(who);
-        List<TamableAnimal> pets = pets(p.level, who, who.getBoundingBox().inflate(8));
+        // a tame one only sets out after her at ten blocks, and is beside her again at twelve
+        List<TamableAnimal> pets = pets(p.level, who, who.getBoundingBox().inflate(14));
         send(who, ready.lab, at, ready.yaw);
         for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(ready.lab, at, Vec3.ZERO, ready.yaw, 0, DimensionTransition.DO_NOTHING));
         WitchsAtelier.LOGGER.info("{} goes into labyrinth {} {}", who.getGameProfile().getName(), life.cell.x(), life.cell.z());
