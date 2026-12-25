@@ -150,6 +150,8 @@ public final class GlyphLibrary {
             new Recipe("stoop", Sigil.WIND_UNDERFOOT, 0.55, List.of(new Signs(SignType.BOLT, 2, 0, 0.28))),
             new Recipe("light_beam", Sigil.LIGHT, 0.55, List.of(new Signs(SignType.COLUMN, 4, 45, 0.28))),
             new Recipe("prism", Sigil.LIGHT, 0.38, List.of(new Signs(SignType.COLUMN, 2, 0, 0.24))).framedCentre().withLunes(Sigil.CRYSTAL, 90, 270),
+            // canon: the Billowing Collection at the heart of the Serpent's Bed of Sand, Tetia's own cloud (see CloudBed)
+            new Recipe("tetias_cloud", null, SignType.BILLOWING, 0.5, List.of(new Signs(SignType.COLLECTION, 4, 0, 0.28)), null),
             // earthworks (see Mining): the canon Wall Breaker, two Columns at the sides and two Crush signs across them
             new Recipe("wall_breaker", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.COLUMN, 2, 0, 0.26), new Signs(SignType.CRUSH, 2, 90, 0.26)), null),
             new Recipe("breakers_stair", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.CRUSH, 2, 0, 0.26), new Signs(SignType.COLUMN, 1, 90, 0.26),
@@ -499,7 +501,7 @@ public final class GlyphLibrary {
                     "spike_ring", "pitfall", "sandstorm", "molten_ground", "scorching_gale", "updraft", "gale_slash", "stoop", "light_beam", "prism")),
             new Volume("earthworks", List.of("notes_on_earthworks", "wall_breaker", "breakers_stair", "vein_unravelling", "shoring_seal",
                     "boulder_stretch_rope", "stone_breaker")),
-            new Volume("odd_signs", List.of("windowway", "waymark_window", "page_held_up", "night_eye", "veil_of_unseeing", "puppet_dance")));
+            new Volume("odd_signs", List.of("windowway", "waymark_window", "page_held_up", "night_eye", "veil_of_unseeing", "puppet_dance", "tetias_cloud")));
 
     public static ItemStack volumeBook(Volume v, RandomSource rnd) {
         List<Page> pages = new ArrayList<>();

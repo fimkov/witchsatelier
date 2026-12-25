@@ -27,6 +27,9 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue COMBAT_DURATION_SECONDS, COMBAT_COOLDOWN_SECONDS, FLOOD_RADIUS, FLOOD_BLOCKS,
             VAPOR_BUBBLE_BUCKETS;
 
+    // WA 2.3.0: Tetia's Cloud
+    public static final ModConfigSpec.DoubleValue CLOUD_MAX_RADIUS;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
@@ -105,6 +108,12 @@ public final class ServerConfig {
                 .define("vaporBubbleNeedsCharge", false);
         VAPOR_BUBBLE_BUCKETS = builder.comment("How many buckets of water a charged Vapor Bubble holds.")
                 .defineInRange("vaporBubbleBuckets", 16, 1, 256);
+        builder.pop();
+
+        // WA 2.3.0: Tetia's Cloud
+        builder.push("tetiasCloud");
+        CLOUD_MAX_RADIUS = builder.comment("How far, in blocks, the largest Tetia's Cloud reaches from its middle, however large its ring.")
+                .defineInRange("cloudMaxRadius", 6.0, 1.5, 10.0);
         builder.pop();
 
         SPEC = builder.build();

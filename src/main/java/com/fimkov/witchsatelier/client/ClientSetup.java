@@ -327,6 +327,7 @@ public final class ClientSetup {
                     e.registerBlockEntityRenderer(ModBlocks.PLANTED_RAINCLEAVER_BE.get(), PlantedRaincleaverRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STAR_BLOCK_BE.get(), StarBlockRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.WINDOWWAY_GAP_BE.get(), GapRenderer::new);
+                    e.registerBlockEntityRenderer(ModBlocks.CLOUD_BE.get(), CloudRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.GLYPH_PLATE_BE.get(), GlyphPlateRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.DRAWING_SHEET_BE.get(), DrawingSheetRenderer::new);
                     e.registerEntityRenderer(ModEntities.GLYPH_ARROW.get(), ctx -> new ArrowRenderer<GlyphArrow>(ctx) {

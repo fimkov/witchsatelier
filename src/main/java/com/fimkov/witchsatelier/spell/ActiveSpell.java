@@ -573,6 +573,7 @@ public final class ActiveSpell {
 
     public void pause(ServerLevel level) {
         WindowwayService.close(level, id, WindowwayService.Reason.PAUSED);
+        dropCloud();
         for (TempBlock t : temps) {
             if (level.getBlockState(t.pos()) == t.placed()) level.setBlock(t.pos(), Blocks.AIR.defaultBlockState(), 3);
             TimedBlocks.release(level, t.pos());
@@ -762,6 +763,8 @@ public final class ActiveSpell {
         stopped = true;
         if (steed != null && level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.WaterHorseEntity w) w.splash();
         WindowwayService.close(level, id, reason);
+        // (when the server stops, TimedBlocks takes the cloud's blocks away with every other conjured block)
+        if (reason != WindowwayService.Reason.SHUTDOWN) dropCloud();
 
         for (TempBlock t : temps) {
             for (LivingEntity le : level.getEntitiesOfClass(LivingEntity.class, new AABB(t.pos().above()).inflate(0.2, 1, 0.2))) {
@@ -1604,8 +1607,46 @@ public final class ActiveSpell {
         }
     }
 
+    /** Tetia's Cloud over this glyph, while it is there. */
+    private CloudBed cloud;
+
+    /**
+     * Keeps Tetia's Cloud over the glyph; false where there can be none and the glyph is only a Billowing one, which still
+     * breaks falls: on armour and shoes, on a plate a contraption carries, and on a Sable ship, whose blocks lie far from
+     * where it is seen.
+     */
+    private boolean cloud(ServerLevel level) {
+        if (worn || keepWhile != null || moving || shipToWorld != null) {
+            dropCloud();
+            return false;
+        }
+        if (cloud != null && age % 10 == 0 && !handheld && Math.abs(cloud.radius() - CloudBed.reach(program.radius())) > 0.3) dropCloud();
+        if (cloud != null) return true;
+        Vec3 at = program.origin(), out = program.normal();
+        if (handheld) {
+            LivingEntity by = casterEntity(level);
+            if (by == null) return false;
+            // from a page in the hand it swells up under the one who holds it
+            at = by.position().subtract(0, by.onGround() ? 0.3 : 1.3, 0).add(0, 0.05, 0);
+            out = new Vec3(0, 1, 0);
+        }
+        cloud = CloudBed.grow(level, at, out, program.radius(), caster, quiet);
+        return true;
+    }
+
+    /** Whether Tetia's Cloud over this glyph has swelled up. */
+    public boolean cloudStands() {
+        return cloud != null && cloud.risen();
+    }
+
+    private void dropCloud() {
+        if (cloud != null) cloud.thin();
+        cloud = null;
+    }
+
     private void centerSign(ServerLevel level) {
         SpellProgram p = program;
+        if (CloudBed.asked(p) && cloud(level)) return;
         if (p.centerSign() == SignType.WINDOW) {
             if (age == 1) onShipBlocks(() -> WindowwayService.open(level, this));
             return;
@@ -1941,7 +1982,7 @@ public final class ActiveSpell {
                 if (age % 6 == 0) level.sendParticles(ParticleTypes.NOTE, m.getX(), m.getY() + m.getBbHeight() + 0.4, m.getZ(), 1, 0.2, 0, 0.2, 1);
             }
         }
-        if (p.has(SpellProgram.GATHER)) {
+        if (p.has(SpellProgram.GATHER) && cloud == null) {
             double reach = r * 2;
             LivingEntity self = handheld ? casterEntity(level) : null;
             // gathered from the hand, loose things come to the caster's feet, where they can be picked up
