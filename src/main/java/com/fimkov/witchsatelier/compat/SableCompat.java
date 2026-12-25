@@ -81,7 +81,8 @@ public final class SableCompat {
                     continue;
                 }
             }
-            boolean lift = p.form() == Form.LIFT;
+            // a Floatglow Lamp and a Pyreball only hang in the air: they carry nothing, least of all a ship passing by
+            boolean lift = p.form() == Form.LIFT && (p.inverted() || p.element() != Sigil.LIGHT && p.element() != Sigil.FIRE);
             boolean wind = (p.form() == Form.BEAM || p.form() == Form.SPILL) && (p.element() == Sigil.WIND || p.element() == Sigil.WIND_UNDERFOOT);
             if (!lift && !wind) continue;
             Vec3 o = p.origin();

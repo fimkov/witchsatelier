@@ -87,6 +87,10 @@ public final class GlowstonePath {
 
     /** A lantern's pool of lit stones: where its light falls, the stone tops in reach, and when it was last kept. */
     private static final class Pool {
+        /** Where it was asked for (world). */
+        Vec3 asked;
+        /** On a ship's deck: one of the ship's blocks. The centre and the tops are then where the ship's blocks are kept. */
+        BlockPos ship;
         Vec3 center;
         double reach;
         List<AABB> tops = List.of();
@@ -107,26 +111,36 @@ public final class GlowstonePath {
         float t = now(0);
         Pool p = POOLS.computeIfAbsent(id, k -> { Pool n = new Pool(); n.born = t; return n; });
         p.kept = t;
-        if (t - p.found < 40 && p.center != null && p.center.distanceToSqr(origin) < 0.01) return;
+        if (t - p.found < 40 && p.asked != null && p.asked.distanceToSqr(origin) < 0.01) return;
         p.found = t;
+        p.asked = origin;
+        p.ship = null;
         p.reach = reach;
         // the ground the light falls on: under a floor glyph its own block, under any other straight down
         Vec3 from = origin.add(normal.scale(0.3));
         var hit = mc.level.clip(new ClipContext(from, from.add(0, -6, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
-        // (a ship's blocks are kept far off, so its deck is not lit this way)
-        if (hit.getType() != HitResult.Type.BLOCK || hit.getDirection() != Direction.UP
-                || com.fimkov.witchsatelier.compat.Ships.onShip(mc.level, hit.getBlockPos())) {
+        if (hit.getType() != HitResult.Type.BLOCK || hit.getDirection() != Direction.UP) {
             p.center = origin;
             p.tops = List.of();
             return;
         }
-        double y = hit.getLocation().y;
-        p.center = new Vec3(origin.x, y, origin.z);
         BlockPos under = hit.getBlockPos();
+        // a ship's deck is lit where its blocks are kept, and drawn where the ship is (see inWorld)
+        var onto = com.fimkov.witchsatelier.compat.Ships.toPlot(mc.level, under, 1, false);
+        Vec3 at = hit.getLocation();
+        if (onto != null) {
+            p.ship = under.immutable();
+            // (whether the ray's end comes back in the world or among the ship's blocks)
+            if (at.distanceToSqr(Vec3.atCenterOf(under)) > 9) at = onto.apply(at);
+        } else {
+            at = new Vec3(origin.x, at.y, origin.z);
+        }
+        double y = at.y;
+        p.center = at;
         int r = (int) Math.ceil(reach);
         List<AABB> tops = new ArrayList<>();
         for (BlockPos q : BlockPos.betweenClosed(under.offset(-r, -1, -r), under.offset(r, 1, r))) {
-            if (Math.hypot(q.getX() + 0.5 - origin.x, q.getZ() + 0.5 - origin.z) > reach + 0.8) continue;
+            if (Math.hypot(q.getX() + 0.5 - at.x, q.getZ() + 0.5 - at.z) > reach + 0.8) continue;
             if (!mc.level.hasChunkAt(q) || !mc.level.getBlockState(q.above()).getCollisionShape(mc.level, q.above()).isEmpty()) continue;
             for (AABB shape : mc.level.getBlockState(q).getCollisionShape(mc.level, q).toAabbs()) {
                 AABB box = shape.move(q.getX(), q.getY(), q.getZ());
@@ -134,6 +148,11 @@ public final class GlowstonePath {
             }
         }
         p.tops = tops;
+    }
+
+    /** From where a pool's points are kept to where they are seen: the ship's pose now, or as they are; null once the ship is gone. */
+    private static java.util.function.UnaryOperator<Vec3> inWorld(Minecraft mc, Pool p, float partial) {
+        return p.ship == null ? java.util.function.UnaryOperator.identity() : com.fimkov.witchsatelier.compat.Ships.toWorld(mc.level, p.ship, partial);
     }
 
     /** How strongly a pool glows now: up over its first ticks, down once its lantern stops keeping it. */
@@ -188,14 +207,17 @@ public final class GlowstonePath {
         for (Pool p : POOLS.values()) {
             float lv = poolLevel(p, t);
             if (p.center == null || p.tops.isEmpty() || lv <= 0.05f) continue;
+            var seen = inWorld(mc, p, 1);
+            if (seen == null) continue;
             // now and then a spark off the lit stones, and a streak of light rising off them
             if (RANDOM.nextFloat() < 0.35f * lv) {
                 double a = RANDOM.nextDouble() * Math.PI * 2, r = Math.sqrt(RANDOM.nextDouble()) * p.reach * 0.85;
-                spark(p.center.x + Math.cos(a) * r, p.center.y + 0.02, p.center.z + Math.sin(a) * r, 0.06 + RANDOM.nextDouble() * 0.1, 0, 0);
+                Vec3 at = seen.apply(p.center.add(Math.cos(a) * r, 0.02, Math.sin(a) * r));
+                spark(at.x, at.y, at.z, 0.06 + RANDOM.nextDouble() * 0.1, 0, 0);
             }
             if (RANDOM.nextFloat() < 0.25f * lv) {
                 double a = RANDOM.nextDouble() * Math.PI * 2, r = Math.sqrt(RANDOM.nextDouble()) * p.reach * 0.8;
-                LightStreaks.add(new Vec3(p.center.x + Math.cos(a) * r, p.center.y + 0.03, p.center.z + Math.sin(a) * r),
+                LightStreaks.add(seen.apply(p.center.add(Math.cos(a) * r, 0.03, Math.sin(a) * r)),
                         new Vec3(0, 0.1 + RANDOM.nextDouble() * 0.14, 0), RANDOM.nextBoolean() ? 0xFFD36B : 0xFFE9A8,
                         8 + RANDOM.nextInt(8), 0.022f, 0.01f);
             }
@@ -325,19 +347,24 @@ public final class GlowstonePath {
 
     private static void renderPools(RenderLevelStageEvent event, Minecraft mc) {
         if (POOLS.isEmpty()) return;
-        float t = now(event.getPartialTick().getGameTimeDeltaPartialTick(false));
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false), t = now(partial);
         Vec3 eye = event.getCamera().getPosition();
         var buffers = mc.renderBuffers().bufferSource();
         PoseStack.Pose pose = event.getPoseStack().last();
         java.util.Map<AABB, float[]> lit = new java.util.HashMap<>();
-        java.util.List<float[]> blooms = new java.util.ArrayList<>();
+        // where each lit top is seen: a ship's are kept far from where it is
+        java.util.Map<AABB, java.util.function.UnaryOperator<Vec3>> where = new java.util.HashMap<>();
+        java.util.List<Pool> blooms = new java.util.ArrayList<>();
         for (Pool p : POOLS.values()) {
             float lv = poolLevel(p, t);
-            if (p.center == null || p.tops.isEmpty() || lv <= 0.003f || p.center.distanceToSqr(eye) > 96 * 96) continue;
+            if (p.center == null || p.tops.isEmpty() || lv <= 0.003f) continue;
+            var seen = inWorld(mc, p, partial);
+            if (seen == null || seen.apply(p.center).distanceToSqr(eye) > 96 * 96) continue;
             // a slow breath, so the stones look lit from within and not painted
-            float breath = 0.88f + 0.12f * (float) Math.sin(t * 0.08 + p.born);
+            float breath = breath(p, t);
             for (AABB top : p.tops) {
                 float[] corners = lit.computeIfAbsent(top, k -> new float[4]);
+                where.put(top, seen);
                 double[][] cs = {{top.minX, top.minZ}, {top.minX, top.maxZ}, {top.maxX, top.maxZ}, {top.maxX, top.minZ}};
                 for (int i = 0; i < 4; i++) {
                     double d = Math.hypot(cs[i][0] - p.center.x, cs[i][1] - p.center.z);
@@ -345,41 +372,49 @@ public final class GlowstonePath {
                     corners[i] = Math.max(corners[i], a * a * (3 - 2 * a) * 0.85f * breath * lv);
                 }
             }
-            blooms.add(new float[]{(float) (p.center.x - eye.x), (float) (p.center.y - eye.y), (float) (p.center.z - eye.z),
-                    (float) (p.reach * 1.2), 0.55f * lv * breath});
+            blooms.add(p);
         }
         if (lit.isEmpty()) return;
         VertexConsumer vc = buffers.getBuffer(GLOW);
         for (var e : lit.entrySet()) {
             AABB f = e.getKey();
             float[] c = e.getValue();
+            var seen = where.get(f);
             double y = f.maxY + 0.004;
-            vertex(vc, pose, new Vec3(f.minX, y, f.minZ).subtract(eye), 0, 0, c[0]);
-            vertex(vc, pose, new Vec3(f.minX, y, f.maxZ).subtract(eye), 0, 1, c[1]);
-            vertex(vc, pose, new Vec3(f.maxX, y, f.maxZ).subtract(eye), 1, 1, c[2]);
-            vertex(vc, pose, new Vec3(f.maxX, y, f.minZ).subtract(eye), 1, 0, c[3]);
+            vertex(vc, pose, seen.apply(new Vec3(f.minX, y, f.minZ)).subtract(eye), 0, 0, c[0]);
+            vertex(vc, pose, seen.apply(new Vec3(f.minX, y, f.maxZ)).subtract(eye), 0, 1, c[1]);
+            vertex(vc, pose, seen.apply(new Vec3(f.maxX, y, f.maxZ)).subtract(eye), 1, 1, c[2]);
+            vertex(vc, pose, seen.apply(new Vec3(f.maxX, y, f.minZ)).subtract(eye), 1, 0, c[3]);
         }
         buffers.endBatch(GLOW);
         VertexConsumer burn = buffers.getBuffer(BURN);
         for (var e : lit.entrySet()) {
             AABB f = e.getKey();
             float[] c = e.getValue();
+            var seen = where.get(f);
             double y = f.maxY + 0.006;
-            light(burn, pose, new Vec3(f.minX, y, f.minZ).subtract(eye), 0, 0, c[0] * 0.7f);
-            light(burn, pose, new Vec3(f.minX, y, f.maxZ).subtract(eye), 0, 1, c[1] * 0.7f);
-            light(burn, pose, new Vec3(f.maxX, y, f.maxZ).subtract(eye), 1, 1, c[2] * 0.7f);
-            light(burn, pose, new Vec3(f.maxX, y, f.minZ).subtract(eye), 1, 0, c[3] * 0.7f);
+            light(burn, pose, seen.apply(new Vec3(f.minX, y, f.minZ)).subtract(eye), 0, 0, c[0] * 0.7f);
+            light(burn, pose, seen.apply(new Vec3(f.minX, y, f.maxZ)).subtract(eye), 0, 1, c[1] * 0.7f);
+            light(burn, pose, seen.apply(new Vec3(f.maxX, y, f.maxZ)).subtract(eye), 1, 1, c[2] * 0.7f);
+            light(burn, pose, seen.apply(new Vec3(f.maxX, y, f.minZ)).subtract(eye), 1, 0, c[3] * 0.7f);
         }
         buffers.endBatch(BURN);
         VertexConsumer bloom = buffers.getBuffer(BLOOM);
-        for (float[] b : blooms) {
-            float x = b[0], y = b[1] + 0.012f, z = b[2], r = b[3], a = b[4];
-            light(bloom, pose, new Vec3(x - r, y, z - r), 0, 0, a);
-            light(bloom, pose, new Vec3(x - r, y, z + r), 0, 1, a);
-            light(bloom, pose, new Vec3(x + r, y, z + r), 1, 1, a);
-            light(bloom, pose, new Vec3(x + r, y, z - r), 1, 0, a);
+        for (Pool p : blooms) {
+            var seen = inWorld(mc, p, partial);
+            Vec3 c = p.center.add(0, 0.012, 0);
+            double r = p.reach * 1.2;
+            float a = 0.55f * poolLevel(p, t) * breath(p, t);
+            light(bloom, pose, seen.apply(c.add(-r, 0, -r)).subtract(eye), 0, 0, a);
+            light(bloom, pose, seen.apply(c.add(-r, 0, r)).subtract(eye), 0, 1, a);
+            light(bloom, pose, seen.apply(c.add(r, 0, r)).subtract(eye), 1, 1, a);
+            light(bloom, pose, seen.apply(c.add(r, 0, -r)).subtract(eye), 1, 0, a);
         }
         buffers.endBatch(BLOOM);
+    }
+
+    private static float breath(Pool p, float t) {
+        return 0.88f + 0.12f * (float) Math.sin(t * 0.08 + p.born);
     }
 
     private static void light(VertexConsumer vc, PoseStack.Pose pose, Vec3 p, float u, float v, float alpha) {

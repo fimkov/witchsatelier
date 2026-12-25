@@ -90,6 +90,12 @@ final class SpellFilms {
             out.add(shipFilm());
             out.add(flyingShipFilm());
             out.add(lampShipFilm());
+            out.add(deckGlowFilm());
+            for (String glyph : new String[]{"ship", "floatglow_lamp", "beast_repellent", "wind_underfoot"}) out.add(flightProbe(glyph));
+        }
+        out.add(flightProbe("none"));
+        for (InkType ink : new InkType[]{InkType.CONJURING, InkType.INVISIBLE}) {
+            out.add(repellent(ink));
         }
         out.add(hiddenLamps("lamps_conjuring", InkType.CONJURING, false));
         out.add(hiddenLamps("lamps_invisible", InkType.INVISIBLE, false));
@@ -819,6 +825,100 @@ final class SpellFilms {
             SableFilm.drift(l, new Vec3(t < 30 ? 0 : 1.6, 0.05, 0));
         };
         return new VisualCheck.Shot("film_ship_lamp", 10, setup, new Vec3(0.5, 226.5, 12.0), 180, 14, false, 200, during);
+    }
+
+    /** Beast Repellent by night with a pig under it, over it and beside it. */
+    private static VisualCheck.Shot repellent(InkType ink) {
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, true);
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, net.minecraft.world.item.ItemStack.EMPTY);
+            SurfacePlane floor = SurfacePlane.of(B, Direction.UP);
+            Glyph g = page(GlyphLibrary.byName("beast_repellent"), floor, floor.toUV(Vec3.atCenterOf(B).add(0, 0.5, 0)), 1.6, new Vec3(0, 0, -1));
+            GlyphService.inscribe(l, floor, g.open(), ink, p);
+            GlyphService.inscribe(l, floor, g.closer(), ink, p);
+        };
+        return new VisualCheck.Shot("repellent_" + ink.id, 160, setup, new Vec3(0.5, 229.5, 15.0), 180, 24, false);
+    }
+
+    /** A Floatglow Lamp on a moving, turning deck, with its witch standing on the planks it lights. */
+    private static VisualCheck.Shot deckGlowFilm() {
+        Glyph[] g = new Glyph[1];
+        Vec3[] stand = new Vec3[1];
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, true);
+            for (int x = -9; x <= -3; x++) for (int z = -3; z <= 3; z++) l.setBlock(B.offset(x, 2, z), Blocks.SPRUCE_PLANKS.defaultBlockState(), 3);
+            var toPlot = SableFilm.assemble(l, B.offset(-9, 2, -3), B.offset(-3, 2, 3));
+            if (toPlot == null) return;
+            Vec3 top = toPlot.apply(new Vec3(B.getX() - 5.5, B.getY() + 3, B.getZ() + 0.5));
+            stand[0] = top.add(1.5, 0.02, 1.5);
+            SurfacePlane plane = SurfacePlane.of(BlockPos.containing(top.x, top.y - 0.5, top.z), Direction.UP);
+            g[0] = page(GlyphLibrary.byName("floatglow_lamp"), plane, plane.toUV(top), 1.4, new Vec3(0, 0, -1));
+            GlyphService.inscribe(l, plane, g[0].open(), null);
+            GlyphService.inscribe(l, plane, g[0].closer(), null);
+        };
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            SableFilm.drift(l, new Vec3(t < 60 ? 0 : 1.2, 0.05, 0));
+            var p = VisualCheck.player(l.getServer());
+            if (p == null || stand[0] == null || t != 1) return;
+            p.getAbilities().flying = false;
+            p.onUpdateAbilities();
+            Vec3 at = Ships.seen(l, stand[0]);
+            p.teleportTo(l, at.x, at.y, at.z, 180, 40);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        };
+        return new VisualCheck.Shot("film_deck_glow", 10, setup, new Vec3(-5.5, 224.7, 3.0), 180, 40, false, 180, during);
+    }
+
+    /** Creative flight with W held along a bobbing deck, with {@code glyph} drawn on it; the client's speed goes to the log. */
+    private static VisualCheck.Shot flightProbe(String glyph) {
+        boolean ship = !glyph.equals("none");
+        Consumer<ServerLevel> setup = l -> {
+            stage(l, false);
+            for (int x = -2; x <= 2; x++) for (int z = -12; z <= 12; z++) l.setBlock(B.offset(x, 3, z), Blocks.SPRUCE_PLANKS.defaultBlockState(), 3);
+            if (!ship) return;
+            var toPlot = SableFilm.assemble(l, B.offset(-2, 3, -12), B.offset(2, 3, 12));
+            var r = GlyphLibrary.byName(glyph);
+            if (toPlot == null || r == null) return;
+            for (int z = -6; z <= 6; z += 6) {
+                Vec3 top = toPlot.apply(new Vec3(B.getX() + 0.5, B.getY() + 4, B.getZ() + z + 0.5));
+                SurfacePlane plane = SurfacePlane.of(BlockPos.containing(top.x, top.y - 0.5, top.z), Direction.UP);
+                Glyph g = page(r, plane, plane.toUV(top), 1.6, new Vec3(0, 0, -1));
+                GlyphService.inscribe(l, plane, g.open(), null);
+                GlyphService.inscribe(l, plane, g.closer(), null);
+            }
+        };
+        StringBuilder speeds = new StringBuilder();
+        BiConsumer<ServerLevel, Integer> during = (l, t) -> {
+            SableFilm.drift(l, new Vec3(0, Math.sin(t * 0.4) * 0.6, 0));
+            var p = VisualCheck.player(l.getServer());
+            if (p == null) return;
+            if (t == 1) {
+                p.getAbilities().flying = false;
+                p.onUpdateAbilities();
+                p.teleportTo(l, B.getX() + 0.5, B.getY() + 4.3, B.getZ() + 11.5, 180, 0);
+            }
+            if (t == 20) {
+                p.getAbilities().flying = true;
+                p.onUpdateAbilities();
+            }
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (mc.player == null) return;
+                if (t == 17) mc.options.keyJump.setDown(true);
+                if (t == 24) mc.options.keyJump.setDown(false);
+                if (t == 28) mc.options.keyUp.setDown(true);
+                if (t >= 28 && t < 66) speeds.append(String.format("%.2f ", Math.hypot(mc.player.getX() - mc.player.xo, mc.player.getZ() - mc.player.zo)));
+                if (t == 66) {
+                    mc.options.keyUp.setDown(false);
+                    com.fimkov.witchsatelier.WitchsAtelier.LOGGER.info("[visualcheck] flight {} flying={} spells={} speeds {}", glyph, mc.player.getAbilities().flying, GlyphService.activeSpells(l).size(), speeds);
+                }
+            });
+        };
+        return new VisualCheck.Shot("film_flight_" + glyph, 10, setup, new Vec3(0.5, 226.5, 12.0), 180, 0, true, 70, during);
     }
 
     private static VisualCheck.Shot shipFilm() {

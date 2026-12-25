@@ -142,7 +142,7 @@ public final class ActiveSpell {
         double r = Math.max(3, program.radius() * 3);
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(o, o).inflate(r, r * 2, r))) {
             e.resetFallDistance();
-            if (e.getDeltaMovement().y < -0.25) {
+            if (e.getDeltaMovement().y < -0.25 && !SpellHits.fliesFree(e)) {
                 e.setDeltaMovement(e.getDeltaMovement().multiply(1, 0.6, 1));
                 e.hurtMarked = true;
                 if (age % 3 == 0) level.sendParticles(Drawn.cloud(1f), e.getX(), e.getY(), e.getZ(), 2, 0.3, 0.1, 0.3, 0.01);
@@ -1271,7 +1271,7 @@ public final class ActiveSpell {
             Vec3 rel = e.position().subtract(o);
             double along = rel.dot(n);
             double side = rel.subtract(n.scale(along)).length();
-            if (side > r || along < -0.5 || along > h || !allowed(e.position())) continue;
+            if (side > r || along < -0.5 || along > h || !allowed(e.position()) || SpellHits.fliesFree(e)) continue;
             Vec3 v = e.getDeltaMovement();
             double target = p.inverted() ? -0.6 : soft ? -0.08 : 0.25 + Math.min(p.power() * 0.01, 0.4);
             double cur = v.dot(n);
@@ -1793,6 +1793,13 @@ public final class ActiveSpell {
         return o;
     }
 
+    /** The point nearest {@code to} on the line from {@code a} to {@code b}. */
+    private static Vec3 nearestOn(Vec3 a, Vec3 b, Vec3 to) {
+        Vec3 line = b.subtract(a);
+        double l = line.lengthSqr();
+        return l < 1e-6 ? a : a.add(line.scale(Mth.clamp(to.subtract(a).dot(line) / l, 0, 1)));
+    }
+
     private void mods(ServerLevel level) {
         SpellProgram p = program;
         if ((p.mods() & (SpellProgram.RIME | SpellProgram.MUD | SpellProgram.SANDSTORM)) != 0 && age % 10 == 0) reactions(level);
@@ -1861,29 +1868,41 @@ public final class ActiveSpell {
             }
         }
         if (p.has(SpellProgram.REPEL)) {
-            // Beast Repellent: a ring of light on the ground that beasts and monsters will not cross. Measured along
-            // the ground, so a small plate high on a wall still keeps a camp clear below it.
+            // Beast Repellent: a ball of light round the glyph that beasts and monsters will not enter, from above and
+            // below as from the sides. It reaches down to the ground as well, so a small plate high on a wall still
+            // keeps a camp clear below it. On a ship the ground is the ship's own deck.
             double reach = Math.max(6, r * 2);
-            Vec3 ground = groundUnder(level, o.add(p.normal().scale(0.5)));
-            AABB keep = new AABB(ground, ground).inflate(reach, 4, reach);
+            Vec3 under = o.add(p.normal().scale(0.5));
+            Vec3 ground = shipToPlot == null ? groundUnder(level, under) : shipToWorld.apply(groundUnder(level, shipToPlot.apply(under)));
+            AABB keep = new AABB(ground, o).inflate(reach);
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, keep, e -> (e instanceof Animal
                     || e instanceof Enemy) && !(e instanceof TamableAnimal t && t.isTame()))) {
-                Vec3 rel = e.position().subtract(ground);
-                Vec3 flat = new Vec3(rel.x, 0, rel.z);
+                Vec3 from = nearestOn(ground, o, e.getBoundingBox().getCenter());
+                if (e.getBoundingBox().distanceToSqr(from) > reach * reach) continue;
+                Vec3 flat = new Vec3(e.getX() - from.x, 0, e.getZ() - from.z);
                 double d = flat.length();
-                if (d > reach) continue;
                 Vec3 out = d < 0.01 ? new Vec3(1, 0, 0) : flat.scale(1 / d);
                 push(e, out.scale(0.3).add(0, 0.05, 0));
                 if (e instanceof Mob m && m.getTarget() != null) m.setTarget(null);
                 if (age % 8 == 0) level.sendParticles(Drawn.star(Sigil.LIGHT, 0.8f), e.getX(), e.getY() + e.getBbHeight() * 0.6, e.getZ(), 3, 0.2, 0.2, 0.2, 0.02);
             }
             if (age % 3 == 0) {
-                // the edge: motes of light drifting up from the ground all round, so the safe ground can be seen
+                // the edge: motes of light drifting up from the ground all round, and over the ball above and below it,
+                // so the safe place can be seen
                 int n = (int) Math.ceil(reach * 2.5);
                 for (int i = 0; i < n; i++) {
                     double a = level.random.nextDouble() * Math.PI * 2;
-                    Vec3 at = ground.add(Math.cos(a) * reach, 0.1 + level.random.nextDouble() * 0.4, Math.sin(a) * reach);
-                    level.sendParticles(Drawn.star(Sigil.LIGHT, 1.1f), at.x, at.y, at.z, 0, 0, 1, 0, 0.04);
+                    Vec3 at;
+                    if (i % 2 == 0) {
+                        at = ground.add(Math.cos(a) * reach, 0.1 + level.random.nextDouble() * 0.4, Math.sin(a) * reach);
+                    } else {
+                        double up = level.random.nextDouble() * 2 - 1, side = Math.sqrt(1 - up * up);
+                        Vec3 out = new Vec3(Math.cos(a) * side * reach, up * reach, Math.sin(a) * side * reach);
+                        at = (up > 0 ? o : ground).add(out);
+                        // no use lighting the inside of the ground: what would be in it goes to the other half
+                        if (!level.getBlockState(BlockPos.containing(at)).isAir()) at = (up > 0 ? ground : o).add(out.x, -out.y, out.z);
+                    }
+                    look(level, Drawn.star(Sigil.LIGHT, 1.1f), at.x, at.y, at.z, 0, 0, 1, 0, 0.04);
                 }
             }
         }
@@ -2645,7 +2664,7 @@ public final class ActiveSpell {
         for (Entity e : level.getEntities((Entity) null, column, Entity::isAlive)) {
             Vec3 rel = e.position().subtract(o);
             double along = rel.dot(n);
-            if (along < -0.5 || along > top + 0.5 || rel.subtract(n.scale(along)).length() > r) continue;
+            if (along < -0.5 || along > top + 0.5 || rel.subtract(n.scale(along)).length() > r || SpellHits.fliesFree(e)) continue;
             Vec3 v = e.getDeltaMovement();
             double gap = top - along;
             double vy;

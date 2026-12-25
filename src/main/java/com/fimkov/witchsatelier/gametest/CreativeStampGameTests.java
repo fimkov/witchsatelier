@@ -110,6 +110,45 @@ public final class CreativeStampGameTests {
         h.succeed();
     }
 
+    /** Beast Repellent keeps beasts off from above as well as along the ground. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aRepellentReachesUpwards(GameTestHelper h) {
+        floor(h);
+        ServerPlayer player = witch(h, GameType.CREATIVE);
+        SurfacePlane plane = top(h);
+        Pt c = middle(h, plane);
+        if (!GlyphStamp.stampBlock(player, plane, c.x(), c.y(), (float) (Math.PI / 2), 1.5f, "beast_repellent", 100)) h.fail("the stamp should go down");
+        ActiveSpell spell = mine(h, player).get(0);
+        Vec3 glyph = spell.program.origin();
+        // over the glyph on a floor of its own, higher than the four blocks the old ring reached
+        BlockPos high = BlockPos.containing(glyph).above(5);
+        for (BlockPos p : BlockPos.betweenClosed(high.offset(-4, -1, -4), high.offset(4, -1, 4))) h.getLevel().setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
+        var pig = net.minecraft.world.entity.EntityType.PIG.create(h.getLevel());
+        pig.moveTo(high.getX() + 0.5, high.getY(), high.getZ() + 0.5, 0, 0);
+        pig.setNoAi(false);
+        h.getLevel().addFreshEntity(pig);
+        h.runAfterDelay(60, () -> {
+            double off = Math.hypot(pig.getX() - glyph.x, pig.getZ() - glyph.z);
+            pig.discard();
+            GlyphService.stop(h.getLevel(), spell);
+            for (BlockPos p : BlockPos.betweenClosed(high.offset(-4, -1, -4), high.offset(4, -1, 4))) h.getLevel().setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
+            if (off < 2.5) h.fail("the pig over the glyph should be driven off, is " + off + " away");
+            h.succeed();
+        });
+    }
+
+    /** No spell shoves a player in creative flight; the same player on foot is shoved. */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void creativeFlightIsNotPushed(GameTestHelper h) {
+        ServerPlayer player = witch(h, GameType.CREATIVE);
+        Vec3 push = new Vec3(0.3, 0, 0);
+        player.getAbilities().flying = false;
+        if (com.fimkov.witchsatelier.spell.SpellHits.shove(player, push).lengthSqr() < 0.01) h.fail("on foot the push should be felt");
+        player.getAbilities().flying = true;
+        if (com.fimkov.witchsatelier.spell.SpellHits.shove(player, push).lengthSqr() > 0) h.fail("in creative flight it should not");
+        h.succeed();
+    }
+
     /** An open stamp lies inert until one stroke over its gap closes the ring; then it is read and cast. */
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void anOpenStampWaitsForTheRingToBeClosed(GameTestHelper h) {
