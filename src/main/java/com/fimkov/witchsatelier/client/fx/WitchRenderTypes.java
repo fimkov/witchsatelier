@@ -62,6 +62,18 @@ public final class WitchRenderTypes extends RenderType {
                     .createCompositeState(false));
 
     /**
+     * Dark and light laid over one another in the order they are given: one buffer, never sorted. Iris gathers the buffers of a
+     * frame and draws them in an order of its own, which put the dark of the labyrinth's arch over the light in it.
+     */
+    public static final RenderType LAYERS = create("witchsatelier_layers", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
+            4096, false, false, CompositeState.builder()
+                    .setShaderState(POSITION_COLOR_SHADER)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .setCullState(NO_CULL)
+                    .createCompositeState(false));
+
+    /**
      * {@link #GLOW} and {@link #VEIL} drawn with the lightning shader. They look the same without a shader pack, but
      * Iris draws the lightning shader as light, where it draws the plain colour shader as a solid surface: the flight
      * trail's soft-edged lines turned into flat bright blocks under Photon. Photon draws lightning white.

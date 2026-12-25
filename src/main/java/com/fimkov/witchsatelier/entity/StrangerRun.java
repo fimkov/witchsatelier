@@ -84,8 +84,9 @@ public final class StrangerRun {
         if (!LabyrinthLives.allowed() || !StrangerSpawner.dusk(level)) return;
         long night = StrangerSpawner.night(level), time = level.getDayTime() % 24000;
         LabyrinthLives lives = LabyrinthLives.of(level.getServer());
+        // a search for a corner and a way costs something: where there is none it is tried again only every ten seconds
         for (ServerPlayer p : level.players()) {
-            if (time < hour(level, p, night) || time > 22000 || !wanted(level, p, night) || lives.ranOn(p.getUUID(), night)) continue;
+            if ((level.getGameTime() + p.getId() * 20L) % 200 >= 20 || time < hour(level, p, night) || time > 22000 || !wanted(level, p, night) || lives.ranOn(p.getUUID(), night)) continue;
             if (!athome(level, p) && !level.isCloseToVillage(p.blockPosition(), 2)) continue;
             if (appear(p) != null) lives.ran(p.getUUID(), night);
         }

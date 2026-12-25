@@ -53,9 +53,9 @@ final class WayShots {
 
     static List<VisualCheck.Shot> shots() {
         return List.of(
-                new VisualCheck.Shot("film_way_chase", 120, WayShots::town, new Vec3(-19.5, G + 1.62, 9.5), -80, 2, true, 1500, (l, t) -> chase(l, t)),
-                new VisualCheck.Shot("film_way_side", 120, WayShots::town, new Vec3(-1, G + 3, 16), 150, 8, false, 330, (l, t) -> chase(l, t)),
-                new VisualCheck.Shot("film_way_arch", 120, WayShots::town, new Vec3(16, G + 1.9, -2.5), 200, 4, false, 420, (l, t) -> chase(l, t)));
+                new VisualCheck.Shot("film_way_chase", 120, WayShots::town, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 1500, (l, t) -> chase(l, t, false)),
+                new VisualCheck.Shot("film_way_side", 120, l -> { town(l); fill(l, -16, 1, -8, 16, 12, 7, Blocks.AIR); fill(l, -16, 0, -8, 16, 0, 7, Blocks.GRASS_BLOCK); }, new Vec3(-12.5, G + 1.3, 1.9), 0, 4, false, 330, (l, t) -> chase(l, t, false)),
+                new VisualCheck.Shot("film_way_arch", 120, WayShots::town, new Vec3(16, G + 1.9, -2.5), 200, 4, false, 420, (l, t) -> chase(l, t, true)));
     }
 
     // ------------------------------------------------------------------------------------------------ the place
@@ -103,12 +103,12 @@ final class WayShots {
             BlockPos at = B.offset(x, y, z);
             if (l.getBlockState(at).is(Blocks.JIGSAW)) l.setBlock(at, y == 0 ? Blocks.DIRT_PATH.defaultBlockState() : Blocks.AIR.defaultBlockState(), 2);
         }
-        for (int[] q : new int[][]{{-18, 7}, {-8, 11}, {3, 7}, {16, 11}, {17, -5}}) {
+        for (int[] q : new int[][]{{-18, 7}, {-8, 11}, {3, 7}, {16, 11}, {23, -6}}) {
             fill(l, q[0], 1, q[1], q[0], 2, q[1], Blocks.SPRUCE_FENCE);
             l.setBlock(B.offset(q[0], 3, q[1]), Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, false), 3);
         }
         for (var e : l.getEntitiesOfClass(Entity.class, new AABB(B).inflate(60, 40, 60), e -> !(e instanceof net.minecraft.world.entity.player.Player))) e.discard();
-        l.setDayTime(12750);
+        l.setDayTime(13050);
         l.setWeatherParameters(12000, 0, false, false);
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> { mc.options.renderDistance().set(12); mc.options.fov().set(70); mc.options.autoJump().set(true); });
@@ -116,22 +116,28 @@ final class WayShots {
 
     // ------------------------------------------------------------------------------------------------ on the server
 
-    private static void chase(ServerLevel l, int t) {
+    private static void chase(ServerLevel l, int t, boolean far) {
         ServerPlayer p = VisualCheck.player(l.getServer());
         if (t == 1) {
             for (var e : l.getEntitiesOfClass(StrangerEntity.class, new AABB(B).inflate(60))) e.discard();
             StrangerEntity s = ModEntities.STRANGER.get().create(l);
-            s.moveTo(B.getX() - 3.5, G, B.getZ() + 8.6, 90, 0);
+            s.moveTo(B.getX() + 1.5, G, B.getZ() + 8.6, 90, 0);
             s.setYHeadRot(90);
             s.setYBodyRot(90);
             s.debugSeat(StrangerEntity.STANDING, true);
             StrangerRun.begin(s, p, WALL);
             l.addFreshEntity(s);
             he = s;
+            if (l.getBlockState(B.offset(-12, 1, 2)).isAir() && l.getBlockState(B.offset(-10, 1, 0)).isAir() && l.getBlockState(B.offset(6, 2, 0)).isAir()) s.moveTo(B.getX() - 13.5, G, B.getZ() + 6.5, -90, 0);
+            if (far) s.moveTo(B.getX() + 19.5, G, B.getZ() + 8.5, 180, 0);
+            p.getInventory().clearContent();
+            Minecraft.getInstance().execute(() -> Minecraft.getInstance().gui.getChat().clearMessages(false));
             p.getAbilities().flying = false;
             p.onUpdateAbilities();
         }
         StrangerEntity s = he;
+        // the camera stands where he cannot be noticed from
+        if (far && t == 30) s.hurt(l.damageSources().playerAttack(p), 1);
         if (s != null && s.isAlive() && (trail.isEmpty() || trail.get(trail.size() - 1).distanceTo(s.position()) > 0.7)) trail.add(s.position());
         ServerLevel lab = LabyrinthLives.labyrinth(l.getServer());
         if (p.serverLevel() != lab) return;
@@ -145,7 +151,7 @@ final class WayShots {
             path = LabyrinthShots.onFoot(plan, at, plan.stairsFoot).stream().map(home::add).toList();
             var g = plan.gates.get(0);
             Vec3 in = new Vec3(-DX[g.side()], 0, -DZ[g.side()]);
-            gate = home.add(g.x() + 0.5, g.y(), g.z() + 0.5).subtract(in.scale(11));
+            gate = home.add(g.x() + 0.5, g.y(), g.z() + 0.5).subtract(in.scale(4));
             beyond = in;
             var f = plan.face;
             face = home.add(f.x() + 0.5, f.y() + 0.5, f.z() + 0.5);
@@ -187,15 +193,17 @@ final class WayShots {
         StrangerEntity s = he;
         if (now.name().endsWith("side")) {
             if (t < 1 || s == null) return;
-            // beside and a little behind him, over the roofs' eaves
-            Vec3 at = s.isAlive() ? s.position() : trail.isEmpty() ? s.position() : trail.get(trail.size() - 1);
-            Vec3 eye = at.x > B.getX() + 15 ? new Vec3(B.getX() + 15.2, G + 2.6, Math.max(at.z + 5.5, B.getZ() - 3)) : at.add(-5.5, 2.4, 1.6);
-            fly(p, eye, at.add(0, 1.2, 0), t < 3 ? 1 : 0.14);
+            // beside him over open ground, and at last by the wall
+            Vec3 at = s.isAlive() || trail.isEmpty() ? s.position() : trail.get(trail.size() - 1);
+            int cut = at.x > B.getX() + 13 ? 2 : 1;
+            Vec3 eye = cut == 2 ? new Vec3(B.getX() + 16.4, G + 1.9, B.getZ() - 2.6) : at.add(0.5, 1.3, -4.6);
+            fly(p, eye, cut == 2 && !s.isAlive() ? WALL.foot().add(0, 1.4, 0) : at.add(0, 1.2, 0), t < 3 || cut != inAt ? 1 : 0.22);
+            inAt = cut;
             return;
         }
         if (now.name().endsWith("arch")) {
             if (t < 1 || s == null) return;
-            fly(p, new Vec3(B.getX() + 16.3, G + 2, B.getZ() - 1.8), WALL.foot().add(0, 1.4, 0), t < 3 ? 1 : 0.1);
+            fly(p, new Vec3(B.getX() + 17.6, G + 1.9, B.getZ() - 2.2), WALL.foot().add(0, 1.4, 0), t < 3 ? 1 : 0.1);
             return;
         }
         var o = mc.options;
@@ -211,7 +219,7 @@ final class WayShots {
         Vec3 want = null, look = null;
         float turn = 0.2f;
         if (!lab && inAt < 0) {
-            if (s == null || t < 24) look = new Vec3(B.getX() - 3.5, G + 1.7, B.getZ() + 4);
+            if (s == null || t < 24) look = new Vec3(B.getX() + 1.5, G + 1.7, B.getZ() + 4);
             else if (t < 48 || s.runPhase() == StrangerRun.Phase.LOOK) { look = s.getEyePosition(); turn = 0.12f; }
             else {
                 while (trail.size() > 1 && trail.get(0).subtract(p.position()).horizontalDistance() < 1.4) trail.remove(0);
@@ -238,8 +246,8 @@ final class WayShots {
                 turn = 0.13f;
             }
         } else if (lab && t < 1050 && gate != null) {
-            want = p.position().add(beyond.scale(t < 960 ? -3 : 0));
-            look = p.getEyePosition().add(beyond.scale(-9));
+            want = p.position().add(beyond.scale(3));
+            look = p.getEyePosition().add(beyond.scale(9));
             if (t < 830) want = null;
         } else if (lab && face != null) look = face;
         if (look != null) {

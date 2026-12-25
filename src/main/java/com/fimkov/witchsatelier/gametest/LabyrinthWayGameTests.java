@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.gametest;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.config.ServerConfig;
+import com.fimkov.witchsatelier.entity.BrushbuddyEntity;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
 import com.fimkov.witchsatelier.entity.StrangerRun;
@@ -363,6 +364,10 @@ public final class LabyrinthWayGameTests {
         Visit v = new Visit(h, 4);
         ServerPlayer a = v.people.get(0), b = v.people.get(1), stands = v.people.get(2), passes = v.people.get(3);
         stands.setPos(v.wall.before(0.31));
+        var wolf = EntityType.WOLF.create(h.getLevel());
+        wolf.tame(a);
+        wolf.setPos(v.wall.before(3));
+        h.getLevel().addFreshEntity(wolf);
         passes.setPos(v.wall.before(0.31).add(-4, 0, 0));
         h.startSequence().thenWaitUntil(v::opens).thenExecuteFor(20, () -> {
             v.walk(a);
@@ -370,6 +375,7 @@ public final class LabyrinthWayGameTests {
             passes.setPos(passes.position().add(0.4, 0, 0));
         }).thenExecute(() -> {
             if (!inside(a)) h.fail("the first did not get in");
+            if (lab(h).getEntitiesOfClass(net.minecraft.world.entity.animal.Wolf.class, a.getBoundingBox().inflate(6), w -> a.getUUID().equals(w.getOwnerUUID())).size() != 1) h.fail("her dog did not follow her in");
             if (inside(passes)) h.fail("she who only walked past was pulled in");
         }).thenExecuteFor(20, () -> v.walk(b)).thenExecute(() -> {
             if (!inside(b)) h.fail("the second did not get in");
@@ -386,6 +392,23 @@ public final class LabyrinthWayGameTests {
                 .thenWaitUntil(() -> { if (!v.passage.gone()) h.fail("the passage is still open"); }).thenExecuteFor(20, () -> {
             stands.setPos(v.wall.before(stands.position().distanceTo(v.wall.foot()) > 0.8 ? 0.31 : 1));
             if (inside(stands)) h.fail("a passage that is shut let her in");
+        }).thenExecute(v::done).thenSucceed();
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    public static void aBrushbuddySmellsTheSpell(GameTestHelper h) {
+        Visit v = new Visit(h, 1);
+        ServerPlayer p = v.people.get(0);
+        BrushbuddyEntity[] q = {null};
+        h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(p); if (!inside(p)) h.fail("not in yet"); }).thenWaitUntil(() -> { if (!v.life().lit()) h.fail("the spell does not burn"); }).thenExecute(() -> {
+            q[0] = ModEntities.BRUSHBUDDY.get().create(lab(h));
+            q[0].tame(p);
+            q[0].setPos(p.position());
+            lab(h).addFreshEntity(q[0]);
+        }).thenWaitUntil(() -> {
+            Vec3 to = LabyrinthLives.spellAt(lab(h), q[0].position()).subtract(q[0].position());
+            float want = (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90;
+            if (q[0].act() != BrushbuddyEntity.Act.SNIFF || Math.abs(net.minecraft.util.Mth.wrapDegrees(q[0].getYRot() - want)) > 15) h.fail("it has not turned its nose to the tower yet");
         }).thenExecute(v::done).thenSucceed();
     }
 

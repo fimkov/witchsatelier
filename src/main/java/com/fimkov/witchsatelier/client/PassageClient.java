@@ -176,10 +176,12 @@ public final class PassageClient {
         PoseStack.Pose pose = e.getPoseStack().last();
         gates(buffers.getBuffer(WitchRenderTypes.VEIL), pose, cam);
         buffers.endBatch(WitchRenderTypes.VEIL);
-        for (Arch a : ARCHES.values()) if (a.foot.distanceToSqr(cam) < 96 * 96) arch(a, buffers, pose, cam, partial);
+        VertexConsumer vc = buffers.getBuffer(WitchRenderTypes.LAYERS);
+        for (Arch a : ARCHES.values()) if (a.foot.distanceToSqr(cam) < 96 * 96) arch(a, vc, pose, cam, partial);
+        buffers.endBatch(WitchRenderTypes.LAYERS);
     }
 
-    private static void arch(Arch a, net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers, PoseStack.Pose pose, Vec3 cam, float partial) {
+    private static void arch(Arch a, VertexConsumer vc, PoseStack.Pose pose, Vec3 cam, float partial) {
         Vec3 to = cam.subtract(a.foot);
         Direction s = a.face.getClockWise();
         double eu = to.x * s.getStepX() + to.z * s.getStepZ(), ev = to.y, eo = to.x * a.face.getStepX() + to.z * a.face.getStepZ();
@@ -201,29 +203,26 @@ public final class PassageClient {
         float deep = Mth.clamp(shut > 0 ? 1 - StrangerRenderer.smooth((shut - 6) / 12) : open, 0, 1);
         Pen pen = new Pen(a, cam, pose);
         if (deep > 0) {
-            VertexConsumer black = buffers.getBuffer(WitchRenderTypes.VEIL);
             for (int i = 0; i < N; i++) {
                 double[] p = line[i], q = line[(i + 1) % N];
-                pen.quad(black, 0, MID, p[0], p[1], q[0], q[1], 0, MID, 0.012, 0x05040A, deep, deep);
+                pen.quad(vc, 0, MID, p[0], p[1], q[0], q[1], 0, MID, 0.012, 0x05040A, deep, deep);
             }
-            buffers.endBatch(WitchRenderTypes.VEIL);
             float ran = a.ran < 0 ? -1 : clock - a.ran + partial;
-            double he = ran < 0 ? -1 : 0.8 + ran * 0.25;
-            tunnel(pen, buffers, line, eu, ev, eo, age, deep, he, 60);
-            if (he > 0 && he < 26) {
-                him(pen, buffers, line, eu, ev, eo, he, ran, deep);
-                tunnel(pen, buffers, line, eu, ev, eo, age, deep, -1, he);
+            double he = ran < 0 || ran > 100 ? -1 : 0.8 + ran * 0.25;
+            tunnel(pen, vc, line, eu, ev, eo, age, deep, he, 60);
+            if (he > 0) {
+                him(pen, vc, line, eu, ev, eo, he, ran, deep);
+                tunnel(pen, vc, line, eu, ev, eo, age, deep, -1, he);
             }
         }
-        VertexConsumer light = buffers.getBuffer(WitchRenderTypes.GLOW);
         int upTo = Mth.ceil(drawn * N);
         for (int i = 0; i < upTo; i++) {
             double[] p = line[i], q = line[(i + 1) % N];
             // the part just drawn is white hot
             float hot = Mth.clamp(1 - (drawn * N - i) / 14f, 0, 1) * (age < Passages.DRAWN + 6 ? 1 : 0);
-            pen.line(light, p, q, 0.2, 0.018, LIGHT, 0.17f * glow);
-            pen.line(light, p, q, 0.075, 0.02, LIGHT, 0.5f * glow);
-            pen.line(light, p, q, 0.03 + 0.03 * hot, 0.022, HOT, 0.95f * glow);
+            pen.line(vc, p, q, 0.2, 0.018, LIGHT, 0.17f * glow);
+            pen.line(vc, p, q, 0.075, 0.02, LIGHT, 0.5f * glow);
+            pen.line(vc, p, q, 0.03 + 0.03 * hot, 0.022, HOT, 0.95f * glow);
         }
         // the glyph inside it: drawn with the ring, and gone down into the dark ahead of him when it opens
         float in = age < Passages.DRAWN ? 0 : (age - Passages.DRAWN) * (age - Passages.DRAWN) * 0.035f;
@@ -237,8 +236,8 @@ public final class PassageClient {
                 for (int j = 0; j < n; j++) {
                     double[] p = {eu + (f[j * 2] * scale - eu) * k, ev + (MID + f[j * 2 + 1] * scale - ev) * k}, q = {eu + (f[j * 2 + 2] * scale - eu) * k, ev + (MID + f[j * 2 + 3] * scale - ev) * k};
                     if (in > 0 && !clip(line, p, q)) continue;
-                    pen.line(light, p, q, 0.09 * k, 0.018, LIGHT, 0.3f * fade);
-                    pen.line(light, p, q, 0.032 * k, 0.02, HOT, 0.85f * fade);
+                    pen.line(vc, p, q, 0.09 * k, 0.018, LIGHT, 0.3f * fade);
+                    pen.line(vc, p, q, 0.032 * k, 0.02, HOT, 0.85f * fade);
                 }
             }
         }
@@ -246,14 +245,12 @@ public final class PassageClient {
         float spill = 0.16f * glow * drawn * (float) small;
         for (int i = 0; i < 12; i++) {
             double b = Math.PI * i / 12, c = Math.PI * (i + 1) / 12;
-            pen.floor(light, Math.cos(b) * 1.9, Math.sin(b) * 1.7, Math.cos(c) * 1.9, Math.sin(c) * 1.7, spill);
+            pen.floor(vc, Math.cos(b) * 1.9, Math.sin(b) * 1.7, Math.cos(c) * 1.9, Math.sin(c) * 1.7, spill);
         }
-        buffers.endBatch(WitchRenderTypes.GLOW);
     }
 
     /** The outline again and again down the passage, drifting slowly inward, from depth {@code from} (or the wall) to {@code to}. */
-    private static void tunnel(Pen pen, net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers, double[][] line, double eu, double ev, double eo, float age, float deep, double from, double to) {
-        VertexConsumer light = buffers.getBuffer(WitchRenderTypes.GLOW);
+    private static void tunnel(Pen pen, VertexConsumer vc, double[][] line, double eu, double ev, double eo, float age, float deep, double from, double to) {
         double drift = age * 0.022 % 1.6;
         for (int d = 9; d >= 0; d--) {
             double at = (d + drift / 1.6) * 1.6;
@@ -264,17 +261,16 @@ public final class PassageClient {
                 double[] p = line[i], q = line[(i + 1) % N];
                 double[] b = {eu + (p[0] - eu) * k, ev + (p[1] - ev) * k}, c = {eu + (q[0] - eu) * k, ev + (q[1] - ev) * k};
                 if (!clip(line, b, c)) continue;
-                pen.line(light, b, c, 0.16 * k, 0.015, LIGHT, a * 0.28f);
-                pen.line(light, b, c, 0.045 * k, 0.016, LIGHT, a);
+                pen.line(vc, b, c, 0.16 * k, 0.015, LIGHT, a * 0.28f);
+                pen.line(vc, b, c, 0.045 * k, 0.016, LIGHT, a);
             }
         }
-        buffers.endBatch(WitchRenderTypes.GLOW);
     }
 
     /** Him in there, from behind: the cone of the hat, its brim, and the cloak thrown from side to side as he runs. */
     private static final double[][] HAT = {{0, 2.62}, {0.2, 2.1}, {-0.2, 2.1}}, CLOAK = {{0.17, 1.8}, {0.34, 1.1}, {0.42, 0.42}, {-0.42, 0.42}, {-0.34, 1.1}, {-0.17, 1.8}};
 
-    private static void him(Pen pen, net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers, double[][] line, double eu, double ev, double eo, double at, float ran, float deep) {
+    private static void him(Pen pen, VertexConsumer vc, double[][] line, double eu, double ev, double eo, double at, float ran, float deep) {
         double k = eo / (eo + at), step = ran * 0.55, bob = Math.abs(Math.sin(step)) * 0.08, sway = Math.sin(step) * 0.05, late = Math.sin(step - 0.9) * 0.16;
         List<double[][]> shapes = new ArrayList<>();
         shapes.add(moved(CLOAK, sway, bob, late));
@@ -286,7 +282,6 @@ public final class PassageClient {
             shapes.add(moved(new double[][]{{f * 0.13 + 0.07, 0.5}, {f * 0.13 + 0.07, lift}, {f * 0.13 - 0.07, lift}, {f * 0.13 - 0.07, 0.5}}, sway, bob, 0));
         }
         float there = deep * Mth.clamp((26 - (float) at) / 8, 0, 1);
-        VertexConsumer black = buffers.getBuffer(WitchRenderTypes.VEIL);
         List<double[][]> seen = new ArrayList<>();
         for (double[][] shape : shapes) {
             double[][] flat = new double[shape.length][];
@@ -295,13 +290,10 @@ public final class PassageClient {
             if (flat.length < 3) continue;
             seen.add(flat);
             for (int i = 1; i + 1 < flat.length; i++)
-                pen.quad(black, flat[0][0], flat[0][1], flat[i][0], flat[i][1], flat[i + 1][0], flat[i + 1][1], flat[0][0], flat[0][1], 0.017, 0x020104, there, there);
+                pen.quad(vc, flat[0][0], flat[0][1], flat[i][0], flat[i][1], flat[i + 1][0], flat[i + 1][1], flat[0][0], flat[0][1], 0.017, 0x020104, there, there);
         }
-        buffers.endBatch(WitchRenderTypes.VEIL);
-        VertexConsumer light = buffers.getBuffer(WitchRenderTypes.GLOW);
         for (double[][] flat : seen) for (int i = 0; i < flat.length; i++)
-            pen.line(light, flat[i], flat[(i + 1) % flat.length], 0.03 * k, 0.018, LIGHT, 0.4f * there * (float) Math.exp(-at * 0.09));
-        buffers.endBatch(WitchRenderTypes.GLOW);
+            pen.line(vc, flat[i], flat[(i + 1) % flat.length], 0.03 * k, 0.018, LIGHT, 0.4f * there * (float) Math.exp(-at * 0.09));
     }
 
     private static double[][] moved(double[][] shape, double sway, double bob, double late) {
@@ -416,7 +408,9 @@ public final class PassageClient {
     private static void gates(VertexConsumer vc, PoseStack.Pose pose, Vec3 cam) {
         for (int[] g : gates) {
             double x = g[0] + 0.5 + DX[g[3]] * 0.5, z = g[2] + 0.5 + DZ[g[3]] * 0.5;
-            if (cam.distanceToSqr(x, cam.y, z) > 160 * 160) continue;
+            // from afar the haze of the city lies over it, and it is only another shadow
+            float near = 1 - StrangerRenderer.smooth((float) (Math.sqrt(cam.distanceToSqr(x, cam.y, z)) - 45) / 50);
+            if (near <= 0) continue;
             double here = (x - cam.x) * DX[g[3]] + (z - cam.z) * DZ[g[3]];
             double sx = Math.abs(DZ[g[3]]) * (g[4] / 2.0 + 0.4), sz = Math.abs(DX[g[3]]) * (g[4] / 2.0 + 0.4);
             for (double d = 9; d >= 1.5; d -= 0.5) {
@@ -424,7 +418,7 @@ public final class PassageClient {
                 if (d < here + 0.6) break;
                 float a = d == 9 ? 1 : 0.05f + 0.035f * (float) d;
                 float px = (float) (x - DX[g[3]] * d - cam.x), pz = (float) (z - DZ[g[3]] * d - cam.z), y0 = (float) (g[1] - 0.2 - cam.y), y1 = (float) (g[1] + g[5] + 0.2 - cam.y);
-                int al = Math.round(a * 255);
+                int al = Math.round(a * near * 255);
                 vc.addVertex(pose, px - (float) sx, y0, pz - (float) sz).setColor(4, 3, 8, al);
                 vc.addVertex(pose, px + (float) sx, y0, pz + (float) sz).setColor(4, 3, 8, al);
                 vc.addVertex(pose, px + (float) sx, y1, pz + (float) sz).setColor(4, 3, 8, al);
