@@ -81,6 +81,10 @@ public final class Obliviation {
             angry.stopBeingAngry();
             any = true;
         }
+        if (e instanceof com.fimkov.witchsatelier.entity.LabyrinthDragonEntity dragon) {
+            dragon.forget();
+            any = true;
+        }
         if (e instanceof Mob m) {
             if (m.getTarget() != null) {
                 m.setTarget(null);

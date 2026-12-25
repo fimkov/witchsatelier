@@ -336,6 +336,7 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.STRANGER.get(), StrangerRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRUSHBUDDY.get(), BrushbuddyRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
+                    e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PEN_BENCH_BE.get(), PenBenchRenderer::new);

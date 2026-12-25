@@ -1,0 +1,158 @@
+package com.fimkov.witchsatelier.client.dev;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.entity.DragonBody;
+import com.fimkov.witchsatelier.entity.DragonPart;
+import com.fimkov.witchsatelier.entity.DragonProbe;
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
+import com.fimkov.witchsatelier.registry.ModEntities;
+import com.fimkov.witchsatelier.spell.CloudBed;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.debug.DebugRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+/**
+ * The labyrinth dragon's wits seen from above ({@code film_dragonmind_*}), drawn as its parts' boxes over a small piece of the
+ * city. A villager who has struck it stands in for the witch, since the camera's own player is no prey.
+ */
+final class DragonMindShots {
+    private DragonMindShots() {}
+
+    private static final BlockPos B = VisualCheck.BASE;
+    private static final double G = B.getY() + 1;
+    private static LabyrinthDragonEntity d;
+    private static Villager v;
+
+    /** The parts as plain boxes, on the client: the head yellow, the wings pale, whoever it is after red. */
+    private static void draw(RenderLevelStageEvent e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || mc.level == null) return;
+        // after the level: distant terrain is blended over whatever is drawn before it
+        var view = RenderSystem.getModelViewStack();
+        view.pushMatrix();
+        view.set(e.getModelViewMatrix());
+        RenderSystem.applyModelViewMatrix();
+        PoseStack pose = new PoseStack();
+        var buffers = mc.renderBuffers().bufferSource();
+        Vec3 eye = e.getCamera().getPosition();
+        for (Entity one : mc.level.entitiesForRendering()) {
+            if (one instanceof Villager) DebugRenderer.renderFilledBox(pose, buffers, one.getBoundingBox().inflate(0.3).move(eye.reverse()), 1, 0.1f, 0.1f, 1);
+            if (!(one instanceof LabyrinthDragonEntity dragon)) continue;
+            for (var part : dragon.getParts()) {
+                if (!part.isPickable()) continue;
+                DragonBody.Part kind = ((DragonPart) part).kind;
+                boolean head = kind == DragonBody.Part.HEAD, wing = kind == DragonBody.Part.WING_LEFT || kind == DragonBody.Part.WING_RIGHT;
+                DebugRenderer.renderFilledBox(pose, buffers, part.getBoundingBox().move(eye.reverse()), head ? 1 : wing ? 0.7f : 0.15f, head ? 0.85f : wing ? 0.8f : 0.35f, head ? 0.1f : wing ? 0.6f : 0.75f, wing ? 0.5f : 1);
+            }
+        }
+        buffers.endBatch();
+        view.popMatrix();
+        RenderSystem.applyModelViewMatrix();
+    }
+
+    static List<VisualCheck.Shot> shots() {
+        NeoForge.EVENT_BUS.addListener(DragonMindShots::draw);
+        return List.of(
+                film("hunt", 520, l -> { city(l); prey(l, -7, 0, -7); dragon(l, -20.5, 0, -20.5); }, (l, t) -> {
+                    double way = t * 0.22 % 56;
+                    v.setPos(way < 14 ? -7 + way : way < 28 ? 7 : way < 42 ? 7 - (way - 28) : -7, G, way < 14 ? -7 : way < 28 ? way - 21 : way < 42 ? 7 : 7 - (way - 42));
+                }),
+                film("perch", 420, l -> { city(l); box(l, 6, 1, 6, 8, 19, 8, Blocks.STONE_BRICKS); prey(l, 7.5, 19, 7.5); dragon(l, -7.5, 0, -7.5); }, (l, t) -> {
+                    if (t % 30 == 5) strike(1);
+                    // it falls with its perch
+                    if (l.getBlockState(BlockPos.containing(v.getX(), v.getY() - 0.1, v.getZ())).isAir() && v.getY() > G) v.setPos(v.getX(), Math.max(G, v.getY() - 0.6), v.getZ());
+                }),
+                film("window", 520, l -> {
+                    city(l);
+                    box(l, -3, 1, -3, 3, 6, 3, Blocks.STONE_BRICKS);
+                    box(l, -2, 1, -2, 2, 5, 2, Blocks.AIR);
+                    box(l, 0, 2, -3, 0, 3, -3, Blocks.GLASS);
+                    prey(l, 1.5, 0, 1.5);
+                    v.setShiftKeyDown(true);
+                    dragon(l, -7.5, 0, -20.5);
+                }, (l, t) -> {}),
+                film("cloud", 420, l -> {
+                    city(l);
+                    CloudBed.grow(l, new Vec3(0.5, G, 0.5), new Vec3(0, 1, 0), 3.2, null, true);
+                    dragon(l, -7.5, 0, -20.5);
+                }, (l, t) -> {}));
+    }
+
+    private static VisualCheck.Shot film(String name, int ticks, Consumer<ServerLevel> set, BiConsumer<ServerLevel, Integer> during) {
+        return new VisualCheck.Shot("film_dragonmind_" + name, name.equals("hunt") ? 300 : 80, l -> { set.accept(l); }, new Vec3(0, G + 36, -27), 0, 56, false, ticks, (l, t) -> {
+            if (t == 1) {
+                others(l);
+                d.setNoAi(false);
+                if (v != null) strike(1);
+            }
+            during.accept(l, t);
+            if (t % 20 == 0) WitchsAtelier.LOGGER.info("[visualcheck] scene dragonmind {} tick {}: {} {} {} at {}, she has {}", name, t, DragonProbe.plan(d), d.mood(), d.act(), d.position(), v == null ? 0 : v.getHealth());
+        });
+    }
+
+    private static void strike(float amount) {
+        d.invulnerableTime = 0;
+        d.hurt(d.damageSources().mobAttack(v), amount);
+    }
+
+    private static void box(ServerLevel l, int x0, int y0, int z0, int x1, int y1, int z1, Block b) {
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) l.setBlock(B.offset(x, y, z), b.defaultBlockState(), 2);
+    }
+
+    /** Houses with streets of seven, but none in the middle. */
+    private static void city(ServerLevel l) {
+        StrangerShots.ground(l);
+        v = null;
+        d = null;
+        others(l);
+        box(l, -26, 0, -26, 26, 0, 26, Blocks.SMOOTH_STONE);
+        int[] high = {4, 9, 6, 11, 0, 8, 5, 12, 7};
+        for (int i = 0; i < 9; i++) if (high[i] > 0) {
+            int x = -17 + i % 3 * 14, z = -17 + i / 3 * 14;
+            box(l, x, 1, z, x + 6, high[i], z + 6, i % 2 == 0 ? Blocks.STONE_BRICKS : Blocks.POLISHED_ANDESITE);
+        }
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> mc.options.fov().set(60));
+    }
+
+    /** Whoever played in an earlier film and got further off than the ground is cleared. */
+    private static void others(ServerLevel l) {
+        List<Entity> gone = new ArrayList<>();
+        for (Entity one : l.getAllEntities()) if ((one instanceof LabyrinthDragonEntity || one instanceof Villager) && one != d && one != v) gone.add(one);
+        gone.forEach(Entity::discard);
+    }
+
+    private static void prey(ServerLevel l, double x, double y, double z) {
+        v = EntityType.VILLAGER.create(l);
+        v.moveTo(x, G + y, z, 0, 0);
+        v.setNoAi(true);
+        v.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+        v.setHealth(1000);
+        l.addFreshEntity(v);
+    }
+
+    private static void dragon(ServerLevel l, double x, double y, double z) {
+        d = ModEntities.LABYRINTH_DRAGON.get().create(l);
+        d.moveTo(x, G + y, z, 0, 0);
+        d.guard(B.above(), 24);
+        d.setNoAi(true);
+        l.addFreshEntity(d);
+    }
+}

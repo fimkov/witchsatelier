@@ -44,6 +44,19 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_DIP = sound("brushbuddy_dip");
     public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_PERCH = sound("brushbuddy_perch");
 
+    // the labyrinth dragon: vanilla sounds, deepened in sounds.json
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_GROWL = sound("dragon_growl");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_ROAR = sound("dragon_roar");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_SNIFF = sound("dragon_sniff");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_BREATH = sound("dragon_breath");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_SNAP = sound("dragon_snap");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_SWING = sound("dragon_swing");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_WINGS = sound("dragon_wings");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_STEP = sound("dragon_step");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_BREAKS = sound("dragon_breaks");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_HURT = sound("dragon_hurt");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_DEATH = sound("dragon_death");
+
     public static final DeferredHolder<SoundEvent, SoundEvent> BAD_APPLE = sound("bad_apple");
 
     public static SoundEvent element(Sigil s) {

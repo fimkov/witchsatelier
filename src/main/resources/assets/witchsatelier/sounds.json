@@ -356,5 +356,138 @@
         "pitch": 1.5
       }
     ]
+  },
+  "dragon_growl": {
+    "subtitle": "subtitles.witchsatelier.dragon_growl",
+    "sounds": [
+      {
+        "name": "minecraft:entity.ender_dragon.growl",
+        "type": "event",
+        "volume": 0.45,
+        "pitch": 0.62
+      },
+      {
+        "name": "minecraft:entity.ravager.ambient",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "dragon_roar": {
+    "subtitle": "subtitles.witchsatelier.dragon_roar",
+    "sounds": [
+      {
+        "name": "minecraft:entity.ender_dragon.growl",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.5
+      }
+    ]
+  },
+  "dragon_sniff": {
+    "subtitle": "subtitles.witchsatelier.dragon_sniff",
+    "sounds": [
+      {
+        "name": "minecraft:entity.sniffer.scenting",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "dragon_breath": {
+    "subtitle": "subtitles.witchsatelier.dragon_breath",
+    "sounds": [
+      {
+        "name": "minecraft:entity.sniffer.idle",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 0.5
+      }
+    ]
+  },
+  "dragon_snap": {
+    "subtitle": "subtitles.witchsatelier.dragon_snap",
+    "sounds": [
+      {
+        "name": "minecraft:entity.evoker_fangs.attack",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.55
+      }
+    ]
+  },
+  "dragon_swing": {
+    "subtitle": "subtitles.witchsatelier.dragon_swing",
+    "sounds": [
+      {
+        "name": "minecraft:entity.player.attack.sweep",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.45
+      }
+    ]
+  },
+  "dragon_wings": {
+    "subtitle": "subtitles.witchsatelier.dragon_wings",
+    "sounds": [
+      {
+        "name": "minecraft:entity.ender_dragon.flap",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "dragon_step": {
+    "subtitle": "subtitles.witchsatelier.dragon_step",
+    "sounds": [
+      {
+        "name": "minecraft:entity.ravager.step",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.55
+      }
+    ]
+  },
+  "dragon_breaks": {
+    "subtitle": "subtitles.witchsatelier.dragon_breaks",
+    "sounds": [
+      {
+        "name": "minecraft:entity.zombie.attack_iron_door",
+        "type": "event",
+        "volume": 0.25,
+        "pitch": 0.5
+      },
+      {
+        "name": "minecraft:block.deepslate.break",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "dragon_hurt": {
+    "subtitle": "subtitles.witchsatelier.dragon_hurt",
+    "sounds": [
+      {
+        "name": "minecraft:entity.ravager.hurt",
+        "type": "event",
+        "volume": 0.9,
+        "pitch": 0.6
+      }
+    ]
+  },
+  "dragon_death": {
+    "subtitle": "subtitles.witchsatelier.dragon_death",
+    "sounds": [
+      {
+        "name": "minecraft:entity.ravager.death",
+        "type": "event",
+        "volume": 1,
+        "pitch": 0.5
+      }
+    ]
   }
 }

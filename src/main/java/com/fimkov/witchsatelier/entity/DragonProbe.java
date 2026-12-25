@@ -1,0 +1,64 @@
+package com.fimkov.witchsatelier.entity;
+
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+
+/** A look into the labyrinth dragon's head, for the GameTests and the debug films. */
+public final class DragonProbe {
+    private DragonProbe() {}
+
+    public static String plan(LabyrinthDragonEntity d) {
+        return d.mind.plan().name();
+    }
+
+    /** Whether it has that creature in sight now. */
+    public static boolean sees(LabyrinthDragonEntity d, LivingEntity e) {
+        DragonSenses.Quarry q = d.mind.senses.quarries.get(e.getUUID());
+        return q != null && q.seen;
+    }
+
+    public static boolean after(LabyrinthDragonEntity d, LivingEntity e) {
+        return d.mind.prey() != null && d.mind.prey().id.equals(e.getUUID());
+    }
+
+    public static boolean suspects(LabyrinthDragonEntity d) {
+        return d.mind.senses.guess() != null;
+    }
+
+    public static double fooledAt(LabyrinthDragonEntity d, Vec3 at) {
+        return d.mind.senses.fooledAt(at);
+    }
+
+    /** As if it had come there and found nobody. */
+    public static void fool(LabyrinthDragonEntity d, Vec3 at) {
+        d.mind.senses.nothingAt(at);
+    }
+
+    public static void strike(LabyrinthDragonEntity d, LabyrinthDragonEntity.Act blow, Vec3 at) {
+        d.mind.blows.begin(blow, false, null, at);
+    }
+
+    public static int breakAt(LabyrinthDragonEntity d, Vec3 at, double reach, boolean lured) {
+        return DragonBreak.blow((ServerLevel) d.level(), d, at, reach, DragonBreak.MOST, -4096, lured);
+    }
+
+    public static boolean stiff(LabyrinthDragonEntity d) {
+        return d.stiff();
+    }
+
+    /** How much less it thinks of that blow against them, by how often they stepped out of it. */
+    public static double dodged(LabyrinthDragonEntity d, LivingEntity e, LabyrinthDragonEntity.Act blow) {
+        DragonSenses.Quarry q = d.mind.senses.quarries.get(e.getUUID());
+        return q == null ? 0 : q.dodged(blow);
+    }
+
+    /** Milliseconds a tick of thinking took on the average, and the longest; then counts anew. */
+    public static double[] cost(LabyrinthDragonEntity d) {
+        DragonMind m = d.mind;
+        double[] out = {m.ticks == 0 ? 0 : m.nanos / 1e6 / m.ticks, m.nanosMost / 1e6};
+        m.nanos = m.nanosMost = 0;
+        m.ticks = 0;
+        return out;
+    }
+}

@@ -1,17 +1,31 @@
 package com.fimkov.witchsatelier.entity;
 
+import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.spell.CloudBed;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.control.BodyRotationControl;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.entity.PartEntity;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import org.joml.Vector3f;
 
 /**
@@ -70,6 +84,22 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     /** No gaze: it looks where the head is turned. */
     private static final Vector3f NOWHERE = new Vector3f(0, -4096, 0);
 
+    private static final DragonBody.Part[] PARTS = DragonBody.Part.ALL;
+    /** How far from its guard point it minds anything, unless set otherwise. */
+    public static final int GROUND = 96;
+
+    private final DragonPart[] parts = new DragonPart[PARTS.length];
+    /** The yaw each link of the tail trails at. */
+    private final float[] tail = new float[DragonBody.TAIL_LINKS];
+    private boolean placed;
+    /** How it thinks; made on the client too, but only the server asks it anything. */
+    final DragonMind mind;
+    final DragonWay way;
+    private BlockPos guard;
+    private int range = GROUND;
+    private boolean aiming;
+    private long staggered = -10000, stoneUntil, stoneAgain;
+    private int stoned;
     private int actLeft;
     /** Client only: how it stands from frame to frame, and the client tick its act began. */
     public Object motion;
@@ -78,6 +108,11 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     public LabyrinthDragonEntity(EntityType<? extends LabyrinthDragonEntity> type, Level level) {
         super(type, level);
         noCulling = true;
+        mind = new DragonMind(this);
+        way = mind.way;
+        for (int i = 0; i < parts.length; i++) parts[i] = new DragonPart(this, PARTS[i]);
+        setId(ENTITY_COUNTER.getAndAdd(parts.length + 1) + 1);
+        xpReward = 150;
     }
 
     public static AttributeSupplier.Builder attributes() {
@@ -149,19 +184,294 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         if (ACT.equals(key)) actSince = tickCount;
     }
 
+    /** Whether it lies down to sleep or sleeps. */
+    public boolean asleep() {
+        return act() == Act.SETTLE || act() == Act.SLEEP;
+    }
+
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
         if (actLeft > 0 && --actLeft == 0) act(act() == Act.SETTLE ? Act.SLEEP : Act.NONE);
+        if (stiff()) way.hold(null);
+        else mind.tick();
+    }
+
+    // ------------------------------------------------------------------------------------------------ its ground
+
+    /** The place it guards and comes back to: where it first stood, unless it was given another. */
+    public Vec3 guard() {
+        if (guard == null) guard = blockPosition();
+        return Vec3.atBottomCenterOf(guard);
+    }
+
+    /** Gives it a place to guard, and how far from there it minds anything at all. */
+    public void guard(BlockPos at, int range) {
+        guard = at.immutable();
+        this.range = range;
+    }
+
+    boolean within(Vec3 at) {
+        Vec3 g = guard();
+        return Math.abs(at.x - g.x) <= range && Math.abs(at.z - g.z) <= range;
+    }
+
+    /** Whom it is after, for whatever asks a mob's target. */
+    void aimAt(LivingEntity e) {
+        if (getTarget() == e) return;
+        aiming = true;
+        setTarget(e);
+        aiming = false;
+    }
+
+    /** A spell that takes a mob's target away dazzles it for a moment. */
+    @Override
+    public void setTarget(LivingEntity e) {
+        boolean had = getTarget() != null;
+        super.setTarget(e);
+        if (e == null && had && !aiming && !level().isClientSide) mind.senses.dazzle();
+    }
+
+    // ------------------------------------------------------------------------------------------------ its body
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!placed) for (int i = 0; i < tail.length; i++) tail[i] = yBodyRot;
+        DragonBody.follow(tail, yBodyRot);
+        Vec3 g = gaze();
+        Vec3[] at = DragonBody.place(yBodyRot, g == null ? null : g.subtract(position()), act(), sinceAct(), left(), tail);
+        for (int i = 0; i < parts.length; i++) parts[i].put(position().add(at[i]), !placed);
+        placed = true;
+        if (!level().isClientSide && isAlive()) shoulder();
+    }
+
+    private float sinceAct() {
+        return level().isClientSide || !busy() || isDeadOrDying() ? isDeadOrDying() ? deathTime : tickCount - actSince : actTick();
+    }
+
+    float spread() {
+        return DragonBody.spread(act(), sinceAct());
+    }
+
+    public DragonPart part(DragonBody.Part p) {
+        return parts[p.ordinal()];
+    }
+
+    @Override
+    public boolean isMultipartEntity() {
+        return true;
+    }
+
+    @Override
+    public PartEntity<?>[] getParts() {
+        return parts;
+    }
+
+    /** The parts are numbered on from the whole, the same on both sides. */
+    @Override
+    public void setId(int id) {
+        super.setId(id);
+        if (parts != null) for (int i = 0; i < parts.length; i++) if (parts[i] != null) parts[i].setId(id + i + 1);
+    }
+
+    @Override
+    public void travel(Vec3 input) {
+        if (isEffectiveAi()) mind.way.travel();
+        calculateEntityAnimation(false);
+    }
+
+    @Override
+    protected BodyRotationControl createBodyControl() {
+        // the whole body turns as one; the neck is the client's
+        return new BodyRotationControl(this) {
+            @Override
+            public void clientTick() {
+                yBodyRot = getYRot();
+                yHeadRot = getYRot();
+            }
+        };
+    }
+
+    /** Small creatures in its way are shoved to the side of it, as far as there is room. */
+    private void shoulder() {
+        if (tickCount % 2 != 0 || getDeltaMovement().horizontalDistanceSqr() < 0.0025) return;
+        for (LivingEntity e : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().deflate(0.3, 0, 0.3), e -> e != this && !(e instanceof Player) && e.isPushable() && e.getBbWidth() < 2)) {
+            Vec3 own = DragonBody.own(e.position().subtract(position()), getYRot());
+            Vec3 aside = DragonBody.turned(new Vec3(own.x < 0 ? -0.35 : 0.35, 0.08, 0.1), getYRot());
+            e.push(aside.x, aside.y, aside.z);
+        }
+    }
+
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
+    @Override
+    public void push(double x, double y, double z) {}
+
+    @Override
+    public boolean isPushedByFluid() {
+        return false;
+    }
+
+    /** Too heavy for wind and spells to lift. */
+    @Override
+    public boolean canBeAffected(MobEffectInstance effect) {
+        return !effect.is(MobEffects.LEVITATION) && super.canBeAffected(effect);
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING) || source.is(DamageTypes.CACTUS)
+                || source.is(DamageTypes.SWEET_BERRY_BUSH) || super.isInvulnerableTo(source);
+    }
+
+    // ------------------------------------------------------------------------------------------------ hurt and killed
+
+    boolean hurt(DragonPart part, DamageSource source, float amount) {
+        boolean open = part.kind == DragonBody.Part.HEAD && mind.blows.open();
+        if (!hurt(source, amount * part.kind.hurt)) return false;
+        // struck on the head while it is thrown out: it reels, but not again and again
+        if (open && amount >= 4 && isAlive() && level().getGameTime() - staggered > 260) {
+            staggered = level().getGameTime();
+            act(Act.STAGGER, random.nextBoolean());
+        }
+        return true;
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean hit = super.hurt(source, amount);
+        if (hit && !level().isClientSide && isAlive()) mind.hurt(source, amount);
+        return hit;
+    }
+
+    /**
+     * Stone creeps over it as over anyone, but it is too large to be held: it stands stiff until the crust bursts, for a
+     * shorter time each time soon after. Returns whether it stands still now.
+     */
+    public boolean stiffen() {
+        long now = level().getGameTime();
+        if (now < stoneAgain) return false;
+        stoned = now - stoneAgain > 2400 ? 1 : stoned + 1;
+        stoneUntil = now + 160 / stoned;
+        stoneAgain = stoneUntil + 200;
+        act(Act.STAGGER, random.nextBoolean());
+        return true;
+    }
+
+    /** Takes all it was after from its mind. */
+    public void forget() {
+        mind.forget();
+    }
+
+    boolean stiff() {
+        return level().getGameTime() < stoneUntil;
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        super.die(source);
+        if (!dead || level().isClientSide) return;
+        gaze(null);
+        act(Act.DIE);
+    }
+
+    @Override
+    protected void tickDeath() {
+        deathTime++;
+        if (deathTime < Act.DIE.ticks || level().isClientSide || isRemoved()) return;
+        level().broadcastEntityEvent(this, (byte) 60);
+        remove(RemovalReason.KILLED);
     }
 
     @Override
     public void cloudGone(CloudBed bed) {
-        if (act() == Act.SLEEP || act() == Act.SETTLE) act(Act.WAKE);
+        mind.wake(null);
     }
 
     @Override
     public boolean removeWhenFarAway(double distance) {
         return false;
+    }
+
+    /** Whatever sounds in the world is told to every dragon about; each makes of it what it can hear. */
+    public static void onGameEvent(net.neoforged.neoforge.event.VanillaGameEvent e) {
+        DragonSenses.onGameEvent(e);
+    }
+
+    @Override
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
+        if (!level().isClientSide) DragonSenses.LISTENING.add(this);
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        DragonSenses.LISTENING.remove(this);
+    }
+
+    // ------------------------------------------------------------------------------------------------ kept, and heard
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putString("Mood", mood().name());
+        tag.putLong("Guard", BlockPos.containing(guard()).asLong());
+        tag.putInt("Range", range);
+        tag.putBoolean("Asleep", asleep());
+        mind.save(tag);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        for (Mood m : Mood.ALL) if (m.name().equals(tag.getString("Mood"))) mood(m);
+        if (tag.contains("Guard")) guard = BlockPos.of(tag.getLong("Guard"));
+        if (tag.contains("Range")) range = tag.getInt("Range");
+        if (tag.getBoolean("Asleep")) act(Act.SLEEP);
+        mind.load(tag);
+    }
+
+    void sound(DeferredHolder<SoundEvent, SoundEvent> what, float volume, float pitch) {
+        level().playSound(null, getX(), getY() + 3, getZ(), what.get(), getSoundSource(), volume, pitch * (0.94f + random.nextFloat() * 0.12f));
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        return asleep() || mood() == Mood.CALM ? null : ModSounds.DRAGON_GROWL.get();
+    }
+
+    @Override
+    public int getAmbientSoundInterval() {
+        return 260;
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource source) {
+        return ModSounds.DRAGON_HURT.get();
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return ModSounds.DRAGON_DEATH.get();
+    }
+
+    @Override
+    protected float getSoundVolume() {
+        return 2.2f;
+    }
+
+    @Override
+    protected float nextStep() {
+        return moveDist + 1.6f;
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState state) {
+        playSound(ModSounds.DRAGON_STEP.get(), mood() == Mood.CALM ? 1 : 1.5f, 0.95f + random.nextFloat() * 0.1f);
     }
 }
