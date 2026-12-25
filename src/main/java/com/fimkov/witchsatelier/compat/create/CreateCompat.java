@@ -3,7 +3,9 @@ package com.fimkov.witchsatelier.compat.create;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.registry.ModBlocks;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.windowway.WindowwayGapBlockEntity;
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour;
+import com.simibubi.create.api.contraption.BlockMovementChecks;
 import com.simibubi.create.api.stress.BlockStressValues;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -56,11 +58,22 @@ public final class CreateCompat {
             registerStress();
             // a Glyph Plate keeps its spell going while it rides a contraption
             MovementBehaviour.REGISTRY.register(ModBlocks.GLYPH_PLATE.get(), new PlateMovement());
+            // a wall an open Windowway hollows is taken along, and can be moved, if the wall is and can (the window shuts:
+            // see ContraptionMixin); the hollow by itself is nothing to stand on, and would be left behind as a hole
+            BlockMovementChecks.registerMovementNecessaryCheck((state, level, pos) ->
+                    state.is(ModBlocks.WINDOWWAY_GAP.get()) && level.getBlockEntity(pos) instanceof WindowwayGapBlockEntity gap
+                            && BlockMovementChecks.isMovementNecessary(gap.original(), level, pos)
+                            ? BlockMovementChecks.CheckResult.SUCCESS : BlockMovementChecks.CheckResult.PASS);
+            BlockMovementChecks.registerMovementAllowedCheck((state, level, pos) ->
+                    state.is(ModBlocks.WINDOWWAY_GAP.get()) && level.getBlockEntity(pos) instanceof WindowwayGapBlockEntity gap
+                            && BlockMovementChecks.isMovementAllowed(gap.original(), level, pos)
+                            ? BlockMovementChecks.CheckResult.SUCCESS : BlockMovementChecks.CheckResult.PASS);
         }));
         modBus.addListener(CreateCompat::fillTab);
         modBus.addListener((RegisterGameTestsEvent e) -> {
             e.register(GlyphPressGameTests.class);
             e.register(PlateMovementGameTests.class);
+            e.register(ContraptionInkGameTests.class);
         });
         if (FMLEnvironment.dist == Dist.CLIENT) GlyphPressClient.init(modBus);
     }

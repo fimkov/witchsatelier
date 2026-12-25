@@ -156,7 +156,7 @@ public final class GlyphService {
         else Net.toPlayer(to, p);
     }
 
-    private static void sendAdded(ServerLevel level, ServerPlayer to, SurfacePlane plane, List<InkStroke> strokes) {
+    static void sendAdded(ServerLevel level, ServerPlayer to, SurfacePlane plane, List<InkStroke> strokes) {
         List<InkStroke> batch = new ArrayList<>();
         int points = 0;
         for (InkStroke s : strokes) {
@@ -171,7 +171,7 @@ public final class GlyphService {
         if (!batch.isEmpty()) send(level, to, new Payloads.StrokesAdded(plane, batch));
     }
 
-    private static void sendRemoved(ServerLevel level, long[] ids) {
+    static void sendRemoved(ServerLevel level, long[] ids) {
         for (int i = 0; i < ids.length; i += BATCH_IDS) {
             Net.toDimension(level, new Payloads.StrokesRemoved(Arrays.copyOfRange(ids, i, Math.min(ids.length, i + BATCH_IDS))));
         }
@@ -546,8 +546,48 @@ public final class GlyphService {
             SurfacePlane plane = data.planeOf(e[1]);
 
             if (s == null || plane == null || s.state() != StrokeState.IDLE) continue;
+            if (e.length > 2) {
+                evaluate(level, plane, s, null, true, null, 0);
+                continue;
+            }
             ServerPlayer author = level.getPlayerByUUID(s.author()) instanceof ServerPlayer p ? p : null;
             evaluate(level, plane, s, author);
+        }
+    }
+
+    /**
+     * Has {@code strokes}, ink on one plane set down by {@link GlyphCarry}, read again in {@code ticks}: with
+     * {@code quiet} as lit ink is when the world wakes, else as ink just drawn.
+     */
+    static void rereadLater(ServerLevel level, List<InkStroke> strokes, int ticks, boolean quiet) {
+        List<long[]> queue = REREAD.computeIfAbsent(level.dimension(), k -> new ArrayList<>());
+        long due = level.getGameTime() + ticks;
+        for (InkStroke s : foci(strokes)) {
+            queue.removeIf(e -> e[1] == s.id());
+            queue.add(quiet ? new long[]{due, s.id(), 1} : new long[]{due, s.id()});
+        }
+    }
+
+    /** Whether the stroke waits to be read again. */
+    static boolean toReread(ServerLevel level, long id) {
+        List<long[]> queue = REREAD.get(level.dimension());
+        if (queue != null) for (long[] e : queue) if (e[1] == id) return true;
+        return false;
+    }
+
+    /** Lit ink with no spell running yet (the world woke a moment ago): it waits in line to be read, as it did. */
+    static void relightLater(ServerLevel level, long id) {
+        RELIGHT.computeIfAbsent(level.dimension(), k -> new ArrayDeque<>()).add(id);
+    }
+
+    /** Tells the clients how a spell's ink burns, after it was drawn anew under it. */
+    static void tellLit(ServerLevel level, ActiveSpell spell) {
+        GlyphLevelData data = GlyphLevelData.get(level);
+        for (long id : spell.strokes) {
+            InkStroke s = data.get(id);
+            if (s == null) continue;
+            setStates(level, spell.strokes, StrokeState.ACTIVE, s.color(), spell.cooling() ? spell.restLeft() : spell.waiting() ? 0 : spell.ticksLeft);
+            return;
         }
     }
 
@@ -597,7 +637,7 @@ public final class GlyphService {
         removeStrokes(level, removed, piecesOf);
     }
 
-    private static void sendWear(ServerLevel level, Map<Long, byte[]> wear) {
+    static void sendWear(ServerLevel level, Map<Long, byte[]> wear) {
         sendWear(level, null, wear);
     }
 
@@ -951,6 +991,8 @@ public final class GlyphService {
             running.unread = unread;
             running.ringRadius = Math.max(running.ringRadius, r.ring().radius());
             running.program = program;
+            // (a spell that came here on a ship may have been turned with it; the program is read against the plane)
+            running.frame = running.plane;
             running.strokes.addAll(ids);
             WindowwayService.restrung(level, running);
             harden(running, r, ink);
@@ -972,7 +1014,9 @@ public final class GlyphService {
                 spell.key = quiet ? data.keyOf(ids) : spell.standingInside(level);
                 if (!quiet) data.setKey(ids, spell.key);
             }
+            if (quiet) GlyphCarry.resumed(level, spell);
             setStates(level, ids, StrokeState.ACTIVE, litColor(program), program.has(SpellProgram.TREAD) ? 0 : spell.ticksLeft);
+            if (spell.cooling()) cooling(level, spell, spell.restLeft());
             if (player != null && Taboo.forbidden(program) && !quiet) Taboo.add(player, Taboo.weight(program));
             if (player != null && !quiet) MagicTrigger.cast(player, program, "surface");
             if (player != null && !quiet) com.fimkov.witchsatelier.advancement.Feats.surfaceCast(player, program, r, copy.reading() != null, f.strokes(), inked);
@@ -1244,6 +1288,7 @@ public final class GlyphService {
         if (level.getGameTime() % 20 == 7) washSweep(level);
         wear(level);
         rereadMoved(level);
+        GlyphCarry.tick(level);
         Map<Long, ActiveSpell> spells = ACTIVE.get(level.dimension());
         if (spells == null || spells.isEmpty()) return;
         for (Iterator<ActiveSpell> it = new ArrayList<>(spells.values()).iterator(); it.hasNext(); ) {
@@ -1572,7 +1617,7 @@ public final class GlyphService {
      * out, its ring broken, spent, or no longer a window) or only being read again with the ink untouched
      * ({@code RECAST}), which keeps its place in the network.
      */
-    private static void stopSpell(ServerLevel level, ActiveSpell spell, boolean spent, WindowwayService.Reason reason) {
+    static void stopSpell(ServerLevel level, ActiveSpell spell, boolean spent, WindowwayService.Reason reason) {
         Map<Long, ActiveSpell> spells = ACTIVE.get(level.dimension());
         if (spells != null && spells.remove(spell.id) != null) sendFx(level, spell, 0);
         GlyphLevelData data = GlyphLevelData.get(level);
@@ -1688,6 +1733,7 @@ public final class GlyphService {
         shutdown(level);
         ResourceKey<Level> dim = level.dimension();
         REREAD.remove(dim);
+        GlyphCarry.clearLevel(dim);
         RELIGHT.remove(dim);
         RELIGHT_SCANNED.remove(dim);
         RELIGHT_WAITING.remove(dim);
