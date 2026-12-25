@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import com.fimkov.witchsatelier.glyph.ink.LoadedInk;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.item.InkwellItem;
+import com.fimkov.witchsatelier.registry.ModItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -97,6 +98,12 @@ public final class HandsRenderer {
             renderArmWithItem(e.getPoseStack(), e.getMultiBufferSource(), e.getPackedLight(), player, arm, stack, e.getEquipProgress(), 0);
             return;
         }
+        if (stack.is(ModItems.INK_VIAL.get())) {
+            // the little vial never floats beside the screen: it stands in a hand, whichever hand and whatever the other holds
+            e.setCanceled(true);
+            vialInHand(e, player, stack, arm);
+            return;
+        }
         if (!(main.getItem() instanceof InkPenItem)) return;
         float pt = e.getPartialTick();
         float t = player.tickCount + pt;
@@ -156,6 +163,30 @@ public final class HandsRenderer {
                     player.level(), e.getPackedLight(), OverlayTexture.NO_OVERLAY, player.getId());
             ps.popPose();
         }
+    }
+
+    /** The vial sunk a little into the fist that holds it: where it is, and its size. */
+    private static final float VIAL_X = 0.54f, VIAL_Y = -0.31f, VIAL_Z = -0.95f, VIAL_SCALE = 0.44f;
+
+    private static void vialInHand(RenderHandEvent e, LocalPlayer player, ItemStack stack, HumanoidArm arm) {
+        float side = arm == HumanoidArm.RIGHT ? 1 : -1, pt = e.getPartialTick();
+        float lift = dipTick >= 0 && e.getHand() == InteractionHand.OFF_HAND ? Mth.sin((dipTick + pt) / DIP_TICKS * Mth.PI) : 0;
+        float bob = Mth.sin((player.tickCount + pt) * 0.08f + 1) * 0.005f;
+        float push = Mth.sin(e.getSwingProgress() * Mth.PI); // reaching out to set it down
+        PoseStack ps = e.getPoseStack();
+        ps.pushPose();
+        ps.translate(side * (-0.06f * lift - 0.10f * push), 0.04f * lift + bob - 0.03f * push, -0.16f * push);
+        ps.pushPose();
+        ps.translate(side * -0.06f, -0.08f, 0.02f);
+        renderArm(ps, e.getMultiBufferSource(), e.getPackedLight(), player, arm, e.getEquipProgress());
+        ps.popPose();
+        ps.translate(side * VIAL_X, VIAL_Y - e.getEquipProgress() * 0.6f, VIAL_Z);
+        ps.mulPose(Axis.ZP.rotationDegrees(side * 7f));
+        ps.mulPose(Axis.YP.rotationDegrees(side * -25f));
+        ps.scale(VIAL_SCALE, VIAL_SCALE, VIAL_SCALE);
+        Minecraft.getInstance().getItemRenderer().renderStatic(player, stack, ItemDisplayContext.FIXED, false, ps, e.getMultiBufferSource(),
+                player.level(), e.getPackedLight(), OverlayTexture.NO_OVERLAY, player.getId());
+        ps.popPose();
     }
 
     /** Pen hand while the vial comes off: x, y, z offset (toward the middle, up, in), roll and pitch at full hold. */

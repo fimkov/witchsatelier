@@ -242,6 +242,9 @@ public final class ClientSetup {
         modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
                 (state, level, pos, tint) -> tint == 0 ? inkGlow(state.getValue(InkwellBlock.INK)) : -1,
                 ModBlocks.INKWELL.get()));
+        modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
+                (state, level, pos, tint) -> tint == 0 ? inkGlow(state.getValue(InkwellBlock.INK)) : -1,
+                ModBlocks.INK_VIAL.get()));
         modBus.addListener(GapModel::colours);
         modBus.addListener(GapModel::wrap);
         modBus.addListener(InkwellModels::registerAdditional);
@@ -253,6 +256,10 @@ public final class ClientSetup {
             var c = InkwellItem.contents(stack);
             return c == null ? -1 : inkGlow(c.type());
         }, ModItems.INKWELL.get()));
+        modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
+            var c = tint == 0 ? InkwellItem.contents(stack) : null;
+            return c == null ? -1 : inkGlow(c.type());
+        }, ModItems.INK_VIAL.get()));
 
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
             if (tint != 1) return -1;
@@ -272,7 +279,6 @@ public final class ClientSetup {
             com.fimkov.witchsatelier.client.fx.DrawnFx.registerProviders(e);
         });
         modBus.addListener((RegisterClientExtensionsEvent e) -> {
-            e.registerItem(InkVialRenderer.ITEM, ModItems.INK_VIAL.get());
             e.registerItem(new PenAnimation(), ModItems.INK_PEN.get(), ModItems.WOODCRUOR_WAND.get(), ModItems.SEARNEEDLE.get());
             e.registerItem(new IClientItemExtensions() {
                 private PennantItemRenderer renderer;
@@ -337,7 +343,6 @@ public final class ClientSetup {
                     e.registerBlockEntityRenderer(ModBlocks.PLANTED_RAINCLEAVER_BE.get(), PlantedRaincleaverRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STAR_BLOCK_BE.get(), StarBlockRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.WINDOWWAY_GAP_BE.get(), GapRenderer::new);
-                    e.registerBlockEntityRenderer(ModBlocks.INKWELL_BE.get(), InkVialRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.CLOUD_BE.get(), CloudRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.GLYPH_PLATE_BE.get(), GlyphPlateRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.DRAWING_SHEET_BE.get(), DrawingSheetRenderer::new);

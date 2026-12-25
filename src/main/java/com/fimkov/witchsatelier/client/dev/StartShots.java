@@ -61,9 +61,10 @@ final class StartShots {
         if (!System.getProperty("witchsatelier.visualcheck", "all").contains("start_")) return out;
         out.add(new VisualCheck.Shot("start_vial_placed", 40, StartShots::row, new Vec3(0.5, 222.35, 2.1), 180, 32, false));
         out.add(new VisualCheck.Shot("start_vial_close", 40, StartShots::row, new Vec3(0.1, 221.75, 1.15), 180, 28, false));
-        out.add(new VisualCheck.Shot("start_vial_capped", 40, StartShots::bench, EYE, 180, 5, true));
         out.add(new VisualCheck.Shot("start_vial_held", 40, l -> hold(l, vial(1024)), EYE, 180, 10, true));
         out.add(new VisualCheck.Shot("start_vial_held_low", 40, l -> hold(l, vial(300)), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("start_vial_main", 40, l -> alone(l, vial(1024)), EYE, 180, 10, true));
+        out.add(new VisualCheck.Shot("start_vial_front", 40, StartShots::front, EYE, 180, 10, true, 12, null));
         out.add(new VisualCheck.Shot("start_vial_film_1p", 40, StartShots::bench, EYE, 180, 5, true, VIAL_LEN, StartShots::survival));
         out.add(new VisualCheck.Shot("start_vial_film_3p", 40, StartShots::bench, EYE, 180, 5, false, VIAL_LEN, StartShots::survival));
         out.add(new VisualCheck.Shot("start_guide_film", 40, StartShots::guide, EYE, 180, 50, true, 420, null));
@@ -106,6 +107,20 @@ final class StartShots {
         if (p == null) return;
         p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.INK_PEN.get()));
         p.setItemSlot(EquipmentSlot.OFFHAND, s);
+    }
+
+    /** Nothing but this, in the main hand. */
+    private static void alone(ServerLevel l, ItemStack s) {
+        hold(l, ItemStack.EMPTY);
+        var p = VisualCheck.player(l.getServer());
+        if (p != null) p.setItemSlot(EquipmentSlot.MAINHAND, s);
+    }
+
+    /** Seen from in front: a vial in each hand, one full, one low. */
+    private static void front(ServerLevel l) {
+        hold(l, vial(300));
+        var p = VisualCheck.player(l.getServer());
+        if (p != null) p.setItemSlot(EquipmentSlot.MAINHAND, vial(1024));
     }
 
     /** The capped pen in hand, a low table ahead. */
@@ -322,6 +337,12 @@ final class StartShots {
         mc.gui.getChat().clearMessages(false);
         mc.options.fov().set(70);
         if (now.name().startsWith("start_vial_film")) vialFilm(mc, now, filmTick);
+        if (now.name().equals("start_vial_front")) {
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            PenMotion.debugCamAt = EYE.add(0.5, -0.1, -1.7);
+            PenMotion.debugCamYaw = 16;
+            PenMotion.debugCamPitch = 18;
+        }
         if (now.name().equals("start_guide_film")) guideFilm(mc, filmTick);
     }
 
