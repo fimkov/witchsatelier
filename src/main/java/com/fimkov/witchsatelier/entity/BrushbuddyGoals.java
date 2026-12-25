@@ -124,6 +124,56 @@ final class BrushbuddyGoals {
         }
     }
 
+    /** In the labyrinth it smells the great glyph on the tower: now and then it stops, turns its nose that way and sniffs. */
+    static final class PointToSpell extends Goal {
+        private final BrushbuddyEntity q;
+        private Vec3 spell;
+        private int t;
+
+        PointToSpell(BrushbuddyEntity q) {
+            this.q = q;
+            setFlags(EnumSet.of(Flag.MOVE, Flag.JUMP, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (!q.isTame() || q.busy() || !q.onGround() || q.getRandom().nextInt(260) != 0) return false;
+            LivingEntity owner = q.getOwner();
+            if (owner == null || owner.level() != q.level() || q.distanceToSqr(owner) > 100) return false;
+            spell = com.fimkov.witchsatelier.world.labyrinth.LabyrinthLives.spellAt((net.minecraft.server.level.ServerLevel) q.level(), q.position());
+            return spell != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return t < 60;
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void start() {
+            t = 0;
+            q.getNavigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            float want = (float) (net.minecraft.util.Mth.atan2(spell.z - q.getZ(), spell.x - q.getX()) * net.minecraft.util.Mth.RAD_TO_DEG) - 90;
+            float yaw = net.minecraft.util.Mth.approachDegrees(q.getYRot(), want, 11);
+            q.setYRot(yaw);
+            q.setYBodyRot(yaw);
+            q.setYHeadRot(yaw);
+            if (++t == 12) {
+                q.act(Act.SNIFF);
+                q.sound(ModSounds.BRUSHBUDDY_SNIFF.get(), 0.5f);
+            }
+        }
+    }
+
     /** A wild one naps now and then by day, and most of the night. */
     static final class Nap extends Goal {
         private final BrushbuddyEntity q;

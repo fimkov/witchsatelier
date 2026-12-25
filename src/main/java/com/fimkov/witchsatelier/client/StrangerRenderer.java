@@ -334,8 +334,40 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             if (gift >= 0) bow += 0.06f * (1 - smooth((gift - 6) / 14)) + 0.06f * hump(gift, 0, 10);
             if (back >= 0) bow += 0.2f * hump(back, 0, 18);
 
+            float dip = 0;
+            var phase = e.runPhase();
+            if (phase != com.fimkov.witchsatelier.entity.StrangerRun.Phase.NONE) {
+                float t = e.runTime(partial);
+                switch (phase) {
+                    case RUN -> {
+                        // a crouch before he is off, then leaning far into it, the lean itself coming in with a swing
+                        dip = 2.6f * hump(t, 0, 9);
+                        bow += 0.14f * hump(t, 0, 7) + 0.2f * run * spring((t - 4) / 20);
+                        // the hand on the brim while he turns his head
+                        float over = smooth((Math.abs(head.yRot) - 0.35f) / 0.5f) * run;
+                        aimAt(rightArm, -6.5f, -5.5f, -1.5f, 0.92f * over);
+                        head.zRot += 0.08f * over * Math.signum(head.yRot);
+                    }
+                    case WAIT -> bow += 0.12f * (1 - spring(t / 18)) + 0.035f * Mth.sin(age * 0.16f) * (1 - smooth(t / 90));
+                    case GO -> {
+                        bow += 0.22f * smooth(t / 5);
+                        dip = 1.2f * smooth(t / 5);
+                        aimAt(rightArm, -5.5f, -4.5f, -3f, smooth(t / 4));
+                    }
+                    default -> { }
+                }
+                // the arch: drawn back, then one round sweep with the whole arm, and the hand thrown open towards it
+                float drawn = PassageClient.drawing(e.position(), partial);
+                if (drawn >= 0 && phase != com.fimkov.witchsatelier.entity.StrangerRun.Phase.GO) {
+                    float hold = smooth(drawn / 4) * (1 - smooth((drawn - 24) / 8));
+                    float turn = smooth(drawn / 18) * Mth.TWO_PI, wide = 5.5f * smooth(drawn / 6);
+                    aimAt(rightArm, -4 - Mth.sin(turn) * wide, 1.5f + Mth.cos(turn) * wide, -11f - 2.5f * hump(drawn, 18, 28), hold);
+                    bow += 0.1f * hold - 0.12f * hump(drawn, 0, 6);
+                }
+            }
+
             hipBow(bow);
-            lowerBy(lower);
+            lowerBy(lower + dip);
             legs(fwd, cross);
 
             // seated, the hands rest in the lap; the right one goes down to the ground while sitting or rising

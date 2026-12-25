@@ -189,6 +189,7 @@ public final class ClientSetup {
         game.addListener(StrangerMagic::tick);
         game.addListener(StrangerMagic::render);
         game.addListener(LightStreaks::tick);
+        PassageClient.register(game, modBus);
         game.addListener(LightStreaks::render);
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);

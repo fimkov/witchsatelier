@@ -154,6 +154,7 @@ public class BrushbuddyEntity extends TamableAnimal {
         goalSelector.addGoal(3, new BrushbuddyGoals.Bolt(this));
         goalSelector.addGoal(4, new BrushbuddyGoals.DozeByOwner(this));
         goalSelector.addGoal(5, new BrushbuddyGoals.SeekInk(this));
+        goalSelector.addGoal(5, new BrushbuddyGoals.PointToSpell(this));
         goalSelector.addGoal(6, new FollowOwnerGoal(this, 1.15, 7, 2.5f));
         goalSelector.addGoal(7, new BreedGoal(this, 0.9));
         goalSelector.addGoal(8, new BrushbuddyGoals.Nap(this));
