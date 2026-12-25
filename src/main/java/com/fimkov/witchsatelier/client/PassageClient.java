@@ -454,7 +454,7 @@ public final class PassageClient {
 
     /** The dark stands in for the loading screen, which would let go of every key she holds. */
     private static void onScreen(ScreenEvent.Opening e) {
-        if (veil < 0 || !(e.getNewScreen() instanceof ReceivingLevelScreen)) return;
+        if (veil < 0 || Minecraft.getInstance().options.hideGui || !(e.getNewScreen() instanceof ReceivingLevelScreen)) return;
         if (e.getCurrentScreen() != null) e.setNewScreen(null);
         else e.setCanceled(true);
     }

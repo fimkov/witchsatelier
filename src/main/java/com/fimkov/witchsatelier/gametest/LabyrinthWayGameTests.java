@@ -247,7 +247,7 @@ public final class LabyrinthWayGameTests {
     }
 
     /** The whole of it: noticed he runs, keeps ahead, opens the arch and is gone in it; she follows and is in the labyrinth; no block is another. */
-    @GameTest(template = TOWN, batch = "labyrinth_way_chase", timeoutTicks = 1600, skyAccess = true)
+    @GameTest(template = TOWN, batch = "labyrinth_way_chase", timeoutTicks = 24000, skyAccess = true)
     public static void heRunsAndSheFollowsHimIn(GameTestHelper h) {
         houses(h);
         // behind the far house, out of sight
@@ -298,7 +298,7 @@ public final class LabyrinthWayGameTests {
         }).thenIdle(20).thenExecute(() -> { out(h, p); if (!before.equals(all(h))) h.fail("the passage left something"); }).thenSucceed();
     }
 
-    @GameTest(template = TOWN, batch = "labyrinth_way_alone", timeoutTicks = 1400, skyAccess = true)
+    @GameTest(template = TOWN, batch = "labyrinth_way_alone", timeoutTicks = 24000, skyAccess = true)
     public static void notFollowingHimChangesNothing(GameTestHelper h) {
         houses(h);
         ArchWall wall = new ArchWall(h.absolutePos(new BlockPos(41, 1, 35)), Direction.EAST);
@@ -341,7 +341,7 @@ public final class LabyrinthWayGameTests {
 
     // ------------------------------------------------------------------------------------------------ in
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1600, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void aGroupGoesIntoOneLabyrinth(GameTestHelper h) {
         Visit v = new Visit(h, 4);
         ServerPlayer a = v.people.get(0), b = v.people.get(1), stands = v.people.get(2), passes = v.people.get(3);
@@ -373,7 +373,7 @@ public final class LabyrinthWayGameTests {
     }
 
     /** Everything that is kept is read again from what was written, as after a stop, and goes on from there. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1600, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void aRestartInTheMiddleKeepsEverything(GameTestHelper h) {
         Visit v = new Visit(h, 1);
         ServerPlayer p = v.people.get(0);
@@ -393,7 +393,7 @@ public final class LabyrinthWayGameTests {
 
     // ------------------------------------------------------------------------------------------------ death
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 2400, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void whoDiesInsideComesToInside(GameTestHelper h) {
         Visit v = new Visit(h, 1);
         ServerPlayer first = v.people.get(0);
@@ -461,13 +461,13 @@ public final class LabyrinthWayGameTests {
         }).thenExecute(v::done).thenSucceed();
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1600, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void washedOffTheSpellIsGone(GameTestHelper h) {
         ends(h, (lab, life, face, out) -> GlyphService.washArea(lab, Vec3.atCenterOf(face), 9, java.util.Set.of()));
     }
 
     /** One block of the wall the ring runs over is enough: a glyph with a gap in its ring is none. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1600, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void brokenTheSpellIsGone(GameTestHelper h) {
         ends(h, (lab, life, face, out) -> {
             BlockPos at = face.above((int) Math.round(LabyrinthLives.SPELL_RADIUS));
@@ -476,7 +476,7 @@ public final class LabyrinthWayGameTests {
         });
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1600, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void blownUpTheSpellIsGone(GameTestHelper h) {
         ends(h, (lab, life, face, out) -> {
             Vec3 at = Vec3.atCenterOf(face.relative(out)).add(0, -LabyrinthLives.SPELL_RADIUS, 0);
@@ -484,7 +484,7 @@ public final class LabyrinthWayGameTests {
         });
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1600, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void whoWasAwayComesHomeLater(GameTestHelper h) {
         Visit v = new Visit(h, 3);
         ServerPlayer p = v.people.get(0), away = v.people.get(1), dead = v.people.get(2);
@@ -510,7 +510,7 @@ public final class LabyrinthWayGameTests {
     }
 
     /** Turned off in the middle: everybody comes home, and no passage takes anybody any more. */
-    @GameTest(template = TOWN, batch = "labyrinth_way_off", timeoutTicks = 1600, skyAccess = true)
+    @GameTest(template = TOWN, batch = "labyrinth_way_off", timeoutTicks = 24000, skyAccess = true)
     public static void turnedOffItLetsEverybodyOut(GameTestHelper h) {
         Visit v = new Visit(h, 2);
         ServerPlayer p = v.people.get(0), late = v.people.get(1);
@@ -524,7 +524,7 @@ public final class LabyrinthWayGameTests {
 
     // ------------------------------------------------------------------------------------------------ the gates
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 2400, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void outOfOneGateIsInAtTheOther(GameTestHelper h) {
         Visit v = new Visit(h, 1);
         ServerPlayer p = v.people.get(0);

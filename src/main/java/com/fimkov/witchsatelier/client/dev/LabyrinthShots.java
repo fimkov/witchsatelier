@@ -282,7 +282,7 @@ final class LabyrinthShots {
     private static Vec3 home = Vec3.ZERO, eye, aim;
 
     /** A way on foot between two places of a city, in the city's own numbers, its corners rounded. */
-    private static List<Vec3> onFoot(LabyrinthPlan p, Spot from, Spot to) {
+    static List<Vec3> onFoot(LabyrinthPlan p, Spot from, Spot to) {
         java.util.Map<Spot, Spot> came = new java.util.HashMap<>();
         java.util.Map<Spot, Double> cost = new java.util.HashMap<>();
         record Next(Spot at, double cost) {}
