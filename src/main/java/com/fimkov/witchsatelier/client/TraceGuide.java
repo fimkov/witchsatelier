@@ -157,6 +157,11 @@ public final class TraceGuide {
         return lockPlane == null || progress == null ? -1 : progress.covered();
     }
 
+    /** Where the guide is pinned, or null: for the films. */
+    public static Tracing.Pin debugPin() {
+        return lockPlane == null ? null : new Tracing.Pin(lockPlane, lockAt.x(), lockAt.y(), lockTurn, scale);
+    }
+
     private static SurfacePlane sentPlane;
     private static double sentU, sentV, sentTurn, sentScale;
     private static long sentAt;

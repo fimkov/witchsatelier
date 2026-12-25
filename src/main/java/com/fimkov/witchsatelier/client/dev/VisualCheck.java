@@ -845,6 +845,7 @@ public final class VisualCheck {
             return;
         }
         SHOTS.addAll(InkwellShots.shots());
+        SHOTS.addAll(StartShots.shots());
         SHOTS.addAll(MantleShots.shots());
         SHOTS.addAll(ObsidianShots.shots());
         SHOTS.addAll(MirrorShots.shots());
@@ -1098,6 +1099,7 @@ public final class VisualCheck {
         if (PenAnimShots.owns(now)) PenAnimShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (GearShots.owns(now)) GearShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
+        if (StartShots.owns(now)) StartShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (InkwellShots.owns(now)) InkwellShots.clientTick(mc, now, timer);
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
         if (SettingsShots.owns(now)) SettingsShots.clientTick(mc, now);
