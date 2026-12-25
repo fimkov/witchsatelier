@@ -12,7 +12,8 @@
     "PlayerReachMixin",
     "ServerPlayerGameModeMixin",
     "LivingEntityBlowMixin",
-    "LevelChunkHollowMixin"
+    "LevelChunkHollowMixin",
+    "TrackedEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

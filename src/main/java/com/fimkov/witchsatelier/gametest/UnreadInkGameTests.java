@@ -106,7 +106,8 @@ public final class UnreadInkGameTests {
 
     private static void check(GameTestHelper h, int left, List<float[]> heard, Runnable then) {
         h.runAfterDelay(1, () -> {
-            if (heard.isEmpty() && left > 0) check(h, left - 1, heard, then);
+            // these ticks run as fast as they can, so while a reading is still under way they do not count
+            if (heard.isEmpty() && left > 0) check(h, GlyphService.readsPending() ? left : left - 1, heard, then);
             else h.runAfterDelay(2, then);
         });
     }
@@ -117,7 +118,7 @@ public final class UnreadInkGameTests {
         return SurfacePlane.of(abs, Direction.UP).toUV(Vec3.atCenterOf(abs).add(0, 0.5, 0));
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 2000)
     public static void aWorkingGlyphKeepsItsUnreadMarksInMind(GameTestHelper h) {
         Pt c = middle(h);
         var strokes = new GlyphSketch(c, 1.4).ring(0, 362).sigil(Sigil.LIGHT, 0.8).strokes;
@@ -131,7 +132,7 @@ public final class UnreadInkGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 2000)
     public static void aSmallGlyphPuffs(GameTestHelper h) {
         Pt c = middle(h);
         drawn(h, new GlyphSketch(c, 0.33).sigil(Sigil.LIGHT, 0.3).ring(0, 364).strokes, heard -> {
@@ -140,7 +141,7 @@ public final class UnreadInkGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(template = "empty", timeoutTicks = 2000)
     public static void aRoundPartOfALargerDrawingDoesNotPuff(GameTestHelper h) {
         Pt c = middle(h);
         // the outer ring still open, a small closed round with ink in it inside

@@ -5,6 +5,7 @@ import com.fimkov.witchsatelier.client.model.DragonMesh;
 import com.fimkov.witchsatelier.client.model.DragonMotion;
 import com.fimkov.witchsatelier.client.model.DragonShape;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
@@ -43,6 +44,8 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
     private final long[] seenAt = new long[128];
     private final int[] seen = new int[128];
     private Level level;
+    /** The height it stands at: taken for the ground where that is not loaded. */
+    private double feet;
 
     public LabyrinthDragonRenderer(EntityRendererProvider.Context ctx) {
         super(ctx);
@@ -70,13 +73,38 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
         for (int i = 0; i < m.thudCount; i++) dust(m.thuds[i]);
         m.thudCount = 0;
         if (!e.isInvisible()) {
+            feet = y;
+            float[] fog = clear(e, buffers);
             light(m, x, y, z, packedLight);
             // red for a blow only: it lies dead for seconds, and its colours should be seen
             int overlay = OverlayTexture.pack(OverlayTexture.u(0), OverlayTexture.v(e.hurtTime > 0));
             mesh.draw(m, pose.last().pose(), buffers.getBuffer(RenderType.entityCutout(SKIN)), light, overlay, -1);
             mesh.eyes(m, pose.last().pose(), buffers.getBuffer(RenderType.eyes(GLOW)), LightTexture.FULL_BRIGHT, overlay);
+            if (fog != null) {
+                flush(buffers);
+                RenderSystem.setShaderFogStart(fog[0]);
+                RenderSystem.setShaderFogEnd(fog[1]);
+            }
         }
         super.render(e, yaw, partial, pose, buffers, packedLight);
+    }
+
+    /** Far off in its labyrinth the fog dims it by half at most. Gives back the fog as it was, or null if it is left alone. */
+    private float[] clear(LabyrinthDragonEntity e, MultiBufferSource buffers) {
+        if (!e.farSeen() || !(buffers instanceof MultiBufferSource.BufferSource)) return null;
+        float off = (float) entityRenderDispatcher.camera.getPosition().distanceTo(e.position()) + 14, start = RenderSystem.getShaderFogStart(), end = RenderSystem.getShaderFogEnd();
+        if (off * 2 <= start + end) return null;
+        flush(buffers);
+        float from = Math.min(start, off - 1);
+        RenderSystem.setShaderFogStart(from);
+        RenderSystem.setShaderFogEnd(off * 2 - from);
+        return new float[]{start, end};
+    }
+
+    private static void flush(MultiBufferSource buffers) {
+        if (!(buffers instanceof MultiBufferSource.BufferSource b)) return;
+        b.endBatch(RenderType.entityCutout(SKIN));
+        b.endBatch(RenderType.eyes(GLOW));
     }
 
     /** The tail, neck and wings reach far out of the box it is told by. */
@@ -90,6 +118,7 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
     @Override
     public float top(double x, double z, double from) {
         int bx = Mth.floor(x), bz = Mth.floor(z), y = Mth.floor(from);
+        if (!loaded(bx, bz)) return (float) feet;
         for (int i = 0; i < DEPTH; i++, y--) {
             BlockState s = level.getBlockState(at.set(bx, y, bz));
             if (s.isAir()) continue;
@@ -130,7 +159,13 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
         }
     }
 
+    /** Whether the client has that ground; a client's own hasChunk always says yes. */
+    private boolean loaded(int x, int z) {
+        return level.getChunk(x >> 4, z >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) != null;
+    }
+
     private int lightAt(int x, int y, int z, int around) {
+        if (!loaded(x, z)) return LightTexture.pack(5, level.dimensionType().hasSkyLight() ? 9 : 0);
         long key = BlockPos.asLong(x, y, z);
         int slot = (int) ((key ^ key >>> 26 ^ key >>> 38) & seen.length - 1);
         if (seenAt[slot] == key) return seen[slot];

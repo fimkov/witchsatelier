@@ -31,6 +31,10 @@ public final class ServerConfig {
     public static final ModConfigSpec.DoubleValue CLOUD_MAX_RADIUS;
     public static final ModConfigSpec.DoubleValue BRUSHBUDDY_CHANCE;
 
+    // the labyrinth dragon
+    public static final ModConfigSpec.DoubleValue DRAGON_DAMAGE;
+    public static final ModConfigSpec.BooleanValue DRAGON_BREAKS;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
@@ -122,6 +126,13 @@ public final class ServerConfig {
         builder.push("brushbuddy");
         BRUSHBUDDY_CHANCE = builder.comment("How often a Brushbuddy appears where the world would place one, from zero to one. Zero stops them appearing by themselves.")
                 .defineInRange("brushbuddySpawnChance", 0.5, 0, 1);
+        builder.pop();
+
+        builder.push("labyrinthDragon");
+        DRAGON_DAMAGE = builder.comment("Multiplier for the damage of the Labyrinth Dragon's blows. Zero makes them only push.")
+                .defineInRange("dragonDamageMultiplier", 1.0, 0, 5);
+        DRAGON_BREAKS = builder.comment("Whether the Labyrinth Dragon may break blocks with its blows and landings, where the mobGriefing rule allows it. Hard blocks and those that hold something are always spared.")
+                .define("dragonBreaksBlocks", true);
         builder.pop();
 
         SPEC = builder.build();

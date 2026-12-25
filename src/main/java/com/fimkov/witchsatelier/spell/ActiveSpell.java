@@ -1742,6 +1742,12 @@ public final class ActiveSpell {
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, Math.min(6, t / 3), false, false));
             e.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 20, 2, false, false));
             if (t % 4 == 0) level.sendParticles(dust, e.getX(), e.getY() + e.getBbHeight() * level.random.nextDouble(), e.getZ(), 3, 0.25, 0.1, 0.25, 0.02);
+            if (t >= 20 && e instanceof com.fimkov.witchsatelier.entity.LabyrinthDragonEntity dragon) {
+                // too large to stay stone: the crust holds it for a while and bursts
+                dragon.stiffen();
+                stoneGaze.remove(e.getId());
+                continue;
+            }
             if (t >= 20 && e instanceof Mob mob && !(e instanceof WitherBoss)
                     && !(e instanceof EnderDragon)) {
                 if (StatueBlock.petrify(level, mob) && caster != null) {
@@ -2994,7 +3000,8 @@ public final class ActiveSpell {
             caged = null;
             double best = reach * reach;
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(reach), LivingEntity::isAlive)) {
-                if (caster != null && e.getUUID().equals(caster) || e.isSpectator()) continue;
+                // no ball of water closes round a body as large as a dragon's
+                if (caster != null && e.getUUID().equals(caster) || e.isSpectator() || e.getBbWidth() > 4) continue;
                 double d = e.distanceToSqr(c);
                 if (d < best) { best = d; target = e; }
             }

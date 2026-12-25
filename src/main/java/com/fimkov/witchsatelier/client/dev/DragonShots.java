@@ -163,6 +163,7 @@ final class DragonShots {
         d.moveTo(x, G, z, yaw, 0);
         d.setPersistenceRequired();
         d.setSilent(true);
+        d.puppet = true;
         face(yaw);
         l.addFreshEntity(d);
         return d;

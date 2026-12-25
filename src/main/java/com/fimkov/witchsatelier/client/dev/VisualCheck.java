@@ -865,6 +865,7 @@ public final class VisualCheck {
         SHOTS.addAll(CloudShots.shots());
         SHOTS.addAll(BrushbuddyShots.shots());
         SHOTS.addAll(DragonShots.shots());
+        SHOTS.addAll(DragonMindShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1115,6 +1116,8 @@ public final class VisualCheck {
         if (BookAnimShots.owns(now)) BookAnimShots.clientTick(mc, now, timer);
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
         if (VaporShots.owns(now)) VaporShots.clientTick(mc, now, timer);
+        if (DragonMindShots.owns(now)) DragonMindShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        else if (now.name().contains("dragon")) DragonMindShots.filmed(recorder != null ? filmTick : -1);
         if (CloudShots.owns(now)) CloudShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (RecruitShots.owns(now)) RecruitShots.clientTick(mc, now, timer);
         if (now.name().contains("brushbuddy")) BrushbuddyShots.clientTick(mc, now);
