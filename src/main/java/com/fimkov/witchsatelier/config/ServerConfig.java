@@ -29,6 +29,7 @@ public final class ServerConfig {
 
     // WA 2.3.0: Tetia's Cloud
     public static final ModConfigSpec.DoubleValue CLOUD_MAX_RADIUS;
+    public static final ModConfigSpec.DoubleValue BRUSHBUDDY_CHANCE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -116,6 +117,11 @@ public final class ServerConfig {
         builder.push("tetiasCloud");
         CLOUD_MAX_RADIUS = builder.comment("How far, in blocks, the largest Tetia's Cloud reaches from its middle, however large its ring.")
                 .defineInRange("cloudMaxRadius", 6.0, 1.5, 10.0);
+        builder.pop();
+
+        builder.push("brushbuddy");
+        BRUSHBUDDY_CHANCE = builder.comment("How often a Brushbuddy appears where the world would place one, from zero to one. Zero stops them appearing by themselves.")
+                .defineInRange("brushbuddySpawnChance", 0.5, 0, 1);
         builder.pop();
 
         SPEC = builder.build();

@@ -334,6 +334,43 @@ public final class ShipGameTests {
         });
     }
 
+    /** A Brushbuddy on a deck comes to ink being drawn on that deck, keeps its feet and does not slip through. */
+    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 260, batch = "brushbuddy")
+    public static void aBrushbuddyWatchesInkOnItsShip(GameTestHelper h) {
+        Deck deck = deck(h, true);
+        ServerLevel level = h.getLevel();
+        ServerPlayer witch = witch(h, InkType.CONJURING);
+        var buddy = new com.fimkov.witchsatelier.entity.BrushbuddyEntity[1];
+        h.runAfterDelay(5, () -> {
+            Vec3 g = deck.world(deck.glyph());
+            buddy[0] = com.fimkov.witchsatelier.registry.ModEntities.BRUSHBUDDY.get().create(level);
+            buddy[0].moveTo(g.x + 2.6, g.y + 0.05, g.z, 0, 0);
+            level.addFreshEntity(buddy[0]);
+        });
+        int[] watching = {0};
+        var physics = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level).physicsSystem();
+        h.onEachTick(() -> {
+            if (watching[0] < 0) return;
+            // held still: left to itself the deck now and then drops through the test's floor
+            var body = physics.getPhysicsHandle(deck.ship());
+            body.addLinearAndAngularVelocity(body.getLinearVelocity(new org.joml.Vector3d()).negate(), new org.joml.Vector3d());
+            if (buddy[0] == null) return;
+            com.fimkov.witchsatelier.entity.InkScent.drawn(witch, deck.glyph(), 0x3A2A78);
+            Vec3 g = deck.world(deck.glyph()), at = buddy[0].position();
+            boolean there = buddy[0].act() == com.fimkov.witchsatelier.entity.BrushbuddyEntity.Act.WATCH && Math.abs(at.y - g.y) < 0.3;
+            watching[0] = there ? watching[0] + 1 : 0;
+            if (watching[0] < 15 && h.getTick() < 240) return;
+            boolean seen = watching[0] >= 15;
+            watching[0] = -1;
+            com.fimkov.witchsatelier.entity.InkScent.forget(witch.getUUID());
+            buddy[0].discard();
+            dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level)
+                    .removeSubLevel(deck.ship(), dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED);
+            if (seen) h.succeed();
+            else h.fail("it should come and watch on the deck, is at " + h.relativeVec(at) + " and the deck at " + h.relativeVec(g));
+        });
+    }
+
     /** Beast Repellent on a ship clears the ship's deck. */
     @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 120, batch = "repel")
     public static void aRepellentClearsTheShipsDeck(GameTestHelper h) {

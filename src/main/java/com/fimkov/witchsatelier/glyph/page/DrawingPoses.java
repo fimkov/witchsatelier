@@ -77,6 +77,9 @@ public final class DrawingPoses {
             clear(player);
             return;
         }
+        // a page in the hand: the Brushbuddies come and sit at her feet
+        if (state == STROKING) com.fimkov.witchsatelier.entity.InkScent.drawn(player, player.position().add(player.getLookAngle().multiply(0.6, 0, 0.6)),
+                com.fimkov.witchsatelier.entity.BrushbuddyEntity.tailColor(com.fimkov.witchsatelier.glyph.ink.InkType.CONJURING));
         Pose old = POSES.get(player.getUUID());
         if (old != null && old.pageHand() == hand && old.state() == state && ItemStack.isSameItem(old.pen(), pen)) return;
         Pose pose = new Pose(hand, state, pen.copyWithCount(1));

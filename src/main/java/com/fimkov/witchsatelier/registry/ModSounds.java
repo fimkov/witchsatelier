@@ -32,6 +32,18 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> CLOTH_RUSTLE = sound("cloth_rustle");
     public static final DeferredHolder<SoundEvent, SoundEvent> CORK_POP = sound("cork_pop");
 
+    // the Brushbuddy: vanilla sounds, softened in sounds.json
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_SQUEAK = sound("brushbuddy_squeak");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_SNIFF = sound("brushbuddy_sniff");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_PURR = sound("brushbuddy_purr");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_YAWN = sound("brushbuddy_yawn");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_SLEEP = sound("brushbuddy_sleep");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_SHAKE = sound("brushbuddy_shake");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_STARTLE = sound("brushbuddy_startle");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_EAT = sound("brushbuddy_eat");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_DIP = sound("brushbuddy_dip");
+    public static final DeferredHolder<SoundEvent, SoundEvent> BRUSHBUDDY_PERCH = sound("brushbuddy_perch");
+
     public static final DeferredHolder<SoundEvent, SoundEvent> BAD_APPLE = sound("bad_apple");
 
     public static SoundEvent element(Sigil s) {

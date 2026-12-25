@@ -38,7 +38,13 @@ public final class ModEntities {
             () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.WaterHorseEntity>of(com.fimkov.witchsatelier.entity.WaterHorseEntity::new, MobCategory.MISC)
                     .sized(1.3965f, 1.6f).clientTrackingRange(10).noSave().build("witchsatelier:water_horse"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.BrushbuddyEntity>> BRUSHBUDDY = ENTITIES.register("brushbuddy",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.BrushbuddyEntity>of(com.fimkov.witchsatelier.entity.BrushbuddyEntity::new, MobCategory.CREATURE)
+                    .sized(0.45f, 0.5f).eyeHeight(0.34f).clientTrackingRange(8).build("witchsatelier:brushbuddy"));
+
     public static void spawnPlacements(RegisterSpawnPlacementsEvent e) {
+        e.register(BRUSHBUDDY.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                com.fimkov.witchsatelier.entity.BrushbuddyEntity::canSpawn, RegisterSpawnPlacementsEvent.Operation.REPLACE);
         e.register(BRIMHAT.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 Monster::checkMonsterSpawnRules, RegisterSpawnPlacementsEvent.Operation.REPLACE);
     }
@@ -46,6 +52,7 @@ public final class ModEntities {
     private ModEntities() {}
 
     public static void attributes(EntityAttributeCreationEvent e) {
+        e.put(BRUSHBUDDY.get(), com.fimkov.witchsatelier.entity.BrushbuddyEntity.attributes().build());
         e.put(STRANGER.get(), StrangerEntity.attributes().build());
         e.put(BRIMHAT.get(), BrimhatEntity.attributes().build());
         e.put(KNIGHT_MORALIS.get(), KnightMoralisEntity.attributes().build());

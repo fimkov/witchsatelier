@@ -684,5 +684,21 @@
   "screen.witchsatelier.pen_bench.body.turned": "Turned",
   "screen.witchsatelier.pen_bench.body.branch": "Branch",
   "screen.witchsatelier.pen_bench.twig": "Twig",
-  "hint.witchsatelier.pen.snap": "snap off"
+  "hint.witchsatelier.pen.snap": "snap off",
+  "entity.witchsatelier.brushbuddy": "Brushbuddy",
+  "item.witchsatelier.brushbuddy_spawn_egg": "Brushbuddy Spawn Egg",
+  "subtitles.witchsatelier.brushbuddy_squeak": "Brushbuddy chirps",
+  "subtitles.witchsatelier.brushbuddy_sniff": "Brushbuddy sniffs",
+  "subtitles.witchsatelier.brushbuddy_purr": "Brushbuddy purrs",
+  "subtitles.witchsatelier.brushbuddy_yawn": "Brushbuddy yawns",
+  "subtitles.witchsatelier.brushbuddy_sleep": "Brushbuddy breathes softly",
+  "subtitles.witchsatelier.brushbuddy_shake": "Brushbuddy shakes itself dry",
+  "subtitles.witchsatelier.brushbuddy_startle": "Brushbuddy startles",
+  "subtitles.witchsatelier.brushbuddy_eat": "Brushbuddy nibbles",
+  "subtitles.witchsatelier.brushbuddy_dip": "Brushbuddy dips its tail",
+  "subtitles.witchsatelier.brushbuddy_perch": "Brushbuddy hops",
+  "witchsatelier.configuration.brushbuddy": "Brushbuddies",
+  "witchsatelier.configuration.brushbuddySpawnChance": "Spawn Chance",
+  "witchsatelier.configuration.brushbuddyPrints": "Brushbuddy Prints",
+  "tag.item.witchsatelier.brushbuddy_treats": "Brushbuddy Treats"
 }

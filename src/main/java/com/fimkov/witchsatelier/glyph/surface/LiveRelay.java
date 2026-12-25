@@ -56,6 +56,9 @@ public final class LiveRelay {
             if (!Double.isFinite(u) || !Double.isFinite(v) || p.plane().toWorld(u, v, 0).distanceTo(eye) > GlyphService.REACH + 1) return;
         }
         Vec3 at = p.plane().toWorld(u0, v0, 0);
+        int end = p.rel().length - 2;
+        com.fimkov.witchsatelier.entity.InkScent.drawn(player, p.plane().toWorld(p.au() + (double) p.rel()[end], p.av() + (double) p.rel()[end + 1], 0),
+                com.fimkov.witchsatelier.entity.BrushbuddyEntity.tailColor(supply.ink));
         boolean fresh = p.fresh() || open == null || open.dim() != level.dimension();
         OPEN.put(id, new Open(level.dimension(), at));
         Net.toNear(level, at, RANGE, player,

@@ -176,6 +176,8 @@ public final class ClientSetup {
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);
         game.addListener(com.fimkov.witchsatelier.client.fx.SpellFxClient::onClientTick);
+        BrushbuddyRider.init(game);
+        BrushbuddyPrints.init(game);
         modBus.addListener(PushCharges::registerLayer);
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
         game.addListener(ClientDrawing::onClientTick);
@@ -325,13 +327,14 @@ public final class ClientSetup {
         });
         modBus.addListener((EntityRenderersEvent.AddLayers e) -> {
             for (var skin : e.getSkins()) {
-                if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) { pr.addLayer(new SoleSeals<>(pr)); pr.addLayer(new GearSeals<>(pr)); }
+                if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) { pr.addLayer(new SoleSeals<>(pr)); pr.addLayer(new GearSeals<>(pr)); pr.addLayer(new BrushbuddyRider(pr, e.getContext())); }
             }
 
         });
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) ->
                 {
                     e.registerEntityRenderer(ModEntities.STRANGER.get(), StrangerRenderer::new);
+                    e.registerEntityRenderer(ModEntities.BRUSHBUDDY.get(), BrushbuddyRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
@@ -358,6 +361,7 @@ public final class ClientSetup {
             e.registerLayerDefinition(WitchModels.BRIMHAT_HAT, WitchModels::brimhatHat);
             StrangerRenderer.registerLayers(e);
             e.registerLayerDefinition(BrimhatRenderer.LAYER, BrimhatRenderer::layer);
+            e.registerLayerDefinition(com.fimkov.witchsatelier.client.model.BrushbuddyModel.LAYER, com.fimkov.witchsatelier.client.model.BrushbuddyModel::layer);
             e.registerLayerDefinition(WaterHorseModel.LAYER, WaterHorseModel::layer);
             e.registerLayerDefinition(KnightMoralisRenderer.LAYER, KnightMoralisRenderer::layer);
             e.registerLayerDefinition(WitchModels.CAPELET, WitchModels::capelet);
