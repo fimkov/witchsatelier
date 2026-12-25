@@ -19,7 +19,7 @@ public final class CityBlocks {
     private static final Map<String, Short> IDS = new HashMap<>();
     private static volatile Kind[] kinds = new Kind[0];
 
-    private static final String[] LET_THROUGH = {"cobweb", "button", "vines", "sweet_berry", "mushroom", "light", "tripwire_hook", "dead_bush"};
+    private static final String[] LET_THROUGH = {"cobweb", "button", "vines", "sweet_berry", "mushroom", "tripwire_hook", "dead_bush"};
     private static final String[] SMALL = {"candle", "cake", "decorated_pot", "flower_pot", "potted", "carpet", "chain", "lectern", "campfire", "trapdoor", "_wall"};
 
     public static final short AIR = of("air");
@@ -27,7 +27,7 @@ public final class CityBlocks {
     public static final short ROCK = of("witchsatelier:labyrinth_rock"), DEEP_ROCK = of("witchsatelier:labyrinth_deep_rock"),
             VAULT = of("witchsatelier:labyrinth_vault"), GLEAM = of("witchsatelier:labyrinth_gleam");
     /** What the labyrinth's spell is drawn on, and nothing else in the city is made of. */
-    public static final short SPELL_FACE = of("smooth_quartz");
+    public static final short SPELL_FACE = of("white_concrete");
 
     public static synchronized short of(String name) {
         Short known = IDS.get(name);

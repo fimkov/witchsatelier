@@ -10,7 +10,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -66,6 +68,10 @@ public final class Labyrinths {
     public static void register(IEventBus modBus, IEventBus bus) {
         GENERATORS.register(modBus);
         bus.addListener(Labyrinths::onPlayerTick);
+        bus.addListener((LevelEvent.Load e) -> {
+            if (e.getLevel() instanceof ServerLevel l && l.dimension() == LabyrinthDragonEntity.LABYRINTH && l.getChunkSource().getGenerator() instanceof LabyrinthGenerator g)
+                g.keepIn(l.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve("witchsatelier_labyrinths"));
+        });
     }
 
     /** The plan of that city, drawn up on another thread if it is not at hand. Null in a world whose labyrinth another mod generates. */
@@ -79,11 +85,44 @@ public final class Labyrinths {
         return later == null ? null : later.join();
     }
 
+    /** The labyrinth somebody is in, its plan, and whether they were told of its light. */
+    private static final class Stay {
+        final Cell cell;
+        final CompletableFuture<LabyrinthPlan> plan;
+        boolean told;
+
+        Stay(Cell cell, CompletableFuture<LabyrinthPlan> plan) {
+            this.cell = cell;
+            this.plan = plan;
+        }
+    }
+
+    private static final Map<Object, Stay> STAYS = new WeakHashMap<>();
+
+    /** The plan of the labyrinth {@code who} is in. It is held for them while they stay, so that it is only drawn up once however many labyrinths are lived in. */
+    public static CompletableFuture<LabyrinthPlan> planFor(Object who, ServerLevel labyrinth, Cell cell) {
+        Stay s = stay(who, labyrinth, cell);
+        return s == null ? null : s.plan;
+    }
+
+    private static Stay stay(Object who, ServerLevel labyrinth, Cell cell) {
+        Stay s = STAYS.get(who);
+        if (s != null && s.cell.equals(cell) && !s.plan.isCompletedExceptionally()) return s;
+        var plan = planLater(labyrinth, cell);
+        if (plan == null) return null;
+        STAYS.put(who, s = new Stay(cell, plan));
+        return s;
+    }
+
+    /** Gives a dragon that city to guard: its bed in the great court, all of the city for its ground, and rounds along every wide street. */
+    public static void settle(LabyrinthDragonEntity dragon, LabyrinthPlan plan, Cell cell) {
+        dragon.guard(cell.pos(plan.bed), LabyrinthPlan.SIZE, plan.rounds.stream().map(cell::pos).toList());
+    }
+
     // ------------------------------------------------------------------------------------------------ the light, for the clients
 
     /** Set by the client so that common code touches no client class. */
     public static Consumer<Payloads.LabyrinthLight> clientSink;
-    private static final Map<ServerPlayer, Cell> TOLD = new WeakHashMap<>();
 
     public static void toClient(Payloads.LabyrinthLight p) {
         if (clientSink != null) clientSink.accept(p);
@@ -93,16 +132,15 @@ public final class Labyrinths {
     private static void onPlayerTick(PlayerTickEvent.Post e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || p.tickCount % 10 != 0) return;
         if (p.level().dimension() != LabyrinthDragonEntity.LABYRINTH) {
-            TOLD.remove(p);
+            STAYS.remove(p);
             return;
         }
         Cell cell = Cell.at(p.getX(), p.getZ());
-        if (cell.equals(TOLD.get(p))) return;
-        var plan = planLater(p.serverLevel(), cell);
-        if (plan == null || !plan.isDone()) return;
-        TOLD.put(p, cell);
+        Stay s = stay(p, p.serverLevel(), cell);
+        if (s == null || s.told || !s.plan.isDone() || s.plan.isCompletedExceptionally()) return;
+        s.told = true;
         BlockPos c = cell.corner();
-        PacketDistributor.sendToPlayer(p, new Payloads.LabyrinthLight(plan.join().shafts.stream().map(s -> new float[]{
-                c.getX() + s.x(), s.y(), c.getZ() + s.z(), c.getX() + s.topX(), s.topY(), c.getZ() + s.topZ(), s.radius(), s.topRadius(), s.strength()}).toList()));
+        PacketDistributor.sendToPlayer(p, new Payloads.LabyrinthLight(s.plan.join().shafts.stream().map(f -> new float[]{
+                c.getX() + f.x(), f.y(), c.getZ() + f.z(), c.getX() + f.topX(), f.topY(), c.getZ() + f.topZ(), f.radius(), f.topRadius(), f.strength()}).toList()));
     }
 }

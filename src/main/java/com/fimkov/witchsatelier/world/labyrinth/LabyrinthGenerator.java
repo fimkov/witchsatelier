@@ -34,7 +34,12 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 
+import java.io.IOException;
+import java.lang.ref.WeakReference;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,15 +50,19 @@ import java.util.stream.Stream;
 /** Copies each chunk out of its city's {@link LabyrinthPlan}; between the cities there is nothing but rock. */
 public final class LabyrinthGenerator extends ChunkGenerator {
     public static final MapCodec<LabyrinthGenerator> CODEC = Biome.CODEC.fieldOf("biome").xmap(LabyrinthGenerator::new, g -> g.biome).stable();
-    /** So many plans are kept at hand, some seven megabytes each. */
+    /** So many plans are kept at hand, some seven megabytes each, besides those somebody holds on to. */
     private static final int KEPT = 5;
 
     private final Holder<Biome> biome;
     private volatile long seed;
     private final Map<Labyrinths.Cell, CompletableFuture<LabyrinthPlan>> plans = new LinkedHashMap<>(16, 0.75f, true);
+    /** All that are in use anywhere, so that none is drawn up again while somebody still holds it. */
+    private final Map<Labyrinths.Cell, WeakReference<CompletableFuture<LabyrinthPlan>>> known = new HashMap<>();
+    /** Where the plans are kept with the world, or null. */
+    private volatile Path folder;
 
     /** What generating took so far, for the test that watches it. */
-    public final AtomicLong chunks = new AtomicLong(), chunkNanos = new AtomicLong(), rockNanos = new AtomicLong(), rocks = new AtomicLong();
+    public final AtomicLong drawn = new AtomicLong(), chunks = new AtomicLong(), chunkNanos = new AtomicLong(), rockNanos = new AtomicLong(), rocks = new AtomicLong();
 
     private LabyrinthGenerator(Holder<Biome> biome) {
         super(new FixedBiomeSource(biome));
@@ -69,25 +78,63 @@ public final class LabyrinthGenerator extends ChunkGenerator {
     @Override
     public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> sets, RandomState random, long seed) {
         this.seed = seed;
-        synchronized (plans) { plans.clear(); }
+        synchronized (plans) {
+            plans.clear();
+            known.clear();
+        }
         return ChunkGeneratorStructureState.createForFlat(random, seed, biomeSource, Stream.empty());
+    }
+
+    void keepIn(Path folder) {
+        this.folder = folder;
+    }
+
+    /** Where that cell's plan is kept, or null. */
+    public Path file(Labyrinths.Cell cell) {
+        return folder == null ? null : folder.resolve(cell.x() + "_" + cell.z() + ".plan");
     }
 
     public CompletableFuture<LabyrinthPlan> plan(Labyrinths.Cell cell) {
         synchronized (plans) {
-            var known = plans.get(cell);
-            if (known != null && !known.isCompletedExceptionally()) return known;
-            long own = cell.seed(seed);
-            var made = CompletableFuture.supplyAsync(() -> {
-                long t = System.nanoTime();
-                LabyrinthPlan plan = LabyrinthPlan.make(own);
-                WitchsAtelier.LOGGER.info("Labyrinth {} {} drawn up in {} ms: {} houses, {}", cell.x(), cell.z(), (System.nanoTime() - t) / 1000000, plan.houses, plan.quarters);
-                return plan;
-            }, Util.backgroundExecutor());
-            plans.put(cell, made);
-            if (plans.size() > KEPT) plans.remove(plans.keySet().iterator().next());
-            return made;
+            var one = plans.get(cell);
+            if (one == null && known.get(cell) != null) one = known.get(cell).get();
+            if (one == null || one.isCompletedExceptionally()) {
+                known.values().removeIf(r -> r.get() == null);
+                one = CompletableFuture.supplyAsync(() -> fetch(cell), Util.backgroundExecutor());
+                known.put(cell, new WeakReference<>(one));
+            }
+            plans.put(cell, one);
+            // one still being drawn up is waited for by somebody
+            for (var i = plans.entrySet().iterator(); plans.size() > KEPT && i.hasNext(); ) {
+                var e = i.next();
+                if (e.getValue().isDone() && !e.getKey().equals(cell)) i.remove();
+            }
+            return one;
         }
+    }
+
+    /** The plan kept with the world, or a new one, which is kept from then on. */
+    private LabyrinthPlan fetch(Labyrinths.Cell cell) {
+        Path file = file(cell);
+        if (file != null && Files.exists(file)) {
+            try {
+                return PlanFile.read(file);
+            } catch (IOException e) {
+                WitchsAtelier.LOGGER.error("The plan of labyrinth {} {} cannot be read and is drawn up anew: what was not yet seen of it may not fit the rest", cell.x(), cell.z(), e);
+            }
+        }
+        long t = System.nanoTime();
+        LabyrinthPlan plan = LabyrinthPlan.make(cell.seed(seed));
+        drawn.incrementAndGet();
+        WitchsAtelier.LOGGER.info("Labyrinth {} {} drawn up in {} ms: {} houses, {}", cell.x(), cell.z(), (System.nanoTime() - t) / 1000000, plan.houses, plan.quarters);
+        if (file != null) {
+            try {
+                PlanFile.write(plan, file);
+            } catch (IOException e) {
+                WitchsAtelier.LOGGER.error("The plan of labyrinth {} {} cannot be kept", cell.x(), cell.z(), e);
+            }
+        }
+        return plan;
     }
 
     // ------------------------------------------------------------------------------------------------ blocks

@@ -14,7 +14,8 @@
     "LivingEntityBlowMixin",
     "LevelChunkHollowMixin",
     "TrackedEntityMixin",
-    "GameTestServerMixin"
+    "GameTestServerMixin",
+    "LabyrinthWeatherMixin"
   ],
   "injectors": {
     "defaultRequire": 1

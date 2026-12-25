@@ -53,6 +53,8 @@ final class DragonMind {
     /** The narrowest cloud it lies down on: as wide as its body curled up, with the head and the tail hanging over. */
     static final double BED = 3.4;
     private static final double ROUNDS = 30;
+    /** The longest leg of its rounds through a city, well within what it finds a way over; and after how many it turns home. */
+    private static final int LEG = 46, HOMEWARD = 14;
     private static final Act[] BLOWS = {Act.SNAP, Act.CLAW, Act.TAIL, Act.SMASH};
     /** How often it breaks off from someone before it leaves them alone. */
     private static final int TRIES = 4;
@@ -72,6 +74,8 @@ final class DragonMind {
     private Quarry shunned;
     private boolean careful;
     private int withdrawn, sinceGuard, idle;
+    /** How often it has been to each place of its rounds. */
+    private int[] visits = {};
     /** Ticks it has stood before someone it sees and cannot touch. */
     private int barred;
     /** Ticks someone has kept under its body or at its flank, too near for its jaws. */
@@ -306,6 +310,7 @@ final class DragonMind {
     private void patrol() {
         if (to == null) {
             Vec3 guard = dragon.guard();
+            if (!dragon.rounds().isEmpty()) { onRound(guard); return; }
             boolean home = (sinceGuard >= 3 || dragon.position().distanceTo(guard) > ROUNDS + 14) && !watched(guard);
             if (home) { sinceGuard = 0; to = guard; stage = 0; }
             else {
@@ -324,6 +329,38 @@ final class DragonMind {
         way.go(to, 2.5, 6, 6, 0.5, false);
         glance();
         if (way.arrived() || way.spent() || since > 900) rest((stage == 1 ? 140 : 40) + random().nextInt(140));
+    }
+
+    /**
+     * The next place on its rounds: one not far off that it has not been to for longest, so that in time it passes everywhere;
+     * after a dozen of them back to the place it guards, by the same ways.
+     */
+    private void onRound(Vec3 guard) {
+        List<Vec3> all = dragon.rounds();
+        if (visits.length != all.size()) visits = new int[all.size()];
+        Vec3 here = dragon.position();
+        if (sinceGuard >= HOMEWARD && here.distanceTo(guard) < LEG) {
+            sinceGuard = 0;
+            stage = 1;
+            to = guard;
+            return;
+        }
+        int best = -1;
+        double most = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < all.size(); i++) {
+            Vec3 s = all.get(i);
+            double far = s.distanceTo(here);
+            if (far < 12 || far > LEG || dread(s) > 0 || !dragon.within(s) || watched(s)) continue;
+            double how = random().nextDouble() * 12 - visits[i] * 40 - (sinceGuard >= HOMEWARD ? s.distanceTo(guard) : 0);
+            if (how > most) { most = how; best = i; }
+        }
+        sinceGuard++;
+        // no round leads on from here: straight back, as far as that goes
+        if (best < 0) { to = guard; stage = 0; return; }
+        visits[best]++;
+        to = all.get(best);
+        // now and then it stays and looks about
+        stage = random().nextInt(5) == 0 ? 1 : 0;
     }
 
     private void sniff() {
@@ -446,7 +483,9 @@ final class DragonMind {
                     blows.smashAt(prey, top, true);
                     return;
                 }
-            } else { become(Plan.HUNT); return; }
+            }
+            // no roof there: whoever it was has run on from under it. It hunts them when it sees them, not from here, or the
+            // hunt would lead back to this very house
         }
         if (!feigned && prey != null) { feigned = true; become(Plan.FEIGN); return; }
         if (prey == null) { to = house.den; nothing(); }

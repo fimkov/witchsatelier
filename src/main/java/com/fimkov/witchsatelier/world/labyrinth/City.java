@@ -45,7 +45,8 @@ final class City {
         double z(int y) { return z + leanZ * (y - from); }
 
         boolean holds(int px, int pz, int y, double more) {
-            double a = px - Math.round(x(y)), b = pz - Math.round(z(y)), q = r + more;
+            // against the slanting middle itself: rounded first, whole discs would shift at once and lie on each other like slabs
+            double a = px - x(y), b = pz - z(y), q = r + more;
             return square ? Math.abs(a) <= q && Math.abs(b) <= q : a * a + b * b <= q * q + 0.4;
         }
     }
@@ -259,6 +260,13 @@ final class City {
         return bad;
     }
 
+    /** Whether a pillar comes near the spell's tower, or the space before its face, at any height. */
+    private boolean leans(int[] p) {
+        for (Pillar o : pillars) for (int y = 36; y < 104; y++)
+            if (Math.abs(o.x(y) - p[0] - DX[p[2]] * 3) < o.r + 14 && Math.abs(o.z(y) - p[1] - DZ[p[2]] * 3) < o.r + 14) return true;
+        return false;
+    }
+
     private int street(Frame f) {
         return map.top[at(f.x(f.wide() / 2, -1), f.z(f.wide() / 2, -1))];
     }
@@ -285,9 +293,9 @@ final class City {
 
     /** The spell's tower, two or three halls with open roofs and four or five towers, no two alike. */
     private boolean works() {
-        Frame f = plot(17, 13, p -> Math.min(90, off(p, court)) - 0.3 * Math.max(0, Math.max(Math.abs(p[0] - N / 2), Math.abs(p[1] - N / 2)) - 80) - hidden(p));
-        if (f == null) return false;
-        spellTower = tower(f, 45, 9, "polished_tuff");
+        Frame f = plot(17, 13, p -> Math.min(90, off(p, court)) - 0.3 * Math.max(0, Math.max(Math.abs(p[0] - N / 2), Math.abs(p[1] - N / 2)) - 80) - hidden(p) - (leans(p) ? 1000 : 0));
+        if (f == null || leans(new int[]{(f.x0() + f.x1()) / 2, (f.z0() + f.z1()) / 2, f.side()})) return false;
+        spellTower = tower(f, 45, 9, "cyan_terracotta");
         spellFrame = f;
         for (int k = 0; k < 2; k++) {
             Frame g = plot(27, 17, p -> (map.quarter(p[0], p[1]) == Quarter.HALLS ? 60 : 0) + halls.stream().mapToDouble(h -> Math.min(80, off(p, h))).min().orElse(0));
@@ -323,9 +331,24 @@ final class City {
                 t.hatch = false;
                 // broken off at a slant
                 later.add(() -> {
-                    for (int u = -1; u < 12; u++) for (int v = -1; v < 12; v++) {
-                        int cut = h + 27 + u + (v * 3 + u) % 5 / 3;
-                        for (int y = cut; y <= t.roof + 4; y++) if (u >= 0 && v >= 0 && u < 11 && v < 11) g.set(u, y, v, AIR);
+                    int salt = rnd.nextInt(1 << 20);
+                    int[][] cut = new int[11][11];
+                    for (int u = 0; u < 11; u++) for (int v = 0; v < 11; v++) cut[u][v] = h + 24 + (int) (u * 0.9 + noise(salt, u / 3.4, v / 3.4) * 7);
+                    for (int u = 0; u < 11; u++) for (int v = 0; v < 11; v++) {
+                        // nothing stands up alone: no higher than the second highest beside it
+                        int one = 0, two = 0;
+                        for (int side = 0; side < 4; side++) {
+                            int a = u + DX[side], b = v + DZ[side], c = a < 0 || b < 0 || a > 10 || b > 10 || a > 0 && b > 0 && a < 10 && b < 10 ? 0 : cut[a][b];
+                            if (c > one) { two = one; one = c; } else two = Math.max(two, c);
+                        }
+                        boolean wall = u == 0 || v == 0 || u == 10 || v == 10;
+                        for (int y = wall ? Math.min(cut[u][v], Math.max(two, h + 24)) : cut[u][v]; y <= t.roof + 4; y++) g.set(u, y, v, AIR);
+                    }
+                    // some of it lies on the floors it fell on
+                    for (int k = 0; k < 14; k++) {
+                        int u = 1 + rnd.nextInt(9), v = 1 + rnd.nextInt(9), y = h + 38;
+                        while (y > h + 12 && g.spare(u, y - 1, v)) y--;
+                        if (y > h + 12 && g.spare(u, y, v) && g.solid(u, y - 1, v)) g.set(u, y, v, k % 3 == 0 ? of(t.wall) : CityBlocks.slab("smooth_stone", false));
                     }
                 });
             } else {
@@ -378,7 +401,7 @@ final class City {
         for (int x : new int[]{t.x0 - 1, t.x0, t.x0 + 1, t.x1 - 1, t.x1, t.x1 + 1}) s.keep(x, y, z);
     }
 
-    private Frame spellFrame;
+    Frame spellFrame;
 
     /** The blank face high on the spell's tower, a ledge before it and a door to the ledge at both its ends. */
     private void spell() {
@@ -386,11 +409,17 @@ final class City {
         int y = spellTower.storey(5);
         f.box(2, y, 0, 14, y + 12, 0, CityBlocks.SPELL_FACE);
         f.box(0, y - 1, -3, 16, y - 1, -1, of("smooth_stone"));
-        for (int u : new int[]{1, 5, 11, 15}) for (int v = -2; v <= -1; v++) f.set(u, y - 2, v, CityBlocks.corbel("andesite", f.in()));
+        for (int u : new int[]{1, 5, 11, 15}) for (int v = -2; v <= -1; v++) f.set(u, y - 2, v, CityBlocks.corbel("stone", f.in()));
         for (int u : new int[]{1, 15}) {
             f.box(u, y, 0, u, y + 2, 0, AIR);
             for (int v = -1; v <= 1; v++) s.keep(f.x(u, v), y, f.z(u, v));
         }
+        // it lies two steps deep in a frame that stands out over the ledge
+        short stone = of(spellTower.wall);
+        for (int u : new int[]{0, 16}) f.box(u, y, -2, u, y + 14, -1, stone);
+        for (int u : new int[]{1, 15}) f.box(u, y + 3, -1, u, y + 13, -1, stone);
+        f.box(1, y + 13, -1, 15, y + 13, -1, stone);
+        f.box(1, y + 14, -2, 15, y + 14, -1, of("smooth_stone"));
         face = new LabyrinthPlan.Face(f.x(8, 0), y + 6, f.z(8, 0), f.side(), 13, 13);
     }
 
@@ -451,15 +480,20 @@ final class City {
         short deep = of("deepslate");
         for (int x = M; x < E; x++) for (int z = M; z < E; z++) {
             int i = at(x, z), t = map.top[i];
-            Quarter q = map.quarter(x, z);
-            short under = of(q.terrace);
+            // the great stairs are of one stone, whatever quarters they reach into
+            boolean great = x >= stairs[0] && x <= stairs[2] && z >= stairs[1] && z <= stairs[3];
+            short under = of(great ? stairStone() : Quarter.TERRACE);
             s.box(x, CityStone.Y0, z, x, 27, z, CityBlocks.DEEP_ROCK);
-            for (int y = 28; y < t; y++) s.set(x, y, z, y < 40 ? deep : under);
+            for (int y = 28; y < t; y++) s.set(x, y, z, y < Quarter.SUNKEN.height() - 1 ? deep : under);
             byte u = map.use[i];
-            if (map.ramp[i] != 0) s.set(x, t - 1, z, CityBlocks.stair(q.stair, map.ramp[i] - 1));
-            else if (u == STREET || u == ALLEY || u == YARD) s.set(x, t - 1, z, of(q.street));
-            else if (u == FILL || u == WORK) s.set(x, t - 1, z, of(q.roof));
+            if (map.ramp[i] != 0) s.set(x, t - 1, z, CityBlocks.stair(Quarter.STAIR, map.ramp[i] - 1));
+            else if (u == STREET || u == ALLEY || u == YARD) s.set(x, t - 1, z, of(Quarter.STREET));
+            else if (u == FILL || u == WORK) s.set(x, t - 1, z, of(Quarter.RIM));
         }
+    }
+
+    private String stairStone() {
+        return map.quarter(flights.x(17, 33), flights.z(17, 33)).wall;
     }
 
     private static double noise(int salt, double x, double z) {
@@ -509,8 +543,7 @@ final class City {
     private void squaresInStone() {
         Frame f = flights;
         int h = stairsLow;
-        String q = map.quarter(f.x(20, 20), f.z(20, 20)).wall;
-        short b = of(q), pale = of("smooth_stone");
+        short b = of(stairStone()), pale = of("smooth_stone");
         f.box(11, h, 16, 22, h + 10, 27, b);
         f.box(11, h + 11, 16, 22, h + 11, 27, pale);
         f.box(0, h, 16, 1, h + 10, 27, b);
@@ -534,18 +567,18 @@ final class City {
                 for (int a = -7; a <= 7 && ok; a++) for (int c = -7; c <= 7 && ok; c++) {
                     int ox = px + a, oz = pz + c;
                     boolean outside = ox < court[0] || oz < court[1] || ox > court[2] || oz > court[3];
-                    ok = !(outside && map.use[at(ox, oz)] == STREET) && s.get(ox, Quarter.COURT.height(), oz) != of("polished_tuff") | outside;
+                    ok = !(outside && map.use[at(ox, oz)] == STREET) && s.get(ox, Quarter.COURT.height(), oz) != of(Quarter.COURT.wall) | outside;
                 }
             }
             if (!ok) continue;
-            for (int k = 0; k <= n; k++) for (int y = 0; y < high - (k * high / (n + 2)); y++) s.set(x + DX[d] * k, Quarter.COURT.height() + y, z + DZ[d] * k, of("polished_tuff"));
+            for (int k = 0; k <= n; k++) for (int y = 0; y < high - (k * high / (n + 2)); y++) s.set(x + DX[d] * k, Quarter.COURT.height() + y, z + DZ[d] * k, of(Quarter.COURT.wall));
         }
         for (Arch a : arches) {
             CityMap.Lane l = a.lane;
             int lo = (l.wide() - 1) / 2, hi = l.wide() - 1 - lo;
             int c0 = l.at() - lo - 3, c1 = l.at() + hi + 3;
             Frame g = l.alongX() ? new Frame(s, a.at, c0, a.at + 1, c1, 1) : new Frame(s, c0, a.at, c1, a.at + 1, 3);
-            short brace = of(map.quarter(g.x0(), g.z0()).brace);
+            short brace = of(map.quarter(g.x0(), g.z0()).wall);
             g.box(0, l.h(), 0, g.wide() - 1, l.h() + 16, 1, brace);
             g.box(0, l.h() + 16, 0, g.wide() - 1, l.h() + 16, 1, pale);
             g.arch(3, l.h(), l.wide(), 14, 0, 1, AIR);
@@ -555,7 +588,8 @@ final class City {
     /** The pillars, through whatever stands in their way. */
     private void stand() {
         for (Pillar p : pillars) for (int y = Math.max(28, p.from - 8); y < CityStone.Y1; y++) {
-            short b = of(y < p.from + 5 ? "deepslate" : y < 74 ? "polished_tuff" : "stone");
+            // one stone from foot to vault: it is the haze that makes them fade
+            short b = of("stone");
             int cx = (int) Math.round(p.x(y)), cz = (int) Math.round(p.z(y)), r = (int) Math.ceil(p.r) + 1;
             for (int x = cx - r; x <= cx + r; x++) for (int z = cz - r; z <= cz + r; z++)
                 if (CityMap.inside(x, z) && p.holds(x, z, y, 0) && y < sky[at(x, z)]) s.set(x, y, z, b);
