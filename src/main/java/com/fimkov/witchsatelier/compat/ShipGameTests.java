@@ -282,6 +282,58 @@ public final class ShipGameTests {
         });
     }
 
+    /** A Floatglow Lamp on the land only hangs there: a ship that comes down over it is not held up. */
+    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 160, skyAccess = true, batch = "lamplift")
+    public static void aLampDoesNotHoldUpAShip(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        for (int x = 0; x <= 10; x++) for (int z = 0; z <= 10; z++) h.setBlock(x, 0, z, Blocks.STONE);
+        ActiveSpell lamp = stamp(h, new Deck(null, h.absolutePos(new BlockPos(5, 0, 5))), witch(h, InkType.CONJURING), "floatglow_lamp");
+        if (lamp == null) h.fail("the lamp should be cast");
+        List<BlockPos> blocks = new ArrayList<>();
+        for (int x = 3; x <= 7; x++) for (int z = 3; z <= 7; z++) {
+            h.setBlock(x, 4, z, Blocks.STONE);
+            blocks.add(h.absolutePos(new BlockPos(x, 4, z)));
+        }
+        BlockPos a = h.absolutePos(new BlockPos(3, 4, 3)), b = h.absolutePos(new BlockPos(7, 4, 7));
+        ServerSubLevel ship = SubLevelAssemblyHelper.assembleBlocks(level, h.absolutePos(new BlockPos(5, 4, 5)), blocks,
+                new BoundingBox3i(BlockPos.min(a, b), BlockPos.max(a, b)));
+        double from = ship.logicalPose().position().y();
+        h.runAfterDelay(80, () -> {
+            double fell = from - ship.logicalPose().position().y();
+            boolean lit = GlyphService.activeSpells(level).contains(lamp);
+            GlyphService.stop(level, lamp);
+            dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level)
+                    .removeSubLevel(ship, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED);
+            if (!lit) h.fail("the lamp should still burn");
+            if (fell < 2.5) h.fail("the ship should have come down three blocks, came down " + fell);
+            h.succeed();
+        });
+    }
+
+    /** Beast Repellent on a ship clears the ship's deck. */
+    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 120, batch = "repel")
+    public static void aRepellentClearsTheShipsDeck(GameTestHelper h) {
+        Deck deck = deck(h, true);
+        ServerLevel level = h.getLevel();
+        LivingEntity[] pig = new LivingEntity[1];
+        ActiveSpell[] spell = new ActiveSpell[1];
+        h.runAfterDelay(5, () -> {
+            Vec3 g = deck.world(deck.glyph());
+            pig[0] = EntityType.PIG.create(level);
+            pig[0].moveTo(g.x + 1.5, g.y + 0.05, g.z, 0, 0);
+            level.addFreshEntity(pig[0]);
+            spell[0] = stamp(h, deck, witch(h, InkType.CONJURING), "beast_repellent");
+        });
+        h.runAfterDelay(60, () -> {
+            double off = pig[0].position().distanceTo(deck.world(deck.glyph()));
+            String told = told(h, deck, spell[0]);
+            pig[0].discard();
+            sink(h, deck, spell[0]);
+            if (off < 4) h.fail("the pig should be driven off the deck, is " + off + " away" + told);
+            h.succeed();
+        });
+    }
+
     private static Map<BlockPos, BlockState> look(ServerLevel level, BlockPos c) {
         Map<BlockPos, BlockState> m = new HashMap<>();
         for (BlockPos p : BlockPos.betweenClosed(c.offset(-5, -1, -5), c.offset(5, 8, 5))) m.put(p.immutable(), level.getBlockState(p));

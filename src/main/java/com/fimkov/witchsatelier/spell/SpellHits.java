@@ -241,9 +241,17 @@ public final class SpellHits {
         return e.getType().is(Tags.EntityTypes.BOSSES);
     }
 
-    /** {@code v} scaled for {@code e}: zero for bosses, reduced by knockback resistance for creatures. */
+    /**
+     * Whether {@code e} is a player in creative flight, whom no spell moves, as no explosion does. The server does not
+     * know how fast a player flies, so every push would stop them short: a steady one feels like wading through water.
+     */
+    public static boolean fliesFree(Entity e) {
+        return e instanceof net.minecraft.world.entity.player.Player p && p.getAbilities().flying && (p.isCreative() || p.isSpectator());
+    }
+
+    /** {@code v} scaled for {@code e}: zero for bosses and for players in creative flight, reduced by knockback resistance. */
     public static Vec3 shove(Entity e, Vec3 v) {
-        if (immovable(e)) return Vec3.ZERO;
+        if (immovable(e) || fliesFree(e)) return Vec3.ZERO;
         if (e instanceof LivingEntity le) {
             double k = 1 - le.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
             return k <= 0 ? Vec3.ZERO : v.scale(Math.min(1, k));
