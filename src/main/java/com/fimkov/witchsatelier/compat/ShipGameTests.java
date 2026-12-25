@@ -310,35 +310,40 @@ public final class ShipGameTests {
         });
     }
 
-    /** A Quillkit on a deck comes to ink being drawn on that deck, keeps its feet and does not slip through. */
-    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 260, batch = "quillkit")
-    public static void aQuillkitWatchesInkOnItsShip(GameTestHelper h) {
+    /** A Brushbuddy on a deck comes to ink being drawn on that deck, keeps its feet and does not slip through. */
+    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 260, batch = "brushbuddy")
+    public static void aBrushbuddyWatchesInkOnItsShip(GameTestHelper h) {
         Deck deck = deck(h, true);
         ServerLevel level = h.getLevel();
         ServerPlayer witch = witch(h, InkType.CONJURING);
-        var kit = new com.fimkov.witchsatelier.entity.QuillkitEntity[1];
-        boolean[] watched = {false};
+        var buddy = new com.fimkov.witchsatelier.entity.BrushbuddyEntity[1];
         h.runAfterDelay(5, () -> {
             Vec3 g = deck.world(deck.glyph());
-            kit[0] = com.fimkov.witchsatelier.registry.ModEntities.QUILLKIT.get().create(level);
-            kit[0].moveTo(g.x + 2.6, g.y + 0.05, g.z, 0, 0);
-            level.addFreshEntity(kit[0]);
+            buddy[0] = com.fimkov.witchsatelier.registry.ModEntities.BRUSHBUDDY.get().create(level);
+            buddy[0].moveTo(g.x + 2.6, g.y + 0.05, g.z, 0, 0);
+            level.addFreshEntity(buddy[0]);
         });
+        int[] watching = {0};
+        var physics = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level).physicsSystem();
         h.onEachTick(() -> {
-            if (kit[0] == null) return;
+            if (watching[0] < 0) return;
+            // held still: left to itself the deck now and then drops through the test's floor
+            var body = physics.getPhysicsHandle(deck.ship());
+            body.addLinearAndAngularVelocity(body.getLinearVelocity(new org.joml.Vector3d()).negate(), new org.joml.Vector3d());
+            if (buddy[0] == null) return;
             com.fimkov.witchsatelier.entity.InkScent.drawn(witch, deck.glyph(), 0x3A2A78);
-            if (kit[0].act() == com.fimkov.witchsatelier.entity.QuillkitEntity.Act.WATCH) watched[0] = true;
-        });
-        h.runAfterDelay(240, () -> {
-            Vec3 g = deck.world(deck.glyph());
-            Vec3 at = kit[0].position();
+            Vec3 g = deck.world(deck.glyph()), at = buddy[0].position();
+            boolean there = buddy[0].act() == com.fimkov.witchsatelier.entity.BrushbuddyEntity.Act.WATCH && Math.abs(at.y - g.y) < 0.3;
+            watching[0] = there ? watching[0] + 1 : 0;
+            if (watching[0] < 15 && h.getTick() < 240) return;
+            boolean seen = watching[0] >= 15;
+            watching[0] = -1;
             com.fimkov.witchsatelier.entity.InkScent.forget(witch.getUUID());
-            kit[0].discard();
-            if (!watched[0]) h.fail("it should come and watch, is at " + at.subtract(g));
-            if (Math.abs(at.y - g.y) > 0.3) h.fail("it should stand on the deck, is " + (at.y - g.y) + " off it");
+            buddy[0].discard();
             dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level)
                     .removeSubLevel(deck.ship(), dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED);
-            h.succeed();
+            if (seen) h.succeed();
+            else h.fail("it should come and watch on the deck, is at " + h.relativeVec(at) + " and the deck at " + h.relativeVec(g));
         });
     }
 

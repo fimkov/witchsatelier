@@ -284,7 +284,7 @@ public final class GlyphService {
         inscribe(level, plane, pieces, ink, player, width);
         double[] last = pieces.get(pieces.size() - 1);
         com.fimkov.witchsatelier.entity.InkScent.drawn(player, plane.toWorld(last[last.length - 2], last[last.length - 1], 0),
-                com.fimkov.witchsatelier.entity.QuillkitEntity.tailColor(ink));
+                com.fimkov.witchsatelier.entity.BrushbuddyEntity.tailColor(ink));
         return true;
     }
 

@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Where ink is going down right now, one spot per player, for the {@link QuillkitEntity Quillkits} to notice. It only
+ * Where ink is going down right now, one spot per player, for the {@link BrushbuddyEntity Brushbuddies} to notice. It only
  * listens: nothing here touches a stroke. Server thread only.
  */
 public final class InkScent {

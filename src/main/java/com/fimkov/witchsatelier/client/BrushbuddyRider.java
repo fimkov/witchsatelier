@@ -1,10 +1,10 @@
 package com.fimkov.witchsatelier.client;
 
-import com.fimkov.witchsatelier.client.model.QuillkitModel;
-import com.fimkov.witchsatelier.client.model.QuillkitMotion;
-import com.fimkov.witchsatelier.entity.QuillkitEntity;
-import com.fimkov.witchsatelier.entity.QuillkitEntity.Act;
-import com.fimkov.witchsatelier.entity.QuillkitPerch;
+import com.fimkov.witchsatelier.client.model.BrushbuddyModel;
+import com.fimkov.witchsatelier.client.model.BrushbuddyMotion;
+import com.fimkov.witchsatelier.entity.BrushbuddyEntity;
+import com.fimkov.witchsatelier.entity.BrushbuddyEntity.Act;
+import com.fimkov.witchsatelier.entity.BrushbuddyPerch;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -27,32 +27,32 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The Quillkit on a witch: on the brim of a wide hat, else on her shoulder. A stand-in that lives on this client alone
+ * The Brushbuddy on a witch: on the brim of a wide hat, else on her shoulder. A stand-in that lives on this client alone
  * carries its springs, so it breathes, looks about, sways with her steps, watches her pen and sleeps when she does.
  */
-public final class QuillkitRider extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     private static final class Rider {
-        QuillkitPerch.Look look;
-        QuillkitEntity body;
+        BrushbuddyPerch.Look look;
+        BrushbuddyEntity body;
         int left, next = 80, still;
         float yaw, pitch, wantYaw, wantPitch, yawO, pitchO;
     }
 
     private static final Map<Integer, Rider> RIDERS = new HashMap<>();
-    private final QuillkitModel model;
+    private final BrushbuddyModel model;
 
-    public QuillkitRider(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent, EntityRendererProvider.Context ctx) {
+    public BrushbuddyRider(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent, EntityRendererProvider.Context ctx) {
         super(parent);
-        model = new QuillkitModel(ctx.bakeLayer(QuillkitModel.LAYER));
+        model = new BrushbuddyModel(ctx.bakeLayer(BrushbuddyModel.LAYER));
     }
 
-    static void accept(QuillkitPerch.Look l) {
+    static void accept(BrushbuddyPerch.Look l) {
         if (l.coat() < 0) RIDERS.remove(l.player());
         else RIDERS.computeIfAbsent(l.player(), k -> new Rider()).look = l;
     }
 
     static void init(net.neoforged.bus.api.IEventBus game) {
-        QuillkitPerch.client = QuillkitRider::accept;
+        BrushbuddyPerch.client = BrushbuddyRider::accept;
         game.addListener((ClientTickEvent.Post e) -> tick());
         game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> RIDERS.clear());
         game.addListener((net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e) -> {
@@ -66,17 +66,17 @@ public final class QuillkitRider extends RenderLayer<AbstractClientPlayer, Playe
         RIDERS.forEach((id, r) -> {
             if (!(mc.level.getEntity(id) instanceof Player p)) return;
             if (r.body == null || r.body.level() != mc.level) {
-                r.body = ModEntities.QUILLKIT.get().create(mc.level);
+                r.body = ModEntities.BRUSHBUDDY.get().create(mc.level);
                 if (r.body == null) return;
-                QuillkitMotion.of(r.body).perched = true;
             }
-            QuillkitEntity q = r.body;
-            q.coat(QuillkitEntity.Coat.of(r.look.coat()));
+            BrushbuddyEntity q = r.body;
+            q.coat(BrushbuddyEntity.Coat.of(r.look.coat()));
             if (q.ink() != r.look.ink()) q.showInk(r.look.ink());
             q.tickCount++;
             q.setPos(p.getX(), p.getEyeY(), p.getZ());
             Vec3 moved = p.position().subtract(p.xo, p.yo, p.zo);
-            QuillkitMotion.of(q).carried = moved;
+            BrushbuddyMotion.of(q).carried = moved;
+            BrushbuddyMotion.of(q).seat = brimmed(p) ? BrushbuddyMotion.Seat.BRIM : BrushbuddyMotion.Seat.SHOULDER;
             q.yBodyRotO = q.yBodyRot;
             q.yBodyRot = p.yBodyRot;
             if (r.left > 0 && --r.left == 0) q.act(Act.NONE);
@@ -119,24 +119,22 @@ public final class QuillkitRider extends RenderLayer<AbstractClientPlayer, Playe
         if (RIDERS.isEmpty() || p.isInvisible()) return;
         Rider r = RIDERS.get(p.getId());
         if (r == null || r.body == null) return;
-        float s = QuillkitModel.SCALE * 0.82f;
+        float s = BrushbuddyModel.SCALE * 0.82f;
         pose.pushPose();
         if (brimmed(p)) {
             getParentModel().head.translateAndRotate(pose);
-            pose.translate(0.42, -0.4, -0.04);
+            pose.translate(0.43, -0.4, -0.06);
         } else {
             getParentModel().body.translateAndRotate(pose);
-            pose.translate(0.42, p.getItemBySlot(EquipmentSlot.CHEST).isEmpty() ? 0.01 : -0.045, 0.02);
+            pose.translate(0.4, p.getItemBySlot(EquipmentSlot.CHEST).isEmpty() ? 0.01 : -0.045, 0.04);
         }
-        // half turned with her head, so it looks where she looks and does not sit across her face
-        if (!brimmed(p)) pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(headYaw * 0.6f));
         pose.scale(s, s, s);
         // the model stands on its own ground, 24 pixels under its origin
         pose.translate(0, -1.5, 0);
         float yaw = net.minecraft.util.Mth.lerp(partial, r.yawO, r.yaw), pitch = net.minecraft.util.Mth.lerp(partial, r.pitchO, r.pitch);
         model.setupAnim(r.body, 0, 0, r.body.tickCount + partial, yaw, pitch);
-        model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutout(QuillkitRenderer.COATS[r.body.coat().ordinal()])), light, OverlayTexture.NO_OVERLAY, -1);
-        QuillkitRenderer.ink(model, pose, buffers, light, OverlayTexture.NO_OVERLAY, r.body.ink());
+        model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutout(BrushbuddyRenderer.COATS[r.body.coat().ordinal()])), light, OverlayTexture.NO_OVERLAY, -1);
+        BrushbuddyRenderer.ink(model, pose, buffers, light, OverlayTexture.NO_OVERLAY, r.body.ink());
         pose.popPose();
     }
 }

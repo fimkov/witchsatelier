@@ -241,8 +241,8 @@
       }
     ]
   },
-  "quillkit_squeak": {
-    "subtitle": "subtitles.witchsatelier.quillkit_squeak",
+  "brushbuddy_squeak": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_squeak",
     "sounds": [
       {
         "name": "minecraft:entity.fox.ambient",
@@ -258,8 +258,8 @@
       }
     ]
   },
-  "quillkit_sniff": {
-    "subtitle": "subtitles.witchsatelier.quillkit_sniff",
+  "brushbuddy_sniff": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_sniff",
     "sounds": [
       {
         "name": "minecraft:entity.fox.sniff",
@@ -269,8 +269,8 @@
       }
     ]
   },
-  "quillkit_purr": {
-    "subtitle": "subtitles.witchsatelier.quillkit_purr",
+  "brushbuddy_purr": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_purr",
     "sounds": [
       {
         "name": "minecraft:entity.cat.purr",
@@ -280,8 +280,8 @@
       }
     ]
   },
-  "quillkit_yawn": {
-    "subtitle": "subtitles.witchsatelier.quillkit_yawn",
+  "brushbuddy_yawn": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_yawn",
     "sounds": [
       {
         "name": "minecraft:entity.fox.sleep",
@@ -291,8 +291,8 @@
       }
     ]
   },
-  "quillkit_sleep": {
-    "subtitle": "subtitles.witchsatelier.quillkit_sleep",
+  "brushbuddy_sleep": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_sleep",
     "sounds": [
       {
         "name": "minecraft:entity.fox.sleep",
@@ -302,8 +302,8 @@
       }
     ]
   },
-  "quillkit_shake": {
-    "subtitle": "subtitles.witchsatelier.quillkit_shake",
+  "brushbuddy_shake": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_shake",
     "sounds": [
       {
         "name": "minecraft:entity.wolf.shake",
@@ -313,8 +313,8 @@
       }
     ]
   },
-  "quillkit_startle": {
-    "subtitle": "subtitles.witchsatelier.quillkit_startle",
+  "brushbuddy_startle": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_startle",
     "sounds": [
       {
         "name": "minecraft:entity.rabbit.hurt",
@@ -324,8 +324,19 @@
       }
     ]
   },
-  "quillkit_dip": {
-    "subtitle": "subtitles.witchsatelier.quillkit_dip",
+  "brushbuddy_eat": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_eat",
+    "sounds": [
+      {
+        "name": "minecraft:entity.fox.eat",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1.5
+      }
+    ]
+  },
+  "brushbuddy_dip": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_dip",
     "sounds": [
       {
         "name": "minecraft:item.bottle.fill",
@@ -335,8 +346,8 @@
       }
     ]
   },
-  "quillkit_perch": {
-    "subtitle": "subtitles.witchsatelier.quillkit_perch",
+  "brushbuddy_perch": {
+    "subtitle": "subtitles.witchsatelier.brushbuddy_perch",
     "sounds": [
       {
         "name": "minecraft:entity.rabbit.jump",

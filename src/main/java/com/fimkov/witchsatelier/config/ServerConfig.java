@@ -27,7 +27,7 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue COMBAT_DURATION_SECONDS, COMBAT_COOLDOWN_SECONDS, FLOOD_RADIUS, FLOOD_BLOCKS,
             VAPOR_BUBBLE_BUCKETS;
 
-    public static final ModConfigSpec.DoubleValue QUILLKIT_CHANCE;
+    public static final ModConfigSpec.DoubleValue BRUSHBUDDY_CHANCE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -109,9 +109,9 @@ public final class ServerConfig {
                 .defineInRange("vaporBubbleBuckets", 16, 1, 256);
         builder.pop();
 
-        builder.push("quillkit");
-        QUILLKIT_CHANCE = builder.comment("How often a Quillkit appears where the world would place one, from zero to one. Zero stops them appearing by themselves.")
-                .defineInRange("quillkitSpawnChance", 0.5, 0, 1);
+        builder.push("brushbuddy");
+        BRUSHBUDDY_CHANCE = builder.comment("How often a Brushbuddy appears where the world would place one, from zero to one. Zero stops them appearing by themselves.")
+                .defineInRange("brushbuddySpawnChance", 0.5, 0, 1);
         builder.pop();
 
         SPEC = builder.build();

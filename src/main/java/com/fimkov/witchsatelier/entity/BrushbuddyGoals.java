@@ -1,10 +1,9 @@
 package com.fimkov.witchsatelier.entity;
 
 import com.fimkov.witchsatelier.block.InkwellBlock;
-import com.fimkov.witchsatelier.entity.QuillkitEntity.Act;
+import com.fimkov.witchsatelier.entity.BrushbuddyEntity.Act;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
@@ -15,15 +14,15 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 
-/** What a {@link QuillkitEntity} wants, from the most pressing to the idlest. */
-final class QuillkitGoals {
-    private QuillkitGoals() {}
+/** What a {@link BrushbuddyEntity} wants, from the most pressing to the idlest. */
+final class BrushbuddyGoals {
+    private BrushbuddyGoals() {}
 
     /** Holds it still while an act plays out. */
     static final class Busy extends Goal {
-        private final QuillkitEntity q;
+        private final BrushbuddyEntity q;
 
-        Busy(QuillkitEntity q) {
+        Busy(BrushbuddyEntity q) {
             this.q = q;
             setFlags(EnumSet.of(Flag.MOVE, Flag.JUMP));
         }
@@ -41,9 +40,9 @@ final class QuillkitGoals {
 
     /** After a fright, a short run away from it. */
     static final class Bolt extends Goal {
-        private final QuillkitEntity q;
+        private final BrushbuddyEntity q;
 
-        Bolt(QuillkitEntity q) {
+        Bolt(BrushbuddyEntity q) {
             this.q = q;
             setFlags(EnumSet.of(Flag.MOVE));
         }
@@ -70,11 +69,11 @@ final class QuillkitGoals {
     static final class DozeByOwner extends Goal {
         /** Ticks it watches her draw before its eyes fall shut. */
         private static final int PATIENCE = 600;
-        private final QuillkitEntity q;
+        private final BrushbuddyEntity q;
         private LivingEntity owner;
         private int drawn, asleepFor;
 
-        DozeByOwner(QuillkitEntity q) {
+        DozeByOwner(BrushbuddyEntity q) {
             this.q = q;
             setFlags(EnumSet.of(Flag.MOVE, Flag.JUMP, Flag.LOOK));
         }
@@ -127,10 +126,10 @@ final class QuillkitGoals {
 
     /** A wild one naps now and then by day, and most of the night. */
     static final class Nap extends Goal {
-        private final QuillkitEntity q;
+        private final BrushbuddyEntity q;
         private int left;
 
-        Nap(QuillkitEntity q) {
+        Nap(BrushbuddyEntity q) {
             this.q = q;
             setFlags(EnumSet.of(Flag.MOVE, Flag.JUMP, Flag.LOOK));
         }
@@ -153,7 +152,7 @@ final class QuillkitGoals {
             if (--left <= 0 || !q.dozing()) return false;
             Player p = q.level().getNearestPlayer(q, 5);
             // steps wake it, creeping up on it does not
-            return p == null || p.isShiftKeyDown() || p.isSpectator() || p.getDeltaMovement().horizontalDistanceSqr() < 1e-4 && q.distanceToSqr(p) > 4;
+            return p == null || p.isShiftKeyDown() || p.isSpectator() || p.getKnownMovement().horizontalDistanceSqr() < 1e-4 && q.distanceToSqr(p) > 4;
         }
 
         @Override
@@ -165,16 +164,16 @@ final class QuillkitGoals {
     /** Ink: a pen at work, a line still wet, an open inkwell, or a bottle in someone's hand. */
     static final class SeekInk extends Goal {
         private static final double RANGE = 10;
-        private final QuillkitEntity q;
+        private final BrushbuddyEntity q;
         private Vec3 spot;
         private int color, near, giveUp;
         private BlockPos well;
         private Player holder;
         private InkScent.Spot pen;
-        private long rest, wellRest;
+        private long rest, wellRest, penRest;
         private boolean sniffed;
 
-        SeekInk(QuillkitEntity q) {
+        SeekInk(BrushbuddyEntity q) {
             this.q = q;
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
@@ -184,7 +183,7 @@ final class QuillkitGoals {
             if (q.busy() || q.dozing() || (q.tickCount + q.getId()) % 10 > 1) return false;
             long now = q.level().getGameTime();
             forgetAll();
-            pen = InkScent.near(q.level(), q.position(), RANGE, 40);
+            pen = now < penRest ? null : InkScent.near(q.level(), q.position(), RANGE, 40);
             if (pen != null) {
                 spot = pen.at();
                 color = pen.color();
@@ -205,7 +204,7 @@ final class QuillkitGoals {
                 if (well != null) {
                     BlockState s = q.level().getBlockState(well);
                     spot = Vec3.atBottomCenterOf(well);
-                    color = QuillkitEntity.tailColor(s.getValue(InkwellBlock.INK));
+                    color = BrushbuddyEntity.tailColor(s.getValue(InkwellBlock.INK));
                     return true;
                 }
             }
@@ -230,7 +229,7 @@ final class QuillkitGoals {
             giveUp = 0;
             sniffed = false;
             q.seeking = true;
-            q.sound(ModSounds.QUILLKIT_SQUEAK.get(), 0.35f);
+            q.sound(ModSounds.BRUSHBUDDY_SQUEAK.get(), 0.35f);
         }
 
         @Override
@@ -280,7 +279,7 @@ final class QuillkitGoals {
             if (!sniffed) {
                 sniffed = true;
                 q.act(Act.SNIFF);
-                q.sound(ModSounds.QUILLKIT_SNIFF.get(), 0.5f);
+                q.sound(ModSounds.BRUSHBUDDY_SNIFF.get(), 0.5f);
                 return;
             }
             if (well != null) {
@@ -293,9 +292,7 @@ final class QuillkitGoals {
         }
 
         private void dip(int restTicks) {
-            q.dip(color);
-            q.act(Act.DIP);
-            q.sound(ModSounds.QUILLKIT_DIP.get(), 0.5f);
+            q.dipIn(color);
             rest = q.level().getGameTime() + restTicks;
             wellRest = rest;
             spot = null;
@@ -304,6 +301,8 @@ final class QuillkitGoals {
         @Override
         public void stop() {
             q.seeking = false;
+            // it could not get there: it lets be for a while
+            if (giveUp > 240) penRest = wellRest = q.level().getGameTime() + 400;
             if (q.act() == Act.WATCH) q.act(Act.NONE);
             if (holder != null) rest = q.level().getGameTime() + 200;
             forgetAll();

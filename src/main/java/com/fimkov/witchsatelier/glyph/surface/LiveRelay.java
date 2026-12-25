@@ -58,7 +58,7 @@ public final class LiveRelay {
         Vec3 at = p.plane().toWorld(u0, v0, 0);
         int end = p.rel().length - 2;
         com.fimkov.witchsatelier.entity.InkScent.drawn(player, p.plane().toWorld(p.au() + (double) p.rel()[end], p.av() + (double) p.rel()[end + 1], 0),
-                com.fimkov.witchsatelier.entity.QuillkitEntity.tailColor(supply.ink));
+                com.fimkov.witchsatelier.entity.BrushbuddyEntity.tailColor(supply.ink));
         boolean fresh = p.fresh() || open == null || open.dim() != level.dimension();
         OPEN.put(id, new Open(level.dimension(), at));
         Net.toNear(level, at, RANGE, player,

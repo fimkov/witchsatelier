@@ -56,17 +56,18 @@ import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The Quillkit: a small round forest animal with ears like folded paper fans and a tail that ends in a feather. It is the
- * mod's own creature, not one from the manga. It loves ink: it trots up to a pen at work, watches the tip, dips its tail
- * in open inkwells and leaves faint prints that fade.
+ * The Brushbuddy (fudemushi) of the manga: a small furry thing with round eyes, no ears and a tail longer than itself. By
+ * its maker's own notes it comes to the smell of magic ink, lives about witches' homes, eats fruit and nuts, and is mild
+ * enough to grow fond of people. So it trots up to a pen at work, watches the tip, gets its tail in the ink, and leaves
+ * faint prints that fade.
  * <p>
  * It never fights, carries nothing, finds nothing and touches no glyph. The server picks what it does (an {@link Act});
- * the client alone turns that into motion ({@code QuillkitMotion}).
+ * the client alone turns that into motion ({@code BrushbuddyMotion}).
  */
-public class QuillkitEntity extends TamableAnimal {
+public class BrushbuddyEntity extends TamableAnimal {
     /** What it is doing. Acts with a length end by themselves; the others last until something else begins. */
     public enum Act {
-        NONE(0), SLEEP(0), WATCH(0), WAKE(64), SNIFF(44), DIP(60), HOP(22), PET(50), SHAKE(40), PUFF(40), PREEN(80);
+        NONE(0), SLEEP(0), WATCH(0), WAKE(64), SNIFF(44), DIP(60), HOP(22), PET(50), SHAKE(40), PUFF(40), PREEN(80), EAT(64);
 
         /** Length in ticks, 0 for one that lasts. */
         public final int ticks;
@@ -80,7 +81,7 @@ public class QuillkitEntity extends TamableAnimal {
 
     /** The natural coats, with how common each is. */
     public enum Coat {
-        RUSSET("russet", 45), ASH("ash", 28), CREAM("cream", 20), SOOT("soot", 7);
+        WHITE("white", 65), STRIPED("striped", 20), BLACK("black", 15);
 
         public final String id;
         final int weight;
@@ -99,34 +100,34 @@ public class QuillkitEntity extends TamableAnimal {
         static Coat random(RandomSource r) {
             int n = r.nextInt(100);
             for (Coat c : ALL) if ((n -= c.weight) < 0) return c;
-            return RUSSET;
+            return WHITE;
         }
     }
 
-    /** What wins one over. */
-    public static final TagKey<Item> TREATS = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "quillkit_treats"));
+    /** What it comes to in a hand: a witch's ink, and the fruit it lives on. */
+    public static final TagKey<Item> TREATS = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "brushbuddy_treats"));
     /** Ticks a full dip of ink stays on the tail. */
     public static final int INK_TICKS = 2400;
     /** Steps the ink fades in, so the colour is not sent every tick. */
     private static final int INK_STEPS = 12;
 
-    private static final EntityDataAccessor<Integer> ACT = SynchedEntityData.defineId(QuillkitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> INK = SynchedEntityData.defineId(QuillkitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Byte> COAT = SynchedEntityData.defineId(QuillkitEntity.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Integer> ACT = SynchedEntityData.defineId(BrushbuddyEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> INK = SynchedEntityData.defineId(BrushbuddyEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Byte> COAT = SynchedEntityData.defineId(BrushbuddyEntity.class, EntityDataSerializers.BYTE);
 
-    private int actLeft, inkLeft, shakeIn = -1, startleRest, preenIn;
+    private int actLeft, inkLeft, dipColor, shakeIn = -1, startleRest, preenIn;
     private Vec3 safeSpot;
 
-    /** Client only: the {@code QuillkitMotion} of this one, and the client tick its act began. */
+    /** Client only: the {@code BrushbuddyMotion} of this one, and the client tick its act began. */
     public Object motion;
     public int actSince;
     /** Client only: where it last left a print, and how many it has left. */
     public Vec3 lastPrint = Vec3.ZERO;
     public int prints;
     /** Client only: called each client tick for one with ink on its tail. */
-    public static java.util.function.Consumer<QuillkitEntity> clientPrints = q -> {};
+    public static java.util.function.Consumer<BrushbuddyEntity> clientPrints = q -> {};
 
-    public QuillkitEntity(EntityType<? extends QuillkitEntity> type, Level level) {
+    public BrushbuddyEntity(EntityType<? extends BrushbuddyEntity> type, Level level) {
         super(type, level);
         preenIn = 300 + random.nextInt(600);
         setPathfindingMalus(PathType.WATER, 8);
@@ -148,14 +149,14 @@ public class QuillkitEntity extends TamableAnimal {
     @Override
     protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new QuillkitGoals.Busy(this));
+        goalSelector.addGoal(1, new BrushbuddyGoals.Busy(this));
         goalSelector.addGoal(2, new SitWhenOrderedToGoal(this));
-        goalSelector.addGoal(3, new QuillkitGoals.Bolt(this));
-        goalSelector.addGoal(4, new QuillkitGoals.DozeByOwner(this));
-        goalSelector.addGoal(5, new QuillkitGoals.SeekInk(this));
+        goalSelector.addGoal(3, new BrushbuddyGoals.Bolt(this));
+        goalSelector.addGoal(4, new BrushbuddyGoals.DozeByOwner(this));
+        goalSelector.addGoal(5, new BrushbuddyGoals.SeekInk(this));
         goalSelector.addGoal(6, new FollowOwnerGoal(this, 1.15, 7, 2.5f));
         goalSelector.addGoal(7, new BreedGoal(this, 0.9));
-        goalSelector.addGoal(8, new QuillkitGoals.Nap(this));
+        goalSelector.addGoal(8, new BrushbuddyGoals.Nap(this));
         goalSelector.addGoal(9, new WaterAvoidingRandomStrollGoal(this, 0.8, 0.0015f));
         goalSelector.addGoal(10, new LookAtPlayerGoal(this, Player.class, 7, 0.03f));
         goalSelector.addGoal(10, new RandomLookAroundGoal(this));
@@ -195,7 +196,7 @@ public class QuillkitEntity extends TamableAnimal {
     public boolean rouse() {
         if (!dozing()) return false;
         act(Act.WAKE);
-        sound(ModSounds.QUILLKIT_YAWN.get(), 0.5f);
+        sound(ModSounds.BRUSHBUDDY_YAWN.get(), 0.5f);
         return true;
     }
 
@@ -229,7 +230,21 @@ public class QuillkitEntity extends TamableAnimal {
         entityData.set(INK, 0xFF000000 | rgb & 0xFFFFFF);
     }
 
+    /** Goes to dip its tail: the ink is on it only once it has been in. */
+    public void dipIn(int rgb) {
+        dipColor = 0xFF000000 | rgb;
+        act(Act.DIP);
+        sound(ModSounds.BRUSHBUDDY_DIP.get(), 0.5f);
+    }
+
     private void fadeInk() {
+        if (dipColor != 0) {
+            if (act() != Act.DIP) dipColor = 0;
+            else if (actLeft <= Act.DIP.ticks - 34) {
+                dip(dipColor);
+                dipColor = 0;
+            }
+        }
         if (inkLeft <= 0) return;
         inkLeft = isInWaterOrRain() ? Math.max(0, inkLeft - 40) : inkLeft - 1;
         int step = Mth.ceil(inkLeft * INK_STEPS / (float) INK_TICKS);
@@ -275,7 +290,7 @@ public class QuillkitEntity extends TamableAnimal {
     private void shakeOff() {
         if (busy()) { shakeIn = 6; return; }
         act(Act.SHAKE);
-        sound(ModSounds.QUILLKIT_SHAKE.get(), 0.4f);
+        sound(ModSounds.BRUSHBUDDY_SHAKE.get(), 0.4f);
         ((ServerLevel) level()).sendParticles(com.fimkov.witchsatelier.fx.Drawn.drop(), getX(), getY() + 0.3, getZ(), 7, 0.2, 0.12, 0.2, 0.04);
     }
 
@@ -291,7 +306,7 @@ public class QuillkitEntity extends TamableAnimal {
         startleRest = 200;
         fright = from;
         act(Act.PUFF);
-        sound(ModSounds.QUILLKIT_STARTLE.get(), 0.6f);
+        sound(ModSounds.BRUSHBUDDY_STARTLE.get(), 0.6f);
     }
 
     /** What frightened it last, until it has run from it. */
@@ -321,7 +336,7 @@ public class QuillkitEntity extends TamableAnimal {
         }
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (mine && held.getItem() instanceof InkPenItem) {
-            if (player instanceof ServerPlayer sp && !isBaby()) QuillkitPerch.climb(sp, this);
+            if (player instanceof ServerPlayer sp && !isBaby()) BrushbuddyPerch.climb(sp, this);
             return InteractionResult.sidedSuccess(level().isClientSide);
         }
         if (!held.isEmpty()) return InteractionResult.PASS;
@@ -342,35 +357,41 @@ public class QuillkitEntity extends TamableAnimal {
         if (!isTame()) {
             if (act() == Act.PUFF) return;
             act(Act.SNIFF);
-            sound(ModSounds.QUILLKIT_SNIFF.get(), 0.5f);
+            sound(ModSounds.BRUSHBUDDY_SNIFF.get(), 0.5f);
             return;
         }
         navigation.stop();
         act(Act.PET);
-        sound(ModSounds.QUILLKIT_PURR.get(), 0.5f);
+        sound(ModSounds.BRUSHBUDDY_PURR.get(), 0.5f);
         level().broadcastEntityEvent(this, (byte) 18);
     }
 
     private void treat(Player player, InteractionHand hand, ItemStack held) {
         rouse();
+        boolean ink = held.getItem() instanceof InkBottleItem;
         int rgb = inkOf(held);
-        if (isTame() && isOwnedBy(player) && !player.isShiftKeyDown() && (isBaby() || canFallInLove() && getAge() == 0 && !isInLove() && ink() != 0)) {
-            // already inky and offered more: it is in the mood for company, or a kit grows a little
+        if (!ink && isTame() && isOwnedBy(player)) {
+            // fruit: a young one grows a little, a grown one is in the mood for company
             if (isBaby()) ageUp(getSpeedUpSecondsWhenFeeding(-getAge()), true);
-            else setInLove(player);
+            else if (canFallInLove() && getAge() == 0 && !isInLove()) setInLove(player);
         } else if (!isTame()) {
-            // a true bottle of a witch's ink always wins it over, a squid's ink one time in three
-            if (held.getItem() instanceof InkBottleItem || random.nextInt(3) == 0) {
+            // the smell of a witch's ink always wins it over, a berry one time in three
+            if (ink || random.nextInt(3) == 0) {
                 tame(player);
                 navigation.stop();
                 level().broadcastEntityEvent(this, (byte) 7);
             } else level().broadcastEntityEvent(this, (byte) 6);
         }
+        if (!ink) ((ServerLevel) level()).sendParticles(new net.minecraft.core.particles.ItemParticleOption(net.minecraft.core.particles.ParticleTypes.ITEM, held.copyWithCount(1)),
+                getX(), getY() + 0.3, getZ(), 6, 0.08, 0.05, 0.08, 0.03);
         spend(player, hand, held);
         heal(4);
-        dip(rgb);
-        act(Act.DIP);
-        sound(ModSounds.QUILLKIT_DIP.get(), 0.5f);
+        if (ink) {
+            dipIn(rgb);
+        } else {
+            act(Act.EAT);
+            sound(ModSounds.BRUSHBUDDY_EAT.get(), 0.5f);
+        }
     }
 
     private static void spend(Player player, InteractionHand hand, ItemStack held) {
@@ -381,8 +402,7 @@ public class QuillkitEntity extends TamableAnimal {
 
     /** The colour an ink item leaves on the tail. */
     public static int inkOf(ItemStack stack) {
-        if (stack.getItem() instanceof InkBottleItem b) return tailColor(b.ink);
-        return stack.is(Items.GLOW_INK_SAC) ? 0x2FB4A6 : 0x2A2338;
+        return tailColor(stack.getItem() instanceof InkBottleItem b ? b.ink : InkType.CONJURING);
     }
 
     /** An ink as it shows on fur and in prints: a little lighter than on a page, where near-black would swallow it. */
@@ -433,11 +453,14 @@ public class QuillkitEntity extends TamableAnimal {
         clearFire();
         invulnerableTime = 40;
         fallDistance = 0;
+        Vec3 from = position();
         if (getOwner() != null) tryToTeleportToOwner();
-        if (safeSpot != null && (isInLava() || getY() < level().getMinBuildHeight() || getOwner() == null))
-            teleportTo(safeSpot.x, safeSpot.y, safeSpot.z);
+        boolean stuck = position().equals(from);
+        if (stuck && safeSpot != null && safeSpot.distanceToSqr(getX(), safeSpot.y, getZ()) < 48 * 48) teleportTo(safeSpot.x, safeSpot.y, safeSpot.z);
+        else if (stuck && getOwner() != null && getY() < level().getMinBuildHeight()) teleportTo(getOwner().getX(), getOwner().getY(), getOwner().getZ());
         setDeltaMovement(Vec3.ZERO);
-        startle(position());
+        // hurt again and again by the same thing, it takes fright once
+        if (startleRest <= 180) startle(position());
     }
 
     @Override
@@ -466,18 +489,18 @@ public class QuillkitEntity extends TamableAnimal {
         return false;
     }
 
-    // ------------------------------------------------------------------------------------------ kits and spawning
+    // --------------------------------------------------------------------------------------- young ones and spawning
 
     @Override
     public AgeableMob getBreedOffspring(ServerLevel level, AgeableMob other) {
-        QuillkitEntity kit = ModEntities.QUILLKIT.get().create(level);
-        if (kit == null) return null;
-        kit.coat(random.nextBoolean() || !(other instanceof QuillkitEntity q) ? coat() : q.coat());
+        BrushbuddyEntity young = ModEntities.BRUSHBUDDY.get().create(level);
+        if (young == null) return null;
+        young.coat(random.nextBoolean() || !(other instanceof BrushbuddyEntity q) ? coat() : q.coat());
         if (isTame()) {
-            kit.setOwnerUUID(getOwnerUUID());
-            kit.setTame(true, true);
+            young.setOwnerUUID(getOwnerUUID());
+            young.setTame(true, true);
         }
-        return kit;
+        return young;
     }
 
     @Override
@@ -487,10 +510,10 @@ public class QuillkitEntity extends TamableAnimal {
     }
 
     /** Lit grass, as other animals ask, thinned by the server's own setting. */
-    public static boolean canSpawn(EntityType<QuillkitEntity> type, LevelAccessor level, MobSpawnType reason, BlockPos pos, RandomSource random) {
+    public static boolean canSpawn(EntityType<BrushbuddyEntity> type, LevelAccessor level, MobSpawnType reason, BlockPos pos, RandomSource random) {
         if (MobSpawnType.isSpawner(reason)) return true;
         BlockState floor = level.getBlockState(pos.below());
-        return random.nextDouble() < ServerConfig.get(ServerConfig.QUILLKIT_CHANCE)
+        return random.nextDouble() < ServerConfig.get(ServerConfig.BRUSHBUDDY_CHANCE)
                 && (floor.is(BlockTags.ANIMALS_SPAWNABLE_ON) || floor.is(BlockTags.DIRT)) && isBrightEnoughToSpawn(level, pos);
     }
 
@@ -498,7 +521,7 @@ public class QuillkitEntity extends TamableAnimal {
 
     @Override
     protected SoundEvent getAmbientSound() {
-        return dozing() ? ModSounds.QUILLKIT_SLEEP.get() : ModSounds.QUILLKIT_SQUEAK.get();
+        return dozing() ? ModSounds.BRUSHBUDDY_SLEEP.get() : ModSounds.BRUSHBUDDY_SQUEAK.get();
     }
 
     @Override
@@ -508,12 +531,12 @@ public class QuillkitEntity extends TamableAnimal {
 
     @Override
     protected SoundEvent getHurtSound(DamageSource source) {
-        return ModSounds.QUILLKIT_STARTLE.get();
+        return ModSounds.BRUSHBUDDY_STARTLE.get();
     }
 
     @Override
     protected SoundEvent getDeathSound() {
-        return ModSounds.QUILLKIT_STARTLE.get();
+        return ModSounds.BRUSHBUDDY_STARTLE.get();
     }
 
     @Override
@@ -532,7 +555,6 @@ public class QuillkitEntity extends TamableAnimal {
         tag.putString("Coat", coat().id);
         tag.putInt("InkColor", ink() & 0xFFFFFF);
         tag.putInt("InkLeft", inkLeft);
-        tag.putBoolean("Dozing", dozing());
     }
 
     @Override
@@ -542,7 +564,6 @@ public class QuillkitEntity extends TamableAnimal {
         inkLeft = Mth.clamp(tag.getInt("InkLeft"), 0, INK_TICKS);
         entityData.set(INK, inkLeft == 0 ? 0 : Math.max(1, Mth.ceil(inkLeft * INK_STEPS / (float) INK_TICKS)) * 255 / INK_STEPS << 24
                 | tag.getInt("InkColor") & 0xFFFFFF);
-        if (tag.getBoolean("Dozing")) act(Act.SLEEP);
     }
 
     @Override

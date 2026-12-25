@@ -2,7 +2,7 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.config.ClientConfig;
-import com.fimkov.witchsatelier.entity.QuillkitEntity;
+import com.fimkov.witchsatelier.entity.BrushbuddyEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -20,27 +20,27 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import java.util.ArrayDeque;
 
 /**
- * The faint prints of a Quillkit with ink on its tail: a paw, a paw, now and then a brush of the feather. They are a
+ * The faint prints of a Brushbuddy with ink on its tail: a foot, a foot, now and then a stroke of the tail. They are a
  * picture on this client alone: no stroke, no block, nothing a glyph or a pen could meet, and they fade within the minute.
  */
-final class QuillkitPrints {
-    private static final ResourceLocation TEXTURE = QuillkitRenderer.texture("prints");
+final class BrushbuddyPrints {
+    private static final ResourceLocation TEXTURE = BrushbuddyRenderer.texture("prints");
     private static final int LIFE = 700, MOST = 240;
 
     private record Print(Level level, double x, double y, double z, float yaw, int kind, int color, long born) {}
 
     private static final ArrayDeque<Print> PRINTS = new ArrayDeque<>();
 
-    private QuillkitPrints() {}
+    private BrushbuddyPrints() {}
 
     static void init(net.neoforged.bus.api.IEventBus game) {
-        QuillkitEntity.clientPrints = QuillkitPrints::walk;
-        game.addListener(QuillkitPrints::render);
+        BrushbuddyEntity.clientPrints = BrushbuddyPrints::walk;
+        game.addListener(BrushbuddyPrints::render);
         game.addListener((net.neoforged.neoforge.event.level.LevelEvent.Unload e) -> { if (e.getLevel().isClientSide()) PRINTS.clear(); });
     }
 
-    private static void walk(QuillkitEntity q) {
-        if (!q.onGround() || !ClientConfig.quillkitPrints() || q.position().distanceToSqr(q.lastPrint) < 0.055) return;
+    private static void walk(BrushbuddyEntity q) {
+        if (!q.onGround() || !ClientConfig.brushbuddyPrints() || q.position().distanceToSqr(q.lastPrint) < 0.055) return;
         q.lastPrint = q.position();
         BlockPos under = BlockPos.containing(q.getX(), q.getY() - 0.05, q.getZ());
         Level level = q.level();

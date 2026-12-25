@@ -192,7 +192,7 @@ public final class ModNetwork {
         });
         r.playToClient(Payloads.FlightPuffFx.TYPE, Payloads.FlightPuffFx.CODEC, (p, ctx) -> { if (client != null) client.flightPuff(p); });
         r.playToClient(com.fimkov.witchsatelier.item.attire.Borrowshade.Look.TYPE, com.fimkov.witchsatelier.item.attire.Borrowshade.Look.CODEC, (p, ctx) -> com.fimkov.witchsatelier.item.attire.Borrowshade.toClient(p));
-        r.playToClient(com.fimkov.witchsatelier.entity.QuillkitPerch.Look.TYPE, com.fimkov.witchsatelier.entity.QuillkitPerch.Look.CODEC, (p, ctx) -> com.fimkov.witchsatelier.entity.QuillkitPerch.client.accept(p));
+        r.playToClient(com.fimkov.witchsatelier.entity.BrushbuddyPerch.Look.TYPE, com.fimkov.witchsatelier.entity.BrushbuddyPerch.Look.CODEC, (p, ctx) -> com.fimkov.witchsatelier.entity.BrushbuddyPerch.client.accept(p));
         r.playToClient(Payloads.ResetGlyphs.TYPE, Payloads.ResetGlyphs.CODEC, (p, ctx) -> { if (client != null) client.reset(); });
     }
 
