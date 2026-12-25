@@ -27,6 +27,18 @@ public final class Tracing {
     private static final Map<UUID, Pin> PINS = new HashMap<>();
 
     static final double MIN_COVERAGE = 0.85, MAX_EXCESS = 0.15;
+    /** How far apart along the guide it is tested for ink, in blocks. */
+    static final double STEP = 0.05;
+
+    /** How near ink must run to a point of the guide to cover it, by the radius of the guide's ring. */
+    public static double reach(double ringRadius) {
+        return Math.max(0.12, 0.07 * ringRadius);
+    }
+
+    /** Whether ink drawn from {@code a} to {@code b} covers a point of the guide: the test a copy is judged by. */
+    public static boolean covers(Pt a, Pt b, Pt guide, double reach) {
+        return segSq(guide, a, b) <= reach * reach;
+    }
 
     public static void pin(ServerPlayer p, Pin pin) {
         if (pin == null) PINS.remove(p.getUUID());
@@ -55,7 +67,8 @@ public final class Tracing {
         return layOut(page, pin);
     }
 
-    static List<List<Pt>> layOut(GlyphPages.Page page, Pin pin) {
+    /** A page's strokes laid out as the guide on its surface. */
+    public static List<List<Pt>> layOut(GlyphPages.Page page, Pin pin) {
         double rot = pin.turn() - Math.PI / 2, c = Math.cos(rot), s = Math.sin(rot);
         List<List<Pt>> out = new ArrayList<>();
         for (GlyphPages.PageStroke st : page.strokes()) {
@@ -91,7 +104,7 @@ public final class Tracing {
         if (asDrawn.ring().center().dist(page.ring().center()) > 0.25 * r || Math.abs(asDrawn.ring().radius() - r) > 0.25 * r) return Result.NONE;
         List<List<Pt>> ink = new ArrayList<>();
         for (InkStroke s : drawn) ink.add(s.points());
-        double[] fit = fit(ink, guide, Math.max(0.12, 0.07 * r), page.ring().center(), r);
+        double[] fit = fit(ink, guide, reach(r), page.ring().center(), r);
         if (fit[1] > MAX_EXCESS) return Result.NONE;
         if (fit[0] < MIN_COVERAGE) return new Result(null, true);
         return new Result(new GlyphReading(asDrawn.ring(), page.innerRings(), page.sigil(), page.centerSign(), page.centerScore(), page.signs(),
@@ -100,12 +113,12 @@ public final class Tracing {
 
     static double[] fit(List<List<Pt>> ink, List<List<Pt>> guide, double tol, Pt center, double radius) {
         int covered = 0, total = 0;
-        for (Pt g : samples(guide, 0.05)) {
+        for (Pt g : samples(guide)) {
             total++;
             if (near(g, ink, tol)) covered++;
         }
         int off = 0, mine = 0;
-        for (Pt d : samples(ink, 0.05)) {
+        for (Pt d : samples(ink)) {
             if (d.dist(center) > radius * 1.3) continue;
             mine++;
             if (!near(d, guide, tol * 2)) off++;
@@ -113,39 +126,38 @@ public final class Tracing {
         return new double[]{total == 0 ? 0 : (double) covered / total, mine == 0 ? 1 : (double) off / mine};
     }
 
-    private static List<Pt> samples(List<List<Pt>> strokes, double step) {
+    private static List<Pt> samples(List<List<Pt>> strokes) {
         List<Pt> out = new ArrayList<>();
-        for (List<Pt> s : strokes) {
-            if (s.isEmpty()) continue;
-            out.add(s.get(0));
-            double carry = 0;
-            for (int i = 1; i < s.size(); i++) {
-                Pt a = s.get(i - 1), b = s.get(i);
-                double len = a.dist(b);
-                double t = step - carry;
-                while (t <= len) {
-                    double k = t / len;
-                    out.add(new Pt(a.x() + (b.x() - a.x()) * k, a.y() + (b.y() - a.y()) * k));
-                    t += step;
-                }
-                carry = len - (t - step);
+        for (List<Pt> s : strokes) out.addAll(along(s));
+        return out;
+    }
+
+    /** The points of one stroke it is tested at, {@link #STEP} apart from its start. */
+    public static List<Pt> along(List<Pt> s) {
+        List<Pt> out = new ArrayList<>();
+        if (s.isEmpty()) return out;
+        out.add(s.get(0));
+        double carry = 0;
+        for (int i = 1; i < s.size(); i++) {
+            Pt a = s.get(i - 1), b = s.get(i);
+            double len = a.dist(b);
+            double t = STEP - carry;
+            while (t <= len) {
+                double k = t / len;
+                out.add(new Pt(a.x() + (b.x() - a.x()) * k, a.y() + (b.y() - a.y()) * k));
+                t += STEP;
             }
+            carry = len - (t - STEP);
         }
         return out;
     }
 
     private static boolean near(Pt p, List<List<Pt>> strokes, double tol) {
-        double tol2 = tol * tol;
         for (List<Pt> s : strokes) {
-            if (s.size() == 1 && sq(p, s.get(0)) <= tol2) return true;
-            for (int i = 1; i < s.size(); i++) if (segSq(p, s.get(i - 1), s.get(i)) <= tol2) return true;
+            if (s.size() == 1 && covers(s.get(0), s.get(0), p, tol)) return true;
+            for (int i = 1; i < s.size(); i++) if (covers(s.get(i - 1), s.get(i), p, tol)) return true;
         }
         return false;
-    }
-
-    private static double sq(Pt a, Pt b) {
-        double dx = a.x() - b.x(), dy = a.y() - b.y();
-        return dx * dx + dy * dy;
     }
 
     private static double segSq(Pt p, Pt a, Pt b) {

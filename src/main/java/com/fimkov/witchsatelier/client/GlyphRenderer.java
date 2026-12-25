@@ -400,6 +400,38 @@ public final class GlyphRenderer {
         }
     }
 
+    /** A line whose colour changes along it, {@code argb} one a point: its pieces share their corners, so no joint is laid twice. */
+    static void drawBlend(VertexConsumer vc, Matrix4f pose, Vec3 cam, SurfacePlane plane, double[] uv, int n, float width, int[] argb, double offset) {
+        if (n < 2) return;
+        double hw = width / 2.0;
+        double[] side = new double[n * 2];
+        for (int i = 0; i < n; i++) {
+            int a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+            double du = uv[b * 2] - uv[a * 2], dv = uv[b * 2 + 1] - uv[a * 2 + 1], len = Math.hypot(du, dv);
+            if (len < 1e-6) {
+                if (i > 0) { side[i * 2] = side[i * 2 - 2]; side[i * 2 + 1] = side[i * 2 - 1]; }
+                continue;
+            }
+            side[i * 2] = -dv / len * hw;
+            side[i * 2 + 1] = du / len * hw;
+        }
+        withFrame(plane, uv, n, () -> {
+            for (int i = 1; i < n; i++) {
+                int j = i - 1;
+                if (argb[i] >>> 24 == 0 && argb[j] >>> 24 == 0) continue;
+                double u0 = uv[j * 2], v0 = uv[j * 2 + 1], u1 = uv[i * 2], v1 = uv[i * 2 + 1];
+                blendVertex(vc, pose, cam, plane.toWorld(u0 + side[j * 2], v0 + side[j * 2 + 1], offset), argb[j]);
+                blendVertex(vc, pose, cam, plane.toWorld(u1 + side[i * 2], v1 + side[i * 2 + 1], offset), argb[i]);
+                blendVertex(vc, pose, cam, plane.toWorld(u1 - side[i * 2], v1 - side[i * 2 + 1], offset), argb[i]);
+                blendVertex(vc, pose, cam, plane.toWorld(u0 - side[j * 2], v0 - side[j * 2 + 1], offset), argb[j]);
+            }
+        });
+    }
+
+    private static void blendVertex(VertexConsumer vc, Matrix4f pose, Vec3 cam, Vec3 p, int argb) {
+        vertex(vc, pose, cam, p, argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, argb >>> 24);
+    }
+
     private static void drawInk(VertexConsumer vc, Matrix4f pose, Vec3 cam, SurfacePlane plane, double[] uv, int n,
                                 float width, int argb, double offset, byte[] worn, long seed, int fadeTo) {
         if (worn == null || n < 2) {
