@@ -893,7 +893,13 @@ public final class GlyphService {
         }
 
         boolean tooSmallToBurst = program.form() == SpellProgram.Form.BURST && r.ring().radius() < MIN_BURST_RADIUS;
-        if (r.ring().radius() < MIN_GLYPH_RADIUS) return null;
+        if (r.ring().radius() < MIN_GLYPH_RADIUS) {
+            if (!quiet && closedAsAGlyph(r, f, focus)) puff(level, plane, r);
+            return null;
+        }
+        // the marks nobody could read smoke at their own ink; those already known to a running spell have done so
+        Set<Long> unread = new HashSet<>();
+        for (int i : r.unread()) unread.add(f.strokes().get(i).id());
         if (!tooSmallToBurst) {
             GlyphLevelData glyphs = GlyphLevelData.get(level);
             int version = 1;
@@ -902,7 +908,13 @@ public final class GlyphService {
         }
         if (program.form() == SpellProgram.Form.FIZZLE || tooSmallToBurst) {
             if (running != null) stopSpell(level, running, false);
-            if (!tooSmallToBurst) fizzle(level, plane.toWorld(r.ring().center(), 0.05), plane, r.ring().radius());
+            if (tooSmallToBurst) {
+                if (!quiet) puff(level, plane, r);
+            } else if (unread.isEmpty()) {
+                fizzle(level, plane.toWorld(r.ring().center(), 0.05), plane, r.ring().radius());
+            } else {
+                smoke(level, plane, r, unread, 1.2f, 0);
+            }
             if (player != null && !tooSmallToBurst) {
                 LOGGER.debug("[glyph] {}", describeOpen(r));
             }
@@ -931,8 +943,12 @@ public final class GlyphService {
             stopSpell(level, running, false);
             running = null;
         }
+        Set<Long> fresh = new HashSet<>(unread);
+        if (running != null) fresh.removeAll(running.unread);
+        if (!quiet && !fresh.isEmpty()) smoke(level, plane, r, fresh, 0.5f, running == null ? AFTER_CAST : 0);
         ActiveSpell result;
         if (running != null) {
+            running.unread = unread;
             running.ringRadius = Math.max(running.ringRadius, r.ring().radius());
             running.program = program;
             running.strokes.addAll(ids);
@@ -946,6 +962,7 @@ public final class GlyphService {
             ActiveSpell spell = new ActiveSpell(nextSpellId++, plane, ids, who, program);
             spell.cycles = true;
             spell.windowMark = mark;
+            spell.unread = unread;
             spell.quiet = quiet;
             spell.ringRadius = r.ring().radius();
             harden(spell, r, ink);
@@ -1160,6 +1177,50 @@ public final class GlyphService {
             level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.smoke(0.6f), p.x, p.y, p.z, 1, 0.02, 0.05, 0.02, 0.01);
             if (k % 3 == 0) level.sendParticles(ModParticles.spark(0xB0A0A0A8), p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0.02);
         }
+    }
+
+    /** Ticks an unread mark waits in a glyph that works in spite of it, for the flash of its casting to pass. */
+    private static final int AFTER_CAST = 12;
+
+    /** The unread marks of a closed ring flicker and smoke at their own ink, with the hiss of a wick going out. */
+    private static void smoke(ServerLevel level, SurfacePlane plane, GlyphReading r, Set<Long> unread, float volume, int delay) {
+        Vec3 at = plane.toWorld(r.ring().center(), 0.05);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.CANDLE_EXTINGUISH, SoundSource.PLAYERS, volume, 0.7f);
+        Net.toNear(level, at, 96, new Payloads.UnreadInk(unread.stream().mapToLong(Long::longValue).toArray(), delay));
+    }
+
+    /**
+     * Whether a ring too small to cast was closed as a glyph, and not as a round part of a sign or sigil (an eye, a
+     * seal) while drawing: it holds ink, and was closed round it or holds something that reads.
+     */
+    private static boolean closedAsAGlyph(GlyphReading r, Found f, InkStroke focus) {
+        if (r.usedStrokes().size() <= r.ring().strokes().size()) return false;
+        if (r.sigil() != null || r.centerSign() != null || !r.signs().isEmpty()) return true;
+        for (int i : r.ring().strokes()) if (f.strokes().get(i).id() == focus.id()) return true;
+        return false;
+    }
+
+    /** A ring too small for its magic: one small puff in its middle. Rings inside a larger drawing stay silent. */
+    private static void puff(ServerLevel level, SurfacePlane plane, GlyphReading r) {
+        if (partOfMore(level, plane, r)) return;
+        Vec3 at = plane.toWorld(r.ring().center(), 0.06);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.CANDLE_EXTINGUISH, SoundSource.PLAYERS, 0.4f, 1.3f);
+        double spread = r.ring().radius() * 0.3;
+        level.sendParticles(com.fimkov.witchsatelier.fx.Drawn.smoke(0.4f), at.x, at.y, at.z, 4, spread, 0.03, spread, 0.01);
+    }
+
+    /** Whether other ink lies close round the ring: it is then a part of a larger glyph still being drawn. */
+    private static boolean partOfMore(ServerLevel level, SurfacePlane plane, GlyphReading r) {
+        Pt c = r.ring().center();
+        double from = r.ring().radius() * 1.2, to = r.ring().radius() * 2.5;
+        for (InkStroke s : GlyphLevelData.get(level).near(plane, c.x(), c.y(), 1)) {
+            if (s.state() == StrokeState.SPENT) continue;
+            for (Pt p : s.points()) {
+                double d = p.dist(c);
+                if (d > from && d < to) return true;
+            }
+        }
+        return false;
     }
 
     public static String describeOpen(GlyphReading r) {

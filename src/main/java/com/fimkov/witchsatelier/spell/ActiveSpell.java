@@ -196,6 +196,8 @@ public final class ActiveSpell {
 
     /** The name drawn around a Window in signs (see {@link com.fimkov.witchsatelier.windowway.WindowMark}); empty for a plain Window. */
     public String windowMark = "";
+    /** The ids of the strokes in its glyph that could not be read. */
+    public java.util.Set<Long> unread = java.util.Set.of();
 
     /** Set for glyphs cast from a page laid on a surface rather than drawn there: such a window only ever visits. */
     public boolean fromPage;

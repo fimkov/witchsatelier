@@ -106,7 +106,13 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void unreadInk(Payloads.UnreadInk p) {
+        UnreadSmoke.start(p.ids(), p.delay());
+    }
+
+    @Override
     public void reset() {
+        UnreadSmoke.clear();
         strokes.clear();
         wear.clear();
         LiveStrokes.clear();

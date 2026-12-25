@@ -59,6 +59,7 @@ public final class GlyphRenderer {
             card = false;
         }
         InkMeshes.draw(pose, cam);
+        UnreadSmoke.render(vc, pose, cam, time);
 
         BadAppleShow.render(vc, pose, cam, w);
 
@@ -138,7 +139,7 @@ public final class GlyphRenderer {
         buffers.endBatch(RenderType.debugQuads());
     }
 
-    private static float inkWidth(int width) {
+    static float inkWidth(int width) {
         return (float) GlyphService.INK_WIDTH * StrokeWidth.scale(width);
     }
 

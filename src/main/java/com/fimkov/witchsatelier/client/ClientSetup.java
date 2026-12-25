@@ -195,6 +195,7 @@ public final class ClientSetup {
         game.addListener(LightStreaks::render);
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);
+        game.addListener(UnreadSmoke::onTick);
         game.addListener(BlockStamp::onScroll);
         game.addListener(BlockStamp::renderBar);
         game.addListener(GlyphRenderer::onRenderLevel);

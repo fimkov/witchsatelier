@@ -452,6 +452,15 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** The marks a closed ring held that could not be read: their ink flickers once and smokes, {@code delay} ticks from now. */
+    public record UnreadInk(long[] ids, int delay) implements CustomPacketPayload {
+        public static final Type<UnreadInk> TYPE = typeOf("unread_ink");
+        public static final StreamCodec<ByteBuf, UnreadInk> CODEC = StreamCodec.composite(LONGS, UnreadInk::ids, ByteBufCodecs.VAR_INT, UnreadInk::delay, UnreadInk::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record StrokeStates(long[] ids, byte state, int color, int ticksLeft) implements CustomPacketPayload {
         public static final Type<StrokeStates> TYPE = typeOf("stroke_states");
         public static final StreamCodec<ByteBuf, StrokeStates> CODEC = StreamCodec.composite(

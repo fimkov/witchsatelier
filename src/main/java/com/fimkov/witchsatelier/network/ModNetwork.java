@@ -27,6 +27,7 @@ public final class ModNetwork {
         void strokesAdded(Payloads.StrokesAdded p);
         void strokesRemoved(Payloads.StrokesRemoved p);
         void strokeStates(Payloads.StrokeStates p);
+        void unreadInk(Payloads.UnreadInk p);
         void strokeWear(Payloads.StrokeWear p);
         void inkLive(Payloads.InkLive p);
         void inkLiveEnd(Payloads.InkLiveEnd p);
@@ -151,6 +152,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.InkLiveEnd.TYPE, Payloads.InkLiveEnd.CODEC, (p, ctx) -> { if (client != null) client.inkLiveEnd(p); });
         r.playToClient(Payloads.StrokesRemoved.TYPE, Payloads.StrokesRemoved.CODEC, (p, ctx) -> { if (client != null) client.strokesRemoved(p); });
         r.playToClient(Payloads.StrokeWear.TYPE, Payloads.StrokeWear.CODEC, (p, ctx) -> { if (client != null) client.strokeWear(p); });
+        r.playToClient(Payloads.UnreadInk.TYPE, Payloads.UnreadInk.CODEC, (p, ctx) -> { if (client != null) client.unreadInk(p); });
         r.playToClient(Payloads.StrokeStates.TYPE, Payloads.StrokeStates.CODEC, (p, ctx) -> { if (client != null) client.strokeStates(p); });
         r.playToClient(Payloads.SpellFx.TYPE, Payloads.SpellFx.CODEC, (p, ctx) -> { if (client != null) client.spellFx(p); });
         r.playToClient(Payloads.BirdFx.TYPE, Payloads.BirdFx.CODEC, (p, ctx) -> { if (client != null) client.birdFx(p); });
