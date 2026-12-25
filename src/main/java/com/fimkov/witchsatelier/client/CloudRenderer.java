@@ -132,9 +132,12 @@ public final class CloudRenderer implements BlockEntityRenderer<CloudBlockEntity
             float size = 1, flat = 1, up = 0, spread = 1;
             if (thin) {
                 // it draws a breath, then goes from its rim inwards
-                float t = Mth.clamp((age - 2 - (1 - l.away) * 11) / (CloudBed.THIN_TICKS - 15f), 0, 1);
+                float t = Mth.clamp((age - 2 - (1 - l.away) * 7) / (CloudBed.THIN_TICKS - 11f), 0, 1);
                 size = (1 - t * t * (3 - 2 * t)) * (1 + 0.07f * Mth.sin(Math.min(1, age / 8) * Mth.PI));
                 flat = 1 - 0.25f * t;
+                // drawn in as it shrinks, so it stays one cloud to the last and leaves no loose balls about
+                float all = Mth.clamp((age - 2) / (CloudBed.THIN_TICKS - 4f), 0, 1);
+                spread = 1 - 0.72f * all * all * (3 - 2 * all);
                 up = -l.y * 0.35f * t + 0.12f * t * l.phase;
                 if (size < 0.03f) continue;
             } else if (!still) {

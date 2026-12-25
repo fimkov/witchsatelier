@@ -59,7 +59,7 @@ public final class CloudBed {
     private static final Map<ResourceKey<Level>, List<CloudBed>> ALL = new HashMap<>();
 
     /** Ticks between two steps of swelling or thinning, between two looks for gaps to fill, and before a refused place is asked for again. */
-    private static final int STEP = 2, UPKEEP = 40, ASK_AGAIN = 600;
+    private static final int STEP = 2, UPKEEP = 40, ASK_AGAIN = 6000;
     /** How long the drawn cloud takes to thin away; its heart stays that long. */
     public static final int THIN_TICKS = 34;
     /** Sixteenths a layer holds: as high as a bed, so it can be stepped onto and slept on. */
@@ -146,7 +146,8 @@ public final class CloudBed {
         for (CloudBed b : all) {
             if (b.gone || !b.thinning || b.centre.distanceToSqr(centre) > 0.01 || Math.abs(b.radius - r) > 0.3) continue;
             b.thinning = false;
-            b.since = level.getGameTime();
+            // it swells on from what is left of it, and one read again at once does not stir
+            b.since = level.getGameTime() - (b.age <= 6 ? 200 : Math.round(10f * (THIN_TICKS - b.age) / THIN_TICKS));
             b.survey();
             b.tell();
             return b;
@@ -178,7 +179,7 @@ public final class CloudBed {
     }
 
     private boolean mine(BlockPos pos) {
-        return laid.contains(pos) && level.getBlockState(pos).is(ModBlocks.CLOUD.get());
+        return laid.contains(pos) && level.isLoaded(pos) && level.getBlockState(pos).is(ModBlocks.CLOUD.get());
     }
 
     /** Whether the cloud may fill that block: it is its own already, or it is air and the claims there allow it. */
@@ -202,6 +203,7 @@ public final class CloudBed {
 
     /** Something low and dry the cloud can lie over without touching it: a plate, a carpet, grass. */
     private boolean low(BlockPos pos) {
+        if (!level.isLoaded(pos)) return false;
         BlockState s = level.getBlockState(pos);
         if (s.isAir() || !s.getFluidState().isEmpty() || s.is(ModBlocks.CLOUD.get())) return false;
         VoxelShape c = s.getCollisionShape(level, pos);
@@ -249,7 +251,7 @@ public final class CloudBed {
         }
         for (BlockPos p : List.copyOf(laid)) {
             Column c = columns.get(key(p.getX(), p.getZ()));
-            if (!level.getBlockState(p).is(ModBlocks.CLOUD.get())) forget(p);
+            if (level.isLoaded(p) && !level.getBlockState(p).is(ModBlocks.CLOUD.get())) forget(p);
             else if (c == null || c.want == 0) clear(p);
         }
         if (heart != null && !laid.contains(heart)) { heart = null; changed = true; }
@@ -329,7 +331,7 @@ public final class CloudBed {
 
     /** Tells the client what the cloud is like now. */
     private void tell() {
-        if (heart == null || !(level.getBlockEntity(heart) instanceof CloudBlockEntity be)) return;
+        if (heart == null || !level.isLoaded(heart) || !(level.getBlockEntity(heart) instanceof CloudBlockEntity be)) return;
         int w = 2 * half + 1;
         byte[] tops = new byte[w * w];
         for (Column c : columns.values()) tops[(c.z - cornerZ) * w + c.x - cornerX] = (byte) c.want;
@@ -379,6 +381,8 @@ public final class CloudBed {
     private void tick() {
         if (gone) return;
         if (!thinning && !level.shouldTickBlocksAt(BlockPos.containing(centre))) return;
+        // everyone has gone and its chunk with them: nobody is left to let down, and no chunk is loaded for it
+        if (thinning && !level.isLoaded(BlockPos.containing(centre))) { end(); return; }
         age++;
         if (age % STEP == 0) step();
         if (thinning) {

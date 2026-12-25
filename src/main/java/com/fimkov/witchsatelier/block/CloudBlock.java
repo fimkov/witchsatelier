@@ -141,6 +141,12 @@ public class CloudBlock extends Block implements EntityBlock {
         sl.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.WOOL_FALL, SoundSource.BLOCKS, 0.5f + 0.5f * hard, 0.7f - 0.15f * hard);
     }
 
+    /** Whoever this block holds up has landed on it, also where it hangs over a plant and its top lies in the block beneath. */
+    @Override
+    public boolean collisionExtendsVertically(BlockState s, BlockGetter level, BlockPos pos, Entity e) {
+        return true;
+    }
+
     /** The slowest fall the cloud gives back, and how much of a fall it gives back. */
     public static final double BOUNCE_FROM = 0.3, BOUNCE = 0.46, BOUNCE_MOST = 0.62;
 

@@ -52,6 +52,12 @@ final class CloudShots {
         out.add(shot("cloud_small", 70, l -> { meadow(l); glyph(l, B, 1.0, true); }, 4.2, 4.0, 4.2, 0, 1.3, 0));
         out.add(shot("cloud_wide", 90, l -> { meadow(l); glyph(l, B, 2.2, true); }, 6.4, 5.4, 6.4, 0, 1.4, 0));
         out.add(shot("cloud_great", 100, l -> { meadow(l); glyph(l, B, 4.2, true); }, 10.2, 7.4, 10.2, 0, 1.4, 0));
+        out.add(shot("cloud_grass", 80, l -> {
+            meadow(l);
+            for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++)
+                l.setBlock(B.offset(x, 1, z), (Math.floorMod(x * 5 + z * 3, 7) == 0 ? Blocks.OXEYE_DAISY : Blocks.SHORT_GRASS).defaultBlockState(), 2);
+            glyph(l, B, 1.6, true);
+        }, 4.4, 4.2, 4.4, 0, 1.3, 0));
         out.add(shot("cloud_near", 70, l -> { meadow(l); glyph(l, B, 1.4, true); }, 3.0, 2.3, 3.0, 0, 1.5, 0));
         out.add(shot("cloud_above", 70, l -> { meadow(l); glyph(l, B, 1.4, true); }, 0.4, 5.6, 1.6, 0, 1.4, 0));
         out.add(shot("cloud_night", 70, l -> { meadow(l); l.setDayTime(15000); glyph(l, B, 1.6, true); }, 4.4, 3.7, 4.4, 0, 1.3, 0));

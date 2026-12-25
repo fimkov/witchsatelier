@@ -151,6 +151,8 @@ public final class CloudLook implements CloudBlockEntity.Look {
             if (t <= 0 || d > reach - 0.25f) continue;
             // no column stands over its neighbour's lobe: near a step up, a lobe belongs to the lower one
             float r = step * 0.7f * size, h = 0.4f + 0.06f * size;
+            // over grass and flowers it lies thicker, so no blade shows through
+            if (be.getLevel() != null && grows(be, Mth.floor(x), Mth.floor(z))) { lift += 0.16f; h += 0.08f; }
             add(new Lobe(x, base + t + OVER - h + lift, z, r, h, turn, phase, d / reach, face));
         }
         // terraces of a tall cloud: rounder lobes along each step, so it heaps up rather than stands in stairs
@@ -191,6 +193,12 @@ public final class CloudLook implements CloudBlockEntity.Look {
             rim(be, base, a, at, 0.03f + h, r, h, turn, phase, face);
         }
         light(be);
+    }
+
+    /** Whether a plant or the like stands under the cloud there. */
+    private static boolean grows(CloudBlockEntity be, int x, int z) {
+        var s = be.getLevel().getBlockState(be.getBlockPos().offset(x, be.floor(), z));
+        return !s.isAir() && !(s.getBlock() instanceof CloudBlock);
     }
 
     private void rim(CloudBlockEntity be, float base, float a, float at, float y, float r, float h, float turn, float phase, int face) {

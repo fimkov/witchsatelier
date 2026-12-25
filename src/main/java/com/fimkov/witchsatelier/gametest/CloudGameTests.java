@@ -264,6 +264,64 @@ public final class CloudGameTests {
         });
     }
 
+    /** Over grass the cloud hangs from the block above: a fall there is as soft as anywhere on it. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aFallOntoItOverGrassHurtsNoOne(GameTestHelper h) {
+        floor(h);
+        for (int x = 3; x <= 7; x++) for (int z = 3; z <= 7; z++) {
+            h.setBlock(x, 0, z, Blocks.GRASS_BLOCK);
+            h.setBlock(x, 1, z, Blocks.SHORT_GRASS);
+        }
+        draw(h, 1.4);
+        Pig[] pig = new Pig[1];
+        h.runAfterDelay(60, () -> {
+            if (!h.getBlockState(new BlockPos(5, 2, 5)).is(ModBlocks.CLOUD.get())) h.fail("the cloud should lie over the grass");
+            pig[0] = h.spawn(EntityType.PIG, new Vec3(5.5, 7.6, 5.5));
+            pig[0].goalSelector.removeAllGoals(g -> true);
+        });
+        h.runAfterDelay(140, () -> {
+            float hurt = pig[0].getMaxHealth() - pig[0].getHealth();
+            double y = pig[0].getY() - h.absoluteVec(Vec3.ZERO).y;
+            stop(h);
+            pig[0].discard();
+            if (hurt > 0) h.fail("the fall hurt by " + hurt);
+            if (Math.abs(y - 1 - 9 / 16.0) > 0.05) h.fail("it should rest on the cloud, rests at " + y);
+            h.succeed();
+        });
+    }
+
+    /** A cloud whose chunk is gone before it has thinned away loads nothing, and is not there when the chunk comes back. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "cloud_unload")
+    public static void thinningWhereNoOneIsLoadsNoChunk(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        var chunk = new net.minecraft.world.level.ChunkPos(h.absolutePos(MID).offset(3200, 0, 3200));
+        BlockPos at = chunk.getMiddleBlockPosition(h.absolutePos(MID).getY() + 40);
+        level.setChunkForced(chunk.x, chunk.z, true);
+        CloudBed[] b = new CloudBed[1];
+        h.runAfterDelay(20, () -> {
+            b[0] = CloudBed.grow(level, Vec3.atBottomCenterOf(at), new Vec3(0, 1, 0), 1.0, null, true);
+            if (b[0].size() < 5) h.fail("a cloud should be there: " + b[0].size());
+            level.setChunkForced(chunk.x, chunk.z, false);
+        });
+        int[] phase = {0};
+        h.onEachTick(() -> {
+            if (b[0] == null) return;
+            if (phase[0] == 0 && !level.hasChunk(chunk.x, chunk.z)) {
+                b[0].thin();
+                phase[0] = 1;
+            } else if (phase[0] > 0 && phase[0] < 50) {
+                if (level.hasChunk(chunk.x, chunk.z)) h.fail("thinning loaded the chunk again");
+                if (++phase[0] == 50) level.setChunkForced(chunk.x, chunk.z, true);
+            } else if (phase[0] >= 50 && ++phase[0] == 180) {
+                int left = 0;
+                for (BlockPos p : BlockPos.betweenClosed(at.offset(-4, -2, -4), at.offset(4, 3, 4))) if (level.getBlockState(p).is(ModBlocks.CLOUD.get())) left++;
+                level.setChunkForced(chunk.x, chunk.z, false);
+                if (left != 0) h.fail("blocks left behind: " + left);
+                h.succeed();
+            }
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 160)
     public static void itCarriesUpWhoStandsThere(GameTestHelper h) {
         floor(h);
