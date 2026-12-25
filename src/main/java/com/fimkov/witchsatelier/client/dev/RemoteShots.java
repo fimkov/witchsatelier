@@ -54,7 +54,7 @@ final class RemoteShots {
         return out;
     }
 
-    private static void stage(ServerLevel l) {
+    static void stage(ServerLevel l) {
         VisualCheck.clear(l, BASE, 18);
         VisualCheck.platform(l, BASE, 16);
         for (int y = 1; y <= 5; y++) for (int z = -3; z <= 3; z++) {

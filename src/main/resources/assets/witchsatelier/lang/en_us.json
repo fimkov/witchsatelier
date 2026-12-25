@@ -462,6 +462,7 @@
   "witchsatelier.configuration.glowstonePath": "Floatglow Lights the Ground",
   "witchsatelier.configuration.nestedWindows": "Windows Within Windows",
   "witchsatelier.configuration.farSideParticles": "Far Side Particles",
+  "witchsatelier.configuration.keepShadersLoaded": "Keep Shaders Loaded For Windowways",
   "witchsatelier.configuration.petrification": "Petrification",
   "witchsatelier.configuration.baseRadius": "Base Radius",
   "witchsatelier.configuration.maxRadius": "Max Radius",

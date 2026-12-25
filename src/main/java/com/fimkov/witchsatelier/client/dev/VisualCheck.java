@@ -138,6 +138,7 @@ public final class VisualCheck {
         NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> {
             if (recorder != null) recorder.frame();
             WaymarkShots.plainFrame(Minecraft.getInstance());
+            CrossFrameShots.frame(Minecraft.getInstance());
             frameTimes();
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> WaymarkShots.plainSegment(Minecraft.getInstance()));
@@ -581,6 +582,8 @@ public final class VisualCheck {
         SHOTS.addAll(WaymarkShots.shots());
         SHOTS.addAll(CheckShots.shots());
         SHOTS.addAll(RemoteShots.shots());
+        SHOTS.addAll(CrossSpeedShots.shots());
+        SHOTS.addAll(CrossFrameShots.shots());
         SHOTS.addAll(SheetShots.shots());
         walkingShot();
         traceShot();
@@ -1094,6 +1097,8 @@ public final class VisualCheck {
         }
         if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
+        if (CrossSpeedShots.owns(now)) CrossSpeedShots.clientTick(mc, now, timer);
+        if (CrossFrameShots.owns(now)) CrossFrameShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (StampShots.owns(now)) StampShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (PenBenchShots.owns(now)) PenBenchShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);

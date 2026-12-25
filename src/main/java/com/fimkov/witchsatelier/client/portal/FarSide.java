@@ -378,13 +378,14 @@ final class FarSide {
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         for (int l : OPAQUE) drawLayer(view, shown, l, c, turn, null, 0, 0, 0, buffers);
         // the level renderer draws no creature in a section it has not built: those standing in one are drawn here
-        if (view.level != null) standingIn(mc, level, view, cam, e.getPartialTick().getGameTimeDeltaPartialTick(false), buffers);
+        // nor any chest or banner
+        if (view.level != null) standingIn(mc, level, view, shown, cam, e.getPartialTick().getGameTimeDeltaPartialTick(false), buffers);
         LATER.add(new Later(view, null, shown, c, 0, 0, 0, null, cam, null, 0, new Quaternionf(), 0, turn));
         return true;
     }
 
-    /** The creatures round a stand-in that stand where the level renderer has not built yet, drawn where they are. */
-    private static void standingIn(Minecraft mc, ClientLevel level, View view, Vec3 cam, float pt, MultiBufferSource.BufferSource buffers) {
+    /** The creatures and block entities round a stand-in that stand where the level renderer has not built yet, drawn where they are. */
+    private static void standingIn(Minecraft mc, ClientLevel level, View view, List<Section> shown, Vec3 cam, float pt, MultiBufferSource.BufferSource buffers) {
         var entities = mc.getEntityRenderDispatcher();
         PoseStack pose = new PoseStack();
         AABB region = new AABB(view.far.center(), view.far.center()).inflate(RADIUS);
@@ -401,6 +402,21 @@ final class FarSide {
                 any = true;
             } catch (Throwable t) {
                 WitchsAtelier.LOGGER.debug("stand-in entity {} failed", en, t);
+            }
+        }
+        var blockEntities = mc.getBlockEntityRenderDispatcher();
+        int more = MAX_BLOCK_ENTITIES;
+        for (Section s : shown) {
+            if (s.blockEntities == null) continue;
+            for (BlockPos p : s.blockEntities) {
+                if (more-- <= 0) break;
+                BlockEntity be = level.getBlockEntity(p);
+                if (be == null) continue;
+                pose.pushPose();
+                pose.translate(p.getX() - cam.x, p.getY() - cam.y, p.getZ() - cam.z);
+                blockEntities.render(be, pt, pose, buffers);
+                pose.popPose();
+                any = true;
             }
         }
         // they stand where they are: a shader pack draws them with the level's own creatures, later in the frame

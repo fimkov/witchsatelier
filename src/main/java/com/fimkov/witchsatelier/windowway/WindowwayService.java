@@ -1033,6 +1033,19 @@ public final class WindowwayService {
         handleCross(player, id, expectedLink, carried, Report.NONE);
     }
 
+    /** Who is asking ahead of her step just now, while that is looked into. */
+    private static ServerPlayer asking;
+
+    /** A player's client asks for a crossing she is about to make: as {@link #handleCross}, but she is not pushed back when it is refused. */
+    public static void askedAhead(ServerPlayer player, long id, long expectedLink, Report report) {
+        asking = player;
+        try {
+            handleCross(player, id, expectedLink, false, report);
+        } finally {
+            asking = null;
+        }
+    }
+
     /**
      * A player's client saw her go through a window. {@code expectedLink} is where the window looked on her screen;
      * if it has turned since, or has only just turned, she is not taken. {@code carried} says whether her client
@@ -1161,11 +1174,16 @@ public final class WindowwayService {
         return inWindow(f, player, was);
     }
 
-    /** Her speed going in: as her client tells it, when that is a speed anyone can have, else as the server last saw it. */
+    /**
+     * Her speed going in: as her client tells it, when that is a speed anyone can have. With no word from her client (a
+     * connection held up just then, so the server makes the crossing itself) it is the last step her client made: the
+     * server's own idea of a player's speed is next to nothing, and she would drop to a standstill in the window.
+     */
     private static Vec3 speedOf(ServerPlayer player, Report r) {
         Vec3 v = r.vel();
         if (v != null && Double.isFinite(v.x) && Double.isFinite(v.y) && Double.isFinite(v.z) && v.length() <= FAST) return v;
-        return player.getDeltaMovement();
+        Vec3 step = player.getKnownMovement(), own = player.getDeltaMovement();
+        return step.lengthSqr() > own.lengthSqr() && step.length() <= FAST ? step : own;
     }
 
     /** How far from where the server would set her down her client may have set her, for the server to go by it. */
@@ -1276,7 +1294,7 @@ public final class WindowwayService {
         o.refusedAt = now;
         Vec3 c = o.frame.center();
         level.playSound(null, c.x, c.y, c.z, ModSounds.WINDOWWAY_REFUSE.get(), SoundSource.BLOCKS, 0.8f, 1f);
-        Net.toNear(level, c, 64, new Payloads.WindowwayRefuse(o.frame.id()));
+        Net.toNear(level, c, 64, new Payloads.WindowwayRefuse(o.frame.id(), -1, false));
     }
 
     /**
@@ -1450,11 +1468,16 @@ public final class WindowwayService {
      */
     private static void refused(ServerLevel level, Open o, ServerPlayer who, Vec3 was, boolean carried) {
         PortalFrame f = o.frame;
+        if (who != null && who == asking) {
+            // she is not at the window yet: only her client hears of it, and she is turned away if she goes on into it
+            if (hearsCrossings(who)) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(who, new Payloads.WindowwayRefuse(f.id(), who.getId(), true));
+            return;
+        }
         Vec3 c = f.center();
         long now = level.getGameTime();
         if (now - o.refusedAt >= 6 || who == null) {
             level.playSound(null, c.x, c.y, c.z, ModSounds.WINDOWWAY_REFUSE.get(), SoundSource.BLOCKS, 0.8f, 1f);
-            Net.toNear(level, c, 64, new Payloads.WindowwayRefuse(f.id()));
+            Net.toNear(level, c, 64, new Payloads.WindowwayRefuse(f.id(), who == null ? -1 : who.getId(), false));
         }
         if (who == null) return;
         o.refusedAt = now;

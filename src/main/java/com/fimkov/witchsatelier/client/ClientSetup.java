@@ -224,11 +224,16 @@ public final class ClientSetup {
             if (e.getLevel().isClientSide()) PenPoses.forget(e.getEntity().getId());
         });
         game.addListener(ClientKeys::onClientTick);
+        game.addListener(WindowwayClient::onClientTickPre);
         game.addListener(WindowwayClient::onClientTick);
+        game.addListener(WindowwayClient::onClone);
+        game.addListener(WindowwayClient::onScreenOpening);
+        game.addListener(WindowwayClient::onLevelUnload);
+        game.addListener(WindowwayClient::onLoggingOut);
         game.addListener(WindowwayClient::onFramePre);
         game.addListener(WindowwayClient::onRenderLevel);
         game.addListener(WindowwayClient::onGuiPre);
-        game.addListener(WindowwayClient::onFramePost);
+        game.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, WindowwayClient::onFramePost);
         game.addListener(WindowwayClient::onMovementInput);
         game.addListener(WindowwayClient::onScreenRender);
         modBus.addListener(WindowwayClient::registerShaders);

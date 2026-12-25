@@ -159,7 +159,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
 
     @Override
     public void windowwayRefuse(Payloads.WindowwayRefuse p) {
-        WindowwayClient.refused(p.id());
+        WindowwayClient.refused(p.id(), p.who(), p.quiet());
     }
 
     @Override
