@@ -43,6 +43,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -269,7 +270,7 @@ public final class LabyrinthLives extends SavedData {
             if (!done && loaded(lab, at, 2)) {
                 settle();
                 // a poor view: another place, if there is one, and the best of them in the end
-                if (best.how < 13 && !rooms.isEmpty() && ++tried < 4) {
+                if (best.how < 13 && !rooms.isEmpty() && ++tried < 6) {
                     at = null;
                     held = Long.MIN_VALUE / 2;
                     return false;
@@ -280,8 +281,10 @@ public final class LabyrinthLives extends SavedData {
                 held = now;
                 hold(lab, at, 3);
                 done = true;
+                WitchsAtelier.LOGGER.debug("Labyrinth {} {}: the first view reaches {} of 24, after {} places", cell.x(), cell.z(), best.how, tried + 1);
             }
-            return done && loaded(lab, at, 1);
+            // a chunk is there before what lives in it has been read, and until then nobody finds a pet that comes in
+            return done && loaded(lab, at, 1) && lab.areEntitiesLoaded(ChunkPos.asLong(at));
         }
 
         private record View(BlockPos at, ArchWall wall, float yaw, double how) {}
@@ -299,7 +302,7 @@ public final class LabyrinthLives extends SavedData {
             if (best == null) view(at, null, Vec3.atBottomCenterOf(at), 0, 180);
         }
 
-        /** How far one sees from there, at best, within so many degrees of that way: kept if it is farther than from all before. */
+        /** How far one sees into the light from there, at best, within so many degrees of that way: kept if it is farther than from all before. */
         private void view(BlockPos at, ArchWall wall, Vec3 feet, float yaw, int within) {
             Vec3 eye = feet.add(0, 1.62, 0);
             int n = within / 9;
@@ -307,7 +310,12 @@ public final class LabyrinthLives extends SavedData {
             for (int i = -n; i <= n; i++) for (float up : new float[]{0, -12}) {
                 Vec3 to = eye.add(Vec3.directionFromRotation(up, yaw + i * 9).scale(24));
                 var hit = lab.clip(new net.minecraft.world.level.ClipContext(eye, to, net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
-                far[i + n] += hit.getLocation().distanceTo(eye) / 2;
+                // what lies in the dark counts for little
+                double long_ = hit.getLocation().distanceTo(eye);
+                for (double d = 1; d < long_; d += 2) {
+                    BlockPos on = BlockPos.containing(eye.lerp(to, d / 24));
+                    far[i + n] += 0.15 + 0.85 * Math.min(1, Math.max(lab.getBrightness(LightLayer.SKY, on), lab.getBrightness(LightLayer.BLOCK, on)) / 9.0);
+                }
             }
             for (int i = -n; i <= n; i++) {
                 double sum = 0;
@@ -796,6 +804,7 @@ public final class LabyrinthLives extends SavedData {
         // the places where people fell and where the tame ones are get loaded, so that they come home too; not longer than some seconds
         Set<Long> fetch = new HashSet<>(l.fell);
         fetch.addAll(l.pets.values());
+        for (Traveller t : l.people.values()) if (t.inside != null) fetch.add(ChunkPos.asLong(BlockPos.containing(t.inside)));
         boolean there = true;
         for (long c : fetch) {
             BlockPos at = new ChunkPos(c).getMiddleBlockPosition(60);

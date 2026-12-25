@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.entity;
 
+import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.registry.ModSounds;
@@ -59,7 +60,7 @@ public final class StrangerRun {
     private int age, phaseAge, seen, still, struck = -100, turns;
     /** The tick she last saw him run, where he was then, and until when he looks back over his shoulder. */
     private int inSight, lookTill, looked = -100;
-    private Vec3 last, sightAt;
+    private Vec3 last, sightAt, sightNext;
     /** Where he will stand to draw: beside the arch, on the side away from her, so that she sees it grow. */
     private Vec3 stand;
     private double speed;
@@ -304,6 +305,11 @@ public final class StrangerRun {
         phase(Phase.RUN);
     }
 
+    /** For the tests, whose ticks fly by while a city is still being drawn up: his patience only begins now. */
+    public void debugPatience() {
+        age = phaseAge = 0;
+    }
+
     /** Whatever takes him away: the labyrinth he had ready is there for the next time, unless somebody is in it. */
     void over() {
         if (passage == null) LabyrinthLives.of(he.getServer()).release(ready);
@@ -391,9 +397,10 @@ public final class StrangerRun {
         }
         // whoever has cut him off sees him turn on his heel for another wall
         double hers = p.position().distanceTo(goal.before(1.5));
-        if (left > 7 && turns < 3 && phaseAge % 10 == 0 && hers < left - 3 && hers < 9) {
+        if (left > 7 && turns < 3 && phaseAge % 10 == 0 && hers < left - 3 && hers < 9 && clear(level, p, p.getEyePosition(), goal.before(1.5).add(0, 1.4, 0))) {
             ArchWall other = wall(level, he, p);
             if (other != null) {
+                WitchsAtelier.LOGGER.debug("The Stranger is cut off, {} from his wall and she {}: he turns to another", left, hers);
                 goal = other;
                 stand = null;
                 turns++;
@@ -403,7 +410,11 @@ public final class StrangerRun {
         }
         if (age % 3 == 0 && clear(level, he, he.getEyePosition(), p.getEyePosition())) {
             inSight = age;
-            sightAt = he.position();
+            // not the last place, at the very edge, but one a few steps before it, where he is seen well
+            if (sightNext == null || he.position().distanceTo(sightNext) > 1.6) {
+                sightAt = sightNext;
+                sightNext = he.position();
+            }
         }
         boolean sight = age - inSight < 4;
         // ahead by what can nearly be made good: the nearer she comes, the faster he is, and he idles when she falls back
@@ -537,6 +548,7 @@ public final class StrangerRun {
 
     /** He is not there any more: at once if nobody sees it, else with a turn in his cloak. */
     private void vanish(ServerLevel level) {
+        WitchsAtelier.LOGGER.debug("The Stranger is gone from {} after {} ticks of it, at {}, sight lost {} ago, still for {}", he.runPhase(), phaseAge, he.position(), age - inSight, still);
         he.getNavigation().stop();
         if (StrangerSpawner.unseen(level, he.position(), level.players())) {
             he.discard();

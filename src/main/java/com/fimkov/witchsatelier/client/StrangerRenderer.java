@@ -285,6 +285,8 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
         @Override
         public void setupAnim(StrangerEntity e, float limbSwing, float amount, float age, float yaw, float pitch) {
+            // the base model does not set these back
+            body.x = body.yRot = body.zRot = 0;
             super.setupAnim(e, limbSwing, amount, age, yaw, pitch);
             float partial = age - e.tickCount;
             amount = Mth.clamp(amount, 0, 1);
@@ -401,8 +403,10 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
                         // a crouch before he is off, then leaning far into it, the lean itself coming in with a swing
                         dip = 2.6f * hump(t, 0, 9);
                         bow += 0.14f * hump(t, 0, 7) + 0.2f * run * spring((t - 4) / 20);
-                        // the hand on the brim while he looks back
-                        aimAt(rightArm, -6.5f, -5.5f, -1.5f, 0.92f * smooth(Math.abs(over)));
+                        // the arms kept low while he looks back, or the shoulder would hide the eye
+                        float low = smooth(Math.abs(over));
+                        rightArm.xRot *= 1 - 0.6f * low;
+                        leftArm.xRot *= 1 - 0.6f * low;
                     }
                     case WAIT -> {
                         bow += 0.12f * (1 - spring(t / 18)) + 0.035f * Mth.sin(age * 0.16f) * (1 - smooth(t / 90));
@@ -444,7 +448,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             }
 
             hipBow(bow);
-            if (Math.abs(over) > 0.002f) twist(over * 0.9f, over * 1.45f);
+            if (Math.abs(over) > 0.002f) twist(over * 0.65f, over * 1.6f);
             lowerBy(lower + dip);
             legs(fwd, cross);
 

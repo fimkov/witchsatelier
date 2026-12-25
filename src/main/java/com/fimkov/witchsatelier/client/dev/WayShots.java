@@ -109,7 +109,7 @@ final class WayShots {
             BlockPos at = B.offset(x, y, z);
             if (l.getBlockState(at).is(Blocks.JIGSAW)) l.setBlock(at, y == 0 ? Blocks.DIRT_PATH.defaultBlockState() : Blocks.AIR.defaultBlockState(), 2);
         }
-        for (int[] q : new int[][]{{-18, 7}, {-8, 11}, {3, 7}, {16, 11}, {22, -8}, {8, -13}, {2, -20}}) {
+        for (int[] q : new int[][]{{-18, 7}, {-8, 11}, {-2, 11}, {16, 11}, {22, -8}, {8, -13}, {2, -20}}) {
             fill(l, q[0], 1, q[1], q[0], 2, q[1], Blocks.SPRUCE_FENCE);
             l.setBlock(B.offset(q[0], 3, q[1]), Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, false), 3);
         }
@@ -135,7 +135,7 @@ final class WayShots {
         if (t == 1) {
             for (var e : l.getEntitiesOfClass(StrangerEntity.class, new AABB(B).inflate(60))) e.discard();
             StrangerEntity s = ModEntities.STRANGER.get().create(l);
-            s.moveTo(B.getX() + 1.5, G, B.getZ() + 8.6, 90, 0);
+            s.moveTo(B.getX() - 1.5, G, B.getZ() + 8.6, 90, 0);
             s.setYHeadRot(90);
             s.setYBodyRot(90);
             s.debugSeat(StrangerEntity.STANDING, true);
@@ -207,12 +207,9 @@ final class WayShots {
         StrangerEntity s = he;
         if (now.name().endsWith("side")) {
             if (t < 1 || s == null) return;
-            // beside him over open ground, and at last by the wall
+            // beside him over open ground
             Vec3 at = s.isAlive() || trail.isEmpty() ? s.position() : trail.get(trail.size() - 1);
-            int cut = at.x > B.getX() + 13 ? 2 : 1;
-            Vec3 eye = cut == 2 ? new Vec3(B.getX() + 16.4, G + 1.9, B.getZ() - 2.6) : at.add(0.5, 1.3, -4.6);
-            fly(p, eye, cut == 2 && !s.isAlive() ? NEAR.foot().add(0, 1.4, 0) : at.add(0, 1.2, 0), t < 3 || cut != inAt ? 1 : 0.22);
-            inAt = cut;
+            fly(p, at.x > B.getX() + 13 ? at.add(-4.5, 1.3, 1.5) : at.add(0.5, 1.3, -4.6), at.add(0, 1.2, 0), t < 3 ? 1 : 0.22);
             return;
         }
         if (now.name().endsWith("arch")) {
@@ -249,6 +246,8 @@ final class WayShots {
                 want = s.isAlive() || trail.size() > 1 ? trail.get(0) : WALL.before(0.2);
                 Vec3 far = trail.size() > 4 ? trail.get(4) : s.isAlive() ? s.position() : WALL.foot();
                 look = far.add(0, 1.55, 0);
+                // he goes in first, she a breath behind him
+                if (s.isAlive() && p.position().distanceTo(WALL.foot()) < 5) want = null;
             }
         } else if (lab && t < 1000) {
             int k = t - inAt;

@@ -341,7 +341,7 @@ public final class PassageClient {
         var how = mc.getEntityRenderDispatcher().getRenderer(e);
         // it is the light of the arch that falls on his back
         BlockPos before = BlockPos.containing(a.foot.add(dir(a, 0, 1, 0.5)));
-        int light = LightTexture.pack(Math.max(11, mc.level.getBrightness(LightLayer.BLOCK, before)), mc.level.getBrightness(LightLayer.SKY, before));
+        int light = LightTexture.pack(Math.max(6, mc.level.getBrightness(LightLayer.BLOCK, before)), mc.level.getBrightness(LightLayer.SKY, before));
         float yaw = Mth.rotLerp(partial, e.yRotO, e.getYRot());
         PoseStack to = new PoseStack();
         to.translate(at.x - cam.x, at.y - cam.y, at.z - cam.z);

@@ -252,6 +252,7 @@ public final class LabyrinthWayGameTests {
     /** The tests' ticks are hundreds a second, and drawing up a city takes its time all the same. */
     private static boolean ready(StrangerEntity s) {
         if (s.run().ready()) return true;
+        if (s.runPhase() == StrangerRun.Phase.LOOK) s.run().debugPatience();
         slowly(30);
         return false;
     }
@@ -356,7 +357,8 @@ public final class LabyrinthWayGameTests {
     private static void without(GameTestHelper h, StrangerRun.Phase when, Gone how) {
         houses(h);
         ArchWall wall = new ArchWall(h.absolutePos(new BlockPos(22, 1, 25)), Direction.SOUTH);
-        ServerPlayer p = player(h, h.absoluteVec(new Vec3(8.5, 1, 33.5)));
+        // far enough from him not to be shooed, near enough to his wall not to fall behind
+        ServerPlayer p = player(h, h.absoluteVec(new Vec3(11.5, 1, 31.5)));
         List<BlockState> before = all(h);
         StrangerEntity s = stands(h, p, new Vec3(16.5, 1, 40.5), wall);
         Cell[] cell = {null};
@@ -646,10 +648,11 @@ public final class LabyrinthWayGameTests {
         Visit v = new Visit(h, 3);
         ServerPlayer p = v.people.get(0), away = v.people.get(1), dead = v.people.get(2);
         ServerPlayer[] back = {null};
+        Entity[] sat = {null, null};
         h.startSequence().thenWaitUntil(v::opens).thenExecuteFor(70, () -> { for (ServerPlayer one : v.people) if (!inside(one)) v.walk(one); }).thenExecute(() -> {
             for (ServerPlayer one : v.people) if (!inside(one)) h.fail("not all are in");
-            sits(h, away);
-            sits(h, dead);
+            sat[0] = sits(h, away);
+            sat[1] = sits(h, dead);
             out(h, away);
             dead.setInvulnerable(false);
             dead.die(lab(h).damageSources().generic());
@@ -664,18 +667,20 @@ public final class LabyrinthWayGameTests {
             ServerPlayer woke = server(h).getPlayerList().respawn(dead, false, Entity.RemovalReason.KILLED);
             if (inside(woke)) h.fail("she came to in a labyrinth that is over");
         }).thenWaitUntil(() -> { home(h, v, away); home(h, v, dead); }).thenIdle(10).thenExecute(() -> {
-            if (dogs(h, away) != 1 || dogs(h, dead) != 1) h.fail("their dogs, told to sit, were left in there: " + dogs(h, away) + " " + dogs(h, dead));
+            if (dogs(h, away) != 1 || dogs(h, dead) != 1) h.fail("their dogs, told to sit, were left in there: " + dogs(h, away) + " " + dogs(h, dead) + ", " + sat[0].getRemovalReason() + " " + sat[1].getRemovalReason() + " at " + sat[0].position());
             if (lives(h).awaited(away.getUUID()) || lives(h).awaited(dead.getUUID())) h.fail("they are home, and still awaited");
         }).thenExecute(v::done).thenSucceed();
     }
 
     /** A dog of hers that sits where she is. */
-    private static void sits(GameTestHelper h, ServerPlayer whose) {
+    private static Entity sits(GameTestHelper h, ServerPlayer whose) {
         var wolf = EntityType.WOLF.create(whose.serverLevel());
         wolf.tame(whose);
         wolf.setOrderedToSit(true);
         wolf.setPos(whose.position());
         whose.serverLevel().addFreshEntity(wolf);
+        if (!whose.serverLevel().areEntitiesLoaded(wolf.chunkPosition().toLong())) WitchsAtelier.LOGGER.info("[trace] a dog sits where the entities are not read yet");
+        return wolf;
     }
 
     private static int dogs(GameTestHelper h, ServerPlayer whose) {
