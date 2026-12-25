@@ -201,14 +201,15 @@ final class DragonMind {
             if (first) {
                 dragon.mood(health < 0.35f ? Mood.HURT : Mood.HUNTING);
                 feigned = false;
-                if (now - roared > 1600 && prey.at.distanceTo(dragon.position()) > 9 && !dragon.busy() && !way.leaping()) {
-                    roared = now;
-                    become(Plan.HUNT);
-                    dragon.gaze(prey.at);
-                    dragon.act(Act.ROAR);
-                    dragon.voice.say(DragonVoice.Call.ROAR, 1);
-                    return;
-                }
+            }
+            // whoever wakes its anger hears of it, even one who struck before being seen
+            if ((first || plan == Plan.HUNT) && now - roared > 1600 && prey.at.distanceTo(dragon.position()) > 9 && !dragon.busy() && !way.leaping()) {
+                roared = now;
+                become(Plan.HUNT);
+                dragon.gaze(prey.at);
+                dragon.act(Act.ROAR);
+                dragon.voice.say(DragonVoice.Call.ROAR, 1);
+                return;
             }
             boolean inDen = plan == Plan.PEEK && house.den != null && house.den.distanceTo(prey.at) < 5;
             if (first || off && prey == near || plan == Plan.LEAVE || plan == Plan.SEARCH || plan == Plan.FEIGN || plan == Plan.LOOK || plan == Plan.REST || plan == Plan.PATROL || plan == Plan.TO_BED || plan == Plan.PEEK && !inDen)

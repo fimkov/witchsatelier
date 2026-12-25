@@ -61,7 +61,7 @@ final class DragonMindShots {
         if (mc.player == null || v == null || d == null || t < 0 && eye != null) return;
         Vec3 prey = v.position().add(0, 1.2, 0), beast = d.position().add(0, 4, 0), off = prey.subtract(beast).multiply(1, 0, 1);
         off = off.length() < 1 ? new Vec3(0, 0, -1) : off.normalize();
-        Vec3 wantEye = prey.add(off.scale(11)).add(0, 15, 0), wantAim = prey.lerp(beast, 0.5);
+        Vec3 wantEye = prey.add(off.scale(10)).add(0, 18, 0), wantAim = prey.lerp(beast, 0.5);
         eye = eye == null ? wantEye : eye.lerp(wantEye, 0.05);
         aim = aim == null ? wantAim : aim.lerp(wantAim, 0.12);
         Vec3 to = aim.subtract(eye);
@@ -120,6 +120,9 @@ final class DragonMindShots {
                 chase("hunt", 520, l -> { city(l); prey(l, -7, 0, -7); dragon(l, -20.5, 0, -20.5); }, (l, t) -> {
                     double way = t * 0.22 % 56;
                     v.setPos(way < 14 ? -7 + way : way < 28 ? 7 : way < 42 ? 7 - (way - 28) : -7, G, way < 14 ? -7 : way < 28 ? way - 21 : way < 42 ? 7 : 7 - (way - 42));
+                    float to = way < 14 ? -90 : way < 28 ? 0 : way < 42 ? 90 : 180;
+                    v.setYRot(to);
+                    v.yBodyRot = v.yHeadRot = to;
                 }),
                 chase("perch", 420, l -> { city(l); box(l, 6, 1, 6, 8, 19, 8, Blocks.STONE_BRICKS); prey(l, 7.5, 19, 7.5); dragon(l, -7.5, 0, -7.5); }, (l, t) -> {
                     if (t % 30 == 5) strike(1);

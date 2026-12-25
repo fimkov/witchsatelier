@@ -83,7 +83,8 @@ public final class StrangerVisitGameTests {
         floor(h);
         // a path along a house wall; a flat roof beside it that must not tempt him
         for (int z = 1; z <= 8; z++) {
-            h.setBlock(4, 0, z, Blocks.DIRT_PATH);
+            // a wall two blocks off counts, so the path keeps that far from whatever stands beyond the plot
+            if (z >= 3 && z <= 7) h.setBlock(4, 0, z, Blocks.DIRT_PATH);
             for (int x = 6; x <= 8; x++) for (int y = 1; y <= 4; y++) h.setBlock(x, y, z, Blocks.STONE_BRICKS);
         }
         BoundingBox house = BoundingBox.fromCorners(h.absolutePos(new BlockPos(6, 0, 1)), h.absolutePos(new BlockPos(8, 5, 8)));
@@ -102,7 +103,7 @@ public final class StrangerVisitGameTests {
         int left = s.getDespawnDelay();
         h.getLevel().setDayTime(time);
         if (left <= 0 || left > 400) h.fail("at dawn he should get up and go, leaves in " + left);
-        if (s.stallYaw() != net.minecraft.core.Direction.WEST.toYRot()) h.fail("his back should be to the wall, faces " + s.stallYaw());
+        if (s.stallYaw() != net.minecraft.core.Direction.WEST.toYRot()) h.fail("his back should be to the wall, faces " + s.stallYaw() + " at " + h.relativePos(at));
         gone(h);
         h.succeed();
     }
