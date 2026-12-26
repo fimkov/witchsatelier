@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.gametest;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.entity.BrushbuddyEntity;
+import com.fimkov.witchsatelier.entity.DragonProbe;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
 import com.fimkov.witchsatelier.entity.StrangerRun;
@@ -499,6 +500,55 @@ public final class LabyrinthWayGameTests {
             stands.setPos(v.wall.before(stands.position().distanceTo(v.wall.foot()) > 0.8 ? 0.31 : 1));
             if (inside(stands)) h.fail("a passage that is shut let her in");
         }).thenExecute(v::done).thenSucceed();
+    }
+
+    /** High up in the most open air of a column of the city, whose edges go up into the rock. */
+    private static double over(LabyrinthPlan plan, double x, double z) {
+        int best = 0, top = 0, run = 0;
+        for (int y = 40; y < 125; y++) {
+            boolean free = true;
+            for (int a = -3; a <= 3; a++) for (int b = -1; b <= 1; b++) free &= plan.at((int) x + a, y, (int) z + b) == com.fimkov.witchsatelier.world.labyrinth.CityBlocks.AIR;
+            run = free ? run + 1 : 0;
+            if (run > best) { best = run; top = y; }
+        }
+        return top - 3;
+    }
+
+    /** Its city is larger than what is awake about one witch: it wakes, and comes under her wherever over it she hangs. */
+    @GameTest(template = TOWN, batch = "labyrinth_way_flies", timeoutTicks = 24000, skyAccess = true)
+    public static void theDragonComesUnderWhoeverFliesOverTheCity(GameTestHelper h) {
+        Visit v = new Visit(h, 1);
+        ServerPlayer p = v.people.get(0);
+        int[] t = {0}, leg = {0}, still = {0}, worst = {0};
+        Vec3[] was = {Vec3.ZERO};
+        double[][] at = {{40, 40}, {245, 60}, {235, 240}, {50, 235}, {144, 90}};
+        StringBuilder out = new StringBuilder();
+        h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(p); if (!inside(p)) h.fail("not in yet"); })
+                .thenWaitUntil(() -> { if (v.life().dragon() == null || !(lab(h).getEntity(v.life().dragon()) instanceof LabyrinthDragonEntity)) h.fail("no dragon yet"); })
+                .thenWaitUntil(() -> {
+                    Vec3 up = Vec3.atLowerCornerOf(v.ready.cell.corner()).add(at[leg[0]][0], over(Labyrinths.plan(lab(h), v.ready.cell), at[leg[0]][0], at[leg[0]][1]), at[leg[0]][1]);
+                    p.setPos(up.add(Math.sin(t[0] * 0.05) * 2, 0, 0));
+                    lab(h).getChunkSource().move(p);
+                    p.setOnGround(false);
+                    t[0]++;
+                    if (!(lab(h).getEntity(v.life().dragon()) instanceof LabyrinthDragonEntity d)) {
+                        // what is read from the disk takes its own time, however fast the test runs
+                        slowly(20);
+                        h.fail("it is not there to know of her after " + t[0]);
+                        return;
+                    }
+                    double off = Math.hypot(d.getX() - p.getX(), d.getZ() - p.getZ());
+                    still[0] = d.position().distanceTo(was[0]) > 3 || off < 24 ? 0 : still[0] + 1;
+                    if (still[0] == 0) was[0] = d.position();
+                    worst[0] = Math.max(worst[0], still[0]);
+                    if (off > 22) h.fail("leg " + leg[0] + ", " + t[0] + " ticks: " + Math.round(off) + " off, " + DragonProbe.plan(d) + " " + d.act() + " at " + d.position().subtract(Vec3.atLowerCornerOf(v.ready.cell.corner())) + ", still for " + still[0]);
+                    out.append(t[0]).append(' ');
+                    t[0] = 0;
+                    if (++leg[0] < at.length) h.fail("on to the next");
+                }).thenExecute(() -> {
+                    WitchsAtelier.LOGGER.info("[dragon] under her over five corners of the city after {}ticks; it never stood longer than {}", out, worst[0]);
+                    if (worst[0] > 260) h.fail("it stood about for " + worst[0] + " ticks");
+                }).thenExecute(v::done).thenSucceed();
     }
 
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)

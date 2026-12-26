@@ -91,7 +91,9 @@ final class DragonMind {
     /** Where it looks for a place to wait for them; and until when it keeps to the one it has. */
     private Vec3 scan;
     private long keepUntil;
+    /** How often it has set out for them in vain, and where from. */
     private int lost;
+    private Vec3 from = Vec3.ZERO;
 
     private DragonHouse.Opening opening;
     private int roofs, claws;
@@ -169,6 +171,7 @@ final class DragonMind {
         idle = barred = 0;
         lookRound = scan = null;
         keepUntil = lost = 0;
+        from = Vec3.ZERO;
         way.hold(null);
     }
 
@@ -755,9 +758,11 @@ final class DragonMind {
         double far = flat(ahead, pos);
         boolean leg = far > LEG;
         if (scan == null && (to == null || now > keepUntil || way.spent() || !leg && flat(ahead, to) > 13)) {
-            // a leg that came to nothing is tried again to one side
+            // a leg that came to nothing is tried again to one side, then farther round, until it gets on
+            if (flat(pos, from) > 8 || !leg && !way.spent()) { lost = 0; from = pos; }
+            else lost = lost >= 9 ? 0 : lost + 1;
             Vec3 way = ahead.subtract(pos).multiply(1, 0, 1);
-            if (leg) way = way.normalize().scale(LEG - 8).yRot(lost == 0 ? 0 : (lost % 2 == 0 ? 1 : -1) * 0.45f * ((lost + 1) / 2));
+            if (leg) way = way.normalize().scale(lost > 5 ? LEG / 2 : LEG - 8).yRot(lost == 0 ? 0 : (lost % 2 == 0 ? 1 : -1) * 0.45f * ((lost + 1) / 2));
             Vec3 about = dragon.inside(pos.add(way));
             double ground = ground(new Vec3(about.x, Math.max(q.at.y, pos.y) + 1, about.z));
             scan = new Vec3(about.x, leg ? ground : Mth.clamp(q.at.y - 11, ground, ground + 16), about.z);
@@ -769,8 +774,11 @@ final class DragonMind {
                 scan = null;
                 keepUntil = now + (leg ? 130 : 60 + random().nextInt(40));
                 spots.removeIf(s -> !dragon.within(s) || s.y > q.at.y - 1);
-                if (way.spent() || spots.isEmpty()) lost = lost >= 5 ? 0 : lost + 1;
-                else if (leg) lost = 0;
+                // up on a height that no way leads down from: it has wings
+                if (lost > 1 && dragon.onGround()) {
+                    spots.sort(Comparator.comparingDouble(s -> flat(s, round)));
+                    for (Vec3 s : spots) if (s.y < pos.y - 6 && flat(s, pos) > 9 && way.pounce(s, null)) { to = s; lost = 0; return; }
+                }
                 // high enough to have them in one leap, and near where they will be
                 Vec3 best = leg ? spots.stream().min(Comparator.comparingDouble(s -> flat(s, round) + 0.5 * Math.abs(s.y - pos.y))).orElse(null)
                         : spots.stream().min(Comparator.comparingDouble(s -> flat(s, round) + 1.1 * Math.max(0, q.at.y - s.y - 16) + Math.max(0, 6 - q.at.y + s.y) + 0.25 * flat(s, pos))).orElse(null);

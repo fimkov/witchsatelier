@@ -28,7 +28,7 @@ final class LabyrinthShots {
 
     private interface Pick { View of(LabyrinthPlan p); }
 
-    private static LabyrinthDragonEntity dragon;
+    static LabyrinthDragonEntity dragon;
     private static List<Vec3> path = List.of(), looks = List.of();
 
     private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
@@ -75,7 +75,7 @@ final class LabyrinthShots {
         return out;
     }
 
-    private static Vec3 at(Spot s) {
+    static Vec3 at(Spot s) {
         return new Vec3(s.x() + 0.5, s.y(), s.z() + 0.5);
     }
 
@@ -176,7 +176,7 @@ final class LabyrinthShots {
         return best == null ? new View(new Vec3(144, 90, 144), to) : best;
     }
 
-    private static boolean sees(LabyrinthPlan p, Vec3 eye, Vec3 to, double short_) {
+    static boolean sees(LabyrinthPlan p, Vec3 eye, Vec3 to, double short_) {
         double d = eye.distanceTo(to);
         for (double q = 0; q < d - short_; q += 0.3) {
             Vec3 v = eye.lerp(to, q / d);
@@ -236,7 +236,7 @@ final class LabyrinthShots {
         }, Vec3.ZERO, 0, 0, false));
     }
 
-    private static void wake(ServerLevel lab, LabyrinthPlan plan, Vec3 corner) {
+    static void wake(ServerLevel lab, LabyrinthPlan plan, Vec3 corner) {
         lab.setChunkForced((int) (corner.x + plan.bed.x()) >> 4, (int) (corner.z + plan.bed.z()) >> 4, true);
         dragon = ModEntities.LABYRINTH_DRAGON.get().create(lab);
         Vec3 bed = corner.add(at(plan.bed));
@@ -250,7 +250,7 @@ final class LabyrinthShots {
     }
 
     /** The camera's player is put there; the shot itself would put her back into the overworld, so this comes a tick later. */
-    private static void place(ServerLevel l, ServerLevel lab, Vec3 eye, Vec3 to) {
+    static void place(ServerLevel l, ServerLevel lab, Vec3 eye, Vec3 to) {
         Vec3 d = to.subtract(eye);
         float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitch = (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
         Minecraft mc = Minecraft.getInstance();
@@ -266,7 +266,7 @@ final class LabyrinthShots {
         VisualCheck.later(l, 60, go);
     }
 
-    private static void clear(ServerLevel lab) {
+    static void clear(ServerLevel lab) {
         List<net.minecraft.world.entity.Entity> gone = new ArrayList<>();
         for (var e : lab.getAllEntities()) if (e instanceof LabyrinthDragonEntity || e instanceof net.minecraft.world.entity.npc.Villager) gone.add(e);
         gone.forEach(net.minecraft.world.entity.Entity::discard);
@@ -326,12 +326,12 @@ final class LabyrinthShots {
         return round;
     }
 
-    private static Vec3 along(List<Vec3> way, double s) {
+    static Vec3 along(List<Vec3> way, double s) {
         int i = Mth.clamp((int) s, 0, way.size() - 2);
         return way.get(i).lerp(way.get(i + 1), Mth.clamp(s - i, 0, 1));
     }
 
-    private static void whole(ServerLevel lab, Cell c) {
+    static void whole(ServerLevel lab, Cell c) {
         for (int x = 0; x < LabyrinthPlan.CHUNKS; x++) for (int z = 0; z < LabyrinthPlan.CHUNKS; z++) lab.setChunkForced((c.corner().getX() >> 4) + x, (c.corner().getZ() >> 4) + z, true);
     }
 
