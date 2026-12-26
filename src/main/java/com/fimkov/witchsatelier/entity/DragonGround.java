@@ -113,6 +113,11 @@ final class DragonGround {
         return body[i] = all;
     }
 
+    /** The same with a block to spare on every side, for a body that flies. */
+    long wide(int x, int z) {
+        return under(x - 1, z - 1) | under(x + 1, z - 1) | under(x - 1, z + 1) | under(x + 1, z + 1);
+    }
+
     boolean hot(int x, int z) {
         column(x, z);
         return hot[x * SIZE + z];

@@ -71,7 +71,11 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         SETTLE(110, 0), SLEEP(0, 0), WAKE(80, 0),
         DIE(130, 0),
         /** At the top of a leap: neck and claws drawn back, then thrown at whoever flies there. */
-        SNATCH(32, 12);
+        SNATCH(32, 12),
+        /** Low on its legs with wings raised, then two heavy beats: about to fly. */
+        RISE(36, 0),
+        /** Borne by its wings; and shooting down at someone with these half shut. */
+        FLY(0, 0), DIVE(0, 0);
 
         /** Length in ticks, 0 for one that lasts; and the tick its blow falls. */
         public final int ticks, hit;

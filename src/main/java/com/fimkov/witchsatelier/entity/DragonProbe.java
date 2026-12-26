@@ -48,6 +48,42 @@ public final class DragonProbe {
         return DragonBreak.blow((ServerLevel) d.level(), d, at, reach, DragonBreak.MOST, -4096, lured);
     }
 
+    /** Whether its wings bear it, for how many ticks now, how long it was at the most, how often it dived; and whether it must rest from it. */
+    public static boolean flying(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.flying();
+    }
+
+    public static int aloft(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.aloft();
+    }
+
+    public static int longest(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.longest;
+    }
+
+    public static int dives(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.dives;
+    }
+
+    public static boolean winded(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.winded();
+    }
+
+    /** Whether it sets out to fly that way now. */
+    public static boolean launch(LabyrinthDragonEntity d, Vec3 to) {
+        return d.mind.way.wings.launch(to);
+    }
+
+    /** It does not try leaps first. */
+    public static void eager(LabyrinthDragonEntity d) {
+        d.mind.eager = true;
+    }
+
+    /** As if it had flown just now, and must rest for so long. */
+    public static void tire(LabyrinthDragonEntity d, int ticks) {
+        d.mind.way.wings.tire(ticks);
+    }
+
     public static boolean stiff(LabyrinthDragonEntity d) {
         return d.stiff();
     }

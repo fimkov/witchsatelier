@@ -88,6 +88,12 @@ final class DragonMind {
 
     /** When it last had someone in the air before it, when it may leap at them again, and when it last cried out at one. */
     private long skyAt = -10000, vaultAt, cried = -10000;
+    /** Since when that one has been up there, how many leaps at them it has made, and when it next thinks of flying. */
+    private long upSince;
+    private int vaults;
+    private long soarAt;
+    /** Flies rather than leaps, for the tests. */
+    boolean eager;
     /** Where it looks for a place to wait for them; and until when it keeps to the one it has. */
     private Vec3 scan;
     private long keepUntil;
@@ -149,15 +155,23 @@ final class DragonMind {
             // it comes round to them while it still roars
             if (dragon.act() == Act.ROAR && prey != null && prey.aloft) way.turn(prey.at, 3.5f);
             since++;
-            if (!way.leaping() && !blows.striking() && !dragon.busy() && !dragon.asleep()) carryOn();
+            if (!way.leaping() && !way.falling() && !blows.striking() && !dragon.busy() && !dragon.asleep()) carryOn();
         }
-        long took = System.nanoTime() - began;
+        took(System.nanoTime() - began, was);
+        ticks++;
+    }
+
+    /** So long it has thought in this tick, or flown. */
+    void took(long took, Plan was) {
         nanos += took;
         if (took > nanosMost) {
             nanosMost = took;
             dearest = was + (plan == was ? " " : ">" + plan + " ") + dragon.act();
         }
-        ticks++;
+    }
+
+    void flew(long took) {
+        took(took, plan);
     }
 
     private void become(Plan p) {
@@ -720,6 +734,7 @@ final class DragonMind {
         dragon.gaze(q.at);
         if (plan != Plan.SKY) become(Plan.SKY);
         boolean fresh = now - skyAt > 160;
+        if (fresh) { upSince = now; vaults = 0; }
         skyAt = now;
         if (!fresh || now - cried < 200 || q.at.distanceTo(dragon.position()) < 9) return;
         // it stands and roars; soon after one roar it cries out as it runs
@@ -745,12 +760,19 @@ final class DragonMind {
         double flat = flat(q.at, pos), up = q.at.y - pos.y;
         if (blows.rest <= 0 && dragon.onGround()) {
             if (flat < 10 && up < 9.5 && choseBlow(q)) return;
-            if (now >= vaultAt && way.vault(q)) {
+            if (!eager && now >= vaultAt && way.vault(q)) {
                 vaultAt = now + 90 + random().nextInt(50);
+                vaults++;
                 dragon.voice.say(DragonVoice.Call.GROWL, 1);
                 dragon.sound(ModSounds.DRAGON_WINGS, 3, 0.75f);
                 return;
             }
+        }
+        if (now >= soarAt && dragon.onGround()) {
+            soarAt = now + 12;
+            // on foot and by leaps first: it is heavy, and flies only after whom it cannot have so
+            boolean past = flat > 40 || up > 26, vain = vaults > 2 || lost > 1 || way.spent();
+            if (now - upSince > (past || eager ? 60 : vain ? 110 : 280) && way.wings.launch(q.at)) { vaults = 0; to = null; scan = null; return; }
         }
         // where they are flying to, as far on as it takes to get there; and across the city one leg at a time
         Vec3 run = q.speed.multiply(1, 0, 1).scale(Math.min(70, flat / 0.4)), ahead = q.at.add(run.length() > 60 ? run.normalize().scale(60) : run);
@@ -1194,11 +1216,13 @@ final class DragonMind {
         tag.putBoolean("Careful", careful);
         tag.putInt("Withdrawn", withdrawn);
         tag.putInt("Woken", woken);
+        way.wings.save(tag);
     }
 
     void load(CompoundTag tag) {
         careful = tag.getBoolean("Careful");
         withdrawn = tag.getInt("Withdrawn");
         woken = tag.getInt("Woken");
+        way.wings.load(tag);
     }
 }

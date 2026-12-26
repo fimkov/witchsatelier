@@ -23,6 +23,7 @@ final class DragonWay {
     private static final double DRAUGHT = DragonGround.DRAUGHT - 0.15;
 
     private final LabyrinthDragonEntity dragon;
+    final DragonWings wings;
     private final DragonGround ground = new DragonGround();
     private DragonGround scout, field;
     private Spots spots;
@@ -64,9 +65,10 @@ final class DragonWay {
 
     DragonWay(LabyrinthDragonEntity dragon) {
         this.dragon = dragon;
+        wings = new DragonWings(dragon);
     }
 
-    /** One flight: up until it clears {@code over}, across, and down. */
+    /** One leap: up until it clears {@code over}, across, and down. */
     private static final class Leap {
         final Vec3 from, to;
         final double rise, vy, whole, start, stop;
@@ -202,11 +204,16 @@ final class DragonWay {
     }
 
     boolean flying() {
-        return leap != null;
+        return leap != null || wings.flying();
     }
 
     boolean leaping() {
-        return leap != null || gathering != null;
+        return leap != null || gathering != null || wings.active();
+    }
+
+    /** On its way down with nothing under it: it minds nothing else until it stands. */
+    boolean falling() {
+        return !dragon.onGround() && fellFrom - dragon.getY() > 2.5;
     }
 
     boolean going() {
@@ -417,7 +424,7 @@ final class DragonWay {
         dragon.act(Act.CROUCH);
     }
 
-    private double slowed() {
+    double slowed() {
         // bonds and cold slow it, but never hold the whole of it
         double now = dragon.getAttributeValue(Attributes.MOVEMENT_SPEED), own = dragon.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
         return own <= 0 ? 0 : Math.max(0.3, now / own);
@@ -443,6 +450,12 @@ final class DragonWay {
     void travel() {
         if (dragon.isDeadOrDying()) { leap = null; gathering = null; }
         if (leap != null) { fly(); return; }
+        if (wings.active()) {
+            long began = System.nanoTime();
+            wings.tick();
+            dragon.mind.flew(System.nanoTime() - began);
+            return;
+        }
         if (gathering != null && dragon.act() != Act.CROUCH) {
             // the crouch ran its length; anything else has thrown it off
             DragonSearch.Step to = gathering;
@@ -499,13 +512,14 @@ final class DragonWay {
 
         if (dragon.onGround() || Double.isNaN(fellFrom)) { fall = 0; fellFrom = dragon.getY(); }
         fellFrom = Math.max(fellFrom, dragon.getY());
-        fall = afloat ? Mth.lerp(0.3, fall, Mth.clamp((deep - DRAUGHT) * 0.25, -0.2, 0.3)) : Math.max(dragon.act() == Act.GLIDE ? -0.42 : -1, fall - 0.08);
+        fall = afloat ? Mth.lerp(0.3, fall, Mth.clamp((deep - DRAUGHT) * 0.25, -0.2, 0.3)) : Math.max(dragon.act() == Act.GLIDE ? -0.42 : dragon.stiff() ? -1.6 : -1, fall - 0.08);
         dragon.setDeltaMovement(dir.x * speed, fall, dir.z * speed);
         dragon.move(MoverType.SELF, dragon.getDeltaMovement());
         if (afloat) dragon.setOnGround(true);
         double fell = fellFrom - dragon.getY();
         if (dragon.onGround()) {
             if (fell > 2.5 && free) { dragon.act(Act.LAND); landed(null); }
+            else if (fell > 6 && (dragon.stiff() || dragon.asleep() || dragon.act() == Act.STAGGER || dragon.isDeadOrDying())) crashed(fell);
             else if (dragon.act() == Act.GLIDE || dragon.act() == Act.LEAP) dragon.act(Act.NONE);
             dragon.setDeltaMovement(dragon.getDeltaMovement().multiply(1, 0, 1));
         } else if (fell > 3.5 && free) dragon.act(Act.GLIDE);
@@ -554,6 +568,20 @@ final class DragonWay {
             }
             dragon.setDeltaMovement(Vec3.ZERO);
         }
+    }
+
+    /** Stone, asleep or dead it cannot break its fall. */
+    private void crashed(double fell) {
+        landed(dragon.position().add(0, fell, 0));
+        if (dragon.isAlive()) dragon.hurt(dragon.damageSources().fall(), (float) Math.min(30, fell));
+    }
+
+    /** Back on its feet from a flight begun there. */
+    void down(Vec3 from) {
+        fall = 0;
+        fellFrom = dragon.getY();
+        sinceSearch = 1000;
+        landed(from);
     }
 
     private void landed(Vec3 from) {

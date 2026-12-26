@@ -1,7 +1,9 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.client.fx.DustParticle;
 import com.fimkov.witchsatelier.registry.ModSounds;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.sounds.SoundSource;
 import com.fimkov.witchsatelier.client.model.DragonMesh;
 import com.fimkov.witchsatelier.client.model.DragonMotion;
@@ -107,7 +109,28 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
             tread(m.thuds[i]);
         }
         m.thudCount = 0;
+        if (m.washes > 0) wash(e);
+        m.washes = 0;
         return m;
+    }
+
+    /** A beat of its wings: heard, and near the ground the dust runs out from under it. */
+    private void wash(LabyrinthDragonEntity e) {
+        double x = e.getX(), y = e.getY(), z = e.getZ();
+        RandomSource r = level.random;
+        if (!e.isSilent()) level.playLocalSound(x, y + 5, z, ModSounds.DRAGON_WINGS.get(), SoundSource.HOSTILE, 1, 0.92f + 0.12f * r.nextFloat(), false);
+        for (int i = 0; i < 26; i++) {
+            float a = (i + r.nextFloat()) / 26 * Mth.TWO_PI, out = 2.5f + 3.5f * r.nextFloat();
+            double dx = Mth.sin(a), dz = Mth.cos(a), px = x + dx * out, pz = z + dz * out;
+            float ground = top(px, pz, y + 1);
+            double near = 1 - (y - ground) / 11;
+            if (near <= 0) continue;
+            BlockState s = level.getBlockState(at.set(px, ground - 0.2, pz));
+            if (s.isAir() || s.getRenderShape() == RenderShape.INVISIBLE) continue;
+            double push = (0.16 + 0.2 * r.nextFloat()) * near;
+            level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, s), true, px, ground + 0.1, pz, dx * push, 0.05 * near, dz * push);
+            if (i % 2 == 0) DustParticle.puff((ClientLevel) level, s, px, ground + 0.5, pz, dx * push * 1.4, 0.012, dz * push * 1.4, 1.1f + 0.9f * r.nextFloat(), (float) (0.32 * near), 34);
+        }
     }
 
     /** A foot comes down: the paw, and the ground under its weight. */

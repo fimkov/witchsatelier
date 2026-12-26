@@ -114,6 +114,8 @@ public final class DragonMotion {
     /** Thuds since the renderer last looked. */
     public final Thud[] thuds = new Thud[8];
     public int thudCount;
+    /** Wing beats down since the renderer last looked. */
+    public int washes;
 
     // the outcome: for each bone x, y and z axis and place, from the entity's own place --------------------------------
     public final float[] bones = new float[BONES * 12];
@@ -334,7 +336,7 @@ public final class DragonMotion {
         tail(0.04f);
         settling = false;
         for (int i = 0; i < 24; i++) step(0.04f, px, py, pz, yaw, onGround, gaze);
-        thudCount = 0;
+        thudCount = washes = 0;
         pose();
     }
 
@@ -401,7 +403,7 @@ public final class DragonMotion {
         headingVel += acc * dt;
         heading += headingVel * dt;
         turning += (headingVel - turning) * (1 - (float) Math.exp(-6 * dt));
-        boolean aloft = act == Act.LEAP || act == Act.GLIDE || act == Act.SNATCH;
+        boolean aloft = act == Act.LEAP || act == Act.GLIDE || act == Act.SNATCH || act == Act.FLY || act == Act.DIVE;
         grounded = !aloft && (onGround || act == Act.LAND || airborne < 0.5f && py - Math.max(backGround, foreGround) < 0.6f);
         airborne += ((grounded ? 0 : 1) - airborne) * (1 - (float) Math.exp(-14 * dt));
         float sx = (float) Math.sin(heading), cz = (float) Math.cos(heading), speed = (float) Math.sqrt(vx * vx + vz * vz), ahead = vx * sx + vz * cz;
@@ -413,12 +415,18 @@ public final class DragonMotion {
             float below = top(px, pz, py + 0.5f);
             if (below > -5000 && vy < -0.5f) landing = 1 - Math.clamp((py - below - 0.5f) / 4.5f, 0, 1);
             // it beats its wings to rise, and twice every so often to stay up
-            boolean must = act == Act.LEAP && actTime > 3 || vy > 1.2f || (seconds % 5.5f) < 1.7f || landing > 0.3f;
+            boolean fly = act == Act.FLY;
+            boolean must = fly ? vy > 0.8f || speed < 6 || landing > 0.2f || vy > -3.5f && (seconds % 7) < 4.4f : act == Act.LEAP && actTime > 3 || vy > 1.2f || (seconds % 5.5f) < 1.7f || landing > 0.3f;
             beating += ((must ? 1 : 0) - beating) * (1 - (float) Math.exp(-5 * dt));
-            beat += dt * (act == Act.LEAP ? 7.2f : 6.0f) * (0.15f + 0.85f * beating);
+            float was = beat;
+            // so broad a wing goes slowly; it hurries a little only where it must lift the whole of its weight
+            beat += dt * (act == Act.LEAP ? 7.2f : fly && (vy > 3 || speed < 6) ? 7.0f : fly ? 5.4f : 6.0f) * (0.15f + 0.85f * beating);
+            if (beating > 0.4f && Math.floor((was - 2.8f) / (Math.PI * 2)) != Math.floor((beat - 2.8f) / (Math.PI * 2))) washes++;
         } else {
-            beat = 1.2f;
+            // the second beat of its rising has its wings down: the next stroke goes up from there
+            beat = act == Act.RISE ? 4.4f : 1.2f;
             beating = 1;
+            if (act == Act.RISE && (actTime - dt * 20 < 14 && actTime >= 14 || actTime - dt * 20 < 28 && actTime >= 28)) washes++;
         }
         boolean asleep = act == Act.SLEEP || act == Act.SETTLE;
         float pace = act == Act.DIE ? Math.max(0, 1 - actTime / 90) * 2 : asleep ? 1.15f : (mood == Mood.CALM ? 1.6f : mood == Mood.WARY ? 1.9f : 2.7f) * (1 + run);

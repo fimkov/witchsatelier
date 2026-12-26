@@ -58,19 +58,19 @@ import java.util.function.IntConsumer;
 public final class DragonGameTests {
     private DragonGameTests() {}
 
-    private static final String TOWN = "dragon_town", BATCH = "labyrinth_dragon";
+    static final String TOWN = "dragon_town", BATCH = "labyrinth_dragon";
 
-    private static void box(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1, Block b) {
+    static void box(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1, Block b) {
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
             h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, z)), b.defaultBlockState(), 2);
     }
 
-    private static void ground(GameTestHelper h) {
+    static void ground(GameTestHelper h) {
         box(h, 0, 0, 0, 47, 0, 47, Blocks.STONE);
     }
 
     /** Nine flat-roofed houses of uneven height with streets of seven between them. */
-    private static void town(GameTestHelper h) {
+    static void town(GameTestHelper h) {
         ground(h);
         int[] high = {4, 9, 6, 11, 3, 8, 5, 12, 7};
         for (int i = 0; i < 9; i++) {
@@ -79,7 +79,7 @@ public final class DragonGameTests {
         }
     }
 
-    private static LabyrinthDragonEntity dragon(GameTestHelper h, double x, double y, double z, float yaw) {
+    static LabyrinthDragonEntity dragon(GameTestHelper h, double x, double y, double z, float yaw) {
         LabyrinthDragonEntity d = ModEntities.LABYRINTH_DRAGON.get().create(h.getLevel());
         Vec3 at = h.absoluteVec(new Vec3(x, y, z));
         d.moveTo(at.x, at.y, at.z, yaw, 0);
@@ -90,14 +90,14 @@ public final class DragonGameTests {
         return d;
     }
 
-    private static ServerPlayer witch(GameTestHelper h, double x, double y, double z) {
+    static ServerPlayer witch(GameTestHelper h, double x, double y, double z) {
         @SuppressWarnings("removal") ServerPlayer p = h.makeMockServerPlayerInLevel();
         p.setGameMode(GameType.SURVIVAL);
         put(h, p, x, y, z);
         return p;
     }
 
-    private static void put(GameTestHelper h, ServerPlayer p, double x, double y, double z) {
+    static void put(GameTestHelper h, ServerPlayer p, double x, double y, double z) {
         Vec3 at = h.absoluteVec(new Vec3(x, y, z));
         p.moveTo(at.x, at.y, at.z, 0, 0);
         p.setDeltaMovement(Vec3.ZERO);
@@ -107,17 +107,17 @@ public final class DragonGameTests {
         h.getLevel().gameEvent(by, what, h.absoluteVec(at));
     }
 
-    private static void shoot(LabyrinthDragonEntity d, ServerPlayer p, float amount) {
+    static void shoot(LabyrinthDragonEntity d, ServerPlayer p, float amount) {
         d.invulnerableTime = 0;
         d.hurt(d.damageSources().arrow(new Arrow(d.level(), p, new ItemStack(Items.ARROW), null), p), amount);
     }
 
-    private static void hit(LabyrinthDragonEntity d, ServerPlayer p, float amount) {
+    static void hit(LabyrinthDragonEntity d, ServerPlayer p, float amount) {
         d.invulnerableTime = 0;
         d.hurt(d.damageSources().playerAttack(p), amount);
     }
 
-    private static void end(GameTestHelper h, LabyrinthDragonEntity d, ServerPlayer... players) {
+    static void end(GameTestHelper h, LabyrinthDragonEntity d, ServerPlayer... players) {
         d.discard();
         for (ServerPlayer p : players) h.getLevel().getServer().getPlayerList().remove(p);
         h.succeed();
@@ -127,7 +127,7 @@ public final class DragonGameTests {
         return h.getLevel().clip(new ClipContext(a, b, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, e)).getType() == HitResult.Type.MISS;
     }
 
-    private static String tell(GameTestHelper h, LabyrinthDragonEntity d) {
+    static String tell(GameTestHelper h, LabyrinthDragonEntity d) {
         return DragonProbe.plan(d) + " " + d.mood() + " " + d.act() + " at " + h.relativeVec(d.position());
     }
 
@@ -900,12 +900,12 @@ public final class DragonGameTests {
     // ------------------------------------------------------------------------------------------------ whoever flies
 
     /** The test's players have no weight: what holds them up is played by where they are put. */
-    private static void at(GameTestHelper h, ServerPlayer p, double x, double y, double z, boolean onGround) {
+    static void at(GameTestHelper h, ServerPlayer p, double x, double y, double z, boolean onGround) {
         p.setPos(h.absoluteVec(new Vec3(x, y, z)));
         p.setOnGround(onGround);
     }
 
-    private static void shoes(ServerPlayer p) {
+    static void shoes(ServerPlayer p) {
         ItemStack boots = new ItemStack(Items.LEATHER_BOOTS);
         boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1).withPage(0,
                 new GlyphPages.Page(SoleSketches.neat().stream().map(f -> new GlyphPages.PageStroke(f, InkType.CONJURING)).toList())));
@@ -1067,9 +1067,11 @@ public final class DragonGameTests {
     }
 
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1300)
-    public static void itWaitsUnderAFlierItCannotReach(GameTestHelper h) {
+    public static void outOfBreathItWaitsUnderAFlierItCannotReach(GameTestHelper h) {
         town(h);
         LabyrinthDragonEntity d = dragon(h, 3.5, 1, 3.5, 0);
+        // while it must rest from flying: with its breath back it would be up there
+        DragonProbe.tire(d, 5000);
         ServerPlayer p = witch(h, 30.5, 46, 30.5);
         int[] t = {0}, hits = {0};
         double[] off = {0};
