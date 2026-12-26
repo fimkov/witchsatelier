@@ -54,8 +54,12 @@ void main() {
     vec3 to = depth >= 0.999999 ? normalize(place(uv, 0.999) - place(uv, 0.5)) * 300.0 : place(uv, depth);
     float dist = min(length(to), 300.0);
     vec3 ray = normalize(to);
+    // close before a window full of mist there is nothing but the mist, however near its plane is or whatever lies behind that
+    float whole = 0.0;
+    for (int i = 0; i < Balls; i++) if (dot(BallCut[i].xyz, BallCut[i].xyz) > 0.5 && length(Ball[i].xyz) < Ball[i].w && dot(to, BallCut[i].xyz) < BallCut[i].w + 0.03)
+        whole = max(whole, 1.0 - smoothstep(0.3, 0.7, -BallCut[i].w));
     // the hand, where a shader pack has drawn it into the picture
-    if (dist < 0.3) {
+    if (dist < (whole > 0.0 ? 0.07 : 0.3)) {
         // and every pack lights it anew in another world: where nothing else is seen the mist about it says how bright it is
         if (Hand > 0.0) {
             vec4 all = vec4(0.0);
@@ -135,7 +139,7 @@ void main() {
         float left = exp(-tau * 0.85 * BoxNear[i]);
         scene = mix(Colour * (0.86 + 0.28 * shade), scene, left);
     }
-    vec3 out_ = mist + through * scene;
+    vec3 out_ = mix(mist + through * scene, Colour * (0.97 + 0.05 * ray.y), whole);
     // the eye finds the steps of a slow gradient at once
     out_ += (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5) / 200.0;
     fragColor = vec4(out_, 1.0);

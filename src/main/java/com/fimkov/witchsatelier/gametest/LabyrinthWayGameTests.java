@@ -631,6 +631,20 @@ public final class LabyrinthWayGameTests {
         without(h, false, p -> p.setPos(p.getX() + 3000, p.getY() + 60, p.getZ()));
     }
 
+    /** She goes far away while he only stands and looks: his ground goes on with him until he is gone, and he is not left there frozen. */
+    @GameTest(template = "dragon_town", timeoutTicks = 3000, batch = "labyrinth_way_left_standing", skyAccess = true)
+    public static void leftAloneHeIsNotLeftStanding(GameTestHelper h) {
+        ServerPlayer p = player(h, h.absoluteVec(new Vec3(12.5, 1, 90.5)));
+        StrangerEntity[] he = {null};
+        h.startSequence().thenWaitUntil(() -> loaded(h, p)).thenExecute(() -> {
+            he[0] = stands(h, p, new Vec3(12.5, 1, 100.5));
+            Vec3 far = h.absoluteVec(new Vec3(12.5, 1, 600.5));
+            p.teleportTo(h.getLevel(), far.x, far.y, far.z, 0, 0);
+            h.getLevel().getChunkSource().move(p);
+        }).thenWaitUntil(() -> { if (he[0].isAlive()) h.fail("he is still there, " + he[0].runPhase() + ", and lived for " + he[0].tickCount); })
+                .thenExecute(() -> out(h, p)).thenSucceed();
+    }
+
     /** She never turns round to him: he goes again, and the night is not used up. */
     @GameTest(template = TOWN, batch = "labyrinth_way_unnoticed", timeoutTicks = 4000, skyAccess = true)
     public static void unnoticedHeMayComeAgain(GameTestHelper h) {

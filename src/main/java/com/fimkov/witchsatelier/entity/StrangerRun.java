@@ -199,6 +199,8 @@ public final class StrangerRun {
         StrangerRun run = new StrangerRun(s, p);
         s.begin(run);
         s.runPhase(Phase.LOOK);
+        // it is he who ends it: were the ground to stop under him, he would stand there frozen for as long as nobody came by
+        LabyrinthLives.hold(p.serverLevel(), s.blockPosition(), 4);
         return s;
     }
 
@@ -349,6 +351,7 @@ public final class StrangerRun {
 
     void tick() {
         ServerLevel level = (ServerLevel) he.level();
+        if (age % 20 == 0) LabyrinthLives.hold(level, he.blockPosition(), 4);
         age++;
         phaseAge++;
         ServerPlayer p = leads(level);

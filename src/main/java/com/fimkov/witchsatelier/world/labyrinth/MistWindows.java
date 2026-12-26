@@ -96,7 +96,7 @@ public final class MistWindows {
             if (tower < TOWER || there.subtract(from).horizontalDistance() < OFF || dragons.stream().anyMatch(d -> d.closerThan(there, DRAGON + 16))) continue;
             found.add(new Found(at, tower));
         }
-        for (double least : new double[]{was, was * 0.75, 0}) for (int free : new int[]{16, 8}) {
+        for (double least : new double[]{was, was * 0.75, 0}) for (int free : new int[]{28, 16, 8}) {
             List<BlockPos> fit = found.stream().filter(p -> p.tower >= least && ways.stream().allMatch(w -> LabyrinthLives.Ready.free(plan, cell, p.at, w, free) >= (ways.size() > 1 ? 4 : free))).map(Found::at).toList();
             if (!fit.isEmpty()) return fit.get(random.nextInt(fit.size()));
         }

@@ -31,7 +31,7 @@ import java.util.List;
 /**
  * The way into the labyrinth, played through by somebody who truly runs, on her own keys: {@code film_way_fog} from noticing him to
  * the open city, {@code film_way_gate} through one of the city's gates, {@code film_way_home} through the bank of mist that leads home,
- * and in {@code film_way_wait} she does not follow him. Every frame about a crossing is logged with what it took.
+ * {@code film_way_mist} through a window drawn in the city that would look out of it, and in {@code film_way_wait} she does not follow him. Every frame about a crossing is logged with what it took.
  */
 final class WayShots {
     private WayShots() {}
@@ -45,8 +45,9 @@ final class WayShots {
     private static int inAt = -1;
     private static float heading, turned;
     private static LabyrinthLives.Ready ready;
-    private static volatile Vec3 gateIn;
-    private static volatile boolean there;
+    private static volatile Vec3 gateIn, gateFrom;
+    private static volatile boolean there, drawn;
+    private static int waits;
 
     static boolean owns(VisualCheck.Shot s) {
         return s.name().startsWith("film_way_");
@@ -62,6 +63,7 @@ final class WayShots {
                 new VisualCheck.Shot("film_way_fog", 160, WayShots::town, new Vec3(-28.5, G + 1.62, 9.5), -80, 2, true, 980, WayShots::chase),
                 new VisualCheck.Shot("film_way_gate", 260, WayShots::lane, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 330, null),
                 new VisualCheck.Shot("film_way_home", 260, WayShots::lane, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 330, null),
+                new VisualCheck.Shot("film_way_mist", 300, WayShots::lane, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 420, null),
                 new VisualCheck.Shot("film_way_wait", 120, WayShots::town, new Vec3(-20.5, G + 1.62, 9.5), -90, 2, true, 460, WayShots::chase));
     }
 
@@ -87,8 +89,9 @@ final class WayShots {
         inAt = -1;
         turned = 0;
         ready = null;
-        gateIn = null;
-        there = false;
+        gateIn = gateFrom = null;
+        there = drawn = false;
+        waits = 0;
         var lives = LabyrinthLives.of(l.getServer());
         lives.all().forEach(one -> lives.end(one, LabyrinthLives.Cause.COMMAND));
         VisualCheck.clear(l, B, 34);
@@ -173,18 +176,68 @@ final class WayShots {
         p.onUpdateAbilities();
     }
 
+    /** A window of the same witch, on that wall: two Columns in it, so that all of hers look at one another. */
+    private static void window(ServerLevel l, BlockPos wall, net.minecraft.core.Direction out, ServerPlayer p) {
+        var plane = com.fimkov.witchsatelier.glyph.surface.SurfacePlane.of(wall, out);
+        var g = new com.fimkov.witchsatelier.gametest.GlyphSketch(plane.toUV(Vec3.atCenterOf(wall).relative(out, 0.5)), 2.0).ring(0, 362).centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 1.1);
+        for (int k = 0; k < 2; k++) g.signs(com.fimkov.witchsatelier.glyph.model.SignType.COLUMN, 1, com.fimkov.witchsatelier.glyph.model.Orientation.OUTWARD, 0.4, 90 + k * 180);
+        com.fimkov.witchsatelier.glyph.GlyphService.inscribe(l, plane, g.strokes, p);
+    }
+
+    /** A bare wall of a house by the street with free ground before it, near her: the block in its middle, and the way it faces. */
+    private static com.mojang.datafixers.util.Pair<BlockPos, net.minecraft.core.Direction> wall(ServerLevel lab, BlockPos from) {
+        for (int r = 4; r < 60; r++) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) for (int y = -3; y <= 3; y++) {
+            if (Math.max(Math.abs(x), Math.abs(z)) != r) continue;
+            BlockPos at = from.offset(x, y + 1, z);
+            for (var out : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                boolean fits = true;
+                for (int u = -2; u <= 2 && fits; u++) for (int v = -1; v <= 2 && fits; v++) {
+                    BlockPos b = at.relative(out.getClockWise(), u).above(v);
+                    fits = lab.getBlockState(b).isSolidRender(lab, b) && lab.getBlockState(b.relative(out)).isAir();
+                }
+                for (int k = 1; k <= 9 && fits; k++) for (int u = -1; u <= 1 && fits; u++) for (int v = -2; v <= 1 && fits; v++) {
+                    BlockPos b = at.relative(out, k).relative(out.getClockWise(), u).above(v);
+                    fits = v == -2 ? lab.getBlockState(b).isSolidRender(lab, b) : lab.getBlockState(b).isAir();
+                }
+                if (fits) return com.mojang.datafixers.util.Pair.of(at, out);
+            }
+        }
+        return null;
+    }
+
     /** Before the film of a gate or of the way home: she is in the city, where it begins. */
-    private static void inside(ServerLevel l, boolean home) {
+    private static void inside(ServerLevel l, String which) {
         ServerPlayer p = VisualCheck.player(l.getServer());
         if (there || ready == null || !ready.planned() || p == null) return;
         if (p.serverLevel() == l) {
+            if (which.endsWith("mist") && p.isAlive()) {
+                BlockPos at = B.offset(-20, 2, 4);
+                for (int x = -3; x <= 3; x++) for (int y = -1; y <= 3; y++) l.setBlock(at.offset(x, y, 0), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+                if (!drawn) window(l, at, net.minecraft.core.Direction.SOUTH, p);
+                drawn = true;
+            }
             LabyrinthLives.debugEnter(p, ready, new Vec3(1, 0, 0));
             return;
         }
         ServerLevel lab = p.serverLevel();
         LabyrinthPlan plan = Labyrinths.plan(lab, ready.cell);
         grounded(p);
-        if (home) {
+        if (which.endsWith("mist")) {
+            // all about her has to be there first
+            if (++waits < 80) return;
+            var found = wall(lab, p.blockPosition());
+            if (found == null) {
+                // none that is bare: then one across the street
+                BlockPos at = p.blockPosition().offset(9, 1, 0);
+                for (int u = -3; u <= 3; u++) for (int v = -1; v <= 3; v++) lab.setBlock(at.offset(0, v, u), Blocks.DEEPSLATE_BRICKS.defaultBlockState(), 3);
+                WitchsAtelier.LOGGER.warn("[visualcheck] way: no bare wall for a window near {}", p.blockPosition());
+                found = com.mojang.datafixers.util.Pair.of(at, net.minecraft.core.Direction.WEST);
+            }
+            window(lab, found.getFirst(), found.getSecond(), p);
+            Vec3 out = Vec3.atLowerCornerOf(found.getSecond().getNormal()), at = Vec3.atBottomCenterOf(found.getFirst().below()).add(out.scale(8.5));
+            p.teleportTo(lab, at.x, at.y, at.z, yaw(out.scale(-1)), 0);
+            gateIn = out.scale(-1);
+        } else if (which.endsWith("home")) {
             Vec3 on = Vec3.directionFromRotation(0, p.getYRot());
             Mists.bank(lab, p.position().add(on.scale(16)), 3000);
             gateIn = on;
@@ -209,13 +262,22 @@ final class WayShots {
         if (p == null || mc.level == null) return;
         var o = mc.options;
         boolean lab = p.level().dimension() == LabyrinthDragonEntity.LABYRINTH;
-        if (now.name().endsWith("gate") || now.name().endsWith("home")) {
+        if (now.name().endsWith("gate") || now.name().endsWith("home") || now.name().endsWith("mist")) {
             boolean home = now.name().endsWith("home");
-            if (!there) mc.getSingleplayerServer().execute(() -> inside(mc.getSingleplayerServer().overworld(), home));
+            if (!there) mc.getSingleplayerServer().execute(() -> inside(mc.getSingleplayerServer().overworld(), now.name()));
             if (gateIn == null) return;
             if (t < 40) {
                 p.setYRot(yaw(gateIn));
                 p.setXRot(0);
+            }
+            if (now.name().endsWith("mist")) {
+                // from the side first, then into it; and over there on for a while, and a look round
+                if (inAt < 0 && t > 60 && p.position().distanceTo(gateFrom == null ? p.position() : gateFrom) > 40) inAt = t;
+                if (t == 60) gateFrom = p.position();
+                int k = inAt < 0 ? 0 : t - inAt;
+                o.keyUp.setDown(t > 60 && (inAt < 0 || k < 115 && !p.horizontalCollision));
+                if (k > 130) p.setYRot(p.getYRot() + 1.1f);
+                return;
             }
             boolean on = t > 40 && t < now.film() - (home ? 120 : 60);
             o.keyUp.setDown(on);
