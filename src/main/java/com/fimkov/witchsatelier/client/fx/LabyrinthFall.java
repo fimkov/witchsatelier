@@ -265,6 +265,11 @@ public final class LabyrinthFall {
         }
     }
 
+    /** Where it lay down, if that is the dragon its cloud carries off. */
+    public static Vec3 lay(LabyrinthDragonEntity d) {
+        return cloud != null && d == sleeper && d.asleep() ? rested : null;
+    }
+
     private static void bed(RenderLevelStageEvent e) {
         if (cloud == null || sleeper == null || sleeper.isRemoved()) return;
         Minecraft mc = Minecraft.getInstance();

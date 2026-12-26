@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import net.minecraft.sounds.SoundSource;
+import com.fimkov.witchsatelier.client.fx.LabyrinthFall;
 import com.fimkov.witchsatelier.client.model.DragonMesh;
 import com.fimkov.witchsatelier.client.model.DragonMotion;
 import com.fimkov.witchsatelier.client.model.DragonShape;
@@ -26,6 +27,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.Arrays;
@@ -88,14 +90,17 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
     /** Takes its body on to this moment. Every tick does, drawn or not: its steps are heard behind one's back too. */
     private DragonMotion move(LabyrinthDragonEntity e, float partial) {
         level = e.level();
-        feet = Mth.lerp(partial, e.yOld, e.getY());
+        // carried off on its cloud it lies as it lay in the city, whatever is below it by now
+        Vec3 lay = LabyrinthFall.lay(e);
+        double x = lay == null ? Mth.lerp(partial, e.xOld, e.getX()) : lay.x, z = lay == null ? Mth.lerp(partial, e.zOld, e.getZ()) : lay.z;
+        feet = lay == null ? Mth.lerp(partial, e.yOld, e.getY()) : lay.y;
         DragonMotion m = e.motion instanceof DragonMotion had ? had : new DragonMotion(e.getId());
         if (e.motion == m && e.hurtTime > 0 && e.hurtTime == e.hurtDuration && e.flinched != e.tickCount) {
             e.flinched = e.tickCount;
             m.struck(Mth.sin((e.getHurtDir() + 90) * Mth.DEG_TO_RAD) >= 0 ? 1 : -1, 0.8f);
         }
         e.motion = m;
-        m.update(e.tickCount + (double) partial, Mth.lerp(partial, e.xOld, e.getX()), feet, Mth.lerp(partial, e.zOld, e.getZ()), Mth.rotLerp(partial, e.yBodyRotO, e.yBodyRot), e.onGround(), e.act(),
+        m.update(e.tickCount + (double) partial, x, feet, z, Mth.rotLerp(partial, e.yBodyRotO, e.yBodyRot), e.onGround() || lay != null, e.act(),
                 Math.max(0, e.tickCount - e.actSince + partial), e.left(), e.mood(), e.gaze(), this);
         for (int i = 0; i < m.thudCount; i++) {
             dust(m.thuds[i]);

@@ -75,7 +75,12 @@ final class FallSky {
     private static void corner(BufferBuilder b, Matrix4f m, float[] d, float a, float r, float t, float[] dark) {
         float how = shown(d[0], t);
         float flat = Mth.sqrt(Math.max(0, 1 - d[0] * d[0]));
-        b.addVertex(m, Mth.cos(a) * flat * r, d[0] * r, Mth.sin(a) * flat * r).setColor(Mth.lerp(how, dark[0], d[1]), Mth.lerp(how, dark[1], d[2]), Mth.lerp(how, dark[2], d[3]), 1);
+        b.addVertex(m, Mth.cos(a) * flat * r, d[0] * r, Mth.sin(a) * flat * r).setColor(dawn(how, dark[0], d[1], 0.44f), dawn(how, dark[1], d[2], 0.50f), dawn(how, dark[2], d[3], 0.60f), 1);
+    }
+
+    /** From the dark to the light by way of a cold grey, as before a sunrise. */
+    private static float dawn(float how, float dark, float light, float cold) {
+        return Mth.lerp(how, Mth.lerp(how, dark, cold), Mth.lerp(how, cold, light));
     }
 
     /** Banks of cloud far out all round, one behind the other, that come up over the edge of the city as she rises. */

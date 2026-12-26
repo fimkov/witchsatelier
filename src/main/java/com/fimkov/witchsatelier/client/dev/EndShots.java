@@ -51,7 +51,7 @@ final class EndShots {
     }
 
     static List<VisualCheck.Shot> shots() {
-        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200));
+        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200));
     }
 
     private static VisualCheck.Shot film(String name, int more, int ticks) {
@@ -105,14 +105,19 @@ final class EndShots {
         List<ServerPlayer> all = new ArrayList<>();
         for (int i = 0; i < more(name); i++) all.add(join(server, i == 0 ? "Coco" : "Agott"));
         LabyrinthLives.Life in = null;
-        for (int i = 0; i < all.size(); i++) in = lives.debugEnter(all.get(i), ready, feet.add(1.5 + i, 0, 1 - i * 2), 0, HOME);
+        for (int i = 0; i < all.size(); i++) in = lives.debugEnter(all.get(i), ready, feet.subtract(face.subtract(eye).multiply(1, 0, 1).normalize().scale(2 + 1.5 * i)), 0, HOME);
         in = lives.debugEnter(me, ready, feet, WayShots.yaw(face.subtract(eye)), HOME);
         me.setGameMode(GameType.CREATIVE);
         me.getAbilities().flying = true;
         me.onUpdateAbilities();
         life = in;
         WitchsAtelier.LOGGER.info("[visualcheck] end: in at {}, the spell {}", eye.subtract(corner), spell);
-        Minecraft.getInstance().execute(() -> Minecraft.getInstance().options.renderDistance().set(14));
+        // a machine that can do little
+        boolean weak = name.endsWith("weak");
+        Minecraft.getInstance().execute(() -> {
+            Minecraft.getInstance().options.renderDistance().set(weak ? 6 : 14);
+            Minecraft.getInstance().options.particles().set(weak ? net.minecraft.client.ParticleStatus.MINIMAL : net.minecraft.client.ParticleStatus.ALL);
+        });
     }
 
     /** A place to stand on from which one sees the spell and much of the city beside it. */
@@ -149,6 +154,11 @@ final class EndShots {
         if (t == 1 && me != null) {
             me.getInventory().clearContent();
             me.getInventory().add(new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.CONJURING_INK.get(), 3));
+            // the cutscene is seen with all that ink can be kept in
+            var well = new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.INKWELL.get());
+            com.fimkov.witchsatelier.item.InkwellItem.setContents(well, new com.fimkov.witchsatelier.glyph.ink.LoadedInk(InkType.LASTING, 64));
+            me.getInventory().add(com.fimkov.witchsatelier.registry.ModItems.INK_VIAL.get().full(InkType.LASTING));
+            me.getInventory().add(well);
         }
         if (t == 2 && now(name) && life != null && lab.getEntity(life.dragon()) instanceof LabyrinthDragonEntity d) {
             com.fimkov.witchsatelier.spell.CloudBed.grow(lab, d.position(), new Vec3(0, 1, 0), 3.2, null, true);
