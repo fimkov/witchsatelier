@@ -6,7 +6,6 @@ import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -108,14 +107,12 @@ final class FallCity {
     private boolean closed;
     /** Everything is on the card. */
     volatile boolean ready;
-    private final boolean plain;
     private CompletableFuture<Void> work;
 
     FallCity(LabyrinthPayloads.Fall f) {
         corner = f.corner();
         face = f.face();
         posts = f.posts();
-        plain = com.fimkov.witchsatelier.client.PackDraws.on();
         Map<LabyrinthPlan.Box, Group> of = new HashMap<>();
         List<LabyrinthPlan.Box> boxes = new ArrayList<>(f.boxes());
         boxes.sort(Comparator.comparingInt(LabyrinthPlan.Box::floor));
@@ -524,7 +521,7 @@ final class FallCity {
             ny = y;
             nz = z;
             if (++v < 4) return this;
-            for (int i = 0; i < 4 && !plain; i++) {
+            for (int i = 0; i < 4; i++) {
                 // the light before the face, evened out over what meets in that corner
                 float fx = px[i] + nx * 0.5f, fy = py[i] + ny * 0.5f, fz = pz[i] + nz * 0.5f, sum = 0;
                 int n = 0;
@@ -545,7 +542,6 @@ final class FallCity {
         }
 
         private int light(int block, int sky, int open) {
-            if (plain) return Math.max(block, 0) * 16 | Math.max(sky, open / 2) * 16 << 16;
             // into the table of FallLight: side by side the two lights that were, from top to bottom the one that comes
             return 8 + Mth.clamp(block, 0, 14) * 16 + Mth.clamp(sky, 0, 15) | (8 + Mth.clamp(open, 0, 15) * 16) << 16;
         }
@@ -613,7 +609,13 @@ final class FallCity {
             GlStateManager._glBindVertexArray(vao);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
             GL15.glBufferData(GL15.GL_ARRAY_BUFFER, bytes.capacity(), GL15.GL_STATIC_DRAW);
-            DefaultVertexFormat.BLOCK.setupBufferState();
+            // the game's block format told by hand: with a shader pack on, the game's own way tells of a longer one
+            for (int i = 0; i < 5; i++) GlStateManager._enableVertexAttribArray(i);
+            GlStateManager._vertexAttribPointer(0, 3, GL11.GL_FLOAT, false, 32, 0);
+            GlStateManager._vertexAttribPointer(1, 4, GL11.GL_UNSIGNED_BYTE, true, 32, 12);
+            GlStateManager._vertexAttribPointer(2, 2, GL11.GL_FLOAT, false, 32, 16);
+            GlStateManager._vertexAttribIPointer(3, 2, GL11.GL_SHORT, 32, 24);
+            GlStateManager._vertexAttribPointer(4, 3, GL11.GL_BYTE, true, 32, 28);
         }
         GlStateManager._glBindVertexArray(vao);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);

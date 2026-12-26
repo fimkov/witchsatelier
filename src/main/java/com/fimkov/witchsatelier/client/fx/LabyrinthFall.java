@@ -15,6 +15,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -22,6 +23,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -294,7 +296,8 @@ public final class LabyrinthFall {
     /** In the place of the game's own city, layer by layer: with its first all of it is drawn, the others are left out. */
     public static boolean section(RenderType type, double x, double y, double z, Matrix4f view, Matrix4f projection) {
         if (!hides()) return false;
-        if (type == RenderType.solid()) {
+        if (PackDraws.on()) byPack = true;
+        else if (type == RenderType.solid()) {
             Minecraft mc = Minecraft.getInstance();
             Vec3 eye = new Vec3(x, y, z);
             Frustum frustum = new Frustum(view, projection);
@@ -306,21 +309,18 @@ public final class LabyrinthFall {
 
     private static void draw(Minecraft mc, Vec3 eye, Matrix4f view, Matrix4f projection, Frustum frustum) {
         RenderType.cutout().setupRenderState();
-        boolean pack = PackDraws.on();
-        if (!pack) {
-            RenderSystem.setShaderTexture(2, table);
-            RenderSystem.activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE2);
-            RenderSystem.bindTexture(table);
-            RenderSystem.texParameter(3553, 10241, 9728);
-            RenderSystem.texParameter(3553, 10240, 9728);
-            RenderSystem.activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
-        }
+        RenderSystem.setShaderTexture(2, table);
+        RenderSystem.activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE2);
+        RenderSystem.bindTexture(table);
+        RenderSystem.texParameter(3553, 10241, 9728);
+        RenderSystem.texParameter(3553, 10240, 9728);
+        RenderSystem.activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
         ShaderInstance shader = RenderSystem.getShader();
         shader.setDefaultUniforms(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, view, projection, mc.getWindow());
         if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(0f, 0f, 0f);
         float t = seconds(partial()), sun = open(t);
         // stone is dark; in the full light of that sky it is not
-        if (shader.COLOR_MODULATOR != null && !pack) shader.COLOR_MODULATOR.set(1 + 0.62f * sun, 1 + 0.52f * sun, 1 + 0.34f * sun, 1f);
+        if (shader.COLOR_MODULATOR != null) shader.COLOR_MODULATOR.set(1 + 0.62f * sun, 1 + 0.52f * sun, 1 + 0.34f * sun, 1f);
         shader.apply();
         city.bind();
         float ox = (float) (city.corner.getX() - eye.x), oy = (float) -eye.y, oz = (float) (city.corner.getZ() - eye.z);
@@ -340,11 +340,8 @@ public final class LabyrinthFall {
             model.mul(move).translate(-mx, -my, -mz);
             if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(mx, my, mz);
             if (shader.MODEL_VIEW_MATRIX != null) shader.MODEL_VIEW_MATRIX.set(model);
-            if (pack) shader.apply();
-            else {
-                shader.CHUNK_OFFSET.upload();
-                shader.MODEL_VIEW_MATRIX.upload();
-            }
+            shader.CHUNK_OFFSET.upload();
+            shader.MODEL_VIEW_MATRIX.upload();
             city.draw(p);
             drawn++;
         }
@@ -353,7 +350,7 @@ public final class LabyrinthFall {
         shader.clear();
         FallCity.unbind();
         RenderType.cutout().clearRenderState();
-        if (!pack) mc.gameRenderer.lightTexture().turnOnLightLayer();
+        mc.gameRenderer.lightTexture().turnOnLightLayer();
         mc.gameRenderer.lightTexture().turnOffLightLayer();
     }
 
@@ -369,16 +366,66 @@ public final class LabyrinthFall {
         return now == null ? "none" : DropScene.debugState() + " t " + age + " ready " + hides() + " pieces " + (city == null ? 0 : city.pieces.size()) + " drawn " + lastDrawn + " faces " + (city == null ? 0 : city.faces());
     }
 
+    /** A shader pack draws this world. It knows nothing of this sky and of pieces that turn: then all of it is drawn over what the pack made. */
+    private static boolean byPack;
+
+    private static void over(RenderLevelStageEvent e, float t) {
+        Minecraft mc = Minecraft.getInstance();
+        float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
+        Camera camera = e.getCamera();
+        Vec3 eye = camera.getPosition();
+        Matrix4f view = e.getModelViewMatrix();
+        float far = mc.gameRenderer.getRenderDistance();
+        FogRenderer.setupColor(camera, partial, mc.level, mc.options.getEffectiveRenderDistance(), mc.gameRenderer.getDarkenWorldAmount(partial));
+        FogRenderer.setupFog(camera, FogRenderer.FogMode.FOG_TERRAIN, far, false, partial);
+        FogRenderer.levelFogColor();
+        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        FallSky.dome(e, t, eyeHigh(camera));
+        Frustum frustum = new Frustum(view, e.getProjectionMatrix());
+        frustum.prepare(eye.x, eye.y, eye.z);
+        FxGlState.settle();
+        draw(mc, eye, view, e.getProjectionMatrix(), frustum);
+        var mv = RenderSystem.getModelViewStack();
+        mv.pushMatrix();
+        mv.mul(view);
+        RenderSystem.applyModelViewMatrix();
+        try {
+            var buffers = mc.renderBuffers().bufferSource();
+            var bodies = mc.getEntityRenderDispatcher();
+            for (Entity one : mc.level.entitiesForRendering()) {
+                if (one == camera.getEntity() && !camera.isDetached() || !bodies.shouldRender(one, frustum, eye.x, eye.y, eye.z)) continue;
+                Vec3 at = one.getPosition(partial).subtract(eye);
+                bodies.render(one, at.x, at.y, at.z, Mth.lerp(partial, one.yRotO, one.getYRot()), partial, new PoseStack(), buffers, bodies.getPackedLightCoords(one, partial));
+            }
+            buffers.endBatch();
+            bed(e);
+        } finally {
+            mv.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
+        air(e, t);
+        FogRenderer.setupNoFog();
+    }
+
+    /** What is seen through: the last of the spell, the sea of cloud, the dust. */
+    private static void air(RenderLevelStageEvent e, float t) {
+        FallSky.tear(e, now, t);
+        if (!hides()) return;
+        FallSky.sea(e, t, Vec3.atLowerCornerOf(now.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0));
+        if (dust != null) dust.draw(e, t);
+    }
+
     private static void stage(RenderLevelStageEvent e) {
         if (!running() || PackDraws.shadow()) return;
         float t = seconds(e.getPartialTick().getGameTimeDeltaPartialTick(false));
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            if (byPack && hides() && !DropScene.directing()) over(e, t);
+            byPack = false;
+        }
+        if (PackDraws.on() && hides()) return;
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY && hides()) FallSky.dome(e, t, eyeHigh(e.getCamera()));
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && hides()) bed(e);
-        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-            FallSky.tear(e, now, t);
-            if (hides()) FallSky.sea(e, t, Vec3.atLowerCornerOf(now.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0));
-            if (dust != null && hides()) dust.draw(e, t);
-        }
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) air(e, t);
     }
 
     private static float eyeHigh(Camera c) {

@@ -164,6 +164,7 @@ final class EndShots {
             com.fimkov.witchsatelier.spell.CloudBed.grow(lab, d.position(), new Vec3(0, 1, 0), 3.2, null, true);
             d.setPos(d.position().add(0, 1.6, 0));
         }
+        if (t == 23 && now(name) && life != null && lab.getEntity(life.dragon()) instanceof LabyrinthDragonEntity d) d.act(LabyrinthDragonEntity.Act.SLEEP);
         // the ring is cut
         if (t == 24 && face != null) {
             BlockPos at = BlockPos.containing(face).above((int) Math.round(LabyrinthLives.SPELL_RADIUS));

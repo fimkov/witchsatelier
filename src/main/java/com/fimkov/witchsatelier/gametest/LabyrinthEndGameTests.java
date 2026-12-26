@@ -51,6 +51,7 @@ import static com.fimkov.witchsatelier.gametest.LabyrinthWayGameTests.*;
 public final class LabyrinthEndGameTests {
     private LabyrinthEndGameTests() {}
 
+    /** A few at a time: each keeps a labyrinth of its own loaded. */
     private static final String BATCH = "labyrinth_end";
 
     // ------------------------------------------------------------------------------------------------ the ink
@@ -244,7 +245,7 @@ public final class LabyrinthEndGameTests {
         }
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_a", timeoutTicks = 24000, skyAccess = true)
     public static void aloneSheGetsTheDropAndWakesAtHome(GameTestHelper h) {
         Ended e = new Ended(h, 1);
         float[] life = {0};
@@ -273,7 +274,7 @@ public final class LabyrinthEndGameTests {
     }
 
     /** He comes to the first who ran after him; if she leaves the game before, to the next; if after, it stays her. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_a", timeoutTicks = 24000, skyAccess = true)
     public static void heComesToTheFirstOfThoseWhoAreThere(GameTestHelper h) {
         Ended e = new Ended(h, 3);
         e.broken().thenWaitUntil(e.at(5)).thenExecute(() -> {
@@ -325,17 +326,17 @@ public final class LabyrinthEndGameTests {
         }).thenExecute(e::done).thenSucceed();
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_a", timeoutTicks = 24000, skyAccess = true)
     public static void sheWakesWhenSomebodyComesClose(GameTestHelper h) {
         found(h, (finder, lies) -> finder.setPos(lies.position().add(2, 0, 0)), 0, 5);
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_a", timeoutTicks = 24000, skyAccess = true)
     public static void sheWakesWhenSomebodyTouchesHer(GameTestHelper h) {
         found(h, (finder, lies) -> finder.interactOn(lies, InteractionHand.MAIN_HAND), 0, 5);
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_b", timeoutTicks = 24000, skyAccess = true)
     public static void sheWakesAfterAMinute(GameTestHelper h) {
         found(h, (finder, lies) -> {}, Faint.MOST - Faint.LEAST - 40, Faint.MOST);
     }
@@ -356,28 +357,28 @@ public final class LabyrinthEndGameTests {
         }).thenIdle(20).thenExecute(() -> { e.isHome(0); e.ink(0, true); }).thenExecute(e::done).thenSucceed();
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_b", timeoutTicks = 24000, skyAccess = true)
     public static void theServerStopsWhileItFalls(GameTestHelper h) {
         stops(h, 90);
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_b", timeoutTicks = 24000, skyAccess = true)
     public static void theServerStopsWhileSheFloats(GameTestHelper h) {
         stops(h, LabyrinthEnd.LIFT_LAST + 60);
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_b", timeoutTicks = 24000, skyAccess = true)
     public static void theServerStopsBeforeTheDropFalls(GameTestHelper h) {
         stops(h, LabyrinthEnd.DROP + 40);
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_c", timeoutTicks = 24000, skyAccess = true)
     public static void theServerStopsAfterTheDropFell(GameTestHelper h) {
         stops(h, LabyrinthEnd.MEETS + 10);
     }
 
     /** The server stops while she lies there; and she quits lying there: both times she is simply awake. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_c", timeoutTicks = 24000, skyAccess = true)
     public static void sheQuitsWhileSheLiesThere(GameTestHelper h) {
         Ended e = new Ended(h, 1);
         e.broken().thenWaitUntil(() -> e.isHome(0)).thenIdle(10).thenExecute(() -> {
@@ -393,7 +394,7 @@ public final class LabyrinthEndGameTests {
     }
 
     /** She dies in the middle of it, by a command: he comes to the next, and she comes to at home with what she had. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_c", timeoutTicks = 24000, skyAccess = true)
     public static void whoDiesInTheMiddleComesToAtHome(GameTestHelper h) {
         Ended e = new Ended(h, 2);
         e.broken().thenWaitUntil(e.at(150)).thenExecute(() -> {
@@ -410,7 +411,7 @@ public final class LabyrinthEndGameTests {
     }
 
     /** Asleep on a cloud it sleeps on, and goes up with it; one that was killed lies where it fell, and nothing waits for it. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_c", timeoutTicks = 24000, skyAccess = true)
     public static void theSleeperIsCarriedOff(GameTestHelper h) {
         Ended e = new Ended(h, 1);
         double[] lay = {0};
@@ -428,7 +429,7 @@ public final class LabyrinthEndGameTests {
         }).thenWaitUntil(() -> e.isHome(0)).thenExecute(e::done).thenSucceed();
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_d", timeoutTicks = 24000, skyAccess = true)
     public static void theKilledOneStaysWhereItLies(GameTestHelper h) {
         Ended e = new Ended(h, 1);
         Vec3[] lay = {null};
@@ -443,7 +444,7 @@ public final class LabyrinthEndGameTests {
     }
 
     /** Ended by a command, at once and in the middle of it: home in a moment, on her feet, and no ink is touched. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_d", timeoutTicks = 24000, skyAccess = true)
     public static void aCommandBringsThemHomeWithoutAShow(GameTestHelper h) {
         Ended e = new Ended(h, 2);
         e.in().thenExecute(() -> lives(h).end(e.v.life(), LabyrinthLives.Cause.COMMAND)).thenWaitUntil(() -> {
@@ -454,7 +455,7 @@ public final class LabyrinthEndGameTests {
     }
 
     /** What she was promised before the command still comes to her: he had chosen her already. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_d", timeoutTicks = 24000, skyAccess = true)
     public static void aCommandBreaksItOff(GameTestHelper h) {
         Ended e = new Ended(h, 2);
         int[] ago = {0};
@@ -467,7 +468,7 @@ public final class LabyrinthEndGameTests {
     }
 
     /** She cuts it short: her ink is turned and she is home; the other stays in the sky for her time and finds her then. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_d", timeoutTicks = 24000, skyAccess = true)
     public static void sheMayCutItShort(GameTestHelper h) {
         Ended e = new Ended(h, 2);
         e.broken().thenWaitUntil(e.at(LabyrinthEnd.DROP + 10)).thenExecute(() -> {
@@ -487,7 +488,7 @@ public final class LabyrinthEndGameTests {
     }
 
     /** Somebody who only looks on is neither lifted nor chosen, and comes home with the others; a stranger to it who comes in is let be. */
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    @GameTest(template = TOWN, batch = BATCH + "_e", timeoutTicks = 24000, skyAccess = true)
     public static void whoOnlyLooksOnIsNotChosen(GameTestHelper h) {
         Ended e = new Ended(h, 2);
         ServerPlayer[] late = {null};
