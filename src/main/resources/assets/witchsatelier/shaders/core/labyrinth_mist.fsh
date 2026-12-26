@@ -13,6 +13,7 @@ uniform float Sight;
 uniform vec3 Low;
 uniform vec3 Colour;
 uniform vec2 Grade;
+uniform float Hand;
 uniform int Balls;
 uniform vec4 Ball[8];
 uniform vec2 BallKind[8];
@@ -54,6 +55,16 @@ void main() {
     vec3 ray = normalize(to);
     // the hand, where a shader pack has drawn it into the picture
     if (dist < 0.3) {
+        // and every pack lights it anew in another world: where nothing else is seen the mist about it says how bright it is
+        if (Hand > 0.0) {
+            vec4 all = vec4(0.0);
+            for (int x = 0; x < 14; x++) for (int y = 0; y < 10; y++) {
+                vec2 at = vec2(0.5 + (float(x) + 0.5) / 28.0, (float(y) + 0.5) / 20.0);
+                if (length(place(at, texture(Depth, at).r)) < 0.3) all += vec4(texture(Scene, at).rgb, 1.0);
+            }
+            vec3 light = vec3(0.3, 0.59, 0.11);
+            if (all.w > 2.0) scene *= mix(1.0, clamp(0.5 * dot(Colour, light) / max(dot(all.rgb / all.w, light), 0.01), 0.25, 4.0), Hand);
+        }
         fragColor = vec4(scene, 1.0);
         return;
     }

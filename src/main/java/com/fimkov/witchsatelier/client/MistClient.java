@@ -426,7 +426,7 @@ public final class MistClient {
             high = Math.max(high, in(LOWER, s, 2, false));
             pale = Math.max(pale, 0.6f * (1 - StrangerRenderer.smooth((s - 3) / 12)));
         }
-        return new MistPass.Air(walk, time, full, sight, low, high, (float) (eye.y - ground), colour, bright, pale, balls, boxes);
+        return new MistPass.Air(walk, time, full, sight, low, high, (float) (eye.y - ground), colour, bright, pale, 1 - StrangerRenderer.smooth((sight - 3) / 9), balls, boxes);
     }
 
     /**
@@ -439,8 +439,8 @@ public final class MistClient {
         handAt = now;
         handBlock = handBlock < 0 ? light & 0xFFFF : handBlock + ((light & 0xFFFF) - handBlock) * f;
         handSky += ((light >>> 16) - handSky) * f;
-        // a pack has its own idea of what a light looks like
-        if (MistPass.afterPack()) return since < 0 || bright >= 1 ? light : Math.round((light >>> 16) * (float) Math.sqrt(bright)) << 16 | light & 0xFFFF;
+        // a pack has its own idea of what a light looks like: there the mist itself sees to it
+        if (MistPass.afterPack()) return light;
         float block = handBlock / 16, sky = handSky / 16;
         if (since < 0) {
             if (crossing == null) System.arraycopy(looks(block, sky), 0, handNow, 0, 3);

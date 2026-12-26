@@ -111,6 +111,8 @@ public final class LabyrinthWayGameTests {
         p.setInvulnerable(true);
         p.teleportTo(h.getLevel(), at.x, at.y, at.z, 0, 0);
         h.getLevel().getChunkSource().move(p);
+        // her own hold on the ground is only worked off in a server's spare time, of which these ticks leave none: he would stand frozen
+        h.onEachTick(() -> { if (h.getTick() % 20 == 0 && now(h, p) == p && p.serverLevel() == h.getLevel()) around(h, p); });
         return p;
     }
 

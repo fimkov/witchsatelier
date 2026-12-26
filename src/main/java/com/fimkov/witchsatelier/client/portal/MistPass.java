@@ -37,9 +37,10 @@ public final class MistPass {
     /**
      * What the mist is like in this frame. {@code walk} is where the eye is in the drifting of it, {@code sight} how far one sees,
      * {@code thick} fades all of it in from nothing; the low mist is so dense, so high, and the eye so far above its ground. The world
-     * behind it is made {@code bright} times as bright, and {@code pale} of its colour is taken.
+     * behind it is made {@code bright} times as bright, and {@code pale} of its colour is taken. {@code hand} is how
+     * far the light on her hand is that of the mist, where the picture has the hand in it already.
      */
-    public record Air(Vec3 walk, float time, float thick, float sight, float lowDense, float lowHigh, float eyeHigh, float[] colour, float bright, float pale, List<Ball> balls, List<Box> boxes) {}
+    public record Air(Vec3 walk, float time, float thick, float sight, float lowDense, float lowHigh, float eyeHigh, float[] colour, float bright, float pale, float hand, List<Ball> balls, List<Box> boxes) {}
 
     private static RawShader shader;
     private static int vao, vbo, grain;
@@ -116,6 +117,7 @@ public final class MistPass {
         GL20.glUniform3f(shader.uniform("Low"), air.lowDense, air.lowHigh, air.eyeHigh);
         GL20.glUniform3f(shader.uniform("Colour"), air.colour[0], air.colour[1], air.colour[2]);
         GL20.glUniform2f(shader.uniform("Grade"), air.bright, air.pale);
+        GL20.glUniform1f(shader.uniform("Hand"), air.hand);
         int balls = Math.min(8, air.balls.size()), boxes = Math.min(2, air.boxes.size());
         GL20.glUniform1i(shader.uniform("Balls"), balls);
         for (int i = 0; i < balls; i++) {
