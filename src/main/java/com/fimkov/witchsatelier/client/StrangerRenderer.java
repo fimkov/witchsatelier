@@ -457,7 +457,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             if (drop != null) {
                 aimAt(rightArm, (float) drop.hand().x, (float) drop.hand().y, (float) drop.hand().z, drop.reach());
                 float[] at = hand(rightArm);
-                com.fimkov.witchsatelier.client.fx.DropScene.hand(at[0], at[1], at[2]);
+                com.fimkov.witchsatelier.client.fx.DropScene.hand(at[0] + (at[0] - rightArm.x) * 0.14f, at[1] + (at[1] - rightArm.y) * 0.14f, at[2] + (at[2] - rightArm.z) * 0.14f);
             }
             if (Math.abs(over) > 0.002f) twist(over * 0.65f, over * 1.6f);
             lowerBy(lower + dip);

@@ -20,8 +20,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Lying senseless at home after the labyrinth, until somebody finds her: comes close or touches her, or a minute has gone by. With
- * nobody about who could, she only comes to. Nothing of it is kept: whoever leaves the game lying there is simply awake when she is back.
+ * Lying senseless at home after the labyrinth, until somebody finds her: comes close or touches her, or a minute has gone by. Who
+ * was alone in there, or has nobody about who could, only comes to. Nothing of it is kept: whoever leaves the game lying there is simply awake when she is back.
  */
 public final class Faint {
     private Faint() {}
@@ -129,7 +129,7 @@ public final class Faint {
             if (o == p || o.isSpectator() || !o.isAlive() || held(o)) continue;
             double d = o.distanceTo(p);
             if (d <= NEAR) return true;
-            about |= d < ABOUT;
+            about |= l.several && d < ABOUT;
         }
         // those who were with her may only come home after her, or somewhere else altogether
         return !about && l.age >= ALONE;

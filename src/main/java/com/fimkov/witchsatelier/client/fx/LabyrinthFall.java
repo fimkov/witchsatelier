@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client.fx;
 
+import com.fimkov.witchsatelier.block.CloudBlockEntity;
 import com.fimkov.witchsatelier.client.PackDraws;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
@@ -32,6 +33,7 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -72,6 +74,8 @@ public final class LabyrinthFall {
         game.addListener((RenderHandEvent e) -> { if (running() && aloft) e.setCanceled(true); });
         game.addListener((ViewportEvent.ComputeCameraAngles e) -> { if (running()) e.setPitch(e.getPitch() + dip); });
         game.addListener(LabyrinthFall::living);
+        // what she points at is no longer where it was
+        game.addListener((RenderHighlightEvent.Block e) -> { if (hides()) e.setCanceled(true); });
         // the white stands in for the loading screen
         game.addListener((ScreenEvent.Opening e) -> {
             if (arrived < 0 || !(e.getNewScreen() instanceof ReceivingLevelScreen)) return;
@@ -97,6 +101,7 @@ public final class LabyrinthFall {
         now = f;
         age = f.age();
         city = new FallCity(f);
+        bed(mc);
         city.take(mc.level, mc.player.getX(), mc.player.getZ());
     }
 
@@ -112,6 +117,8 @@ public final class LabyrinthFall {
         if (city != null) city.close();
         city = null;
         dust = null;
+        cloud = null;
+        sleeper = null;
         now = null;
         aloft = false;
         dip = dipSpeed = 0;
@@ -228,9 +235,48 @@ public final class LabyrinthFall {
             want = want.add((s * Mth.cos(yaw) - f * Mth.sin(yaw)) * 0.13, 0, (f * Mth.cos(yaw) + s * Mth.sin(yaw)) * 0.13);
         }
         rising = rising.add(want.subtract(rising).scale(0.07));
-        p.getAbilities().flying = false;
-        p.setDeltaMovement(rising.add(off.multiply(1, 0, 1).scale(0)));
+        if (p.getAbilities().flying) {
+            p.getAbilities().flying = false;
+            p.onUpdateAbilities();
+        }
+        p.setDeltaMovement(rising);
         p.fallDistance = 0;
+    }
+
+    // ------------------------------------------------------------------------------------------------ the sleeper's cloud
+
+    private static CloudBlockEntity cloud;
+    private static LabyrinthDragonEntity sleeper;
+    private static Vec3 rested = Vec3.ZERO;
+
+    /** The cloud a dragon sleeps on goes with it: it stands in the city as a block, and is drawn where the dragon is by now. */
+    private static void bed(Minecraft mc) {
+        for (var e : mc.level.entitiesForRendering()) if (e instanceof LabyrinthDragonEntity d && d.asleep()) sleeper = d;
+        if (sleeper == null) return;
+        rested = sleeper.position();
+        double best = 64;
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            var chunk = mc.level.getChunkSource().getChunk((sleeper.getBlockX() >> 4) + x, (sleeper.getBlockZ() >> 4) + z, false);
+            if (chunk == null) continue;
+            for (var be : chunk.getBlockEntities().values()) if (be instanceof CloudBlockEntity c && c.getBlockPos().distToCenterSqr(rested) < best) {
+                best = c.getBlockPos().distToCenterSqr(rested);
+                cloud = c;
+            }
+        }
+    }
+
+    private static void bed(RenderLevelStageEvent e) {
+        if (cloud == null || sleeper == null || sleeper.isRemoved()) return;
+        Minecraft mc = Minecraft.getInstance();
+        float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
+        Vec3 eye = e.getCamera().getPosition(), off = sleeper.getPosition(partial).subtract(rested);
+        var renderer = mc.getBlockEntityRenderDispatcher().getRenderer(cloud);
+        if (renderer == null) return;
+        PoseStack ps = new PoseStack();
+        var at = cloud.getBlockPos();
+        ps.translate(at.getX() + off.x - eye.x, at.getY() + off.y + heave(sleeper, partial) - eye.y, at.getZ() + off.z - eye.z);
+        renderer.render(cloud, partial, ps, mc.renderBuffers().bufferSource(), net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+        mc.renderBuffers().bufferSource().endBatch();
     }
 
     private static void frame(RenderFrameEvent.Pre e) {
@@ -322,6 +368,7 @@ public final class LabyrinthFall {
         if (!running() || PackDraws.shadow()) return;
         float t = seconds(e.getPartialTick().getGameTimeDeltaPartialTick(false));
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY && hides()) FallSky.dome(e, t, eyeHigh(e.getCamera()));
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && hides()) bed(e);
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             FallSky.tear(e, now, t);
             if (hides()) FallSky.sea(e, t, Vec3.atLowerCornerOf(now.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0));

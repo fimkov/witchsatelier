@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
@@ -50,11 +51,15 @@ final class EndShots {
     }
 
     static List<VisualCheck.Shot> shots() {
-        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("over", 2, 780), film("drop", 0, 960), film("waking", 1, 1200));
+        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200));
     }
 
     private static VisualCheck.Shot film(String name, int more, int ticks) {
-        return new VisualCheck.Shot("film_end_" + name, 1000, EndShots::town, new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, ticks, (l, t) -> during(l, t));
+        return new VisualCheck.Shot("film_end_" + name, 1000, EndShots::town, new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, ticks, (l, t) -> during(l, t, name));
+    }
+
+    private static boolean now(String name) {
+        return name.endsWith("sleeper");
     }
 
     private static int more(String name) {
@@ -95,7 +100,7 @@ final class EndShots {
         var f = plan.face;
         Vec3 spell = new Vec3(f.x() + 0.5, f.y() + 0.5, f.z() + 0.5);
         face = corner.add(spell);
-        eye = corner.add(name.endsWith("over") ? new Vec3(f.x() + DX[f.side()] * 88 + DZ[f.side()] * 40, 108, f.z() + DZ[f.side()] * 88 + DX[f.side()] * 40) : wide(plan, spell, name.endsWith("low")));
+        eye = corner.add(name.endsWith("over") ? new Vec3(Mth.clamp(f.x() + DX[f.side()] * 88 + DZ[f.side()] * 40, 44, 244), 92, Mth.clamp(f.z() + DZ[f.side()] * 88 + DX[f.side()] * 40, 44, 244)) : wide(plan, spell, name.endsWith("low")));
         Vec3 feet = eye.add(0, -1.62, 0);
         List<ServerPlayer> all = new ArrayList<>();
         for (int i = 0; i < more(name); i++) all.add(join(server, i == 0 ? "Coco" : "Agott"));
@@ -137,7 +142,7 @@ final class EndShots {
         return far;
     }
 
-    private static void during(ServerLevel l, int t) {
+    private static void during(ServerLevel l, int t, String name) {
         MinecraftServer server = l.getServer();
         ServerLevel lab = LabyrinthLives.labyrinth(server);
         ServerPlayer me = VisualCheck.player(server);
@@ -145,11 +150,19 @@ final class EndShots {
             me.getInventory().clearContent();
             me.getInventory().add(new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.CONJURING_INK.get(), 3));
         }
+        if (t == 2 && now(name) && life != null && lab.getEntity(life.dragon()) instanceof LabyrinthDragonEntity d) {
+            com.fimkov.witchsatelier.spell.CloudBed.grow(lab, d.position(), new Vec3(0, 1, 0), 3.2, null, true);
+            d.setPos(d.position().add(0, 1.6, 0));
+        }
         // the ring is cut
         if (t == 24 && face != null) {
             BlockPos at = BlockPos.containing(face).above((int) Math.round(LabyrinthLives.SPELL_RADIUS));
             lab.destroyBlock(at, false);
             GlyphService.onBlocksRemoved(lab, List.of(at));
+        }
+        if (t > 700 && me != null && me.serverLevel() == l && me.getAbilities().flying) {
+            me.getAbilities().flying = false;
+            me.onUpdateAbilities();
         }
         // nobody sits before a screen for the others: they are led about here
         for (int i = 0; i < others.size(); i++) if (server.getPlayerList().getPlayer(others.get(i)) instanceof ServerPlayer p) {
@@ -181,6 +194,18 @@ final class EndShots {
                     String.format("%.1f", f.get(f.size() / 2) / 1e6), String.format("%.1f", f.get(f.size() * 19 / 20) / 1e6), String.format("%.1f", f.get(f.size() - 1) / 1e6));
             frames.clear();
         }
+        if (!lab && t > 700 && name.endsWith("waking")) {
+            // she goes and looks for the one who lies there
+            Player who = null;
+            for (var o : mc.level.players()) if (o != p) who = o;
+            if (who == null) return;
+            Vec3 to = who.position().add(0, 0.5, 0).subtract(p.getEyePosition());
+            boolean near = who.position().subtract(p.position()).horizontalDistance() < 2.3;
+            mc.options.keyUp.setDown(!near && t > 790 && t < 1190);
+            p.setYRot(p.getYRot() + Mth.wrapDegrees(WayShots.yaw(to) - p.getYRot()) * 0.12f);
+            p.setXRot(p.getXRot() + ((float) -Math.toDegrees(Math.atan2(to.y, to.horizontalDistance())) - p.getXRot()) * 0.12f);
+            return;
+        }
         if (!lab || face == null || eye == null) return;
         Vec3 look = face.add(0, -2, 0);
         float turn = t < 2 ? 1 : 0.05f;
@@ -191,6 +216,7 @@ final class EndShots {
         if (age > 190) look = corner.add(LabyrinthPlan.SIZE / 2.0, 40, LabyrinthPlan.SIZE / 2.0).add(face.subtract(corner).multiply(1, 0, 1).subtract(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0).scale(0.4));
         LabyrinthDragonEntity d = null;
         for (var e : mc.level.entitiesForRendering()) if (e instanceof LabyrinthDragonEntity one) d = one;
+        if (d != null && name.endsWith("sleeper")) look = d.position().add(0, 1, 0);
         if (d != null && age > 300) look = d.position().add(0, 2, 0);
         if (age > 470) look = p.getEyePosition().add(Vec3.directionFromRotation(30, p.getYRot() + 6).scale(20));
         Vec3 to = look.subtract(p.getEyePosition());

@@ -60,7 +60,7 @@ public final class DropScene {
             ENDS = (LabyrinthEnd.HOME - LabyrinthEnd.DROP) / 20f;
     private static final int INK = 0x0C0A18, INK_LIT = 0x34365C, BLOOD = 0x7A0913, BLOOD_LIT = 0xD8332E;
     /** Where the ink gathers, over her heart; she lies along z with her head to the north, he comes from the east. */
-    private static final Vec3 POOL = new Vec3(0.02, 0.60, -0.28);
+    private static final Vec3 POOL = new Vec3(0.12, 0.60, -0.28);
     private static final float WIDE = 0.27f;
 
     private static boolean running, hurried;
@@ -173,11 +173,11 @@ public final class DropScene {
     private static final float[][] WAY = {
             {0, -3.4f, -1.5f, 2.6f, 0.4f, 0.25f, -0.1f},
             {2.4f, -3.5f, -0.75f, 1.7f, 0.7f, 0.3f, -0.1f},
-            {4.8f, -2.6f, 0.45f, 1.55f, 0.42f, 0.5f, -0.2f},
-            {6.8f, -1.4f, 0.92f, 1.35f, 0.22f, 0.86f, -0.28f},
-            {8.6f, -0.86f, 0.98f, 0.92f, 0.10f, 0.98f, -0.29f},
-            {10.4f, -0.52f, 0.95f, 0.45f, 0.03f, 0.66f, -0.28f},
-            {12.2f, -0.36f, 1.14f, 0.26f, 0.02f, 0.58f, -0.28f},
+            {4.8f, -2.5f, 0.5f, 1.9f, 0.42f, 0.6f, -0.2f},
+            {6.8f, -1.0f, 0.95f, 1.75f, 0.32f, 0.92f, -0.28f},
+            {8.6f, -0.45f, 0.98f, 1.2f, 0.20f, 0.94f, -0.28f},
+            {10.4f, -0.28f, 0.92f, 0.58f, 0.13f, 0.70f, -0.28f},
+            {12.2f, -0.22f, 1.18f, 0.36f, 0.12f, 0.60f, -0.28f},
             {14.0f, -1.9f, 1.35f, 1.5f, 0.1f, 0.35f, -0.1f},
             {16.2f, -3.3f, 2.1f, 3.0f, 0.1f, 0.2f, 0}};
 
@@ -219,8 +219,8 @@ public final class DropScene {
         float reach = swing(s - BENDS - 0.45f, 2.4f, 2.0f) * (1 - up(s, BACK, BACK + 1.4f));
         // a small push as the drop lets go, and his head to one side as he watches it fall
         float give = (float) Math.exp(-3 * Math.max(0, s - LETS_GO)) * up(s, LETS_GO - 0.25f, LETS_GO);
-        return new Lean(-0.05f * up(s, BENDS - 0.5f, BENDS) * (1 - up(s, BENDS, BENDS + 0.4f)) + 0.60f * bend + 0.03f * give, reach, 0.16f * bend + 0.14f * up(s, LETS_GO + 0.2f, MEETS), 0.24f * swing(s - LETS_GO - 0.3f, 2.2f, 2) * (1 - up(s, BACK, BACK + 1)),
-                aim(e, POOL.add(0.10, 0.62 - 0.03 * give, 0)));
+        return new Lean(-0.05f * up(s, BENDS - 0.5f, BENDS) * (1 - up(s, BENDS, BENDS + 0.4f)) + 0.34f * bend + 0.03f * give, reach, 0.22f * bend + 0.12f * up(s, LETS_GO + 0.2f, MEETS), 0.24f * swing(s - LETS_GO - 0.3f, 2.2f, 2) * (1 - up(s, BACK, BACK + 1)),
+                aim(e, POOL.add(0.02, 0.52 - 0.03 * give, 0)));
     }
 
     public record Lean(float bow, float reach, float nod, float side, Vec3 hand) {}
@@ -242,7 +242,7 @@ public final class DropScene {
     /** Where his feet are: far off in the light, and gliding nearer, slower and slower. */
     private static Vec3 his(float s) {
         float k = Mth.clamp((s - COMES) / (BENDS - COMES + 0.3f), 0, 1), near = 1 - (1 - k) * (1 - k) * (1 - k), back = up(s, BACK + 0.6f, ENDS + 0.6f);
-        return new Vec3(Mth.lerp(near, 6.5f, 0.70f) + 2.6f * back, -0.42 + 0.30 * (1 - near) + 0.03 * Mth.sin(s * 1.1f) + 0.25 * back, -0.26 - 0.5 * (1 - near));
+        return new Vec3(Mth.lerp(near, 6.5f, 0.88f) + 2.6f * back, -0.16 + 0.05 * (1 - near) + 0.03 * Mth.sin(s * 1.1f) + 0.25 * back, -0.26 - 0.5 * (1 - near));
     }
 
     private static final PoseOverride.Hook SENSELESS = (e, m) -> senseless(m, s());

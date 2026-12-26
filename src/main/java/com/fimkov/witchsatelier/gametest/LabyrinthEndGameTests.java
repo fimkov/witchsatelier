@@ -12,6 +12,7 @@ import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.item.InkwellItem;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.spell.CloudBed;
 import com.fimkov.witchsatelier.world.labyrinth.Faint;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthLives;
@@ -406,6 +407,39 @@ public final class LabyrinthEndGameTests {
             e.ink(1, true);
             e.ink(0, false);
         }).thenExecute(e::done).thenSucceed();
+    }
+
+    /** Asleep on a cloud it sleeps on, and goes up with it; one that was killed lies where it fell, and nothing waits for it. */
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    public static void theSleeperIsCarriedOff(GameTestHelper h) {
+        Ended e = new Ended(h, 1);
+        double[] lay = {0};
+        e.in().thenExecute(() -> {
+            LabyrinthDragonEntity d = (LabyrinthDragonEntity) lab(h).getEntity(e.v.life().dragon());
+            CloudBed.grow(lab(h), d.position(), new Vec3(0, 1, 0), 3.2, null, true);
+            d.setPos(d.position().add(0, 1.6, 0));
+        }).thenIdle(30).thenExecute(() -> {
+            LabyrinthDragonEntity d = (LabyrinthDragonEntity) lab(h).getEntity(e.v.life().dragon());
+            if (!d.asleep()) h.fail("it woke on its cloud");
+            lay[0] = d.getY();
+            lives(h).end(e.v.life(), LabyrinthLives.Cause.SPELL_GONE);
+        }).thenWaitUntil(e.at(LabyrinthEnd.DROP + 5)).thenExecute(() -> {
+            if (!(lab(h).getEntity(e.v.life().dragon()) instanceof LabyrinthDragonEntity d) || !d.asleep() || d.getY() < lay[0] + 60) h.fail("the cloud should have carried it up, asleep: " + lab(h).getEntity(e.v.life().dragon()) + " from " + lay[0]);
+        }).thenWaitUntil(() -> e.isHome(0)).thenExecute(e::done).thenSucceed();
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    public static void theKilledOneStaysWhereItLies(GameTestHelper h) {
+        Ended e = new Ended(h, 1);
+        Vec3[] lay = {null};
+        e.in().thenExecute(() -> {
+            LabyrinthDragonEntity d = (LabyrinthDragonEntity) lab(h).getEntity(e.v.life().dragon());
+            lay[0] = d.position();
+            d.kill();
+            lives(h).end(e.v.life(), LabyrinthLives.Cause.SPELL_GONE);
+        }).thenWaitUntil(e.at(LabyrinthEnd.DROP + 5)).thenExecute(() -> {
+            if (lab(h).getEntity(e.v.life().dragon()) instanceof LabyrinthDragonEntity d && (d.isAlive() || d.position().distanceTo(lay[0]) > 6)) h.fail("the dead one went off: " + d);
+        }).thenWaitUntil(() -> e.isHome(0)).thenExecute(() -> e.ink(0, true)).thenExecute(e::done).thenSucceed();
     }
 
     /** Ended by a command, at once and in the middle of it: home in a moment, on her feet, and no ink is touched. */
