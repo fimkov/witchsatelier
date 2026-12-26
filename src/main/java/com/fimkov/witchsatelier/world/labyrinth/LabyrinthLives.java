@@ -124,7 +124,7 @@ public final class LabyrinthLives extends SavedData {
         // not kept
         LabyrinthEnd show;
         /** Since when what is left in there is waited for. */
-        private long asked;
+        private long since;
         Ready ready;
         Cause cause;
         long endingSince, asked = -1;
@@ -902,8 +902,8 @@ public final class LabyrinthLives extends SavedData {
         boolean there = fetched(lab, l);
         if (l.show != null && !l.show.tick(server, lab)) return;
         // twenty seconds, and by the clock on the wall too: where ticks fly by a slow disk would cost somebody her things
-        if (l.asked == 0) l.asked = System.nanoTime();
-        boolean enough = time - l.endingSince > (l.show != null ? LabyrinthEnd.HOME + 400 : 400) && System.nanoTime() - l.asked > 20_000_000_000L;
+        if (l.since == 0) l.since = System.nanoTime();
+        boolean enough = time - l.endingSince > (l.show != null ? LabyrinthEnd.HOME + 400 : 400) && System.nanoTime() - l.since > 20_000_000_000L;
         if (!(there && time - l.endingSince >= 2) && !enough) return;
         if (l.show != null) l.show.over();
         bringAllHome(server, lab, l);
