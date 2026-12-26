@@ -7,9 +7,16 @@ import com.fimkov.witchsatelier.entity.DragonProbe;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.Act;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.Mood;
+import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.ink.InkType;
+import com.fimkov.witchsatelier.glyph.page.GlyphPages;
+import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.registry.ModBlocks;
+import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.spell.CloudBed;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -32,14 +39,18 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 /** The labyrinth dragon, each time in a walled court of 48 blocks with a piece of the city built in it. */
 @GameTestHolder(WitchsAtelier.MODID)
@@ -884,5 +895,293 @@ public final class DragonGameTests {
                 .thenIdle(12).thenExecuteFor(100, () -> {
                     if (DragonProbe.after(d, p) || DragonProbe.plan(d).equals("SEARCH") || DragonProbe.plan(d).equals("HUNT")) h.fail("she is dead, and it hunts her still: " + tell(h, d));
                 }).thenExecute(() -> end(h, d, p));
+    }
+
+    // ------------------------------------------------------------------------------------------------ whoever flies
+
+    /** The test's players have no weight: what holds them up is played by where they are put. */
+    private static void at(GameTestHelper h, ServerPlayer p, double x, double y, double z, boolean onGround) {
+        p.setPos(h.absoluteVec(new Vec3(x, y, z)));
+        p.setOnGround(onGround);
+    }
+
+    private static void shoes(ServerPlayer p) {
+        ItemStack boots = new ItemStack(Items.LEATHER_BOOTS);
+        boots.set(ModComponents.GLYPH_PAGES.get(), GlyphPages.blank(1).withPage(0,
+                new GlyphPages.Page(SoleSketches.neat().stream().map(f -> new GlyphPages.PageStroke(f, InkType.CONJURING)).toList())));
+        p.setItemSlot(EquipmentSlot.FEET, boots);
+        PageService.handleBootsJoin(p);
+    }
+
+    /** One who falls by the game's own rule from that height, thrown up at the beginning by so much. */
+    private static double fallen(double from, double up, int t) {
+        double y = from, v = up;
+        for (int i = 0; i < t; i++) { y += v; v = (v - 0.08) * 0.98; }
+        return y;
+    }
+
+    private record Way(String name, boolean flies, ServerPlayer who, IntConsumer move) {}
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 120)
+    public static void itTellsFlyingFromFalling(GameTestHelper h) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 24.5, 0);
+        d.setInvulnerable(true);
+        List<Way> ways = new ArrayList<>();
+        ServerPlayer shoes = witch(h, 3.5, 1, 3.5), elytra = witch(h, 3.5, 1, 8.5), lifted = witch(h, 3.5, 1, 13.5), slow = witch(h, 3.5, 1, 18.5), rider = witch(h, 3.5, 9, 23.5),
+                burst = witch(h, 3.5, 1, 28.5), spout = witch(h, 3.5, 1, 33.5), broom = witch(h, 3.5, 1, 38.5);
+        shoes(shoes);
+        ways.add(new Way("the mod's shoes", true, shoes, t -> at(h, shoes, 3.5, Math.min(7, 1 + t * 0.28), 3.5, false)));
+        ways.add(new Way("an elytra", true, elytra, t -> { at(h, elytra, 3.5, 14 - t * 0.12, 8.5, false); elytra.startFallFlying(); }));
+        ways.add(new Way("levitation", true, lifted, t -> at(h, lifted, 3.5, 1 + t * 0.09, 13.5, t < 2)));
+        ways.add(new Way("a slow fall", true, slow, t -> { double y = 14, v = 0; for (int i = 0; i < t; i++) { y += v; v = (v - 0.01) * 0.98; } at(h, slow, 3.5, y, 18.5, false); }));
+        var boat = EntityType.BOAT.create(h.getLevel());
+        boat.setNoGravity(true);
+        boat.setPos(h.absoluteVec(new Vec3(3.5, 9, 23.5)));
+        h.getLevel().addFreshEntity(boat);
+        rider.startRiding(boat, true);
+        ways.add(new Way("something that flies under them", true, rider, t -> { boat.setPos(h.absoluteVec(new Vec3(3.5, 9, 23.5))); boat.setDeltaMovement(Vec3.ZERO); }));
+        ways.add(new Way("a burst of wind", true, burst, t -> {
+            if (t == 1) { burst.currentImpulseImpactPos = burst.position(); burst.currentExplosionCause = EntityType.WIND_CHARGE.create(h.getLevel()); }
+            double y = fallen(1, 1.1, t);
+            at(h, burst, 3.5, Math.max(1, y), 28.5, y <= 1);
+        }));
+        ways.add(new Way("a spout's crest", true, spout, t -> at(h, spout, 3.5, 6 + Math.sin(t * 0.3) * 0.4, 33.5, false)));
+        ways.add(new Way("a fast flight", true, broom, t -> at(h, broom, 3.5 + t * 0.5, 9 + Math.sin(t * 0.1), 38.5, false)));
+
+        ServerPlayer jumps = witch(h, 44.5, 1, 3.5), falls = witch(h, 44.5, 1, 8.5), thrown = witch(h, 44.5, 1, 13.5), climbs = witch(h, 44.5, 1, 18.5), inside = witch(h, 44.5, 1, 24.5),
+                stands = witch(h, 44.5, 1, 31.5), low = witch(h, 44.5, 1, 36.5), swims = witch(h, 44.5, 1, 42.5);
+        ways.add(new Way("jumping", false, jumps, t -> at(h, jumps, 44.5, Math.max(1, fallen(1, 0.42, t % 12)), 3.5, t % 12 == 0)));
+        ways.add(new Way("a fall from a roof", false, falls, t -> { double y = fallen(25, 0.42, Math.max(0, t - 10)); at(h, falls, 44.5, Math.max(1, y), 8.5, t <= 10 || y <= 1); }));
+        ways.add(new Way("being thrown", false, thrown, t -> { double y = fallen(16, 0.9, t); at(h, thrown, 44.5 - t * 0.1, Math.max(1, y), 13.5, y <= 1); }));
+        box(h, 45, 1, 18, 45, 14, 18, Blocks.STONE);
+        for (int y = 1; y <= 14; y++) h.setBlock(new BlockPos(44, y, 18), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        ways.add(new Way("climbing", false, climbs, t -> at(h, climbs, 44.5, 5 + Math.min(8, t * 0.11), 18.5, false)));
+        box(h, 41, 1, 21, 47, 11, 28, Blocks.STONE);
+        box(h, 42, 1, 22, 46, 10, 27, Blocks.AIR);
+        ways.add(new Way("floating in a room", false, inside, t -> at(h, inside, 44.5, 5.5, 24.5, false)));
+        box(h, 43, 9, 30, 46, 9, 32, ModBlocks.CLOUD.get());
+        ways.add(new Way("standing on a cloud", false, stands, t -> at(h, stands, 44.5, 10, 31.5, true)));
+        ways.add(new Way("a hand's breadth over the ground", false, low, t -> at(h, low, 44.5, 3.4, 36.5, false)));
+        box(h, 42, 1, 40, 47, 9, 45, Blocks.STONE);
+        box(h, 43, 1, 41, 46, 9, 44, Blocks.WATER);
+        ways.add(new Way("swimming", false, swims, t -> at(h, swims, 44.5, 7, 42.5, false)));
+        int[] t = {0}, since = new int[ways.size()];
+        h.onEachTick(() -> {
+            t[0]++;
+            for (int i = 0; i < ways.size(); i++) {
+                Way w = ways.get(i);
+                w.who.setHealth(20);
+                w.move.accept(t[0]);
+                if (!DragonProbe.aloft(d, w.who)) continue;
+                if (!w.flies) h.fail("it takes " + w.name + " for flying after " + t[0] + " ticks");
+                if (since[i] == 0) since[i] = t[0];
+            }
+        });
+        h.runAfterDelay(70, () -> {
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < ways.size(); i++) {
+                Way w = ways.get(i);
+                if (w.flies && (since[i] == 0 || since[i] > 45)) h.fail("it does not take " + w.name + " for flying: " + since[i]);
+                if (w.flies) out.append(w.name).append(' ').append(since[i]).append(", ");
+            }
+            if (since[1] > 4) h.fail("an elytra is plain to see, not only after " + since[1] + " ticks");
+            WitchsAtelier.LOGGER.info("[dragon] taken for flying after so many ticks: {}", out);
+            boat.discard();
+            end(h, d, ways.stream().map(Way::who).toArray(ServerPlayer[]::new));
+        });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 300)
+    public static void aFlierIsNoticedThroughAWallAndBehindItsBack(GameTestHelper h) {
+        ground(h);
+        box(h, 11, 1, 20, 37, 24, 21, Blocks.OBSIDIAN);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 8.5, 180);
+        ServerPlayer p = witch(h, 24.5, 1, 40.5);
+        p.setShiftKeyDown(true);
+        int[] t = {0}, knew = {0}, roared = {0};
+        h.onEachTick(() -> {
+            p.setHealth(20);
+            // off the ground after a while, up and there it stays
+            at(h, p, 24.5, 1 + Math.clamp((++t[0] - 60) * 0.25, 0, 8), 40.5, t[0] <= 60);
+            boolean after = DragonProbe.after(d, p);
+            if (t[0] <= 60 && after) h.fail("it knows of her on the ground: " + tell(h, d));
+            if (after && knew[0] == 0) knew[0] = t[0] - 60;
+            if (d.act() == Act.ROAR && roared[0] == 0) roared[0] = t[0] - 60;
+        });
+        h.startSequence().thenIdle(100).thenExecute(() -> {
+            if (knew[0] == 0 || knew[0] > 25) h.fail("it should have known at once, not after " + knew[0] + ": " + tell(h, d));
+            if (roared[0] == 0 || roared[0] > 30) h.fail("she should have heard of it: " + roared[0] + " " + tell(h, d));
+        }).thenWaitUntil(() -> {
+            if (d.position().distanceTo(p.position()) > 20) h.fail("it should come: " + tell(h, d));
+        }).thenExecute(() -> end(h, d, p));
+    }
+
+    @GameTest(template = TOWN, batch = "labyrinth_dragon_far", timeoutTicks = 200)
+    public static void aFlierIsNoticedAcrossTheWholeCity(GameTestHelper h) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 24.5, 0);
+        d.guard(h.absolutePos(new BlockPos(24, 1, 24)), 288);
+        ServerPlayer p = witch(h, 24.5, 1, 24.5);
+        int[] t = {0};
+        h.onEachTick(() -> at(h, p, 24.5 + 210, 60 + ++t[0] * 0.01, 24.5 + 160, false));
+        h.runAfterDelay(30, () -> {
+            if (!DragonProbe.after(d, p) || d.act() != Act.ROAR) h.fail("it should know of a flier anywhere: " + tell(h, d));
+            end(h, d, p);
+        });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 300)
+    public static void aFlierWakesItInItsOwnBed(GameTestHelper h) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 10.5, 0);
+        d.act(Act.SLEEP);
+        ServerPlayer p = witch(h, 24.5, 1, 40.5);
+        int[] t = {0};
+        h.onEachTick(() -> {
+            at(h, p, 24.5, 1 + Math.clamp((++t[0] - 40) * 0.25, 0, 14), 40.5, t[0] <= 40);
+            if (t[0] <= 40 && d.act() != Act.SLEEP) h.fail("nothing has woken it yet: " + tell(h, d));
+            if (t[0] == 75 && d.act() != Act.WAKE) h.fail("it should wake: " + tell(h, d));
+        });
+        h.startSequence().thenIdle(80).thenWaitUntil(() -> { if (!DragonProbe.plan(d).equals("SKY")) h.fail("it should be after her: " + tell(h, d)); })
+                .thenExecute(() -> { if (t[0] > 150) h.fail("it took its time: " + t[0]); end(h, d, p); });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 700)
+    public static void onACloudItSleepsThroughAFlight(GameTestHelper h) {
+        ground(h);
+        CloudBed bed = CloudBed.grow(h.getLevel(), h.absoluteVec(new Vec3(24.5, 1, 24.5)), new Vec3(0, 1, 0), 3.2, null, true);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 3, 24.5, 0);
+        ServerPlayer p = witch(h, 2.5, 1, 45.5);
+        p.setGameMode(GameType.CREATIVE);
+        int[] t = {0};
+        h.startSequence().thenWaitUntil(() -> { if (d.act() != Act.SLEEP) h.fail("it should sleep on the cloud: " + tell(h, d)); })
+                .thenExecute(() -> p.setGameMode(GameType.SURVIVAL))
+                .thenExecuteFor(200, () -> {
+                    double a = ++t[0] * 0.03;
+                    at(h, p, 24.5 + Math.cos(a) * 12, 12, 24.5 + Math.sin(a) * 12, false);
+                    if (t[0] > 30 && !DragonProbe.aloft(d, p)) h.fail("she should be flying");
+                    if (d.act() != Act.SLEEP) h.fail("a flight should not wake it from that sleep: " + tell(h, d));
+                })
+                .thenExecute(() -> { bed.thin(); end(h, d, p); });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1300)
+    public static void itWaitsUnderAFlierItCannotReach(GameTestHelper h) {
+        town(h);
+        LabyrinthDragonEntity d = dragon(h, 3.5, 1, 3.5, 0);
+        ServerPlayer p = witch(h, 30.5, 46, 30.5);
+        int[] t = {0}, hits = {0};
+        double[] off = {0};
+        Act[] was = {Act.NONE};
+        h.onEachTick(() -> {
+            at(h, p, 30.5 + Math.sin(++t[0] * 0.01) * 3, 46, 30.5, false);
+            if (d.act() != was[0] && (d.act() == Act.SMASH || d.act() == Act.SNATCH)) hits[0]++;
+            was[0] = d.act();
+            if (t[0] < 40) return;
+            if (!DragonProbe.after(d, p) || !DragonProbe.plan(d).equals("SKY")) h.fail("it lost interest in her after " + t[0] + " ticks: " + tell(h, d));
+            if (t[0] > 500) off[0] += Math.hypot(d.getX() - p.getX(), d.getZ() - p.getZ()) / 700;
+        });
+        h.runAfterDelay(1200, () -> {
+            if (off[0] > 18) h.fail("it should keep under her, not " + off[0] + " off: " + tell(h, d));
+            if (hits[0] > 0) h.fail("it should not beat at houses, nor leap at what is out of all reach: " + hits[0]);
+            if (p.getHealth() < 20) h.fail("nothing should have struck her up there");
+            WitchsAtelier.LOGGER.info("[dragon] under a flier out of reach it was {} blocks off on the average", Math.round(off[0]));
+            end(h, d, p);
+        });
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 900)
+    public static void aFlierWhoStaysIsStruckDown(GameTestHelper h) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 8.5, 0);
+        ServerPlayer p = witch(h, 24.5, 1, 34.5);
+        shoes(p);
+        int[] t = {0}, crouched = {0};
+        h.onEachTick(() -> {
+            t[0]++;
+            if (d.act() == Act.CROUCH && crouched[0] == 0) crouched[0] = t[0];
+            if (p.getHealth() == 20) at(h, p, 24.5, 1 + Math.min(17, t[0] * 0.3), 34.5, false);
+        });
+        h.startSequence().thenWaitUntil(() -> { if (p.getHealth() == 20) h.fail("it should have her out of the air: " + tell(h, d)); }).thenExecute(() -> {
+            if (d.act() != Act.SNATCH) h.fail("struck by " + d.act());
+            if (crouched[0] == 0 || t[0] - crouched[0] < 26) h.fail("she had no warning: " + (t[0] - crouched[0]) + " ticks");
+            if (p.getHealth() < 9) h.fail("that is more than a heavy knock: " + p.getHealth());
+            if (GlyphService.wornSpell(h.getLevel(), p.getUUID()) != null) h.fail("her shoes should have gone out");
+            if (p.getDeltaMovement().y > -0.5) h.fail("she should be thrown down: " + p.getDeltaMovement());
+            float left = p.getHealth();
+            p.invulnerableTime = 0;
+            p.causeFallDamage(24, 1, p.damageSources().fall());
+            if (p.getHealth() >= left || !p.isAlive()) h.fail("the fall should hurt and not kill: " + left + " " + p.getHealth());
+            WitchsAtelier.LOGGER.info("[dragon] out of the air: {} ticks of warning, {} left after the blow, {} after the fall", t[0] - crouched[0], left, p.getHealth());
+        }).thenWaitUntil(() -> { if (!d.onGround() || d.busy()) h.fail("it should stand again: " + tell(h, d)); }).thenExecute(() -> end(h, d, p));
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1500)
+    public static void aFlierWhoTurnsOffIsMissed(GameTestHelper h) {
+        ground(h);
+        LabyrinthDragonEntity d = dragon(h, 24.5, 1, 8.5, 0);
+        ServerPlayer p = witch(h, 24.5, 1, 34.5);
+        int[] t = {0}, leaps = {0}, side = {1};
+        double[] x = {24.5};
+        Act[] was = {Act.NONE};
+        h.onEachTick(() -> {
+            if (d.act() == Act.SNATCH && was[0] != Act.SNATCH) leaps[0]++;
+            // as soon as it is off the ground she is off to one side, no faster than plain shoes go
+            if (d.act() == Act.LEAP && was[0] == Act.CROUCH) side[0] = x[0] > 24.5 ? -1 : 1;
+            if (d.act() == Act.LEAP || d.act() == Act.SNATCH) x[0] += side[0] * 0.3;
+            was[0] = d.act();
+            at(h, p, x[0], 1 + Math.min(17, ++t[0] * 0.3), 34.5, false);
+            if (p.getHealth() < 20) h.fail("she turned off, and yet it had her in leap " + leaps[0] + ": " + tell(h, d));
+        });
+        h.startSequence().thenWaitUntil(() -> { if (leaps[0] < 4) h.fail("it should have leapt at her four times, not " + leaps[0] + ": " + tell(h, d)); })
+                .thenIdle(30).thenExecute(() -> end(h, d, p));
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1700)
+    public static void comeDownAndHiddenSheIsLookedForWhereSheLanded(GameTestHelper h) {
+        town(h);
+        LabyrinthDragonEntity d = dragon(h, 3.5, 1, 3.5, 0);
+        ServerPlayer p = witch(h, 45.5, 1, 45.5);
+        p.setShiftKeyDown(true);
+        Vec3 down = h.absoluteVec(new Vec3(45.5, 1, 31.5));
+        int[] t = {0};
+        double[] near = {99};
+        boolean[] looked = {false};
+        h.onEachTick(() -> {
+            p.setHealth(20);
+            // a short flight, down behind a house, and away from there on tiptoe where it does not look
+            if (++t[0] < 60) at(h, p, 45.5, 1 + Math.min(8, t[0] * 0.3), 31.5, false);
+            else if (t[0] < 90) at(h, p, 45.5, Math.max(1, 9 - (t[0] - 60) * 0.35), 31.5, t[0] > 83);
+            else if (t[0] == 90) p.setGameMode(GameType.SPECTATOR);
+            if (t[0] < 95) return;
+            if (DragonProbe.plan(d).equals("SKY")) h.fail("nobody is in the air: " + tell(h, d));
+            near[0] = Math.min(near[0], Math.hypot(d.getX() - down.x, d.getZ() - down.z));
+            looked[0] |= DragonProbe.plan(d).equals("SEARCH");
+        });
+        h.startSequence().thenIdle(100).thenWaitUntil(() -> { if (near[0] > 7) h.fail("it should come to where she landed: " + near[0] + " " + tell(h, d)); })
+                .thenWaitUntil(() -> { if (!looked[0]) h.fail("it should search about: " + tell(h, d)); })
+                .thenWaitUntil(() -> { if (DragonProbe.after(d, p) || d.mood() == Mood.HUNTING) h.fail("it should let her go in time: " + tell(h, d)); })
+                .thenExecute(() -> end(h, d, p));
+    }
+
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 500)
+    public static void followingAFlierCostsLittle(GameTestHelper h) {
+        town(h);
+        LabyrinthDragonEntity d = dragon(h, 3.5, 1, 3.5, 0);
+        ServerPlayer p = witch(h, 40.5, 34, 24.5);
+        int[] t = {0};
+        h.runAfterDelay(5, () -> DragonProbe.cost(d));
+        h.onEachTick(() -> {
+            p.setHealth(20);
+            double a = ++t[0] * 0.025;
+            at(h, p, 24.5 + Math.cos(a) * 17, 34, 24.5 + Math.sin(a) * 17, false);
+        });
+        h.runAfterDelay(400, () -> {
+            double[] cost = DragonProbe.cost(d);
+            WitchsAtelier.LOGGER.info("[dragon] following a flier costs {} ms a tick on the average, {} ms at most in {}", String.format("%.3f", cost[0]), String.format("%.3f", cost[1]), DragonProbe.dearest(d));
+            if (cost[0] > 4) h.fail("it thinks too long: " + cost[0] + " ms");
+            end(h, d, p);
+        });
     }
 }

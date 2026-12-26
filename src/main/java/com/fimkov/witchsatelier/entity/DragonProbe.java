@@ -22,6 +22,11 @@ public final class DragonProbe {
         return d.mind.prey() != null && d.mind.prey().id.equals(e.getUUID());
     }
 
+    /** Whether it knows that one to be in the air. */
+    public static boolean aloft(LabyrinthDragonEntity d, LivingEntity e) {
+        return d.mind.senses.aloft(e);
+    }
+
     public static boolean suspects(LabyrinthDragonEntity d) {
         return d.mind.senses.guess() != null;
     }

@@ -49,6 +49,8 @@ final class DragonSenses {
         /** How sure it is by now that there is someone; seen from 1 on. */
         double notice;
         boolean seen;
+        /** Up in the air, and it knows. */
+        boolean aloft;
         Vec3 at = Vec3.ZERO, speed = Vec3.ZERO;
         double tall = 1.8, anger;
         long seenAt = -10000, feltAt = -10000;
@@ -148,6 +150,7 @@ final class DragonSenses {
 
     private final LabyrinthDragonEntity dragon;
     final Map<UUID, Quarry> quarries = new LinkedHashMap<>();
+    private final Map<UUID, Flight> flights = new HashMap<>();
     private Guess guess;
     private final List<Fooled> fooled = new ArrayList<>();
     private long blindUntil, clearUntil;
@@ -171,13 +174,42 @@ final class DragonSenses {
     void tick() {
         long now = now();
         if (stirred > 0) stirred = Math.max(0, stirred - 0.004);
-        if ((dragon.tickCount + dragon.getId()) % 4 == 0) look(now);
+        if (flights(now) || (dragon.tickCount + dragon.getId()) % 4 == 0) look(now);
         if (dragon.tickCount % 20 == 7) {
             smell(now);
             spells();
             if (guess != null && guess.now(now) < 0.08) guess = null;
             fooled.removeIf(f -> now - f.last > f.times * 1800);
         }
+    }
+
+    /** Follows who is in the air on its ground. Whether anybody has taken off or come down just now. */
+    private boolean flights(long now) {
+        boolean news = false;
+        for (Player p : dragon.level().players()) {
+            if (!living(p) || !dragon.within(p.position())) {
+                Flight gone = flights.remove(p.getUUID());
+                news |= gone != null && gone.aloft;
+                continue;
+            }
+            Flight f = flights.computeIfAbsent(p.getUUID(), id -> new Flight());
+            boolean was = f.aloft;
+            f.tick(p, now);
+            news |= was != f.aloft;
+        }
+        if (dragon.tickCount % 200 == 0) flights.keySet().removeIf(id -> dragon.level().getPlayerByUUID(id) == null);
+        return news;
+    }
+
+    /** Where someone is in the air now, whether it is awake to see it or not; null when nobody is. */
+    Vec3 flier() {
+        for (var f : flights.entrySet()) if (f.getValue().aloft && dragon.level().getPlayerByUUID(f.getKey()) instanceof Player p) return p.position();
+        return null;
+    }
+
+    boolean aloft(Entity e) {
+        Flight f = flights.get(e.getUUID());
+        return f != null && f.aloft;
     }
 
     /** Whether it could take that creature for prey at all. */
@@ -203,26 +235,36 @@ final class DragonSenses {
         Vec3 eye = eye(), gaze = dragon.gaze();
         Vec3 ahead = eyeAt != null && gaze != null ? gaze.subtract(eyeAt) : gaze != null ? gaze.subtract(dragon.position().add(0, 6, 0)) : DragonBody.turned(new Vec3(0, 0, 1), dragon.getYRot());
         ahead = ahead.normalize();
-        for (Player p : dragon.level().players()) if (minds(p, null) && p.distanceToSqr(dragon) < SIGHT * SIGHT) quarries.computeIfAbsent(p.getUUID(), Quarry::new);
+        for (Player p : dragon.level().players()) if (minds(p, null) && (p.distanceToSqr(dragon) < SIGHT * SIGHT || aloft(p))) quarries.computeIfAbsent(p.getUUID(), Quarry::new);
         var it = quarries.values().iterator();
         while (it.hasNext()) {
             Quarry q = it.next();
             LivingEntity e = body(q);
             if (e == null || !minds(e, q)) {
                 // gone from the world: it still believes in them for a while
-                q.seen = false;
+                q.seen = q.aloft = false;
                 q.dead = e != null && !e.isAlive();
                 if (now - Math.max(q.seenAt, q.feltAt) > 1200 || e != null) it.remove();
                 continue;
             }
-            double clear = shut ? 0 : seen(e, eye, ahead, q);
+            // nobody flies over its city unnoticed, however far off, behind whatever wall and whichever way it looks
+            boolean up = !shut && aloft(e), down = !shut && q.aloft && !up;
+            q.aloft = up;
+            if (down) {
+                // the last it knows for sure is where they came down; from there on it has only its eyes and ears
+                q.at = e.position();
+                q.speed = Vec3.ZERO;
+                q.before = null;
+                q.seenAt = now;
+            }
+            double clear = shut ? 0 : up ? 2 : seen(e, eye, ahead, q);
             if (clear > 0) q.notice = Math.min(2, q.notice + clear);
             else q.notice = Math.max(0, q.notice - (q.notice >= 1 ? 0.25 : 0.06));
             q.seen = clear > 0 && q.notice >= 1;
             if (q.seen) {
                 Vec3 at = e.position();
-                if (q.before != null) q.speed = q.speed.lerp(at.subtract(q.before).scale(0.25), 0.6);
-                if (q.speed.length() > 1.2) q.speed = Vec3.ZERO;
+                if (q.before != null) q.speed = q.speed.lerp(at.subtract(q.before).scale(1.0 / Math.max(1, now - q.seenAt)), 0.6);
+                if (q.speed.length() > (up ? 3 : 1.2)) q.speed = Vec3.ZERO;
                 q.before = at;
                 q.at = at;
                 q.tall = e.getBbHeight();
@@ -284,7 +326,7 @@ final class DragonSenses {
         blinded = now - clearUntil > 1200 ? 1 : blinded + 1;
         blindUntil = now + 70 / blinded;
         clearUntil = blindUntil + 40L * blinded * blinded;
-        for (Quarry q : quarries.values()) { q.notice = 0; q.seen = false; }
+        for (Quarry q : quarries.values()) { q.notice = 0; q.seen = q.aloft = false; }
     }
 
     boolean blind() {
@@ -400,6 +442,11 @@ final class DragonSenses {
         if (touch) q.notice = 1;
         believe(new Guess(q.at, 0.9, now(), Kind.BLOW));
         return q;
+    }
+
+    /** Roused by someone up there: once it is on its feet it goes to see. */
+    void roused(Vec3 at) {
+        believe(new Guess(at, 0.95, now(), Kind.NOISE));
     }
 
     private void believe(Guess g) {

@@ -126,7 +126,7 @@ public final class DragonBody {
 
         Vec3 from = new Vec3(0, 5.6 + 2.2 * rear - 3 * down, 2.9 - rear);
         Vec3 gaze = look == null ? null : own(look, yaw).subtract(from);
-        if (gaze != null && act == Act.SNAP) gaze = before(gaze, SNAP_SIDE);
+        if (gaze != null && (act == Act.SNAP || act == Act.SNATCH)) gaze = before(gaze, SNAP_SIDE);
         // the head at rest, turned to what it looks at as far as the neck allows
         Vec3 head = new Vec3(0, HEAD_Y, HEAD_Z);
         if (gaze != null) {
@@ -149,6 +149,12 @@ public final class DragonBody {
             case SMASH -> head = t < act.hit ? head.lerp(new Vec3(0, 10.6, 5), rear) : new Vec3(0, 5.2, 7.6).lerp(head, ease((t - act.hit - 6) / 14));
             case CLAW -> head = head.add(-side * 0.8 * Math.sin(done * Math.PI), -0.8 * Math.sin(done * Math.PI), 0);
             case LEAP, GLIDE -> head = new Vec3(head.x * 0.5, 6.4, 8.6);
+            case SNATCH -> {
+                Vec3 far = new Vec3(head.x * 0.5, 6.4, 8.6), back = new Vec3(head.x * 0.4, 7.8, 5.2);
+                if (t < act.hit - 4) head = far.lerp(back, ease(t / (act.hit - 5)));
+                else if (t < act.hit) head = back.lerp(there, Mth.square((t - act.hit + 4) / 4));
+                else head = there.lerp(far, ease((t - act.hit - 5) / 12));
+            }
             case STAGGER -> head = head.add(side * 2.2 * Math.sin(done * Math.PI), -2.6 * Math.sin(done * Math.PI), -0.6);
             default -> {}
         }
@@ -188,6 +194,7 @@ public final class DragonBody {
     public static float spread(Act act, float t) {
         return switch (act) {
             case GLIDE -> ease(t / 6);
+            case SNATCH -> 1;
             case LEAP -> 0.55f * ease(t / 6);
             case ROAR -> 0.8f * ease(t / 16) * (1 - ease((t - 50) / 20));
             case SMASH -> 0.7f * ease(t / 14) * (1 - ease((t - 28) / 16));

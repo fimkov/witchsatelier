@@ -40,6 +40,9 @@ final class DragonVoice {
     /** From here on it is heard as from across the city. */
     private static final double FAR = 60;
 
+    /** Farther off than that the far cry sounds no fainter, and it is heard in every corner of its ground: whoever has called it down on them is to know. */
+    private static final double FAINTEST = 120;
+
     private record Due(long at, SoundEvent sound, Vec3 from, float pitch, float volume, boolean far, int reach) {}
 
     private final LabyrinthDragonEntity dragon;
@@ -69,9 +72,11 @@ final class DragonVoice {
             var packet = new ClientboundSoundPacket(Holder.direct(d.sound), dragon.getSoundSource(), d.from.x, d.from.y, d.from.z, d.volume, d.pitch, dragon.getRandom().nextLong());
             for (ServerPlayer p : level.players()) {
                 double off = p.getEyePosition().distanceTo(d.from);
-                if (off > d.reach) continue;
                 boolean hearsFar = off > FAR && (d.reach > 150);
-                if (hearsFar == d.far) p.connection.send(packet);
+                if (off > d.reach && !(hearsFar && dragon.within(p.position())) || hearsFar != d.far) continue;
+                if (off <= FAINTEST) { p.connection.send(packet); continue; }
+                Vec3 near = p.getEyePosition().lerp(d.from, FAINTEST / off);
+                p.connection.send(new ClientboundSoundPacket(Holder.direct(d.sound), dragon.getSoundSource(), near.x, near.y, near.z, d.volume, d.pitch, dragon.getRandom().nextLong()));
             }
             return true;
         });

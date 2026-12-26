@@ -117,6 +117,8 @@ public final class LabyrinthLives extends SavedData {
         List<Long> ink = List.of();
         boolean lit;
         UUID dragon;
+        /** Where it was last, for the ground under it to be loaded when it is far from everybody and yet has to know of them. */
+        BlockPos beast;
         // not kept
         Ready ready;
         Cause cause;
@@ -588,6 +590,7 @@ public final class LabyrinthLives extends SavedData {
         }
         spell(lab, l);
         dragon(lab, l);
+        rouse(lab, l);
         if (server.getTickCount() % 40 == 0) seen(lab, l);
     }
 
@@ -667,8 +670,25 @@ public final class LabyrinthLives extends SavedData {
         Labyrinths.settle(d, plan, l.cell);
         d.act(LabyrinthDragonEntity.Act.SLEEP);
         l.dragon = d.getUUID();
+        l.beast = bed;
         lab.addFreshEntity(d);
         setDirty();
+    }
+
+    /** The dragon minds whoever takes to the air in its city, and comes: that it can only do where the world goes on, however far from everybody it is. */
+    private void rouse(ServerLevel lab, Life l) {
+        if (l.dragon == null) return;
+        boolean out = false;
+        if (lab.getEntity(l.dragon) instanceof LabyrinthDragonEntity d) {
+            if (!d.blockPosition().equals(l.beast)) {
+                l.beast = d.blockPosition();
+                setDirty();
+            }
+            out = d.mood() == LabyrinthDragonEntity.Mood.HUNTING;
+        }
+        if (l.beast == null) return;
+        for (UUID id : l.people.keySet()) if (!out && lab.getPlayerByUUID(id) instanceof ServerPlayer p) out = LabyrinthDragonEntity.offGround(p);
+        if (out) hold(lab, l.beast, 6);
     }
 
     private static LabyrinthPlan plan(ServerLevel lab, Life l) {
@@ -957,6 +977,7 @@ public final class LabyrinthLives extends SavedData {
             one.putLongArray("Ink", l.ink);
             one.putBoolean("Lit", l.lit);
             if (l.dragon != null) one.putUUID("Dragon", l.dragon);
+            if (l.beast != null) one.putLong("Beast", l.beast.asLong());
             ListTag people = new ListTag();
             l.people.forEach((id, t) -> {
                 CompoundTag p = new CompoundTag();
@@ -1009,6 +1030,7 @@ public final class LabyrinthLives extends SavedData {
             l.ink = java.util.Arrays.stream(one.getLongArray("Ink")).boxed().toList();
             l.lit = one.getBoolean("Lit");
             if (one.hasUUID("Dragon")) l.dragon = one.getUUID("Dragon");
+            if (one.contains("Beast")) l.beast = BlockPos.of(one.getLong("Beast"));
             for (long f : one.getLongArray("Fell")) l.fell.add(f);
             for (Tag q : one.getList("Pets", Tag.TAG_COMPOUND)) l.pets.put(((CompoundTag) q).getUUID("Who"), ((CompoundTag) q).getLong("At"));
             for (Tag q : one.getList("People", Tag.TAG_COMPOUND)) {

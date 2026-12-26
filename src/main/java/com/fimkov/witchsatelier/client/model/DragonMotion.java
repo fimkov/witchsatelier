@@ -401,7 +401,7 @@ public final class DragonMotion {
         headingVel += acc * dt;
         heading += headingVel * dt;
         turning += (headingVel - turning) * (1 - (float) Math.exp(-6 * dt));
-        boolean aloft = act == Act.LEAP || act == Act.GLIDE;
+        boolean aloft = act == Act.LEAP || act == Act.GLIDE || act == Act.SNATCH;
         grounded = !aloft && (onGround || act == Act.LAND || airborne < 0.5f && py - Math.max(backGround, foreGround) < 0.6f);
         airborne += ((grounded ? 0 : 1) - airborne) * (1 - (float) Math.exp(-14 * dt));
         float sx = (float) Math.sin(heading), cz = (float) Math.cos(heading), speed = (float) Math.sqrt(vx * vx + vz * vz), ahead = vx * sx + vz * cz;
