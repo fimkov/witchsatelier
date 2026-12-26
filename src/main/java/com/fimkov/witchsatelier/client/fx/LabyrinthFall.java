@@ -222,6 +222,7 @@ public final class LabyrinthFall {
         }
         aloft = up;
         if (aloft) rise(p);
+        if (age >= LabyrinthEnd.DROP - 120 && age < LabyrinthEnd.DROP && p.getUUID().equals(now.chosen())) DropScene.prepare(p, now.boxes(), now.posts(), LabyrinthEnd.DROP - age);
         if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p, now.boxes(), now.posts());
         DropScene.tick(age / 20f);
         // one long nod as the wave goes by, and one when the tower strikes

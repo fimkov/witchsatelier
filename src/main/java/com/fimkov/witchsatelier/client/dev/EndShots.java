@@ -52,8 +52,14 @@ final class EndShots {
     }
 
     static List<VisualCheck.Shot> shots() {
-        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200),
-                new VisualCheck.Shot("film_end_scene", 60, EndShots::alone, new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, LabyrinthEnd.HOME - LabyrinthEnd.DROP + 4, null));
+        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200), film("skip", 0, 800),
+                scene("scene", com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance(), true), scene("scenecloak", com.fimkov.witchsatelier.registry.ModItems.IGUIN_CLOAK.get().getDefaultInstance(), true),
+                scene("scenebare", net.minecraft.world.item.ItemStack.EMPTY, false));
+    }
+
+    /** The drop's scene by itself in other clothes, or none. */
+    private static VisualCheck.Shot scene(String name, net.minecraft.world.item.ItemStack chest, boolean hat) {
+        return new VisualCheck.Shot("film_end_" + name, 60, l -> alone(l, chest, hat), new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, LabyrinthEnd.HOME - LabyrinthEnd.DROP + 4, null);
     }
 
     private static VisualCheck.Shot film(String name, int more, int ticks) {
@@ -63,13 +69,16 @@ final class EndShots {
     private static volatile LabyrinthPlan shown;
 
     /** The drop's scene by itself, without the labyrinth it ends: quick to look at. */
-    private static void alone(ServerLevel l) {
+    private static void alone(ServerLevel l, net.minecraft.world.item.ItemStack chest, boolean hat) {
         ServerPlayer me = VisualCheck.player(l.getServer());
         dress(me);
+        me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest.copy());
+        if (!hat) me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.item.ItemStack.EMPTY);
         shown = com.fimkov.witchsatelier.world.labyrinth.Labyrinths.plan(LabyrinthLives.labyrinth(l.getServer()), com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell.at(5000, 5000));
     }
 
     private static void dress(ServerPlayer me) {
+        Minecraft.getInstance().execute(() -> FilmSkin.apply(Minecraft.getInstance()));
         me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, com.fimkov.witchsatelier.registry.ModItems.APPRENTICE_HAT.get().getDefaultInstance());
         me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance());
     }
@@ -79,7 +88,7 @@ final class EndShots {
     }
 
     private static int more(String name) {
-        return name.endsWith("drop") ? 0 : name.endsWith("waking") ? 1 : 2;
+        return name.endsWith("drop") || name.endsWith("skip") ? 0 : name.endsWith("waking") ? 1 : 2;
     }
 
     private static void town(ServerLevel l) {
@@ -211,19 +220,41 @@ final class EndShots {
         if (LabyrinthFall.debugAge() >= 0) frames.add(nanos);
     }
 
+    private static int done;
+
+    /** What somebody might do meanwhile: looks into her bags before and during it, clicks too early, holds on, lets go, and clicks when she may. */
+    private static void hands(Minecraft mc, int age) {
+        if (age < 0) {
+            if (done > 0) WitchsAtelier.LOGGER.info("[visualcheck] skip: it is over after {}", done);
+            done = 0;
+            return;
+        }
+        if (age == done) return;
+        done = age;
+        int at = age - LabyrinthEnd.DROP, may = LabyrinthEnd.HURRY - LabyrinthEnd.DROP;
+        if (at == -30) mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
+        if (at == 40) net.minecraft.client.KeyMapping.click(mc.options.keyInventory.getKey());
+        if (at == 70) net.minecraft.client.KeyMapping.click(mc.options.keyAttack.getKey());
+        if (at == may - 20) mc.options.keyUse.setDown(true);
+        if (at == may + 20) mc.options.keyUse.setDown(false);
+        if (at == may + 30) net.minecraft.client.KeyMapping.click(mc.options.keyAttack.getKey());
+        if (at == -28 || at == -1 || at == 2 || at == 44 || at == 80 || at == may + 18 || at > may + 28) WitchsAtelier.LOGGER.info("[visualcheck] skip: {} screen {} {}", at, mc.screen, LabyrinthFall.debugState());
+    }
+
     static void clientTick(Minecraft mc, VisualCheck.Shot now, int t) {
         var p = mc.player;
         var server = mc.getSingleplayerServer();
         if (p == null || server == null) return;
         DragonMindShots.filmed(t);
         String name = now.name();
-        if (name.endsWith("scene")) {
+        if (name.contains("scene")) {
             if (shown != null) com.fimkov.witchsatelier.client.fx.DropScene.debugAlone(p, shown.boxes, shown.posts, t);
             return;
         }
         if (t < 0) server.execute(() -> prepare(server, name));
         boolean lab = p.level().dimension() == LabyrinthDragonEntity.LABYRINTH;
         int age = LabyrinthFall.debugAge();
+        if (name.endsWith("skip")) hands(mc, age);
         if (age >= 0 && age % 20 == 0 && !frames.isEmpty()) {
             List<Long> f = frames.stream().sorted().toList();
             WitchsAtelier.LOGGER.info("[visualcheck] end: {}; {} frames, the middle one {} ms, one in twenty over {} ms, the worst {} ms", LabyrinthFall.debugState(), f.size(),

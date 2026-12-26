@@ -3,35 +3,50 @@ package com.fimkov.witchsatelier.client.fx;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.Util;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * This very labyrinth as he shows it to her: its houses as plain small blocks, its pillars, and the same again on all sides as far as
- * one sees. In the colour lies no colour but how bright a face is: red seen along the roofs, green seen from over them, blue for
- * pillars; {@code drop_city} makes gold of it.
+ * one sees. In the colour lies no colour but how bright a face is: red seen along the roofs, blue for pillars; {@code drop_city}
+ * makes gold of it.
  */
 final class DropCity {
     private static final int N = LabyrinthPlan.SIZE;
     private VertexBuffer mesh;
     /** Over the middle of the city, clear of its roofs. */
     final Vector3f over;
+    private final List<LabyrinthPlan.Box> boxes;
+    private final List<LabyrinthPlan.Post> posts;
+    /** It is put together beside the game and only carried to the card by it. */
+    private final ByteBufferBuilder bytes = new ByteBufferBuilder(1 << 20);
+    private final CompletableFuture<MeshData> work;
+    private boolean taken;
     private BufferBuilder b;
 
     DropCity(List<LabyrinthPlan.Box> boxes, List<LabyrinthPlan.Post> posts) {
         float roofs = 40, n = 0;
+        this.boxes = boxes;
+        this.posts = posts;
         for (LabyrinthPlan.Box x : boxes) if (x.tower() == 0) roofs += (x.roof() - roofs) / ++n;
         over = new Vector3f(N / 2f, roofs + 24, N / 2f);
-        b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        float r = roofs;
+        work = CompletableFuture.supplyAsync(() -> build(r), Util.backgroundExecutor());
+    }
+
+    private MeshData build(float roofs) {
+        b = new BufferBuilder(bytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (int tx = -2; tx <= 2; tx++) for (int tz = -4; tz <= 1; tz++) {
             // every other one mirrored, so that street meets street
             boolean mx = (tx & 1) != 0, mz = (tz & 1) != 0;
@@ -48,8 +63,9 @@ final class DropCity {
                 if (hash(i * 7 + tx * 13 + tz * 29, 11) < (far > 1 ? 0.88f : 0.70f)) continue;
                 LabyrinthPlan.Post p = posts.get(i);
                 float x = ox + (mx ? N - p.x() : p.x()), z = oz + (mz ? N - p.z() : p.z());
-                // none in the eye, and none across the middle of the picture
-                if (Math.abs(x - over.x) < 16 + (over.z - z) * 0.10f && z > over.z - 110 && z < over.z + 60) continue;
+                // none in the eye, and none behind the two of them, who hang sixty off, but what the light has already taken
+                float off = over.z - 60 - z;
+                if (Math.abs(x - over.x) < (off < 0 ? 16 : 13 + 0.62f * off) && z > over.z - 290 && z < over.z + 60) continue;
                 if (Math.hypot(x - over.x, z - over.z) < 34) continue;
                 post(x, Math.min(p.from(), roofs), z, mx ? -p.leanX() : p.leanX(), mz ? -p.leanZ() : p.leanZ(), p.thick(), p.square() != 0);
             }
@@ -58,16 +74,24 @@ final class DropCity {
         post(over.x + 20, roofs, over.z - 43, -0.10f, 0.02f, 3.1f, false);
         post(over.x + 17, roofs, over.z - 62, -0.02f, 0, 2.6f, false);
         post(over.x - 25, roofs, over.z - 40, 0.30f, 0.05f, 3.0f, false);
-        MeshData data = b.build();
-        b = null;
+        return b.build();
+    }
+
+    /** Carries it to the card as soon as it is done; {@code now} waits for it. */
+    void take(boolean now) {
+        if (taken || !now && !work.isDone()) return;
+        taken = true;
+        MeshData data = work.join();
         if (data == null) return;
         mesh = new VertexBuffer(VertexBuffer.Usage.STATIC);
         mesh.bind();
         mesh.upload(data);
         VertexBuffer.unbind();
+        bytes.close();
     }
 
     void draw(Matrix4f view, Matrix4f lens) {
+        take(true);
         if (mesh == null) return;
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         mesh.bind();
@@ -78,6 +102,12 @@ final class DropCity {
     void close() {
         if (mesh != null) mesh.close();
         mesh = null;
+        if (taken) return;
+        taken = true;
+        work.whenComplete((data, bad) -> {
+            if (data != null) data.close();
+            bytes.close();
+        });
     }
 
     private static float hash(int a, int c) {

@@ -174,6 +174,36 @@ public final class LabyrinthEndGameTests {
         h.succeed();
     }
 
+    /** Nothing may tell her: no advancement comes of it, whether she had ink or gets his vial; a vial of other ink still counts. */
+    @GameTest(template = TOWN, batch = "labyrinth_end_ink", timeoutTicks = 200)
+    public static void nothingTellsHerOfHisBlood(GameTestHelper h) {
+        ServerPlayer without = player(h, h.absoluteVec(new Vec3(5, 1, 5))), with = player(h, h.absoluteVec(new Vec3(7, 1, 5))), first = player(h, h.absoluteVec(new Vec3(9, 1, 5)));
+        ItemStack well = new ItemStack(ModItems.INKWELL.get());
+        InkwellItem.setContents(well, new LoadedInk(InkType.LASTING, 64));
+        with.getInventory().add(well);
+        first.getInventory().add(ModItems.INK_VIAL.get().full(InkType.CONJURING));
+        for (ServerPlayer p : List.of(without, with, first)) p.inventoryMenu.broadcastChanges();
+        java.util.Set<String> before = earned(h, with), none = earned(h, without);
+        BloodInk.drop(without);
+        BloodInk.drop(with);
+        h.runAfterDelay(5, () -> {
+            for (ServerPlayer p : List.of(without, with)) p.inventoryMenu.broadcastChanges();
+            java.util.Set<String> now = earned(h, without), then = earned(h, with), other = earned(h, first);
+            int vials = vials(without);
+            for (ServerPlayer p : List.of(without, with, first)) out(h, p);
+            if (vials != 1) h.fail("she should have his vial");
+            if (!now.equals(none) || !then.equals(before)) h.fail("his blood was announced: " + now + " " + then);
+            if (!other.contains("witchsatelier:witch/conjuring_ink")) h.fail("a vial of conjuring ink should still count: " + other);
+            h.succeed();
+        });
+    }
+
+    private static java.util.Set<String> earned(GameTestHelper h, ServerPlayer p) {
+        java.util.Set<String> all = new java.util.TreeSet<>();
+        for (var a : h.getLevel().getServer().getAdvancements().getAllAdvancements()) if (p.getAdvancements().getOrStartProgress(a).isDone()) all.add(a.id().toString());
+        return all;
+    }
+
     private static int vials(ServerPlayer p) {
         int n = 0;
         for (ItemStack s : p.getInventory().items) if (s.is((Item) ModItems.INK_VIAL.get()) && InkwellItem.contents(s) instanceof LoadedInk l && l.type() == InkType.BLOOD) n++;
@@ -471,7 +501,7 @@ public final class LabyrinthEndGameTests {
     @GameTest(template = TOWN, batch = BATCH + "_d", timeoutTicks = 24000, skyAccess = true)
     public static void sheMayCutItShort(GameTestHelper h) {
         Ended e = new Ended(h, 2);
-        e.broken().thenWaitUntil(e.at(LabyrinthEnd.DROP + 10)).thenExecute(() -> {
+        e.broken().thenWaitUntil(e.at(LabyrinthEnd.DROP + 150)).thenExecute(() -> {
             LabyrinthEnd.hurry(e.p(0));
             LabyrinthEnd.hurry(e.p(1));
             if (!inside(e.p(0)) || !inside(e.p(1))) h.fail("not before she has seen him");

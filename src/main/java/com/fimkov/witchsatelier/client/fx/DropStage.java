@@ -17,6 +17,7 @@ import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
@@ -65,6 +66,17 @@ final class DropStage {
         Matrix4f lens(float near, float far) {
             return new Matrix4f().perspective(fov * Mth.DEG_TO_RAD, aspect(), near, far);
         }
+
+        /** How many pixels of a picture so high a block takes up that is one block off. */
+        float focal(float height) {
+            return height / (2 * (float) Math.tan(fov * Mth.DEG_TO_RAD / 2));
+        }
+
+        /** Where that is in the picture: from the middle, 1 is half the picture's height. */
+        Vector3f project(Vector3f p) {
+            Vector4f q = lens(NEAR, FAR).mul(view()).transform(new Vector4f(p, 1));
+            return new Vector3f(q.x / q.w * aspect(), q.y / q.w, q.w);
+        }
     }
 
     /** Everything as it was, whatever is done in between. */
@@ -81,6 +93,19 @@ final class DropStage {
             Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
             FxGlState.settle();
         }
+    }
+
+    /** The pictures aside made ahead of the first that needs them. */
+    static void warm() {
+        front = sized(front, fine());
+        back = sized(back, 1);
+        Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+    }
+
+    /** Twice as fine as the screen where there is room for it: edges want to be smooth. */
+    private static float fine() {
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        return Mth.clamp(Mth.sqrt(10e6f / (main.width * (float) main.height)), 1, 2);
     }
 
     private static TextureTarget sized(TextureTarget t, float k) {
@@ -102,31 +127,18 @@ final class DropStage {
         RenderSystem.applyModelViewMatrix();
     }
 
-    /** How a figure is laid over the picture. */
+    /** How figures are laid over the picture. */
     static final class Look {
-        float seed, lines, fill, gold, rim = 1, haze, expose = 1.25f, alpha = 1, marks;
-        boolean paper;
-
-        static Look gold() {
-            Look l = new Look();
-            l.gold = 1;
-            return l;
-        }
-
-        static Look lines(float how, float seed) {
-            Look l = new Look();
-            l.lines = how;
-            l.seed = seed;
-            return l;
-        }
+        float gold, warm, cold = 1, rim = 1, haze, expose = 1.25f, alpha = 1;
+        boolean plain;
+        /** Where the light comes from in the dark, as the picture has it: to the right, up, towards us. */
+        final Vector3f light = new Vector3f(0.35f, 1, -0.35f);
     }
 
     /** Draws figures from there, lit from {@code sun} and a little from everywhere, and lays them over the frame. */
     static void figures(Eye eye, Vector3f sun, Look look, BiConsumer<PoseStack, MultiBufferSource.BufferSource> what) {
         if (figure == null || look.alpha <= 0.003f) return;
-        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
-        // twice as fine as the screen where there is room for it: strokes want smooth edges
-        front = sized(front, Mth.clamp(Mth.sqrt(10e6f / (main.width * (float) main.height)), 1, 2));
+        front = sized(front, fine());
         front.clear(Minecraft.ON_OSX);
         front.bindWrite(true);
         look(eye, NEAR, FAR);
@@ -145,26 +157,21 @@ final class DropStage {
         lay(figure, front, () -> {
             set(figure, "Near", NEAR);
             set(figure, "Far", FAR);
-            set(figure, "Seed", look.seed);
-            set(figure, "Lines", look.lines);
-            set(figure, "Fill", look.fill);
+            set(figure, "Focal", eye.focal(Minecraft.getInstance().getMainRenderTarget().height));
             set(figure, "Gold", look.gold);
+            set(figure, "Warm", look.warm);
+            set(figure, "Cold", look.cold);
             set(figure, "Rim", look.rim);
             set(figure, "Haze", look.haze);
             set(figure, "Expose", look.expose);
-            set(figure, "Paper", look.paper ? 1 : 0);
-            set(figure, "Marks", look.marks);
+            set(figure, "Plain", look.plain ? 1 : 0);
+            GL20.glUniform3f(figure.uniform("Light"), look.light.x, look.light.y, look.light.z);
             set(figure, "Alpha", look.alpha);
         });
     }
 
-    /** How the city is seen: how much from over its roofs, how far out of focus, how far its colour has come, and where it has come. */
-    static final class Air {
-        float flood, blur, dawn = 1, lines, seed;
-        float x = 0.5f, y = 0.5f, far = 9;
-    }
-
-    static void city(Eye eye, DropCity town, Air air) {
+    /** The city from there, so far out of focus. */
+    static void city(Eye eye, DropCity town, float blur) {
         if (city == null) return;
         back = sized(back, 1);
         back.clear(Minecraft.ON_OSX);
@@ -179,12 +186,7 @@ final class DropStage {
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 GL20.glUniformMatrix4fv(city.uniform("Back"), false, to.get(stack.mallocFloat(16)));
             }
-            set(city, "Flood", air.flood);
-            set(city, "Blur", air.blur);
-            set(city, "Dawn", air.dawn);
-            set(city, "Lines", air.lines);
-            set(city, "Seed", air.seed);
-            GL20.glUniform3f(city.uniform("Reveal"), air.x, air.y, air.far);
+            set(city, "Blur", blur);
         });
     }
 
@@ -238,10 +240,19 @@ final class DropStage {
 
     /** For what is drawn flat over the frame: from -aspect to aspect across, from -1 to 1 upwards. */
     static void flat() {
-        Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
         float a = aspect();
-        RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(-a, a, -1, 1, -1, 1), VertexSorting.ORTHOGRAPHIC_Z);
-        RenderSystem.getModelViewStack().identity();
+        open(new Matrix4f().setOrtho(-a, a, -1, 1, -1, 1), VertexSorting.ORTHOGRAPHIC_Z, new Matrix4f());
+    }
+
+    /** For what stands in the space of the scene, but behind or before all figures. */
+    static void space(Eye eye) {
+        open(eye.lens(NEAR, FAR), VertexSorting.DISTANCE_TO_ORIGIN, eye.view());
+    }
+
+    private static void open(Matrix4f lens, VertexSorting sorting, Matrix4f view) {
+        Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+        RenderSystem.setProjectionMatrix(lens, sorting);
+        RenderSystem.getModelViewStack().set(view);
         RenderSystem.applyModelViewMatrix();
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);

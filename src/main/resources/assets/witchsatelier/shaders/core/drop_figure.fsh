@@ -1,63 +1,35 @@
 #version 150
-// The figures of the drop's scene, drawn beforehand into a picture of their own, laid over what is behind them: as a
-// few white strokes on nothing, or dark in the golden glare.
+// The figures of the drop's scene, drawn beforehand into a picture of their own, laid over what is behind them: almost
+// black in the dark water, with a thin cold light along their edges, or dark and clear in the golden glare.
 uniform sampler2D Color;
 uniform sampler2D Depth;
 uniform vec2 Screen;
 uniform float Near;
 uniform float Far;
-uniform float Seed;
-// how much of the strokes there is, how far the forms are filled with white, how far they stand in gold
-uniform float Lines;
-uniform float Fill;
-// how much of the pattern on them is drawn as well, without a gap: a face is to have its eyes
-uniform float Marks;
+// how many pixels a block at the distance of one block takes up
+uniform float Focal;
+// how far they stand in gold, and before that how far his light is on them already
 uniform float Gold;
-// how strong the light behind bleeds round the edges, how far the glare veils them, and how bright they are
+uniform float Warm;
+// in the dark: where the light comes from as the picture has it, and how much of it there is
+uniform vec3 Light;
+uniform float Cold;
+// in the gold: how strong the light behind bleeds round the edges, how far the glare veils them, how bright they are
 uniform float Rim;
 uniform float Haze;
 uniform float Expose;
-// a hand drawn plain on the black: flat, with thin dark strokes in it
-uniform float Paper;
+// as it was drawn, nothing added
+uniform float Plain;
 uniform float Alpha;
 out vec4 fragColor;
-
-float hash(vec2 p) {
-    p = fract(p * vec2(127.13, 311.71));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
 
 float away(vec2 uv) {
     float a = texture(Color, uv).a, d = texture(Depth, uv).r;
     return a < 0.4 ? Far : Near * Far / (Far - d * (Far - Near));
 }
 
-float light(vec4 c) {
-    return dot(c.rgb, vec3(0.35, 0.5, 0.15));
-}
-
-// how much of an edge there is within w of it: of the form, of what lies before what, of a fold, and of the pattern on it
-vec3 edge(vec2 uv, vec2 px, float w) {
-    float amin = 1.0, amax = 0.0, z = away(uv), fold = 0.0, mark = 0.0;
-    float here = light(texture(Color, uv));
-    for (int i = 0; i < 4; i++) {
-        float t = float(i) * 0.7853982;
-        vec2 o = vec2(cos(t), sin(t)) * px * w;
-        vec4 a = texture(Color, uv + o), b = texture(Color, uv - o);
-        amin = min(amin, min(a.a, b.a));
-        amax = max(amax, max(a.a, b.a));
-        float za = away(uv + o), zb = away(uv - o);
-        fold = max(fold, abs(za + zb - 2.0 * z) / (z * w));
-        mark = max(mark, abs(light(a) - light(b)));
-    }
-    return vec3(smoothstep(0.3, 0.7, amax - amin), fold, mark);
+float light(vec3 c) {
+    return dot(c, vec3(0.35, 0.5, 0.15));
 }
 
 vec3 ramp(float v) {
@@ -67,23 +39,32 @@ vec3 ramp(float v) {
     return mix(c, vec3(1.0, 0.97, 0.84), smoothstep(0.78, 1.0, v));
 }
 
+vec3 place(vec2 uv, float z) {
+    return vec3((uv - 0.5) * Screen * z / Focal, -z);
+}
+
+// which way the face looks that is seen there
+vec3 facing(vec2 uv, vec2 px, float z) {
+    float r = away(uv + vec2(px.x, 0.0)), l = away(uv - vec2(px.x, 0.0)), u = away(uv + vec2(0.0, px.y)), d = away(uv - vec2(0.0, px.y));
+    vec3 here = place(uv, z);
+    vec3 a = abs(r - z) < abs(l - z) ? place(uv + vec2(px.x, 0.0), r) - here : here - place(uv - vec2(px.x, 0.0), l);
+    vec3 b = abs(u - z) < abs(d - z) ? place(uv + vec2(0.0, px.y), u) - here : here - place(uv - vec2(0.0, px.y), d);
+    return normalize(cross(a, b));
+}
+
 void main() {
     vec2 uv = gl_FragCoord.xy / Screen, px = 1.0 / Screen;
     float unit = Screen.y / 1080.0;
     vec4 c = texture(Color, uv);
-    if (Paper > 0.5) {
-        vec3 e = edge(uv, px, 1.3 * unit);
-        vec3 flat_ = c.a > 0.01 ? c.rgb / c.a : vec3(0.0);
-        float dark = smoothstep(0.010, 0.022, e.y / unit) * 0.75;
-        flat_ = mix(flat_, flat_ * vec3(1.0, 0.86, 0.55) * 1.05, Gold);
-        fragColor = vec4(mix(flat_, vec3(0.16, 0.14, 0.15), dark), c.a * Alpha);
+    if (c.a < 0.002) discard;
+    vec3 own = c.rgb / c.a;
+    if (Plain > 0.5) {
+        fragColor = vec4(own, c.a * Alpha);
         return;
     }
-    vec3 out_ = vec3(0.0);
-    float cover = 0.0;
-    if (Gold > 0.0 && c.a > 0.002) {
-        vec3 own = c.rgb / c.a;
-        float v = clamp(pow(light(vec4(own, 1.0)), 0.95) * Expose, 0.0, 1.0);
+    vec3 seen = vec3(0.0);
+    if (Gold > 0.5) {
+        float v = clamp(pow(light(own), 0.95) * Expose, 0.0, 1.0);
         // light behind them: the nearer to the edge, the more of it comes round
         float open = 0.0;
         for (int i = 0; i < 12; i++) {
@@ -91,41 +72,30 @@ void main() {
             open += 1.0 - texture(Color, uv + vec2(cos(t), sin(t)) * r * px).a;
         }
         open /= 12.0;
-        vec3 g = ramp(v);
-        g = mix(g, own * vec3(1.15, 0.98, 0.55), 0.20);
-        vec3 e = edge(uv, px, 1.1 * unit);
-        g *= 1.0 - 0.42 * max(smoothstep(0.012, 0.030, e.y / unit), 0.35 * smoothstep(0.16, 0.4, e.z));
-        g = mix(g, vec3(1.0, 0.88, 0.52), clamp(Rim * open * open * 2.2, 0.0, 0.85));
-        g = mix(g, vec3(1.0, 0.95, 0.76), Haze);
-        out_ = g;
-        cover = c.a * Gold;
-    }
-    if (Lines > 0.0) {
-        vec2 p = gl_FragCoord.xy / unit;
-        // a hand drew it: the stroke wanders a little, swells and thins, and breaks off here and there
-        vec2 wander = (vec2(noise(p * 0.021 + Seed), noise(p * 0.021 + Seed + 41.0)) - 0.5) * 7.0 * unit;
-        vec2 at = uv + wander * px;
-        float n = noise(p * 0.017 + Seed * 3.1 + 9.0), w = mix(0.55, 1.75, n * n) * unit;
-        vec3 e = edge(at, px, w);
-        float gap = smoothstep(0.24, 0.40, noise(p * 0.030 + Seed * 1.7 + 70.0));
-        float s = max(e.x * mix(0.55, 1.0, gap), smoothstep(0.015, 0.04, e.y / max(unit, 0.5)) * gap);
-        s = max(s, smoothstep(0.10, 0.34, e.z) * 0.62 * smoothstep(0.38, 0.55, noise(p * 0.036 + Seed + 23.0)));
-        s = max(s, smoothstep(0.13, 0.26, e.z) * 0.9 * Marks);
-        // the form comes out of the dark stroke by stroke
-        s *= smoothstep(0.0, 0.25, Lines * 1.25 - noise(p * 0.008 + Seed + 5.0));
-        vec4 q = texture(Color, at);
-        float full = 0.0;
-        if (Fill > 0.0 && q.a > 0.5) {
-            float z = away(at), h = 3.0 * unit;
-            float zx = away(at + vec2(h, 0.0) * px) - away(at - vec2(h, 0.0) * px), zy = away(at + vec2(0.0, h) * px) - away(at - vec2(0.0, h) * px);
-            vec3 nrm = normalize(vec3(-zx, -zy, 2.0 * h * z / Screen.y));
-            float lit = dot(nrm, normalize(vec3(0.55, -0.62, 0.55))) + (noise(p * 0.006 + Seed) - 0.5) * 0.35;
-            full = smoothstep(1.02 - Fill, 1.08 - Fill, lit * 0.5 + 0.5) * mix(0.60, 0.88, noise(p * 0.009 + 4.0));
+        seen = mix(ramp(v), own * vec3(1.10, 0.96, 0.66) * min(Expose, 1.2), 0.34);
+        seen = mix(seen, vec3(1.0, 0.88, 0.52), clamp(Rim * open * open * 2.2, 0.0, 0.85));
+        seen = mix(seen, vec3(1.0, 0.95, 0.76), Haze);
+    } else {
+        float z = away(uv);
+        vec3 tint = mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.86, 0.55), Warm);
+        // the light comes from over and behind them, so it lies along the edges that are turned to it: of the whole and of what is well before the rest
+        float w = clamp(0.085 * Focal / z, 2.0 * unit, 26.0 * unit), open = 0.0, sum = 0.0;
+        vec2 to = normalize(Light.xy + vec2(1e-4));
+        for (int i = -2; i <= 2; i++) {
+            float t = float(i) * 0.42, ct = cos(t), st = sin(t);
+            vec2 way = vec2(to.x * ct - to.y * st, to.x * st + to.y * ct);
+            for (int j = 1; j <= 6; j++) {
+                float r = float(j) / 6.0, k = (1.0 - 0.8 * r) * ct;
+                open += k * smoothstep(0.16, 0.34, away(uv + way * r * w * px) - z);
+                sum += k;
+            }
         }
-        float a = max(s * 0.96, full);
-        out_ = mix(out_, vec3(0.95, 0.945, 0.95), a);
-        // a form hides what is drawn behind it
-        cover = max(cover, max(a, q.a * 0.94 * smoothstep(0.1, 0.6, Lines)));
+        float rim = smoothstep(0.05, 0.85, open / sum), lit = max(0.0, dot(facing(uv, px, z), normalize(Light)));
+        vec3 dim = mix(vec3(light(own)), own, 0.45);
+        seen = dim * vec3(0.085, 0.105, 0.145) + tint * (0.35 + 0.65 * dim) * (0.34 * lit * lit + 1.05 * rim) * Cold * (1.0 + 0.9 * Warm);
+        // the eye on his hat was painted in a colour nothing else has
+        float mark = smoothstep(0.12, 0.30, min(own.r, own.b) - own.g);
+        seen = mix(seen, mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.95, 0.80), Warm) * Cold, mark);
     }
-    fragColor = vec4(out_, cover * Alpha);
+    fragColor = vec4(seen, c.a * Alpha);
 }

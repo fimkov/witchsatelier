@@ -34,7 +34,67 @@
           {
             "items": [
               "witchsatelier:ink_vial"
-            ]
+            ],
+            "components": {
+              "witchsatelier:inkwell_ink": {
+                "type": "conjuring",
+                "amount": 1024
+              }
+            }
+          }
+        ]
+      }
+    },
+    "vial_waterproof": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "witchsatelier:ink_vial"
+            ],
+            "components": {
+              "witchsatelier:inkwell_ink": {
+                "type": "waterproof",
+                "amount": 1024
+              }
+            }
+          }
+        ]
+      }
+    },
+    "vial_invisible": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "witchsatelier:ink_vial"
+            ],
+            "components": {
+              "witchsatelier:inkwell_ink": {
+                "type": "invisible",
+                "amount": 1024
+              }
+            }
+          }
+        ]
+      }
+    },
+    "vial_lasting": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "witchsatelier:ink_vial"
+            ],
+            "components": {
+              "witchsatelier:inkwell_ink": {
+                "type": "lasting",
+                "amount": 1024
+              }
+            }
           }
         ]
       }
@@ -43,7 +103,10 @@
   "requirements": [
     [
       "got",
-      "vial"
+      "vial",
+      "vial_waterproof",
+      "vial_invisible",
+      "vial_lasting"
     ]
   ],
   "parent": "witchsatelier:witch/woodcruor"
