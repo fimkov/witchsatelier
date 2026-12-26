@@ -60,6 +60,21 @@ public final class StrangerRun {
 
     private final StrangerEntity he;
     private final UUID quarry;
+    /** Whom he keeps ahead of: her he came for, until she lets him go and somebody else runs on after him. */
+    private UUID lead;
+    /** What each of those about him has had to do with him in this run. */
+    private final Map<UUID, After> after = new HashMap<>();
+
+    private static final class After {
+        /** How often he was seen before her eyes, in clear sight; and the last tick she ran after him. */
+        int seen, followed = -1000;
+    }
+
+    /** So often looked for, every {@link #LOOKS} ticks, she has seen him. And whoever he did not come for has to run, not walk. */
+    private static final int KNOWN = 3, LOOKS = 4;
+    private static final double RUNS = 0.23;
+    /** Ticks she may stop before he turns to another who still runs after him. */
+    private static final int LETS_GO = 40;
     private LabyrinthLives.Ready ready;
     private int age, phaseAge, seen, still, struck = -100;
     /** The tick she last saw him run, where he was then, and until when he looks back over his shoulder. */
@@ -81,9 +96,10 @@ public final class StrangerRun {
 
     private StrangerRun(StrangerEntity he, ServerPlayer quarry) {
         this.he = he;
-        this.quarry = quarry.getUUID();
+        this.quarry = lead = quarry.getUUID();
         last = he.position();
         ready = LabyrinthLives.of(quarry.server).ready(quarry.server);
+        // the others are told when they run after him
         Net.toPlayer(quarry, new LabyrinthPayloads.Soon());
     }
 
@@ -144,7 +160,7 @@ public final class StrangerRun {
         ServerLevel level = p.serverLevel();
         if (LabyrinthLives.labyrinth(p.server) == null || !level.getEntitiesOfClass(StrangerEntity.class, p.getBoundingBox().inflate(96), StrangerEntity::running).isEmpty()) return null;
         for (StrangerEntity s : level.getEntitiesOfClass(StrangerEntity.class, p.getBoundingBox().inflate(36), s -> s.isAlive() && s.getDespawnDelay() > 0 && s.seat() == StrangerEntity.SEATED && !s.isTrading() && s.showTarget() == null)) {
-            if (flee(level, s, p, away(s, p), false) != null) return begin(s, p);
+            if (flee(level, s, p, List.of(), away(s, p), false) != null) return begin(s, p);
         }
         List<BlockPos> spots = spots(level, p, 13, 28);
         spots.sort(Comparator.comparingInt(at -> corner(level, at) ? 0 : 1));
@@ -156,7 +172,7 @@ public final class StrangerRun {
             s.setYHeadRot(yaw);
             s.setYBodyRot(yaw);
             s.setOnGround(true);
-            if (flee(level, s, p, away(s, p), false) == null) continue;
+            if (flee(level, s, p, List.of(), away(s, p), false) == null) continue;
             s.finalizeSpawn(level, level.getCurrentDifficultyAt(spots.get(i)), MobSpawnType.EVENT, null);
             s.debugSeat(StrangerEntity.STANDING, true);
             begin(s, p);
@@ -189,7 +205,7 @@ public final class StrangerRun {
         spots.sort(Comparator.comparingDouble(at -> -eyes.dot(Vec3.atCenterOf(at).subtract(p.getEyePosition()).normalize())));
         Vec3 feet = Vec3.atBottomCenterOf(spots.get(0));
         he.moveTo(feet.x, feet.y, feet.z, he.getYRot(), 0);
-        if (flee(level, he, p, away(he, p), false) == null) he.moveTo(was.x, was.y, was.z, he.getYRot(), 0);
+        if (flee(level, he, p, List.of(), away(he, p), false) == null) he.moveTo(was.x, was.y, was.z, he.getYRot(), 0);
         else tried++;
         last = he.position();
     }
@@ -235,7 +251,7 @@ public final class StrangerRun {
      * Where he runs next, and how: roughly {@code on}, away from her and never past her, best between houses and out of her sight; or,
      * when she is in the {@code thick} of the mist, as straight on as can be, so that she runs straight too. Null if there is nothing.
      */
-    private static Path flee(ServerLevel level, StrangerEntity s, ServerPlayer p, Vec3 on, boolean thick) {
+    private static Path flee(ServerLevel level, StrangerEntity s, ServerPlayer p, List<ServerPlayer> others, Vec3 on, boolean thick) {
         record Found(BlockPos at, double how) {}
         List<Found> found = new ArrayList<>();
         Vec3 from = s.position();
@@ -245,7 +261,7 @@ public final class StrangerRun {
             BlockPos at = ground(level, Mth.floor(from.x + Math.cos(a) * d), s.getBlockY(), Mth.floor(from.z + Math.sin(a) * d));
             if (at == null || Math.abs(at.getY() - from.y) > 5) continue;
             Vec3 feet = Vec3.atBottomCenterOf(at);
-            if (feet.distanceTo(p.position()) < off + 4) continue;
+            if (feet.distanceTo(p.position()) < off + 4 || others.stream().anyMatch(o -> feet.distanceTo(o.position()) < NEAREST + 4)) continue;
             double how = 2.5 * feet.subtract(from).multiply(1, 0, 1).normalize().dot(on);
             if (thick) how += clear(level, s, from.add(0, 1, 0), feet.add(0, 1, 0)) ? 5 : 0;
             else how += (narrow(level, at) ? 2.5 : 0) + (clear(level, p, p.getEyePosition(), feet.add(0, 1.4, 0)) ? 0 : 1.5) + (15 - level.getBrightness(net.minecraft.world.level.LightLayer.SKY, at)) * 0.1;
@@ -259,19 +275,24 @@ public final class StrangerRun {
         for (int i = 0; i < Math.min(5, found.size()); i++) {
             Path path = s.getNavigation().createPath(found.get(i).at, 0);
             if (path == null || !path.canReach()) none++;
-            else if (!past(path, p, off)) return path;
+            else if (!past(path, s, p, others)) return path;
         }
         // the best lie behind a wall all of them: then whichever of the others can be got to
         if (none == 5 && found.size() > 5) {
             Path path = s.getNavigation().createPath(found.stream().skip(5).map(Found::at).collect(java.util.stream.Collectors.toSet()), 0);
-            if (path != null && path.canReach() && !past(path, p, off)) return path;
+            if (path != null && path.canReach() && !past(path, s, p, others)) return path;
         }
         WitchsAtelier.LOGGER.debug("no way for the Stranger from {}: {} places, {} not to be reached, on the ground {}", from, found.size(), none, s.onGround());
         return null;
     }
 
-    /** Whether that way leads him past her. */
-    private static boolean past(Path path, ServerPlayer p, double off) {
+    /** Whether that way leads him past her, or one of the others. */
+    private static boolean past(Path path, StrangerEntity s, ServerPlayer p, List<ServerPlayer> others) {
+        return past(path, s, p) || others.stream().anyMatch(o -> past(path, s, o));
+    }
+
+    private static boolean past(Path path, StrangerEntity s, ServerPlayer p) {
+        double off = s.distanceTo(p);
         for (int k = 1; k < path.getNodeCount(); k++) if (path.getNode(k).asVec3().distanceTo(p.position()) < Math.min(NEAREST, off - 1)) return true;
         return false;
     }
@@ -336,13 +357,41 @@ public final class StrangerRun {
         LabyrinthLives.of(he.getServer()).release(ready);
     }
 
-    /** Whom he leads: her he came for, or, once she is over there or gone, somebody else who still follows him. */
+    /** Whom he leads: her he came for, or, once she is over there, gone, or has let him go, the nearest who still follows him. */
     private ServerPlayer leads(ServerLevel level) {
-        ServerPlayer p = level.getServer().getPlayerList().getPlayer(quarry);
-        if (there(level, p)) return p;
-        ServerPlayer best = null;
-        for (ServerPlayer one : level.players()) if (there(level, one) && Mists.thick(one) > 0 && (best == null || he.distanceTo(one) < he.distanceTo(best))) best = one;
-        return best;
+        ServerPlayer p = level.getServer().getPlayerList().getPlayer(lead), other = null;
+        if (!there(level, p)) p = null;
+        for (ServerPlayer one : level.players()) if (one != p && there(level, one) && !Mists.of(one).spent() && age - of(one).followed < 5 && (other == null || he.distanceTo(one) < he.distanceTo(other))) other = one;
+        if (other != null && (p == null || Mists.of(p).spent() || age - of(p).followed > (he.runPhase() == Phase.WAIT ? 5 : LETS_GO) || he.distanceTo(p) > 50 && he.distanceTo(other) < 50)) p = other;
+        // held up for a moment, but still in the mist
+        if (p == null) for (ServerPlayer one : level.players()) if (there(level, one) && Mists.thick(one) > 0 && (p == null || he.distanceTo(one) < he.distanceTo(p))) p = one;
+        if (p != null) lead = p.getUUID();
+        return p;
+    }
+
+    private After of(ServerPlayer p) {
+        return after.computeIfAbsent(p.getUUID(), k -> new After());
+    }
+
+    /** The others who run after him just now, besides {@code lead}: to them he keeps his distance too. */
+    private List<ServerPlayer> others(ServerLevel level, ServerPlayer lead) {
+        List<ServerPlayer> out = new ArrayList<>();
+        for (ServerPlayer one : level.players()) if (one != lead && there(level, one) && age - of(one).followed < 20) out.add(one);
+        return out;
+    }
+
+    /** Who has seen him: nobody else can be after him, whichever way they go. */
+    private void watched(ServerLevel level) {
+        for (ServerPlayer one : level.players()) {
+            if (!there(level, one) || one.distanceToSqr(he) > 48 * 48 || of(one).seen >= KNOWN) continue;
+            Vec3 eyes = one.getEyePosition();
+            if (one.getViewVector(1).dot(he.getEyePosition().subtract(eyes).normalize()) > 0.6 && clear(level, one, eyes, he.getEyePosition())) of(one).seen++;
+        }
+    }
+
+    /** Whether one of them is so near, or comes on so fast, that she would have him in a moment. */
+    private boolean caught(ServerPlayer p, double room) {
+        return he.distanceTo(p) < room + Math.max(0, Mists.of(p).pace() - speed) * 10;
     }
 
     private static boolean there(ServerLevel level, ServerPlayer p) {
@@ -354,10 +403,11 @@ public final class StrangerRun {
         if (age % 20 == 0) LabyrinthLives.hold(level, he.blockPosition(), 4);
         age++;
         phaseAge++;
+        if (age % LOOKS == 0 && he.runPhase() != Phase.SLIP) watched(level);
         ServerPlayer p = leads(level);
         if (ran && !leaves && LabyrinthLives.allowed()) for (ServerPlayer one : level.players()) if (there(level, one) && follows(one)) {
             Mists.follows(one, ready);
-            followed = age;
+            followed = of(one).followed = age;
         }
         if (he.runPhase() == Phase.SLIP) {
             if (phaseAge == 1 && p != null) {
@@ -384,9 +434,11 @@ public final class StrangerRun {
 
     /** Whether somebody runs after him: towards him or along the way he took; in the thick of it, where nothing is seen, it is enough not to turn back. */
     private boolean follows(ServerPlayer p) {
-        if (p.distanceToSqr(he) > 60 * 60) return false;
+        if (p.distanceToSqr(he) > 60 * 60 || of(p).seen < KNOWN) return false;
         Mists.Mist m = Mists.of(p);
         if (m.pace() < Mists.WALKS) return false;
+        // somebody who only goes the same way, on the road or below it, is not after him
+        if (!p.getUUID().equals(quarry) && (Math.abs(p.getY() - he.getY()) > 8 || m.thick() < 0.5f && m.pace() < RUNS)) return false;
         Vec3 way = m.way().normalize(), at = p.position();
         // he is not to be seen: she runs on where she lost him
         if (he.runPhase() == Phase.SLIP) return way.dot(course) > 0.3;
@@ -447,7 +499,9 @@ public final class StrangerRun {
         Mists.Mist mist = Mists.of(p);
         double hers = mist.pace();
         // when he starts he has not got far yet; faster than legs go: before she is there, there is only mist where he was
-        if (off < (!slipped && phaseAge < 30 ? 3.5 : NEAREST) + Math.max(0, hers - speed) * 10) {
+        double room = !slipped && phaseAge < 30 ? 3.5 : NEAREST;
+        List<ServerPlayer> others = others(level, p);
+        if (caught(p, room) || others.stream().anyMatch(o -> caught(o, room))) {
             slip(false);
             return;
         }
@@ -455,9 +509,9 @@ public final class StrangerRun {
         boolean thick = mist.thick() > 0.45f;
         if (to == null || nav.isDone() || nav.getPath() == null || he.position().distanceTo(to) < 4 && age % 4 == 0) {
             Vec3 on = thick && hers > Mists.WALKS ? mist.way().normalize() : he.getDeltaMovement().horizontalDistance() > 0.05 ? he.getDeltaMovement().multiply(1, 0, 1).normalize() : away(he, p);
-            Path path = next != null ? next : flee(level, he, p, on, thick);
+            Path path = next != null ? next : flee(level, he, p, others, on, thick);
             next = null;
-            if (path == null) path = flee(level, he, p, away(he, p), false);
+            if (path == null) path = flee(level, he, p, others, away(he, p), false);
             if (path != null) {
                 to = Vec3.atBottomCenterOf(path.getTarget());
                 nav.moveTo(path, 1);
@@ -481,9 +535,13 @@ public final class StrangerRun {
         }
         boolean sight = age - inSight < 4;
         // as fast as she is, and a little more or less until he is as far ahead as he likes to be
-        double want = Mth.clamp(hers + (AHEAD - off) * 0.025, 0.12, LEGS);
+        double want = Mth.clamp(hers + (AHEAD - off) * 0.025, 0.12, LEGS), near = off;
+        for (ServerPlayer o : others) {
+            near = Math.min(near, he.distanceTo(o));
+            want = Mth.clamp(Mists.of(o).pace() + (AHEAD - he.distanceTo(o)) * 0.025, want, LEGS);
+        }
         // behind a corner he dawdles until she is round it too, unless she comes on at a run
-        if (off > AHEAD && age - inSight > 10) want = Math.min(want, 0.14);
+        if (near > AHEAD && age - inSight > 10) want = Math.min(want, 0.14);
         speed += (want - speed) * 0.2;
         // a mob's stride grows with the square of what it is told
         nav.setSpeedModifier(Math.sqrt(speed * 0.454) / he.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED));
@@ -494,11 +552,11 @@ public final class StrangerRun {
                 looked = age;
             }
         } else if (sight && (phaseAge == CROUCH + 9 || age - looked > 60 || age - looked > 26 && corner(nav.getPath()))) lookBack(p, off > 12 ? 24 : 17);
-        if (off > 64) {
+        if (near > 64) {
             vanish(level);
             return;
         }
-        if ((hers < Mists.WALKS || age - followed > 40) && (off > 24 || off > 15 && phaseAge > 40 && age - inSight > 20)) {
+        if ((hers < Mists.WALKS || age - followed > 40) && others.isEmpty() && (off > 24 || off > 15 && phaseAge > 40 && age - inSight > 20)) {
             nav.stop();
             phase(Phase.WAIT);
             return;
@@ -548,10 +606,11 @@ public final class StrangerRun {
         double far = Mth.lerp(Math.min(1, (phaseAge - HIDDEN) / 50.0), most, 12 + hers * 14);
         Vec3 on = course, was = he.position();
         List<BlockPos> found = new ArrayList<>();
+        List<ServerPlayer> others = others(level, p);
         for (int i = 0; i < 120 && found.size() < 14; i++) {
             double a = Math.atan2(on.z, on.x) + (level.random.nextDouble() - 0.5) * (i < 60 ? 1.1 : 2.2), d = far * (0.85 + 0.35 * level.random.nextDouble());
             BlockPos at = ground(level, Mth.floor(p.getX() + Math.cos(a) * d), p.getBlockY(), Mth.floor(p.getZ() + Math.sin(a) * d));
-            if (at != null && Math.abs(at.getY() - p.getY()) <= 9) found.add(at);
+            if (at != null && Math.abs(at.getY() - p.getY()) <= 9 && others.stream().noneMatch(o -> at.closerToCenterThan(o.position(), 11))) found.add(at);
         }
         // best where she does not see him come, but does a few steps on
         Vec3 eye = p.getEyePosition(), ahead = level.clip(new ClipContext(eye, eye.add(on.scale(9)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getLocation().subtract(on.scale(0.4));
@@ -565,7 +624,7 @@ public final class StrangerRun {
             Vec3 feet = Vec3.atBottomCenterOf(found.get(i));
             he.moveTo(feet.x, feet.y, feet.z, he.getYRot(), 0);
             he.setOnGround(true);
-            next = flee(level, he, p, on, false);
+            next = flee(level, he, p, others, on, false);
             if (next == null) continue;
             float yaw = (float) (Mth.atan2(on.z, on.x) * Mth.RAD_TO_DEG) - 90;
             he.setYRot(yaw);
@@ -609,9 +668,14 @@ public final class StrangerRun {
             vanish(level);
             return;
         }
+        List<ServerPlayer> others = others(level, p);
+        if (others.stream().anyMatch(o -> caught(o, NEAREST))) {
+            slip(false);
+            return;
+        }
         boolean sees = clear(level, he, he.getEyePosition(), p.getEyePosition());
         var nav = he.getNavigation();
-        if (phaseAge > 12 && (off < 12 || sees && off < 17)) {
+        if (phaseAge > 12 && (off < 12 || sees && off < 17 || others.stream().anyMatch(o -> he.distanceTo(o) < 17))) {
             still = 0;
             inSight = followed = age;
             nav.stop();
@@ -637,7 +701,7 @@ public final class StrangerRun {
             BlockPos at = ground(level, Mth.floor(p.getX() + Math.cos(a) * d), p.getBlockY(), Mth.floor(p.getZ() + Math.sin(a) * d));
             if (at == null || !clear(level, p, p.getEyePosition(), Vec3.atBottomCenterOf(at).add(0, 1.4, 0))) continue;
             Path path = he.getNavigation().createPath(at, 0);
-            return path != null && path.canReach() && !past(path, p, off) ? Vec3.atBottomCenterOf(at) : null;
+            return path != null && path.canReach() && !past(path, he, p, others(level, p)) ? Vec3.atBottomCenterOf(at) : null;
         }
         return null;
     }

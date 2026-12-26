@@ -81,11 +81,17 @@ public final class MistWindows {
         if (w.at.isDone() && !w.at.isCompletedExceptionally() && w.at.join() != null) LabyrinthLives.hold(lab, w.at.join(), 4);
     }
 
+    /** The way one goes in by it, or null through a floor or a ceiling, where that may be any. */
+    private static Vec3 in(PortalFrame f) {
+        Vec3 in = f.n().scale(-1).multiply(1, 0, 1);
+        return in.length() > 0.5 ? in.normalize() : null;
+    }
+
     /** One of the streets that will do, by chance; best where one can go straight on for a good while. */
     static BlockPos street(LabyrinthPlan plan, Cell cell, PortalFrame f, List<Vec3> dragons, Random random) {
-        Vec3 from = f.center(), in = f.n().scale(-1).multiply(1, 0, 1);
+        Vec3 from = f.center(), in = in(f);
         // through a floor or a ceiling one may be going any way
-        List<Vec3> ways = in.length() > 0.5 ? List.of(in.normalize()) : List.of(new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1));
+        List<Vec3> ways = in != null ? List.of(in) : List.of(new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1));
         double was = tower(plan, cell, from);
         record Found(BlockPos at, double tower) {}
         List<Found> found = new ArrayList<>();
@@ -119,15 +125,17 @@ public final class MistWindows {
         if (w == null || !w.at.isDone() || w.at.isCompletedExceptionally() || !LabyrinthGates.carried(who)) return null;
         BlockPos at = w.at.join();
         if (at == null || !LabyrinthLives.loaded(lab, at, 2) || !calm(lab, at)) return null;
-        return LabyrinthLives.Ready.beside(lab, w.plan.join(), w.cell, who, at, above);
+        return LabyrinthLives.Ready.beside(lab, w.plan.join(), w.cell, who, at, above, in(f));
     }
 
     /** Sets her down there, whichever way she looks and goes; her client hides it in the mist. */
-    public static void lead(ServerPlayer who, PortalFrame f, Vec3 to) {
+    public static void lead(ServerPlayer who, PortalFrame f, Vec3 to, Vec3 speed) {
         Way w = WAYS.get(f.id());
         if (w != null && w.gone == Long.MAX_VALUE) w.gone = who.level().getGameTime();
         WitchsAtelier.LOGGER.debug("{} goes astray in the mist of a window at {} and comes out at {}", who.getGameProfile().getName(), f.center(), to);
-        Net.toPlayer(who, new LabyrinthPayloads.Astray());
+        Vec3 on = speed.horizontalDistance() > 0.05 ? speed.multiply(1, 0, 1).normalize() : in(f);
+        double free = w == null || on == null ? 0 : LabyrinthLives.Ready.free(w.plan.join(), w.cell, BlockPos.containing(to.add(0, 0.01, 0)), on, 48);
+        Net.toPlayer(who, new LabyrinthPayloads.Astray(on == null ? Vec3.ZERO : on.scale(free)));
         who.connection.teleport(to.x, to.y, to.z, who.getYRot(), who.getXRot(), Set.of(RelativeMovement.X_ROT, RelativeMovement.Y_ROT));
         who.serverLevel().getChunkSource().move(who);
         who.resetFallDistance();

@@ -51,7 +51,7 @@ public final class Mists {
         private double heat;
         private float thick, told = -1;
         private int deep, waited, idle, lost;
-        private boolean follows, spent;
+        private boolean follows, spent, soon;
         private LabyrinthLives.Place place;
 
         private Mist(ServerPlayer p) {
@@ -110,11 +110,11 @@ public final class Mists {
             deep = thick >= 0.999f ? deep + 1 : 0;
             if (told < 0 && thick > 0 || Math.abs(thick - told) > 0.004f && (p.tickCount % 2 == 0 || thick == 0 || thick == 1)) {
                 told = thick;
-                Net.toPlayer(p, new LabyrinthPayloads.Mist(thick));
+                tell(p, thick);
             }
             if (deep >= DEEP && lost == 0 && pace() > WALKS && place != null) {
                 double above = above(p);
-                if (above >= 0 && LabyrinthLives.of(p.server).enter(p, ready, place, above)) return false;
+                if (above >= 0 && LabyrinthLives.of(p.server).enter(p, ready, place, above, way)) return false;
             }
             return heat > 0 || thick > 0 || ++idle < 100;
         }
@@ -123,13 +123,15 @@ public final class Mists {
         private boolean settled(ServerPlayer p) {
             if (pace() < WALKS) return place != null && ready.holds(place);
             Vec3 on = way.normalize();
-            // the longer she waits the less will do: one that is always changed for a better one is never loaded
-            double need = Math.max(8, Mth.clamp(pace() * 60, 12, 20) - waited * 0.05);
-            if (place == null || ready.free(place.at(), on, 40) < need && p.tickCount % 5 == 0) {
-                LabyrinthLives.Place other = ready.place(on, p);
+            // so far that she sees what comes before she is there; but one that is always changed for a better one is never loaded
+            double need = Math.max(14, Mth.clamp(pace() * 100, 20, 40) - waited * 0.1);
+            if (place == null || ready.free(place.at(), on, 48) < need && p.tickCount % 5 == 0) {
+                LabyrinthLives.Place other = ready.place(on, p, need);
                 if (other != null) place = other;
             }
-            return place != null && ready.holds(place) && ready.free(place.at(), on, 40) >= Math.min(need, place.free() - 1);
+            if (place == null || !ready.holds(place) || ready.free(place.at(), on, 48) < Math.min(need, place.free() - 1)) return false;
+            // no street of that city is long enough for somebody so fast: she may turn, or slow down, before it has to do
+            return place.free() >= pace() * 45 || waited > 200;
         }
     }
 
@@ -147,6 +149,28 @@ public final class Mists {
         Mist m = of(p);
         m.follows = true;
         m.ready = to;
+        if (!m.soon) Net.toPlayer(p, new LabyrinthPayloads.Soon());
+        m.soon = true;
+    }
+
+    /** Those whose clients have mist before their eyes by the last word they were sent, and how much. */
+    private static final Map<UUID, Float> TOLD = new HashMap<>();
+
+    static void tell(ServerPlayer p, float thick) {
+        if (thick > 0) TOLD.put(p.getUUID(), thick);
+        else TOLD.remove(p.getUUID());
+        Net.toPlayer(p, new LabyrinthPayloads.Mist(thick));
+    }
+
+    /** She is set down elsewhere, and from then on the mist about her thins by itself. */
+    static void crosses(ServerPlayer p, LabyrinthPayloads.Cross how) {
+        TOLD.remove(p.getUUID());
+        Net.toPlayer(p, how);
+    }
+
+    /** For the tests: how thick her client was last told it is. */
+    public static float told(ServerPlayer p) {
+        return TOLD.getOrDefault(p.getUUID(), 0f);
     }
 
     /** How thick it is about that one. */
@@ -210,6 +234,7 @@ public final class Mists {
 
     static void clear() {
         ALL.clear();
+        TOLD.clear();
         BANKS.clear();
     }
 
@@ -217,11 +242,12 @@ public final class Mists {
         ALL.values().removeIf(m -> {
             ServerPlayer p = server.getPlayerList().getPlayer(m.who);
             if (p == null || !p.isAlive() || p.isSpectator() || p.level() == LabyrinthLives.labyrinth(server) || !LabyrinthLives.allowed()) {
-                if (p != null && m.told > 0) Net.toPlayer(p, new LabyrinthPayloads.Mist(0));
+                if (p != null && m.told > 0) tell(p, 0);
                 return true;
             }
             return !m.tick(p);
         });
+        TOLD.keySet().removeIf(id -> server.getPlayerList().getPlayer(id) == null);
         BANKS.removeIf(b -> b.level.getGameTime() >= b.until);
         for (Bank b : List.copyOf(BANKS)) {
             // told again and again while it is there; whoever is not told any more sees it thin out

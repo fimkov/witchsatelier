@@ -62,6 +62,9 @@ public final class MistClient {
     /** Seconds since she came over there, or below 0; it waits for the place round her to be built. */
     private static float since = -1, sinceWas = -1;
     private static int waited;
+    /** The way that is free before her over there and as long as it is, where it begins, and how fast the mist opens for it. */
+    private static Vec3 free = Vec3.ZERO, freeFrom;
+    private static float opens = 1;
 
     /** What she takes with her from one world into the other. */
     private static final class Crossing {
@@ -126,8 +129,8 @@ public final class MistClient {
         LabyrinthPayloads.bank = p -> BANKS.computeIfAbsent(p.id(), k -> new Bank(p.at())).told = clock;
         LabyrinthPayloads.gates = p -> gates = p.all();
         LabyrinthPayloads.cross = MistClient::cross;
-        LabyrinthPayloads.astray = () -> {
-            cross();
+        LabyrinthPayloads.astray = way -> {
+            cross(way);
             if (crossing == null) return;
             crossing.astray = crossing.reborn = true;
             crossing.nowhere = Minecraft.getInstance().player.position();
@@ -168,7 +171,7 @@ public final class MistClient {
         return crossing != null;
     }
 
-    private static void cross() {
+    private static void cross(Vec3 way) {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) return;
         crossing = new Crossing();
@@ -179,11 +182,18 @@ public final class MistClient {
         thick = thickWas = 1;
         since = sinceWas = 0;
         waited = 0;
+        free = way;
+        freeFrom = null;
+        opens = 1;
     }
 
     /** The new world's player goes on where the old one stopped: the hands stay up, the step does not start anew. */
     private static void reborn(ClientPlayerNetworkEvent.Clone e) {
-        if (crossing == null) return;
+        if (crossing == null) {
+            // whatever mist there was about the one who died, or left that world, is not about this one until the server says so
+            want = 0;
+            return;
+        }
         LocalPlayer was = e.getOldPlayer(), is = e.getNewPlayer();
         // where she looked in the last moment, not when the word came
         crossing.yaw = was.getYRot();
@@ -230,6 +240,23 @@ public final class MistClient {
         p.setDeltaMovement(c.speed);
         running = c.speed.multiply(1, 0, 1).normalize().scale(c.pace);
         ground = Double.NaN;
+        freeFrom = p.position();
+    }
+
+    /**
+     * How fast the mist opens over there, 1 being as it likes best. The faster she runs and the shorter the street before her, the
+     * sooner she has to see what is at its end: from about a second before it.
+     */
+    private static float opening(LocalPlayer p) {
+        double most = free.length();
+        if (most < 1 || freeFrom == null || crossing != null) return 1;
+        Vec3 on = free.scale(1 / most);
+        double pace = new Vec3(p.getX() - p.xo, 0, p.getZ() - p.zo).dot(on), left = most - p.position().subtract(freeFrom).dot(on);
+        if (pace < 0.05 || left < 0) return 1;
+        double sees = Math.min(24, 3 + pace * 18);
+        float at = since;
+        while (at < LONG && in(OPENING, at, 1, true) < sees) at += 0.1f;
+        return (float) Mth.clamp((at - since) * 20 * pace / Math.max(pace, left - sees), 1, 4);
     }
 
     /** No loading screen: it would let go of every key she holds. */
@@ -290,7 +317,8 @@ public final class MistClient {
             // the street is let be seen as far as it is there
             float upTo = !built(mc, mc.player) ? 0.4f : !mc.levelRenderer.hasRenderedAllSections() ? 3 : LONG;
             if (++waited > 300) upTo = LONG;
-            if (since < upTo) since = Math.min(upTo, since + 0.05f);
+            opens += (opening(mc.player) - opens) * 0.25f;
+            if (since < upTo) since = Math.min(upTo, since + 0.05f * opens);
             thick = thickWas = 0;
             if (since >= LONG || want > 0 && since > 8) {
                 // it closes again from where it is
@@ -408,7 +436,7 @@ public final class MistClient {
         walk = new Vec3(walk.x % 4096, walk.y % 4096, walk.z % 4096);
 
         float k = Mth.lerp(partial, thickWas, thick), s = since < 0 ? -1 : Mth.lerp(partial, sinceWas, since), sight = sight(partial);
-        shown = sight = Math.min(sight, shown * (float) Math.exp(dt * 1.1));
+        shown = sight = Math.min(sight, shown * (float) Math.exp(dt * 1.1 * (since < 0 ? 1 : opens)));
         List<MistPass.Ball> balls = new ArrayList<>();
         List<MistPass.Box> boxes = new ArrayList<>();
         for (Wisp w : WISPS) {
@@ -571,6 +599,6 @@ public final class MistClient {
 
     /** For the films: how far she sees, and how the crossing goes. */
     public static String debug() {
-        return String.format("thick %.2f since %.2f sight %.1f bright %.2f%s", thick, since, sight(1), bright, crossing == null ? "" : " crossing");
+        return String.format("thick %.2f since %.2f opens %.2f sight %.1f bright %.2f%s", thick, since, opens, sight(1), bright, crossing == null ? "" : " crossing");
     }
 }

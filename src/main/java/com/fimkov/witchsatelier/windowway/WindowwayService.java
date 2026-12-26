@@ -1428,7 +1428,7 @@ public final class WindowwayService {
             COOLDOWN.put(player.getUUID(), now);
             through(player, f, report);
             Vec3 speed = speedOf(player, report);
-            MistWindows.lead(player, f, out);
+            MistWindows.lead(player, f, out, speed);
             seen(player, out.add(0, player.getBbHeight() / 2, 0), now);
             player.setDeltaMovement(speed);
             o.lastCross = now;

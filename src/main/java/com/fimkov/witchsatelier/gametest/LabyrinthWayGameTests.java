@@ -370,7 +370,8 @@ public final class LabyrinthWayGameTests {
             var life = lives(h).lifeOf(p.getUUID());
             Vec3 on = c.way.normalize(), eyes = p.position();
             double free = 0;
-            while (free < 30 && lab(h).noCollision(p, p.getBoundingBox().deflate(0.01).move(on.scale(free)))) free += 0.25;
+            // neither a wall nor a drop
+            while (free < 40 && lab(h).noCollision(p, p.getBoundingBox().deflate(0.01).move(on.scale(free))) && !lab(h).noCollision(p, p.getBoundingBox().deflate(0.01).move(on.scale(free)).move(0, -0.3, 0))) free += 0.25;
             double floor = eyes.y - Math.floor(eyes.y + 0.001);
             float yaw = p.getYRot();
             WitchsAtelier.LOGGER.info("[trace] arrival at pace {}: {} blocks free ahead of her", pace, free);
@@ -382,7 +383,8 @@ public final class LabyrinthWayGameTests {
             if (c.jump > 0.75) h.fail("he was seen to jump: " + c);
             if (pace < 0.4 && c.looked < 5) h.fail("he never looked back");
             if (!c.met) h.fail("he did not hold her eye before he ran");
-            if (free < 12) h.fail("she runs into a wall after " + free);
+            // some two seconds at a sprint would do no harm, but whoever is faster needs more; no city has less than 23 any way one runs
+            if (free < Math.min(23, pace * 72) - 1) h.fail("her way is at its end after " + free);
             if (Math.abs(floor) > 0.01) h.fail("the ground is " + floor + " higher or lower there");
             if (Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - looks[0])) > 1) h.fail("she was turned about from " + looks[0] + " to " + yaw);
         }).thenIdle(80).thenExecute(() -> { out(h, p); if (!before.equals(all(h))) h.fail("it left something"); }).thenSucceed();
@@ -545,6 +547,85 @@ public final class LabyrinthWayGameTests {
             if (off > 45) h.fail("they are " + off + " apart");
             if (others || mist[0] > 0.3f) h.fail("those who only were near got into it: " + mist[0]);
         }).thenIdle(80).thenExecute(() -> out(h, p, q, by, walks)).thenSucceed();
+    }
+
+    /** Of two who run after him the one is faster and comes near him: he is not caught by her either, and leads both. */
+    @GameTest(template = TOWN, batch = "labyrinth_way_faster", timeoutTicks = 24000, skyAccess = true)
+    public static void norDoesAFasterFriendCatchHim(GameTestHelper h) {
+        houses(h);
+        ServerPlayer p = player(h, h.absoluteVec(new Vec3(6.5, 1, 27.5))), q = player(h, h.absoluteVec(new Vec3(2.5, 1, 29.5)));
+        Chase c = new Chase(h, p, stands(h, p, new Vec3(17.5, 1, 27.5)), 0.24), d = new Chase(h, q, c.s, 0.5);
+        h.onEachTick(() -> {
+            c.tick(true);
+            // not before he is off
+            d.tick(c.ran > 20);
+            if (c.runs()) slowly(20);
+        });
+        h.startSequence().thenWaitUntil(() -> { if (!inside(now(h, p)) || !inside(now(h, q))) h.fail("not both are in: " + c + "; " + d); }).thenExecute(() -> {
+            WitchsAtelier.LOGGER.info("[trace] faster: {}; {}", c, d);
+            var one = lives(h).lifeOf(p.getUUID());
+            boolean same = one == lives(h).lifeOf(q.getUUID());
+            lives(h).end(one, LabyrinthLives.Cause.COMMAND);
+            if (!same) h.fail("they are in two labyrinths");
+            if (c.least < 2 || d.least < 2) h.fail("he let himself be caught: " + c + "; " + d);
+            if (d.jump > 0.75) h.fail("he was seen to jump: " + d);
+        }).thenIdle(80).thenExecute(() -> out(h, p, q)).thenSucceed();
+    }
+
+    /** She he came for stops, and her friend runs on: he leads the friend, and the one who stopped stays home. */
+    @GameTest(template = TOWN, batch = "labyrinth_way_friend", timeoutTicks = 24000, skyAccess = true)
+    public static void whoRunsOnAloneIsLedOn(GameTestHelper h) {
+        houses(h);
+        ServerPlayer p = player(h, h.absoluteVec(new Vec3(6.5, 1, 27.5))), q = player(h, h.absoluteVec(new Vec3(3.5, 1, 29.5)));
+        Chase c = new Chase(h, p, stands(h, p, new Vec3(17.5, 1, 27.5)), 0.28), d = new Chase(h, q, c.s, 0.28);
+        boolean[] in = {false};
+        h.onEachTick(() -> {
+            c.tick(c.ran < 70);
+            d.tick(true);
+            if (c.runs()) slowly(20);
+            in[0] |= inside(now(h, q));
+            if (!in[0] && !c.s.isAlive() && Mists.thick(q) == 0) h.fail("he is gone without her: " + d);
+        });
+        h.startSequence().thenWaitUntil(() -> { if (!inside(now(h, q))) h.fail("the friend is not in: he " + c.s.runPhase() + ", " + d); }).thenIdle(100).thenExecute(() -> {
+            WitchsAtelier.LOGGER.info("[trace] friend: {}; {}", c, d);
+            boolean stayed = !inside(now(h, p));
+            float mist = Mists.thick(p);
+            lives(h).end(lives(h).lifeOf(q.getUUID()), LabyrinthLives.Cause.COMMAND);
+            if (!stayed || mist > 0) h.fail("she who stopped was taken along: " + mist);
+            if (d.least < 2) h.fail("he let himself be caught: " + d);
+        }).thenIdle(80).thenExecute(() -> out(h, p, q)).thenSucceed();
+    }
+
+    /** While she runs after him one runs the same way far under the ground, one on the road with her back to him, and one strolls along and sees him: about none of them is any mist. */
+    @GameTest(template = TOWN, batch = "labyrinth_way_same_way", timeoutTicks = 24000, skyAccess = true)
+    public static void goingTheSameWayTakesNobody(GameTestHelper h) {
+        houses(h);
+        ServerPlayer p = player(h, h.absoluteVec(new Vec3(6.5, 1, 27.5)));
+        ServerPlayer below = player(h, h.absoluteVec(new Vec3(6.5, -5, 27.5))), blind = player(h, h.absoluteVec(new Vec3(4.5, 1, 29.5))), strolls = player(h, h.absoluteVec(new Vec3(4.5, 1, 25.5)));
+        Chase c = new Chase(h, p, stands(h, p, new Vec3(17.5, 1, 27.5)), 0.28);
+        float[] most = {0, 0, 0};
+        Vec3[] was = {p.position()};
+        h.onEachTick(() -> {
+            c.tick(true);
+            if (!c.runs() || inside(now(h, p))) return;
+            slowly(20);
+            Vec3 by = p.position().subtract(was[0]).multiply(1, 0, 1);
+            was[0] = p.position();
+            below.setPos(below.position().add(by));
+            blind.setPos(p.position().add(-2, 0, 2));
+            strolls.setPos(strolls.position().add(by.scale(0.75)));
+            // he is behind the one's back, and before the other's eyes
+            lookAt(blind, blind.getEyePosition().scale(2).subtract(c.s.getEyePosition()));
+            lookAt(below, c.s.getEyePosition());
+            lookAt(strolls, c.s.getEyePosition());
+            ServerPlayer[] all = {below, blind, strolls};
+            for (int i = 0; i < 3; i++) most[i] = Math.max(most[i], Mists.thick(all[i]));
+        });
+        h.startSequence().thenWaitUntil(() -> { if (!inside(now(h, p))) h.fail("she is not in: " + c); }).thenExecute(() -> {
+            boolean others = inside(now(h, below)) || inside(now(h, blind)) || inside(now(h, strolls));
+            lives(h).end(lives(h).lifeOf(p.getUUID()), LabyrinthLives.Cause.COMMAND);
+            if (others || most[0] + most[1] + most[2] > 0) h.fail("mist came up about somebody who was not after him: below " + most[0] + ", with her back to him " + most[1] + ", strolling " + most[2]);
+        }).thenIdle(80).thenExecute(() -> out(h, p, below, blind, strolls)).thenSucceed();
     }
 
     /** Whoever is on a horse of hers comes on it. */
@@ -725,6 +806,9 @@ public final class LabyrinthWayGameTests {
             LabyrinthPlan plan = Labyrinths.plan(lab(h), v.ready.cell);
             if (a.position().distanceTo(Vec3.atBottomCenterOf(v.ready.cell.pos(plan.bed))) < 60) h.fail("she came in beside the dragon");
             if (!lab(h).noCollision(a, a.getBoundingBox().deflate(0.02)) || !lab(h).noCollision(b, b.getBoundingBox().deflate(0.02))) h.fail("they came out inside something");
+            double way = v.ready.free(b.blockPosition(), new Vec3(1, 0, 0), 40);
+            WitchsAtelier.LOGGER.info("[trace] the second has {} blocks free ahead", way);
+            if (way < 14) h.fail("the second is set down before a wall " + way + " off");
         }).thenWaitUntil(() -> {
             if (!(lab(h).getEntity(v.life().dragon() == null ? UUID.randomUUID() : v.life().dragon()) instanceof LabyrinthDragonEntity d)) h.fail("no dragon yet");
             else if (d.act() != LabyrinthDragonEntity.Act.SLEEP || d.position().distanceTo(Vec3.atBottomCenterOf(v.ready.cell.pos(Labyrinths.plan(lab(h), v.ready.cell).bed))) > 4) h.fail("it should sleep on its bed");
@@ -874,8 +958,8 @@ public final class LabyrinthWayGameTests {
 
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void whoWasAwayComesHomeLater(GameTestHelper h) {
-        Visit v = new Visit(h, 3);
-        ServerPlayer p = v.people.get(0), away = v.people.get(1), dead = v.people.get(2);
+        Visit v = new Visit(h, 4);
+        ServerPlayer p = v.people.get(0), away = v.people.get(1), dead = v.people.get(2), late = v.people.get(3);
         ServerPlayer[] back = {null};
         Entity[] sat = {null, null};
         h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> {
@@ -891,12 +975,21 @@ public final class LabyrinthWayGameTests {
         }).thenIdle(40).thenExecute(() -> {
             if (v.life().ending()) h.fail("the labyrinth ended because one went offline");
             lives(h).end(v.life(), LabyrinthLives.Cause.SPELL_GONE);
+            if (Mists.told(p) < 1 || Mists.told(late) < 1) h.fail("no mist comes up about those who are to be brought home");
+        }).thenIdle(5).thenExecute(() -> {
+            // while it comes up about her
+            late.setInvulnerable(false);
+            late.die(lab(h).damageSources().generic());
+            late.setHealth(0);
         }).thenWaitUntil(() -> home(h, v, p)).thenExecute(() -> {
             if (!lives(h).awaited(away.getUUID()) || !lives(h).awaited(dead.getUUID())) h.fail("those away and the dead are forgotten");
             back[0] = join(server(h), lab(h), away.getUUID());
             if (!inside(back[0])) h.fail("this test should bring her back where she left");
             ServerPlayer woke = server(h).getPlayerList().respawn(dead, false, Entity.RemovalReason.KILLED);
             if (inside(woke)) h.fail("she came to in a labyrinth that is over");
+            ServerPlayer too = server(h).getPlayerList().respawn(late, false, Entity.RemovalReason.KILLED);
+            if (inside(too)) h.fail("she who fell last came to in a labyrinth that is over");
+            for (ServerPlayer one : List.of(p, woke, too)) if (Mists.told(one) > 0) h.fail("she is home, and the mist stays before her eyes: " + Mists.told(one));
         }).thenWaitUntil(() -> { home(h, v, away); home(h, v, dead); }).thenIdle(10).thenExecute(() -> {
             if (dogs(h, away) != 1 || dogs(h, dead) != 1) h.fail("their dogs, told to sit, were left in there: " + dogs(h, away) + " " + dogs(h, dead) + ", " + sat[0].getRemovalReason() + " " + sat[1].getRemovalReason() + " at " + sat[0].position());
             if (lives(h).awaited(away.getUUID()) || lives(h).awaited(dead.getUUID())) h.fail("they are home, and still awaited");

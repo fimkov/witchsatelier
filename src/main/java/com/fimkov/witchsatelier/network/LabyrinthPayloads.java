@@ -19,7 +19,9 @@ public final class LabyrinthPayloads {
     public static Consumer<Mist> mist = p -> {};
     public static Consumer<Bank> bank = p -> {};
     public static Consumer<Gates> gates = p -> {};
-    public static Runnable cross = () -> {}, astray = () -> {}, soon = () -> {};
+    /** Told how far it is free before her over there, as a way of that length; none if that is not known. */
+    public static Consumer<Vec3> cross = p -> {}, astray = p -> {};
+    public static Runnable soon = () -> {};
 
     /** How thick the mist about her is that comes up while she runs after him, 0 to 1. */
     public record Mist(float thick) implements CustomPacketPayload {
@@ -44,19 +46,28 @@ public final class LabyrinthPayloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    private static void way(ByteBuf buf, Vec3 way) {
+        buf.writeFloat((float) way.x);
+        buf.writeFloat((float) way.z);
+    }
+
+    private static Vec3 way(ByteBuf buf) {
+        return new Vec3(buf.readFloat(), 0, buf.readFloat());
+    }
+
     /** In the thick of the mist she is about to be set down in another world, and is to notice nothing of it. */
-    public record Cross() implements CustomPacketPayload {
+    public record Cross(Vec3 free) implements CustomPacketPayload {
         public static final Type<Cross> TYPE = Payloads.typeOf("labyrinth_cross");
-        public static final StreamCodec<ByteBuf, Cross> CODEC = StreamCodec.unit(new Cross());
+        public static final StreamCodec<ByteBuf, Cross> CODEC = StreamCodec.of((buf, f) -> way(buf, f.free), buf -> new Cross(way(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
     /** In the mist of a window that leads nowhere she is about to be set down in another street of the same city. */
-    public record Astray() implements CustomPacketPayload {
+    public record Astray(Vec3 free) implements CustomPacketPayload {
         public static final Type<Astray> TYPE = Payloads.typeOf("labyrinth_astray");
-        public static final StreamCodec<ByteBuf, Astray> CODEC = StreamCodec.unit(new Astray());
+        public static final StreamCodec<ByteBuf, Astray> CODEC = StreamCodec.of((buf, f) -> way(buf, f.free), buf -> new Astray(way(buf)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -90,8 +101,8 @@ public final class LabyrinthPayloads {
     static void register(PayloadRegistrar r) {
         r.playToClient(Mist.TYPE, Mist.CODEC, (p, ctx) -> mist.accept(p));
         r.playToClient(Bank.TYPE, Bank.CODEC, (p, ctx) -> bank.accept(p));
-        r.playToClient(Cross.TYPE, Cross.CODEC, (p, ctx) -> cross.run());
-        r.playToClient(Astray.TYPE, Astray.CODEC, (p, ctx) -> astray.run());
+        r.playToClient(Cross.TYPE, Cross.CODEC, (p, ctx) -> cross.accept(p.free()));
+        r.playToClient(Astray.TYPE, Astray.CODEC, (p, ctx) -> astray.accept(p.free()));
         r.playToClient(Soon.TYPE, Soon.CODEC, (p, ctx) -> soon.run());
         r.playToClient(Gates.TYPE, Gates.CODEC, (p, ctx) -> gates.accept(p));
     }

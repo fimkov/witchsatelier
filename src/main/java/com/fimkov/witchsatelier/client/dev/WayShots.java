@@ -30,7 +30,7 @@ import java.util.List;
 
 /**
  * The way into the labyrinth, played through by somebody who truly runs, on her own keys: {@code film_way_fog} from noticing him to
- * the open city, {@code film_way_gate} through one of the city's gates, {@code film_way_home} through the bank of mist that leads home,
+ * the open city, {@code film_way_fast} the same much faster, {@code film_way_gate} through one of the city's gates, {@code film_way_home} through the bank of mist that leads home,
  * {@code film_way_mist} through a window drawn in the city that would look out of it, and in {@code film_way_wait} she does not follow him. Every frame about a crossing is logged with what it took.
  */
 final class WayShots {
@@ -61,6 +61,7 @@ final class WayShots {
     static List<VisualCheck.Shot> shots() {
         return List.of(
                 new VisualCheck.Shot("film_way_fog", 160, WayShots::town, new Vec3(-28.5, G + 1.62, 9.5), -80, 2, true, 980, WayShots::chase),
+                new VisualCheck.Shot("film_way_fast", 160, WayShots::town, new Vec3(-28.5, G + 1.62, 9.5), -80, 2, true, 800, WayShots::chase),
                 new VisualCheck.Shot("film_way_gate", 260, WayShots::lane, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 330, null),
                 new VisualCheck.Shot("film_way_home", 260, WayShots::lane, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 330, null),
                 new VisualCheck.Shot("film_way_mist", 300, WayShots::lane, new Vec3(-14.5, G + 1.62, 9.5), -80, 2, true, 420, null),
@@ -162,6 +163,7 @@ final class WayShots {
             l.addFreshEntity(s);
             he = s;
             grounded(p);
+            if (VisualCheck.now().name().endsWith("fast")) p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 1200, 2, false, false, false));
         }
         StrangerEntity s = he;
         // where he comes out of the mist a new trail begins

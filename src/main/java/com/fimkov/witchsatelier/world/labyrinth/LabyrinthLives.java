@@ -53,6 +53,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.util.ArrayList;
@@ -212,6 +213,10 @@ public final class LabyrinthLives extends SavedData {
             LabyrinthGates.tick(lab);
         });
         bus.addListener(LabyrinthLives::onDrops);
+        bus.addListener((PlayerEvent.PlayerRespawnEvent e) -> {
+            // she may have died in the mist that was to take her home, and has come to where there is none; or where it still has to
+            if (e.getEntity() instanceof ServerPlayer p) Mists.tell(p, p.serverLevel() == labyrinth(p.server) && of(p.server).lifeOf(p.getUUID()) instanceof Life l && l.ending() ? 1 : 0);
+        });
         bus.addListener((EntityJoinLevelEvent e) -> {
             // the dragon of a labyrinth that ended while it was not loaded
             if (e.loadedFromDisk() && e.getEntity() instanceof LabyrinthDragonEntity d && e.getLevel() instanceof ServerLevel l && d.getPersistentData().getBoolean(BOUND)
@@ -299,18 +304,23 @@ public final class LabyrinthLives extends SavedData {
          * the first near where the others came in. Null before the city is drawn up.
          */
         public Place place(Vec3 way, ServerPlayer who) {
+            return place(way, who, 28);
+        }
+
+        /** The same for one who should have {@code need} blocks free before her. */
+        Place place(Vec3 way, ServerPlayer who, double need) {
             if (!planned()) return null;
             Place best = null;
             double most = -1;
             // near the first if that will do, else a little farther from her
-            for (int reach : first == null ? new int[]{1000} : new int[]{20, 40, 80, 1000}) if (best == null || best.free < (reach == 40 ? 14 : 8)) for (Spot s : streets.join()) {
+            for (int reach : first == null ? new int[]{1000} : new int[]{20, 40, 80, 1000}) if (best == null || best.free < Math.min(need, reach == 40 ? need * 0.7 : reach == 80 ? need * 0.55 : 10)) for (Spot s : streets.join()) {
                 BlockPos at = cell.pos(s);
                 if (first != null && at.distSqr(first) > reach * reach) continue;
-                double on = free(at, way, 40);
+                double on = free(at, way, 48);
                 if (on < 8) continue;
-                double how = Math.min(on, 32) + 0.4 * free(at, way.scale(-1), 8) - (first == null ? 0 : 0.2 * Math.sqrt(at.distSqr(first)));
+                double how = Math.min(on, need + 4) + 0.4 * free(at, way.scale(-1), 8) - (first == null ? 0 : 0.2 * Math.sqrt(at.distSqr(first)));
                 // where all is loaded already she need not run about in the mist until it is
-                for (BlockPos near : held.keySet()) if (Math.max(Math.abs(near.getX() - at.getX()), Math.abs(near.getZ() - at.getZ())) < 24) {
+                if (on >= need) for (BlockPos near : held.keySet()) if (Math.max(Math.abs(near.getX() - at.getX()), Math.abs(near.getZ() - at.getZ())) < 24) {
                     how += 12;
                     break;
                 }
@@ -363,20 +373,26 @@ public final class LabyrinthLives extends SavedData {
             return out.toString();
         }
 
-        /** There, or a step beside it if somebody stands there already. */
-        private Vec3 beside(Entity who, BlockPos at, double above) {
-            return beside(lab, plan.join(), cell, who, at, above);
-        }
-
-        static Vec3 beside(ServerLevel lab, LabyrinthPlan plan, Cell cell, Entity who, BlockPos at, double above) {
+        /**
+         * There, or some steps beside it if somebody stands there already: where it is as free before her, the way she goes, as it is
+         * there, and if no such place is left where it is freest. {@code way} may be null if nothing is known of it.
+         */
+        static Vec3 beside(ServerLevel lab, LabyrinthPlan plan, Cell cell, Entity who, BlockPos at, double above, Vec3 way) {
+            Vec3 best = null;
+            double most = -1, need = way == null ? 0 : free(plan, cell, at, way, 28) - 2;
             for (int r = 0; r <= 3; r++) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) {
                 BlockPos p = at.offset(x, 0, z), in = p.subtract(cell.corner());
                 if (Math.max(Math.abs(x), Math.abs(z)) != r || !plan.walked(new Spot(in.getX(), in.getY(), in.getZ()))) continue;
+                double on = way == null ? 0 : free(plan, cell, p, way, 28);
+                if (on <= most) continue;
                 Vec3 v = Vec3.atBottomCenterOf(p).add(0, above, 0);
                 AABB box = who.getBoundingBox().move(v.subtract(who.position()));
-                if (lab.noCollision(who, box.deflate(0.01)) && lab.getEntitiesOfClass(Player.class, box).isEmpty()) return v;
+                if (!lab.noCollision(who, box.deflate(0.01)) || !lab.getEntitiesOfClass(Player.class, box).isEmpty()) continue;
+                if (on >= need) return v;
+                most = on;
+                best = v;
             }
-            return null;
+            return best;
         }
     }
 
@@ -428,11 +444,12 @@ public final class LabyrinthLives extends SavedData {
 
     // ------------------------------------------------------------------------------------------------ in and out
 
-    /** Running on in the mist she is in the city, and with her the tame ones at her heels. {@code above} is how high over the ground she is just then. */
-    boolean enter(ServerPlayer who, Ready ready, Place place, double above) {
+    /** Running on in the mist she is in the city, and with her the tame ones at her heels. {@code above} is how high over the ground she is just then, {@code way} the way she goes. */
+    boolean enter(ServerPlayer who, Ready ready, Place place, double above, Vec3 way) {
         Life life = lives.get(ready.cell);
         if (!allowed() || !within(ready.lab, ready.cell) || life == null && ready.begun || life != null && (life.ready != ready || life.ending())) return false;
-        Vec3 at = ready.beside(who.getRootVehicle(), place.at(), above);
+        Vec3 on = way.multiply(1, 0, 1).normalize();
+        Vec3 at = Ready.beside(ready.lab, ready.plan.join(), ready.cell, who.getRootVehicle(), place.at(), above, on);
         if (at == null) return false;
         if (life == null) {
             life = new Life(ready.cell);
@@ -454,7 +471,7 @@ public final class LabyrinthLives extends SavedData {
         t.inside = at;
         // a tame one only sets out after her at ten blocks, and is beside her again at twelve
         List<TamableAnimal> pets = pets(from, who, who.getBoundingBox().inflate(14));
-        send(who, ready.lab, at);
+        send(who, ready.lab, at, on.scale(ready.free(BlockPos.containing(at.add(0, 0.01 - above, 0)), on, 48)));
         for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(ready.lab, at.add(0, -above, 0), Vec3.ZERO, pet.getYRot(), 0, DimensionTransition.DO_NOTHING));
         if (!Labyrinths.guarded && !warned) {
             warned = true;
@@ -467,7 +484,7 @@ public final class LabyrinthLives extends SavedData {
     /** For films: she is there at once, looking that way, if it is ready and loaded by now. */
     public static boolean debugEnter(ServerPlayer who, Ready ready, Vec3 way) {
         Place place = ready.place(way, who);
-        return place != null && ready.holds(place) && of(who.server).enter(who, ready, place, 0);
+        return place != null && ready.holds(place) && of(who.server).enter(who, ready, place, 0, way);
     }
 
     private static boolean warned;
@@ -476,9 +493,9 @@ public final class LabyrinthLives extends SavedData {
         return level.getEntitiesOfClass(TamableAnimal.class, box, a -> a.isAlive() && a.isTame() && !a.isOrderedToSit() && !a.isPassenger() && !a.isLeashed() && who.getUUID().equals(a.getOwnerUUID()));
     }
 
-    /** Moves her there as she is, whichever way she looks and goes, on her horse if she sits on one; her client hides it in the mist. */
-    private static void send(ServerPlayer who, ServerLevel to, Vec3 at) {
-        Net.toPlayer(who, new LabyrinthPayloads.Cross());
+    /** Moves her there as she is, whichever way she looks and goes, on her horse if she sits on one; her client hides it in the mist, and lets her see again before the {@code free} way there is at its end. */
+    private static void send(ServerPlayer who, ServerLevel to, Vec3 at, Vec3 free) {
+        Mists.crosses(who, new LabyrinthPayloads.Cross(free));
         Entity on = who.getRootVehicle();
         if (on != who && Mists.mount(on)) on.changeDimension(new DimensionTransition(to, at, on.getDeltaMovement(), on.getYRot(), on.getXRot(), DimensionTransition.DO_NOTHING));
         else {
@@ -530,7 +547,7 @@ public final class LabyrinthLives extends SavedData {
             ServerLevel from = who.serverLevel();
             List<TamableAnimal> pets = from.dimension() == LabyrinthDragonEntity.LABYRINTH ? pets(from, who, who.getBoundingBox().inflate(48)) : List.of();
             DimensionTransition to = way(who, r);
-            send(who, to.newLevel(), to.pos());
+            send(who, to.newLevel(), to.pos(), Vec3.ZERO);
             for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(to.newLevel(), to.pos(), Vec3.ZERO, to.yRot(), 0, DimensionTransition.DO_NOTHING));
         }
         for (ItemStack s : r.things) if (!who.getInventory().add(s) && !s.isEmpty()) {
@@ -862,7 +879,7 @@ public final class LabyrinthLives extends SavedData {
         l.endingSince = time;
         // it comes up about whoever is in there, and takes them home
         ServerLevel lab = why == Cause.NOBODY_LEFT ? null : ServerLifecycleHooks.getCurrentServer() == null ? null : labyrinth(ServerLifecycleHooks.getCurrentServer());
-        if (lab != null) for (ServerPlayer p : lab.players()) if (l.people.containsKey(p.getUUID())) Net.toPlayer(p, new LabyrinthPayloads.Mist(1));
+        if (lab != null) for (ServerPlayer p : lab.players()) if (p.isAlive() && l.people.containsKey(p.getUUID())) Mists.tell(p, 1);
         WitchsAtelier.LOGGER.info("Labyrinth {} {} ends: {}", l.cell.x(), l.cell.z(), why);
     }
 
