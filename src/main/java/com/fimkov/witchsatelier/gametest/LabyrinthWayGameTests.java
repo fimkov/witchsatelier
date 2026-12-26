@@ -257,7 +257,7 @@ public final class LabyrinthWayGameTests {
         return false;
     }
 
-    private static void slowly(int ms) {
+    static void slowly(int ms) {
         try {
             Thread.sleep(ms);
         } catch (InterruptedException e) {

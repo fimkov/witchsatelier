@@ -386,11 +386,12 @@ public final class CloudGameTests {
             if (cloud(h) != 0) h.fail("a stopped server should save no cloud, left " + cloud(h));
             GlyphService.rescanLitGlyphs(h.getLevel());
         });
-        h.runAfterDelay(120, () -> {
-            if (cloud(h) != blocks[0] || hearts(h) != 1) h.fail("the cloud should be back whole: " + cloud(h) + " of " + blocks[0]);
-            stop(h);
-            h.succeed();
-        });
+        // the ink is read again on a thread of its own, which the ticks of a test server run away from
+        h.startSequence().thenIdle(61).thenWaitUntil(() -> {
+            if (cloud(h) == blocks[0] && hearts(h) == 1) return;
+            LabyrinthWayGameTests.slowly(20);
+            h.fail("the cloud should be back whole: " + cloud(h) + " of " + blocks[0]);
+        }).thenExecute(() -> stop(h)).thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 200)
