@@ -440,8 +440,8 @@ final class CityLarder {
         }
     }
 
-    /** Blocks on foot from where people come in to the spell, by the shortest way: some two minutes at a walk for one who knows it. */
-    static final int JOURNEY = 510;
+    /** Blocks on foot from where people come in to the spell, by the shortest way: over two and a half minutes at a walk for one who knows it, and two at a run. */
+    static final int JOURNEY = 690;
 
     /** Where people come in, hidden and near the walls and a long way from the spell, and where they come to again, all over the city. */
     private void shelter(BitSet after, int cx, int cz) {

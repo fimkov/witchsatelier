@@ -216,6 +216,8 @@ public final class GlyphService {
     }
 
     private static boolean draw(ServerPlayer player, SurfacePlane plane, List<double[]> strokes, int width, boolean stamp, double reach) {
+        // whatever a client says: broader lines are the world's own
+        width = StrokeWidth.clamp(width);
         ServerLevel level = player.serverLevel();
         InkSupply supply = InkSupply.of(player);
         if (supply == null || strokes.isEmpty() || player.isSpectator() || !player.mayBuild()) return false;

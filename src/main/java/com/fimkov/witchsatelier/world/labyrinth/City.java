@@ -154,12 +154,13 @@ final class City {
         for (int t = 0; t < 900; t++) {
             int x = between(M + 30 + half, E - 31 - half), z = between(M + 30 + half, E - 31 - half), h = map.quarter(x, z).height();
             if (!map.free(x - half - 9, z - half - 9, x + half + 9, z + half + 9)) continue;
-            double how = Math.hypot(x - cx, z - cz) + 0.8 * (Math.abs(x - N / 2) + Math.abs(z - N / 2)) - 1.5 * h;
+            double how = Math.hypot(x - cx, z - cz) + 0.8 * (Math.abs(x - N / 2) + Math.abs(z - N / 2)) - 4 * h;
             if (how <= most) continue;
             most = how;
             seal = new SealPillar(x, z, h);
         }
-        if (seal == null) return false;
+        // from higher ground the way up is too short, and that is known here long before the whole city stands
+        if (seal == null || seal.base > SealPillar.LOW) return false;
         map.fill(seal.x - half, seal.z - half, seal.x + half, seal.z + half, STREET, seal.base);
         int r = (int) SealPillar.THICK;
         for (int a = -r; a <= r; a++) for (int b = -r; b <= r; b++) if (LabyrinthSeal.stone(a, b)) map.fill(seal.x + a, seal.z + b, seal.x + a, seal.z + b, WORK, seal.base);
@@ -232,7 +233,7 @@ final class City {
         boolean front = outlet(f, 5, 32), back = outlet(new Frame(s, stairs[0], stairs[1], stairs[2], stairs[3], f.in()), 5, 34);
         if (!front || !back) return false;
         n = 0;
-        for (int side = 0; side < 4; side++) if (outlet(new Frame(s, seal.x - SealPillar.HALF, seal.z - SealPillar.HALF, seal.x + SealPillar.HALF, seal.z + SealPillar.HALF, side), 5, 29)) n++;
+        for (int side = 0; side < 4; side++) if (outlet(new Frame(s, seal.x - SealPillar.HALF, seal.z - SealPillar.HALF, seal.x + SealPillar.HALF, seal.z + SealPillar.HALF, side), 5, 31)) n++;
         if (n < 2) return false;
         // and one off the upper landing or the lower court to the side
         for (int side : new int[]{f.more(), f.less()}) {

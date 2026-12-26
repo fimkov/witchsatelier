@@ -127,11 +127,11 @@ public final class LabyrinthGameTests {
         if (before.y() - foot.y() < 45) h.fail(at + "the spell is only " + (before.y() - foot.y()) + " over its place");
         double below = p.face.y() + 0.5 - LabyrinthSeal.RADIUS - before.y();
         if (below < 0 || below > 2.5) h.fail(at + "the drawing begins " + below + " over the stair");
-        // some two minutes at a walk from anywhere people come in, by the shortest way there is and the gates' too
+        // two minutes even at a run from anywhere people come in, by the shortest way there is and the gates' too
         double[] far = p.onFoot(before, p.arrivals);
         double least = java.util.Arrays.stream(far).min().orElse(0), longest = java.util.Arrays.stream(far).max().orElse(0);
-        if (least < 500 || longest > 1100) h.fail(at + "it is " + least + " to " + longest + " blocks to the spell");
-        WitchsAtelier.LOGGER.info("[labyrinth] {}{} to {} blocks on foot to the spell, {} to {} s at a walk", at, Math.round(least), Math.round(longest), Math.round(least / 4.317), Math.round(longest / 4.317));
+        if (least < 680 || longest > 1100) h.fail(at + "it is " + least + " to " + longest + " blocks to the spell");
+        WitchsAtelier.LOGGER.info("[labyrinth] {}{} to {} blocks on foot to the spell, {} to {} s at a walk, {} at the least at a run", at, Math.round(least), Math.round(longest), Math.round(least / 4.317), Math.round(longest / 4.317), Math.round(least / 5.612));
         String flaw = p.flaw();
         if (flaw != null) h.fail(at + flaw);
         for (var held : p.held) if (p.at(held.x(), held.y(), held.z()) != CityBlocks.of(held.block())) h.fail(at + "something stands in the place of a " + held.block());

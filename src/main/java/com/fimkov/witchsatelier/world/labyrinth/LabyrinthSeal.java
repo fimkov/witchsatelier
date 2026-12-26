@@ -5,20 +5,21 @@ import java.util.List;
 
 /**
  * The spell that holds the labyrinth together, as it is painted round the side of its pillar: two thin lines, a band of lying
- * loops between spirals, a third line and within it a band of signs. The lower part follows what is seen of it in the anime; the
- * upper part goes on in the same order, and the middle is empty but for the three dots. Nobody can read it.
+ * loops between spirals, a third line and within it a band of signs. The lower part follows what is seen of it in the anime, but
+ * for the blurred streak down through all the lines there, which is where it was broken; the upper part goes on in the same order,
+ * and the middle is empty but for the three dots. Nobody can read it.
  */
 public final class LabyrinthSeal {
     private LabyrinthSeal() {}
 
-    /** Its outer line's radius in blocks, and how broad its lines are. */
-    public static final double RADIUS = 6.5, LINE = 0.125;
+    /** Its outer line's radius in blocks, which keeps it off the edge of the blocks it ends on, and how broad its lines are. */
+    public static final double RADIUS = 6.42, LINE = 0.125;
     /** The radius of the pillar it is on, whose middle is the middle of a block. */
     public static final double PILLAR = 10.5;
     /** How far the stair round it stands out. */
     public static final double STAIR = 4.3;
 
-    private static final double SECOND = 0.945, INNER = 0.73, BAND = SECOND - INNER, STEP = 0.004;
+    private static final double SECOND = 0.945, INNER = 0.755, BAND = SECOND - INNER, STEP = 0.004;
 
     /** All its lines, each as x, y, x, y, ... with the outer line's radius 1, x to the right and y up. */
     public static final List<double[]> LINES = draw();
@@ -30,10 +31,7 @@ public final class LabyrinthSeal {
             for (int i = 0; i <= 720; i++) { ring[2 * i] = r * Math.sin(i * Math.PI / 360); ring[2 * i + 1] = -r * Math.cos(i * Math.PI / 360); }
             out.add(ring);
         }
-        for (int k = 0; k < 6; k++) {
-            loops(out, 13 + 60 * k);
-            sprout(out, 43 + 60 * k);
-        }
+        for (int k = 0; k < 8; k++) loops(out, 16.5 + 45 * k);
         for (int half = 0; half < 2; half++) signs(out, 180 * half);
         for (int k = 0; k < 3; k++) {
             double a = Math.PI * 2 / 3 * k, x = 0.1 * Math.sin(a), y = 0.1 * Math.cos(a);
@@ -46,17 +44,11 @@ public final class LabyrinthSeal {
 
     /** A lying eight with an arc over its crossing and a stroke through the arc, and a spiral winding out of either end. */
     private static void loops(List<double[]> out, double at) {
-        band(out, at, true, 0, .38, .2, .55, .45, .64, .68, .55, .79, .38, .68, .2, .45, .13, .2, .2, 0, .38, -.2, .55, -.45, .64, -.68, .55, -.79, .38, -.68, .2, -.45, .13, -.2, .2, 0, .38);
-        band(out, at, true, -.3, .54, -.17, .74, 0, .8, .17, .74, .3, .54);
-        band(out, at, false, 0, .38, .02, .89);
+        band(out, at, true, 0, .38, .22, .55, .5, .64, .76, .55, .88, .38, .76, .2, .5, .13, .22, .2, 0, .38, -.22, .55, -.5, .64, -.76, .55, -.88, .38, -.76, .2, -.5, .13, -.22, .2, 0, .38);
+        band(out, at, true, -.32, .56, -.18, .75, 0, .81, .18, .75, .32, .56);
+        band(out, at, false, 0, .38, .02, .9);
         for (int s = -1; s <= 1; s += 2)
-            band(out, at, true, s * .79, .38, s * .98, .24, s * 1.2, .175, s * 1.46, .16, s * 1.7, .25, s * 1.83, .44, s * 1.7, .68, s * 1.49, .76, s * 1.29, .65, s * 1.24, .47, s * 1.36, .33, s * 1.52, .36, s * 1.555, .5);
-    }
-
-    /** What parts one of them from the next: a stem from the second line inwards, with a leaf to either side where it comes through the inner one. */
-    private static void sprout(List<double[]> out, double at) {
-        band(out, at, false, 0, 0, 0, 1.07);
-        for (int s = -1; s <= 1; s += 2) band(out, at, true, 0, .62, s * .07, .82, s * .22, .94, s * .4, 1);
+            band(out, at, true, s * .88, .38, s * .98, .25, s * 1.13, .175, s * 1.33, .155, s * 1.53, .24, s * 1.64, .43, s * 1.54, .65, s * 1.36, .74, s * 1.19, .64, s * 1.14, .47, s * 1.25, .34, s * 1.39, .37, s * 1.42, .5);
     }
 
     /** Along the band of loops: how far to the right of {@code at} degrees and how far in from the second line, in breadths of the band. */
@@ -70,29 +62,33 @@ public final class LabyrinthSeal {
         out.add(c);
     }
 
+    /** None of them lies over an edge of the pillar's blocks, where it would come apart for whoever looks from the side. */
     private static void signs(List<double[]> out, double on) {
-        for (int k = 0; k < 3; k++) sign(out, on - 85 + 10.5 * k, .645, false, -.06, .062, 0, 0, -.084, -.041);
-        dancer(out, on - 43);
-        for (int k = 0; k < 4; k++) sign(out, on - 17 + 7 * k, .61, false, -.026, .064, .02, 0, -.034, -.064);
-        // the little upright ones over them
-        sign(out, on - 11, .485, false, 0, .085, .008, 0);
-        sign(out, on - 11, .485, false, -.026, -.002, .04, .004);
-        sign(out, on - 3.5, .5, false, 0, .085, .004, 0);
-        sign(out, on - 3.5, .5, false, -.03, -.004, .036, .004);
-        for (int k = 0; k < 3; k++) {
-            sign(out, on - 17 + 13 * k, .33, false, 0, .1, .006, 0, -.018, -.006);
-        }
+        for (double[] v : new double[][]{{-49, .604}, {-71.5, .69}, {-84, .665}}) sign(out, on + v[0], v[1], false, -.05, .055, 0, 0, -.072, -.034);
+        dancer(out, on - 35);
+        for (int k = 0; k < 4; k++) chevron(out, on - 8.8 + 5.4 * k);
+        // the little upright ones over them, and strokes over these
+        sign(out, on - 12, .43, false, 0, .08, .006, 0);
+        sign(out, on - 12, .43, false, -.026, -.002, .034, .004);
+        sign(out, on - 12, .43, false, -.036, .026, -.03, .02);
+        sign(out, on - 3, .525, false, 0, .08, .004, 0);
+        sign(out, on - 3, .525, false, -.03, -.004, .034, .004);
+        sign(out, on + 1, .335, false, 0, .1, .006, 0, -.018, -.006);
+        sign(out, on + 11, .33, false, 0, .1, .006, 0);
+        sign(out, on + 21, .325, false, 0, .1, .006, 0, -.018, -.006);
         // a wedge in a bowl, whose line runs out into a spiral
-        sign(out, on + 13, .68, true, -.085, .27, -.09, .21, -.07, .155, -.02, .12, .035, .095, .062, .055, .045, .012, .005, .002, -.02, .03, -.004, .06, .022, .052);
-        sign(out, on + 13, .68, false, -.05, .285, .05, .27, -.015, .17, -.05, .285);
-        for (int k = 0; k < 4; k++) sign(out, on + 27 + 7 * k, .61, false, -.026, .064, .02, 0, -.034, -.064);
+        sign(out, on + 15, .69, true, -.085, .27, -.09, .21, -.07, .155, -.02, .12, .035, .095, .062, .055, .045, .012, .005, .002, -.02, .03, -.004, .06, .022, .052);
+        sign(out, on + 15, .69, false, -.05, .285, .05, .27, -.015, .17, -.05, .285);
+        for (int k = 0; k < 4; k++) chevron(out, on + 26 + 6 * k);
         // what follows is seen in no picture
-        sign(out, on + 62, .6, false, -.045, .075, .045, .075, -.045, -.06, .045, -.06, -.045, .075);
-        sign(out, on + 76, .6, true, .012, .012, .022, .035, 0, .05, -.03, .03, -.028, -.012, .005, -.035, .045, -.015, .055, .035, .04, .09);
-        sign(out, on + 69, .44, false, 0, .085, .006, 0);
-        sign(out, on + 69, .44, false, -.03, -.002, .036, .004);
-        sign(out, on + 88, .47, false, 0, .085, .006, 0);
-        sign(out, on + 88, .47, false, -.03, -.002, .036, .004);
+        sign(out, on + 57, .55, false, -.04, .065, .04, .065, -.04, -.055, .04, -.055, -.04, .065);
+        sign(out, on + 72, .48, true, .012, .012, .022, .035, 0, .05, -.03, .03, -.028, -.012, .005, -.035, .045, -.015, .055, .035, .04, .09);
+        sign(out, on + 70.5, .69, false, 0, .06, .006, 0);
+        sign(out, on + 70.5, .69, false, -.03, -.002, .036, .004);
+    }
+
+    private static void chevron(List<double[]> out, double at) {
+        sign(out, at, .655, false, -.026, .064, .02, 0, -.034, -.064);
     }
 
     /** A round body, a line for a back, and thin bent limbs. */
@@ -190,36 +186,53 @@ public final class LabyrinthSeal {
         return ON[side];
     }
 
+    /** Straight onto the blocks as one sees them from before it, so that it is whole from there; and over the side of every step, so that it is whole from the side too. */
     private static void lay(List<Piece> out, double[] line, int side) {
         List<double[]> run = new ArrayList<>();
-        double[] last = null;
         for (int i = 0; i < line.length; i += 2) {
-            double at = line[i] * RADIUS / PILLAR, dx = Math.cos(at) * CityBlocks.DX[side] + Math.sin(at) * rightX(side), dz = Math.cos(at) * CityBlocks.DZ[side] + Math.sin(at) * rightZ(side);
-            // out from the middle until the stone ends
-            int a = 0, b = 0;
-            double far = 0;
-            boolean alongX = false;
-            while (stone(a, b)) {
-                double tx = Math.abs(dx) < 1e-9 ? 1e9 : (a + Math.signum(dx) * 0.5) / dx, tz = Math.abs(dz) < 1e-9 ? 1e9 : (b + Math.signum(dz) * 0.5) / dz;
-                alongX = tx < tz;
-                far = Math.min(tx, tz);
-                if (alongX) a += dx > 0 ? 1 : -1;
-                else b += dz > 0 ? 1 : -1;
+            double x = line[i] * RADIUS, y = 0.5 + line[i + 1] * RADIUS;
+            int col = (int) Math.floor(x + 0.5);
+            if (i > 0) {
+                double was = line[i - 2] * RADIUS, high = 0.5 + line[i - 1] * RADIUS;
+                int to = col > (int) Math.floor(was + 0.5) ? 1 : -1;
+                for (int c = (int) Math.floor(was + 0.5); c != col; c += to) {
+                    if (out(c) == out(c + to)) continue;
+                    double edge = c + 0.5 * to, up = high + (y - high) * (edge - was) / (x - was), a = out(c) + 0.5, b = out(c + to) + 0.5;
+                    run.add(at(side, edge - 1e-3 * to, up, a, side));
+                    piece(out, run, true);
+                    int way = turned(side, a > b ? to : -to), n = (int) Math.ceil(Math.abs(b - a) / 0.05);
+                    run.clear();
+                    run.add(null);
+                    for (int k = 0; k <= n; k++) run.add(at(side, edge, up, a + (b - a) * k / n, way));
+                    piece(out, run, true);
+                    run.clear();
+                    run.add(null);
+                    run.add(at(side, edge + 1e-3 * to, up, b, side));
+                }
             }
-            int way = alongX ? dx > 0 ? 0 : 1 : dz > 0 ? 2 : 3;
-            double[] p = {0.5 + dx * far, 0.5 + line[i + 1] * RADIUS, 0.5 + dz * far, way};
-            if (last != null && (last[3] != way || Math.abs(last[alongX ? 0 : 2] - p[alongX ? 0 : 2]) > 1e-6)) {
-                piece(out, run, true);
-                run.clear();
-                run.add(null);
-            }
-            run.add(p);
-            last = p;
+            run.add(at(side, x, y, out(col) + 0.5, side));
         }
         piece(out, run, false);
     }
 
-    /** One of them, its points no farther apart than a rag is broad; at an edge it stops short by half its breadth, which its end is drawn beyond. */
+    /** How far out the pillar's foremost block is, so many to the right of its middle. */
+    private static int out(int col) {
+        int a = 0;
+        while (stone(a + 1, col)) a++;
+        return a;
+    }
+
+    /** The way to the right of one that faces {@code side}, or to its left. */
+    private static int turned(int side, int right) {
+        for (int d = 0; d < 4; d++) if (CityBlocks.DX[d] == right * rightX(side) && CityBlocks.DZ[d] == right * rightZ(side)) return d;
+        throw new IllegalArgumentException();
+    }
+
+    private static double[] at(int side, double right, double y, double out, int way) {
+        return new double[]{0.5 + out * CityBlocks.DX[side] + right * rightX(side), y, 0.5 + out * CityBlocks.DZ[side] + right * rightZ(side), way};
+    }
+
+    /** One of them, its points no farther apart than a rag is broad, and closer where it bends; at an edge it stops short by half its breadth, which its end is drawn beyond. */
     private static void piece(List<Piece> out, List<double[]> run, boolean cut) {
         boolean from = !run.isEmpty() && run.get(0) == null;
         List<double[]> p = new ArrayList<>(from ? run.subList(1, run.size()) : run);
@@ -232,10 +245,22 @@ public final class LabyrinthSeal {
         if (cut) while (p.size() > 2 && away(end, p.get(p.size() - 1)) < less) p.remove(p.size() - 1);
         List<double[]> kept = new ArrayList<>();
         double[] was = null;
-        for (int i = 0; i < p.size(); i++) if (was == null || i == p.size() - 1 || away(was, p.get(i + 1)) > 0.11) kept.add(was = p.get(i));
+        int at = 0;
+        for (int i = 0; i < p.size(); i++) if (was == null || i == p.size() - 1 || away(was, p.get(i + 1)) > 0.11 || away(was, p.get(i)) > 0.035 && turns(p, at, i)) {
+            kept.add(was = p.get(i));
+            at = i;
+        }
         double[] all = new double[kept.size() * 3];
         for (int i = 0; i < all.length; i++) all[i] = kept.get(i / 3)[i % 3];
         out.add(new Piece((int) first[3], all));
+    }
+
+    /** Whether the line has bent enough from there to there that a straight piece between them would show its corners. */
+    private static boolean turns(List<double[]> p, int from, int to) {
+        double[] a = p.get(from), b = p.get(from + 1), c = p.get(to), d = p.get(to + 1);
+        double along = 0;
+        for (int k = 0; k < 3; k++) along += (b[k] - a[k]) * (d[k] - c[k]);
+        return along < 0.993 * away(a, b) * away(c, d);
     }
 
     private static double away(double[] a, double[] b) {

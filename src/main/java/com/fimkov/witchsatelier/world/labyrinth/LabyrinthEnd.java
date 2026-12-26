@@ -153,11 +153,11 @@ public final class LabyrinthEnd {
         choose(server);
         LabyrinthPlan plan = LabyrinthLives.plan(lab, life);
         if (plan == null) return t > 100;
-        Vec3 tower = spell(plan);
+        Vec3 from = spell(plan);
         for (UUID id : Set.copyOf(there)) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             if (p.isSpectator()) continue;
-            if (!up.contains(id) && t >= lifted(p.position().subtract(tower).horizontalDistance())) {
+            if (!up.contains(id) && t >= lifted(p.position().subtract(from).horizontalDistance())) {
                 up.add(id);
                 p.stopRiding();
                 p.stopUsingItem();
@@ -171,7 +171,7 @@ public final class LabyrinthEnd {
             if (t % 20 == 0) p.resetFallDistance();
         }
         if (dragon == null && t < FALL && life.dragon != null && lab.getEntity(life.dragon) instanceof LabyrinthDragonEntity d)
-            dragon = new DragonLeaves(d, tower, middle());
+            dragon = new DragonLeaves(d, from, middle());
         if (dragon != null) dragon.tick(t);
         return t >= HOME;
     }

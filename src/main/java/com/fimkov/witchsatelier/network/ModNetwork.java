@@ -68,7 +68,7 @@ public final class ModNetwork {
         PayloadRegistrar r = event.registrar("12");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
-            boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), com.fimkov.witchsatelier.glyph.StrokeWidth.clamp(p.width()));
+            boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());
             LiveRelay.end(sp);
             Net.toPlayer(sp, new Payloads.StrokeAck(Payloads.StrokeAck.keyOf(p.au(), p.av(), p.rel()),
                     drawn ? Payloads.StrokeAck.KEPT : Payloads.StrokeAck.REFUSED));

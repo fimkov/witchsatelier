@@ -17,11 +17,13 @@ import static com.fimkov.witchsatelier.world.labyrinth.CityBlocks.of;
  * pillar, 0 being the middle of the drawing and more being to its right, the way the stair goes up.
  */
 final class SealPillar {
-    /** Half the breadth of its place. */
-    static final int HALF = 17;
+    /** Half the breadth of its place: where a street comes in the dragon stands clear of the stair. */
+    static final int HALF = 18;
+    /** Its place lies no higher than this, for a long way up. */
+    static final int LOW = 38;
     static final double THICK = LabyrinthSeal.PILLAR, OUTER = THICK + LabyrinthSeal.STAIR;
     /** Where people walk on the stair, how many blocks of it make half a block of height, and how many before the drawing, where it is steep. */
-    private static final double MID = THICK + 2.2, RUN = 3, STEEP = 1.5;
+    private static final double MID = THICK + 2.2, RUN = 4.5, STEEP = 1.5;
     /** This far to both sides of the drawing it is steep. The stair ends to its right of the drawing: from here it is level, and here it breaks off. */
     private static final double LEVEL = 1.2, END = 1.85;
     /** Nothing else in the city is made of these: the dragon's blows glance off them, or the way up would soon be gone. */
@@ -86,7 +88,7 @@ final class SealPillar {
         }
         surface(s);
         double whole = -foot();
-        for (double at : new double[]{-whole * 0.86, -whole * 0.7, -whole * 0.54, -whole * 0.38, -whole * 0.22, -1.15, 1.5}) recess(s, at);
+        for (double at : new double[]{-whole * 0.88, -whole * 0.76, -whole * 0.64, -whole * 0.52, -whole * 0.4, -whole * 0.28, -whole * 0.16, -1.15, 1.5}) recess(s, at);
         Spot last = null;
         for (double at = foot() + 0.02; at < END - 0.1; at += 0.02) {
             int px = (int) Math.round(MID * along(0, at)), pz = (int) Math.round(MID * along(1, at));

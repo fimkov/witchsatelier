@@ -494,11 +494,11 @@ public final class LabyrinthWayGameTests {
         }).thenWaitUntil(() -> {
             if (!(lab(h).getEntity(v.life().dragon() == null ? UUID.randomUUID() : v.life().dragon()) instanceof LabyrinthDragonEntity d)) h.fail("no dragon yet");
             else if (d.act() != LabyrinthDragonEntity.Act.SLEEP || d.position().distanceTo(Vec3.atBottomCenterOf(v.ready.cell.pos(Labyrinths.plan(lab(h), v.ready.cell).bed))) > 4) h.fail("it should sleep on its bed");
-        }).thenWaitUntil(() -> { if (!v.life().drawn()) h.fail("the spell is not drawn"); })
+        }).thenWaitUntil(() -> { if (!v.life().drawn()) h.fail("the spell is not drawn"); }).thenExecute(() -> oneDrawing(h, v))
                 .thenWaitUntil(() -> { if (!v.passage.gone()) h.fail("the passage is still open"); }).thenExecuteFor(20, () -> {
             stands.setPos(v.wall.before(stands.position().distanceTo(v.wall.foot()) > 0.8 ? 0.31 : 1));
             if (inside(stands)) h.fail("a passage that is shut let her in");
-        }).thenExecute(v::done).thenSucceed();
+        }).thenExecute(() -> oneDrawing(h, v)).thenExecute(v::done).thenSucceed();
     }
 
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
@@ -514,8 +514,17 @@ public final class LabyrinthWayGameTests {
         }).thenWaitUntil(() -> {
             Vec3 to = LabyrinthLives.spellAt(lab(h), q[0].position()).subtract(q[0].position());
             float want = (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90;
-            if (q[0].act() != BrushbuddyEntity.Act.SNIFF || Math.abs(net.minecraft.util.Mth.wrapDegrees(q[0].getYRot() - want)) > 15) h.fail("it has not turned its nose to the tower yet: " + q[0].act() + " " + q[0].getYRot() + " for " + want + ", lived " + q[0].tickCount + ", on ground " + q[0].onGround() + ", " + q[0].distanceTo(p) + " from her, removed " + q[0].getRemovalReason() + ", at " + q[0].position() + ", chunk ticks " + lab(h).isPositionEntityTicking(q[0].blockPosition()));
+            if (q[0].act() != BrushbuddyEntity.Act.SNIFF || Math.abs(net.minecraft.util.Mth.wrapDegrees(q[0].getYRot() - want)) > 15) h.fail("it has not turned its nose to the spell yet: " + q[0].act() + " " + q[0].getYRot() + " for " + want + ", lived " + q[0].tickCount + ", on ground " + q[0].onGround() + ", " + q[0].distanceTo(p) + " from her, removed " + q[0].getRemovalReason() + ", at " + q[0].position() + ", chunk ticks " + lab(h).isPositionEntityTicking(q[0].blockPosition()));
         }).thenExecute(v::done).thenSucceed();
+    }
+
+    /** All the ink in the whole labyrinth is the one drawing, every line of it once. */
+    private static void oneDrawing(GameTestHelper h, Visit v) {
+        Vec3 corner = Vec3.atLowerCornerOf(v.ready.cell.corner());
+        AABB all = new AABB(corner.x, -64, corner.z, corner.x + LabyrinthPlan.SIZE, 320, corner.z + LabyrinthPlan.SIZE);
+        List<Long> found = GlyphService.inkWhere(lab(h), all::contains), his = v.life().ink();
+        int lines = com.fimkov.witchsatelier.world.labyrinth.LabyrinthSeal.pieces(Labyrinths.plan(lab(h), v.ready.cell).face.side()).size();
+        if (his.size() != lines || !java.util.Set.copyOf(found).equals(java.util.Set.copyOf(his))) h.fail("there should be one drawing of " + lines + " lines: he drew " + his.size() + ", and there are " + found.size());
     }
 
     /** Everything that is kept is read again from what was written, as after a stop, and goes on from there. */
@@ -536,6 +545,7 @@ public final class LabyrinthWayGameTests {
         }).thenExecute(() -> {
             if (!inside(p) || v.life() == null || v.life().ending()) h.fail("the labyrinth ended with the restart");
             if (lab(h).getEntities(ModEntities.LABYRINTH_DRAGON.get(), d -> Cell.at(d.getX(), d.getZ()).equals(v.ready.cell)).size() != 1) h.fail("there should still be one dragon");
+            oneDrawing(h, v);
             GlyphService.eraseStrokes(lab(h), v.life().ink());
         }).thenWaitUntil(() -> home(h, v, p)).thenExecute(v::done).thenSucceed();
     }

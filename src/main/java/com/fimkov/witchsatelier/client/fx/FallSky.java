@@ -231,10 +231,11 @@ final class FallSky {
         return 0.9f * Mth.sin(v * 0.55f + 0.4f) + 0.35f * (Math.abs(Mth.frac(v * 0.37f) - 0.5f) * 2 - 0.5f) + v * 0.12f;
     }
 
-    /** The evening behind the hole, from the side where the sun went down to the other; and round it a white rim and its glow on the vault: how far out, and how much is seen of it. */
-    private static final float[][] EVENING = {{1, 0.80f, 0.52f}, {0.98f, 0.64f, 0.46f}, {0.80f, 0.52f, 0.58f}, {0.47f, 0.42f, 0.62f}, {0.27f, 0.31f, 0.54f}};
-    private static final float[][] RIM = {{0.955f, 0}, {0.985f, 1}, {1.01f, 1}, {1.04f, 0.30f}, {1.22f, 0}};
-    private static final float WIDE = 15;
+    /** The evening behind the hole, from the side where the sun went down to the other; and round it the glow of its rim on the vault: how far out, and how much is seen of it. */
+    private static final float[][] EVENING = {{1, 0.80f, 0.46f}, {0.99f, 0.62f, 0.36f}, {0.90f, 0.50f, 0.44f}, {0.62f, 0.44f, 0.62f}, {0.44f, 0.38f, 0.66f}};
+    private static final float[][] RIM = {{1, 1}, {1.012f, 1}, {1.045f, 0.30f}, {1.22f, 0}};
+    /** Its radius; and the vault is so thick there that the sky stands this far up in it, in a round narrower by that much: between them one sees the white wall of the hole. */
+    private static final float WIDE = 15, THICK = 7, SKY = 0.84f;
 
     /** With the spell gone a round hole springs open in the vault before its pillar, with the evening behind it, until the vault itself goes. */
     static void hole(RenderLevelStageEvent e, LabyrinthPayloads.Fall f, float t) {
@@ -243,22 +244,35 @@ final class FallSky {
         float wide = WIDE * (1 - (float) Math.exp(-3.4f * s) * Mth.cos(4.2f * s));
         int x = f.face().x() + DX[f.face().side()] * 26, z = f.face().z() + DZ[f.face().side()] * 26;
         if (over != f) {
+            int high = vault(f.corner().offset(x, 0, z));
+            // she is too far off to have that part of the vault at all
+            if (high < 0) return;
             over = f;
-            vault = vault(f.corner().offset(x, 0, z));
+            vault = high;
         }
         Vec3 at = Vec3.atLowerCornerOf(f.corner()).add(x, vault - 1.2, z).subtract(e.getCamera().getPosition());
         Matrix4f m = e.getModelViewMatrix();
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        int n = 72;
-        for (int k = 0; k < 10; k++) for (int i = 0; i < n; i++) {
-            evening(b, m, at, k / 10f, i, n, wide, there);
-            evening(b, m, at, k / 10f, i + 1, n, wide, there);
-            evening(b, m, at, (k + 1) / 10f, i + 1, n, wide, there);
-            evening(b, m, at, (k + 1) / 10f, i, n, wide, there);
+        // from over it there is nothing to see
+        if (at.y < 1) return;
+        int n = 144, rings = 16;
+        for (int k = 0; k < rings; k++) for (int i = 0; i < n; i++) {
+            evening(b, m, at, k / (float) rings, i, n, wide, there);
+            evening(b, m, at, k / (float) rings, i + 1, n, wide, there);
+            evening(b, m, at, (k + 1f) / rings, i + 1, n, wide, there);
+            evening(b, m, at, (k + 1f) / rings, i, n, wide, there);
+        }
+        // the wall of the hole, brightest below, with a breath of the evening where it meets the sky
+        for (int i = 0; i < n; i++) for (int k = 0; k < 2; k++) for (int c = 0; c < 4; c++) {
+            int j = c == 0 || c == 3 ? i : i + 1;
+            float down = (c < 2 ? k : k + 1) == 0 ? 0 : (c < 2 ? k : k + 1) == 1 ? 0.12f : 1;
+            Vec3 up = sky(at, 1, j, n, wide), low = rim(at, 1, j, n, wide), p = up.lerp(low, down);
+            b.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(down == 0 ? 0.98f : Mth.lerp(down, 0.93f, 1), down == 0 ? 0.62f : Mth.lerp(down, 0.91f, 0.99f), down == 0 ? 0.70f : Mth.lerp(down, 0.92f, 0.97f), there);
         }
         for (int k = 0; k + 1 < RIM.length; k++) for (int i = 0; i < n; i++) for (int c = 0; c < 4; c++) {
             float[] h = RIM[c < 2 ? k : k + 1];
-            edge(b, m, at, h[0], c == 0 || c == 3 ? i : i + 1, n, wide).setColor(1, 0.985f, 0.96f, h[1] * there);
+            Vec3 p = rim(at, h[0], c == 0 || c == 3 ? i : i + 1, n, wide);
+            b.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(1, 0.99f, 0.97f, h[1] * there);
         }
         RenderSystem.setShaderColor(1, 1, 1, 1);
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -285,32 +299,48 @@ final class FallSky {
     private static LabyrinthPayloads.Fall over;
     private static int vault;
 
-    /** The lowest of the vault's underside round there; it is asked of the world, which stands behind the pieces to the end. */
+    /** The lowest of the vault's underside round there, or -1 where the client has nothing of it; it is asked of the world, which stands behind the pieces to the end. */
     private static int vault(BlockPos mid) {
         var level = Minecraft.getInstance().level;
-        int low = LabyrinthPlan.TOP;
+        int low = Integer.MAX_VALUE;
         for (int x = -16; x <= 16; x += 2) for (int z = -16; z <= 16; z += 2) {
-            if (x * x + z * z > 17 * 17) continue;
+            if (x * x + z * z > 17 * 17 || !level.hasChunk(mid.getX() + x >> 4, mid.getZ() + z >> 4)) continue;
             int y = LabyrinthPlan.TOP - 3;
             while (y > 96 && !level.getBlockState(mid.offset(x, y, z)).isAir()) y--;
             // not what a leaning pillar leaves under itself
             if (y > 112) low = Math.min(low, y + 1);
         }
-        return low;
+        return low == Integer.MAX_VALUE ? -1 : low;
     }
 
     private static void evening(BufferBuilder b, Matrix4f m, Vec3 at, float out, int i, int n, float wide, float there) {
-        float a = i % n * Mth.TWO_PI / n;
-        // the light lies along one side, with a few thin clouds across
-        float over = Mth.clamp((0.5f + 0.5f * out * Mth.cos(a - 0.7f) + 0.05f * Mth.sin(9 * out * Mth.sin(a - 0.7f) + 11 * out * Mth.cos(a - 0.7f))) * (EVENING.length - 1), 0, EVENING.length - 1.001f);
+        float a = i % n * Mth.TWO_PI / n, u = out * Mth.cos(a - 0.7f), v = out * Mth.sin(a - 0.7f);
+        // the light lies along one side
+        float over = Mth.clamp((0.5f + 0.5f * u + 0.05f * Mth.sin(9 * v + 11 * u)) * (EVENING.length - 1), 0, EVENING.length - 1.001f);
         float[] c = EVENING[(int) over], d = EVENING[(int) over + 1];
         float k = over - (int) over;
-        edge(b, m, at, out, i, n, wide).setColor(Mth.lerp(k, c[0], d[0]), Mth.lerp(k, c[1], d[1]), Mth.lerp(k, c[2], d[2]), there);
+        // and banks of dark cloud lie across it, ragged along their upper edge
+        float bank = Mth.sin(5.2f * u + 1.1f * Mth.sin(3.1f * v + 0.6f) + 0.8f) + 0.55f * Mth.sin(4.3f * v + 2.6f * u) + 0.28f * Mth.sin(13 * v + 7 * u) + 0.2f * Mth.sin(19 * v - 11 * u);
+        float cloud = 0.62f * LabyrinthFall.up(bank, 0.25f, 0.95f);
+        Vec3 p = sky(at, out, i, n, wide);
+        b.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(Mth.lerp(cloud, Mth.lerp(k, c[0], d[0]), 0.56f), Mth.lerp(cloud, Mth.lerp(k, c[1], d[1]), 0.25f), Mth.lerp(cloud, Mth.lerp(k, c[2], d[2]), 0.27f), there);
     }
 
-    private static com.mojang.blaze3d.vertex.VertexConsumer edge(BufferBuilder b, Matrix4f m, Vec3 at, float out, int i, int n, float wide) {
-        float a = i % n * Mth.TWO_PI / n, r = wide * out * (1 + out * (0.018f * Mth.sin(3 * a + 1) + 0.012f * Mth.sin(8 * a) + 0.010f * Mth.sin(17 * a + 2)));
-        return b.addVertex(m, (float) at.x + Mth.cos(a) * r, (float) at.y, (float) at.z + Mth.sin(a) * r);
+    /** A place on the hole's edge, or so much farther out. */
+    private static Vec3 rim(Vec3 at, float out, int i, int n, float wide) {
+        float a = i % n * Mth.TWO_PI / n, r = wide * out * (1 + 0.018f * Mth.sin(3 * a + 1) + 0.006f * Mth.sin(8 * a) + 0.007f * Mth.sin(17 * a + 2));
+        return at.add(Mth.cos(a) * r, 0, Mth.sin(a) * r);
+    }
+
+    /**
+     * A place on the sky over the hole, drawn just under the vault, whose blocks would hide it. It is as much smaller as it is farther off, and set off
+     * from the middle away from the eye, so that the white is broadest at the top of what she sees, as in the anime; what the edge hides ends at the edge.
+     */
+    private static Vec3 sky(Vec3 at, float out, int i, int n, float wide) {
+        float a = i % n * Mth.TWO_PI / n, r = wide * SKY * out;
+        double near = at.y / (at.y + THICK), x = Mth.cos(a) * r * near + at.x * (1 - near), z = Mth.sin(a) * r * near + at.z * (1 - near), far = Math.hypot(x, z), most = wide * 0.93;
+        if (far > most) { x *= most / far; z *= most / far; }
+        return at.add(x, 0, z);
     }
 
     static void line(BufferBuilder b, Matrix4f m, Vec3 p, Vec3 q, float wide, float a, float c, float red, float green, float blue) {
