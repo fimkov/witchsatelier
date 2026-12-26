@@ -38,7 +38,7 @@ final class FlyShots {
     private static double cruise, walked;
     private static Stage stage = Stage.STAND;
     private static int since, cutUntil;
-    private static boolean roared;
+    private static boolean roared, hurried;
     private static Vec3 fixed;
     private static ArmorStand cam;
 
@@ -56,7 +56,8 @@ final class FlyShots {
     private static int top(double x, double z, int about) {
         int best = 0;
         for (int dx = -about; dx <= about; dx++) for (int dz = -about; dz <= about; dz++) {
-            int y = 140;
+            // the towers go up into the rock over the city, and that is no roof
+            int y = 104;
             while (y > 0 && plan.at(Mth.floor(x) + dx, y, Mth.floor(z) + dz) == CityBlocks.AIR) y--;
             best = Math.max(best, y);
         }
@@ -69,6 +70,13 @@ final class FlyShots {
         plan = Labyrinths.plan(lab, c);
         home = Vec3.atLowerCornerOf(c.corner());
         l.getServer().overworld().setWeatherParameters(100000, 0, false, false);
+        // struck down in the film before, or in the last run
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (mc.player == null || !mc.player.isDeadOrDying()) return;
+            mc.player.respawn();
+            mc.setScreen(null);
+        });
         LabyrinthShots.clear(lab);
         LabyrinthShots.whole(lab, c);
         Vec3 bed = LabyrinthShots.at(plan.bed);
@@ -83,8 +91,11 @@ final class FlyShots {
             int i = one.size() - 1;
             while (i > 0 && top(one.get(i).x, one.get(i).z, 1) >= one.get(i).y) i--;
             int in = one.size() - i;
-            if (i <= 0 || in < 4 || in > 22 || Math.abs(far - 70) + in > best) continue;
-            best = Math.abs(far - 70) + in;
+            if (i <= 0 || in < 7 || in > 26 || LabyrinthShots.sees(plan, one.get(i).add(0, 2, 0), one.getLast().add(0, 1.2, 0), 0.3)) continue;
+            // deep enough in that nobody looks in upon her from the door
+            double how = Math.abs(far - 70) * 0.3 - in;
+            if (how > best) continue;
+            best = how;
             way = one.subList(i, one.size());
         }
         Vec3 down = way.isEmpty() ? bed : way.get(0);
@@ -100,7 +111,7 @@ final class FlyShots {
         LabyrinthShots.place(l, lab, at.add(0, 1.62, 0), home.add(over));
         stage = Stage.STAND;
         since = cutUntil = 0;
-        roared = false;
+        roared = hurried = false;
         eye = aim = fixed = null;
         walked = 0;
     }
@@ -111,25 +122,27 @@ final class FlyShots {
         int[] tops = new int[n * n];
         for (int i = 0; i < tops.length; i++) tops[i] = top(i % n * 3 + 1.5, i / n * 3 + 1.5, 3);
         int end = (int) (over.z / 3) * n + (int) (over.x / 3);
-        for (int high = (int) over.y; high < 140; high += 3) {
+        double most = 0;
+        for (int high = (int) over.y; high < 100 && most < 95; high += 3) {
             int[] on = new int[n * n];
             java.util.Arrays.fill(on, -1);
             java.util.ArrayDeque<Integer> next = new java.util.ArrayDeque<>(List.of(end));
             on[end] = end;
             while (!next.isEmpty()) {
                 int c = next.poll(), x = c % n, z = c / n;
-                Vec3 v = new Vec3(x * 3 + 1.5, 0, z * 3 + 1.5);
-                if (v.distanceTo(bed.multiply(1, 0, 1)) > 100) for (int y = 40; y < 62; y++) {
-                    Spot s = new Spot(Mth.floor(v.x), y, Mth.floor(v.z));
-                    if (!plan.walked(s) || top(v.x, v.z, 2) >= y + 1) continue;
-                    start = LabyrinthShots.at(s);
+                for (int q = 0; q < 9 && tops[c] < 70; q++) {
+                    int sx = x * 3 + q % 3, sz = z * 3 + q / 3, y = top(sx, sz, 1) + 1;
+                    Vec3 v = new Vec3(sx + 0.5, y, sz + 0.5);
+                    double far = v.subtract(bed).horizontalDistance();
+                    if (far < most + 3 || far > 125 || !plan.walked(new Spot(sx, y, sz))) continue;
+                    most = far;
+                    start = v;
                     cruise = high;
                     route = new java.util.ArrayList<>();
                     for (int k = c; ; k = on[k]) {
                         route.add(new Vec3(k % n * 3 + 1.5, high, k / n * 3 + 1.5));
                         if (k == end) break;
                     }
-                    return;
                 }
                 for (int k = 0; k < 8; k++) {
                     int a = x + new int[]{1, -1, 0, 0, 1, 1, -1, -1}[k], b = z + new int[]{0, 0, 1, -1, 1, -1, 1, -1}[k], c2 = b * n + a;
@@ -138,6 +151,7 @@ final class FlyShots {
                     next.add(c2);
                 }
             }
+            WitchsAtelier.LOGGER.info("[visualcheck] fly: at {} it goes {} far", high, Math.round(most));
         }
     }
 
@@ -171,8 +185,8 @@ final class FlyShots {
             d.puppet = false;
         }
         if (t == 34) PageService.handleBootsJoin(p);
-        if (t % 20 == 0) WitchsAtelier.LOGGER.info("[visualcheck] fly {}: {} | {} {} {} at {} | she {} up {} {} off, health {}, aloft {}", t, stage, DragonProbe.plan(d), d.mood(), d.act(), d.position().subtract(home),
-                p.position().subtract(home), Math.round(p.getY() - d.getY()), Math.round(Math.hypot(p.getX() - d.getX(), p.getZ() - d.getZ())), Math.round(p.getHealth()), DragonProbe.aloft(d, p));
+        if (t % 20 == 0) WitchsAtelier.LOGGER.info("[visualcheck] fly {}: {} | {} {} {} at {} | she {} up {} {} off, health {}, aloft {}, seen {}", t, stage, DragonProbe.plan(d), d.mood(), d.act(), d.position().subtract(home),
+                p.position().subtract(home), Math.round(p.getY() - d.getY()), Math.round(Math.hypot(p.getX() - d.getX(), p.getZ() - d.getZ())), Math.round(p.getHealth()), DragonProbe.aloft(d, p), DragonProbe.sees(d, p));
     }
 
     private static float yaw(Vec3 d) {
@@ -269,15 +283,33 @@ final class FlyShots {
             }
             case WALK, IN -> {
                 keys(mc, false, false, false, false, false);
-                walked = Math.min(way.size() - 1.01, walked + (stage == Stage.IN ? 0 : 0.2));
+                walked = Math.min(way.size() - 1.01, walked + (stage == Stage.IN ? 0 : hurried ? 0.27 : 0.2));
                 Vec3 next = home.add(LabyrinthShots.along(way, walked)), v = next.subtract(at);
                 turn(p, stage == Stage.IN ? home.add(way.get(0)).add(0, 1.6, 0) : home.add(LabyrinthShots.along(way, walked + 1.5)).add(0, 1.4, 0), stage == Stage.IN ? 0.08f : 0.25f);
                 Vec3 by = v.multiply(1, 0, 1).scale(0.5);
                 p.setDeltaMovement(by.x, v.y > 0.4 && p.onGround() ? 0.42 : p.getDeltaMovement().y, by.z);
-                p.setShiftKeyDown(true);
+                p.setShiftKeyDown(!hurried);
                 if (stage == Stage.WALK && walked >= way.size() - 1.02) to(Stage.IN);
             }
-            case FELL -> keys(mc, false, false, false, false, false);
+            case FELL -> {
+                keys(mc, false, false, false, false, false);
+                if (since > 24 && since % 10 == 0 && p.onGround() && p.isAlive()) {
+                    // up again, and into the nearest house there is
+                    Spot from = new Spot(Mth.floor(at.x - home.x), Mth.floor(at.y - home.y + 0.1), Mth.floor(at.z - home.z));
+                    List<Vec3> best = List.of();
+                    for (Spot s : plan.homes) {
+                        if (LabyrinthShots.at(s).distanceTo(LabyrinthShots.at(from)) > 60) continue;
+                        List<Vec3> one = LabyrinthShots.onFoot(plan, from, s);
+                        if (one.size() > 3 && (best.isEmpty() || one.size() < best.size())) best = one;
+                    }
+                    WitchsAtelier.LOGGER.info("[visualcheck] fly: she runs {} blocks", best.size());
+                    if (best.isEmpty()) return;
+                    way = best;
+                    walked = 0;
+                    hurried = true;
+                    to(Stage.WALK);
+                }
+            }
         }
     }
 
@@ -305,12 +337,12 @@ final class FlyShots {
         double least = 1e9;
         if (t < cutUntil) {
             // the beast alone, seen from before it as its head comes round
-            to = beast.add(0, 1.5, 0);
+            to = beast.add(Vec3.directionFromRotation(0, d.yBodyRot).scale(5)).add(0, 1.5, 0);
             if (eye == null) {
                 Vec3 on = she.subtract(beast).multiply(1, 0, 1).normalize();
-                for (int turn = -6; turn <= 6; turn++) for (int far = 13; far <= 22; far += 3) for (int up = -2; up <= 10; up += 3) {
+                for (int turn = -6; turn <= 6; turn++) for (int far = 16; far <= 25; far += 3) for (int up = -2; up <= 10; up += 3) {
                     Vec3 one = beast.add(on.yRot(turn * 0.3f).scale(far)).add(0, up, 0);
-                    double how = Math.abs(Math.abs(turn) - 2) * 1.5 + Math.abs(far - 17) * 0.4 + Math.abs(up - 1) * 0.6;
+                    double how = Math.abs(Math.abs(turn) - 2) * 1.5 + Math.abs(far - 20) * 0.4 + Math.abs(up - 1) * 0.6;
                     if (how < least && open(one) && sees(one, beast, 4)) { least = how; want = one; }
                 }
             } else want = eye;

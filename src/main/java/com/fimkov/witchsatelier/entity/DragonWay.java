@@ -344,6 +344,13 @@ final class DragonWay {
         return clear(new Leap(from, to, Math.max(from.y, to.y)));
     }
 
+    /** A leap borne by its wings, farther and higher than those a way is made of. */
+    boolean soar(Vec3 to) {
+        if (leaping() || !dragon.onGround() || to.y > dragon.getY() + SOAR || !clear(new Leap(dragon.position(), to, Math.max(dragon.getY(), to.y)))) return false;
+        gather(new DragonSearch.Step(to, Math.max(dragon.getY(), to.y)));
+        return true;
+    }
+
     private boolean clear(Leap l) {
         ServerLevel level = (ServerLevel) dragon.level();
         for (double t = 2; t < l.whole - 1; t += 2)
@@ -368,7 +375,7 @@ final class DragonWay {
     }
 
     /** The most it rises in a leap at someone in the air, and the least, for it needs the time to draw its neck back. */
-    private static final double VAULT = 17, VAULT_LEAST = 5;
+    private static final double SOAR = 26, VAULT = 17, VAULT_LEAST = 5;
 
     /** Gathers to leap at someone in the air, if as they fly now it could have them. */
     boolean vault(DragonSenses.Quarry q) {

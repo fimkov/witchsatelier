@@ -772,12 +772,12 @@ final class DragonMind {
             if (spots != null) {
                 Vec3 round = scan;
                 scan = null;
-                keepUntil = now + (leg ? 130 : 60 + random().nextInt(40));
+                keepUntil = now + (leg ? lost > 0 ? 70 : 130 : 60 + random().nextInt(40));
                 spots.removeIf(s -> !dragon.within(s) || s.y > q.at.y - 1);
-                // up on a height that no way leads down from: it has wings
+                // on a height or in a yard that no way leads out of: it has wings
                 if (lost > 1 && dragon.onGround()) {
                     spots.sort(Comparator.comparingDouble(s -> flat(s, round)));
-                    for (Vec3 s : spots) if (s.y < pos.y - 6 && flat(s, pos) > 9 && way.pounce(s, null)) { to = s; lost = 0; return; }
+                    for (Vec3 s : spots) if ((lost > 3 || s.y < pos.y - 6) && flat(s, pos) > 9 && way.soar(s)) { to = s; lost = 0; return; }
                 }
                 // high enough to have them in one leap, and near where they will be
                 Vec3 best = leg ? spots.stream().min(Comparator.comparingDouble(s -> flat(s, round) + 0.5 * Math.abs(s.y - pos.y))).orElse(null)

@@ -55,6 +55,8 @@ final class DragonBlows {
     private final Set<Integer> struck = new HashSet<>();
     /** Ticks until it may strike again. */
     int rest;
+    /** The blow under way has struck somebody out of the air. */
+    private boolean downed;
     /** What the last SMASH or TAIL broke. */
     int broke;
 
@@ -166,6 +168,9 @@ final class DragonBlows {
         blow = null;
         // no beat to count on; after a miss it takes a moment longer
         rest = 8 + dragon.getRandom().nextInt(22) + (hitMark ? 10 : 6) + (dragon.mind.careful() ? 14 : 0);
+        // someone lies there who has just come down hard: it savours that, and they have the time to get up and run
+        if (downed) rest += 45;
+        downed = false;
         through = null;
         roof = false;
         mark = null;
@@ -358,6 +363,7 @@ final class DragonBlows {
         STRUCK_DOWN.values().removeIf(t -> now - t > 400 || now < t);
         STRUCK_DOWN.put(p.getUUID(), now);
         p.resetFallDistance();
+        downed = true;
         // the flier's own game moves them, and hears of the broken flight a moment later than of the throw
         felled.add(new Felled(p, new Vec3(push.x, -0.8, push.z), now + 3));
         thrown(now);
