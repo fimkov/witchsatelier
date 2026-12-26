@@ -314,7 +314,8 @@ final class DragonWings {
             // it scrabbles up along what it has run into, and does not hang there
             bumps += 2;
             speed *= 0.7;
-            climb = Math.max(climb, 0.17);
+            // and from under what juts out over it, down
+            climb = dragon.verticalCollision ? by.y > 0 ? -0.3 : 0.25 : climb < -0.1 ? climb : Math.max(climb, 0.17);
         }
         else if (dragon.verticalCollision) { bumps++; climb = by.y < 0 ? 0.25 : -0.1; }
         else if (bumps > 0) bumps--;

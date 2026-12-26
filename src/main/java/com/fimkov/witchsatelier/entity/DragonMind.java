@@ -663,13 +663,13 @@ final class DragonMind {
         else way.go(goal, goal == q.at ? reach - 0.5 : 4, 7.5, 3, q.at.distanceTo(pos) > 14 ? 1.2 : 1.05, true);
     }
 
-    /** Where a roof has given way under it, and for how long it has been in there without a blow to deal. */
+    /** Where a roof has given way under it, and when it next tries to break out of there. */
     private Vec3 holed;
-    private int held;
+    private long breakAt;
 
     void fellIn() {
         holed = dragon.position();
-        held = 0;
+        breakAt = now() + 90;
     }
 
     /** Come down through a roof, and nowhere to go from there: it does not wait for a way out, it makes one. */
@@ -677,7 +677,8 @@ final class DragonMind {
         if (holed == null) return false;
         Vec3 pos = dragon.position();
         if (flat(pos, holed) > 8 || pos.y > holed.y + 2) { holed = null; return false; }
-        if (!dragon.onGround() || blows.rest > 0 || ++held < 70 || held % 15 != 0) return false;
+        if (!dragon.onGround() || blows.rest > 0 || now() < breakAt) return false;
+        breakAt = now() + 15;
         boolean out = prey != null && way.barge.begin(prey.at);
         double first = random().nextDouble() * Math.PI * 2;
         for (int k = 0; k < 8 && !out; k++) out = way.barge.begin(pos.add(Math.cos(first + k * Math.PI / 4) * 14, 0, Math.sin(first + k * Math.PI / 4) * 14));
@@ -685,6 +686,7 @@ final class DragonMind {
         // too high up for that: what is left of the roof comes down, until it can leap
         if (prey == null || !DragonBreak.allowed(level(), dragon)) return false;
         Vec3 to = prey.at.subtract(pos).multiply(1, 0, 1);
+        breakAt = now() + 50;
         blows.smashAt(prey, pos.add(to.lengthSqr() < 0.1 ? new Vec3(5, 6, 0) : to.normalize().scale(5).add(0, 6, 0)), true);
         way.freed();
         return true;
