@@ -6,6 +6,7 @@ import com.fimkov.witchsatelier.world.labyrinth.Passages;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /** The way into the labyrinth and out of it ({@link Passages}), as the clients are told of it. */
 public final class LabyrinthPayloads {
@@ -26,6 +28,7 @@ public final class LabyrinthPayloads {
     public static Consumer<Gates> gates = p -> {};
     public static Runnable veil = () -> {}, over = () -> {};
     public static Consumer<Fall> fall = p -> {};
+    public static IntConsumer moment = t -> {};
     public static Consumer<Lies> lies = p -> {};
 
     /**
@@ -127,6 +130,15 @@ public final class LabyrinthPayloads {
         return a == 0 && b == 0 ? null : new UUID(a, b);
     }
 
+    /** How far the end has come on the server, told once a second: neither side waits for the other if one of them is slow. */
+    public record Moment(int age) implements CustomPacketPayload {
+        public static final Type<Moment> TYPE = Payloads.typeOf("labyrinth_moment");
+        public static final StreamCodec<ByteBuf, Moment> CODEC = ByteBufCodecs.VAR_INT.map(Moment::new, Moment::age);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     /** What was drawn of the end is over: she is on her way home. */
     public record Over() implements CustomPacketPayload {
         public static final Type<Over> TYPE = Payloads.typeOf("labyrinth_over");
@@ -160,6 +172,7 @@ public final class LabyrinthPayloads {
 
     static void register(PayloadRegistrar r) {
         r.playToClient(Fall.TYPE, Fall.CODEC, (p, ctx) -> fall.accept(p));
+        r.playToClient(Moment.TYPE, Moment.CODEC, (p, ctx) -> moment.accept(p.age()));
         r.playToClient(Over.TYPE, Over.CODEC, (p, ctx) -> over.run());
         r.playToClient(Lies.TYPE, Lies.CODEC, (p, ctx) -> lies.accept(p));
         r.playToServer(Hurry.TYPE, Hurry.CODEC, (p, ctx) -> { if (ctx.player() instanceof ServerPlayer sp) LabyrinthEnd.hurry(sp); });

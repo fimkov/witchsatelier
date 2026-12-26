@@ -56,6 +56,8 @@ public final class LabyrinthFall {
     private static FallDust dust;
     private static final FallLight LIGHT = new FallLight();
     private static int age, table;
+    /** Its own clock in ticks, how much of one goes by in each of the game's, and how far the server's is ahead of it. */
+    private static float clock, pace = 1, behind;
     private static boolean aloft;
     /** When she was lifted, and from where. */
     private static int since;
@@ -66,6 +68,7 @@ public final class LabyrinthFall {
 
     public static void init(IEventBus modBus, IEventBus game) {
         LabyrinthPayloads.fall = LabyrinthFall::begin;
+        LabyrinthPayloads.moment = t -> behind = now == null ? 0 : t - clock;
         LabyrinthPayloads.over = LabyrinthFall::over;
         DropScene.init(game);
         FaintClient.init(modBus, game);
@@ -101,7 +104,9 @@ public final class LabyrinthFall {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
         now = f;
-        age = f.age();
+        clock = age = f.age();
+        pace = 1;
+        behind = 0;
         city = new FallCity(f);
         bed(mc);
         city.take(mc.level, mc.player.getX(), mc.player.getZ());
@@ -140,8 +145,14 @@ public final class LabyrinthFall {
     }
 
     /** Seconds since the spell went. */
+    /** Whether that second went by in this tick. */
+    private static boolean past(int was, float second) {
+        int t = (int) (second * 20);
+        return was < t && age >= t;
+    }
+
     static float seconds(float partial) {
-        return (age + partial) / 20f;
+        return (clock + partial * pace) / 20f;
     }
 
     private static float partial() {
@@ -192,7 +203,13 @@ public final class LabyrinthFall {
             clear();
             return;
         }
-        age++;
+        int was = age;
+        clock += pace;
+        age = (int) (clock + 1e-3f);
+        behind -= pace - 1;
+        // a slow server or a slow client: it hurries or lingers a little until they are together again
+        if (Math.abs(behind) > (pace == 1 ? 5 : 1)) pace = behind > 80 ? 5 : Mth.clamp(1 + behind * 0.03f, 0.6f, 1.8f);
+        else pace = 1;
         if (dust == null && city != null && !city.pieces.isEmpty()) dust = new FallDust(city);
         if (dust != null) dust.tick(age / 20f, p);
         boolean up = LabyrinthEnd.aloft(p);
@@ -206,7 +223,7 @@ public final class LabyrinthFall {
         DropScene.tick(age / 20f);
         // one long nod as the wave goes by, and one when the tower strikes
         float comes = comes(p);
-        float push = age == (int) (comes * 20) ? 1.5f : age == (int) ((FallMotion.FALL + 3.2f) * 20) ? 0.7f : 0;
+        float push = past(was, comes) ? 1.5f : past(was, FallMotion.FALL + 3.2f) ? 0.7f : 0;
         dipSpeed += (aloft ? push * 0.3f : push) - dip * 0.05f - dipSpeed * 0.24f;
         dip += dipSpeed;
         boolean hers = p.getUUID().equals(now.chosen());

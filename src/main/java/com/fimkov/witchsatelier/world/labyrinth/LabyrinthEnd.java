@@ -135,6 +135,7 @@ public final class LabyrinthEnd {
     boolean tick(MinecraftServer server, ServerLevel lab) {
         t++;
         if (t == 0) begin(server, lab);
+        if (t % 20 == 10) for (UUID id : there) if (server.getPlayerList().getPlayer(id) instanceof ServerPlayer p) Net.toPlayer(p, new LabyrinthPayloads.Moment(t));
         for (UUID id : Set.copyOf(life.people.keySet())) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             boolean in = there.contains(id);

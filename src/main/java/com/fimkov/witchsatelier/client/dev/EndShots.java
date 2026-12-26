@@ -40,6 +40,7 @@ final class EndShots {
 
     private static LabyrinthLives.Ready ready;
     private static int waited;
+    private static Vec3 bed;
     private static volatile Vec3 corner, face, eye;
     private static volatile LabyrinthLives.Life life;
     private static final List<UUID> others = new ArrayList<>();
@@ -162,9 +163,13 @@ final class EndShots {
         }
         if (t == 2 && now(name) && life != null && lab.getEntity(life.dragon()) instanceof LabyrinthDragonEntity d) {
             com.fimkov.witchsatelier.spell.CloudBed.grow(lab, d.position(), new Vec3(0, 1, 0), 3.2, null, true);
-            d.setPos(d.position().add(0, 1.6, 0));
+            bed = d.position().add(0, 1.6, 0);
+            d.setPos(bed);
         }
-        if (t == 23 && now(name) && life != null && lab.getEntity(life.dragon()) instanceof LabyrinthDragonEntity d) d.act(LabyrinthDragonEntity.Act.SLEEP);
+        if (t == 23 && now(name) && life != null && lab.getEntity(life.dragon()) instanceof LabyrinthDragonEntity d && bed != null) {
+            d.setPos(bed);
+            d.act(LabyrinthDragonEntity.Act.SLEEP);
+        }
         // the ring is cut
         if (t == 24 && face != null) {
             BlockPos at = BlockPos.containing(face).above((int) Math.round(LabyrinthLives.SPELL_RADIUS));
