@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.windowway;
 
+import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
@@ -588,7 +589,8 @@ public final class WindowwayService {
 
     /**
      * Whether a place will take someone in: all its ink still burns (which the network can tell while its chunk is
-     * not loaded), it is not held shut by a Tread, and if it is drawn in blood only its own witch may come.
+     * not loaded), it is not held shut by a Tread, no labyrinth lies between, and if it is drawn in blood only its own
+     * witch may come.
      */
     public static boolean valid(Dest d, Entity who, ServerLevel from) {
         return valid(d, who, from, false);
@@ -598,6 +600,7 @@ public final class WindowwayService {
     private static boolean valid(Dest d, Entity who, ServerLevel from, boolean anyone) {
         if (d == null) return false;
         if (d.level() != from && !rule(from.getServer(), acrossDimensions)) return false;
+        if (Labyrinths.sealed(from, who == null ? null : who.position(), d.level(), d.frame().center())) return false;
         Station st = d.station();
         if (st == null) return d.live();
         Open live = d.live() ? find(d.frame().id()) : null;
@@ -1586,8 +1589,13 @@ public final class WindowwayService {
         if (o.kind == Kind.STATION || o.kind == Kind.INERT) f |= STATION;
         if (o.kind == Kind.PAGE || (st != null && st.role() == Role.VISITOR)) f |= VISITOR;
         if (o.tuner != null) f |= TUNED;
-        if (o.marked() && o.frame.link() >= 0 && !valid(dest(server, o.frame.link()), null, o.level, true)) f |= SHUT;
+        if (o.marked() && o.frame.link() >= 0 && !opens(dest(server, o.frame.link()), o)) f |= SHUT;
         return f;
+    }
+
+    /** Whether that place would take anyone in from this window at all. */
+    private static boolean opens(Dest d, Open o) {
+        return valid(d, null, o.level, true) && !Labyrinths.sealed(o.level, o.frame.center(), d.level(), d.frame().center());
     }
 
     /**
