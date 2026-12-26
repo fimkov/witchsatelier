@@ -52,11 +52,26 @@ final class EndShots {
     }
 
     static List<VisualCheck.Shot> shots() {
-        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200));
+        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200),
+                new VisualCheck.Shot("film_end_scene", 60, EndShots::alone, new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, LabyrinthEnd.HOME - LabyrinthEnd.DROP + 4, null));
     }
 
     private static VisualCheck.Shot film(String name, int more, int ticks) {
         return new VisualCheck.Shot("film_end_" + name, 1000, EndShots::town, new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, ticks, (l, t) -> during(l, t, name));
+    }
+
+    private static volatile LabyrinthPlan shown;
+
+    /** The drop's scene by itself, without the labyrinth it ends: quick to look at. */
+    private static void alone(ServerLevel l) {
+        ServerPlayer me = VisualCheck.player(l.getServer());
+        dress(me);
+        shown = com.fimkov.witchsatelier.world.labyrinth.Labyrinths.plan(LabyrinthLives.labyrinth(l.getServer()), com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell.at(5000, 5000));
+    }
+
+    private static void dress(ServerPlayer me) {
+        me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, com.fimkov.witchsatelier.registry.ModItems.APPRENTICE_HAT.get().getDefaultInstance());
+        me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance());
     }
 
     private static boolean now(String name) {
@@ -154,8 +169,9 @@ final class EndShots {
         ServerPlayer me = VisualCheck.player(server);
         if (t == 1 && me != null) {
             me.getInventory().clearContent();
+            dress(me);
             me.getInventory().add(new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.CONJURING_INK.get(), 3));
-            // the cutscene is seen with all that ink can be kept in
+            // all that ink can be kept in, which turns while she sees the cutscene
             var well = new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.INKWELL.get());
             com.fimkov.witchsatelier.item.InkwellItem.setContents(well, new com.fimkov.witchsatelier.glyph.ink.LoadedInk(InkType.LASTING, 64));
             me.getInventory().add(com.fimkov.witchsatelier.registry.ModItems.INK_VIAL.get().full(InkType.LASTING));
@@ -201,6 +217,10 @@ final class EndShots {
         if (p == null || server == null) return;
         DragonMindShots.filmed(t);
         String name = now.name();
+        if (name.endsWith("scene")) {
+            if (shown != null) com.fimkov.witchsatelier.client.fx.DropScene.debugAlone(p, shown.boxes, shown.posts, t);
+            return;
+        }
         if (t < 0) server.execute(() -> prepare(server, name));
         boolean lab = p.level().dimension() == LabyrinthDragonEntity.LABYRINTH;
         int age = LabyrinthFall.debugAge();

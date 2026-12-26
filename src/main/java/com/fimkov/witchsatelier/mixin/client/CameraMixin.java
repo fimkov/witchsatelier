@@ -43,8 +43,8 @@ public abstract class CameraMixin {
         }
         if (com.fimkov.witchsatelier.client.fx.DropScene.directing()) {
             this.detached = true;
-            setRotation(com.fimkov.witchsatelier.client.fx.DropScene.cameraYaw(), com.fimkov.witchsatelier.client.fx.DropScene.cameraPitch());
-            setPosition(com.fimkov.witchsatelier.client.fx.DropScene.cameraAt());
+            // nothing of the level is seen in it: up into the empty sky costs the least
+            setRotation(0, -90);
             return;
         }
         if (com.fimkov.witchsatelier.client.PenMotion.debugCamAt != null) {

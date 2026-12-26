@@ -48,8 +48,8 @@ public final class LabyrinthEnd {
     public static final float WAVE = 1.05f;
     /** The first and the last tick somebody is lifted, and how long after the ground under her went. */
     public static final int LIFT_FIRST = 120, LIFT_LAST = 235, LIFT_AFTER = 34;
-    /** He comes to the one; his drop meets her ink; everybody is home. */
-    public static final int DROP = 380, MEETS = DROP + 212, HOME = DROP + 320;
+    /** He comes to the one; his drop is over her, and her ink turns without a word or a sign; everybody is home. */
+    public static final int DROP = 380, MEETS = DROP + 362, HOME = DROP + 398;
     /** How high they hang over the city: above its vault, and above the clouds. */
     public static final int SKY = 196;
     /** She can only cut it short once she has seen who is there. */

@@ -449,16 +449,17 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
             var drop = com.fimkov.witchsatelier.client.fx.DropScene.lean(e);
             if (drop != null) {
-                bow += drop.bow();
-                head.xRot += drop.nod();
-                head.zRot += drop.side();
+                bow = drop.bow();
+                head.setRotation(drop.nod(), drop.turn(), drop.side());
             }
             hipBow(bow);
             if (drop != null) {
-                aimAt(rightArm, (float) drop.hand().x, (float) drop.hand().y, (float) drop.hand().z, drop.reach());
-                float[] at = hand(rightArm);
-                com.fimkov.witchsatelier.client.fx.DropScene.hand(at[0] + (at[0] - rightArm.x) * 0.14f, at[1] + (at[1] - rightArm.y) * 0.14f, at[2] + (at[2] - rightArm.z) * 0.14f);
+                rightArm.setRotation(drop.right()[0], drop.right()[1], drop.right()[2]);
+                leftArm.setRotation(drop.left()[0], drop.left()[1], drop.left()[2]);
+                rightLeg.xRot = drop.rightLeg();
+                leftLeg.xRot = drop.leftLeg();
             }
+            setAllVisible(drop == null || drop.part() != 2);
             if (Math.abs(over) > 0.002f) twist(over * 0.65f, over * 1.6f);
             lowerBy(lower + dip);
             legs(fwd, cross);
@@ -657,11 +658,14 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         @SuppressWarnings("unchecked")
         public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float amount,
                            float partialTick, float age, float yaw, float pitch) {
+            var drop = com.fimkov.witchsatelier.client.fx.DropScene.lean(e);
+            if (drop != null && drop.part() == 2) return;
             if (model == null) model = (HumanoidModel<StrangerEntity>) WitchModels.bake(StrangerAttire.CLOAK);
             getParentModel().copyPropertiesTo(model);
             model.setAllVisible(true);
             StrangerAttire.moveCloak(model, e, limbSwing, amount, partialTick, age, getParentModel().seated);
             model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(CLOAK)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
+            if (drop != null) com.fimkov.witchsatelier.client.fx.DropScene.wings(e, getParentModel(), pose, buffers, light);
         }
     }
 
@@ -677,11 +681,13 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         @SuppressWarnings("unchecked")
         public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float amount,
                            float partialTick, float age, float yaw, float pitch) {
+            var drop = com.fimkov.witchsatelier.client.fx.DropScene.lean(e);
+            if (drop != null && drop.part() == 1) return;
             if (model == null) model = (HumanoidModel<StrangerEntity>) WitchModels.bake(StrangerAttire.HAT);
             getParentModel().copyPropertiesTo(model);
             model.setAllVisible(false);
             model.head.visible = true;
-            HatSway.apply(model, e, partialTick, age, getParentModel().turned, e.runPhase() == StrangerRun.Phase.NONE ? 9 : 0.34f);
+            HatSway.apply(model, e, partialTick, age, getParentModel().turned, drop == null && e.runPhase() == StrangerRun.Phase.NONE ? 9 : 0.34f);
             model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(HAT)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
         }
     }

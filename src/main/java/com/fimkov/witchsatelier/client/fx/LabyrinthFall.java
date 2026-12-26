@@ -63,6 +63,8 @@ public final class LabyrinthFall {
     private static int since;
     private static Vec3 rising = Vec3.ZERO;
     private static float white;
+    /** To the one he came to it goes black instead. */
+    private static boolean blackens;
     private static int arrived = -1;
     private static float dip, dipSpeed;
 
@@ -70,7 +72,7 @@ public final class LabyrinthFall {
         LabyrinthPayloads.fall = LabyrinthFall::begin;
         LabyrinthPayloads.moment = t -> behind = now == null ? 0 : t - clock;
         LabyrinthPayloads.over = LabyrinthFall::over;
-        DropScene.init(game);
+        DropScene.init(modBus, game);
         FaintClient.init(modBus, game);
         game.addListener(LabyrinthFall::tick);
         game.addListener(LabyrinthFall::frame);
@@ -115,6 +117,7 @@ public final class LabyrinthFall {
     private static void over() {
         if (now == null) return;
         white = 1;
+        blackens = DropScene.running();
         arrived = 0;
         clear();
     }
@@ -219,7 +222,7 @@ public final class LabyrinthFall {
         }
         aloft = up;
         if (aloft) rise(p);
-        if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p);
+        if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p, now.boxes(), now.posts());
         DropScene.tick(age / 20f);
         // one long nod as the wave goes by, and one when the tower strikes
         float comes = comes(p);
@@ -227,7 +230,8 @@ public final class LabyrinthFall {
         dipSpeed += (aloft ? push * 0.3f : push) - dip * 0.05f - dipSpeed * 0.24f;
         dip += dipSpeed;
         boolean hers = p.getUUID().equals(now.chosen());
-        white = hers ? DropScene.white(age / 20f) : up(age, LabyrinthEnd.HOME - 24, LabyrinthEnd.HOME - 1);
+        blackens = hers;
+        white = hers ? DropScene.black(age / 20f) : up(age, LabyrinthEnd.HOME - 24, LabyrinthEnd.HOME - 1);
     }
 
     private static float comes(Player p) {
@@ -490,7 +494,7 @@ public final class LabyrinthFall {
     }
 
     private static void veil(GuiGraphics g, DeltaTracker delta) {
-        if (white > 0.003f) g.fill(0, 0, g.guiWidth(), g.guiHeight(), Math.round(white * 255) << 24 | 0xFFF8E6);
+        if (white > 0.003f) g.fill(0, 0, g.guiWidth(), g.guiHeight(), Math.round(white * 255) << 24 | (blackens ? 0 : 0xFFF8E6));
     }
 
     static void sound(SoundEvent s, Vec3 at, float volume, float pitch) {
