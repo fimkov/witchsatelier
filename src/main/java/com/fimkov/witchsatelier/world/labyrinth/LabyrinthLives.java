@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.glyph.GlyphService;
+import com.fimkov.witchsatelier.glyph.ink.BloodInk;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.glyph.model.SignType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
@@ -117,7 +118,11 @@ public final class LabyrinthLives extends SavedData {
         List<Long> ink = List.of();
         boolean lit;
         UUID dragon;
+        /** Once it ends: whose ink the Stranger's blood falls into, and whether it has. Somebody left without it gets it on coming home. */
+        UUID chosen;
+        boolean dropped;
         // not kept
+        LabyrinthEnd show;
         Ready ready;
         Cause cause;
         long endingSince, asked = -1;
@@ -143,6 +148,20 @@ public final class LabyrinthLives extends SavedData {
             return lit;
         }
 
+        /** Whom the Stranger's blood is for, once it ends. */
+        public UUID chosen() {
+            return chosen;
+        }
+
+        public boolean dropped() {
+            return dropped;
+        }
+
+        /** What is played while it ends, or null. */
+        public LabyrinthEnd show() {
+            return show;
+        }
+
         public boolean ending() {
             return cause != null;
         }
@@ -160,12 +179,16 @@ public final class LabyrinthLives extends SavedData {
     }
 
     /** Somebody to be brought home as soon as she can be: when she comes back to the game, or to life. And what is to be handed to her. */
-    private static final class Return {
+    static final class Return {
         ResourceKey<Level> dim;
         Vec3 at;
         float yaw;
         /** Whether she still has to be moved, or only gets her things. */
         boolean move;
+        /** His blood is still to fall into the ink she carries. */
+        boolean ink;
+        /** How she comes there, if that is in this moment: not kept, somebody who comes back later simply stands there. */
+        LabyrinthEnd.Arrival arrival;
         final List<ItemStack> things = new ArrayList<>();
         /** Her tame ones, as they would be saved. */
         final List<CompoundTag> pets = new ArrayList<>();
@@ -181,6 +204,15 @@ public final class LabyrinthLives extends SavedData {
             }
             if (!s.isEmpty()) things.add(s);
         }
+    }
+
+    /** For the tests: that labyrinth and its people as they would be after a stop of the server in this moment, the others left alone. */
+    public void debugReread(Cell cell, UUID who, HolderLookup.Provider registries) {
+        LabyrinthLives read = load(save(new CompoundTag(), registries), registries);
+        lives.remove(cell);
+        returning.remove(who);
+        if (read.lives.containsKey(cell)) lives.put(cell, read.lives.get(cell));
+        if (read.returning.containsKey(who)) returning.put(who, read.returning.get(who));
     }
 
     private final Map<Cell, Life> lives = new LinkedHashMap<>();
@@ -461,7 +493,7 @@ public final class LabyrinthLives extends SavedData {
         return true;
     }
 
-    private Return home(UUID who, Traveller t) {
+    Return home(UUID who, Traveller t) {
         Return r = returning.computeIfAbsent(who, k -> new Return());
         r.dim = t.dim;
         r.at = t.at;
@@ -479,13 +511,16 @@ public final class LabyrinthLives extends SavedData {
     }
 
     /** Moves her home and hands her what was brought along; her tame ones come too. */
-    private void bringHome(ServerPlayer who, Return r) {
+    void bringHome(ServerPlayer who, Return r) {
         if (r.move) {
             r.move = false;
             ServerLevel from = who.serverLevel();
             List<TamableAnimal> pets = from.dimension() == LabyrinthDragonEntity.LABYRINTH ? pets(from, who, who.getBoundingBox().inflate(48)) : List.of();
             DimensionTransition to = way(who, r);
+            if (r.arrival != null) to = r.arrival.place(who, to);
             send(who, to.newLevel(), to.pos(), to.yRot());
+            if (r.arrival != null) r.arrival.there(who);
+            r.arrival = null;
             for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(to.newLevel(), to.pos(), Vec3.ZERO, to.yRot(), 0, DimensionTransition.DO_NOTHING));
         }
         for (ItemStack s : r.things) if (!who.getInventory().add(s) && !s.isEmpty()) {
@@ -499,6 +534,8 @@ public final class LabyrinthLives extends SavedData {
             });
             if (pet != null) who.serverLevel().tryAddFreshEntityWithPassengers(pet);
         }
+        // last of all, so that what was brought after her is turned too
+        if (r.ink) BloodInk.drop(who);
         returning.remove(who.getUUID());
         setDirty();
     }
@@ -521,7 +558,7 @@ public final class LabyrinthLives extends SavedData {
         return wakes.newLevel().dimension() != LabyrinthDragonEntity.LABYRINTH ? wakes : new DimensionTransition(who.server.overworld(), who, DimensionTransition.DO_NOTHING);
     }
 
-    private static boolean stands(ServerLevel level, ServerPlayer who, Vec3 at) {
+    static boolean stands(ServerLevel level, ServerPlayer who, Vec3 at) {
         BlockPos below = BlockPos.containing(at.x, at.y - 0.1, at.z);
         return com.fimkov.witchsatelier.windowway.ExitCheck.free(level, who, at) && !level.getBlockState(below).getCollisionShape(level, below).isEmpty();
     }
@@ -535,7 +572,7 @@ public final class LabyrinthLives extends SavedData {
             // a moment after she joined, so that her client is in the world it is taken out of
             if (p != null && p.isAlive() && p.tickCount > 5) bringHome(p, returning.get(id));
         }
-        if (!lives.isEmpty() && !allowed()) for (Life l : lives.values()) if (!l.ending()) end(l, Cause.TURNED_OFF);
+        if (!lives.isEmpty() && !allowed()) for (Life l : lives.values()) if (!l.ending() || l.show != null) end(l, Cause.TURNED_OFF);
         // whichever way somebody leaves, the ground she stood on is let go ten seconds later, without a gap
         if (server.getTickCount() % 20 == 0) for (ServerPlayer p : lab.players()) if (!p.isSpectator()) lab.getChunkSource().addRegionTicket(LINGER, p.chunkPosition(), 3, p.chunkPosition());
         for (Life l : List.copyOf(lives.values())) {
@@ -671,7 +708,7 @@ public final class LabyrinthLives extends SavedData {
         setDirty();
     }
 
-    private static LabyrinthPlan plan(ServerLevel lab, Life l) {
+    static LabyrinthPlan plan(ServerLevel lab, Life l) {
         var later = Labyrinths.planFor(l, lab, l.cell);
         return later == null || !later.isDone() || later.isCompletedExceptionally() ? null : later.join();
     }
@@ -787,20 +824,66 @@ public final class LabyrinthLives extends SavedData {
 
     /**
      * The one place where a labyrinth ends, whatever ended it. From here on its {@link Life} is {@code ending()}: nothing more
-     * happens in it, and {@link #finish} is asked every tick. For now that only fetches what lies about and brings everybody home.
-     * What is to happen between the two (the city coming down, the flight, the drop of blood) belongs into {@link #finish}, before
-     * {@link #bringAllHome}: it may take as long as it likes, everything it needs is in the {@link Life}, and a server that stops
-     * in the middle of it finds the spell gone again when it starts and comes back here.
+     * happens in it, and {@link #finish} is asked every tick. If it was the spell that went, and somebody is there to see it, the city
+     * comes down first ({@link LabyrinthEnd}); in all other cases, and after a stop of the server in the middle, everybody is
+     * simply brought home. Ended once more by a command or the option, what is being played is broken off.
      */
     public void end(Life l, Cause why) {
-        if (l.ending()) return;
+        if (l.ending()) {
+            if (l.show == null || why != Cause.COMMAND && why != Cause.TURNED_OFF) return;
+            l.show.over();
+            l.show = null;
+            l.cause = why;
+            l.endingSince = time;
+            return;
+        }
         l.cause = why;
         l.endingSince = time;
         WitchsAtelier.LOGGER.info("Labyrinth {} {} ends: {}", l.cell.x(), l.cell.z(), why);
         if (l.ready != null) Passages.shut(l.ready);
+        for (Traveller t : l.people.values()) shutDoor(t);
+        if (why == Cause.SPELL_GONE) l.show = LabyrinthEnd.begin(this, l);
+        setDirty();
+    }
+
+    /** Somebody goes home before the others do, or could not stay for the end of it. */
+    void home(Life l, UUID who, ServerPlayer p, LabyrinthEnd.Arrival arrival) {
+        Traveller t = l.people.remove(who);
+        if (t == null) return;
+        shutDoor(t);
+        Return r = home(who, t);
+        // before he has come to her another takes her place, if there is one
+        if (l.show == null || l.show.hers(who)) r.ink |= owed(l, who);
+        r.arrival = arrival;
+        if (p != null && p.isAlive()) bringHome(p, r);
+    }
+
+    /** She found a way out of her own in the middle of it. */
+    void gone(Life l, UUID who) {
+        l.people.remove(who);
+        left.put(who, now());
+        setDirty();
+    }
+
+    /** Whether his blood is still to fall into her ink; asked once, it is settled. */
+    boolean owed(Life l, UUID who) {
+        if (l.dropped || !who.equals(l.chosen)) return false;
+        l.dropped = true;
+        setDirty();
+        return true;
     }
 
     private void finish(MinecraftServer server, ServerLevel lab, Life l) {
+        // after a stop of the server
+        if (l.endingSince == Long.MIN_VALUE) l.endingSince = time;
+        boolean there = fetched(lab, l);
+        if (l.show != null && !l.show.tick(server, lab)) return;
+        if (!(there && time - l.endingSince >= 2) && time - l.endingSince <= (l.show != null ? LabyrinthEnd.HOME + 400 : 400)) return;
+        if (l.show != null) l.show.over();
+        bringAllHome(server, lab, l);
+    }
+
+    private boolean fetched(ServerLevel lab, Life l) {
         // the places where people fell and where the tame ones are get loaded, so that they come home too; not longer than some seconds
         Set<Long> fetch = new HashSet<>(l.fell);
         fetch.addAll(l.pets.values());
@@ -811,7 +894,7 @@ public final class LabyrinthLives extends SavedData {
             if ((time - l.endingSince) % 20 == 0) hold(lab, at, 1);
             there &= loaded(lab, at, 1) && lab.areEntitiesLoaded(c);
         }
-        if (there && time - l.endingSince >= 2 || time - l.endingSince > 400) bringAllHome(server, lab, l);
+        return there;
     }
 
     /**
@@ -821,7 +904,9 @@ public final class LabyrinthLives extends SavedData {
     private void bringAllHome(MinecraftServer server, ServerLevel lab, Life l) {
         for (var e : l.people.entrySet()) {
             shutDoor(e.getValue());
-            home(e.getKey(), e.getValue());
+            Return r = home(e.getKey(), e.getValue());
+            r.ink |= owed(l, e.getKey());
+            if (l.show != null) r.arrival = l.show.arrival(e.getKey());
         }
         for (ItemEntity i : List.copyOf(lab.getEntitiesOfClass(ItemEntity.class, l.box(), Entity::isAlive))) {
             CompoundTag tag = new CompoundTag();
@@ -833,7 +918,8 @@ public final class LabyrinthLives extends SavedData {
                 whose = near != null && l.people.containsKey(near.getUUID()) ? near.getUUID() : l.people.isEmpty() ? null : l.people.keySet().iterator().next();
             }
             if (whose == null) continue;
-            returning.computeIfAbsent(whose, k -> new Return()).add(i.getItem());
+            // what is hers and lay about in there has met his blood as well
+            returning.computeIfAbsent(whose, k -> new Return()).add(l.dropped && whose.equals(l.chosen) ? BloodInk.turned(i.getItem()) : i.getItem());
             i.discard();
         }
         for (Mob pet : tame(lab, l)) {
@@ -957,6 +1043,9 @@ public final class LabyrinthLives extends SavedData {
             one.putLongArray("Ink", l.ink);
             one.putBoolean("Lit", l.lit);
             if (l.dragon != null) one.putUUID("Dragon", l.dragon);
+            if (l.ending()) one.putString("Ending", l.cause.name());
+            if (l.chosen != null) one.putUUID("Chosen", l.chosen);
+            one.putBoolean("Dropped", l.dropped);
             ListTag people = new ListTag();
             l.people.forEach((id, t) -> {
                 CompoundTag p = new CompoundTag();
@@ -986,6 +1075,7 @@ public final class LabyrinthLives extends SavedData {
             one.putUUID("Who", id);
             put(one, r.dim, r.at, r.yaw);
             one.putBoolean("Move", r.move);
+            one.putBoolean("Ink", r.ink);
             ListTag things = new ListTag();
             for (ItemStack s : r.things) if (!s.isEmpty()) things.add(s.save(registries));
             one.put("Things", things);
@@ -1009,6 +1099,14 @@ public final class LabyrinthLives extends SavedData {
             l.ink = java.util.Arrays.stream(one.getLongArray("Ink")).boxed().toList();
             l.lit = one.getBoolean("Lit");
             if (one.hasUUID("Dragon")) l.dragon = one.getUUID("Dragon");
+            if (one.contains("Ending")) {
+                // it had begun to end: that is not played over again, they only come home
+                l.cause = Cause.SPELL_GONE;
+                for (Cause c : Cause.values()) if (c.name().equals(one.getString("Ending"))) l.cause = c;
+                l.endingSince = Long.MIN_VALUE;
+            }
+            if (one.hasUUID("Chosen")) l.chosen = one.getUUID("Chosen");
+            l.dropped = one.getBoolean("Dropped");
             for (long f : one.getLongArray("Fell")) l.fell.add(f);
             for (Tag q : one.getList("Pets", Tag.TAG_COMPOUND)) l.pets.put(((CompoundTag) q).getUUID("Who"), ((CompoundTag) q).getLong("At"));
             for (Tag q : one.getList("People", Tag.TAG_COMPOUND)) {
@@ -1031,6 +1129,7 @@ public final class LabyrinthLives extends SavedData {
             r.at = pos(one);
             r.yaw = one.getFloat("Yaw");
             r.move = one.getBoolean("Move");
+            r.ink = one.getBoolean("Ink");
             for (Tag s : one.getList("Things", Tag.TAG_COMPOUND)) ItemStack.parse(registries, s).ifPresent(r.things::add);
             for (Tag q : one.getList("Pets", Tag.TAG_COMPOUND)) r.pets.add((CompoundTag) q);
             out.returning.put(one.getUUID("Who"), r);

@@ -4,8 +4,8 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * A humanoid's whole pose set from outside its model, after the model and the mod's own poses have had their say. Only the
- * harness's cutscenes set the hook; with none set, nothing changes.
+ * A humanoid's whole pose set from outside its model, after the model and the mod's own poses have had their say. The end of
+ * the labyrinth does so for those who float; else only the harness's cutscenes, through the hook.
  */
 public final class PoseOverride {
     private PoseOverride() {}
@@ -17,6 +17,7 @@ public final class PoseOverride {
     public static Hook hook;
 
     public static void apply(LivingEntity e, HumanoidModel<?> m) {
+        com.fimkov.witchsatelier.client.fx.LabyrinthFall.pose(e, m);
         if (hook != null) hook.pose(e, m);
     }
 }

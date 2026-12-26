@@ -57,6 +57,7 @@ public final class LabyrinthAir {
         game.addListener(LabyrinthAir::fog);
         game.addListener(LabyrinthAir::fogColour);
         game.addListener(LabyrinthAir::render);
+        LabyrinthFall.init(modBus, game);
         game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> shafts = List.of());
     }
 
@@ -93,20 +94,28 @@ public final class LabyrinthAir {
         /** The light that comes through the vault is cold, that of candles and fires stays warm. */
         @Override
         public void adjustLightmapColors(ClientLevel level, float partialTicks, float skyDarken, float redFlicker, float skyLight, int block, int sky, Vector3f out) {
-            float s = sky / 15f, b = block / 15f;
-            s = (float) Math.pow(s, 2.1);
-            b = b / (3.2f - 2.2f * b) * (0.93f + 0.05f * redFlicker);
-            out.set(Mth.lerp(s, 0.080f, 0.85f), Mth.lerp(s, 0.100f, 0.88f), Mth.lerp(s, 0.150f, 0.92f));
-            out.add(b * 0.98f, b * 0.70f, b * 0.42f);
+            lit(sky / 15f, block / 15f, redFlicker, out);
+            if (!LabyrinthFall.running()) return;
+            // whoever is in there while it falls stands in what light comes in
+            FallLight.fade(out, LabyrinthFall.dark());
+            FallLight.add(out, 0.82f, LabyrinthFall.open());
         }
+    }
+
+    static void lit(float s, float b, float redFlicker, Vector3f out) {
+        s = (float) Math.pow(s, 2.1);
+        b = b / (3.2f - 2.2f * b) * (0.93f + 0.05f * redFlicker);
+        out.set(Mth.lerp(s, 0.080f, 0.85f), Mth.lerp(s, 0.100f, 0.88f), Mth.lerp(s, 0.150f, 0.92f));
+        out.add(b * 0.98f, b * 0.70f, b * 0.42f);
     }
 
     private static void fog(ViewportEvent.RenderFog e) {
         if (!here() || e.getType() != FogType.NONE || e.getCamera().getEntity() instanceof net.minecraft.world.entity.LivingEntity l
                 && (l.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS) || l.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS))) return;
         float far = Minecraft.getInstance().gameRenderer.getRenderDistance();
-        e.setNearPlaneDistance(Math.min(FOG_FROM, far * 0.18f));
-        e.setFarPlaneDistance(Math.min(FOG_TO, far));
+        float light = LabyrinthFall.hides() ? LabyrinthFall.open() : 0;
+        e.setNearPlaneDistance(Mth.lerp(light, Math.min(FOG_FROM, far * 0.18f), 46));
+        e.setFarPlaneDistance(Mth.lerp(light, Math.min(FOG_TO, far), 300));
         e.setFogShape(FogShape.SPHERE);
         e.setCanceled(true);
     }
@@ -122,9 +131,10 @@ public final class LabyrinthAir {
         float k = 0.34f + 0.66f * open;
         // vanilla has already dimmed the colour for blindness and the like: that is kept
         float dim = Mth.clamp(e.getBlue() / BIOME_BLUE, 0, 1);
-        e.setRed(HAZE[0] * k * dim);
-        e.setGreen(HAZE[1] * k * dim);
-        e.setBlue(HAZE[2] * (0.4f + 0.6f * open) * dim);
+        float night = 1 - 0.86f * LabyrinthFall.dark(), light = LabyrinthFall.open();
+        e.setRed(Mth.lerp(light, HAZE[0] * k * night, FallSky.HAZE[0]) * dim);
+        e.setGreen(Mth.lerp(light, HAZE[1] * k * night, FallSky.HAZE[1]) * dim);
+        e.setBlue(Mth.lerp(light, HAZE[2] * (0.4f + 0.6f * open) * night, FallSky.HAZE[2]) * dim);
     }
 
     // ------------------------------------------------------------------------------------------------ the shafts
@@ -137,6 +147,8 @@ public final class LabyrinthAir {
 
     private static void render(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || shafts.isEmpty() || !here() || e.getCamera().getFluidInCamera() != FogType.NONE) return;
+        float still = LabyrinthFall.shafts();
+        if (still < 0.01f) return;
         Vec3 eye = e.getCamera().getPosition();
         double time = (Minecraft.getInstance().level.getGameTime() % 240000 + e.getPartialTick().getGameTimeDeltaPartialTick(false)) / 20.0;
         BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
@@ -145,16 +157,16 @@ public final class LabyrinthAir {
             float[] s = shafts.get(i);
             Vec3 foot = new Vec3(s[0], s[1], s[2]).subtract(eye), top = new Vec3(s[3], s[4], s[5]).subtract(eye);
             if (foot.lengthSqr() > 300 * 300) continue;
-            beam(bb, m, foot, top, s[6], s[7], 0.24f * s[8], 0);
+            beam(bb, m, foot, top, s[6], s[7], 0.24f * s[8] * still, 0);
             // within it narrower ones, each breathing for itself
             Vec3 axis = top.subtract(foot).normalize(), a = axis.cross(new Vec3(0, 0, 1)).normalize(), b = axis.cross(a);
             for (int k = 0; k < 5; k++) {
                 double way = hash(i, k) * Math.PI * 2, off = Math.sqrt(hash(i, k + 9)) * 0.62, breath = 0.55 + 0.45 * Math.sin(time * (0.13 + 0.09 * hash(i, k + 17)) + k * 2.1);
                 Vec3 to = a.scale(Math.cos(way) * off).add(b.scale(Math.sin(way) * off));
                 float wide = (float) (0.16 + 0.2 * hash(i, k + 25));
-                beam(bb, m, foot.add(to.scale(s[6])), top.add(to.scale(s[7])), s[6] * wide, s[7] * wide, (float) (0.25 * s[8] * breath), 1);
+                beam(bb, m, foot.add(to.scale(s[6])), top.add(to.scale(s[7])), s[6] * wide, s[7] * wide, (float) (0.25 * s[8] * breath * still), 1);
             }
-            if (foot.lengthSqr() < 90 * 90) dust(bb, m, foot, top, a, b, s, i, time);
+            if (still > 0.5f && foot.lengthSqr() < 90 * 90) dust(bb, m, foot, top, a, b, s, i, time);
         }
         MeshData mesh = bb.build();
         if (mesh == null) return;
@@ -170,7 +182,7 @@ public final class LabyrinthAir {
     }
 
     /** One beam as a ribbon that turns to the eye, bright in its middle and nothing at its edges, fading where it comes down. */
-    private static void beam(BufferBuilder bb, Matrix4f m, Vec3 foot, Vec3 top, float r0, float r1, float bright, int fine) {
+    static void beam(BufferBuilder bb, Matrix4f m, Vec3 foot, Vec3 top, float r0, float r1, float bright, int fine) {
         int n = 14;
         Vec3 axis = top.subtract(foot);
         Vec3 dir = axis.normalize();

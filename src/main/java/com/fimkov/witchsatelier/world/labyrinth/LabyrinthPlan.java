@@ -27,6 +27,12 @@ public final class LabyrinthPlan {
     /** A shaft of pale light: where it comes down, the crack it comes from, how broad it is at both, and how strong. */
     public record Shaft(float x, float y, float z, float topX, float topY, float topZ, float radius, float topRadius, float strength) {}
 
+    /** A house as a box: from x0, z0 to x1, z1 with them, its lowest floor and its roof, and whether it is a tower. */
+    public record Box(int x0, int z0, int x1, int z1, int floor, int roof, int tower) {}
+
+    /** A great pillar from its foot up into the vault: where it stands, how much it leans with each block of height, how thick it is, whether it is square. */
+    public record Post(float x, float z, int from, float leanX, float leanZ, float thick, int square) {}
+
     /** The scenes that have something to eat in them, and how many of each there are at the most. */
     public enum Scene {
         TABLE(3), OVEN(3), SHELF(4), BASKET(3), BERRIES(3), WELL(2), MUSHROOMS(2), CISTERN(2), KEEPER(3), CAMP(4);
@@ -83,7 +89,7 @@ public final class LabyrinthPlan {
 
     /** Everything about a city but its blocks. */
     record Places(List<Spot> arrivals, List<Spot> respawns, List<Gate> gates, Face face, List<Integer> tower, List<Integer> court, Spot bed, List<Spot> rounds, List<Food> food,
-                  List<Held> held, List<Laid> laid, List<Shaft> shafts, List<Spot> homes, Spot stairsFoot, Spot stairsTop, List<List<Spot>> streets, String quarters, int houses) {}
+                  List<Held> held, List<Laid> laid, List<Shaft> shafts, List<Spot> homes, Spot stairsFoot, Spot stairsTop, List<List<Spot>> streets, String quarters, int houses, List<Box> boxes, List<Post> posts) {}
 
     final Part[][] parts;
     final BitSet walk;
@@ -111,6 +117,9 @@ public final class LabyrinthPlan {
     /** The name of the quarter in each ninth, for the log. */
     public final String quarters;
     public final int houses;
+    /** What stands in the city and can fall. */
+    public final List<Box> boxes;
+    public final List<Post> posts;
 
     LabyrinthPlan(long seed, Part[][] parts, BitSet walk, Places p) {
         this.seed = seed;
@@ -135,6 +144,8 @@ public final class LabyrinthPlan {
         streets = p.streets;
         quarters = p.quarters;
         houses = p.houses;
+        boxes = p.boxes;
+        posts = p.posts;
     }
 
     private static LabyrinthPlan of(long seed, City city, CityLarder larder, BitSet walk) {
@@ -152,7 +163,8 @@ public final class LabyrinthPlan {
         return new LabyrinthPlan(seed, parts, walk, new Places(List.copyOf(larder.arrivals), List.copyOf(larder.respawns), List.copyOf(city.gates), city.face, List.of(t.x0, t.z0, t.x1, t.z1),
                 List.of(court[0], court[1], court[2], court[3]), new Spot((court[0] + court[2]) / 2, Quarter.COURT.height(), (court[1] + court[3]) / 2), rounds(city), List.copyOf(larder.food),
                 List.copyOf(larder.held), List.copyOf(larder.laid), List.copyOf(city.shafts), List.copyOf(larder.homes), new Spot(city.flights.x(17, 2), city.stairsLow, city.flights.z(17, 2)),
-                new Spot(city.flights.x(17, 33), city.stairsLow + 12, city.flights.z(17, 33)), List.copyOf(ways), Arrays.toString(city.map.seat), city.houses.size()));
+                new Spot(city.flights.x(17, 33), city.stairsLow + 12, city.flights.z(17, 33)), List.copyOf(ways), Arrays.toString(city.map.seat), city.houses.size(),
+                city.houses.stream().map(h -> new Box(h.x0, h.z0, h.x1, h.z1, h.floor, h.roof, h.type == House.TOWER ? 1 : 0)).toList(), city.posts()));
     }
 
     private static List<Spot> rounds(City city) {

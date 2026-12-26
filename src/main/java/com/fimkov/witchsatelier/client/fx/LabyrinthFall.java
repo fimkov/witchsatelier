@@ -1,0 +1,364 @@
+package com.fimkov.witchsatelier.client.fx;
+
+import com.fimkov.witchsatelier.client.PackDraws;
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
+import com.fimkov.witchsatelier.network.LabyrinthPayloads;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import org.joml.Matrix4f;
+
+/**
+ * The labyrinth coming down before her eyes ({@link LabyrinthEnd} tells when it began). From the moment the city is on the card in
+ * pieces the game's own is no longer drawn, and hers falls in its place; the blocks are still there, so she can walk while there is
+ * ground, and is hurt by nothing. Then she is lifted, and floats up through the open vault.
+ */
+public final class LabyrinthFall {
+    private LabyrinthFall() {}
+
+    private static LabyrinthPayloads.Fall now;
+    private static FallCity city;
+    private static FallDust dust;
+    private static final FallLight LIGHT = new FallLight();
+    private static int age, table;
+    private static boolean aloft;
+    /** When she was lifted, and from where. */
+    private static int since;
+    private static Vec3 rising = Vec3.ZERO;
+    private static float white;
+    private static int arrived = -1;
+    private static float dip, dipSpeed;
+
+    public static void init(IEventBus modBus, IEventBus game) {
+        LabyrinthPayloads.fall = LabyrinthFall::begin;
+        LabyrinthPayloads.over = LabyrinthFall::over;
+        game.addListener(LabyrinthFall::tick);
+        game.addListener(LabyrinthFall::frame);
+        game.addListener(LabyrinthFall::stage);
+        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { clear(); white = 0; arrived = -1; });
+        game.addListener((RenderHandEvent e) -> { if (running() && aloft) e.setCanceled(true); });
+        game.addListener((ViewportEvent.ComputeCameraAngles e) -> { if (running()) e.setPitch(e.getPitch() + dip); });
+        game.addListener(LabyrinthFall::living);
+        game.addListener((RenderLivingEvent.Post<?, ?> e) -> { if (lifted == e.getEntity()) { e.getPoseStack().popPose(); lifted = null; } });
+        game.addListener((RenderGuiLayerEvent.Pre e) -> { if (running() && aloft && !e.getName().equals(ME) && !e.getName().equals(VanillaGuiLayers.CHAT)) e.setCanceled(true); });
+        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(ME, LabyrinthFall::veil));
+    }
+
+    private static final ResourceLocation ME = ResourceLocation.fromNamespaceAndPath(com.fimkov.witchsatelier.WitchsAtelier.MODID, "labyrinth_white");
+
+    private static void begin(LabyrinthPayloads.Fall f) {
+        if (now != null && now.corner().equals(f.corner())) {
+            // only whom he comes to has changed
+            now = f;
+            return;
+        }
+        clear();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        now = f;
+        age = f.age();
+        city = new FallCity(f);
+        city.take(mc.level, mc.player.getX(), mc.player.getZ());
+    }
+
+    private static void over() {
+        if (now == null) return;
+        white = 1;
+        arrived = 0;
+        clear();
+    }
+
+    private static void clear() {
+        DropScene.finish();
+        if (city != null) city.close();
+        city = null;
+        dust = null;
+        now = null;
+        aloft = false;
+        dip = dipSpeed = 0;
+    }
+
+    public static boolean running() {
+        return now != null;
+    }
+
+    /** Whether the game's own city is not to be drawn any more. */
+    public static boolean hides() {
+        return now != null && city != null && city.ready;
+    }
+
+    static LabyrinthPayloads.Fall told() {
+        return now;
+    }
+
+    /** Seconds since the spell went. */
+    static float seconds(float partial) {
+        return (age + partial) / 20f;
+    }
+
+    private static float partial() {
+        return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+    }
+
+    static float up(float t, float a, float b) {
+        float k = Mth.clamp((t - a) / (b - a), 0, 1);
+        return k * k * (3 - 2 * k);
+    }
+
+    // ------------------------------------------------------------------------------------------------ the light, for LabyrinthAir
+
+    /** How far the old light has gone. */
+    static float dark(float t) {
+        return up(t, LabyrinthEnd.TORN / 20f - 0.15f, LabyrinthEnd.DARK / 20f + 0.2f);
+    }
+
+    /** How much of the open sky's is there: a first gleam through the cracks, then more and more. */
+    static float open(float t) {
+        return 0.10f * up(t, 3.5f, 5) + 0.35f * up(t, 5, 9) + 0.55f * up(t, 8, 14.5f);
+    }
+
+    static float dark() {
+        return now == null ? 0 : dark(seconds(partial()));
+    }
+
+    static float open() {
+        return now == null ? 0 : open(seconds(partial()));
+    }
+
+    /** The old shafts of light go out with the spell. */
+    static float shafts() {
+        return now == null ? 1 : 1 - dark();
+    }
+
+    // ------------------------------------------------------------------------------------------------ time
+
+    private static void tick(ClientTickEvent.Pre e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (arrived >= 0 && mc.level != null && mc.player != null && mc.level.dimension() != LabyrinthDragonEntity.LABYRINTH && ++arrived > 6) {
+            white = Math.max(0, white - 0.035f);
+            if (white == 0) arrived = -1;
+        }
+        if (now == null || mc.isPaused()) return;
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null || mc.level.dimension() != LabyrinthDragonEntity.LABYRINTH || age > LabyrinthEnd.HOME + 900) {
+            clear();
+            return;
+        }
+        age++;
+        if (dust == null && city != null && !city.pieces.isEmpty()) dust = new FallDust(city);
+        if (dust != null) dust.tick(age / 20f, p);
+        boolean up = LabyrinthEnd.aloft(p);
+        if (up && !aloft) {
+            since = age;
+            rising = p.getDeltaMovement();
+        }
+        aloft = up;
+        if (aloft) rise(p);
+        if (age == LabyrinthEnd.DROP && p.getUUID().equals(now.chosen())) DropScene.play(p);
+        // one long nod as the wave goes by, and one when the tower strikes
+        float comes = comes(p);
+        float push = age == (int) (comes * 20) ? 1.5f : age == (int) ((FallMotion.FALL + 3.2f) * 20) ? 0.7f : 0;
+        dipSpeed += (aloft ? push * 0.3f : push) - dip * 0.05f - dipSpeed * 0.24f;
+        dip += dipSpeed;
+        white = age > LabyrinthEnd.HOME - 24 && !DropScene.running() ? Mth.clamp((age - LabyrinthEnd.HOME + 24) / 24f, 0, 1) : arrived >= 0 ? white : 0;
+    }
+
+    private static float comes(Player p) {
+        return FallMotion.comes((float) Math.hypot(p.getX() - now.corner().getX() - now.face().x(), p.getZ() - now.corner().getZ() - now.face().z()));
+    }
+
+    /** She has no weight: slowly at first, then drawn up faster, to where the others are, and there she hangs and drifts, and can steer a little. */
+    private static void rise(LocalPlayer p) {
+        int k = age - since, n = 0;
+        for (Player o : p.level().players()) if (o.getUUID().compareTo(p.getUUID()) < 0) n++;
+        Vec3 mid = Vec3.atLowerCornerOf(now.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0);
+        double a = n * 2.4, t = age / 20.0;
+        Vec3 to = mid.add(Math.cos(a) * (n == 0 ? 0 : 9), LabyrinthEnd.SKY + (n % 3 - 1) * 2.5, Math.sin(a) * (n == 0 ? 0 : 9));
+        Vec3 off = to.subtract(p.position());
+        float gather = up(k, 0, 70);
+        double flat = off.horizontalDistance(), fast = Math.min(0.75, flat * 0.018) * up(k, 30, 120);
+        Vec3 want = flat < 1e-3 ? Vec3.ZERO : new Vec3(off.x / flat * fast, 0, off.z / flat * fast);
+        want = want.add(0, Mth.clamp(off.y * 0.035, -0.2, 1.45) * gather + 0.05 * (1 - gather), 0);
+        // the air carries her about
+        want = want.add(0.035 * Math.sin(t * 0.55 + n), 0.045 * Math.sin(t * 0.8 + n * 2), 0.035 * Math.cos(t * 0.47 + n));
+        var in = p.input;
+        if (in != null && (in.forwardImpulse != 0 || in.leftImpulse != 0)) {
+            float yaw = p.getYRot() * Mth.DEG_TO_RAD, f = in.forwardImpulse, s = in.leftImpulse;
+            want = want.add((s * Mth.cos(yaw) - f * Mth.sin(yaw)) * 0.13, 0, (f * Mth.cos(yaw) + s * Mth.sin(yaw)) * 0.13);
+        }
+        rising = rising.add(want.subtract(rising).scale(0.07));
+        p.getAbilities().flying = false;
+        p.setDeltaMovement(rising.add(off.multiply(1, 0, 1).scale(0)));
+        p.fallDistance = 0;
+    }
+
+    private static void frame(RenderFrameEvent.Pre e) {
+        if (city != null) city.send();
+        if (hides()) table = LIGHT.make(dark(), open());
+    }
+
+    // ------------------------------------------------------------------------------------------------ drawing
+
+    /** In the place of the game's own city, layer by layer: with its first all of it is drawn, the others are left out. */
+    public static boolean section(RenderType type, double x, double y, double z, Matrix4f view, Matrix4f projection) {
+        if (!hides()) return false;
+        if (type == RenderType.solid()) {
+            Minecraft mc = Minecraft.getInstance();
+            Vec3 eye = new Vec3(x, y, z);
+            Frustum frustum = new Frustum(view, projection);
+            frustum.prepare(x, y, z);
+            draw(mc, eye, view, projection, frustum);
+        }
+        return true;
+    }
+
+    private static void draw(Minecraft mc, Vec3 eye, Matrix4f view, Matrix4f projection, Frustum frustum) {
+        RenderType.cutout().setupRenderState();
+        boolean pack = PackDraws.on();
+        if (!pack) {
+            RenderSystem.setShaderTexture(2, table);
+            RenderSystem.activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE2);
+            RenderSystem.bindTexture(table);
+            RenderSystem.texParameter(3553, 10241, 9728);
+            RenderSystem.texParameter(3553, 10240, 9728);
+            RenderSystem.activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+        }
+        ShaderInstance shader = RenderSystem.getShader();
+        shader.setDefaultUniforms(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, view, projection, mc.getWindow());
+        if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(0f, 0f, 0f);
+        shader.apply();
+        city.bind();
+        float t = seconds(partial());
+        float ox = (float) (city.corner.getX() - eye.x), oy = (float) -eye.y, oz = (float) (city.corner.getZ() - eye.z);
+        float held = aloft ? since / 20f : Math.max(t + 0.2f, comes(mc.player) + LabyrinthEnd.LIFT_AFTER / 20f);
+        Matrix4f move = new Matrix4f(), model = new Matrix4f();
+        org.joml.Vector3f c = new org.joml.Vector3f();
+        int drawn = 0;
+        for (FallCity.Piece p : city.pieces) {
+            if (!FallMotion.place(p, t, (float) mc.player.getX() - city.corner.getX(), (float) mc.player.getZ() - city.corner.getZ(), held, move)) continue;
+            move.transformPosition(p.x, p.y, p.z, c);
+            double wx = city.corner.getX() + c.x, wy = c.y, wz = city.corner.getZ() + c.z;
+            if (!frustum.isVisible(new AABB(wx - p.reach, wy - p.reach, wz - p.reach, wx + p.reach, wy + p.reach, wz + p.reach))) continue;
+            // turned about its middle, which the shader is told of beside it: the haze is reckoned from there
+            float mx = c.x + ox, my = c.y + oy, mz = c.z + oz;
+            model.set(view).translate(mx, my, mz);
+            move.setTranslation(0, 0, 0);
+            model.mul(move).translate(-mx, -my, -mz);
+            if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(mx, my, mz);
+            if (shader.MODEL_VIEW_MATRIX != null) shader.MODEL_VIEW_MATRIX.set(model);
+            if (pack) shader.apply();
+            else {
+                shader.CHUNK_OFFSET.upload();
+                shader.MODEL_VIEW_MATRIX.upload();
+            }
+            city.draw(p);
+            drawn++;
+        }
+        lastDrawn = drawn;
+        if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(0f, 0f, 0f);
+        shader.clear();
+        FallCity.unbind();
+        RenderType.cutout().clearRenderState();
+        if (!pack) mc.gameRenderer.lightTexture().turnOnLightLayer();
+        mc.gameRenderer.lightTexture().turnOffLightLayer();
+    }
+
+    private static int lastDrawn;
+
+    /** For the harness. */
+    public static String debugState() {
+        return now == null ? "none" : "t " + age + " ready " + hides() + " pieces " + (city == null ? 0 : city.pieces.size()) + " drawn " + lastDrawn + " faces " + (city == null ? 0 : city.faces());
+    }
+
+    private static void stage(RenderLevelStageEvent e) {
+        if (!running() || PackDraws.shadow()) return;
+        float t = seconds(e.getPartialTick().getGameTimeDeltaPartialTick(false));
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY && hides()) FallSky.dome(e, t, eyeHigh(e.getCamera()));
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+            FallSky.tear(e, now, t);
+            if (dust != null && hides()) dust.draw(e, t);
+        }
+    }
+
+    private static float eyeHigh(Camera c) {
+        return (float) c.getPosition().y;
+    }
+
+    /** How much the ground heaves under somebody who stands on it, for her eyes and for all others' bodies. */
+    public static float heave(LivingEntity who, float partial) {
+        if (!hides() || who instanceof Player p && LabyrinthEnd.aloft(p) || who instanceof LabyrinthDragonEntity d && !d.onGround()) return 0;
+        float away = (float) Math.hypot(who.getX() - now.corner().getX() - now.face().x(), who.getZ() - now.corner().getZ() - now.face().z());
+        return FallMotion.heave(seconds(partial), FallMotion.comes(away), 1);
+    }
+
+    private static LivingEntity lifted;
+
+    private static void living(RenderLivingEvent.Pre<?, ?> e) {
+        if (!running()) return;
+        LivingEntity who = e.getEntity();
+        // he has come to her, and nobody else sees her there
+        if (age >= LabyrinthEnd.DROP - 10 && who instanceof Player && who.getUUID().equals(now.chosen()) && who != Minecraft.getInstance().player) {
+            e.setCanceled(true);
+            return;
+        }
+        float h = heave(who, e.getPartialTick());
+        if (h == 0) return;
+        PoseStack ps = e.getPoseStack();
+        ps.pushPose();
+        ps.translate(0, h, 0);
+        lifted = who;
+    }
+
+    /** Hanging in the air with nothing to hold on to: arms out from the sides, legs trailing, everything a little after the body. */
+    public static void pose(LivingEntity who, HumanoidModel<?> m) {
+        if (now == null || !(who instanceof Player p) || !LabyrinthEnd.aloft(p)) return;
+        float t = (who.tickCount + partial()) / 20f + who.getId() * 1.7f, up = Mth.clamp((float) who.getDeltaMovement().y, -0.3f, 1.4f);
+        m.rightArm.xRot = 0.15f + 0.45f * up + 0.10f * Mth.sin(t * 0.9f);
+        m.leftArm.xRot = 0.10f + 0.45f * up + 0.10f * Mth.sin(t * 0.8f + 1.3f);
+        m.rightArm.zRot = 0.75f - 0.35f * up + 0.12f * Mth.sin(t * 0.7f + 0.5f);
+        m.leftArm.zRot = -0.75f + 0.35f * up - 0.12f * Mth.sin(t * 0.75f);
+        m.rightArm.yRot = m.leftArm.yRot = 0;
+        m.rightLeg.xRot = 0.22f + 0.12f * Mth.sin(t * 0.6f + 0.8f);
+        m.leftLeg.xRot = -0.10f + 0.12f * Mth.sin(t * 0.65f + 2.4f);
+        m.rightLeg.zRot = 0.07f;
+        m.leftLeg.zRot = -0.07f;
+    }
+
+    private static void veil(GuiGraphics g, DeltaTracker delta) {
+        if (white > 0.003f) g.fill(0, 0, g.guiWidth(), g.guiHeight(), Math.round(white * 255) << 24 | 0xFFF8E6);
+    }
+
+    static void sound(SoundEvent s, Vec3 at, float volume, float pitch) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null) mc.level.playLocalSound(at.x, at.y, at.z, s, net.minecraft.sounds.SoundSource.BLOCKS, volume, pitch, false);
+    }
+}

@@ -28,7 +28,7 @@ import java.util.zip.GZIPOutputStream;
 final class PlanFile {
     private PlanFile() {}
 
-    private static final int FORM = 1;
+    private static final int FORM = 2;
 
     static void write(LabyrinthPlan plan, Path to) throws IOException {
         Files.createDirectories(to.getParent());

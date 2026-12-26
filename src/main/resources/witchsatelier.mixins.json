@@ -17,7 +17,8 @@
     "TrackedEntityMixin",
     "GameTestServerMixin",
     "LabyrinthWeatherMixin",
-    "LabyrinthWakeMixin"
+    "LabyrinthWakeMixin",
+    "PlayerAloftMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -44,6 +45,7 @@
     "client.IrisSettingsMixin",
     "client.HandLightMixin",
     "client.AttackStrengthAccess",
-    "client.LastHeldAccess"
+    "client.LastHeldAccess",
+    "client.BlockEntityFallMixin"
   ]
 }

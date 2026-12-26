@@ -53,6 +53,10 @@ public abstract class CameraMixin {
             setPosition(RiteScene.cameraAt());
             return;
         }
+        if (!detached && entity instanceof net.minecraft.world.entity.LivingEntity who) {
+            float heave = com.fimkov.witchsatelier.client.fx.LabyrinthFall.heave(who, partial);
+            if (heave != 0) setPosition(getPosition().add(0, heave, 0));
+        }
         StrangerShow.Look look = StrangerShow.camera(entity, getPosition(), getYRot(), getXRot(), partial);
         if (look != null) setRotation(look.yaw(), look.pitch());
     }

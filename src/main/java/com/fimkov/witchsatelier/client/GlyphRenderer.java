@@ -28,6 +28,7 @@ public final class GlyphRenderer {
     private GlyphRenderer() {}
 
     static void onRenderLevel(RenderLevelStageEvent e) {
+        if (com.fimkov.witchsatelier.client.fx.LabyrinthFall.hides()) return;
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
         partial = pt;

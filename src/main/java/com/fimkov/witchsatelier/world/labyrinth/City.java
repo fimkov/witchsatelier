@@ -56,6 +56,10 @@ final class City {
     }
     private final List<Pillar> pillars = new ArrayList<>();
 
+    List<LabyrinthPlan.Post> posts() {
+        return pillars.stream().map(p -> new LabyrinthPlan.Post((float) p.x, (float) p.z, p.from, (float) p.leanX, (float) p.leanZ, (float) p.r, p.square ? 1 : 0)).toList();
+    }
+
     City(Random rnd) {
         this.rnd = rnd;
         this.map = new CityMap(rnd);

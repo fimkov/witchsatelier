@@ -55,19 +55,19 @@ import java.util.UUID;
 public final class LabyrinthWayGameTests {
     private LabyrinthWayGameTests() {}
 
-    private static final String TOWN = "dragon_town", BATCH = "labyrinth_way";
+    static final String TOWN = "dragon_town", BATCH = "labyrinth_way";
 
     // ------------------------------------------------------------------------------------------------ set up
 
-    private static MinecraftServer server(GameTestHelper h) {
+    static MinecraftServer server(GameTestHelper h) {
         return h.getLevel().getServer();
     }
 
-    private static LabyrinthLives lives(GameTestHelper h) {
+    static LabyrinthLives lives(GameTestHelper h) {
         return LabyrinthLives.of(server(h));
     }
 
-    private static ServerLevel lab(GameTestHelper h) {
+    static ServerLevel lab(GameTestHelper h) {
         return LabyrinthLives.labyrinth(server(h));
     }
 
@@ -95,7 +95,7 @@ public final class LabyrinthWayGameTests {
         return out;
     }
 
-    private static ServerPlayer join(MinecraftServer server, ServerLevel level, UUID id) {
+    static ServerPlayer join(MinecraftServer server, ServerLevel level, UUID id) {
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(id, "way-" + id.toString().substring(0, 6)), false);
         ServerPlayer p = new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
         Connection c = new Connection(PacketFlow.SERVERBOUND);
@@ -104,7 +104,7 @@ public final class LabyrinthWayGameTests {
         return p;
     }
 
-    private static ServerPlayer player(GameTestHelper h, Vec3 at) {
+    static ServerPlayer player(GameTestHelper h, Vec3 at) {
         ServerPlayer p = join(server(h), h.getLevel(), UUID.randomUUID());
         p.setGameMode(GameType.SURVIVAL);
         p.setInvulnerable(true);
@@ -112,19 +112,19 @@ public final class LabyrinthWayGameTests {
         return p;
     }
 
-    private static void out(GameTestHelper h, ServerPlayer... who) {
+    static void out(GameTestHelper h, ServerPlayer... who) {
         for (ServerPlayer p : who) {
             ServerPlayer now = server(h).getPlayerList().getPlayer(p.getUUID());
             if (now != null) server(h).getPlayerList().remove(now);
         }
     }
 
-    private static ServerPlayer now(GameTestHelper h, ServerPlayer p) {
+    static ServerPlayer now(GameTestHelper h, ServerPlayer p) {
         return server(h).getPlayerList().getPlayer(p.getUUID());
     }
 
     /** A wall with an open passage in it and those people a step before it. */
-    private static final class Visit {
+    static final class Visit {
         final GameTestHelper h;
         final ArchWall wall;
         final LabyrinthLives.Ready ready;
@@ -175,7 +175,7 @@ public final class LabyrinthWayGameTests {
         for (Passages.Passage one : Passages.in(p.serverLevel())) if (one.wall.equals(wall)) Passages.push(p, one.id);
     }
 
-    private static boolean inside(ServerPlayer p) {
+    static boolean inside(ServerPlayer p) {
         return p != null && p.level().dimension() == LabyrinthDragonEntity.LABYRINTH;
     }
 

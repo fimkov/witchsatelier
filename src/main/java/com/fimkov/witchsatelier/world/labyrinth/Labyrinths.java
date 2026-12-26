@@ -71,6 +71,8 @@ public final class Labyrinths {
         bus.addListener(Labyrinths::onPlayerTick);
         bus.addListener(LabyrinthCommand::register);
         LabyrinthLives.register(bus);
+        LabyrinthEnd.register(bus);
+        Faint.register(bus);
         bus.addListener((LevelEvent.Load e) -> {
             if (e.getLevel() instanceof ServerLevel l && l.dimension() == LabyrinthDragonEntity.LABYRINTH && l.getChunkSource().getGenerator() instanceof LabyrinthGenerator g)
                 g.keepIn(l.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve("witchsatelier_labyrinths"));

@@ -80,16 +80,29 @@ public class InkPenItem extends Item {
         return pen;
     }
 
+    /** The ink in the vial that caps it: conjuring ink, unless something was done to it since. */
+    public static InkType attached(ItemStack pen) {
+        LoadedInk l = InkwellItem.contents(pen);
+        return l == null ? InkType.CONJURING : l.type();
+    }
+
+    /** Changes the ink in the vial that caps it. */
+    public static void attach(ItemStack pen, InkType ink) {
+        InkwellItem.setContents(pen, new LoadedInk(ink, ModItems.INK_VIAL.get().capacity()));
+    }
+
     /**
      * Pulls the vial off: the pen is left plain in the hand, and the vial, a tiny full inkwell, goes to the other hand if
      * it is free (so the pen draws at once), else into the inventory, else to the ground. A soft cork pop.
      */
     public static void detach(Player player, ItemStack pen) {
         if (!inkAttached(pen)) return;
+        InkType kind = attached(pen);
         pen.remove(ModComponents.INK_ATTACHED.get());
+        InkwellItem.setContents(pen, null);
         // the pen stays the one it was under the ball, not a common feather pen
         if (!pen.has(ModComponents.PEN_LOOK.get())) pen.set(ModComponents.PEN_LOOK.get(), PenLook.STRANGERS);
-        ItemStack ink = ModItems.INK_VIAL.get().full(InkType.CONJURING);
+        ItemStack ink = ModItems.INK_VIAL.get().full(kind);
         InteractionHand other = player.getMainHandItem() == pen ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         if (player.getItemInHand(other).isEmpty()) player.setItemInHand(other, ink);
         else if (!player.getInventory().add(ink)) player.drop(ink, false);

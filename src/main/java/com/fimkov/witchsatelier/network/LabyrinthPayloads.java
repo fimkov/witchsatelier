@@ -1,7 +1,10 @@
 package com.fimkov.witchsatelier.network;
 
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.fimkov.witchsatelier.world.labyrinth.Passages;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -11,6 +14,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /** The way into the labyrinth and out of it ({@link Passages}), as the clients are told of it. */
@@ -20,7 +24,9 @@ public final class LabyrinthPayloads {
     /** Set by the client. */
     public static Consumer<Arch> arch = p -> {};
     public static Consumer<Gates> gates = p -> {};
-    public static Runnable veil = () -> {};
+    public static Runnable veil = () -> {}, over = () -> {};
+    public static Consumer<Fall> fall = p -> {};
+    public static Consumer<Lies> lies = p -> {};
 
     /**
      * A passage on a wall: the middle of its sill, the way the wall faces, how many ticks ago it began to be drawn, in how many
@@ -76,7 +82,87 @@ public final class LabyrinthPayloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** The labyrinth of that corner comes down, since so many ticks; whom he will come to, or null; and what stands in it to fall. */
+    public record Fall(BlockPos corner, int age, UUID chosen, LabyrinthPlan.Face face, List<LabyrinthPlan.Box> boxes, List<LabyrinthPlan.Post> posts) implements CustomPacketPayload {
+        public static final Type<Fall> TYPE = Payloads.typeOf("labyrinth_fall");
+        public static final StreamCodec<ByteBuf, Fall> CODEC = StreamCodec.of((buf, f) -> {
+            buf.writeLong(f.corner.asLong());
+            buf.writeInt(f.age);
+            uuid(buf, f.chosen);
+            for (int k : new int[]{f.face.x(), f.face.y(), f.face.z(), f.face.side(), f.face.wide(), f.face.high()}) buf.writeShort(k);
+            buf.writeShort(f.boxes.size());
+            for (LabyrinthPlan.Box b : f.boxes) for (int k : new int[]{b.x0(), b.z0(), b.x1(), b.z1(), b.floor(), b.roof(), b.tower()}) buf.writeShort(k);
+            buf.writeShort(f.posts.size());
+            for (LabyrinthPlan.Post p : f.posts) {
+                for (float k : new float[]{p.x(), p.z(), p.leanX(), p.leanZ(), p.thick()}) buf.writeFloat(k);
+                buf.writeShort(p.from());
+                buf.writeShort(p.square());
+            }
+        }, buf -> {
+            BlockPos corner = BlockPos.of(buf.readLong());
+            int age = buf.readInt();
+            UUID chosen = uuid(buf);
+            LabyrinthPlan.Face face = new LabyrinthPlan.Face(buf.readShort(), buf.readShort(), buf.readShort(), buf.readShort(), buf.readShort(), buf.readShort());
+            List<LabyrinthPlan.Box> boxes = new ArrayList<>();
+            for (int n = buf.readUnsignedShort(); n > 0; n--) boxes.add(new LabyrinthPlan.Box(buf.readShort(), buf.readShort(), buf.readShort(), buf.readShort(), buf.readShort(), buf.readShort(), buf.readShort()));
+            List<LabyrinthPlan.Post> posts = new ArrayList<>();
+            for (int n = buf.readUnsignedShort(); n > 0; n--) {
+                float x = buf.readFloat(), z = buf.readFloat(), leanX = buf.readFloat(), leanZ = buf.readFloat(), thick = buf.readFloat();
+                posts.add(new LabyrinthPlan.Post(x, z, buf.readShort(), leanX, leanZ, thick, buf.readShort()));
+            }
+            return new Fall(corner, age, chosen, face, boxes, posts);
+        });
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    private static void uuid(ByteBuf buf, UUID id) {
+        buf.writeLong(id == null ? 0 : id.getMostSignificantBits());
+        buf.writeLong(id == null ? 0 : id.getLeastSignificantBits());
+    }
+
+    private static UUID uuid(ByteBuf buf) {
+        long a = buf.readLong(), b = buf.readLong();
+        return a == 0 && b == 0 ? null : new UUID(a, b);
+    }
+
+    /** What was drawn of the end is over: she is on her way home. */
+    public record Over() implements CustomPacketPayload {
+        public static final Type<Over> TYPE = Payloads.typeOf("labyrinth_over");
+        public static final StreamCodec<ByteBuf, Over> CODEC = StreamCodec.unit(new Over());
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** She to whom he came has seen enough of it. */
+    public record Hurry() implements CustomPacketPayload {
+        public static final Type<Hurry> TYPE = Payloads.typeOf("labyrinth_hurry");
+        public static final StreamCodec<ByteBuf, Hurry> CODEC = StreamCodec.unit(new Hurry());
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** Somebody lies senseless, for so many ticks, or gets up since so many (below 0: not yet). Both below 0: she no longer does. */
+    public record Lies(UUID who, int age, int woke) implements CustomPacketPayload {
+        public static final Type<Lies> TYPE = Payloads.typeOf("labyrinth_lies");
+        public static final StreamCodec<ByteBuf, Lies> CODEC = StreamCodec.of((buf, f) -> {
+            uuid(buf, f.who);
+            buf.writeInt(f.age);
+            buf.writeInt(f.woke);
+        }, buf -> new Lies(uuid(buf), buf.readInt(), buf.readInt()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     static void register(PayloadRegistrar r) {
+        r.playToClient(Fall.TYPE, Fall.CODEC, (p, ctx) -> fall.accept(p));
+        r.playToClient(Over.TYPE, Over.CODEC, (p, ctx) -> over.run());
+        r.playToClient(Lies.TYPE, Lies.CODEC, (p, ctx) -> lies.accept(p));
+        r.playToServer(Hurry.TYPE, Hurry.CODEC, (p, ctx) -> { if (ctx.player() instanceof ServerPlayer sp) LabyrinthEnd.hurry(sp); });
         r.playToClient(Arch.TYPE, Arch.CODEC, (p, ctx) -> arch.accept(p));
         r.playToClient(Veil.TYPE, Veil.CODEC, (p, ctx) -> veil.run());
         r.playToClient(Gates.TYPE, Gates.CODEC, (p, ctx) -> gates.accept(p));

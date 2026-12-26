@@ -1,0 +1,200 @@
+package com.fimkov.witchsatelier.client.fx;
+
+import com.fimkov.witchsatelier.glyph.ink.InkType;
+import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
+import com.fimkov.witchsatelier.network.LabyrinthPayloads;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthLives;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix4f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** What is behind the falling city: a sky of white gold, clouds in it, and a deep of the same light below; and before it, the spell tearing. */
+final class FallSky {
+    private FallSky() {}
+
+    private static final ResourceLocation CLOUD = ResourceLocation.fromNamespaceAndPath(com.fimkov.witchsatelier.WitchsAtelier.MODID, "textures/fx/lift_cloud.png");
+    /** From straight below to straight above: height as the sine, and the colour there. */
+    private static final float[][] DOME = {
+            {-1, 0.93f, 0.66f, 0.36f}, {-0.6f, 0.96f, 0.76f, 0.48f}, {-0.25f, 0.985f, 0.88f, 0.66f}, {0, 0.99f, 0.93f, 0.78f},
+            {0.22f, 0.98f, 0.95f, 0.86f}, {0.55f, 0.99f, 0.98f, 0.93f}, {1, 1, 1, 0.985f}};
+    /** The same where the far things of the city go. */
+    static final float[] HAZE = {0.985f, 0.915f, 0.755f};
+
+    static void dome(RenderLevelStageEvent e, float t, float high) {
+        Matrix4f m = e.getModelViewMatrix();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableCull();
+        RenderSystem.disableBlend();
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        int n = 24;
+        float r = 120;
+        for (int k = 0; k + 1 < DOME.length; k++) for (int i = 0; i < n; i++) {
+            float a0 = i * Mth.TWO_PI / n, a1 = (i + 1) * Mth.TWO_PI / n;
+            corner(b, m, DOME[k], a0, r);
+            corner(b, m, DOME[k], a1, r);
+            corner(b, m, DOME[k + 1], a1, r);
+            corner(b, m, DOME[k + 1], a0, r);
+        }
+        BufferUploader.drawWithShader(b.buildOrThrow());
+        clouds(m, t, high);
+        RenderSystem.enableCull();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableBlend();
+        RenderSystem.defaultBlendFunc();
+    }
+
+    private static void corner(BufferBuilder b, Matrix4f m, float[] d, float a, float r) {
+        float flat = Mth.sqrt(Math.max(0, 1 - d[0] * d[0]));
+        b.addVertex(m, Mth.cos(a) * flat * r, d[0] * r, Mth.sin(a) * flat * r).setColor(d[1], d[2], d[3], 1);
+    }
+
+    /** Banks of cloud far out all round, one behind the other, that come up over the edge of the city as she rises. */
+    private static void clouds(Matrix4f m, float t, float high) {
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderTexture(0, CLOUD);
+        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        RandomSource rnd = RandomSource.create(77);
+        for (int ring = 0; ring < 4; ring++) {
+            int n = 26 - ring * 3;
+            float far = 520 - ring * 85, level = 118 - ring * 14;
+            for (int i = 0; i < n; i++) {
+                float a = (i + rnd.nextFloat()) / n * Mth.TWO_PI + t * 0.0035f * (1 + ring * 0.4f), size = (70 + 60 * rnd.nextFloat()) * (1 - ring * 0.08f), y = level + 26 * (rnd.nextFloat() - 0.5f) - high;
+                Vec3 at = new Vec3(Mth.cos(a) * far, y, Mth.sin(a) * far), side = new Vec3(-Mth.sin(a), 0, Mth.cos(a)), up = at.cross(side).normalize();
+                if (up.y < 0) up = up.scale(-1);
+                float lit = 0.92f + 0.08f * rnd.nextFloat(), alpha = 0.30f + 0.12f * ring;
+                float warm = 0.80f - ring * 0.05f + 0.1f * rnd.nextFloat();
+                quad(b, m, at, side.scale(size * 1.6), up.scale(size * 0.62), lit, lit * 0.95f, lit * warm, alpha);
+            }
+        }
+        BufferUploader.drawWithShader(b.buildOrThrow());
+    }
+
+    static void quad(BufferBuilder b, Matrix4f m, Vec3 at, Vec3 side, Vec3 up, float red, float green, float blue, float alpha) {
+        for (int c = 0; c < 4; c++) {
+            float u = c == 0 || c == 3 ? -1 : 1, v = c < 2 ? -1 : 1;
+            b.addVertex(m, (float) (at.x + side.x * u + up.x * v), (float) (at.y + side.y * u + up.y * v), (float) (at.z + side.z * u + up.z * v))
+                    .setUv(u * 0.5f + 0.5f, 0.5f - v * 0.5f).setColor(Mth.clamp(red, 0, 1), Mth.clamp(green, 0, 1), Mth.clamp(blue, 0, 1), Mth.clamp(alpha, 0, 1));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the spell
+
+    private static List<float[]> strokes;
+    private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
+
+    /** Its lines blaze up, a rent goes through them from top to bottom, and they come off the wall in threads and go out one after the other. */
+    static void tear(RenderLevelStageEvent e, LabyrinthPayloads.Fall f, float t) {
+        float torn = LabyrinthEnd.TORN / 20f;
+        if (t > 5) return;
+        if (strokes == null) {
+            strokes = new ArrayList<>();
+            double most = 0;
+            for (var s : GlyphLibrary.draw(LabyrinthLives.SPELL, RandomSource.create(5), false, InkType.LASTING).strokes()) {
+                strokes.add(s.pts());
+                for (int i = 0; i + 1 < s.pts().length; i += 2) most = Math.max(most, Math.hypot(s.pts()[i], s.pts()[i + 1]));
+            }
+            for (float[] s : strokes) for (int i = 0; i < s.length; i++) s[i] *= (float) (LabyrinthLives.SPELL_RADIUS / most);
+        }
+        Vec3 eye = e.getCamera().getPosition();
+        int side = f.face().side();
+        Vec3 out = new Vec3(DX[side], 0, DZ[side]), along = new Vec3(-DZ[side], 0, DX[side]);
+        Vec3 mid = Vec3.atCenterOf(f.corner().offset(f.face().x(), f.face().y(), f.face().z())).add(out.scale(0.53)).subtract(eye);
+        if (mid.lengthSqr() > 260 * 260) return;
+        BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        Matrix4f m = e.getModelViewMatrix();
+        float blaze = LabyrinthFall.up(t, 0, 0.35f);
+        for (int s = 0; s < strokes.size(); s++) {
+            float[] p = strokes.get(s);
+            Vec3 was = null;
+            float wasA = 0;
+            for (int i = 0; i + 1 < p.length; i += 2) {
+                float u = p[i], v = p[i + 1], rent = rent(v), off = u - rent;
+                // it comes off beginning at the rent
+                float free = Math.max(0, t - torn - Math.abs(off) * 0.055f - 0.03f * (s % 5)), soft = free * free / (0.5f + free);
+                float gone = 1 - LabyrinthFall.up(free, 0.5f, 1.9f);
+                float wave = Mth.sin(i * 0.35f + s + t * 2.2f);
+                Vec3 at = mid.add(along.scale(u + Math.signum(off) * (0.35f * LabyrinthFall.up(t, torn, torn + 0.25f) + soft * 1.1f) + wave * soft * 0.25f))
+                        .add(0, v - soft * 0.5f - soft * soft * 0.35f + wave * soft * 0.18f, 0).add(out.scale(soft * (1.6f + 0.5f * wave)));
+                float a = (0.55f + 0.45f * blaze) * gone;
+                if (was != null && Math.abs(off) > 0.05f && was.distanceToSqr(at) < 4) {
+                    line(b, m, was, at, 0.075f, wasA, a, 1f, 0.96f, 0.82f);
+                    line(b, m, was, at, 0.34f + 0.5f * blaze * gone, wasA * 0.32f, a * 0.32f, 1f, 0.80f, 0.46f);
+                }
+                was = at;
+                wasA = a;
+            }
+        }
+        // the rent itself, and the light that runs out of it down the wall
+        float crack = LabyrinthFall.up(t, torn - 0.25f, torn + 0.1f) * (1 - LabyrinthFall.up(t, torn + 0.5f, 2.0f));
+        if (crack > 0.01f) {
+            Vec3 was = null;
+            for (int i = 0; i <= 26; i++) {
+                float v = 6.3f - 12.6f * i / 26 * Math.min(1, LabyrinthFall.up(t, torn - 0.25f, torn + 0.05f) * 1.02f);
+                Vec3 at = mid.add(along.scale(rent(v))).add(0, v, 0).add(out.scale(0.03));
+                if (was != null) {
+                    line(b, m, was, at, 0.10f, crack, crack, 1, 0.98f, 0.9f);
+                    line(b, m, was, at, 1.5f, crack * 0.35f, crack * 0.35f, 1, 0.84f, 0.5f);
+                }
+                was = at;
+            }
+        }
+        for (int i = 0; i < 34; i++) {
+            float h = Mth.frac(i * 0.618f), g = Mth.frac(i * 0.377f + 0.2f), begins = torn + 0.05f + 0.35f * g, u = t - begins;
+            if (u <= 0) continue;
+            float x = (h - 0.5f) * 10.5f, top = 5.4f * (g * 2 - 1), run = 9 * u * u + 1.2f * u, tail = Math.min(run, 2.2f + 3 * u), a = 0.8f * (1 - LabyrinthFall.up(u, 0.35f, 1.35f));
+            if (a < 0.01f) continue;
+            Vec3 from = mid.add(along.scale(x)).add(0, top - run + tail, 0).add(out.scale(0.04)), to = mid.add(along.scale(x + 0.1f * Mth.sin(i))).add(0, top - run, 0).add(out.scale(0.04));
+            line(b, m, from, to, 0.05f, 0, a, 1, 0.95f, 0.78f);
+            line(b, m, from, to, 0.28f, 0, a * 0.3f, 1, 0.8f, 0.45f);
+        }
+        MeshData mesh = b.build();
+        if (mesh == null) return;
+        FxGlState.depthTested(false);
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        BufferUploader.drawWithShader(mesh);
+        FxGlState.settle();
+    }
+
+    private static float rent(float v) {
+        return 0.9f * Mth.sin(v * 0.55f + 0.4f) + 0.35f * (Math.abs(Mth.frac(v * 0.37f) - 0.5f) * 2 - 0.5f) + v * 0.12f;
+    }
+
+    /** A line turned to the eye that fades to both sides. */
+    static void line(BufferBuilder b, Matrix4f m, Vec3 p, Vec3 q, float wide, float a, float c, float red, float green, float blue) {
+        Vec3 side = q.subtract(p).cross(p);
+        if (side.lengthSqr() < 1e-9) return;
+        side = side.normalize().scale(wide);
+        for (int k = -1; k <= 1; k += 2) {
+            b.addVertex(m, (float) p.x, (float) p.y, (float) p.z).setColor(red, green, blue, Mth.clamp(a, 0, 1));
+            b.addVertex(m, (float) q.x, (float) q.y, (float) q.z).setColor(red, green, blue, Mth.clamp(c, 0, 1));
+            b.addVertex(m, (float) (q.x + side.x * k), (float) (q.y + side.y * k), (float) (q.z + side.z * k)).setColor(red, green, blue, 0);
+            b.addVertex(m, (float) (p.x + side.x * k), (float) (p.y + side.y * k), (float) (p.z + side.z * k)).setColor(red, green, blue, 0);
+        }
+    }
+}
