@@ -852,6 +852,53 @@ public final class WindowwayNetworkTests {
                 .thenSucceed();
     }
 
+    /** The labyrinth is a trap: no window leads into it or out of it, but two within it do lead to each other. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "ww_labyrinth")
+    public static void noWindowLeadsOutOfTheLabyrinth(GameTestHelper h) {
+        room(h);
+        fresh(h, "LEVITATION*2");
+        ServerLevel level = h.getLevel(), lab = level.getServer().getLevel(com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.LABYRINTH);
+        ServerPlayer owner = witch(h), traveller = witch(h);
+        BlockPos o = new BlockPos(100, 60, 100), farBlock = o.offset(9, 2, 5);
+        int cx = farBlock.getX() >> 4, cz = farBlock.getZ() >> 4;
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) lab.setChunkForced(cx + dx, cz + dz, true);
+        List<InkStroke> a = new ArrayList<>(), b = new ArrayList<>();
+        SurfacePlane farPlane = SurfacePlane.of(farBlock, Direction.WEST);
+        Vec3 farCenter = Vec3.atCenterOf(farBlock).add(-0.5, 0, 0);
+        java.util.function.Supplier<ActiveSpell> there = () -> GlyphService.activeSpells(lab).stream().filter(x -> farPlane.equals(x.plane)).findFirst().orElse(null);
+        h.startSequence()
+                .thenWaitUntil(() -> { if (!lab.shouldTickBlocksAt(farBlock)) h.fail("the city should be loaded"); })
+                .thenExecute(() -> {
+                    for (int x = 3; x <= 10; x++) for (int y = 0; y <= 5; y++) for (int z = 1; z <= 9; z++)
+                        lab.setBlockAndUpdate(o.offset(x, y, z), y == 0 || x >= 9 ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+                    a.addAll(GlyphService.inscribe(lab, farPlane, sketch(farPlane.toUV(farCenter), 2.0, 1.1, 0.4, LIFTS).strokes, InkType.CONJURING, owner));
+                })
+                .thenWaitUntil(() -> { if (there.get() == null || WindowwayService.stationOf(lab, there.get()) == null) h.fail("the Sill in the labyrinth should open"); })
+                .thenExecute(() -> {
+                    WindowwayService.discover(level.getServer(), traveller.getUUID(), WindowwayService.stationOf(lab, there.get()).wid());
+                    b.addAll(window(h, WEST, traveller, LIFTS));
+                })
+                .thenExecuteAfter(WindowwayService.SETTLE_TICKS + 2, () -> {
+                    stepInto(h, traveller, WEST);
+                    if (traveller.level() != level) h.fail("a window led into the labyrinth");
+                    var sill = WindowwayService.dest(level.getServer(), WindowwayService.stationOf(lab, there.get()).frameId());
+                    var home = WindowwayService.dest(level.getServer(), station(h, WEST).frameId());
+                    if (WindowwayService.valid(sill, null, level)) h.fail("the labyrinth takes someone in through a window");
+                    if (home == null || WindowwayService.valid(home, null, lab)) h.fail("a window leads out of the labyrinth");
+                    if (!WindowwayService.valid(sill, null, lab)) h.fail("within the labyrinth windows should open");
+                    Vec3 cell = farCenter, other = farCenter.add(100000, 0, 0);
+                    if (com.fimkov.witchsatelier.world.labyrinth.Labyrinths.sealed(lab, cell, lab, cell.add(5, 0, 5))
+                            || !com.fimkov.witchsatelier.world.labyrinth.Labyrinths.sealed(lab, cell, lab, other)) h.fail("one labyrinth should be closed to another, and open within");
+                })
+                .thenExecute(() -> {
+                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) lab.setChunkForced(cx + dx, cz + dz, false);
+                    GlyphService.eraseStrokes(lab, a.stream().map(InkStroke::id).toList());
+                    wipe(h, b);
+                    leave(h, owner, traveller);
+                })
+                .thenSucceed();
+    }
+
     /**
      * Through a window whose far side is in the Nether a witch breaks and places on the far side as she would in her
      * own world, with the payloads her client sends for a far side it has only as a snapshot: a block takes as long to
