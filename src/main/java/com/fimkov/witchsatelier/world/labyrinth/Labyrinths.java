@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -19,6 +20,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
@@ -127,6 +130,19 @@ public final class Labyrinths {
     /** Gives a dragon that city to guard: its bed in the great court, all of the city for its ground, and rounds along every wide street. */
     public static void settle(LabyrinthDragonEntity dragon, LabyrinthPlan plan, Cell cell) {
         dragon.guard(cell.pos(plan.bed), LabyrinthPlan.SIZE, plan.rounds.stream().map(cell::pos).toList());
+        spare(dragon, plan, cell);
+    }
+
+    /** Where people come into the city, wake, leave it and find food it breaks nothing, nor does it bring down the spell's tower of itself. */
+    public static void spare(LabyrinthDragonEntity dragon, LabyrinthPlan plan, Cell cell) {
+        List<AABB> out = new ArrayList<>();
+        for (var s : plan.arrivals) out.add(new AABB(cell.pos(s)).inflate(4, 5, 4));
+        for (var s : plan.respawns) out.add(new AABB(cell.pos(s)).inflate(4, 5, 4));
+        for (var g : plan.gates) out.add(new AABB(cell.corner().offset(g.x(), g.y(), g.z())).inflate(6, 8, 6));
+        for (var f : plan.food) out.add(new AABB(cell.pos(f.at())).inflate(2, 3, 2));
+        BlockPos c = cell.corner();
+        int[] t = plan.tower;
+        dragon.spare(out, new AABB(c.getX() + t[0] - 1, -512, c.getZ() + t[1] - 1, c.getX() + t[2] + 2, 1024, c.getZ() + t[3] + 2));
     }
 
     // ------------------------------------------------------------------------------------------------ the light, for the clients

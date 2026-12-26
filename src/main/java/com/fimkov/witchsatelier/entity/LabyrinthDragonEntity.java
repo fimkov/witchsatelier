@@ -32,6 +32,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -75,7 +76,9 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         /** Low on its legs with wings raised, then two heavy beats: about to fly. */
         RISE(36, 0),
         /** Borne by its wings; and shooting down at someone with these half shut. */
-        FLY(0, 0), DIVE(0, 0);
+        FLY(0, 0), DIVE(0, 0),
+        /** Head down and a shoulder turned to a wall; and through it, for as long as that takes. {@link #left()}: which shoulder. */
+        BRACE(20, 0), BARGE(0, 0);
 
         /** Length in ticks, 0 for one that lasts; and the tick its blow falls. */
         public final int ticks, hit;
@@ -245,6 +248,27 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     public void guard(BlockPos at, int range, List<BlockPos> rounds) {
         guard(at, range);
         this.rounds = rounds.stream().map(Vec3::atBottomCenterOf).toList();
+    }
+
+    /** Of its city: what no blow of it brings down, that nobody is cut off from the way on; and the spell's tower, which falls only to a blow meant for someone. */
+    private List<AABB> spared = List.of();
+    private AABB tower;
+
+    public void spare(List<AABB> places, AABB tower) {
+        spared = List.copyOf(places);
+        this.tower = tower;
+    }
+
+    /** Whether it has been told what to spare; it does not remember that itself. */
+    public boolean told() {
+        return tower != null;
+    }
+
+    boolean spares(BlockPos pos, boolean lured) {
+        double x = pos.getX() + 0.5, y = pos.getY() + 0.5, z = pos.getZ() + 0.5;
+        if (!lured && tower != null && tower.contains(x, y, z)) return true;
+        for (AABB a : spared) if (a.contains(x, y, z)) return true;
+        return false;
     }
 
     /** Where it passes on its rounds; empty when it only keeps about its guard point. */

@@ -84,6 +84,23 @@ public final class DragonProbe {
         d.mind.way.wings.tire(ticks);
     }
 
+    public static boolean leap(LabyrinthDragonEntity d, Vec3 to) {
+        return d.mind.way.pounce(to, null);
+    }
+
+    /** Whether it sets itself to go through to there now; whether it is at that; what the last one broke, and the most in one tick. */
+    public static boolean barge(LabyrinthDragonEntity d, Vec3 to) {
+        return d.mind.way.barge.begin(to);
+    }
+
+    public static boolean barging(LabyrinthDragonEntity d) {
+        return d.mind.way.barge.active();
+    }
+
+    public static int[] barged(LabyrinthDragonEntity d) {
+        return new int[]{d.mind.way.barge.broke, d.mind.way.barge.most};
+    }
+
     public static boolean stiff(LabyrinthDragonEntity d) {
         return d.stiff();
     }

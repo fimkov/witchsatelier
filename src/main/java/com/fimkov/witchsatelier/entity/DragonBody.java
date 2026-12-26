@@ -117,6 +117,7 @@ public final class DragonBody {
             case WAKE -> 1 - ease(done / 0.7f);
             case DIE -> ease(done / 0.6f);
             case CROUCH -> 0.4f * ease(done);
+            case BRACE, BARGE -> 0.3f * ease(t / 12);
             case RISE -> 0.35f * ease(t / 12) * (1 - ease((t - 14) / 12));
             case LAND -> 0.45f * (1 - ease(done));
             default -> 0;
@@ -161,8 +162,8 @@ public final class DragonBody {
             default -> {}
         }
         // asleep it lies curled, head by its flank
-        Vec3 lying = act == Act.DIE ? new Vec3(1.5, 1, 7.4) : act == Act.CROUCH || act == Act.LAND || act == Act.RISE ? new Vec3(0, 3.4, 7.6) : new Vec3(3.4, 1.1, 3.2);
-        head = head.lerp(lying, act == Act.CROUCH || act == Act.LAND || act == Act.RISE ? Math.min(1, down * 2) : down);
+        Vec3 lying = act == Act.DIE ? new Vec3(1.5, 1, 7.4) : act == Act.CROUCH || act == Act.LAND || act == Act.RISE || act == Act.BRACE || act == Act.BARGE ? new Vec3(0, 3.4, 7.6) : new Vec3(3.4, 1.1, 3.2);
+        head = head.lerp(lying, act == Act.CROUCH || act == Act.LAND || act == Act.RISE || act == Act.BRACE || act == Act.BARGE ? Math.min(1, down * 2) : down);
         Vec3 arch = new Vec3(0, 0.6 * (1 - down), 0);
         out[Part.HEAD.ordinal()] = head;
         out[Part.NECK_LOW.ordinal()] = from.lerp(head, 0.28).add(arch);
@@ -176,7 +177,7 @@ public final class DragonBody {
             double lag = Mth.wrapDegrees((tail == null ? yaw : tail[i]) - yaw), a = lag;
             // thrown, the whole tail swings from its root; asleep it lies round the body
             if (act == Act.TAIL) a = bend * (0.55 + 0.15 * i);
-            else if (down > 0 && act != Act.CROUCH && act != Act.LAND && act != Act.RISE) a = Mth.lerp(down, lag, act == Act.DIE ? -12 * i : -34 * (i + 1));
+            else if (down > 0 && act != Act.CROUCH && act != Act.LAND && act != Act.RISE && act != Act.BRACE && act != Act.BARGE) a = Mth.lerp(down, lag, act == Act.DIE ? -12 * i : -34 * (i + 1));
             // in the air it trails straight behind
             double y = act == Act.FLY || act == Act.DIVE ? 4.2 - 0.25 * i : Mth.lerp(low, 4.1 - 0.95 * i, 1.1), r = a * Mth.DEG_TO_RAD;
             Vec3 end = new Vec3(link.x + Math.sin(r) * LINK, y - 0.5, link.z - Math.cos(r) * LINK);

@@ -61,6 +61,9 @@ final class DragonSenses {
         int beyond, balked, vain;
         /** Where a perch of theirs would not give, or null. */
         Vec3 firm;
+        /** Where they were last heard, out of its sight. */
+        Vec3 heard;
+        long heardAt = -10000;
         /** Found dead. */
         boolean dead;
         private Vec3 before;
@@ -379,6 +382,10 @@ final class DragonSenses {
         if (maker != null) {
             Quarry q = quarries.get(maker.getUUID());
             if (q != null && q.seen) return;
+            if (q != null) {
+                q.heard = at;
+                q.heardAt = now();
+            }
         }
         RandomSource r = dragon.getRandom();
         double off = d * 0.1 * (1.2 - strong);

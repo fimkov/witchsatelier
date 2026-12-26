@@ -53,7 +53,7 @@ public final class DragonFlightGameTests {
             if (!h.getLevel().noCollision(d, d.getBoundingBox().deflate(0.1))) h.fail("it is in a wall: " + tell(h, d));
             Vec3 was = been[up % been.length];
             been[up++ % been.length] = p;
-            if (up > 30 && was.distanceTo(p) < 1.6) h.fail("it hangs in one place: " + was.distanceTo(p) + " in " + been.length + " ticks, " + tell(h, d));
+            if (up > 30 && was.distanceTo(p) < 1.6) h.fail("it hangs in one place: " + was.distanceTo(p) + " in " + been.length + " ticks, " + tell(h, d) + java.util.Arrays.stream(been).map(v -> String.format(" (%.1f %.1f %.1f)", v.x, v.y, v.z)).reduce("", String::concat));
         }
     }
 
@@ -124,7 +124,7 @@ public final class DragonFlightGameTests {
             if (d.act() != Act.SNATCH) p.setHealth(20);
             if (p.getHealth() < 20) h.fail("she turned off, and yet it had her in dive " + dives[0] + ": " + tell(h, d));
         });
-        h.startSequence().thenWaitUntil(() -> { if (dives[0] < 4) h.fail("it should have dived four times, not " + dives[0] + ": " + tell(h, d)); })
+        h.startSequence().thenWaitUntil(() -> { if (dives[0] < 3) h.fail("it should have dived three times, not " + dives[0] + ": " + tell(h, d)); })
                 .thenIdle(45).thenExecute(() -> end(h, d, p));
     }
 

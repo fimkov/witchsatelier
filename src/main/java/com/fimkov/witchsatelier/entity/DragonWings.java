@@ -261,11 +261,11 @@ final class DragonWings {
         if (!dragon.mind.sprung() || aloft > BREATH || !strong()) { comeDown(); return; }
         Vec3 to = q.at.subtract(p).multiply(1, 0, 1);
         double flat = to.length(), off = flat < 0.1 ? 0 : Math.acos(Mth.clamp(to.scale(1 / flat).dot(ahead()), -1, 1)) * Mth.RAD_TO_DEG;
-        if (out > 0 && (--out == 0 || flat > 27)) out = 0;
+        if (out > 0 && (--out == 0 || flat > 24)) out = 0;
         else if (out == 0 && flat < 13) out = 34;
         // from over them, as a hunter of the air does, unless it cannot get up there for long
         boolean over = p.y > q.at.y - 4 || aloft > 110;
-        if (now() >= diveAt && over && flat > 17 && flat < 40 && off < 42 && !dragon.mind.blows.striking() && stoop(q, p)) return;
+        if (now() >= diveAt && over && flat > 15 && flat < 40 && off < 50 && !dragon.mind.blows.striking() && stoop(q, p)) return;
         Vec3 goal;
         if (out > 0) goal = p.add(ahead().scale(26)).multiply(1, 0, 1).add(0, q.at.y + 7, 0);
         else {
@@ -304,10 +304,18 @@ final class DragonWings {
     }
 
     private void move(Vec3 by) {
+        // along the border of its ground, and never over it
+        Vec3 p = dragon.position();
+        if (dragon.within(p) && !dragon.within(p.add(by))) by = new Vec3(dragon.within(p.add(by.x, 0, 0)) ? by.x : 0, by.y, dragon.within(p.add(0, 0, by.z)) ? by.z : 0);
         dragon.setDeltaMovement(by);
         dragon.move(MoverType.SELF, by);
         dragon.setOnGround(false);
-        if (dragon.horizontalCollision) { bumps += 2; speed *= 0.7; }
+        if (dragon.horizontalCollision) {
+            // it scrabbles up along what it has run into, and does not hang there
+            bumps += 2;
+            speed *= 0.7;
+            climb = Math.max(climb, 0.17);
+        }
         else if (dragon.verticalCollision) { bumps++; climb = by.y < 0 ? 0.25 : -0.1; }
         else if (bumps > 0) bumps--;
     }
@@ -441,7 +449,7 @@ final class DragonWings {
         out = 34;
         searched = 100;
         way = List.of();
-        diveAt = now() + 50;
+        diveAt = now() + 40;
         speed = Math.min(speed, 1);
         climb = Mth.clamp(climb, -0.4, 0.3);
     }

@@ -83,6 +83,7 @@ public final class PassageClient {
     public static void register(IEventBus game, IEventBus modBus) {
         LabyrinthPayloads.arch = PassageClient::told;
         LabyrinthPayloads.gates = p -> gates = p.all();
+        LabyrinthPayloads.rubble = com.fimkov.witchsatelier.client.fx.RubbleParticle::show;
         LabyrinthPayloads.veil = () -> { veil = 0; lifting = -1; };
         game.addListener(PassageClient::tick);
         game.addListener(PassageClient::render);

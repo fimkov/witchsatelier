@@ -263,8 +263,34 @@ final class DragonBlows {
         dust(level, at);
     }
 
+    /** Whoever is before it as it goes through a wall is thrown aside, each once. */
+    void trample(Vec3 dir) {
+        if (dragon.act() != Act.BARGE) return;
+        if (dragon.actTick() < 2) struck.clear();
+        ServerLevel level = (ServerLevel) dragon.level();
+        Vec3 side = new Vec3(-dir.z, 0, dir.x);
+        for (LivingEntity e : near(level, dragon.getBoundingBox().contract(0, 2, 0).inflate(0.3, 0, 0.3).expandTowards(dir.scale(1.6)))) {
+            Vec3 to = e.position().subtract(dragon.position());
+            if (to.dot(dir) < 0 || !clear(level, dragon.position().add(0, 2, 0), e)) continue;
+            strike(e, 0.55f, dir.scale(0.6).add(side.scale(to.dot(side) < 0 ? -0.6 : 0.6)), 0.4);
+        }
+    }
+
+    /** Whether what it has come down on is a roof: over hollow room, and nowhere thicker than two blocks. */
+    private boolean roofed(ServerLevel level, Vec3 feet) {
+        int held = 0, hollow = 0;
+        net.minecraft.core.BlockPos.MutableBlockPos p = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+            int bx = Mth.floor(feet.x) + x, by = Mth.floor(feet.y - 0.6), bz = Mth.floor(feet.z) + z;
+            if (level.getBlockState(p.set(bx, by, bz)).getCollisionShape(level, p).isEmpty()) continue;
+            held++;
+            for (int k = 1; k <= 2; k++) if (level.getBlockState(p.set(bx, by - k, bz)).isAir() && level.getBlockState(p.set(bx, by - k - 1, bz)).isAir()) { hollow++; break; }
+        }
+        return hollow > 8 && hollow * 2 > held;
+    }
+
     /** It has come down from a leap or a fall; when {@code heavy}, whoever is under it or close by feels it, and what holds only an edge of it gives way. */
-    void landing(boolean heavy) {
+    void landing(boolean heavy, double fell) {
         ServerLevel level = (ServerLevel) dragon.level();
         Vec3 feet = dragon.position();
         struck.clear();
@@ -287,7 +313,10 @@ final class DragonBlows {
             float hard = s.getDestroySpeed(level, p);
             weak |= hard >= 0 && hard < 0.6f && !s.hasBlockEntity() && level.getBlockState(p.below()).isAir();
         }
-        if (held > 0 && held < 5 || weak) DragonBreak.blow(level, dragon, feet.add(0, -1, 0), held < 5 ? 3 : 1.9, held < 5 ? 24 : 12, feet.y - 4, false);
+        // a roof holds a hop, mostly; it does not hold that weight coming down from above the houses
+        if (heavy && dragon.mood() != LabyrinthDragonEntity.Mood.CALM && fell > 2 && (fell > 8 || dragon.getRandom().nextInt(3) == 0) && roofed(level, feet)
+                && DragonBreak.blow(level, dragon, feet.add(0, -0.9, 0), 3.3, DragonBreak.MOST, feet.y - 3.1, false) > 0) dragon.mind.fellIn();
+        else if (held > 0 && held < 5 || weak) DragonBreak.blow(level, dragon, feet.add(0, -1, 0), held < 5 ? 3 : 1.9, held < 5 ? 24 : 12, feet.y - 4, false);
         dust(level, feet);
     }
 

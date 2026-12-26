@@ -101,9 +101,10 @@ final class DragonMindShots {
     private static void heard(net.neoforged.neoforge.client.event.sound.PlaySoundEvent e) {
         var s = e.getSound();
         if (s == null || !s.getLocation().getPath().startsWith("dragon_")) return;
-        var p = Minecraft.getInstance().player;
+        // from where the picture is taken
+        var p = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         s.resolve(e.getEngine().soundManager);
-        WitchsAtelier.LOGGER.info("[visualcheck] heard {} {} {} vol {} pitch {} off {}", filmed, s.getLocation().getPath(), s.getSound() == null ? "?" : s.getSound().getLocation().getPath(), s.getVolume(), s.getPitch(), p == null ? 0 : p.getEyePosition().distanceTo(new Vec3(s.getX(), s.getY(), s.getZ())));
+        WitchsAtelier.LOGGER.info("[visualcheck] heard {} {} {} vol {} pitch {} off {}", filmed, s.getLocation().getPath(), s.getSound() == null ? "?" : s.getSound().getLocation().getPath(), s.getVolume(), s.getPitch(), p.distanceTo(new Vec3(s.getX(), s.getY(), s.getZ())));
     }
 
     /** The parts as plain boxes, on the client: the head yellow, the wings pale, whoever it is after red. */

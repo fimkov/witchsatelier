@@ -304,6 +304,7 @@ final class DragonMind {
     }
 
     private void carryOn() {
+        if ((plan == Plan.HUNT || plan == Plan.PERCH || plan == Plan.SEARCH) && breaksOut()) return;
         switch (plan) {
             case REST -> resting();
             case PATROL -> patrol();
@@ -452,8 +453,12 @@ final class DragonMind {
         rest(50);
     }
 
+    /** It has gone through the wall of this house. */
+    private boolean barged;
+
     private void peekIn() {
         roofs = claws = 0;
+        barged = false;
         become(Plan.PEEK);
     }
 
@@ -508,8 +513,10 @@ final class DragonMind {
         senses.eyeAt = null;
         Vec3 in = prey != null && prey.at.distanceTo(house.den) < 6 ? prey.at : house.den;
         boolean sure = prey != null && now() - Math.max(prey.seenAt, prey.feltAt) < 700;
-        if (sure && DragonBreak.allowed(level(), dragon) && roofs < 5 && (roofs == 0 || blows.broke > 0)) {
+        if (sure && DragonBreak.allowed(level(), dragon) && roofs < 5 && (roofs == 0 || blows.broke > 0 || !barged)) {
             Vec3 top = roofOver(in);
+            // a roof out of its reach, or one that would not give: then the wall
+            if (!barged && (top == null || top.y - dragon.getY() > 10 || roofs > 0 && blows.broke == 0) && way.barge.begin(in)) { barged = true; return; }
             if (top != null) {
                 way.go(new Vec3(in.x, dragon.getY(), in.z), 7, 12, 12, 0.8, true);
                 double flat = Math.hypot(in.x - dragon.getX(), in.z - dragon.getZ());
@@ -573,6 +580,7 @@ final class DragonMind {
         Quarry q = prey;
         if (q == null) { rest(40); return; }
         long lost = now() - Math.max(q.seenAt, q.feltAt);
+        if (charge(q)) return;
         Vec3 pos = dragon.position();
         if (!q.seen && lost > 12) {
             // on to where they were last, and the way they went
@@ -653,6 +661,60 @@ final class DragonMind {
         }
         if (flat < reach && up > -3 && up < 8) way.hold(q.at);
         else way.go(goal, goal == q.at ? reach - 0.5 : 4, 7.5, 3, q.at.distanceTo(pos) > 14 ? 1.2 : 1.05, true);
+    }
+
+    /** Where a roof has given way under it, and for how long it has been in there without a blow to deal. */
+    private Vec3 holed;
+    private int held;
+
+    void fellIn() {
+        holed = dragon.position();
+        held = 0;
+    }
+
+    /** Come down through a roof, and nowhere to go from there: it does not wait for a way out, it makes one. */
+    private boolean breaksOut() {
+        if (holed == null) return false;
+        Vec3 pos = dragon.position();
+        if (flat(pos, holed) > 8 || pos.y > holed.y + 2) { holed = null; return false; }
+        if (!dragon.onGround() || blows.rest > 0 || ++held < 70 || held % 15 != 0) return false;
+        boolean out = prey != null && way.barge.begin(prey.at);
+        double first = random().nextDouble() * Math.PI * 2;
+        for (int k = 0; k < 8 && !out; k++) out = way.barge.begin(pos.add(Math.cos(first + k * Math.PI / 4) * 14, 0, Math.sin(first + k * Math.PI / 4) * 14));
+        if (out) { holed = null; return true; }
+        // too high up for that: what is left of the roof comes down, until it can leap
+        if (prey == null || !DragonBreak.allowed(level(), dragon)) return false;
+        Vec3 to = prey.at.subtract(pos).multiply(1, 0, 1);
+        blows.smashAt(prey, pos.add(to.lengthSqr() < 0.1 ? new Vec3(5, 6, 0) : to.normalize().scale(5).add(0, 6, 0)), true);
+        way.freed();
+        return true;
+    }
+
+    /** For how long now a wall has been all that keeps it from someone, and when it may go through one again. */
+    private int walled;
+    private long chargeAt;
+
+    /** Hot after them it goes straight through a house, when the way round is much the longer or there is none, or instead of a leap over it. */
+    private boolean charge(Quarry q) {
+        // behind a wall it goes by their steps
+        boolean hears = !q.seen && q.heardAt > q.seenAt && now() - q.heardAt < 25;
+        boolean none = way.hopeless();
+        // shut in they are still there, and it is not to be fooled by a moment's quiet
+        if (!hears && now() - Math.max(q.seenAt, q.feltAt) > (none ? 220 : 80)) return false;
+        Vec3 at = hears ? q.heard : q.at;
+        double flat = flat(at, dragon.position());
+        boolean hop = way.hops(), round = flat > 5 && flat < 27 && Math.abs(at.y - dragon.getY()) < 3.4 && dragon.onGround()
+                && (none || hop || hears || way.going() && way.length() > flat + 9);
+        walled = round ? walled + 1 : Math.max(0, walled - 2);
+        // a gap too narrow for it is a shelter, for a few breaths
+        if (walled < (hop || hears ? 6 : none ? 60 : 14) || now() < chargeAt || blows.rest > 12) return false;
+        // not every wall, nor every time; but there is no other way to whoever shuts themselves in
+        if (!none && random().nextInt(5) < (hop ? 2 : 1)) { chargeAt = now() + 60; return false; }
+        chargeAt = now() + 12;
+        if (!way.barge.begin(at)) return false;
+        walled = 0;
+        chargeAt = now() + 150 + random().nextInt(80);
+        return true;
     }
 
     /** The blow that suits where they stand, less gladly one they keep stepping out of. */

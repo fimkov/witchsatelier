@@ -24,6 +24,7 @@ final class DragonWay {
 
     private final LabyrinthDragonEntity dragon;
     final DragonWings wings;
+    final DragonBarge barge;
     private final DragonGround ground = new DragonGround();
     private DragonGround scout, field;
     private Spots spots;
@@ -66,6 +67,7 @@ final class DragonWay {
     DragonWay(LabyrinthDragonEntity dragon) {
         this.dragon = dragon;
         wings = new DragonWings(dragon);
+        barge = new DragonBarge(dragon);
     }
 
     /** One leap: up until it clears {@code over}, across, and down. */
@@ -208,7 +210,7 @@ final class DragonWay {
     }
 
     boolean leaping() {
-        return leap != null || gathering != null || wings.active();
+        return leap != null || gathering != null || wings.active() || barge.active();
     }
 
     /** On its way down with nothing under it: it minds nothing else until it stands. */
@@ -223,6 +225,12 @@ final class DragonWay {
     /** What the way it is on costs from its beginning. */
     float length() {
         return length;
+    }
+
+    /** Whether the way it is on goes over something higher than itself by a leap before long. */
+    boolean hops() {
+        for (int i = next; i < Math.min(steps.size(), next + 14); i++) if (steps.get(i).leap() && steps.get(i).over() > dragon.getY() + 2.5) return true;
+        return false;
     }
 
     /** How many times in a row it got nowhere. */
@@ -450,6 +458,7 @@ final class DragonWay {
     void travel() {
         if (dragon.isDeadOrDying()) { leap = null; gathering = null; }
         if (leap != null) { fly(); return; }
+        if (barge.active()) { fellFrom = Double.NaN; barge.tick(); return; }
         if (wings.active()) {
             long began = System.nanoTime();
             wings.tick();
@@ -564,7 +573,7 @@ final class DragonWay {
                 Act was = dragon.act();
                 // sprung back from someone it is on its feet at once, to bite as they come after it
                 if (was == Act.LEAP || was == Act.GLIDE || was == Act.SNATCH) dragon.act(facing != null ? Act.NONE : Act.LAND);
-                landed(l.from);
+                landed(l.from, l.from.y + l.rise - dragon.getY());
             }
             dragon.setDeltaMovement(Vec3.ZERO);
         }
@@ -572,7 +581,7 @@ final class DragonWay {
 
     /** Stone, asleep or dead it cannot break its fall. */
     private void crashed(double fell) {
-        landed(dragon.position().add(0, fell, 0));
+        landed(dragon.position().add(0, fell, 0), fell);
         if (dragon.isAlive()) dragon.hurt(dragon.damageSources().fall(), (float) Math.min(30, fell));
     }
 
@@ -581,13 +590,18 @@ final class DragonWay {
         fall = 0;
         fellFrom = dragon.getY();
         sinceSearch = 1000;
-        landed(from);
+        landed(from, 20);
     }
 
     private void landed(Vec3 from) {
+        landed(from, 0);
+    }
+
+    /** {@code fell}: from how high it came down. */
+    private void landed(Vec3 from, double fell) {
         speed = 0;
         dragon.sound(com.fimkov.witchsatelier.registry.ModSounds.DRAGON_STEP, 3, 0.7f);
-        dragon.mind.blows.landing(from != null && (stamping || from.distanceTo(dragon.position()) > 5));
+        dragon.mind.blows.landing(from != null && (stamping || from.distanceTo(dragon.position()) > 5), from == null ? 0 : fell);
         stamping = false;
     }
 }

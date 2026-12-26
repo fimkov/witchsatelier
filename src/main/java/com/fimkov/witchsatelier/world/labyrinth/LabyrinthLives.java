@@ -685,6 +685,8 @@ public final class LabyrinthLives extends SavedData {
                 setDirty();
             }
             out = d.mood() == LabyrinthDragonEntity.Mood.HUNTING;
+            LabyrinthPlan plan = d.told() ? null : plan(lab, l);
+            if (plan != null) Labyrinths.spare(d, plan, l.cell);
         }
         if (l.beast == null) return;
         for (UUID id : l.people.keySet()) if (!out && lab.getPlayerByUUID(id) instanceof ServerPlayer p) out = LabyrinthDragonEntity.offGround(p);

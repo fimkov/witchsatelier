@@ -268,6 +268,7 @@ final class DragonActs {
             case LEAP, GLIDE, FLY -> air(m, t);
             case DIVE -> stoop(m, t);
             case RISE -> rise(m, t);
+            case BRACE, BARGE -> barge(m, t, side);
             case SNATCH -> snatch(m, t, side);
             case LAND -> {
                 float squash = hold(t, 0, 3, 6, 22), brake = 1 - up(t, 4, 20);
@@ -490,6 +491,36 @@ final class DragonActs {
         g[JAW] = 0.25f * up(t, 6, 16);
         g[FRILL] = -0.7f * k;
         g[TSTIFF] = 2.2f;
+    }
+
+    /** Drawn back with the head tucked to one side, then the shoulder first, all its weight behind it. */
+    private static void barge(DragonMotion m, float t, float side) {
+        float[] g = m.goal, w = m.rate;
+        boolean go = m.act == Act.BARGE;
+        float set = go ? 1 : up(t, 0, 13), on = go ? up(t, 0, 5) : 0, back = go ? 1 - on : set;
+        // it works its way on, first with one side and then with the other
+        float work = go ? noise(m.seconds * 1.6f, 61) : 0;
+        g[HY] = -0.85f * set - 0.15f * on;
+        g[HZ] = -0.75f * back + 0.55f * on;
+        g[HX] = side * 0.25f * set;
+        g[PITCH] = -0.05f * back - 0.13f * on;
+        g[BYAW] = -side * (0.10f * back + 0.24f * on) + 0.05f * work;
+        g[TWIST] = side * (0.10f * back + 0.16f * on);
+        g[ROLL] = side * 0.10f * on + 0.05f * work;
+        fast(w, go && t < 8 ? 15 : 8, CLAW_BODY);
+        // the head out of the way, close by the other shoulder and low
+        place(m, set, -side * (1.3f + 0.4f * on), 4.7f - 0.6f * on, 5.7f);
+        aim(m, set, -side * 0.35f, -0.35f, -side * 0.18f);
+        g[LID] = g[LID + 1] = 0.55f * set;
+        g[FRILL] = -0.6f * set;
+        g[JAW] = 0.12f * set;
+        for (int i = 0; i < 2; i++) {
+            g[TIGHT + i] = set;
+            g[SPREAD + i] = 0;
+            g[FLAP + i] = -0.1f * set;
+        }
+        g[TLIFT] = 0.35f * set;
+        g[TSTIFF] = 1.8f;
     }
 
     /** Low on its legs, wings thrown up; the first beat only lifts it on its toes, the second takes it off the ground. */

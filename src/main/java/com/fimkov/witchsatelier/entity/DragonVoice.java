@@ -24,6 +24,8 @@ final class DragonVoice {
     enum Call {
         ROAR(200, new Layer(ModSounds.DRAGON_ROAR, 0), new Layer(ModSounds.DRAGON_ROAR_DEEP, 0), new Layer(ModSounds.DRAGON_ROAR_THROAT, 1), new Layer(ModSounds.DRAGON_ROAR_CHEST, 3)),
         GROWL(56, new Layer(ModSounds.DRAGON_GROWL, 0), new Layer(ModSounds.DRAGON_GROWL_DEEP, 2)),
+        /** Not its own: masonry that comes down. */
+        RUMBLE(200, new Layer(ModSounds.DRAGON_COLLAPSE, 0), new Layer(ModSounds.DRAGON_COLLAPSE_DEEP, 2)),
         HURT(72, new Layer(ModSounds.DRAGON_HURT, 0), new Layer(ModSounds.DRAGON_HURT_DEEP, 1)),
         DEATH(200, new Layer(ModSounds.DRAGON_DEATH, 0), new Layer(ModSounds.DRAGON_DEATH_CHEST, 2), new Layer(ModSounds.DRAGON_DEATH_BREATH, 34));
 
@@ -61,7 +63,18 @@ final class DragonVoice {
         for (Layer l : call.layers) due.add(new Due(now + l.delay, l.sound.get(), from, pitch, volume, false, call.reach));
         if (call == Call.ROAR || call == Call.DEATH) for (int k = 0; k < 3; k++)
             due.add(new Due(now + 2 + k * 9, ModSounds.DRAGON_FAR.get(), from, 1, volume * (1 - 0.32f * k), true, call.reach));
+        if (call == Call.RUMBLE) due.add(new Due(now + 3, ModSounds.DRAGON_COLLAPSE_DEEP.get(), from, 0.9f, volume, true, call.reach));
         tick();
+    }
+
+    private long rumbled;
+
+    /** So much stone falling is heard over the whole city; a wall that goes piece by piece is one fall. */
+    void rumble(float volume) {
+        long now = dragon.level().getGameTime();
+        if (now - rumbled < 24 && now >= rumbled) return;
+        rumbled = now;
+        say(Call.RUMBLE, volume);
     }
 
     void tick() {
