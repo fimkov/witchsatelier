@@ -180,9 +180,7 @@ final class WayShots {
         }
         // the ring is cut
         if (t == 1400) {
-            BlockPos at = BlockPos.containing(face).above((int) Math.round(LabyrinthLives.SPELL_RADIUS));
-            lab.destroyBlock(at, false);
-            GlyphService.onBlocksRemoved(lab, List.of(at));
+            LabyrinthShots.undo(lab, life.cell);
             p.getAbilities().flying = false;
             p.onUpdateAbilities();
         }

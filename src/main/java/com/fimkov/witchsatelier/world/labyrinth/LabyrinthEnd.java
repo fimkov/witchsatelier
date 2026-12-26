@@ -35,7 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What is played when his spell is gone: the city comes down from the tower outwards, those in it float up through its broken vault
+ * What is played when his spell is gone: the city comes down from its pillar outwards, those in it float up through its broken vault
  * into the open sky, and to one of them the Stranger comes, while she hangs there senseless, and lets a drop of his blood fall into
  * her ink. The server only keeps the time, lifts people, leads the dragon and turns the ink: no block is touched, all that is seen
  * is drawn by the clients, which are told when it began. {@link LabyrinthLives} brings everybody home afterwards, and does so too
@@ -44,7 +44,7 @@ import java.util.UUID;
 public final class LabyrinthEnd {
     /** In ticks from the moment the spell is gone: its ring tears; the light has run out of it; after a silence the city begins to fall. */
     public static final int TORN = 14, DARK = 36, FALL = 64;
-    /** How many blocks further from the tower it falls with every tick. */
+    /** How many blocks further from the pillar it falls with every tick. */
     public static final float WAVE = 1.05f;
     /** The first and the last tick somebody is lifted, and how long after the ground under her went. */
     public static final int LIFT_FIRST = 120, LIFT_LAST = 235, LIFT_AFTER = 34;
@@ -126,7 +126,7 @@ public final class LabyrinthEnd {
         return there.contains(who);
     }
 
-    /** When somebody that far from the tower loses the ground under her feet. */
+    /** When somebody that far from the pillar loses the ground under her feet. */
     public static int lifted(double from) {
         return Mth.clamp((int) (FALL + from / WAVE) + LIFT_AFTER, LIFT_FIRST, LIFT_LAST);
     }
@@ -153,7 +153,7 @@ public final class LabyrinthEnd {
         choose(server);
         LabyrinthPlan plan = LabyrinthLives.plan(lab, life);
         if (plan == null) return t > 100;
-        Vec3 tower = tower(plan);
+        Vec3 tower = spell(plan);
         for (UUID id : Set.copyOf(there)) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             if (p.isSpectator()) continue;
@@ -221,7 +221,7 @@ public final class LabyrinthEnd {
         return Vec3.atLowerCornerOf(life.cell.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0);
     }
 
-    private Vec3 tower(LabyrinthPlan plan) {
+    private Vec3 spell(LabyrinthPlan plan) {
         return Vec3.atCenterOf(life.cell.corner().offset(plan.face.x(), plan.face.y(), plan.face.z()));
     }
 

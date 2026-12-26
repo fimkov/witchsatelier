@@ -21,8 +21,10 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 public final class GlyphRenderer {
-    private static final double OFFSET = 0.0025;
-    private static final double MAX_DIST_SQR = 96 * 96;
+    /** How far from its wall ink is drawn, and what is seen from so far off that this would be lost in the depth of the view. */
+    private static final double OFFSET = 0.0025, BROAD_OFFSET = 0.02;
+    /** So far off ink is still drawn; and what is painted broader than any pen writes. */
+    private static final double MAX_DIST_SQR = 96 * 96, BROAD_DIST_SQR = 220 * 220;
     private static final int SPENT = 0x8C5A5A60;
 
     private GlyphRenderer() {}
@@ -165,7 +167,8 @@ public final class GlyphRenderer {
                 if (!far.shows(raw) || Math.abs(far.far().side(raw)) < 0.1) continue;
             }
             Vec3 at = seen(plane, uv[0], uv[1], 0);
-            if (at.distanceToSqr(cam) > MAX_DIST_SQR) continue;
+            boolean broad = s.width() > StrokeWidth.FULL;
+            if (at.distanceToSqr(cam) > (broad ? BROAD_DIST_SQR : MAX_DIST_SQR) || broad && com.fimkov.witchsatelier.client.fx.LabyrinthFall.undone()) continue;
             if (view != null && far == null) {
                 var box = bounds(plane, uv, s.size(), at);
                 if (box != null && !view.isVisible(box)) continue;
@@ -178,7 +181,7 @@ public final class GlyphRenderer {
             if (InkCache.enabled && plane.toWorld(uv[0], uv[1], 0).distanceToSqr(at) <= 1e-8
                     && keptInk(out, en, s, plane, uv, w, time, worn)) continue;
             switch (s.state()) {
-                case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, OFFSET, worn, s.id(), s.ink().color);
+                case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, lift(s), worn, s.id(), s.ink().color);
                 case SPENT -> drawInk(vc, pose, cam, plane, uv, s.size(), w, SPENT, OFFSET, worn, s.id(), SPENT);
                 case ACTIVE -> {
                     if ((s.color() >>> 24 & 0xFF) == 2) {
@@ -216,6 +219,10 @@ public final class GlyphRenderer {
         }
     }
 
+    private static double lift(InkStroke s) {
+        return s.width() > StrokeWidth.FULL ? BROAD_OFFSET : OFFSET;
+    }
+
     /**
      * Hands the stroke to {@link InkMeshes} where its look is a kept shape in one colour a layer (or, worn, in colours
      * that only change as it wears); false leaves it to be drawn per frame. Colours are worked out as below.
@@ -227,7 +234,8 @@ public final class GlyphRenderer {
             case IDLE, SPENT -> {
                 int col = s.state() == StrokeState.IDLE ? s.ink().color : SPENT;
                 if (worn == null || n < 2) {
-                    InkMeshes.layer(out, uv, origin, w, OFFSET, col, false, white(plane, uv, n, w, OFFSET));
+                    double lift = lift(s);
+                    InkMeshes.layer(out, uv, origin, w, lift, col, false, white(plane, uv, n, w, lift));
                 } else {
                     // built right here when the wear (or colour) changed
                     long key = (long) java.util.Arrays.hashCode(worn) << 32 ^ (col & 0xFFFFFFFFL);

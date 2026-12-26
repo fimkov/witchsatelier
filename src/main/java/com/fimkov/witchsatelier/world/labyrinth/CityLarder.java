@@ -440,10 +440,15 @@ final class CityLarder {
         }
     }
 
-    /** Where people come in, hidden and near the walls, and where they come to again, all over the city. */
+    /** Blocks on foot from where people come in to the spell, by the shortest way: some two minutes at a walk for one who knows it. */
+    static final int JOURNEY = 510;
+
+    /** Where people come in, hidden and near the walls and a long way from the spell, and where they come to again, all over the city. */
     private void shelter(BitSet after, int cx, int cz) {
         List<Room> all = new ArrayList<>(ground);
         java.util.Collections.shuffle(all, rnd);
+        Spot spell = city.seal.before();
+        short[] far = s.far(after, spell, city.gates);
         for (int pass = 0; pass < 2; pass++) for (Room r : all) {
             List<Spot> to = pass == 0 ? arrivals : respawns;
             if (to.size() >= (pass == 0 ? 12 : 16)) break;
@@ -457,6 +462,7 @@ final class CityLarder {
             search:
             for (int a = r.x0; a <= r.x1; a++) for (int b = r.z0; b <= r.z1; b++) {
                 if (!after.get(CityStone.at(a, y, b)) || !s.air(a, y, b) || !s.air(a, y + 1, b) || s.kind(a, y - 1, b) != Kind.SOLID) continue;
+                if (pass == 0 && (far[CityStone.at(a, y, b)] < JOURNEY * 5 || far[CityStone.at(a, y, b)] == Short.MAX_VALUE)) continue;
                 to.add(new Spot(a, y, b));
                 break search;
             }

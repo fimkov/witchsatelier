@@ -326,11 +326,15 @@ public final class GlyphService {
     }
 
     public static List<InkStroke> inkWithoutReading(ServerLevel level, SurfacePlane plane, List<double[]> pieces, InkType ink, UUID author) {
+        return inkWithoutReading(level, plane, pieces, ink, author, StrokeWidth.FULL);
+    }
+
+    public static List<InkStroke> inkWithoutReading(ServerLevel level, SurfacePlane plane, List<double[]> pieces, InkType ink, UUID author, int width) {
         GlyphLevelData data = GlyphLevelData.get(level);
         List<InkStroke> added = new ArrayList<>();
         for (double[] piece : pieces) {
             if (piece.length < 2) continue;
-            InkStroke s = InkStroke.of(data.newId(), piece, ink, author, StrokeState.IDLE, 0);
+            InkStroke s = InkStroke.of(data.newId(), piece, ink, author, StrokeState.IDLE, 0, width);
             data.add(plane, s);
             added.add(s);
         }

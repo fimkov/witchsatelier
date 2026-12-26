@@ -1,10 +1,9 @@
 package com.fimkov.witchsatelier.client.fx;
 
-import com.fimkov.witchsatelier.glyph.ink.InkType;
-import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
-import com.fimkov.witchsatelier.world.labyrinth.LabyrinthLives;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthSeal;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -13,7 +12,9 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -21,7 +22,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** What is behind the falling city: a sky of white gold, clouds in it, and a deep of the same light below; and before it, the spell tearing. */
@@ -145,46 +145,48 @@ final class FallSky {
 
     // ------------------------------------------------------------------------------------------------ the spell
 
-    private static List<float[]> strokes;
     private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
+
+    /** The side of its pillar, seen from the eye: so far round to the right from the drawing's middle, so far up, so far out from the stone. */
+    private record Round(Vec3 middle, int side) {
+        Vec3 at(double u, double v, double off) {
+            double a = u / LabyrinthSeal.PILLAR, c = Math.cos(a), s = Math.sin(a), r = LabyrinthSeal.PILLAR + off;
+            return middle.add((c * DX[side] + s * LabyrinthSeal.rightX(side)) * r, v, (c * DZ[side] + s * LabyrinthSeal.rightZ(side)) * r);
+        }
+
+        double along(double x, double z) {
+            return LabyrinthSeal.PILLAR * Math.atan2(x * LabyrinthSeal.rightX(side) + z * LabyrinthSeal.rightZ(side), x * DX[side] + z * DZ[side]);
+        }
+    }
 
     /** Its lines blaze up, a rent goes through them from top to bottom, and they come off the wall in threads and go out one after the other. */
     static void tear(RenderLevelStageEvent e, LabyrinthPayloads.Fall f, float t) {
         float torn = LabyrinthEnd.TORN / 20f;
         if (t > 5) return;
-        if (strokes == null) {
-            strokes = new ArrayList<>();
-            double most = 0;
-            for (var s : GlyphLibrary.draw(LabyrinthLives.SPELL, RandomSource.create(5), false, InkType.LASTING).strokes()) {
-                strokes.add(s.pts());
-                for (int i = 0; i + 1 < s.pts().length; i += 2) most = Math.max(most, Math.hypot(s.pts()[i], s.pts()[i + 1]));
-            }
-            for (float[] s : strokes) for (int i = 0; i < s.length; i++) s[i] *= (float) (LabyrinthLives.SPELL_RADIUS / most);
-        }
-        Vec3 eye = e.getCamera().getPosition();
-        int side = f.face().side();
-        Vec3 out = new Vec3(DX[side], 0, DZ[side]), along = new Vec3(-DZ[side], 0, DX[side]);
-        Vec3 mid = Vec3.atCenterOf(f.corner().offset(f.face().x(), f.face().y(), f.face().z())).add(out.scale(0.53)).subtract(eye);
-        if (mid.lengthSqr() > 260 * 260) return;
+        int[] in = LabyrinthSeal.middle(f.face());
+        Round wall = new Round(Vec3.atCenterOf(f.corner().offset(in[0], in[1], in[2])).subtract(e.getCamera().getPosition()), f.face().side());
+        if (wall.middle.lengthSqr() > 260 * 260) return;
+        List<LabyrinthSeal.Piece> strokes = LabyrinthSeal.pieces(wall.side);
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         Matrix4f m = e.getModelViewMatrix();
         float blaze = LabyrinthFall.up(t, 0, 0.35f);
         for (int s = 0; s < strokes.size(); s++) {
-            float[] p = strokes.get(s);
+            double[] p = strokes.get(s).p();
             Vec3 was = null;
             float wasA = 0;
-            for (int i = 0; i + 1 < p.length; i += 2) {
-                float u = p[i], v = p[i + 1], rent = rent(v), off = u - rent;
+            for (int i = 0; i + 2 < p.length; i += 3) {
+                double x = p[i] - 0.5, z = p[i + 2] - 0.5;
+                float u = (float) wall.along(x, z), v = (float) p[i + 1] - 0.5f, rent = rent(v), off = u - rent;
                 // it comes off beginning at the rent
                 float free = Math.max(0, t - torn - Math.abs(off) * 0.055f - 0.03f * (s % 5)), soft = free * free / (0.5f + free);
                 float gone = 1 - LabyrinthFall.up(free, 0.5f, 1.9f);
-                float wave = Mth.sin(i * 0.35f + s + t * 2.2f);
-                Vec3 at = mid.add(along.scale(u + Math.signum(off) * (0.35f * LabyrinthFall.up(t, torn, torn + 0.25f) + soft * 1.1f) + wave * soft * 0.25f))
-                        .add(0, v - soft * 0.5f - soft * soft * 0.35f + wave * soft * 0.18f, 0).add(out.scale(soft * (1.6f + 0.5f * wave)));
+                float wave = Mth.sin((u + v) * 1.6f + t * 2.2f);
+                Vec3 at = wall.at(u + Math.signum(off) * (0.35f * LabyrinthFall.up(t, torn, torn + 0.25f) + soft * 1.1f) + wave * soft * 0.25f,
+                        v - soft * 0.5f - soft * soft * 0.35f + wave * soft * 0.18f, Math.hypot(x, z) - LabyrinthSeal.PILLAR + 0.03 + soft * (1.6f + 0.5f * wave));
                 float a = (0.55f + 0.45f * blaze) * gone;
                 if (was != null && Math.abs(off) > 0.05f && was.distanceToSqr(at) < 4) {
-                    line(b, m, was, at, 0.075f, wasA, a, 1f, 0.96f, 0.82f);
-                    line(b, m, was, at, 0.34f + 0.5f * blaze * gone, wasA * 0.32f, a * 0.32f, 1f, 0.80f, 0.46f);
+                    line(b, m, was, at, 0.1f, wasA, a, 1f, 0.96f, 0.82f);
+                    line(b, m, was, at, 0.3f + 0.4f * blaze * gone, wasA * 0.32f, a * 0.32f, 1f, 0.80f, 0.46f);
                 }
                 was = at;
                 wasA = a;
@@ -195,8 +197,8 @@ final class FallSky {
         if (crack > 0.01f) {
             Vec3 was = null;
             for (int i = 0; i <= 26; i++) {
-                float v = 6.3f - 12.6f * i / 26 * Math.min(1, LabyrinthFall.up(t, torn - 0.25f, torn + 0.05f) * 1.02f);
-                Vec3 at = mid.add(along.scale(rent(v))).add(0, v, 0).add(out.scale(0.03));
+                float v = 7 - 14f * i / 26 * Math.min(1, LabyrinthFall.up(t, torn - 0.25f, torn + 0.05f) * 1.02f);
+                Vec3 at = wall.at(rent(v), v, 0.05);
                 if (was != null) {
                     line(b, m, was, at, 0.10f, crack, crack, 1, 0.98f, 0.9f);
                     line(b, m, was, at, 1.5f, crack * 0.35f, crack * 0.35f, 1, 0.84f, 0.5f);
@@ -207,9 +209,9 @@ final class FallSky {
         for (int i = 0; i < 34; i++) {
             float h = Mth.frac(i * 0.618f), g = Mth.frac(i * 0.377f + 0.2f), begins = torn + 0.05f + 0.35f * g, u = t - begins;
             if (u <= 0) continue;
-            float x = (h - 0.5f) * 10.5f, top = 5.4f * (g * 2 - 1), run = 9 * u * u + 1.2f * u, tail = Math.min(run, 2.2f + 3 * u), a = 0.8f * (1 - LabyrinthFall.up(u, 0.35f, 1.35f));
+            float x = (h - 0.5f) * 12, top = 6 * (g * 2 - 1), run = 9 * u * u + 1.2f * u, tail = Math.min(run, 2.2f + 3 * u), a = 0.8f * (1 - LabyrinthFall.up(u, 0.35f, 1.35f));
             if (a < 0.01f) continue;
-            Vec3 from = mid.add(along.scale(x)).add(0, top - run + tail, 0).add(out.scale(0.04)), to = mid.add(along.scale(x + 0.1f * Mth.sin(i))).add(0, top - run, 0).add(out.scale(0.04));
+            Vec3 from = wall.at(x, top - run + tail, 0.06), to = wall.at(x + 0.1f * Mth.sin(i), top - run, 0.06);
             line(b, m, from, to, 0.05f, 0, a, 1, 0.95f, 0.78f);
             line(b, m, from, to, 0.28f, 0, a * 0.3f, 1, 0.8f, 0.45f);
         }
@@ -229,7 +231,88 @@ final class FallSky {
         return 0.9f * Mth.sin(v * 0.55f + 0.4f) + 0.35f * (Math.abs(Mth.frac(v * 0.37f) - 0.5f) * 2 - 0.5f) + v * 0.12f;
     }
 
-    /** A line turned to the eye that fades to both sides. */
+    /** The evening behind the hole, from the side where the sun went down to the other; and round it a white rim and its glow on the vault: how far out, and how much is seen of it. */
+    private static final float[][] EVENING = {{1, 0.80f, 0.52f}, {0.98f, 0.64f, 0.46f}, {0.80f, 0.52f, 0.58f}, {0.47f, 0.42f, 0.62f}, {0.27f, 0.31f, 0.54f}};
+    private static final float[][] RIM = {{0.955f, 0}, {0.985f, 1}, {1.01f, 1}, {1.04f, 0.30f}, {1.22f, 0}};
+    private static final float WIDE = 15;
+
+    /** With the spell gone a round hole springs open in the vault before its pillar, with the evening behind it, until the vault itself goes. */
+    static void hole(RenderLevelStageEvent e, LabyrinthPayloads.Fall f, float t) {
+        float s = t - LabyrinthEnd.DARK / 20f + 0.25f, there = 1 - LabyrinthFall.up(t, 5.4f, 7.4f);
+        if (s <= 0 || there <= 0) return;
+        float wide = WIDE * (1 - (float) Math.exp(-3.4f * s) * Mth.cos(4.2f * s));
+        int x = f.face().x() + DX[f.face().side()] * 26, z = f.face().z() + DZ[f.face().side()] * 26;
+        if (over != f) {
+            over = f;
+            vault = vault(f.corner().offset(x, 0, z));
+        }
+        Vec3 at = Vec3.atLowerCornerOf(f.corner()).add(x, vault - 1.2, z).subtract(e.getCamera().getPosition());
+        Matrix4f m = e.getModelViewMatrix();
+        BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        int n = 72;
+        for (int k = 0; k < 10; k++) for (int i = 0; i < n; i++) {
+            evening(b, m, at, k / 10f, i, n, wide, there);
+            evening(b, m, at, k / 10f, i + 1, n, wide, there);
+            evening(b, m, at, (k + 1) / 10f, i + 1, n, wide, there);
+            evening(b, m, at, (k + 1) / 10f, i, n, wide, there);
+        }
+        for (int k = 0; k + 1 < RIM.length; k++) for (int i = 0; i < n; i++) for (int c = 0; c < 4; c++) {
+            float[] h = RIM[c < 2 ? k : k + 1];
+            edge(b, m, at, h[0], c == 0 || c == 3 ? i : i + 1, n, wide).setColor(1, 0.985f, 0.96f, h[1] * there);
+        }
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        FxGlState.depthTested(false);
+        FxGlState.translucent();
+        RenderSystem.disableCull();
+        BufferUploader.drawWithShader(b.buildOrThrow());
+        // and its light stands under it in the dust
+        b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        float light = 0.028f * there * LabyrinthFall.up(s, 0.1f, 1.2f);
+        for (int k = 1; k <= 8; k++) for (int i = 0; i < n; i++) {
+            float r = wide * k / 8.2f;
+            for (int c = 0; c < 4; c++) {
+                float a = (c == 0 || c == 3 ? i : i + 1) * Mth.TWO_PI / n, low = c < 2 ? 0 : 1;
+                b.addVertex(m, (float) at.x + Mth.cos(a) * r * (1 + 0.12f * low), (float) at.y - 62 * low, (float) at.z + Mth.sin(a) * r * (1 + 0.12f * low)).setColor(1, 0.86f, 0.70f, light * (1 - low));
+            }
+        }
+        FxGlState.additive();
+        BufferUploader.drawWithShader(b.buildOrThrow());
+        FxGlState.settle();
+    }
+
+    /** The end whose vault has been measured, and how high that is over the hole. */
+    private static LabyrinthPayloads.Fall over;
+    private static int vault;
+
+    /** The lowest of the vault's underside round there; it is asked of the world, which stands behind the pieces to the end. */
+    private static int vault(BlockPos mid) {
+        var level = Minecraft.getInstance().level;
+        int low = LabyrinthPlan.TOP;
+        for (int x = -16; x <= 16; x += 2) for (int z = -16; z <= 16; z += 2) {
+            if (x * x + z * z > 17 * 17) continue;
+            int y = LabyrinthPlan.TOP - 3;
+            while (y > 96 && !level.getBlockState(mid.offset(x, y, z)).isAir()) y--;
+            // not what a leaning pillar leaves under itself
+            if (y > 112) low = Math.min(low, y + 1);
+        }
+        return low;
+    }
+
+    private static void evening(BufferBuilder b, Matrix4f m, Vec3 at, float out, int i, int n, float wide, float there) {
+        float a = i % n * Mth.TWO_PI / n;
+        // the light lies along one side, with a few thin clouds across
+        float over = Mth.clamp((0.5f + 0.5f * out * Mth.cos(a - 0.7f) + 0.05f * Mth.sin(9 * out * Mth.sin(a - 0.7f) + 11 * out * Mth.cos(a - 0.7f))) * (EVENING.length - 1), 0, EVENING.length - 1.001f);
+        float[] c = EVENING[(int) over], d = EVENING[(int) over + 1];
+        float k = over - (int) over;
+        edge(b, m, at, out, i, n, wide).setColor(Mth.lerp(k, c[0], d[0]), Mth.lerp(k, c[1], d[1]), Mth.lerp(k, c[2], d[2]), there);
+    }
+
+    private static com.mojang.blaze3d.vertex.VertexConsumer edge(BufferBuilder b, Matrix4f m, Vec3 at, float out, int i, int n, float wide) {
+        float a = i % n * Mth.TWO_PI / n, r = wide * out * (1 + out * (0.018f * Mth.sin(3 * a + 1) + 0.012f * Mth.sin(8 * a) + 0.010f * Mth.sin(17 * a + 2)));
+        return b.addVertex(m, (float) at.x + Mth.cos(a) * r, (float) at.y, (float) at.z + Mth.sin(a) * r);
+    }
+
     static void line(BufferBuilder b, Matrix4f m, Vec3 p, Vec3 q, float wide, float a, float c, float red, float green, float blue) {
         Vec3 side = q.subtract(p).cross(p);
         if (side.lengthSqr() < 1e-9) return;

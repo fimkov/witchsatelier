@@ -10,7 +10,6 @@ import com.fimkov.witchsatelier.glyph.model.SignType;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
-import com.fimkov.witchsatelier.glyph.surface.StrokeState;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.network.Net;
@@ -83,11 +82,12 @@ public final class LabyrinthLives extends SavedData {
             /** Where somebody has just left: let go ten seconds later, so that chunks are not dropped and wanted again in one breath. */
             LINGER = TicketType.create(WitchsAtelier.MODID + "_labyrinth_left", Comparator.comparingLong(ChunkPos::toLong), 200);
 
-    /** His spell: the eye that sees them wander, and closed ground on every side. No page of the library has it. */
+    /**
+     * His spell as he closes his passages with it, and as it can be drawn by hand: the eye that sees them wander, and closed ground on
+     * every side. No page of the library has it. The great one that holds the labyrinth is {@link LabyrinthSeal}.
+     */
     public static final GlyphLibrary.Recipe SPELL = new GlyphLibrary.Recipe("endless_labyrinth", null, SignType.VISION, 0.5,
             List.of(new GlyphLibrary.Signs(SignType.REGION, 4, 45, 0.26)), null);
-    /** Its ring on the tower's face, which is thirteen blocks wide. */
-    public static final double SPELL_RADIUS = 5.6;
 
     /** Where somebody came from; no place at all for one who got in some other way, and is sent to where she would wake. */
     static final class Traveller {
@@ -114,9 +114,8 @@ public final class LabyrinthLives extends SavedData {
         /** The chunks where somebody fell and their things may lie, whoever has left since; and those the tame ones in the city were last seen in. */
         final Set<Long> fell = new java.util.LinkedHashSet<>();
         final Map<UUID, Long> pets = new HashMap<>();
-        /** The strokes of the spell as he drew it; empty until it is drawn. Whether it has burned yet. */
+        /** The strokes of the spell as he drew it; empty until it is drawn. */
         List<Long> ink = List.of();
-        boolean lit;
         UUID dragon;
         /** Once it ends: whose ink the Stranger's blood falls into, and whether it has. Somebody left without it gets it on coming home. */
         UUID chosen;
@@ -127,8 +126,7 @@ public final class LabyrinthLives extends SavedData {
         private long since;
         Ready ready;
         Cause cause;
-        long endingSince, asked = -1;
-        int dark;
+        long endingSince;
 
         Life(Cell cell) {
             this.cell = cell;
@@ -146,8 +144,9 @@ public final class LabyrinthLives extends SavedData {
             return dragon;
         }
 
-        public boolean lit() {
-            return lit;
+        /** Whether the spell is on its wall. */
+        public boolean drawn() {
+            return !ink.isEmpty();
         }
 
         /** Whom the Stranger's blood is for, once it ends. */
@@ -642,7 +641,6 @@ public final class LabyrinthLives extends SavedData {
         }
         if (!online) {
             // all of them are away from the game: it stays as it is, and its plan is read again when one comes back
-            l.asked = -1;
             Labyrinths.forget(l);
             return;
         }
@@ -667,48 +665,48 @@ public final class LabyrinthLives extends SavedData {
         return lab.getEntitiesOfClass(Mob.class, l.box(), m -> m.isAlive() && m instanceof OwnableEntity o && o.getOwnerUUID() != null);
     }
 
-    /** His spell is drawn on the tower before anybody can get near it, and from then on it is watched: it is a glyph like any other. */
+    /** His spell is on its pillar before anybody can get near it, and from then on it is watched. It is ink like any other, and holds only while it is whole. */
     private void spell(ServerLevel lab, Life l) {
         if (l.ink.isEmpty()) {
             LabyrinthPlan plan = plan(lab, l);
             if (plan == null) return;
-            BlockPos mid = l.cell.corner().offset(plan.face.x(), plan.face.y(), plan.face.z());
+            LabyrinthPlan.Face f = plan.face;
+            BlockPos mid = l.cell.corner().offset(f.x(), f.y(), f.z());
             hold(lab, mid, 2);
             if (!loaded(lab, mid, 1)) return;
-            Direction face = switch (plan.face.side()) { case 0 -> Direction.EAST; case 1 -> Direction.WEST; case 2 -> Direction.SOUTH; default -> Direction.NORTH; };
-            SurfacePlane plane = SurfacePlane.of(mid, face);
-            l.ink = GlyphService.inscribe(lab, plane, WorldGlyphs.strokes(SPELL, plane, mid, face, SPELL_RADIUS, false, lab.random), InkType.LASTING, null).stream().map(InkStroke::id).toList();
-            l.asked = lab.getGameTime();
+            l.ink = paint(lab, l.cell, f);
             setDirty();
             return;
         }
-        boolean burns = burns(lab, l);
-        if (!l.lit) {
-            if (burns) {
-                l.lit = true;
-                setDirty();
-                return;
-            }
-            // it is read on another thread; the wall is kept loaded until it burns
-            LabyrinthPlan plan = plan(lab, l);
-            if (plan != null) hold(lab, l.cell.corner().offset(plan.face.x(), plan.face.y(), plan.face.z()), 2);
-            if (l.asked < 0) l.asked = lab.getGameTime();
-            if (lab.getGameTime() - l.asked < 400) return;
+        // cut, washed or broken anywhere, a line is no longer the one he drew
+        GlyphLevelData data = GlyphLevelData.get(lab);
+        for (long id : l.ink) if (data.get(id) == null) {
+            end(l, Cause.SPELL_GONE);
+            return;
         }
-        // ink that is only being read again is dark for a moment
-        l.dark = burns ? 0 : l.dark + 1;
-        if (l.dark >= 3) end(l, Cause.SPELL_GONE);
     }
 
-    /** Whether anything of the spell as he drew it still burns: a ring that is cut, washed or broken goes dark as a whole. */
-    private static boolean burns(ServerLevel lab, Life l) {
-        GlyphLevelData data = GlyphLevelData.get(lab);
-        for (long id : l.ink) {
-            InkStroke s = data.get(id);
-            if (s != null && s.state() == StrokeState.ACTIVE) return true;
+    /** The spell in ink on the side of its pillar; its lines' ids. */
+    public static List<Long> paint(ServerLevel lab, Cell cell, LabyrinthPlan.Face f) {
+        int[] m = LabyrinthSeal.middle(f);
+        Vec3 middle = Vec3.atLowerCornerOf(cell.corner().offset(m[0], m[1], m[2]));
+        List<Long> ink = new ArrayList<>();
+        for (LabyrinthSeal.Piece piece : LabyrinthSeal.pieces(f.side())) {
+            int[] at = piece.block(0, f);
+            SurfacePlane plane = SurfacePlane.of(cell.corner().offset(at[0], at[1], at[2]), WAYS[piece.way()]);
+            double[] p = piece.p(), uv = new double[p.length / 3 * 2];
+            for (int i = 0; i < p.length / 3; i++) {
+                var on = plane.toUV(middle.add(p[3 * i], p[3 * i + 1], p[3 * i + 2]));
+                uv[2 * i] = on.x();
+                uv[2 * i + 1] = on.y();
+            }
+            for (InkStroke s : GlyphService.inkWithoutReading(lab, plane, List.of(uv), InkType.CONJURING, InkStroke.NOBODY, SPELL_WIDTH)) ink.add(s.id());
         }
-        return false;
+        return List.copyOf(ink);
     }
+
+    private static final Direction[] WAYS = {Direction.EAST, Direction.WEST, Direction.SOUTH, Direction.NORTH};
+    private static final int SPELL_WIDTH = (int) Math.round(LabyrinthSeal.LINE / GlyphService.INK_WIDTH * com.fimkov.witchsatelier.glyph.StrokeWidth.FULL);
 
     private void dragon(ServerLevel lab, Life l) {
         if (l.dragon != null) return;
@@ -967,7 +965,8 @@ public final class LabyrinthLives extends SavedData {
             if (p != null && p.isAlive()) bringHome(p, returning.get(id));
         }
         if (l.dragon != null && lab.getEntity(l.dragon) instanceof Entity d) d.discard();
-        GlyphService.eraseStrokes(lab, l.ink);
+        // the rest of the spell, cut into new lines by whoever undid it, and whatever else was drawn in there
+        GlyphService.eraseStrokes(lab, GlyphService.inkWhere(lab, l.box()::contains));
         Labyrinths.forget(l);
         lives.remove(l.cell);
         setDirty();
@@ -1067,7 +1066,6 @@ public final class LabyrinthLives extends SavedData {
             one.putInt("CellX", l.cell.x());
             one.putInt("CellZ", l.cell.z());
             one.putLongArray("Ink", l.ink);
-            one.putBoolean("Lit", l.lit);
             if (l.dragon != null) one.putUUID("Dragon", l.dragon);
             if (l.ending()) one.putString("Ending", l.cause.name());
             if (l.chosen != null) one.putUUID("Chosen", l.chosen);
@@ -1123,7 +1121,6 @@ public final class LabyrinthLives extends SavedData {
             CompoundTag one = (CompoundTag) t;
             Life l = new Life(new Cell(one.getInt("CellX"), one.getInt("CellZ")));
             l.ink = java.util.Arrays.stream(one.getLongArray("Ink")).boxed().toList();
-            l.lit = one.getBoolean("Lit");
             if (one.hasUUID("Dragon")) l.dragon = one.getUUID("Dragon");
             if (one.contains("Ending")) {
                 // it had begun to end: that is not played over again, they only come home
