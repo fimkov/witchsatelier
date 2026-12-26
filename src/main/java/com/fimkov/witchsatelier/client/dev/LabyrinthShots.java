@@ -24,7 +24,7 @@ import java.util.List;
 final class LabyrinthShots {
     private LabyrinthShots() {}
 
-    private record View(Vec3 eye, Vec3 at) {}
+    record View(Vec3 eye, Vec3 at) {}
 
     private interface Pick { View of(LabyrinthPlan p); }
 
@@ -161,7 +161,7 @@ final class LabyrinthShots {
     }
 
     /** The place on foot between so many blocks off from which that is seen best: the farthest in the open. */
-    private static View seenFrom(LabyrinthPlan p, Vec3 to, double near, double far) {
+    static View seenFrom(LabyrinthPlan p, Vec3 to, double near, double far) {
         View best = null;
         double most = 0;
         for (int x = 18; x < 270; x++) for (int z = 18; z < 270; z++) {

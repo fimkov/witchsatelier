@@ -452,8 +452,8 @@ final class FallCity {
 
         /** The torn side of a piece: dark until it comes apart and the light gets in. */
         private void cut(BlockState s, int x, int y, int z, Direction side, Store to) {
-            var sprite = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getParticleIcon(s);
-            int rgb = (int) (255 * (0.62f + 0.12f * side.getStepY() + 0.18f * hash(x * 7 + y, z, 31))), colour = 0xFF000000 | rgb << 16 | rgb << 8 | rgb;
+            var sprite = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getParticleIcon(s.getMapColor(level, BlockPos.ZERO) == net.minecraft.world.level.material.MapColor.DEEPSLATE ? net.minecraft.world.level.block.Blocks.STONE.defaultBlockState() : s);
+            int rgb = (int) (255 * (0.74f + 0.10f * side.getStepY() + 0.14f * hash(x * 7 + y, z, 31))), colour = 0xFF000000 | rgb << 16 | rgb << 8 | rgb;
             int normal = (side.getStepX() * 127 & 255) | (side.getStepY() * 127 & 255) << 8 | (side.getStepZ() * 127 & 255) << 16;
             for (int i = 0; i < 4; i++) {
                 float u = i == 0 || i == 3 ? 0 : 1, w = i < 2 ? 0 : 1, cx, cy, cz;

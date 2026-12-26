@@ -11,6 +11,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
@@ -33,6 +34,7 @@ import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.joml.Matrix4f;
@@ -61,6 +63,8 @@ public final class LabyrinthFall {
     public static void init(IEventBus modBus, IEventBus game) {
         LabyrinthPayloads.fall = LabyrinthFall::begin;
         LabyrinthPayloads.over = LabyrinthFall::over;
+        DropScene.init(game);
+        FaintClient.init(modBus, game);
         game.addListener(LabyrinthFall::tick);
         game.addListener(LabyrinthFall::frame);
         game.addListener(LabyrinthFall::stage);
@@ -68,6 +72,12 @@ public final class LabyrinthFall {
         game.addListener((RenderHandEvent e) -> { if (running() && aloft) e.setCanceled(true); });
         game.addListener((ViewportEvent.ComputeCameraAngles e) -> { if (running()) e.setPitch(e.getPitch() + dip); });
         game.addListener(LabyrinthFall::living);
+        // the white stands in for the loading screen
+        game.addListener((ScreenEvent.Opening e) -> {
+            if (arrived < 0 || !(e.getNewScreen() instanceof ReceivingLevelScreen)) return;
+            if (e.getCurrentScreen() != null) e.setNewScreen(null);
+            else e.setCanceled(true);
+        });
         game.addListener((RenderLivingEvent.Post<?, ?> e) -> { if (lifted == e.getEntity()) { e.getPoseStack().popPose(); lifted = null; } });
         game.addListener((RenderGuiLayerEvent.Pre e) -> { if (running() && aloft && !e.getName().equals(ME) && !e.getName().equals(VanillaGuiLayers.CHAT)) e.setCanceled(true); });
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(ME, LabyrinthFall::veil));
@@ -183,13 +193,15 @@ public final class LabyrinthFall {
         }
         aloft = up;
         if (aloft) rise(p);
-        if (age == LabyrinthEnd.DROP && p.getUUID().equals(now.chosen())) DropScene.play(p);
+        if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p);
+        DropScene.tick(age / 20f);
         // one long nod as the wave goes by, and one when the tower strikes
         float comes = comes(p);
         float push = age == (int) (comes * 20) ? 1.5f : age == (int) ((FallMotion.FALL + 3.2f) * 20) ? 0.7f : 0;
         dipSpeed += (aloft ? push * 0.3f : push) - dip * 0.05f - dipSpeed * 0.24f;
         dip += dipSpeed;
-        white = age > LabyrinthEnd.HOME - 24 && !DropScene.running() ? Mth.clamp((age - LabyrinthEnd.HOME + 24) / 24f, 0, 1) : arrived >= 0 ? white : 0;
+        boolean hers = p.getUUID().equals(now.chosen());
+        white = hers ? DropScene.white(age / 20f) : up(age, LabyrinthEnd.HOME - 24, LabyrinthEnd.HOME - 1);
     }
 
     private static float comes(Player p) {
@@ -255,9 +267,11 @@ public final class LabyrinthFall {
         ShaderInstance shader = RenderSystem.getShader();
         shader.setDefaultUniforms(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, view, projection, mc.getWindow());
         if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(0f, 0f, 0f);
+        float t = seconds(partial()), sun = open(t);
+        // stone is dark; in the full light of that sky it is not
+        if (shader.COLOR_MODULATOR != null && !pack) shader.COLOR_MODULATOR.set(1 + 0.62f * sun, 1 + 0.52f * sun, 1 + 0.34f * sun, 1f);
         shader.apply();
         city.bind();
-        float t = seconds(partial());
         float ox = (float) (city.corner.getX() - eye.x), oy = (float) -eye.y, oz = (float) (city.corner.getZ() - eye.z);
         float held = aloft ? since / 20f : Math.max(t + 0.2f, comes(mc.player) + LabyrinthEnd.LIFT_AFTER / 20f);
         Matrix4f move = new Matrix4f(), model = new Matrix4f();
@@ -294,9 +308,14 @@ public final class LabyrinthFall {
 
     private static int lastDrawn;
 
+    /** For the harness: ticks since the spell went, or -1. */
+    public static int debugAge() {
+        return now == null ? -1 : age;
+    }
+
     /** For the harness. */
     public static String debugState() {
-        return now == null ? "none" : "t " + age + " ready " + hides() + " pieces " + (city == null ? 0 : city.pieces.size()) + " drawn " + lastDrawn + " faces " + (city == null ? 0 : city.faces());
+        return now == null ? "none" : DropScene.debugState() + " t " + age + " ready " + hides() + " pieces " + (city == null ? 0 : city.pieces.size()) + " drawn " + lastDrawn + " faces " + (city == null ? 0 : city.faces());
     }
 
     private static void stage(RenderLevelStageEvent e) {
@@ -305,6 +324,7 @@ public final class LabyrinthFall {
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY && hides()) FallSky.dome(e, t, eyeHigh(e.getCamera()));
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             FallSky.tear(e, now, t);
+            if (hides()) FallSky.sea(e, t, Vec3.atLowerCornerOf(now.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0));
             if (dust != null && hides()) dust.draw(e, t);
         }
     }

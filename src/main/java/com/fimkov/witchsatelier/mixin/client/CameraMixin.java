@@ -41,6 +41,12 @@ public abstract class CameraMixin {
             setPosition(com.fimkov.witchsatelier.client.fx.RecruitScene.cameraAt());
             return;
         }
+        if (com.fimkov.witchsatelier.client.fx.DropScene.directing()) {
+            this.detached = true;
+            setRotation(com.fimkov.witchsatelier.client.fx.DropScene.cameraYaw(), com.fimkov.witchsatelier.client.fx.DropScene.cameraPitch());
+            setPosition(com.fimkov.witchsatelier.client.fx.DropScene.cameraAt());
+            return;
+        }
         if (com.fimkov.witchsatelier.client.PenMotion.debugCamAt != null) {
             this.detached = true;
             setRotation(com.fimkov.witchsatelier.client.PenMotion.debugCamYaw, com.fimkov.witchsatelier.client.PenMotion.debugCamPitch);
@@ -55,7 +61,8 @@ public abstract class CameraMixin {
         }
         if (!detached && entity instanceof net.minecraft.world.entity.LivingEntity who) {
             float heave = com.fimkov.witchsatelier.client.fx.LabyrinthFall.heave(who, partial);
-            if (heave != 0) setPosition(getPosition().add(0, heave, 0));
+            Vec3 lies = com.fimkov.witchsatelier.client.fx.FaintClient.eyes(who, partial);
+            if (heave != 0 || lies != Vec3.ZERO) setPosition(getPosition().add(lies.x, lies.y + heave, lies.z));
         }
         StrangerShow.Look look = StrangerShow.camera(entity, getPosition(), getYRot(), getXRot(), partial);
         if (look != null) setRotation(look.yaw(), look.pitch());

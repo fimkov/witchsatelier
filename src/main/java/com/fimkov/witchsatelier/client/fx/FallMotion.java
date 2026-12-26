@@ -92,7 +92,7 @@ final class FallMotion {
                 case VAULT -> {
                     s.breaks = s.comes + 0.9f + 2.3f * p.a;
                     // over their heads it goes up and aside; what comes down does so further out
-                    s.rises = p.d < 0.42f;
+                    s.rises = p.d < 0.36f;
                     s.spin *= 0.8f;
                 }
                 case RIM -> {
@@ -220,6 +220,13 @@ final class FallMotion {
                             z += s.dz * drift;
                         }
                         tilt += s.spin * (0.9f * u * soft);
+                        // and in the end it all goes down into the clouds
+                        float sinks = t - 18.5f - 9 * p.c;
+                        if (sinks > 0) {
+                            float down = sinks < 6 ? 0.42f * sinks * sinks : 15.12f + 5.04f * (sinks - 6);
+                            y -= down;
+                            if (p.y + y < 20) return false;
+                        }
                     } else {
                         float fall = u < 0.35f ? 0.4f * u * u : 0.049f + 0.5f * (G * (u - 0.35f) + 0.56f) * (u - 0.35f);
                         y -= fall;

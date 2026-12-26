@@ -39,7 +39,7 @@ final class WayShots {
 
     private static final BlockPos B = VisualCheck.BASE;
     private static final double G = 221;
-    private static final ArchWall WALL = new ArchWall(B.offset(5, 1, -27), Direction.SOUTH), NEAR = new ArchWall(B.offset(19, 1, -8), Direction.SOUTH);
+    static final ArchWall WALL = new ArchWall(B.offset(5, 1, -27), Direction.SOUTH), NEAR = new ArchWall(B.offset(19, 1, -8), Direction.SOUTH);
 
     private static volatile StrangerEntity he;
     private static volatile List<Vec3> path = List.of();
@@ -75,7 +75,7 @@ final class WayShots {
     }
 
     /** Somebody's houses about a lane, at dusk. */
-    private static void town(ServerLevel l) {
+    static void town(ServerLevel l) {
         he = null;
         trail.clear();
         inAt = -1;
@@ -195,7 +195,7 @@ final class WayShots {
         p.setDeltaMovement(Vec3.ZERO);
     }
 
-    private static float yaw(Vec3 d) {
+    static float yaw(Vec3 d) {
         return (float) Math.toDegrees(Math.atan2(-d.x, d.z));
     }
 
@@ -292,7 +292,7 @@ final class WayShots {
         }
     }
 
-    private static void fly(net.minecraft.client.player.LocalPlayer p, Vec3 eye, Vec3 at, double soft) {
+    static void fly(net.minecraft.client.player.LocalPlayer p, Vec3 eye, Vec3 at, double soft) {
         p.getAbilities().flying = true;
         p.setDeltaMovement(Vec3.ZERO);
         p.xo = p.xOld = p.getX(); p.yo = p.yOld = p.getY(); p.zo = p.zOld = p.getZ();

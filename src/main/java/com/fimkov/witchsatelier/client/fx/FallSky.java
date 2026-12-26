@@ -31,10 +31,16 @@ final class FallSky {
     private static final ResourceLocation CLOUD = ResourceLocation.fromNamespaceAndPath(com.fimkov.witchsatelier.WitchsAtelier.MODID, "textures/fx/lift_cloud.png");
     /** From straight below to straight above: height as the sine, and the colour there. */
     private static final float[][] DOME = {
-            {-1, 0.93f, 0.66f, 0.36f}, {-0.6f, 0.96f, 0.76f, 0.48f}, {-0.25f, 0.985f, 0.88f, 0.66f}, {0, 0.99f, 0.93f, 0.78f},
-            {0.22f, 0.98f, 0.95f, 0.86f}, {0.55f, 0.99f, 0.98f, 0.93f}, {1, 1, 1, 0.985f}};
+            {-1, 1, 0.99f, 0.93f}, {-0.7f, 1, 0.975f, 0.85f}, {-0.35f, 1, 0.945f, 0.75f}, {-0.1f, 0.995f, 0.93f, 0.76f}, {0.06f, 0.97f, 0.94f, 0.85f},
+            {0.25f, 0.86f, 0.92f, 0.93f}, {0.55f, 0.62f, 0.81f, 0.94f}, {1, 0.42f, 0.67f, 0.91f}};
+    /** How bright it is by then: the light first stands over the vault, and only later under the city. */
+    private static float shown(float dy, float t) {
+        float high = LabyrinthFall.up(t, 3.0f, 4.2f), low = LabyrinthFall.up(t, 5.8f, 10.5f);
+        return Mth.lerp(LabyrinthFall.up(dy, 0.32f, 0.72f), low, high);
+    }
+
     /** The same where the far things of the city go. */
-    static final float[] HAZE = {0.985f, 0.915f, 0.755f};
+    static final float[] HAZE = {1, 0.945f, 0.79f};
 
     static void dome(RenderLevelStageEvent e, float t, float high) {
         Matrix4f m = e.getModelViewMatrix();
@@ -47,15 +53,18 @@ final class FallSky {
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         int n = 24;
         float r = 120;
+        // until there is light it is the haze of the city itself
+        float[] dark = RenderSystem.getShaderFogColor().clone();
         for (int k = 0; k + 1 < DOME.length; k++) for (int i = 0; i < n; i++) {
             float a0 = i * Mth.TWO_PI / n, a1 = (i + 1) * Mth.TWO_PI / n;
-            corner(b, m, DOME[k], a0, r);
-            corner(b, m, DOME[k], a1, r);
-            corner(b, m, DOME[k + 1], a1, r);
-            corner(b, m, DOME[k + 1], a0, r);
+            corner(b, m, DOME[k], a0, r, t, dark);
+            corner(b, m, DOME[k], a1, r, t, dark);
+            corner(b, m, DOME[k + 1], a1, r, t, dark);
+            corner(b, m, DOME[k + 1], a0, r, t, dark);
         }
         BufferUploader.drawWithShader(b.buildOrThrow());
-        clouds(m, t, high);
+        float there = LabyrinthFall.up(t, 8, 12);
+        if (there > 0) clouds(m, t, high, there);
         RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(true);
@@ -63,13 +72,14 @@ final class FallSky {
         RenderSystem.defaultBlendFunc();
     }
 
-    private static void corner(BufferBuilder b, Matrix4f m, float[] d, float a, float r) {
+    private static void corner(BufferBuilder b, Matrix4f m, float[] d, float a, float r, float t, float[] dark) {
+        float how = shown(d[0], t);
         float flat = Mth.sqrt(Math.max(0, 1 - d[0] * d[0]));
-        b.addVertex(m, Mth.cos(a) * flat * r, d[0] * r, Mth.sin(a) * flat * r).setColor(d[1], d[2], d[3], 1);
+        b.addVertex(m, Mth.cos(a) * flat * r, d[0] * r, Mth.sin(a) * flat * r).setColor(Mth.lerp(how, dark[0], d[1]), Mth.lerp(how, dark[1], d[2]), Mth.lerp(how, dark[2], d[3]), 1);
     }
 
     /** Banks of cloud far out all round, one behind the other, that come up over the edge of the city as she rises. */
-    private static void clouds(Matrix4f m, float t, float high) {
+    private static void clouds(Matrix4f m, float t, float high, float there) {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderTexture(0, CLOUD);
@@ -83,12 +93,41 @@ final class FallSky {
                 float a = (i + rnd.nextFloat()) / n * Mth.TWO_PI + t * 0.0035f * (1 + ring * 0.4f), size = (70 + 60 * rnd.nextFloat()) * (1 - ring * 0.08f), y = level + 26 * (rnd.nextFloat() - 0.5f) - high;
                 Vec3 at = new Vec3(Mth.cos(a) * far, y, Mth.sin(a) * far), side = new Vec3(-Mth.sin(a), 0, Mth.cos(a)), up = at.cross(side).normalize();
                 if (up.y < 0) up = up.scale(-1);
-                float lit = 0.92f + 0.08f * rnd.nextFloat(), alpha = 0.30f + 0.12f * ring;
-                float warm = 0.80f - ring * 0.05f + 0.1f * rnd.nextFloat();
-                quad(b, m, at, side.scale(size * 1.6), up.scale(size * 0.62), lit, lit * 0.95f, lit * warm, alpha);
+                float lit = 0.95f + 0.05f * rnd.nextFloat(), alpha = (0.34f + 0.12f * ring) * there;
+                float warm = 0.92f - ring * 0.03f + 0.08f * rnd.nextFloat();
+                quad(b, m, at, side.scale(size * 1.6), up.scale(size * 0.62), lit, lit * 0.975f, lit * warm, alpha);
             }
         }
         BufferUploader.drawWithShader(b.buildOrThrow());
+    }
+
+    /** The sea of cloud the city sinks into: puffs lying about in the depth, bright where the light comes up between them. */
+    static void sea(RenderLevelStageEvent e, float t, Vec3 middle) {
+        float there = LabyrinthFall.up(t, 10, 17);
+        if (there < 0.01f) return;
+        Vec3 eye = e.getCamera().getPosition();
+        FxGlState.depthTested(false);
+        FxGlState.translucent();
+        RenderSystem.disableCull();
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        RenderSystem.setShaderTexture(0, CLOUD);
+        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        for (int i = 0; i < 190; i++) {
+            float h = Mth.frac(i * 0.7548777f + 0.1f), g = Mth.frac(i * 0.5698403f + 0.4f), k = Mth.frac(i * 0.381966f), a = h * Mth.TWO_PI + t * 0.004f, far = 340 * Mth.sqrt(g);
+            Vec3 at = middle.add(Mth.cos(a) * far, 62 + 26 * k - 20 * (1 - there) + 1.5f * Mth.sin(t * 0.3f + i), Mth.sin(a) * far).subtract(eye);
+            float size = 26 + 26 * Mth.frac(i * 0.217f), alpha = there * (0.30f + 0.25f * k) * Mth.clamp(((float) at.length() - size) / 40, 0, 1);
+            if (alpha < 0.01f) continue;
+            // turned to the eye, but lying down
+            Vec3 side = at.cross(new Vec3(0, 1, 0));
+            side = side.lengthSqr() < 1e-3 ? new Vec3(1, 0, 0) : side.normalize();
+            Vec3 up = side.cross(at).normalize();
+            float shade = 0.93f + 0.07f * k;
+            quad(b, e.getModelViewMatrix(), at, side.scale(size * 1.35), up.scale(size * 0.8), shade, shade * 0.98f, shade * (0.90f + 0.08f * h), alpha);
+        }
+        MeshData mesh = b.build();
+        if (mesh != null) BufferUploader.drawWithShader(mesh);
+        FxGlState.settle();
     }
 
     static void quad(BufferBuilder b, Matrix4f m, Vec3 at, Vec3 side, Vec3 up, float red, float green, float blue, float alpha) {

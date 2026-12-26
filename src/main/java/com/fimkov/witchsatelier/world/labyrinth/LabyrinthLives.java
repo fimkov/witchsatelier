@@ -461,6 +461,22 @@ public final class LabyrinthLives extends SavedData {
         WitchsAtelier.LOGGER.info("{} goes into labyrinth {} {}", who.getGameProfile().getName(), life.cell.x(), life.cell.z());
     }
 
+    /** For the harness: she is in that labyrinth, at that place, as if she had come through a passage from the overworld. */
+    public Life debugEnter(ServerPlayer who, Ready ready, Vec3 at, float yaw, Vec3 home) {
+        Life life = lives.computeIfAbsent(ready.cell, Life::new);
+        life.ready = ready;
+        ready.begun = true;
+        used = Math.max(used, ready.number + 1);
+        Traveller t = new Traveller();
+        t.dim = Level.OVERWORLD;
+        t.at = home;
+        t.inside = at;
+        returning.remove(who.getUUID());
+        life.people.put(who.getUUID(), t);
+        send(who, ready.lab, at, yaw);
+        return life;
+    }
+
     private static boolean warned;
 
     private static List<TamableAnimal> pets(ServerLevel level, Player who, AABB box) {
@@ -468,7 +484,12 @@ public final class LabyrinthLives extends SavedData {
     }
 
     private static void send(ServerPlayer who, ServerLevel to, Vec3 at, float yaw) {
-        Net.toPlayer(who, new LabyrinthPayloads.Veil());
+        send(who, to, at, yaw, true);
+    }
+
+    /** {@code dark}: with the dark of a passage before her eyes; from the end one comes home out of the light. */
+    private static void send(ServerPlayer who, ServerLevel to, Vec3 at, float yaw, boolean dark) {
+        if (dark) Net.toPlayer(who, new LabyrinthPayloads.Veil());
         who.stopRiding();
         who.teleportTo(to, at.x, at.y, at.z, yaw, 0);
         who.setDeltaMovement(Vec3.ZERO);
@@ -518,7 +539,7 @@ public final class LabyrinthLives extends SavedData {
             List<TamableAnimal> pets = from.dimension() == LabyrinthDragonEntity.LABYRINTH ? pets(from, who, who.getBoundingBox().inflate(48)) : List.of();
             DimensionTransition to = way(who, r);
             if (r.arrival != null) to = r.arrival.place(who, to);
-            send(who, to.newLevel(), to.pos(), to.yRot());
+            send(who, to.newLevel(), to.pos(), to.yRot(), r.arrival == null);
             if (r.arrival != null) r.arrival.there(who);
             r.arrival = null;
             for (TamableAnimal pet : pets) pet.changeDimension(new DimensionTransition(to.newLevel(), to.pos(), Vec3.ZERO, to.yRot(), 0, DimensionTransition.DO_NOTHING));

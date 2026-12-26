@@ -872,6 +872,7 @@ public final class VisualCheck {
         SHOTS.addAll(DragonMindShots.shots());
         SHOTS.addAll(LabyrinthShots.shots());
         SHOTS.addAll(WayShots.shots());
+        SHOTS.addAll(EndShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1126,6 +1127,7 @@ public final class VisualCheck {
         else if (now.name().contains("dragon")) DragonMindShots.filmed(recorder != null ? filmTick : -1);
         if (LabyrinthShots.owns(now)) LabyrinthShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (WayShots.owns(now)) WayShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (EndShots.owns(now)) EndShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (CloudShots.owns(now)) CloudShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (RecruitShots.owns(now)) RecruitShots.clientTick(mc, now, timer);
         if (now.name().contains("brushbuddy")) BrushbuddyShots.clientTick(mc, now);
@@ -1173,6 +1175,7 @@ public final class VisualCheck {
         lastFrame = now;
         if (recorder != null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().startsWith("wha_stress"))
             SpellFilms.stressFrame(SHOTS.get(index).name(), filmTick, SHOTS.get(index).film(), dt);
+        if (recorder != null && index >= 0 && index < SHOTS.size() && EndShots.owns(SHOTS.get(index))) EndShots.frame(dt);
         String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
         if (recorder == null && index >= 0 && index < SHOTS.size() && (SHOTS.get(index).name().startsWith("windowway_hub") || SHOTS.get(index).name().startsWith("windowway_mirror")) && timer > 0
                 && timer <= (SHOTS.get(index).name().endsWith("_move") ? 150 : 60))
