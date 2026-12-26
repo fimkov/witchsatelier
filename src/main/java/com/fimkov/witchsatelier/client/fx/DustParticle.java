@@ -28,9 +28,9 @@ public final class DustParticle extends TextureSheetParticle {
         yd = vy;
         zd = vz;
         // more dust than stone: paler than the block
-        rCol = Mth.lerp(0.35f, (color >> 16 & 255) / 255f, 0.72f);
-        gCol = Mth.lerp(0.35f, (color >> 8 & 255) / 255f, 0.70f);
-        bCol = Mth.lerp(0.35f, (color & 255) / 255f, 0.66f);
+        rCol = Mth.lerp(0.6f, (color >> 16 & 255) / 255f, 0.82f);
+        gCol = Mth.lerp(0.6f, (color >> 8 & 255) / 255f, 0.79f);
+        bCol = Mth.lerp(0.6f, (color & 255) / 255f, 0.73f);
         full = thick;
         alpha = 0;
         hasPhysics = false;

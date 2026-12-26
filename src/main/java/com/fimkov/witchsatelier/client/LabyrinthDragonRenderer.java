@@ -129,7 +129,7 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
             if (s.isAir() || s.getRenderShape() == RenderShape.INVISIBLE) continue;
             double push = (0.16 + 0.2 * r.nextFloat()) * near;
             level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, s), true, px, ground + 0.1, pz, dx * push, 0.05 * near, dz * push);
-            if (i % 2 == 0) DustParticle.puff((ClientLevel) level, s, px, ground + 0.5, pz, dx * push * 1.4, 0.012, dz * push * 1.4, 1.1f + 0.9f * r.nextFloat(), (float) (0.32 * near), 34);
+            DustParticle.puff((ClientLevel) level, s, px, ground + 0.5, pz, dx * push * 1.9, 0.02, dz * push * 1.9, 1.5f + 1.3f * r.nextFloat(), (float) (0.6 * near), 46);
         }
     }
 

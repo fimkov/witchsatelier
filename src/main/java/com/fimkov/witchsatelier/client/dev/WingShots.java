@@ -31,7 +31,7 @@ final class WingShots {
     private static LabyrinthPlan plan;
     private static Vec3 home = Vec3.ZERO, mid = Vec3.ZERO;
     private static double high, round, angle;
-    private static int swerve, down;
+    private static int swerve, down, struck;
     private static Vec3 aside = Vec3.ZERO;
 
     static boolean owns(VisualCheck.Shot s) {
@@ -79,10 +79,10 @@ final class WingShots {
             int most = 0;
             for (int k = 0; k < 24; k++) most = Math.max(most, top(x + Math.cos(k * Mth.TWO_PI / 24) * r, z + Math.sin(k * Mth.TWO_PI / 24) * r, 3));
             double how = most + far * 0.1 - r * 0.2;
-            if (most < 80 && how < least) { least = how; mid = new Vec3(x, 0, z); round = r; high = most + 12; }
+            if (most < 80 && how < least) { least = how; mid = new Vec3(x, 0, z); round = r; high = Math.max(most + 12, bed.y + 30); }
         }
         angle = 0;
-        swerve = down = 0;
+        swerve = down = struck = 0;
         aside = Vec3.ZERO;
         WitchsAtelier.LOGGER.info("[visualcheck] wing: round {} by {} at {}, the bed {}", mid, round, high, bed);
         LabyrinthShots.wake(lab, plan, home);
@@ -98,6 +98,8 @@ final class WingShots {
         ServerPlayer p = VisualCheck.player(l.getServer());
         LabyrinthDragonEntity d = LabyrinthShots.dragon;
         if (p == null || d == null) return;
+        // one the last run left in chunks that had not come yet
+        for (var other : d.level().getEntitiesOfClass(LabyrinthDragonEntity.class, d.getBoundingBox().inflate(300, 100, 300), o -> o != d)) other.discard();
         if (t == 1) {
             p.setGameMode(GameType.SURVIVAL);
             p.getAbilities().flying = false;
@@ -108,6 +110,8 @@ final class WingShots {
             d.puppet = false;
         }
         if (t == 12) PageService.handleBootsJoin(p);
+        // struck down once: enough for the film
+        if (p.getHealth() < 20 && struck++ > 60) p.setHealth(Math.max(p.getHealth(), 12));
         if (t % 20 == 0) WitchsAtelier.LOGGER.info("[visualcheck] wing {}: {} {} {} at {} speed {} aloft {} dives {} | she {} up {} {} off, health {}", t, DragonProbe.plan(d), d.mood(), d.act(), d.position().subtract(home),
                 String.format("%.2f", d.getDeltaMovement().length()), DragonProbe.aloft(d), DragonProbe.dives(d), p.position().subtract(home), Math.round(p.getY() - d.getY()), Math.round(Math.hypot(p.getX() - d.getX(), p.getZ() - d.getZ())), Math.round(p.getHealth()));
     }
@@ -116,9 +120,9 @@ final class WingShots {
         LocalPlayer p = mc.player;
         if (p == null || t < 0 || plan == null || LabyrinthShots.dragon == null || p.level().dimension() != LabyrinthDragonEntity.LABYRINTH) return;
         if (!(mc.level.getEntity(LabyrinthShots.dragon.getId()) instanceof LabyrinthDragonEntity d)) return;
-        if (t >= now.film() - 2) { mc.setCameraEntity(p); return; }
+        if (t >= now.film() - 2) { FlyShots.keys(mc, false, false, false, false, false); mc.setCameraEntity(p); return; }
         if (t < 2) return;
-        fly(p, d, t);
+        fly(mc, p, d, t);
         if (mc.getConnection() != null) mc.getConnection().send(new ServerboundMovePlayerPacket.PosRot(p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot(), p.onGround()));
         film(mc, p, d);
     }
@@ -129,9 +133,9 @@ final class WingShots {
     }
 
     /** Round over the roofs at the pace of plain shoes; out of the way of the first dive, and not of the second. */
-    private static void fly(LocalPlayer p, LabyrinthDragonEntity d, int t) {
+    private static void fly(Minecraft mc, LocalPlayer p, LabyrinthDragonEntity d, int t) {
         if (p.hurtTime > 5) down = Math.max(down, 1);
-        if (down > 0) { down++; return; }
+        if (down > 0) { down++; FlyShots.keys(mc, false, false, false, false, false); return; }
         Vec3 at = p.position().subtract(home);
         double near = Math.atan2(at.z - mid.z, at.x - mid.x);
         Vec3 by = ring(near + 8 / round).subtract(at).normalize().scale(0.4);
@@ -141,10 +145,12 @@ final class WingShots {
             aside = new Vec3(-on.z, 0, on.x).scale(0.5);
             if (aside.dot(mid.subtract(at)) < 0) aside = aside.scale(-1);
         }
-        if (swerve > 0 && swerve < 46 && swerve++ > 8) by = aside;
-        p.setDeltaMovement(p.getDeltaMovement().lerp(t < 20 ? Vec3.ZERO : by, 0.15));
+        if (swerve > 0 && swerve < 46 && swerve++ > 3) by = aside;
+        // on her keys, for the shoes hold her where she is without them
+        double fast = p.getDeltaMovement().horizontalDistance();
+        FlyShots.keys(mc, t > 24 && fast < 0.42, fast > 0.7 && swerve > 26, t > 24 && at.y < high - 1, at.y > high + 2, swerve == 9);
         p.yRotO = p.getYRot();
-        p.setYRot(p.getYRot() + Mth.wrapDegrees(yaw(by) - p.getYRot()) * 0.2f);
+        p.setYRot(p.getYRot() + Mth.wrapDegrees(yaw(by) - p.getYRot()) * 0.25f);
         p.setXRot(8);
     }
 
@@ -177,19 +183,24 @@ final class WingShots {
         body = body.add(moved(d).multiply(0.9, 0.9, 0.9)).lerp(beast, 0.25);
         cut++;
         Vec3 to = she.subtract(beast), flat = to.multiply(1, 0, 1).normalize();
+        // over the roofs as it goes down among them
+        boolean low = d.act() != Act.FLY && d.act() != Act.DIVE && d.act() != Act.SNATCH || moved(d).y < -0.22 && d.act() == Act.FLY;
         Vec3 want = null;
         double least = 1e9;
         for (int turn = -8; turn <= 8; turn++) for (int up = -4; up <= 14; up += 3) for (int far = 17; far <= 23; far += 3) {
             // from behind it to one side, so that whoever it is after stands beyond it
             Vec3 off = flat.scale(-1).yRot(turn * 0.32f).scale(far).add(0, up, 0);
-            double how = Math.abs(Math.abs(turn) - 3) * 1.2 + Math.abs(up - 4) * 0.5 + (far - 17) * 0.25 + (side == null ? 0 : off.distanceTo(side) * 0.55);
+            double how = Math.abs(Math.abs(turn) - 3) * 1.2 + Math.abs(up - (low ? 10 : 4)) * 0.5 + (far - 17) * 0.25 + (side == null ? 0 : off.distanceTo(side) * 0.55);
+            Vec3 in = body.add(off).subtract(home);
+            if (top(in.x, in.z, 0) > in.y - 1) how += 9;
             if (how >= least || !open(body.add(off)) || !sees(body.add(off), beast)) continue;
+            if (!sees(body.add(off), beast.add(0, -3, 0)) && (how += 6) >= least) continue;
             least = how;
             want = off;
         }
         if (want == null) want = side != null ? side : new Vec3(0, 20, 12);
-        boolean lost = side != null && (!open(body.add(side)) || !sees(body.add(side), beast));
-        if (side != null && lost && cut > 30) cutNow = true;
+        boolean lost = side != null && (!open(body.add(side)) || !sees(body.add(side), beast) || !sees(body.add(side), beast.add(0, -3, 0)));
+        if (side != null && lost && cut > (open(body.add(side)) ? 24 : 6)) cutNow = true;
         if (cutNow) { side = want; cut = 0; }
         else {
             Vec3 by = want.subtract(side).scale(0.05);
@@ -201,7 +212,7 @@ final class WingShots {
         show(mc, stand, v, cutNow);
     }
 
-    private static void show(Minecraft mc, Vec3 stand, Vec3 v, boolean first) {
+    static void show(Minecraft mc, Vec3 stand, Vec3 v, boolean first) {
         float yaw = yaw(v), pitch = (float) -Math.toDegrees(Math.atan2(v.y, v.horizontalDistance()));
         if (cam == null || cam.level() != mc.level) {
             cam = new ArmorStand(mc.level, stand.x, stand.y, stand.z);

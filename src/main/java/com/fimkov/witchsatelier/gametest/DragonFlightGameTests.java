@@ -102,7 +102,7 @@ public final class DragonFlightGameTests {
     }
 
     /** She turns aside as soon as it dives, no faster than plain shoes go. */
-    @GameTest(template = TOWN, batch = BATCH, skyAccess = true, timeoutTicks = 2400)
+    @GameTest(template = TOWN, batch = BATCH, skyAccess = true, timeoutTicks = 3600)
     public static void aDiveIsTurnedAwayFrom(GameTestHelper h) {
         ground(h);
         LabyrinthDragonEntity d = dragon(h, 24.5, 1, 8.5, 0);

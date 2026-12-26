@@ -217,7 +217,7 @@ final class FlyShots {
 
     // ------------------------------------------------------------------------------------------------ on her keys
 
-    private static void keys(Minecraft mc, boolean ahead, boolean back, boolean up, boolean down, boolean push) {
+    static void keys(Minecraft mc, boolean ahead, boolean back, boolean up, boolean down, boolean push) {
         mc.options.keyUp.setDown(ahead);
         mc.options.keyDown.setDown(back);
         mc.options.keyJump.setDown(up);

@@ -24,6 +24,10 @@ final class DragonWings {
     /** Degrees it turns in a tick at most, and how fast it can change that. */
     private static final float TURN = 4.4f, LEAN = 0.45f;
     private static final double CRUISE = 0.72, SLOW = 0.42, RISE = 0.42, SINK = 0.44;
+    /** How far in a tick it can still move the end of a dive: half of what plain shoes go. */
+    private static final double AMEND = 0.09;
+    /** Ticks a dive is seen coming at the least: time to notice it, and to be somewhere else. */
+    private static final int SEEN = 28;
     /** Shut in, it all but stands on one wing: so much sharper it turns then, and loses its speed by it. */
     private static final double HARD = 1.9;
     private static final double[] TURNS = {0, 0.3, -0.3, 0.65, -0.65, 1, -1, HARD, -HARD}, CLIMBS = {0, 0.2, -0.22, RISE, -0.48};
@@ -259,7 +263,9 @@ final class DragonWings {
         double flat = to.length(), off = flat < 0.1 ? 0 : Math.acos(Mth.clamp(to.scale(1 / flat).dot(ahead()), -1, 1)) * Mth.RAD_TO_DEG;
         if (out > 0 && (--out == 0 || flat > 27)) out = 0;
         else if (out == 0 && flat < 13) out = 34;
-        if (now() >= diveAt && flat > 14 && flat < 36 && off < 42 && !dragon.mind.blows.striking() && stoop(q, p)) return;
+        // from over them, as a hunter of the air does, unless it cannot get up there for long
+        boolean over = p.y > q.at.y - 4 || aloft > 110;
+        if (now() >= diveAt && over && flat > 17 && flat < 40 && off < 42 && !dragon.mind.blows.striking() && stoop(q, p)) return;
         Vec3 goal;
         if (out > 0) goal = p.add(ahead().scale(26)).multiply(1, 0, 1).add(0, q.at.y + 7, 0);
         else {
@@ -376,13 +382,13 @@ final class DragonWings {
     private boolean stoop(DragonSenses.Quarry q, Vec3 p) {
         Vec3 v = ahead().scale(speed).add(0, climb, 0);
         for (double low : new double[]{6, 3.5, 1, -1.5}) {
-            double t = 30;
+            double t = SEEN;
             Vec3 at = q.at, body = p, dir = ahead();
             for (int i = 0; i < 4; i++) {
                 at = q.at.add(q.speed.scale(t)).add(0, q.tall * 0.5, 0);
                 dir = at.subtract(p).multiply(1, 0, 1).normalize();
                 body = at.subtract(dir.scale(6.4)).add(0, -low, 0);
-                t = Mth.clamp(body.distanceTo(p) / 0.88, 26, 46);
+                t = Mth.clamp(body.distanceTo(p) / 0.8, SEEN, 50);
             }
             if (dir.dot(ahead()) < 0.6 || body.distanceTo(p) > 48) continue;
             Curve c = new Curve(p, v, body, dir.scale(0.98).add(0, 0.04, 0), (int) t);
@@ -414,7 +420,7 @@ final class DragonWings {
         if (left > Act.SNATCH.hit) {
             // so heavy a thing falling that fast corrects its course a little, and no more: whoever turns off is out of its way
             Vec3 want = q.at.add(q.speed.scale(left)).add(0, q.tall * 0.5, 0).subtract(mark);
-            mark = mark.add(want.length() > 0.2 ? want.normalize().scale(0.2) : want);
+            mark = mark.add(want.length() > AMEND ? want.normalize().scale(AMEND) : want);
             c.b = mark.add(off);
             dragon.gaze(mark);
         } else if (left == Act.SNATCH.hit && q != null) dragon.mind.blows.begin(Act.SNATCH, dragon.getRandom().nextBoolean(), q, mark);

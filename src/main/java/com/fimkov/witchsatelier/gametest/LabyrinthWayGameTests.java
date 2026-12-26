@@ -548,7 +548,7 @@ public final class LabyrinthWayGameTests {
                     if (++leg[0] < at.length) h.fail("on to the next");
                 }).thenExecute(() -> {
                     WitchsAtelier.LOGGER.info("[dragon] under her over five corners of the city after {}ticks; it never stood longer than {}", out, worst[0]);
-                    if (worst[0] > 450) h.fail("it stood about for " + worst[0] + " ticks");
+                    if (worst[0] > 260) h.fail("it stood about for " + worst[0] + " ticks");
                 }).thenExecute(v::done).thenSucceed();
     }
 
