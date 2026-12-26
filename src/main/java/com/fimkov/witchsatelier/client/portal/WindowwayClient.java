@@ -938,7 +938,8 @@ public final class WindowwayClient {
         var connection = Minecraft.getInstance().getConnection();
         net.minecraft.client.multiplayer.ClientLevel next = connection == null ? null : connection.getLevel();
         boolean crossing = hold != null && next != null && next != e.getLevel() && next.dimension() == hold.target && next.dimension() != hold.dim;
-        ShaderKeep.crossing(crossing);
+        // nor is the pack taken apart when the mist takes her
+        ShaderKeep.crossing(crossing || com.fimkov.witchsatelier.client.MistClient.crossing());
         if (crossing) {
             hold.changing = true;
             hold.changedMs = System.currentTimeMillis();

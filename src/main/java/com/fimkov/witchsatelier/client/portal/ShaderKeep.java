@@ -154,7 +154,7 @@ public final class ShaderKeep {
     }
 
     /** Whether the pack is still to be built for a dimension seen through a window. */
-    static boolean missing(ResourceKey<Level> dim, String dimType) {
+    public static boolean missing(ResourceKey<Level> dim, String dimType) {
         if (dim.equals(failed) || !ClientConfig.keepShaders() || !look()) return false;
         try {
             Object name = nameOf(dim, dimType);
@@ -169,7 +169,7 @@ public final class ShaderKeep {
     }
 
     /** Builds the pack for a dimension seen through a window, and takes up this one's again. */
-    static void build(ResourceKey<Level> dim, String dimType) {
+    public static void build(ResourceKey<Level> dim, String dimType) {
         try {
             Object manager = getManager.invoke(null), here = currentDimension.invoke(null), name = nameOf(dim, dimType);
             if (name == null) return;
@@ -194,7 +194,7 @@ public final class ShaderKeep {
                 failed = dim;
                 return;
             }
-            WitchsAtelier.LOGGER.info("The shader pack is ready for {} beyond a Windowway ({} ms)", dim.location(), (System.nanoTime() - started) / 1_000_000);
+            WitchsAtelier.LOGGER.info("The shader pack is ready for {} before she goes there ({} ms)", dim.location(), (System.nanoTime() - started) / 1_000_000);
         } catch (Throwable t) {
             failed = dim;
             WitchsAtelier.LOGGER.warn("The shader pack could not be built ahead for {}", dim.location(), t);

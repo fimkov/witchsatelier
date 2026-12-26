@@ -43,6 +43,10 @@
     "client.IrisPipelineMixin",
     "client.IrisSettingsMixin",
     "client.HandLightMixin",
+    "client.LightPixelsAccess",
+    "client.MuffledMixin",
+    "client.UnbrokenSoundMixin",
+    "client.UnbrokenMusicMixin",
     "client.AttackStrengthAccess",
     "client.LastHeldAccess"
   ]

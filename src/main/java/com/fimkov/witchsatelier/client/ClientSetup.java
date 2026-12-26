@@ -189,7 +189,6 @@ public final class ClientSetup {
         game.addListener(StrangerMagic::tick);
         game.addListener(StrangerMagic::render);
         game.addListener(LightStreaks::tick);
-        PassageClient.register(game, modBus);
         game.addListener(LightStreaks::render);
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);
@@ -234,6 +233,8 @@ public final class ClientSetup {
         game.addListener(WindowwayClient::onMovementInput);
         game.addListener(WindowwayClient::onScreenRender);
         modBus.addListener(WindowwayClient::registerShaders);
+        // after the windows: the mist lies over what is seen through them too
+        MistClient.register(game, modBus);
         modBus.addListener(SpellFxClient::registerShaders);
         game.addListener(HandsRenderer::onClientTick);
         PenDetach.init(modBus);

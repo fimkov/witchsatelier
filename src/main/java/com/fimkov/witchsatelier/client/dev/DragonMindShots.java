@@ -100,10 +100,10 @@ final class DragonMindShots {
     /** What is heard in a film, for its sound to be laid under it afterwards. */
     private static void heard(net.neoforged.neoforge.client.event.sound.PlaySoundEvent e) {
         var s = e.getSound();
-        if (s == null || !s.getLocation().getPath().startsWith("dragon_")) return;
+        if (s == null || !s.getLocation().getPath().startsWith("dragon_") && !WayShots.on() || s.getSource() == net.minecraft.sounds.SoundSource.MUSIC) return;
         var p = Minecraft.getInstance().player;
         s.resolve(e.getEngine().soundManager);
-        WitchsAtelier.LOGGER.info("[visualcheck] heard {} {} {} vol {} pitch {} off {}", filmed, s.getLocation().getPath(), s.getSound() == null ? "?" : s.getSound().getLocation().getPath(), s.getVolume(), s.getPitch(), p == null ? 0 : p.getEyePosition().distanceTo(new Vec3(s.getX(), s.getY(), s.getZ())));
+        WitchsAtelier.LOGGER.info("[visualcheck] heard {} {} {} vol {} pitch {} off {}", filmed, s.getLocation().getPath(), s.getSound() == null ? "?" : s.getSound().getLocation().getPath(), s.getVolume() * com.fimkov.witchsatelier.client.MistClient.heard(s.getSource()), s.getPitch(), p == null ? 0 : p.getEyePosition().distanceTo(new Vec3(s.getX(), s.getY(), s.getZ())));
     }
 
     /** The parts as plain boxes, on the client: the head yellow, the wings pale, whoever it is after red. */

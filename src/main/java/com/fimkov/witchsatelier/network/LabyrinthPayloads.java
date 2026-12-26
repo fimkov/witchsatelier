@@ -1,11 +1,9 @@
 package com.fimkov.witchsatelier.network;
 
-import com.fimkov.witchsatelier.world.labyrinth.Passages;
+import com.fimkov.witchsatelier.world.labyrinth.Mists;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.core.Direction;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
@@ -13,48 +11,52 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** The way into the labyrinth and out of it ({@link Passages}), as the clients are told of it. */
+/** The way into the labyrinth and out of it ({@link Mists}), as the clients are told of it. */
 public final class LabyrinthPayloads {
     private LabyrinthPayloads() {}
 
     /** Set by the client. */
-    public static Consumer<Arch> arch = p -> {};
+    public static Consumer<Mist> mist = p -> {};
+    public static Consumer<Bank> bank = p -> {};
     public static Consumer<Gates> gates = p -> {};
-    public static Runnable veil = () -> {};
+    public static Runnable cross = () -> {}, soon = () -> {};
 
-    /**
-     * A passage on a wall: the middle of its sill, the way the wall faces, how many ticks ago it began to be drawn, in how many
-     * it shuts (below 0 once it is shutting). Told again and again while it stands.
-     */
-    public record Arch(long id, Vec3 foot, Direction face, int age, int left) implements CustomPacketPayload {
-        public static final Type<Arch> TYPE = Payloads.typeOf("labyrinth_arch");
-        public static final StreamCodec<ByteBuf, Arch> CODEC = StreamCodec.of((buf, f) -> {
+    /** How thick the mist about her is that comes up while she runs after him, 0 to 1. */
+    public record Mist(float thick) implements CustomPacketPayload {
+        public static final Type<Mist> TYPE = Payloads.typeOf("labyrinth_mist");
+        public static final StreamCodec<ByteBuf, Mist> CODEC = StreamCodec.of((buf, f) -> buf.writeFloat(f.thick), buf -> new Mist(buf.readFloat()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** A bank of mist that leads home, told again and again while it is there. */
+    public record Bank(long id, Vec3 at) implements CustomPacketPayload {
+        public static final Type<Bank> TYPE = Payloads.typeOf("labyrinth_bank");
+        public static final StreamCodec<ByteBuf, Bank> CODEC = StreamCodec.of((buf, f) -> {
             buf.writeLong(f.id);
-            buf.writeDouble(f.foot.x);
-            buf.writeDouble(f.foot.y);
-            buf.writeDouble(f.foot.z);
-            buf.writeByte(f.face.get3DDataValue());
-            buf.writeInt(f.age);
-            buf.writeInt(f.left);
-        }, buf -> new Arch(buf.readLong(), new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()), Direction.from3DDataValue(buf.readByte()), buf.readInt(), buf.readInt()));
+            buf.writeDouble(f.at.x);
+            buf.writeDouble(f.at.y);
+            buf.writeDouble(f.at.z);
+        }, buf -> new Bank(buf.readLong(), new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble())));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** She walks on against the wall inside an open passage. */
-    public record Push(long id) implements CustomPacketPayload {
-        public static final Type<Push> TYPE = Payloads.typeOf("labyrinth_push");
-        public static final StreamCodec<ByteBuf, Push> CODEC = StreamCodec.of((buf, f) -> buf.writeLong(f.id), buf -> new Push(buf.readLong()));
+    /** In the thick of the mist she is about to be set down in another world, and is to notice nothing of it. */
+    public record Cross() implements CustomPacketPayload {
+        public static final Type<Cross> TYPE = Payloads.typeOf("labyrinth_cross");
+        public static final StreamCodec<ByteBuf, Cross> CODEC = StreamCodec.unit(new Cross());
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** She is on her way through: dark before her eyes until the place she comes to is there. */
-    public record Veil() implements CustomPacketPayload {
-        public static final Type<Veil> TYPE = Payloads.typeOf("labyrinth_veil");
-        public static final StreamCodec<ByteBuf, Veil> CODEC = StreamCodec.unit(new Veil());
+    /** She may be led into the labyrinth before long: what takes time to be made ready for that is best done now. */
+    public record Soon() implements CustomPacketPayload {
+        public static final Type<Soon> TYPE = Payloads.typeOf("labyrinth_soon");
+        public static final StreamCodec<ByteBuf, Soon> CODEC = StreamCodec.unit(new Soon());
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -77,9 +79,10 @@ public final class LabyrinthPayloads {
     }
 
     static void register(PayloadRegistrar r) {
-        r.playToClient(Arch.TYPE, Arch.CODEC, (p, ctx) -> arch.accept(p));
-        r.playToClient(Veil.TYPE, Veil.CODEC, (p, ctx) -> veil.run());
+        r.playToClient(Mist.TYPE, Mist.CODEC, (p, ctx) -> mist.accept(p));
+        r.playToClient(Bank.TYPE, Bank.CODEC, (p, ctx) -> bank.accept(p));
+        r.playToClient(Cross.TYPE, Cross.CODEC, (p, ctx) -> cross.run());
+        r.playToClient(Soon.TYPE, Soon.CODEC, (p, ctx) -> soon.run());
         r.playToClient(Gates.TYPE, Gates.CODEC, (p, ctx) -> gates.accept(p));
-        r.playToServer(Push.TYPE, Push.CODEC, (p, ctx) -> { if (ctx.player() instanceof ServerPlayer sp) Passages.push(sp, p.id()); });
     }
 }

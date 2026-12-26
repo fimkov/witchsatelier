@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The gates in the outer walls: each is a deep hollow that grows dark, and whoever walks on into the dark comes out of the gate
+ * The gates in the outer walls: each is a deep hollow full of mist, and whoever walks on into it comes out of the gate
  * opposite, still walking. The two hollows are the same, so only her place changes, by one and the same step, and nothing of how
  * she moves or looks: that goes to her client as a step from wherever it has her, and is not seen.
  */
@@ -38,7 +38,7 @@ public final class LabyrinthGates {
         return Math.abs(aside) <= g.wide() / 2.0 + 0.5 && at.y >= g.y() - 1 && at.y <= g.y() + g.high() + 1;
     }
 
-    /** The step from one gate's dark to that of the gate opposite. */
+    /** The step from the mist of one gate to that of the gate opposite. */
     private static Vec3 step(LabyrinthPlan plan, LabyrinthPlan.Gate g) {
         LabyrinthPlan.Gate o = plan.gates.get(g.pair());
         double along = 2 * DEEP - 1;
