@@ -1,6 +1,8 @@
 package com.fimkov.witchsatelier.windowway;
 
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
+import com.fimkov.witchsatelier.world.labyrinth.MistWindows;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
@@ -720,6 +722,8 @@ public final class WindowwayService {
 
     private static void carryMarked(ServerLevel level, Open o, long now, List<Runnable> later) {
         PortalFrame f = o.frame;
+        boolean misty = misty(o);
+        if (misty) MistWindows.tick(level, f);
         Double back = backOf(o);
         AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2);
         // wide enough to have seen, the tick before, whoever comes in falling or flying as fast as anyone can
@@ -796,6 +800,14 @@ public final class WindowwayService {
             // what is thrown at a window that will not carry it glances off: an ender pearl lands nowhere behind the wall
             if (shut || e.getType().is(BLOCKED)) {
                 if (thrown) bounce(level, o, e, prev, now);
+                continue;
+            }
+            if (misty) {
+                Vec3 out = now - o.linkedAt < SETTLE_TICKS ? null : MistWindows.out(level, f, e, thrown ? 1.2 : 0);
+                if (out != null) {
+                    COOLDOWN.put(e.getUUID(), now);
+                    place(e, out, new float[]{e.getYRot(), e.getXRot()}, e.getDeltaMovement());
+                } else if (thrown) bounce(level, o, e, prev, now);
                 continue;
             }
             Dest d = dest(level.getServer(), f.link());
@@ -1002,6 +1014,7 @@ public final class WindowwayService {
     /** Whether a marked window would carry a thing across now, as far as what it is and where the window looks go. */
     private static boolean carries(ServerLevel level, Open o, Entity e, boolean shut, long now) {
         if (shut || e.getType().is(BLOCKED) || now - o.linkedAt < SETTLE_TICKS) return false;
+        if (misty(o)) return MistWindows.out(level, o.frame, e, 0) != null;
         Dest d = dest(level.getServer(), o.frame.link());
         return valid(d, e, level) && (d.level() == level || e.canChangeDimensions(level, d.level()));
     }
@@ -1269,7 +1282,14 @@ public final class WindowwayService {
 
     /** Whether a window would take her in now, as far as who she is and where it looks go. */
     private static boolean takes(ServerLevel level, Open o, ServerPlayer who, long now) {
-        return now - o.linkedAt >= SETTLE_TICKS && valid(dest(level.getServer(), o.frame.link()), who, level);
+        return now - o.linkedAt >= SETTLE_TICKS && (misty(o) ? MistWindows.out(level, o.frame, who, 0) != null : valid(dest(level.getServer(), o.frame.link()), who, level));
+    }
+
+    /** Whether it looks out of a labyrinth it is drawn in: then it leads into the mist, and out of that in the same city. */
+    private static boolean misty(Open o) {
+        if (!o.marked() || o.frame.link() < 0 || o.level.dimension() != LabyrinthDragonEntity.LABYRINTH) return false;
+        Dest d = dest(o.level.getServer(), o.frame.link());
+        return d != null && Labyrinths.sealed(o.level, o.frame.center(), d.level(), d.frame().center());
     }
 
     /**
@@ -1399,6 +1419,21 @@ public final class WindowwayService {
         }
         MinecraftServer server = level.getServer();
         long now = level.getGameTime();
+        if (misty(o)) {
+            Vec3 out = now - o.linkedAt < SETTLE_TICKS ? null : MistWindows.out(level, f, player, 0);
+            if (out == null) {
+                refused(level, o, player, was, carried);
+                return false;
+            }
+            COOLDOWN.put(player.getUUID(), now);
+            through(player, f, report);
+            Vec3 speed = speedOf(player, report);
+            MistWindows.lead(player, f, out);
+            seen(player, out.add(0, player.getBbHeight() / 2, 0), now);
+            player.setDeltaMovement(speed);
+            o.lastCross = now;
+            return true;
+        }
         Dest d = dest(server, f.link());
         boolean stale = expectedLink != ANY_LINK && expectedLink != f.link();
         if (stale || now - o.linkedAt < SETTLE_TICKS || !valid(d, player, level)) {
@@ -1590,6 +1625,7 @@ public final class WindowwayService {
         if (o.kind == Kind.PAGE || (st != null && st.role() == Role.VISITOR)) f |= VISITOR;
         if (o.tuner != null) f |= TUNED;
         if (o.marked() && o.frame.link() >= 0 && !opens(dest(server, o.frame.link()), o)) f |= SHUT;
+        if (misty(o)) f |= PortalFrame.MIST;
         return f;
     }
 
@@ -1617,7 +1653,8 @@ public final class WindowwayService {
         long link = o.frame.link();
         Dest d = link < 0 ? null : dest(server, link);
         UUID privateTo = o.marked() && d != null && d.station() != null && d.station().blood() ? d.station().owner() : null;
-        FarFrame far = d == null || here.containsKey(link) ? null : new FarFrame(o.frame.id(), d.level().dimension(), look(server, d));
+        // of what a window full of mist would look at nobody is told
+        FarFrame far = d == null || here.containsKey(link) || misty(o) ? null : new FarFrame(o.frame.id(), d.level().dimension(), look(server, d));
         return new Told(look(server, o), far, privateTo);
     }
 

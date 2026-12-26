@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.client.portal.MistPass;
 import com.fimkov.witchsatelier.client.portal.ShaderKeep;
+import com.fimkov.witchsatelier.client.portal.WindowwayClient;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
 import com.fimkov.witchsatelier.entity.StrangerRun;
@@ -9,6 +10,7 @@ import com.fimkov.witchsatelier.mixin.client.AttackStrengthAccess;
 import com.fimkov.witchsatelier.mixin.client.LastHeldAccess;
 import com.fimkov.witchsatelier.mixin.client.LightPixelsAccess;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
+import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
@@ -67,6 +69,8 @@ public final class MistClient {
         Vec3 speed, nowhere;
         float yaw, pitch;
         boolean changing, reborn;
+        /** She stays in this world and is only set down in another street of it. */
+        boolean astray;
         double pace;
     }
 
@@ -111,6 +115,9 @@ public final class MistClient {
 
     private static final Map<Long, Bank> BANKS = new HashMap<>();
     private static List<int[]> gates = List.of();
+    /** The windows full of mist about her, and from how near the mist of one closes about her. */
+    private static List<PortalFrame> windows = List.of();
+    private static final double CLOSE = 2.9;
     private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
     private static long clock;
 
@@ -119,6 +126,12 @@ public final class MistClient {
         LabyrinthPayloads.bank = p -> BANKS.computeIfAbsent(p.id(), k -> new Bank(p.at())).told = clock;
         LabyrinthPayloads.gates = p -> gates = p.all();
         LabyrinthPayloads.cross = MistClient::cross;
+        LabyrinthPayloads.astray = () -> {
+            cross();
+            if (crossing == null) return;
+            crossing.astray = crossing.reborn = true;
+            crossing.nowhere = Minecraft.getInstance().player.position();
+        };
         LabyrinthPayloads.soon = () -> soon = true;
         modBus.addListener(MistPass::register);
         game.addListener(MistClient::before);
@@ -139,6 +152,7 @@ public final class MistClient {
             WISPS.clear();
             BANKS.clear();
             gates = List.of();
+            windows = List.of();
             colour = null;
             heard = 1;
             shown = 6000;
@@ -200,8 +214,12 @@ public final class MistClient {
             crossing = null;
             return;
         }
-        if (p == null || !c.reborn || p.position().distanceTo(c.nowhere) < 0.01) return;
+        if (p == null || !c.reborn || p.position().distanceTo(c.nowhere) < (c.astray ? 16 : 0.01)) return;
         crossing = null;
+        if (c.astray) {
+            c.yaw = p.getYRot();
+            c.pitch = p.getXRot();
+        }
         p.setYRot(c.yaw);
         p.setXRot(c.pitch);
         p.yRotO = p.yHeadRot = p.yHeadRotO = p.yBodyRot = p.yBodyRotO = p.yBob = p.yBobO = c.yaw;
@@ -297,6 +315,7 @@ public final class MistClient {
             if (!there && b.full <= 0) it.remove();
         }
         if (mc.level.dimension() != LabyrinthDragonEntity.LABYRINTH) gates = gates.isEmpty() ? gates : List.of();
+        windows = WindowwayClient.misty(mc.player.getEyePosition(), 48);
         heard += (loud() - heard) * 0.15f;
         if (Math.abs(heard - 1) < 0.004f) heard = 1;
         if (Math.abs(heard - heardTold) > 0.02f || heard == 1 && heardTold != 1) {
@@ -350,6 +369,10 @@ public final class MistClient {
             double d = b.at.distanceTo(eye.add(0, -1.6, 0));
             if (d < 7) out = Math.min(out, (float) Math.exp(Mth.lerp(b.full * StrangerRenderer.smooth((float) (7 - d) / 4.8f), Math.log(400), Math.log(1.4))));
         }
+        for (PortalFrame f : windows) {
+            double side = f.side(eye), d = Math.hypot(Math.max(side, 0), Math.max(0, f.inPlane(eye) - f.discRadius() * 0.7));
+            if (side > -2 && d < CLOSE) out = Math.min(out, (float) Math.exp(Mth.lerp(StrangerRenderer.smooth((float) (CLOSE - d) / 2.4f), Math.log(400), Math.log(1.3))));
+        }
         return out;
     }
 
@@ -393,6 +416,11 @@ public final class MistClient {
             if (full > 0.01f) balls.add(new MistPass.Ball(w.at.add(0, 0.95 + age * 0.006, 0).subtract(eye), 1.5f + 1.3f * StrangerRenderer.smooth((age - 5) / 45), (w.leaves ? 3.6f : 2.4f) * full, 1.15f));
         }
         for (Bank b : BANKS.values()) if (b.at.distanceToSqr(eye) < 80 * 80) balls.add(new MistPass.Ball(b.at.add(0, 0.8, 0).subtract(eye), 6.5f, 1.1f * b.full, 0.62f));
+        for (PortalFrame f : windows) if (f.side(eye) > -0.5) {
+            float r = (float) f.discRadius(), slow = 0.5f + 0.5f * Mth.sin(time * 0.7f + f.id() % 7);
+            // it wells out over the rim and sinks a little
+            balls.add(new MistPass.Ball(f.center().add(f.n().scale(0.02)).add(0, -0.12 * r, 0).subtract(eye), r * (1.12f + 0.07f * slow), 2.6f, 1, f.n()));
+        }
         for (int[] g : gates) {
             Vec3 in = new Vec3(-DX[g[3]], 0, -DZ[g[3]]), mouth = new Vec3(g[0] + 0.5 + DX[g[3]] * 0.5, g[1] + g[5] / 2.0, g[2] + 0.5 + DZ[g[3]] * 0.5);
             float near = 1 - StrangerRenderer.smooth((float) (mouth.distanceTo(eye) - 60) / 40);
@@ -484,7 +512,7 @@ public final class MistClient {
     private static MistPass.Air drawn;
 
     private static void level(RenderLevelStageEvent e) {
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || com.fimkov.witchsatelier.client.portal.WindowwayClient.inPortalPass()) return;
+        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || WindowwayClient.inPortalPass()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || crossing != null && crossing.reborn) return;
         drawn = air(e.getCamera().getPosition(), mc.isPaused() ? 0 : e.getPartialTick().getGameTimeDeltaPartialTick(false));
@@ -509,6 +537,14 @@ public final class MistClient {
         }
         finished();
         if (thick > 0.95f || since >= 0 && since < 0.5f || sight(1) < 2) MistPass.keepWhole();
+    }
+
+    /** The colour of the mist where she is, {@code lit} times as bright. */
+    public static int colour(double lit) {
+        float[] c = colour == null ? fog : colour;
+        int out = 0;
+        for (int i = 0; i < 3; i++) out = out << 8 | Mth.clamp((int) (c[i] * lit * 255), 0, 255);
+        return out;
     }
 
     /** For the films: how thick it is before her eyes, and whether she is about to cross or has just done so. */

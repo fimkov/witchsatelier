@@ -19,7 +19,7 @@ public final class LabyrinthPayloads {
     public static Consumer<Mist> mist = p -> {};
     public static Consumer<Bank> bank = p -> {};
     public static Consumer<Gates> gates = p -> {};
-    public static Runnable cross = () -> {}, soon = () -> {};
+    public static Runnable cross = () -> {}, astray = () -> {}, soon = () -> {};
 
     /** How thick the mist about her is that comes up while she runs after him, 0 to 1. */
     public record Mist(float thick) implements CustomPacketPayload {
@@ -48,6 +48,15 @@ public final class LabyrinthPayloads {
     public record Cross() implements CustomPacketPayload {
         public static final Type<Cross> TYPE = Payloads.typeOf("labyrinth_cross");
         public static final StreamCodec<ByteBuf, Cross> CODEC = StreamCodec.unit(new Cross());
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** In the mist of a window that leads nowhere she is about to be set down in another street of the same city. */
+    public record Astray() implements CustomPacketPayload {
+        public static final Type<Astray> TYPE = Payloads.typeOf("labyrinth_astray");
+        public static final StreamCodec<ByteBuf, Astray> CODEC = StreamCodec.unit(new Astray());
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -82,6 +91,7 @@ public final class LabyrinthPayloads {
         r.playToClient(Mist.TYPE, Mist.CODEC, (p, ctx) -> mist.accept(p));
         r.playToClient(Bank.TYPE, Bank.CODEC, (p, ctx) -> bank.accept(p));
         r.playToClient(Cross.TYPE, Cross.CODEC, (p, ctx) -> cross.run());
+        r.playToClient(Astray.TYPE, Astray.CODEC, (p, ctx) -> astray.run());
         r.playToClient(Soon.TYPE, Soon.CODEC, (p, ctx) -> soon.run());
         r.playToClient(Gates.TYPE, Gates.CODEC, (p, ctx) -> gates.accept(p));
     }

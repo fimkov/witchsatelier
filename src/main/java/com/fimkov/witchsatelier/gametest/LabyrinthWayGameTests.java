@@ -268,7 +268,7 @@ public final class LabyrinthWayGameTests {
      * Lets that much time go by, as a server does that is ahead of its ticks: with loading chunks. While somebody only sleeps in its
      * ticks it is behind, and then loads nothing at all.
      */
-    private static void slowly(int ms) {
+    static void slowly(int ms) {
         MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
         long till = System.nanoTime() + ms * 1000000L;
         while (System.nanoTime() < till) {

@@ -220,7 +220,7 @@ public final class LabyrinthLives extends SavedData {
                 if (life == null || !d.getUUID().equals(life.dragon)) e.setCanceled(true);
             }
         });
-        bus.addListener((ServerStoppedEvent e) -> { Mists.clear(); LOST.clear(); });
+        bus.addListener((ServerStoppedEvent e) -> { Mists.clear(); MistWindows.clear(); LOST.clear(); });
     }
 
     public static boolean allowed() {
@@ -263,7 +263,7 @@ public final class LabyrinthLives extends SavedData {
             return !debugNever && streets != null && streets.isDone() && !streets.isCompletedExceptionally();
         }
 
-        private static List<Spot> streets(LabyrinthPlan plan) {
+        static List<Spot> streets(LabyrinthPlan plan) {
             Set<Spot> out = new java.util.LinkedHashSet<>();
             for (List<Spot> road : plan.streets) for (int i = 0; i + 1 < road.size(); i++) {
                 Spot a = road.get(i), b = road.get(i + 1);
@@ -281,7 +281,10 @@ public final class LabyrinthLives extends SavedData {
 
         /** How far one runs from there that way on level ground with nothing before one, up to {@code most}. */
         public double free(BlockPos from, Vec3 way, double most) {
-            LabyrinthPlan p = plan.join();
+            return free(plan.join(), cell, from, way, most);
+        }
+
+        static double free(LabyrinthPlan p, Cell cell, BlockPos from, Vec3 way, double most) {
             BlockPos c = cell.corner();
             double x = from.getX() - c.getX() + 0.5, z = from.getZ() - c.getZ() + 0.5;
             for (double d = 0; d < most; d += 0.5) for (int side = -1; side <= 1; side++) {
@@ -360,16 +363,15 @@ public final class LabyrinthLives extends SavedData {
             return out.toString();
         }
 
-        private Spot spot(BlockPos p) {
-            BlockPos r = p.subtract(cell.corner());
-            return new Spot(r.getX(), r.getY(), r.getZ());
-        }
-
         /** There, or a step beside it if somebody stands there already. */
         private Vec3 beside(Entity who, BlockPos at, double above) {
+            return beside(lab, plan.join(), cell, who, at, above);
+        }
+
+        static Vec3 beside(ServerLevel lab, LabyrinthPlan plan, Cell cell, Entity who, BlockPos at, double above) {
             for (int r = 0; r <= 3; r++) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) {
-                BlockPos p = at.offset(x, 0, z);
-                if (Math.max(Math.abs(x), Math.abs(z)) != r || !plan.join().walked(spot(p))) continue;
+                BlockPos p = at.offset(x, 0, z), in = p.subtract(cell.corner());
+                if (Math.max(Math.abs(x), Math.abs(z)) != r || !plan.walked(new Spot(in.getX(), in.getY(), in.getZ()))) continue;
                 Vec3 v = Vec3.atBottomCenterOf(p).add(0, above, 0);
                 AABB box = who.getBoundingBox().move(v.subtract(who.position()));
                 if (lab.noCollision(who, box.deflate(0.01)) && lab.getEntitiesOfClass(Player.class, box).isEmpty()) return v;

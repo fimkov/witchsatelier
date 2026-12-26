@@ -28,8 +28,15 @@ import java.util.List;
 public final class MistPass {
     private MistPass() {}
 
-    /** Something mist-like that lies somewhere: a ball about {@code at} (from the eye), so many times as high as it is wide. */
-    public record Ball(Vec3 at, float radius, float dense, float high) {}
+    /**
+     * Something mist-like that lies somewhere: a ball about {@code at} (from the eye), so many times as high as it is wide. Of one that
+     * comes out of a window there is only what lies on the side of its wall that {@code out} points to.
+     */
+    public record Ball(Vec3 at, float radius, float dense, float high, Vec3 out) {
+        public Ball(Vec3 at, float radius, float dense, float high) {
+            this(at, radius, dense, high, Vec3.ZERO);
+        }
+    }
 
     /** The hollow of a gate, filled with mist that grows thicker the way {@code in}; {@code near} is 0 when it is too far off to be drawn. */
     public record Box(Vec3 mid, Vec3 half, Vec3 in, float near) {}
@@ -124,6 +131,7 @@ public final class MistPass {
             Ball b = air.balls.get(i);
             GL20.glUniform4f(shader.uniform("Ball[" + i + "]"), (float) b.at.x, (float) b.at.y, (float) b.at.z, b.radius);
             GL20.glUniform2f(shader.uniform("BallKind[" + i + "]"), b.dense, b.high);
+            GL20.glUniform4f(shader.uniform("BallCut[" + i + "]"), (float) b.out.x, (float) b.out.y, (float) b.out.z, b.out == Vec3.ZERO ? -1 : (float) b.out.dot(b.at));
         }
         GL20.glUniform1i(shader.uniform("Boxes"), boxes);
         for (int i = 0; i < boxes; i++) {

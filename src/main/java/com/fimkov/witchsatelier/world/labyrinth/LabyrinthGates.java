@@ -68,7 +68,7 @@ public final class LabyrinthGates {
     }
 
     /** The dragon does not go through: it is too large to turn round in there, and whoever is hunted has a way to shake it off. */
-    private static boolean carried(Entity e) {
+    static boolean carried(Entity e) {
         return e.isAlive() && !e.isPassenger() && !(e instanceof LabyrinthDragonEntity) && !(e instanceof DragonPart);
     }
 

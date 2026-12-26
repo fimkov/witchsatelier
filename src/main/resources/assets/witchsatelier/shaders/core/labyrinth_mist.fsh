@@ -17,6 +17,7 @@ uniform float Hand;
 uniform int Balls;
 uniform vec4 Ball[8];
 uniform vec2 BallKind[8];
+uniform vec4 BallCut[8];
 uniform int Boxes;
 uniform vec3 BoxMid[2];
 uniform vec3 BoxHalf[2];
@@ -103,7 +104,7 @@ void main() {
         if (in2 <= 0.0) continue;
         float s = sqrt(in2), from = max((b - s) / a, 0.2), till = min((b + s) / a, dist);
         if (till <= from) continue;
-        float by = (till - from) / 8.0, tau = 0.0, shade = 0.0;
+        float by = (till - from) / 8.0, tau = 0.0, had = 0.0, shade = 0.0;
         for (int k = 0; k < 8; k++) {
             vec3 p = ray * (from + by * (float(k) + 0.5));
             // a small one is of finer stuff, and frayed right to its middle
@@ -111,6 +112,9 @@ void main() {
             vec3 q = vec3(p.x, p.y / up, p.z) - c;
             float e = 1.0 - dot(q, q) / (r * r);
             tau += (r < 4.0 ? e * smoothstep(0.0, 0.75, e * 1.5 - 1.5 * (1.0 - n) + 0.25) : e * e * smoothstep(0.15, 0.7, n + e * 0.35)) * by;
+            // one that comes out of a window is only on this side of its wall
+            tau -= dot(p, BallCut[i].xyz) < BallCut[i].w ? tau - had : 0.0;
+            had = tau;
             shade += n / 8.0;
         }
         float left = exp(-tau * BallKind[i].x);

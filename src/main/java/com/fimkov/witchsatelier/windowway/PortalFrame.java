@@ -21,6 +21,8 @@ public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double r
     public static final int SHUT = 4;
     /** Held toward another Sill by a page. */
     public static final int TUNED = 8;
+    /** Drawn in a labyrinth and looking out of it: it is full of mist, and whoever goes in comes out in the same city. Shut as well. */
+    public static final int MIST = 16;
 
     public static final StreamCodec<ByteBuf, PortalFrame> CODEC = StreamCodec.of((buf, f) -> {
         buf.writeLong(f.id);
