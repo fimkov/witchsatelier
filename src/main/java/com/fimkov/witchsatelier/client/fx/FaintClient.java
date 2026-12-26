@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client.fx;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
+import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.world.labyrinth.Faint;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -63,9 +64,10 @@ public final class FaintClient {
         };
         game.addListener((ClientTickEvent.Pre e) -> {
             if (LYING.isEmpty() || Minecraft.getInstance().isPaused()) return;
-            LYING.values().removeIf(l -> {
+            LYING.entrySet().removeIf(e2 -> {
+                Lying l = e2.getValue();
                 l.age++;
-                if (l.woke >= 0) l.woke++;
+                if (l.woke >= 0) rustles(e2.getKey(), ++l.woke);
                 return l.woke > Faint.RISE || ++l.silent > 60;
             });
         });
@@ -115,6 +117,19 @@ public final class FaintClient {
     }
 
     private static final float HIP = 0.70f;
+
+    /** Her clothes, as she stirs, sits up, comes to her knees and stands. */
+    private static void rustles(UUID id, int woke) {
+        float loud = switch (woke) { case 10 -> 0.35f; case 28 -> 0.7f; case 48 -> 0.55f; case 72 -> 0.8f; default -> 0; };
+        var level = Minecraft.getInstance().level;
+        Player p = loud == 0 || level == null ? null : level.getPlayerByUUID(id);
+        if (p != null) level.playLocalSound(p.getX(), p.getY(), p.getZ(), ModSounds.CLOTH_RUSTLE.get(), p.getSoundSource(), loud, 0.82f + 0.12f * p.getRandom().nextFloat(), false);
+    }
+
+    /** Whether anybody lies there, for the films. */
+    public static boolean debugAny() {
+        return !LYING.isEmpty();
+    }
 
     private static float up(float t, float a, float b) {
         return LabyrinthFall.up(t, a, b);
