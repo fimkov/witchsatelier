@@ -84,7 +84,7 @@ public final class LabyrinthEnd {
 
     public static void register(IEventBus bus) {
         bus.addListener(EventPriority.HIGHEST, (LivingIncomingDamageEvent e) -> {
-            if (e.getEntity() instanceof Player p && !p.level().isClientSide && !e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY) && (taken(p) || Faint.safe(p))) e.setCanceled(true);
+            if (e.getEntity() instanceof Player p && !p.level().isClientSide && !e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY) && (taken(p) || aloft(p) || Faint.safe(p))) e.setCanceled(true);
         });
         bus.addListener((AttackEntityEvent e) -> { if (taken(e.getEntity())) e.setCanceled(true); });
         bus.addListener((PlayerInteractEvent.RightClickBlock e) -> { if (taken(e.getEntity())) e.setCanceled(true); });
@@ -136,16 +136,15 @@ public final class LabyrinthEnd {
         t++;
         if (t == 0) begin(server, lab);
         if (t % 20 == 10) for (UUID id : there) if (server.getPlayerList().getPlayer(id) instanceof ServerPlayer p) Net.toPlayer(p, new LabyrinthPayloads.Moment(t));
-        for (UUID id : Set.copyOf(life.people.keySet())) {
+        Set<UUID> all = new LinkedHashSet<>(life.people.keySet());
+        all.addAll(there);
+        for (UUID id : all) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
-            boolean in = there.contains(id);
-            if (p != null && p.isAlive() && p.serverLevel() == lab && in) continue;
-            if (in) {
-                there.remove(id);
-                if (p != null) lift(p, false);
-            }
+            boolean in = there.contains(id), known = life.people.containsKey(id);
+            if (p != null && p.isAlive() && p.serverLevel() == lab && in && known) continue;
+            if (in) leaves(id, p);
             // away from the game: she comes home when she is back
-            if (p == null) continue;
+            if (p == null || !known) continue;
             if (p.isAlive() && p.serverLevel() != lab) lives.gone(life, id);
             else if (!p.isAlive() || p.tickCount > 5 && t > 0) lives.home(life, id, p, null);
         }
@@ -174,6 +173,17 @@ public final class LabyrinthEnd {
             dragon = new DragonLeaves(d, from, middle());
         if (dragon != null) dragon.tick(t);
         return t >= HOME;
+    }
+
+    /** Whichever way she goes, she is not in it any more. Her client sees by itself that she is elsewhere. */
+    void leaves(UUID who, ServerPlayer p) {
+        there.remove(who);
+        if (p != null) lift(p, false);
+    }
+
+    /** Back on her feet. */
+    static void lands(ServerPlayer p) {
+        lift(p, false);
     }
 
     private void begin(MinecraftServer server, ServerLevel lab) {
@@ -244,14 +254,11 @@ public final class LabyrinthEnd {
         show.lives.home(l, p.getUUID(), p, lies);
     }
 
-    /** The clients let go of what they drew, and everybody has her weight again. */
+    /** The clients let go of what they drew. Whoever hangs in the air stays there until she is brought home: under her is only rock. */
     void over() {
         MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
         if (server == null) return;
-        for (UUID id : there) if (server.getPlayerList().getPlayer(id) instanceof ServerPlayer p) {
-            lift(p, false);
-            Net.toPlayer(p, new LabyrinthPayloads.Over());
-        }
+        for (UUID id : there) if (server.getPlayerList().getPlayer(id) instanceof ServerPlayer p) Net.toPlayer(p, new LabyrinthPayloads.Over());
     }
 
     /** The one lies senseless where she went in; the others come down about her; whoever was not in it simply stands there. */

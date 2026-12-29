@@ -115,6 +115,8 @@ public final class LabyrinthLives extends SavedData {
         /** The chunks where somebody fell and their things may lie, whoever has left since; and those the tame ones in the city were last seen in. */
         final Set<Long> fell = new java.util.LinkedHashSet<>();
         final Map<UUID, Long> pets = new HashMap<>();
+        /** Who was in it when it ended: what they threw down is still theirs, though they went home before the others. */
+        final Set<UUID> last = new java.util.LinkedHashSet<>();
         /** The strokes of the spell as he drew it; empty until it is drawn. */
         List<Long> ink = List.of();
         UUID dragon;
@@ -181,9 +183,10 @@ public final class LabyrinthLives extends SavedData {
             return t == null ? null : t.door;
         }
 
+        /** With the sky over it, where they hang in the end and may let something fall. */
         AABB box() {
             BlockPos c = cell.corner();
-            return new AABB(c.getX(), 0, c.getZ(), c.getX() + LabyrinthPlan.SIZE, 160, c.getZ() + LabyrinthPlan.SIZE);
+            return new AABB(c.getX(), 0, c.getZ(), c.getX() + LabyrinthPlan.SIZE, 512, c.getZ() + LabyrinthPlan.SIZE);
         }
     }
 
@@ -499,7 +502,7 @@ public final class LabyrinthLives extends SavedData {
             used = Math.max(used, ready.number + 1);
             lives.put(ready.cell, life);
         }
-        for (Life other : lives.values()) if (other != life) other.people.remove(who.getUUID());
+        for (Life other : lives.values()) if (other != life && other.people.remove(who.getUUID()) instanceof Traveller t) thin(t);
         returning.computeIfPresent(who.getUUID(), (k, r) -> { r.move = false; return r; });
         Traveller t = new Traveller();
         ServerLevel from = who.serverLevel();
@@ -575,7 +578,11 @@ public final class LabyrinthLives extends SavedData {
             Traveller t = life.people.remove(who.getUUID());
             if (t == null) continue;
             thin(t);
+            boolean hers = life.show == null || life.show.hers(who.getUUID());
+            if (life.show != null) life.show.leaves(who.getUUID(), who);
             Return r = home(who.getUUID(), t);
+            // before he has come to her another takes her place, if there is one
+            if (hers) r.ink |= owed(life, who.getUUID());
             // the dead are brought home when they come to
             if (who.isAlive()) bringHome(who, r);
             return true;
@@ -608,6 +615,7 @@ public final class LabyrinthLives extends SavedData {
     void bringHome(ServerPlayer who, Return r) {
         if (r.move) {
             r.move = false;
+            LabyrinthEnd.lands(who);
             ServerLevel from = who.serverLevel();
             List<TamableAnimal> pets = from.dimension() == LabyrinthDragonEntity.LABYRINTH ? pets(from, who, who.getBoundingBox().inflate(48)) : List.of();
             DimensionTransition to = way(who, r);
@@ -974,6 +982,7 @@ public final class LabyrinthLives extends SavedData {
         }
         l.cause = why;
         l.endingSince = time;
+        l.last.addAll(l.people.keySet());
         WitchsAtelier.LOGGER.info("Labyrinth {} {} ends: {}", l.cell.x(), l.cell.z(), why);
         if (why == Cause.SPELL_GONE) l.show = LabyrinthEnd.begin(this, l);
         if (l.show == null) rises(l, why);
@@ -1000,7 +1009,7 @@ public final class LabyrinthLives extends SavedData {
 
     /** She found a way out of her own in the middle of it. */
     void gone(Life l, UUID who) {
-        l.people.remove(who);
+        if (l.people.remove(who) instanceof Traveller t) thin(t);
         left.put(who, now());
         setDirty();
     }
@@ -1060,11 +1069,11 @@ public final class LabyrinthLives extends SavedData {
         for (ItemEntity i : List.copyOf(lab.getEntitiesOfClass(ItemEntity.class, l.box(), Entity::isAlive))) {
             CompoundTag tag = new CompoundTag();
             i.addAdditionalSaveData(tag);
-            UUID whose = i.getPersistentData().hasUUID(FELL) ? i.getPersistentData().getUUID(FELL) : tag.hasUUID("Thrower") && l.people.containsKey(tag.getUUID("Thrower")) ? tag.getUUID("Thrower") : null;
+            UUID whose = i.getPersistentData().hasUUID(FELL) ? i.getPersistentData().getUUID(FELL) : tag.hasUUID("Thrower") && (l.last.contains(tag.getUUID("Thrower")) || l.people.containsKey(tag.getUUID("Thrower"))) ? tag.getUUID("Thrower") : null;
             if (whose == null) {
                 if (!tag.hasUUID("Thrower") && i.getItem().getItem() instanceof BlockItem && i.getItem().isComponentsPatchEmpty()) continue;
                 Player near = lab.getNearestPlayer(i, -1);
-                whose = near != null && l.people.containsKey(near.getUUID()) ? near.getUUID() : l.people.isEmpty() ? null : l.people.keySet().iterator().next();
+                whose = near != null && l.people.containsKey(near.getUUID()) ? near.getUUID() : !l.people.isEmpty() ? l.people.keySet().iterator().next() : l.last.isEmpty() ? null : l.last.iterator().next();
             }
             if (whose == null) continue;
             // what is hers and lay about in there has met his blood as well
@@ -1194,6 +1203,9 @@ public final class LabyrinthLives extends SavedData {
             if (l.dragon != null) one.putUUID("Dragon", l.dragon);
             if (l.ending()) one.putString("Ending", l.cause.name());
             if (l.chosen != null) one.putUUID("Chosen", l.chosen);
+            ListTag last = new ListTag();
+            for (UUID id : l.last) last.add(net.minecraft.nbt.NbtUtils.createUUID(id));
+            if (!last.isEmpty()) one.put("Last", last);
             one.putBoolean("Dropped", l.dropped);
             if (l.beast != null) one.putLong("Beast", l.beast.asLong());
             ListTag people = new ListTag();
@@ -1254,6 +1266,7 @@ public final class LabyrinthLives extends SavedData {
                 l.endingSince = Long.MIN_VALUE;
             }
             if (one.hasUUID("Chosen")) l.chosen = one.getUUID("Chosen");
+            for (Tag id : one.getList("Last", Tag.TAG_INT_ARRAY)) l.last.add(net.minecraft.nbt.NbtUtils.loadUUID(id));
             l.dropped = one.getBoolean("Dropped");
             if (one.contains("Beast")) l.beast = BlockPos.of(one.getLong("Beast"));
             for (long f : one.getLongArray("Fell")) l.fell.add(f);

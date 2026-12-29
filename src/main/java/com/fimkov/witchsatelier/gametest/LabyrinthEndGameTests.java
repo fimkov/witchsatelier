@@ -501,6 +501,71 @@ public final class LabyrinthEndGameTests {
         }).thenExecute(e::done).thenSucceed();
     }
 
+    /** Led home out of the middle of it, she is out of it: he comes to the other, and she keeps her weight. */
+    @GameTest(template = TOWN, batch = BATCH + "_f", timeoutTicks = 24000, skyAccess = true)
+    public static void whoIsLedHomeIsOutOfIt(GameTestHelper h) {
+        Ended e = new Ended(h, 2);
+        e.broken().thenWaitUntil(e.at(100)).thenExecute(() -> {
+            if (!e.p(0).getUUID().equals(e.v.life().chosen())) h.fail("the first should be chosen");
+            lives(h).leave(e.p(0));
+            e.isHome(0);
+        }).thenIdle(3).thenExecute(() -> {
+            if (e.v.life().show().sees(e.p(0).getUUID())) h.fail("she is still in it");
+            if (!e.p(1).getUUID().equals(e.v.life().chosen())) h.fail("he should come to the other");
+        }).thenWaitUntil(e.at(LabyrinthEnd.LIFT_LAST + 5)).thenExecute(() -> {
+            e.isHome(0);
+            if (!LabyrinthEnd.aloft(e.p(1))) h.fail("the other should float");
+        }).thenWaitUntil(() -> e.isHome(1)).thenIdle(20).thenExecute(() -> {
+            e.ink(1, true);
+            e.ink(0, false);
+        }).thenExecute(e::done).thenSucceed();
+    }
+
+    /** Broken off while they hang over the rock: they do not fall on it in the seconds until they are home. */
+    @GameTest(template = TOWN, batch = BATCH + "_f", timeoutTicks = 24000, skyAccess = true)
+    public static void brokenOffInTheSkyNobodyFalls(GameTestHelper h) {
+        Ended e = new Ended(h, 1);
+        int[] hung = {0};
+        String[] fell = {null};
+        e.broken().thenWaitUntil(e.at(LabyrinthEnd.LIFT_LAST + 5)).thenExecute(() -> {
+            e.p(0).setPos(e.p(0).getX(), LabyrinthEnd.SKY, e.p(0).getZ());
+            lives(h).end(e.v.life(), LabyrinthLives.Cause.COMMAND);
+        }).thenWaitUntil(() -> {
+            if (!inside(e.p(0))) return;
+            hung[0]++;
+            float had = e.p(0).getHealth();
+            e.p(0).hurt(lab(h).damageSources().fall(), 30);
+            if (!LabyrinthEnd.aloft(e.p(0)) || e.p(0).getHealth() < had) fell[0] = "she falls, with " + e.p(0).getHealth() + " of " + had;
+            h.fail("not home yet");
+        }).thenExecute(() -> {
+            if (fell[0] != null) h.fail(fell[0]);
+            if (hung[0] < 5) h.fail("she was home at once, so this has shown nothing");
+            e.isHome(0);
+            e.ink(0, true);
+        }).thenExecute(e::done).thenSucceed();
+    }
+
+    /** What she threw down in the city and what she let fall out of the sky are hers, though she went home before the end of it. */
+    @GameTest(template = TOWN, batch = BATCH + "_f", timeoutTicks = 24000, skyAccess = true)
+    public static void whatSheThrewDownComesAfterHer(GameTestHelper h) {
+        Ended e = new Ended(h, 1);
+        e.in().thenExecute(() -> e.p(0).drop(new ItemStack(Items.DIAMOND, 3), false, true)).thenExecute(() -> {
+            awake(e.p(0));
+            lives(h).end(e.v.life(), LabyrinthLives.Cause.SPELL_GONE);
+        }).thenWaitUntil(e.at(LabyrinthEnd.HURRY)).thenExecute(() -> {
+            var fell = e.p(0).drop(new ItemStack(Items.EMERALD, 2), false, true);
+            fell.setPos(fell.getX(), 160, fell.getZ());
+            fell.setNoGravity(true);
+            fell.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        }).thenIdle(2).thenExecute(() -> {
+            LabyrinthEnd.hurry(e.p(0));
+            e.isHome(0);
+        }).thenWaitUntil(() -> {
+            int d = e.p(0).getInventory().countItem(Items.DIAMOND), g = e.p(0).getInventory().countItem(Items.EMERALD);
+            if (d != 3 || g != 2) h.fail("she has " + d + " of 3 and " + g + " of 2");
+        }).thenExecute(e::done).thenSucceed();
+    }
+
     /** She cuts it short: her ink is turned and she is home; the other stays in the sky for her time and finds her then. */
     @GameTest(template = TOWN, batch = BATCH + "_d", timeoutTicks = 24000, skyAccess = true)
     public static void sheMayCutItShort(GameTestHelper h) {

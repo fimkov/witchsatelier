@@ -209,6 +209,9 @@ public final class LabyrinthFall {
         if (now == null || mc.isPaused()) return;
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || mc.level.dimension() != LabyrinthDragonEntity.LABYRINTH || age > LabyrinthEnd.HOME + 900) {
+            // taken away in the middle of it: what veil there is lifts where she is now
+            if (p != null && mc.level != null && mc.level.dimension() != LabyrinthDragonEntity.LABYRINTH) arrived = 0;
+            else white = 0;
             clear();
             return;
         }
