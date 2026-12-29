@@ -13,6 +13,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -127,6 +128,16 @@ public final class Labyrinths {
         if (plan == null) return null;
         STAYS.put(who, s = new Stay(cell, plan));
         return s;
+    }
+
+    /**
+     * Whether the labyrinth lets no Windowway through between two places: neither in nor out, nor from one labyrinth into
+     * another. Within one they open as anywhere. A place given as null is not known closer than its world.
+     */
+    public static boolean sealed(ServerLevel a, Vec3 at, ServerLevel b, Vec3 there) {
+        boolean lab = a.dimension() == LabyrinthDragonEntity.LABYRINTH;
+        if (lab != (b.dimension() == LabyrinthDragonEntity.LABYRINTH)) return true;
+        return lab && at != null && there != null && !Cell.at(at.x, at.z).equals(Cell.at(there.x, there.z));
     }
 
     /** Gives a dragon that city to guard: its bed in the great court, all of the city for its ground, and rounds along every wide street. */

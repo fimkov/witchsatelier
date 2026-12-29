@@ -1170,6 +1170,10 @@ public final class VisualCheck {
         }
     }
 
+    static Shot now() {
+        return index >= 0 && index < SHOTS.size() ? SHOTS.get(index) : null;
+    }
+
     private static long lastFrame;
 
     /**
@@ -1183,6 +1187,7 @@ public final class VisualCheck {
         if (recorder != null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().startsWith("wha_stress"))
             SpellFilms.stressFrame(SHOTS.get(index).name(), filmTick, SHOTS.get(index).film(), dt);
         if (recorder != null && index >= 0 && index < SHOTS.size() && EndShots.owns(SHOTS.get(index))) EndShots.frame(dt);
+        if (recorder != null && index >= 0 && index < SHOTS.size() && WayShots.owns(SHOTS.get(index))) WayShots.frame(filmTick, dt);
         String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
         if (recorder == null && index >= 0 && index < SHOTS.size() && (SHOTS.get(index).name().startsWith("windowway_hub") || SHOTS.get(index).name().startsWith("windowway_mirror")) && timer > 0
                 && timer <= (SHOTS.get(index).name().endsWith("_move") ? 150 : 60))

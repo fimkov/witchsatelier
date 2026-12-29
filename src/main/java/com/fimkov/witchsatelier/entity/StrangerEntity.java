@@ -130,7 +130,7 @@ public class StrangerEntity extends WanderingTrader {
     private boolean leftOver;
     private int runAt = -10000;
 
-    /** What he does on his run, for all to see: nothing of the kind, stands and looks, runs, waits, draws the passage, goes in. */
+    /** What he does on his run, for all to see: nothing of the kind, stands and looks, runs, waits, is gone in a wisp of mist. */
     public StrangerRun.Phase runPhase() {
         return StrangerRun.Phase.ALL[Mth.clamp(entityData.get(RUN), 0, StrangerRun.Phase.ALL.length - 1)];
     }
@@ -144,6 +144,11 @@ public class StrangerEntity extends WanderingTrader {
     /** Ticks since the phase last changed (with the frame's fraction). */
     public float runTime(float partialTick) {
         return tickCount - runAt + partialTick;
+    }
+
+    /** Whether there is only mist where he was: a moment after it has closed about him, or at once for whoever flies right into it. */
+    public boolean gone(float partialTick) {
+        return runPhase() == StrangerRun.Phase.SLIP && (runTime(partialTick) > StrangerRun.HIDDEN || level().getNearestPlayer(this, 3.8) != null);
     }
 
     /** Which shoulder he looks back over while he runs: 1 the right one, -1 the left, 0 neither. */

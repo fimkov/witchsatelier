@@ -254,7 +254,7 @@ public final class LabyrinthEndGameTests {
         void isHome(int i) {
             ServerPlayer p = p(i);
             if (p == null || inside(p) || p.level() != h.getLevel()) h.fail("number " + i + " is not home");
-            double off = p.position().subtract(v.wall.before(1.3)).horizontalDistance();
+            double off = p.position().subtract(v.from.get(p.getUUID())).horizontalDistance();
             if (off > 13) h.fail("number " + i + " came home " + off + " off");
             if (LabyrinthEnd.aloft(p) || p.getGravity() < 0.001) h.fail("number " + i + " still has no weight");
         }

@@ -67,6 +67,11 @@ final class CrossBlend {
         return t;
     }
 
+    /** {@code is} if it is of the size and kind of {@code main}, else a new one in its place. */
+    static RenderTarget fitting(RenderTarget main, RenderTarget is, boolean depth) {
+        return is != null && is.width == main.width && is.height == main.height && (!depth || is.isStencilEnabled() == main.isStencilEnabled()) ? is : make(main, is, depth);
+    }
+
     /** Gives the pictures' memory back. */
     static void release() {
         clear();
@@ -200,7 +205,7 @@ final class CrossBlend {
         if (wholeTaken && whole.width == main.width && whole.height == main.height) copy(whole, main, GL11.GL_COLOR_BUFFER_BIT);
     }
 
-    private static void copy(RenderTarget a, RenderTarget b, int what) {
+    static void copy(RenderTarget a, RenderTarget b, int what) {
         int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING), draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
         if (scissor) GL11.glDisable(GL11.GL_SCISSOR_TEST);

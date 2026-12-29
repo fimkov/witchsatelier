@@ -338,7 +338,7 @@
   "commands.witchsatelier.labyrinth.nobody": "None of them is in a labyrinth",
   "commands.witchsatelier.labyrinth.end": "Labyrinths ended: %s",
   "commands.witchsatelier.labyrinth.run": "The Stranger is near %s",
-  "commands.witchsatelier.labyrinth.nowhere": "There is no wall near %s for the Stranger to run to",
+  "commands.witchsatelier.labyrinth.nowhere": "There is no way near %s for the Stranger to run",
   "witchsatelier.configuration.tetiasCloud": "Tetia's Cloud",
   "witchsatelier.configuration.cloudMaxRadius": "Largest Cloud",
   "glyph.witchsatelier.seal_of_obliviation": "Seal of Obliviation",

@@ -17,6 +17,11 @@ import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.registry.ModBlocks;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthLives;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
+import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
+import com.fimkov.witchsatelier.world.labyrinth.MistWindows;
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.windowway.FarHands;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.fimkov.witchsatelier.windowway.WindowMark;
@@ -850,6 +855,163 @@ public final class WindowwayNetworkTests {
                     leave(h, owner, traveller, late);
                 })
                 .thenSucceed();
+    }
+
+    /** The labyrinth is a trap: no window leads into it or out of it, but two within it do lead to each other. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "ww_labyrinth")
+    public static void noWindowLeadsOutOfTheLabyrinth(GameTestHelper h) {
+        room(h);
+        fresh(h, "LEVITATION*2");
+        ServerLevel level = h.getLevel(), lab = level.getServer().getLevel(com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.LABYRINTH);
+        ServerPlayer owner = witch(h), traveller = witch(h);
+        BlockPos o = new BlockPos(100, 60, 100), farBlock = o.offset(9, 2, 5);
+        int cx = farBlock.getX() >> 4, cz = farBlock.getZ() >> 4;
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) lab.setChunkForced(cx + dx, cz + dz, true);
+        List<InkStroke> a = new ArrayList<>(), b = new ArrayList<>();
+        SurfacePlane farPlane = SurfacePlane.of(farBlock, Direction.WEST);
+        Vec3 farCenter = Vec3.atCenterOf(farBlock).add(-0.5, 0, 0);
+        java.util.function.Supplier<ActiveSpell> there = () -> GlyphService.activeSpells(lab).stream().filter(x -> farPlane.equals(x.plane)).findFirst().orElse(null);
+        h.startSequence()
+                .thenWaitUntil(() -> { if (!lab.shouldTickBlocksAt(farBlock)) h.fail("the city should be loaded"); })
+                .thenExecute(() -> {
+                    for (int x = 3; x <= 10; x++) for (int y = 0; y <= 5; y++) for (int z = 1; z <= 9; z++)
+                        lab.setBlockAndUpdate(o.offset(x, y, z), y == 0 || x >= 9 ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+                    a.addAll(GlyphService.inscribe(lab, farPlane, sketch(farPlane.toUV(farCenter), 2.0, 1.1, 0.4, LIFTS).strokes, InkType.CONJURING, owner));
+                })
+                .thenWaitUntil(() -> { if (there.get() == null || WindowwayService.stationOf(lab, there.get()) == null) h.fail("the Sill in the labyrinth should open"); })
+                .thenExecute(() -> {
+                    WindowwayService.discover(level.getServer(), traveller.getUUID(), WindowwayService.stationOf(lab, there.get()).wid());
+                    b.addAll(window(h, WEST, traveller, LIFTS));
+                })
+                .thenExecuteAfter(WindowwayService.SETTLE_TICKS + 2, () -> {
+                    stepInto(h, traveller, WEST);
+                    if (traveller.level() != level) h.fail("a window led into the labyrinth");
+                    var sill = WindowwayService.dest(level.getServer(), WindowwayService.stationOf(lab, there.get()).frameId());
+                    var home = WindowwayService.dest(level.getServer(), station(h, WEST).frameId());
+                    if (WindowwayService.valid(sill, null, level)) h.fail("the labyrinth takes someone in through a window");
+                    if (home == null || WindowwayService.valid(home, null, lab)) h.fail("a window leads out of the labyrinth");
+                    if (!WindowwayService.valid(sill, null, lab)) h.fail("within the labyrinth windows should open");
+                    Vec3 cell = farCenter, other = farCenter.add(100000, 0, 0);
+                    if (com.fimkov.witchsatelier.world.labyrinth.Labyrinths.sealed(lab, cell, lab, cell.add(5, 0, 5))
+                            || !com.fimkov.witchsatelier.world.labyrinth.Labyrinths.sealed(lab, cell, lab, other)) h.fail("one labyrinth should be closed to another, and open within");
+                })
+                .thenExecute(() -> {
+                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) lab.setChunkForced(cx + dx, cz + dz, false);
+                    GlyphService.eraseStrokes(lab, a.stream().map(InkStroke::id).toList());
+                    wipe(h, b);
+                    leave(h, owner, traveller);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A window drawn in the city that would look out of it leads into the mist and out of that in another street of the same city: far
+     * off, on free ground, no nearer to the spell, not near the dragon. Two come out together, what is thrown in too, and nobody
+     * comes in from outside.
+     */
+    @GameTest(template = "empty", timeoutTicks = 24000, batch = "ww_mist")
+    public static void aWindowOutOfTheLabyrinthLeadsBackIntoIt(GameTestHelper h) {
+        room(h);
+        fresh(h, "COLUMN*2");
+        ServerLevel level = h.getLevel(), lab = level.getServer().getLevel(LabyrinthDragonEntity.LABYRINTH);
+        ServerPlayer first = witch(h), second = witch(h);
+        for (ServerPlayer p : List.of(first, second)) {
+            p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            p.setInvulnerable(true);
+        }
+        first.getInventory().add(new ItemStack(Items.DIAMOND, 7));
+        var ready = LabyrinthLives.of(level.getServer()).ready(level.getServer());
+        Vec3 way = new Vec3(0, 0, -1);
+        List<InkStroke> home = new ArrayList<>(window(h, WEST, first, COLUMNS)), away = new ArrayList<>();
+        BlockPos[] wall = {null}, out = {null};
+        Vec3[] was = {null};
+        java.util.function.Supplier<PortalFrame> misty = () -> away.isEmpty() ? null : WindowwayService.frames(lab).stream()
+                .filter(f -> f.center().distanceTo(Vec3.atCenterOf(wall[0]).add(0, 0, 0.5)) < 0.6).findFirst().orElse(null);
+        Runnable held = () -> {
+            LabyrinthWayGameTests.slowly(2);
+            LabyrinthLives.hold(lab, wall[0], 4);
+        };
+        // she stands before it, and then steps in
+        java.util.function.Consumer<ServerPlayer> before = p -> p.teleportTo(lab, wall[0].getX() + 0.5, wall[0].getY() - 1, wall[0].getZ() + 1.9, 180, 0);
+        java.util.function.BiConsumer<ServerPlayer, Vec3> fits = (p, from) -> {
+            LabyrinthPlan plan = Labyrinths.plan(lab, ready.cell);
+            Vec3 at = p.position();
+            if (p.level() != lab || !Labyrinths.Cell.at(at.x, at.z).equals(ready.cell)) h.fail("she is not in the same city any more");
+            if (at.subtract(from).horizontalDistance() < MistWindows.OFF - 4) h.fail("she came out only " + at.distanceTo(from) + " off");
+            BlockPos c = ready.cell.corner(), b = p.blockPosition().subtract(c);
+            if (!plan.walked(new LabyrinthPlan.Spot(b.getX(), b.getY(), b.getZ())) || !lab.noCollision(p, p.getBoundingBox().deflate(0.01))) h.fail("that is no free ground: " + b);
+            if (MistWindows.tower(plan, ready.cell, at) < MistWindows.TOWER - 4) h.fail("that is near the spell's tower");
+            if (at.distanceTo(Vec3.atBottomCenterOf(ready.cell.pos(plan.bed))) < 56) h.fail("that is near the dragon's bed");
+            if (Math.abs(net.minecraft.util.Mth.wrapDegrees(p.getYRot() - 180)) > 0.01) h.fail("she was turned round");
+        };
+        h.startSequence().thenWaitUntil(() -> {
+            LabyrinthWayGameTests.slowly(5);
+            if (!ready.planned()) h.fail("the city is not drawn up yet");
+            if (wall[0] == null) wall[0] = ready.place(way, first).at().offset(0, 1, -4);
+            held.run();
+            if (!lab.shouldTickBlocksAt(wall[0])) h.fail("the street is not there yet");
+        }).thenExecute(() -> {
+            for (int x = -3; x <= 3; x++) for (int y = -1; y <= 3; y++) for (int z = 0; z <= 4; z++)
+                lab.setBlockAndUpdate(wall[0].offset(x, y, z), z == 0 ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+            before.accept(first);
+            SurfacePlane plane = SurfacePlane.of(wall[0], Direction.SOUTH);
+            away.addAll(GlyphService.inscribe(lab, plane, sketch(plane.toUV(Vec3.atCenterOf(wall[0]).add(0, 0, 0.5)), 2.0, 1.1, 0.4, COLUMNS).strokes, InkType.CONJURING, first));
+        }).thenWaitUntil(() -> {
+            held.run();
+            PortalFrame f = misty.get();
+            if (f == null || f.link() != frame(h, WEST).id()) h.fail("the window should look at the one at home: " + f);
+            out[0] = MistWindows.out(lab, f, first, 0) == null ? null : BlockPos.containing(MistWindows.out(lab, f, first, 0));
+            if (out[0] == null) h.fail("no street is ready for it");
+        }).thenExecuteFor(WindowwayService.SETTLE_TICKS + 2, held).thenExecute(() -> {
+            was[0] = first.position();
+            PortalFrame f = misty.get();
+            // from the outside it stays shut
+            var here = WindowwayService.dest(level.getServer(), f.id());
+            if (here == null || WindowwayService.valid(here, null, level)) h.fail("the labyrinth takes someone in through a window");
+            standAt(h, second, WEST.stand(), WEST.yaw());
+            WindowwayService.handleCross(second, frame(h, WEST).id(), frame(h, WEST).link());
+            if (second.level() != level) h.fail("a window led into the labyrinth");
+            WindowwayService.handleCross(first, f.id(), f.link());
+            fits.accept(first, was[0]);
+            if (first.getInventory().countItem(Items.DIAMOND) != 7) h.fail("she lost something on the way");
+            before.accept(second);
+        }).thenExecuteFor(3, held).thenExecute(() -> {
+            PortalFrame f = misty.get();
+            WindowwayService.handleCross(second, f.id(), f.link());
+            fits.accept(second, was[0]);
+            if (second.distanceTo(first) > 8) h.fail("they are " + second.distanceTo(first) + " apart");
+            var ball = new net.minecraft.world.entity.item.ItemEntity(lab, was[0].x, was[0].y + 1, was[0].z, new ItemStack(Items.EMERALD), 0, 0, -0.9);
+            ball.setNoGravity(true);
+            ball.setNeverPickUp();
+            lab.addFreshEntity(ball);
+        }).thenWaitUntil(() -> {
+            held.run();
+            LabyrinthLives.hold(lab, first.blockPosition(), 3);
+            if (lab.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, first.getBoundingBox().inflate(60), e -> e.getItem().is(Items.EMERALD)).isEmpty()) h.fail("what was thrown in did not come out");
+        }).thenExecute(() -> {
+            // the dragon comes to where it leads: then it leads somewhere else
+            var dragon = com.fimkov.witchsatelier.registry.ModEntities.LABYRINTH_DRAGON.get().create(lab);
+            dragon.setNoAi(true);
+            dragon.setPos(Vec3.atBottomCenterOf(out[0]));
+            lab.addFreshEntity(dragon);
+            if (MistWindows.out(lab, misty.get(), first, 0) != null) h.fail("it leads to the dragon");
+            before.accept(first);
+        }).thenWaitUntil(() -> {
+            held.run();
+            LabyrinthLives.hold(lab, out[0], 2);
+            if (MistWindows.out(lab, misty.get(), first, 0) == null) h.fail("no other street is ready");
+        }).thenExecute(() -> {
+            PortalFrame f = misty.get();
+            WindowwayService.handleCross(first, f.id(), f.link());
+            fits.accept(first, was[0]);
+            if (first.position().distanceTo(Vec3.atBottomCenterOf(out[0])) < MistWindows.DRAGON - 4) h.fail("she came out beside the dragon");
+        }).thenExecute(() -> {
+            lab.getEntitiesOfClass(LabyrinthDragonEntity.class, new net.minecraft.world.phys.AABB(out[0]).inflate(40)).forEach(net.minecraft.world.entity.Entity::discard);
+            GlyphService.eraseStrokes(lab, away.stream().map(InkStroke::id).toList());
+            wipe(h, home);
+            leave(h, first, second);
+            LabyrinthLives.of(level.getServer()).release(ready);
+        }).thenSucceed();
     }
 
     /**

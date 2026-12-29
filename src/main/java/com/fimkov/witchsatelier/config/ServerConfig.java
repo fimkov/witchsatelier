@@ -141,11 +141,11 @@ public final class ServerConfig {
         builder.pop();
 
         builder.push("labyrinth");
-        LABYRINTH_OPEN = builder.comment("Whether the Stranger may turn up in the evening for those who have his book, run from them and open a way into his labyrinth for whoever follows. Turned off, everybody in a labyrinth comes home.")
+        LABYRINTH_OPEN = builder.comment("Whether the Stranger may turn up in the evening for those who have his book, run from them and lead whoever follows into his labyrinth through the mist. Turned off, everybody in a labyrinth comes home.")
                 .define("strangerLeadsIntoLabyrinth", true);
         LABYRINTH_CHANCE = builder.comment("How likely he is to turn up on any one night for each player who has his book, from zero to one. He runs only from those near their own home or a village, and leaves those alone for eight days who have been in a labyrinth.")
                 .defineInRange("strangerRunsChance", 0.12, 0, 1);
-        LABYRINTH_MERCY = builder.comment("After how many deaths in one labyrinth a way home opens near the place somebody comes to again.")
+        LABYRINTH_MERCY = builder.comment("After how many deaths in one labyrinth a bank of mist that leads home gathers near the place somebody comes to again.")
                 .defineInRange("deathsUntilWayHome", 3, 1, 100);
         builder.pop();
 

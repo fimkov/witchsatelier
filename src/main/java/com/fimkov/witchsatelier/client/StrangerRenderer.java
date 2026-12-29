@@ -84,8 +84,19 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
     @Override
     public void render(StrangerEntity e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (hidden(e, partialTick)) return;
         if (e.hasStall()) renderStall(e, partialTick, pose, buffers, light);
         super.render(e, yaw, partialTick, pose, buffers, light);
+    }
+
+    /** The wisp has closed about him: he is not there until he comes out of it somewhere else. */
+    private static boolean hidden(StrangerEntity e, float partial) {
+        return e.gone(partial);
+    }
+
+    @Override
+    protected float getShadowRadius(StrangerEntity e) {
+        return hidden(e, 0) ? 0 : super.getShadowRadius(e);
     }
 
     /** The trunk and the bowl, where the stall was set down: they stay there if the Stranger gets up and walks off. */
@@ -418,32 +429,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
                             head.zRot += 0.26f * still * smooth((c - 38) / 12) * (1 - smooth((c - 68) / 14));
                         }
                     }
-                    case GO -> {
-                        bow += 0.22f * smooth(t / 5);
-                        dip = 1.2f * smooth(t / 5);
-                        aimAt(rightArm, -5.5f, -4.5f, -3f, smooth(t / 4));
-                    }
                     default -> { }
-                }
-                // the arch: drawn back, then one round sweep with the whole arm, and the hand thrown open towards it
-                float drawn = PassageClient.drawing(e.position(), partial);
-                if (drawn >= 0 && phase != StrangerRun.Phase.GO) {
-                    int ring = com.fimkov.witchsatelier.world.labyrinth.Passages.DRAWN;
-                    float hold = smooth(drawn / 3) * (1 - smooth((drawn - ring - 5) / 7));
-                    Vec3 tip = PassageClient.tip(e.position(), partial);
-                    if (tip != null) {
-                        // the whole arm out after the line, wherever on the wall it is just then
-                        Vec3 r = tip.subtract(Mth.lerp(partial, e.xo, e.getX()), Mth.lerp(partial, e.yo, e.getY()), Mth.lerp(partial, e.zo, e.getZ()))
-                                .yRot((g.yaw - 180) * Mth.DEG_TO_RAD).scale(16 / STATURE);
-                        aimAt(rightArm, (float) -r.x, 24 - (float) r.y, (float) r.z, hold);
-                        // the shoulders go round with it, and the other arm out behind for the balance
-                        float lean = Mth.clamp((float) -r.x / 30, -0.5f, 0.5f) * hold;
-                        over -= lean * 0.5f;
-                        leftArm.xRot = Mth.lerp(hold, leftArm.xRot, 0.7f);
-                        leftArm.zRot = Mth.lerp(hold, leftArm.zRot, -0.7f);
-                        bow += 0.16f * hold * (0.6f + (float) (12 - r.y) / 30);
-                    }
-                    bow -= 0.16f * hump(drawn, 0, 5);
                 }
             }
 

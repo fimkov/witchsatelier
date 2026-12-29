@@ -223,6 +223,13 @@ public final class WindowwayClient {
         return mc.level == null ? 0 : mc.level.getGameTime();
     }
 
+    /** The windows full of the labyrinth's mist within {@code reach} of that place, nearest first. */
+    public static List<PortalFrame> misty(Vec3 at, double reach) {
+        if (PORTALS.isEmpty()) return List.of();
+        return PORTALS.values().stream().filter(f -> f.has(PortalFrame.MIST) && f.link() >= 0 && f.center().closerThan(at, reach))
+                .sorted(java.util.Comparator.comparingDouble(f -> f.center().distanceToSqr(at))).limit(4).toList();
+    }
+
     /** A window of this client's level, by its id; null if it knows of none. */
     static PortalFrame frame(long id) {
         return PORTALS.get(id);
@@ -938,7 +945,8 @@ public final class WindowwayClient {
         var connection = Minecraft.getInstance().getConnection();
         net.minecraft.client.multiplayer.ClientLevel next = connection == null ? null : connection.getLevel();
         boolean crossing = hold != null && next != null && next != e.getLevel() && next.dimension() == hold.target && next.dimension() != hold.dim;
-        ShaderKeep.crossing(crossing);
+        // nor is the pack taken apart when the mist takes her
+        ShaderKeep.crossing(crossing || com.fimkov.witchsatelier.client.MistClient.crossing());
         if (crossing) {
             hold.changing = true;
             hold.changedMs = System.currentTimeMillis();
@@ -1474,7 +1482,9 @@ public final class WindowwayClient {
 
         // the recess: opaque, so nothing of the wall shows through, and of one colour, as a shader pack shades plain
         // shapes flat; it darkens toward the edge only where the mist thins out over it
-        int deep = lerp(0x030207, tone, 0.06);
+        // one that leads into the labyrinth's mist is full of it, right to its rim
+        boolean misty = f.has(PortalFrame.MIST);
+        int deep = misty ? com.fimkov.witchsatelier.client.MistClient.colour(0.95) : lerp(0x030207, tone, 0.06);
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(true);
         RenderSystem.disableCull();
@@ -1487,6 +1497,7 @@ public final class WindowwayClient {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferUploader.drawWithShader(b.buildOrThrow());
         RenderSystem.enableCull();
+        if (misty) return;
 
         // the mist, worked out once for each corner of the mesh (neighbouring cells share them), across the disc
         // rather than round it so the middle has no seam or spokes

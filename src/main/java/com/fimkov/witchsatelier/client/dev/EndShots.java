@@ -36,7 +36,7 @@ final class EndShots {
     private EndShots() {}
 
     private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
-    private static final Vec3 HOME = WayShots.WALL.before(1.3);
+    private static final Vec3 HOME = Vec3.atLowerCornerOf(VisualCheck.BASE).add(5.5, 1, -24.7);
 
     private static LabyrinthLives.Ready ready;
     private static int waited;
@@ -116,7 +116,7 @@ final class EndShots {
 
     /** While the shot settles: as soon as there is a labyrinth all are put into it. */
     private static void prepare(MinecraftServer server, String name) {
-        if (life != null || ready == null || ++waited < 20 || !ready.tick()) return;
+        if (life != null || ready == null || ++waited < 20 || !ready.planned()) return;
         ServerPlayer me = VisualCheck.player(server);
         if (me == null) return;
         LabyrinthLives lives = LabyrinthLives.of(server);
