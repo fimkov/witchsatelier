@@ -52,35 +52,17 @@ final class EndShots {
     }
 
     static List<VisualCheck.Shot> shots() {
-        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200), film("skip", 0, 800),
-                scene("scene", com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance(), true), scene("cloakscene", com.fimkov.witchsatelier.registry.ModItems.IGUIN_CLOAK.get().getDefaultInstance(), true),
-                scene("barescene", net.minecraft.world.item.ItemStack.EMPTY, false));
-    }
-
-    /** The drop's scene by itself in other clothes, or none. */
-    private static VisualCheck.Shot scene(String name, net.minecraft.world.item.ItemStack chest, boolean hat) {
-        return new VisualCheck.Shot("film_end_" + name, 60, l -> alone(l, chest, hat), new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, LabyrinthEnd.HOME - LabyrinthEnd.DROP + 4, null);
+        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200), film("skip", 0, 800), film("cloakdrop", 0, 760), film("baredrop", 0, 760));
     }
 
     private static VisualCheck.Shot film(String name, int more, int ticks) {
         return new VisualCheck.Shot("film_end_" + name, 1000, EndShots::town, new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, ticks, (l, t) -> during(l, t, name));
     }
 
-    private static volatile LabyrinthPlan shown;
-
-    /** The drop's scene by itself, without the labyrinth it ends: quick to look at. */
-    private static void alone(ServerLevel l, net.minecraft.world.item.ItemStack chest, boolean hat) {
-        ServerPlayer me = VisualCheck.player(l.getServer());
-        dress(me);
-        me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest.copy());
-        if (!hat) me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.item.ItemStack.EMPTY);
-        shown = com.fimkov.witchsatelier.world.labyrinth.Labyrinths.plan(LabyrinthLives.labyrinth(l.getServer()), com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell.at(5000, 5000));
-    }
-
-    private static void dress(ServerPlayer me) {
+    private static void dress(ServerPlayer me, String name) {
         Minecraft.getInstance().execute(() -> FilmSkin.apply(Minecraft.getInstance()));
-        me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, com.fimkov.witchsatelier.registry.ModItems.APPRENTICE_HAT.get().getDefaultInstance());
-        me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance());
+        me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, name.startsWith("bare") ? net.minecraft.world.item.ItemStack.EMPTY : com.fimkov.witchsatelier.registry.ModItems.APPRENTICE_HAT.get().getDefaultInstance());
+        me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, name.startsWith("bare") ? net.minecraft.world.item.ItemStack.EMPTY : name.startsWith("cloak") ? com.fimkov.witchsatelier.registry.ModItems.IGUIN_CLOAK.get().getDefaultInstance() : com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance());
     }
 
     private static boolean now(String name) {
@@ -178,7 +160,7 @@ final class EndShots {
         ServerPlayer me = VisualCheck.player(server);
         if (t == 1 && me != null) {
             me.getInventory().clearContent();
-            dress(me);
+            dress(me, name);
             me.getInventory().add(new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.CONJURING_INK.get(), 3));
             // all that ink can be kept in, which turns while she sees the cutscene
             var well = new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.INKWELL.get());
@@ -243,10 +225,6 @@ final class EndShots {
         if (p == null || server == null) return;
         DragonMindShots.filmed(t);
         String name = now.name();
-        if (name.contains("scene")) {
-            if (shown != null) com.fimkov.witchsatelier.client.fx.DropScene.debugAlone(p, shown.boxes, shown.posts, t);
-            return;
-        }
         if (t < 0) server.execute(() -> prepare(server, name));
         boolean lab = p.level().dimension() == LabyrinthDragonEntity.LABYRINTH;
         int age = LabyrinthFall.debugAge();

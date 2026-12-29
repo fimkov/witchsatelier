@@ -72,7 +72,7 @@ public final class LabyrinthFall {
         LabyrinthPayloads.fall = LabyrinthFall::begin;
         LabyrinthPayloads.moment = t -> behind = now == null ? 0 : t - clock;
         LabyrinthPayloads.over = LabyrinthFall::over;
-        DropScene.init(modBus, game);
+        DropScene.init(game);
         FaintClient.init(modBus, game);
         game.addListener(LabyrinthFall::tick);
         game.addListener(LabyrinthFall::frame);
@@ -227,8 +227,8 @@ public final class LabyrinthFall {
         }
         aloft = up;
         if (aloft) rise(p);
-        if (age >= LabyrinthEnd.DROP - 120 && age < LabyrinthEnd.DROP && p.getUUID().equals(now.chosen())) DropScene.prepare(p, now.boxes(), now.posts(), LabyrinthEnd.DROP - age);
-        if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p, now.boxes(), now.posts());
+        if (age >= LabyrinthEnd.DROP - 120 && age < LabyrinthEnd.DROP && p.getUUID().equals(now.chosen())) DropScene.prepare(p);
+        if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p);
         DropScene.tick(age / 20f);
         // one long nod as the wave goes by, and one when the pillar strikes
         float comes = comes(p);
@@ -426,6 +426,7 @@ public final class LabyrinthFall {
             }
             buffers.endBatch();
             bed(e);
+            DropScene.draw(e);
         } finally {
             mv.popMatrix();
             RenderSystem.applyModelViewMatrix();
@@ -447,12 +448,15 @@ public final class LabyrinthFall {
         if (!running() || PackDraws.shadow()) return;
         float t = seconds(e.getPartialTick().getGameTimeDeltaPartialTick(false));
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-            if (byPack && hides() && !DropScene.directing()) over(e, t);
+            if (byPack && hides()) over(e, t);
             byPack = false;
         }
         if (PackDraws.on() && hides()) return;
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY && hides()) FallSky.dome(e, t, eyeHigh(e.getCamera()));
-        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && hides()) bed(e);
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && hides()) {
+            bed(e);
+            DropScene.draw(e);
+        }
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             // at this stage the game's own matrix holds the view already, and what is drawn here brings it along
             var mv = RenderSystem.getModelViewStack();
