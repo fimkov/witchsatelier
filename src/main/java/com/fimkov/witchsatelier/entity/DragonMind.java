@@ -700,8 +700,8 @@ final class DragonMind {
     private boolean charge(Quarry q) {
         // behind a wall it goes by their steps
         boolean hears = !q.seen && q.heardAt > q.seenAt && now() - q.heardAt < 25;
-        boolean none = way.hopeless();
         // shut in they are still there, and it is not to be fooled by a moment's quiet
+        boolean none = way.hopeless() || way.noWayTo(hears ? q.heard : q.at);
         if (!hears && now() - Math.max(q.seenAt, q.feltAt) > (none ? 220 : 80)) return false;
         Vec3 at = hears ? q.heard : q.at;
         double flat = flat(at, dragon.position());

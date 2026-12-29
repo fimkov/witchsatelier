@@ -45,10 +45,12 @@ public final class DragonBreakGameTests {
         box(h, 0, 1, 20, 40, 9, 26, Blocks.STONE_BRICKS);
         box(h, 1, 1, 21, 39, 8, 25, Blocks.AIR);
         box(h, 0, 10, 20, 40, 30, 20, Blocks.OBSIDIAN);
+        // nor round it: it may well choose to, and then there is nothing to see here; and with no way at all it is not to stand there
+        box(h, 41, 1, 20, 47, 30, 20, Blocks.OBSIDIAN);
         return dragon(h, 10.5, 1, 10.5, 0);
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1400, skyAccess = true)
+    @GameTest(template = TOWN, batch = "dragon_walled", timeoutTicks = 1400, skyAccess = true)
     public static void inAChaseItGoesThroughAHouse(GameTestHelper h) {
         LabyrinthDragonEntity d = between(h);
         ServerPlayer p = witch(h, 12.5, 1, 31.5);

@@ -38,6 +38,9 @@ final class DragonWay {
     private boolean reaches = true;
     private float length;
     private Vec3 pathGoal;
+    /** Where nothing led when it last looked to the end, and when that was: it still knows while it looks again. */
+    private Vec3 nowhere;
+    private int nowhereAt;
 
     /** What it turns to when it does not walk. */
     private Vec3 face;
@@ -195,6 +198,11 @@ final class DragonWay {
         return goal != null && search == null && !reaches && pathGoal != null;
     }
 
+    /** Whether nothing led there when it last looked, however often it looks again meanwhile. */
+    boolean noWayTo(Vec3 at) {
+        return nowhere != null && dragon.tickCount - nowhereAt < 200 && nowhere.distanceToSqr(at) < 16;
+    }
+
     /** As near as it may come to someone past its border. */
     boolean fenced() {
         return fenced && arrived();
@@ -246,6 +254,7 @@ final class DragonWay {
 
     /** What stood in its way is broken: it looks again. */
     void freed() {
+        nowhere = null;
         stuck = 0;
         shut.clear();
         pathGoal = null;
@@ -314,6 +323,8 @@ final class DragonWay {
             if (search.done) {
                 steps = search.way();
                 reaches = search.reached;
+                nowhere = reaches ? null : pathGoal;
+                nowhereAt = dragon.tickCount;
                 length = search.length();
                 next = steps.isEmpty() ? 0 : 1;
                 search = null;
