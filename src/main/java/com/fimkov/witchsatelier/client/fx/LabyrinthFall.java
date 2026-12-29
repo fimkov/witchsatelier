@@ -72,6 +72,7 @@ public final class LabyrinthFall {
         LabyrinthPayloads.fall = LabyrinthFall::begin;
         LabyrinthPayloads.moment = t -> behind = now == null ? 0 : t - clock;
         LabyrinthPayloads.over = LabyrinthFall::over;
+        LabyrinthPayloads.rubble = RubbleParticle::show;
         DropScene.init(game);
         FaintClient.init(modBus, game);
         game.addListener(LabyrinthFall::tick);
