@@ -3,6 +3,9 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.client.fx.WitchRenderTypes;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
+import com.fimkov.witchsatelier.platform.Platform;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -20,8 +23,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayList;
 import java.util.List;

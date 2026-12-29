@@ -3,6 +3,15 @@ package com.fimkov.witchsatelier.client.fx;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.entity.Recruitment;
 import com.fimkov.witchsatelier.network.RecruitPayloads;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
+import com.fimkov.witchsatelier.platform.event.MovementInputUpdateEvent;
+import com.fimkov.witchsatelier.platform.event.RenderFrameEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
+import com.fimkov.witchsatelier.platform.event.ViewportEvent;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -37,14 +46,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.ViewportEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.glfw.GLFW;
@@ -159,13 +160,13 @@ public final class RecruitScene {
         Minecraft mc = Minecraft.getInstance();
         if (!listening) {
             listening = true;
-            NeoForge.EVENT_BUS.addListener(RecruitScene::onFrame);
-            NeoForge.EVENT_BUS.addListener(RecruitScene::onRenderLevel);
-            NeoForge.EVENT_BUS.addListener(RecruitScene::onHand);
-            NeoForge.EVENT_BUS.addListener(RecruitScene::onMoveInput);
-            NeoForge.EVENT_BUS.addListener(RecruitScene::onInteract);
-            NeoForge.EVENT_BUS.addListener(RecruitScene::onFov);
-            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) -> { if (running) finish(); });
+            Events.on(RenderFrameEvent.Pre.class, RecruitScene::onFrame);
+            Events.on(RenderLevelStageEvent.class, RecruitScene::onRenderLevel);
+            Events.on(RenderHandEvent.class, RecruitScene::onHand);
+            Events.on(MovementInputUpdateEvent.class, RecruitScene::onMoveInput);
+            Events.on(InputEvent.InteractionKeyMappingTriggered.class, RecruitScene::onInteract);
+            Events.on(ViewportEvent.ComputeFov.class, RecruitScene::onFov);
+            Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { if (running) finish(); });
         }
         if (!running) {
             guiBefore = mc.options.hideGui;
@@ -222,7 +223,7 @@ public final class RecruitScene {
         if (!choosing()) return;
         answered = true;
         ui(SoundEvents.BOOK_PUT, 0.8f, yes ? 0.7f : 0.9f);
-        if (Minecraft.getInstance().getConnection() != null && !onlooker) PacketDistributor.sendToServer(new RecruitPayloads.Answer(yes));
+        if (Minecraft.getInstance().getConnection() != null && !onlooker) Net.toServer(new RecruitPayloads.Answer(yes));
     }
 
     // ---------------------------------------------------------------------------------------------------------------

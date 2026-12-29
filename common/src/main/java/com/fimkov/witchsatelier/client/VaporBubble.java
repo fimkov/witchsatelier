@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.item.artifact.VaporBubbleItem;
+import com.fimkov.witchsatelier.platform.event.ModelEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
@@ -10,7 +11,6 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -18,7 +18,6 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.ModelEvent;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -42,11 +41,11 @@ import java.util.Map;
 public final class VaporBubble {
     private VaporBubble() {}
 
-    static final ModelResourceLocation LID = model("vapor_saucer"), BALL = model("vapor_ball"), DROP = model("vapor_drop"),
+    static final ResourceLocation LID = model("vapor_saucer"), BALL = model("vapor_ball"), DROP = model("vapor_drop"),
             CLOSED = model("vapor_closed");
 
-    private static ModelResourceLocation model(String name) {
-        return ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "item/gadget/" + name));
+    private static ResourceLocation model(String name) {
+        return ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "item/gadget/" + name);
     }
 
     static void registerAdditional(ModelEvent.RegisterAdditional e) {
@@ -440,8 +439,8 @@ public final class VaporBubble {
     }
 
     /** Draws a water model as the world draws water: its animated texture in the given colour, see-through. */
-    static void water(ModelResourceLocation id, PoseStack ps, MultiBufferSource buffers, int light, int rgb, float alpha) {
-        BakedModel m = Minecraft.getInstance().getModelManager().getModel(id);
+    static void water(ResourceLocation id, PoseStack ps, MultiBufferSource buffers, int light, int rgb, float alpha) {
+        BakedModel m = ClientPlatform.INSTANCE.additionalModel(id);
         var vc = buffers.getBuffer(Sheets.translucentItemSheet());
         float r = (rgb >> 16 & 255) / 255f, g = (rgb >> 8 & 255) / 255f, b = (rgb & 255) / 255f;
         var rand = net.minecraft.util.RandomSource.create(42);
@@ -459,9 +458,9 @@ public final class VaporBubble {
         return ((int) (r * 0.45f) << 16) | ((int) Math.min(255, g * 0.75f + 18) << 8) | (int) (b * 0.7f);
     }
 
-    static void model(ModelResourceLocation id, ItemStack stack, PoseStack ps, MultiBufferSource buffers, int light, boolean water) {
+    static void model(ResourceLocation id, ItemStack stack, PoseStack ps, MultiBufferSource buffers, int light, boolean water) {
         Minecraft mc = Minecraft.getInstance();
-        BakedModel m = mc.getModelManager().getModel(id);
+        BakedModel m = ClientPlatform.INSTANCE.additionalModel(id);
         var vc = ItemRenderer.getFoilBufferDirect(buffers, water ? Sheets.translucentItemSheet() : Sheets.cutoutBlockSheet(), true,
                 !water && stack.hasFoil());
         mc.getItemRenderer().renderModelLists(m, stack, light, OverlayTexture.NO_OVERLAY, ps, vc);

@@ -17,6 +17,13 @@ import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan.Spot;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell;
 import com.fimkov.witchsatelier.worldgen.WorldGlyphs;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.Platform;
+import com.fimkov.witchsatelier.platform.event.EntityJoinLevelEvent;
+import com.fimkov.witchsatelier.platform.event.LivingDropsEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.ServerStoppedEvent;
+import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -48,13 +55,6 @@ import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -240,27 +240,27 @@ public final class LabyrinthLives extends SavedData {
     private final Map<UUID, Long> next = new HashMap<>();
 
     public static LabyrinthLives of(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(new Factory<>(LabyrinthLives::new, LabyrinthLives::load), NAME);
+        return server.overworld().getDataStorage().computeIfAbsent(new Factory<>(LabyrinthLives::new, LabyrinthLives::load, null), NAME);
     }
 
     public static ServerLevel labyrinth(MinecraftServer server) {
         return server.getLevel(LabyrinthDragonEntity.LABYRINTH);
     }
 
-    public static void register(IEventBus bus) {
-        bus.addListener((ServerTickEvent.Post e) -> {
+    public static void register() {
+        Events.on(ServerTickEvent.Post.class, e -> {
             Mists.tick(e.getServer());
             ServerLevel lab = labyrinth(e.getServer());
             if (lab == null) return;
             of(e.getServer()).tick(e.getServer(), lab);
             LabyrinthGates.tick(lab);
         });
-        bus.addListener(LabyrinthLives::onDrops);
-        bus.addListener((PlayerEvent.PlayerRespawnEvent e) -> {
+        Events.on(LivingDropsEvent.class, LabyrinthLives::onDrops);
+        Events.on(PlayerEvent.PlayerRespawnEvent.class, e -> {
             // she may have died in the mist that was to take her home, and has come to where there is none; or where it still has to
             if (e.getEntity() instanceof ServerPlayer p) Mists.tell(p, p.serverLevel() == labyrinth(p.server) && of(p.server).lifeOf(p.getUUID()) instanceof Life l && l.ending() ? 1 : 0);
         });
-        bus.addListener((EntityJoinLevelEvent e) -> {
+        Events.on(EntityJoinLevelEvent.class, e -> {
             // the dragon of a labyrinth that ended while it was not loaded
             if (e.loadedFromDisk() && e.getEntity() instanceof LabyrinthDragonEntity d && e.getLevel() instanceof ServerLevel l && d.getPersistentData().getBoolean(BOUND)
                     && l.dimension() == LabyrinthDragonEntity.LABYRINTH) {
@@ -268,7 +268,7 @@ public final class LabyrinthLives extends SavedData {
                 if (life == null || !d.getUUID().equals(life.dragon)) e.setCanceled(true);
             }
         });
-        bus.addListener((ServerStoppedEvent e) -> { Mists.clear(); MistWindows.clear(); LOST.clear(); });
+        Events.on(ServerStoppedEvent.class, e -> { Mists.clear(); MistWindows.clear(); LOST.clear(); });
     }
 
     public static boolean allowed() {
@@ -994,7 +994,7 @@ public final class LabyrinthLives extends SavedData {
 
     /** The mist comes up about whoever is in there, and takes them home. */
     private static void rises(Life l, Cause why) {
-        ServerLevel lab = why == Cause.NOBODY_LEFT ? null : ServerLifecycleHooks.getCurrentServer() == null ? null : labyrinth(ServerLifecycleHooks.getCurrentServer());
+        ServerLevel lab = why == Cause.NOBODY_LEFT ? null : Platform.INSTANCE.server() == null ? null : labyrinth(Platform.INSTANCE.server());
         if (lab != null) for (ServerPlayer p : lab.players()) if (p.isAlive() && l.people.containsKey(p.getUUID())) Mists.tell(p, 1);
     }
 
@@ -1074,7 +1074,7 @@ public final class LabyrinthLives extends SavedData {
             i.addAdditionalSaveData(tag);
             UUID whose = i.getPersistentData().hasUUID(FELL) ? i.getPersistentData().getUUID(FELL) : tag.hasUUID("Thrower") && (l.last.contains(tag.getUUID("Thrower")) || l.people.containsKey(tag.getUUID("Thrower"))) ? tag.getUUID("Thrower") : null;
             if (whose == null) {
-                if (!tag.hasUUID("Thrower") && i.getItem().getItem() instanceof BlockItem && i.getItem().isComponentsPatchEmpty()) continue;
+                if (!tag.hasUUID("Thrower") && i.getItem().getItem() instanceof BlockItem && i.getItem().getComponentsPatch().isEmpty()) continue;
                 Player near = lab.getNearestPlayer(i, -1);
                 whose = near != null && l.people.containsKey(near.getUUID()) ? near.getUUID() : !l.people.isEmpty() ? l.people.keySet().iterator().next() : l.last.isEmpty() ? null : l.last.iterator().next();
             }

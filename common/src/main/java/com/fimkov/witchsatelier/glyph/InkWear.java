@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.glyph;
 
+
 public final class InkWear {
     public static final int MAX = 127, CUT = 120;
 

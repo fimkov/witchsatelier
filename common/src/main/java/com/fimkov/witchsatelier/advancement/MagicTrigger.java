@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.advancement;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.spell.SpellProgram;
+import com.fimkov.witchsatelier.platform.Registrar;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.advancements.CriterionTrigger;
@@ -11,14 +12,13 @@ import net.minecraft.advancements.critereon.SimpleCriterionTrigger;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
 
 public class MagicTrigger extends SimpleCriterionTrigger<MagicTrigger.Instance> {
-    public static final DeferredRegister<CriterionTrigger<?>> TRIGGERS = DeferredRegister.create(Registries.TRIGGER_TYPE, WitchsAtelier.MODID);
+    public static final Registrar<CriterionTrigger<?>> TRIGGERS = Registrar.of(Registries.TRIGGER_TYPE);
     public static final Supplier<MagicTrigger> MAGIC = TRIGGERS.register("magic", MagicTrigger::new);
 
     @Override

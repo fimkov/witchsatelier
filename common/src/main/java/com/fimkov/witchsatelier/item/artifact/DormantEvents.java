@@ -1,11 +1,11 @@
 package com.fimkov.witchsatelier.item.artifact;
 
+import com.fimkov.witchsatelier.platform.TriState;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 public final class DormantEvents {
     private DormantEvents() {}

@@ -4,6 +4,8 @@ import com.fimkov.witchsatelier.mixin.client.MultiPlayerGameModeAccess;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.windowway.FarHands;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.client.ClientPlatform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -17,8 +19,6 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.ClientHooks;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Her hands on a far side this client has only as a snapshot (another dimension, or a place it is not sent): the block
@@ -84,7 +84,7 @@ public final class FarHandsClient {
         LocalPlayer p = mc.player;
         if (t == null || p == null || mc.level == null) return false;
         if (p.isHandsBusy() || !p.getMainHandItem().isItemEnabled(mc.level.enabledFeatures())) return true;
-        var input = ClientHooks.onClickInput(0, mc.options.keyAttack, InteractionHand.MAIN_HAND);
+        var input = ClientPlatform.INSTANCE.click(0, mc.options.keyAttack, InteractionHand.MAIN_HAND);
         if (!input.isCanceled()) start(mc, t);
         if (input.shouldSwingHand()) p.swing(InteractionHand.MAIN_HAND);
         return true;
@@ -102,7 +102,7 @@ public final class FarHandsClient {
             return false;
         }
         if (p.isUsingItem()) return true;
-        var input = ClientHooks.onClickInput(0, mc.options.keyAttack, InteractionHand.MAIN_HAND);
+        var input = ClientPlatform.INSTANCE.click(0, mc.options.keyAttack, InteractionHand.MAIN_HAND);
         if (input.isCanceled()) {
             if (input.shouldSwingHand()) p.swing(InteractionHand.MAIN_HAND);
             return true;
@@ -146,14 +146,14 @@ public final class FarHandsClient {
         LocalPlayer p = mc.player;
         if (t == null || p == null || mc.level == null || mc.gameMode == null) return false;
         if (breaking != null || mc.gameMode.isDestroying() || p.isHandsBusy()) return true;
-        var input = ClientHooks.onClickInput(1, mc.options.keyUse, InteractionHand.MAIN_HAND);
+        var input = ClientPlatform.INSTANCE.click(1, mc.options.keyUse, InteractionHand.MAIN_HAND);
         if (input.isCanceled()) {
             if (input.shouldSwingHand()) p.swing(InteractionHand.MAIN_HAND);
             return true;
         }
         carried(mc);
         // the server tries her main hand, then the other, as the game does, and swings the one that did something
-        PacketDistributor.sendToServer(new Payloads.FarUse(t.near().id(), t.far().id(), t.hit()));
+        Net.toServer(new Payloads.FarUse(t.near().id(), t.far().id(), t.hit()));
         return true;
     }
 
@@ -191,7 +191,7 @@ public final class FarHandsClient {
     private static void send(Target t, FarHands.Action a) {
         BlockHitResult hit = t.hit();
         Direction face = hit.getDirection();
-        PacketDistributor.sendToServer(new Payloads.FarBreak(t.near().id(), t.far().id(), (byte) a.ordinal(), hit.getBlockPos(), face));
+        Net.toServer(new Payloads.FarBreak(t.near().id(), t.far().id(), (byte) a.ordinal(), hit.getBlockPos(), face));
     }
 
     /** The server must know what she holds before it is asked to break or use with it. */

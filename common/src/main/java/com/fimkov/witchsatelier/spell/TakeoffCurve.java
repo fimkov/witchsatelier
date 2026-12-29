@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.spell;
 
+
 /**
  * Vertical speed through a takeoff on enchanted shoes that starts in a fall: instead of one smooth pull out of the
  * fall (whose biggest change is the first tick, a shove), the shoes catch the fall, hold a beat as the witch winds

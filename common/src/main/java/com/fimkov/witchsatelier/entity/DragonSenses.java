@@ -5,6 +5,7 @@ import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.Mood;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
+import com.fimkov.witchsatelier.platform.event.VanillaGameEvent;
 import com.google.common.collect.MapMaker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -25,7 +26,6 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.VanillaGameEvent;
 
 import java.util.ArrayList;
 import java.util.Collections;

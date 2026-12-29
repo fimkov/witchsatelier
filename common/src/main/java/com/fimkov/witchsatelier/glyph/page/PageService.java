@@ -28,6 +28,7 @@ import com.fimkov.witchsatelier.spell.GlyphFrame;
 import com.fimkov.witchsatelier.spell.SpellCompiler;
 import com.fimkov.witchsatelier.spell.SpellProgram.Form;
 import com.fimkov.witchsatelier.spell.SpellProgram;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -44,7 +45,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 

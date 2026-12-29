@@ -17,6 +17,8 @@ import com.fimkov.witchsatelier.spell.ActiveSpell;
 import com.fimkov.witchsatelier.spell.SpellProgram;
 import com.fimkov.witchsatelier.windowway.WindowwayNetwork.Role;
 import com.fimkov.witchsatelier.windowway.WindowwayNetwork.Station;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.SetupEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -43,8 +45,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -98,8 +98,8 @@ public final class WindowwayService {
     /** Registered on the main thread during common setup; read as on when not yet there. */
     public static GameRules.Key<GameRules.BooleanValue> acrossDimensions, discovery;
 
-    public static void register(IEventBus modBus) {
-        modBus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(() -> {
+    public static void register() {
+        Events.on(SetupEvent.Common.class, e -> e.enqueueWork(() -> {
             if (acrossDimensions == null) acrossDimensions = GameRules.register("witchsatelierWindowwaysAcrossDimensions",
                     GameRules.Category.MISC, GameRules.BooleanValue.create(true));
             if (discovery == null) discovery = GameRules.register("witchsatelierWindowwayDiscovery",
@@ -1508,7 +1508,7 @@ public final class WindowwayService {
         PortalFrame f = o.frame;
         if (who != null && who == asking) {
             // she is not at the window yet: only her client hears of it, and she is turned away if she goes on into it
-            if (hearsCrossings(who)) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(who, new Payloads.WindowwayRefuse(f.id(), who.getId(), true));
+            if (hearsCrossings(who)) Net.toPlayer(who, new Payloads.WindowwayRefuse(f.id(), who.getId(), true));
             return;
         }
         Vec3 c = f.center();

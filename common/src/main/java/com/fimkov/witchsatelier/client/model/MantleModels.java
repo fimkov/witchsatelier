@@ -2,6 +2,8 @@ package com.fimkov.witchsatelier.client.model;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.item.attire.WitchAttireItem;
+import com.fimkov.witchsatelier.platform.ItemLook;
+import com.fimkov.witchsatelier.platform.event.EntityRenderersEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.Model;
@@ -15,8 +17,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -97,8 +97,8 @@ public final class MantleModels {
     }
 
     /** The client side of a mantle item: the cloth model, moved by {@link MantleCloth}. */
-    public static IClientItemExtensions extension() {
-        return new IClientItemExtensions() {
+    public static ItemLook extension() {
+        return new ItemLook() {
             private final Map<Shape, HumanoidModel<?>> models = new HashMap<>();
 
             private Shape of(ItemStack stack) {

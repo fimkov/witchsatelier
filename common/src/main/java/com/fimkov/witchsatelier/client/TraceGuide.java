@@ -8,6 +8,8 @@ import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -20,8 +22,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix4f;
 
 public final class TraceGuide {
@@ -180,7 +180,7 @@ public final class TraceGuide {
         long now = Util.getMillis();
         if (lockPlane == null) {
             if (sentPlane != null) {
-                PacketDistributor.sendToServer(new Payloads.TracePin(false,
+                Net.toServer(new Payloads.TracePin(false,
                         new SurfacePlane(Direction.UP, 0), 0, 0, 0, 1));
                 sentPlane = null;
             }
@@ -188,7 +188,7 @@ public final class TraceGuide {
         }
         boolean changed = !lockPlane.equals(sentPlane) || lockAt.x() != sentU || lockAt.y() != sentV || lockTurn != sentTurn || scale != sentScale;
         if (!changed || now - sentAt < 100) return;
-        PacketDistributor.sendToServer(new Payloads.TracePin(true, lockPlane, lockAt.x(), lockAt.y(), lockTurn, scale));
+        Net.toServer(new Payloads.TracePin(true, lockPlane, lockAt.x(), lockAt.y(), lockTurn, scale));
         sentPlane = lockPlane;
         sentU = lockAt.x();
         sentV = lockAt.y();

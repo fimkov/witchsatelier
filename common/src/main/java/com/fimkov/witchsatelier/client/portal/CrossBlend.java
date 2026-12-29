@@ -2,6 +2,8 @@ package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -9,8 +11,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RegisterShadersEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;

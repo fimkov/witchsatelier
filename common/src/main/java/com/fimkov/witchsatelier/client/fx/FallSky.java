@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthSeal;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -19,7 +20,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
 import java.util.List;

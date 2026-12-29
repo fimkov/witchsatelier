@@ -4,11 +4,11 @@ import com.fimkov.witchsatelier.fx.Drawn;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.registry.ModParticles;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import org.joml.Matrix4f;
 
 import java.util.HashMap;

@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client.portal;
 
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -36,7 +37,7 @@ final class FarTunnel {
     private static FarSide.Opening wanted;
 
     /** Built while the game loads its shaders (see {@link RawShader}). */
-    static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+    static void register(RegisterShadersEvent e) {
         shader = RawShader.load(e.getResourceProvider(), shader, "windowway_tunnel", "Position", "UV");
     }
 

@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.world.labyrinth;
 
+
 /**
  * A rectangle seen from one of its sides: {@code u} runs along that side, {@code v} into the rectangle, 0 being the row at the
  * side itself and what is less than 0 outside. Whatever is built in a frame can face any way.

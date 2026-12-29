@@ -23,6 +23,8 @@ import com.fimkov.witchsatelier.registry.ModParticles;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import com.fimkov.witchsatelier.fx.Drawn;
+import com.fimkov.witchsatelier.platform.Platform;
+import com.fimkov.witchsatelier.registry.CommonTags;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -3415,8 +3417,8 @@ public final class ActiveSpell {
                 BlockState st = level.getBlockState(at);
                 if (st.hasBlockEntity() || !st.isCollisionShapeFullBlock(level, at) || st.getDestroySpeed(level, at) < 0) continue;
                 // stone and earth, laid or natural, but never ores or what a witch stores (it all cools back anyway)
-                if (!(st.is(BlockTags.MINEABLE_WITH_SHOVEL) || st.is(BlockTags.MINEABLE_WITH_PICKAXE)) || st.is(net.neoforged.neoforge.common.Tags.Blocks.ORES)
-                        || st.is(net.neoforged.neoforge.common.Tags.Blocks.STORAGE_BLOCKS) || st.is(Blocks.MAGMA_BLOCK)) continue;
+                if (!(st.is(BlockTags.MINEABLE_WITH_SHOVEL) || st.is(BlockTags.MINEABLE_WITH_PICKAXE)) || st.is(CommonTags.ORES)
+                        || st.is(CommonTags.STORAGE_BLOCKS) || st.is(Blocks.MAGMA_BLOCK)) continue;
                 if (!level.getBlockState(at.relative(net.minecraft.core.Direction.getNearest(n.x, n.y, n.z))).getCollisionShape(level, at).isEmpty()) continue;
                 if (!mayChange(level, at, false)) continue;
                 TimedBlocks.set(level, at, Blocks.MAGMA_BLOCK.defaultBlockState(), 30);

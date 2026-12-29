@@ -4,6 +4,11 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterDimensionSpecialEffectsEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
+import com.fimkov.witchsatelier.platform.event.ViewportEvent;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -24,11 +29,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -51,14 +51,14 @@ public final class LabyrinthAir {
     private static float open = 1;
     private static long lastFrame;
 
-    public static void init(IEventBus modBus, IEventBus game) {
+    public static void init() {
         Labyrinths.clientSink = p -> shafts = List.copyOf(p.shafts());
-        modBus.addListener((RegisterDimensionSpecialEffectsEvent e) -> e.register(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "labyrinth"), new Look()));
-        game.addListener(LabyrinthAir::fog);
-        game.addListener(LabyrinthAir::fogColour);
-        game.addListener(LabyrinthAir::render);
-        LabyrinthFall.init(modBus, game);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> shafts = List.of());
+        Events.on(RegisterDimensionSpecialEffectsEvent.class, e -> e.register(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "labyrinth"), new Look()));
+        Events.on(ViewportEvent.RenderFog.class, LabyrinthAir::fog);
+        Events.on(ViewportEvent.ComputeFogColor.class, LabyrinthAir::fogColour);
+        Events.on(RenderLevelStageEvent.class, LabyrinthAir::render);
+        LabyrinthFall.init();
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> shafts = List.of());
     }
 
     private static boolean here() {

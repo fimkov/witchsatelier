@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.entity;
 
+import com.fimkov.witchsatelier.platform.PartOf;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.damagesource.DamageSource;
@@ -8,10 +9,9 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.entity.PartEntity;
 
 /** One box of the labyrinth dragon that can be struck. A wing is there only while it is spread. */
-public final class DragonPart extends PartEntity<LabyrinthDragonEntity> {
+public final class DragonPart extends PartOf<LabyrinthDragonEntity> {
     public final DragonBody.Part kind;
     private final EntityDimensions size;
 

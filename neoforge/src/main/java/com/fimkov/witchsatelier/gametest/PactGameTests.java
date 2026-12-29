@@ -67,7 +67,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -966,7 +966,7 @@ public final class PactGameTests {
             back.load(saved);
             if (MemoryFog.left(back) != left) h.fail("time away from the server must not count, left " + MemoryFog.left(back) + " vs " + left);
             ServerPlayer reborn = survivor(h);
-            Taboo.onClone(new PlayerEvent.Clone(reborn, back, true));
+            Taboo.onClone(new com.fimkov.witchsatelier.platform.event.PlayerEvent.Clone(reborn, back, true));
             if (MemoryFog.left(reborn) != left) h.fail("the fog should outlast death");
             reborn.getPersistentData().putInt(MemoryFog.KEY, 1);
             MemoryFog.onPlayerTick(new PlayerTickEvent.Post(reborn));

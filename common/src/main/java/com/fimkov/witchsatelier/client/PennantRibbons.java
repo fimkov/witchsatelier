@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.item.artifact.CapturePennantItem;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -15,7 +16,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayList;
 import java.util.List;

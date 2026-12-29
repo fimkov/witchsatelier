@@ -13,7 +13,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 /** Draws an ink pen made at the pen-maker's table with its own look (see {@link PenGeometry}). */
 public final class CustomPenRenderer extends BlockEntityWithoutLevelRenderer {
@@ -42,8 +41,8 @@ public final class CustomPenRenderer extends BlockEntityWithoutLevelRenderer {
         ps.translate(0.5f, (PenGeometry.BODY_TO - VIAL_SUNK) / 16, 0.5f);
         ps.scale(VIAL, VIAL, VIAL);
         ps.translate(-0.5f, 0, -0.5f);
-        blocks.getModelRenderer().renderModel(ps.last(), buffers.getBuffer(Sheets.cutoutBlockSheet()), full, blocks.getBlockModel(full),
-                (ink >> 16 & 255) / 255f, (ink >> 8 & 255) / 255f, (ink & 255) / 255f, light, overlay, ModelData.EMPTY, null);
+        ClientPlatform.INSTANCE.render(ps.last(), buffers.getBuffer(Sheets.cutoutBlockSheet()), full, blocks.getBlockModel(full),
+                (ink >> 16 & 255) / 255f, (ink >> 8 & 255) / 255f, (ink & 255) / 255f, light, overlay, null);
         ps.popPose();
     }
 

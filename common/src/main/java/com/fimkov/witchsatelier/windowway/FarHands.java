@@ -2,12 +2,12 @@ package com.fimkov.witchsatelier.windowway;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.mixin.ServerGamePacketListenerAccess;
+import com.fimkov.witchsatelier.platform.TriState;
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -30,9 +30,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.CommonHooks;
-import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.event.EventHooks;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -148,8 +145,7 @@ public final class FarHands {
         }
         ServerLevel level = far.level();
         if (pos.getY() >= level.getMaxBuildHeight() || pos.getY() < level.getMinBuildHeight()) return;
-        if (ownLevel(p, level) && CommonHooks.onLeftClickBlock(p, pos, face, action == Action.START
-                ? ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK : ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK).isCanceled()) return;
+        if (ownLevel(p, level) && !HandRules.INSTANCE.strike(p, pos, face, action == Action.START)) return;
         if (action == Action.START) start(p, level, far, window, farFrame, pos);
         else finish(p, level, pos);
     }
@@ -226,8 +222,7 @@ public final class FarHands {
         GameType mode = p.gameMode.getGameModeForPlayer();
         BlockState before = level.getBlockState(pos);
         if (before.isAir()) return false;
-        var event = CommonHooks.fireBlockBreak(level, mode, p, pos, before);
-        if (event.isCanceled()) return false;
+        if (!HandRules.INSTANCE.breaks(p, level, pos, before)) return false;
         BlockEntity be = level.getBlockEntity(pos);
         Block block = before.getBlock();
         if (block instanceof GameMasterBlock && !p.canUseGameMasterBlocks()) {
@@ -241,11 +236,11 @@ public final class FarHands {
         } else {
             ItemStack tool = p.getMainHandItem();
             ItemStack used = tool.copy();
-            boolean harvest = state.canHarvestBlock(level, pos, p);
+            boolean harvest = HandRules.INSTANCE.harvests(p, level, pos, state);
             tool.mineBlock(level, state, pos, p);
             boolean removed = remove(p, level, pos, state, harvest);
             if (harvest && removed) block.playerDestroy(level, p, pos, state, be, used);
-            if (tool.isEmpty() && !used.isEmpty()) EventHooks.onPlayerDestroyItem(p, used, InteractionHand.MAIN_HAND);
+            if (tool.isEmpty() && !used.isEmpty()) HandRules.INSTANCE.toolBroke(p, used);
             WitchsAtelier.LOGGER.debug("[windowway] {} broke {} at {} in {} through a window (harvested {}, removed {})",
                     p.getGameProfile().getName(), state, pos.toShortString(), level.dimension().location(), harvest, removed);
         }
@@ -254,7 +249,7 @@ public final class FarHands {
     }
 
     private static boolean remove(ServerPlayer p, ServerLevel level, BlockPos pos, BlockState state, boolean harvest) {
-        boolean removed = state.onDestroyedByPlayer(level, pos, p, harvest, level.getFluidState(pos));
+        boolean removed = HandRules.INSTANCE.remove(p, level, pos, state, harvest);
         if (removed) state.getBlock().destroy(level, pos, state);
         return removed;
     }
@@ -306,21 +301,21 @@ public final class FarHands {
         boolean own = ownLevel(p, level);
         TriState useBlock = TriState.DEFAULT, useItem = TriState.DEFAULT;
         if (own) {
-            var event = CommonHooks.onRightClickBlock(p, hand, pos, hit);
+            var event = HandRules.INSTANCE.click(p, hand, hit);
             if (event.isCanceled()) return event.getCancellationResult();
             useBlock = event.getUseBlock();
             useItem = event.getUseItem();
         }
         UseOnContext context = new UseOnContext(level, p, hand, stack, hit);
         if (useItem != TriState.FALSE) {
-            InteractionResult first = stack.onItemUseFirst(context);
+            InteractionResult first = HandRules.INSTANCE.useFirst(stack, context);
             if (first != InteractionResult.PASS) return first;
         }
         boolean holding = !p.getMainHandItem().isEmpty() || !p.getOffhandItem().isEmpty();
         boolean sneaking = p.isSecondaryUseActive() && holding
-                && !(p.getMainHandItem().doesSneakBypassUse(level, pos, p) && p.getOffhandItem().doesSneakBypassUse(level, pos, p));
+                && !(HandRules.INSTANCE.sneakBypassed(p.getMainHandItem(), p, level, pos) && HandRules.INSTANCE.sneakBypassed(p.getOffhandItem(), p, level, pos));
         ItemStack copy = stack.copy();
-        if (useBlock.isTrue() || (useBlock.isDefault() && !sneaking)) {
+        if (useBlock == TriState.TRUE || (useBlock == TriState.DEFAULT && !sneaking)) {
             ItemInteractionResult r = state.useItemOn(p.getItemInHand(hand), level, p, hand, hit);
             if (r.consumesAction()) {
                 if (own) CriteriaTriggers.ITEM_USED_ON_BLOCK.trigger(p, pos, copy);
@@ -334,8 +329,8 @@ public final class FarHands {
                 }
             }
         }
-        if (useItem.isTrue() || (!stack.isEmpty() && !p.getCooldowns().isOnCooldown(stack.getItem()))) {
-            if (useItem.isFalse()) return InteractionResult.PASS;
+        if (useItem == TriState.TRUE || (!stack.isEmpty() && !p.getCooldowns().isOnCooldown(stack.getItem()))) {
+            if (useItem == TriState.FALSE) return InteractionResult.PASS;
             InteractionResult r;
             if (p.gameMode.isCreative()) {
                 int count = stack.getCount();

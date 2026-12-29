@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthSeal;
+import com.fimkov.witchsatelier.client.ClientPlatform;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -23,7 +24,6 @@ import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL32;
@@ -447,7 +447,7 @@ final class FallCity {
                     pose.translate(x, y, z);
                     var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(s);
                     random.setSeed(s.getSeed(pos));
-                    models.tesselateBlock(level, model, s, pos, pose, this, true, random, s.getSeed(pos), OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
+                    ClientPlatform.INSTANCE.tesselate(level, model, s, pos, pose, this, random, s.getSeed(pos));
                     pose.popPose();
                 }
                 if (!solid || !within(x, y, z, piece)) continue;

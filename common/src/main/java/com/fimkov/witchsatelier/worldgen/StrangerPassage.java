@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.worldgen;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.platform.event.ServerAboutToStartEvent;
 import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
@@ -26,7 +27,6 @@ import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorList;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;

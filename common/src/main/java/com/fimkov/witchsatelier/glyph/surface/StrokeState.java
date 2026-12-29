@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.glyph.surface;
 
+
 public enum StrokeState {
     IDLE,
 

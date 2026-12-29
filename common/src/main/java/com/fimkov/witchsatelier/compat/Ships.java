@@ -5,7 +5,6 @@ import com.fimkov.witchsatelier.spell.SpellProgram;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.ModList;
 
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -13,7 +12,17 @@ import java.util.function.UnaryOperator;
 public final class Ships {
     private Ships() {}
 
-    private static final boolean SABLE = ModList.get().isLoaded("sable");
+    /** Where a ship's blocks are seen: they are kept in a plot far off. Each gives null for a place on no ship. */
+    public interface Frames {
+        UnaryOperator<Vec3> toWorld(Level level, BlockPos pos, float partialTick);
+
+        UnaryOperator<Vec3> toWorldDirection(Level level, BlockPos pos, float partialTick);
+
+        UnaryOperator<Vec3> toPlot(Level level, BlockPos pos, float partialTick, boolean direction);
+    }
+
+    /** Set where a mod with ships is installed; null without one. */
+    public static Frames frames;
 
     public static final Predicate<SpellProgram> FLIGHT = p ->
             (p.form() == SpellProgram.Form.LIFT
@@ -22,20 +31,20 @@ public final class Ships {
                     && p.normal().y < -0.5;
 
     public static UnaryOperator<Vec3> toWorld(Level level, BlockPos pos, float partialTick) {
-        return SABLE ? SableShips.toWorld(level, pos, partialTick) : null;
+        return frames != null ? frames.toWorld(level, pos, partialTick) : null;
     }
 
     /** Turns a direction kept on the ship (plot space) at {@code pos} into the world; null when not on a ship. */
     public static UnaryOperator<Vec3> toWorldDirection(Level level, BlockPos pos, float partialTick) {
-        return SABLE ? SableShips.toWorldDirection(level, pos, partialTick) : null;
+        return frames != null ? frames.toWorldDirection(level, pos, partialTick) : null;
     }
 
     public static UnaryOperator<Vec3> toPlot(Level level, BlockPos pos, float partialTick, boolean direction) {
-        return SABLE ? SableShips.toPlot(level, pos, partialTick, direction) : null;
+        return frames != null ? frames.toPlot(level, pos, partialTick, direction) : null;
     }
 
     public static boolean onShip(Level level, BlockPos pos) {
-        return SABLE && SableShips.toWorld(level, pos, 1f) != null;
+        return frames != null && frames.toWorld(level, pos, 1f) != null;
     }
 
     /**
@@ -46,7 +55,7 @@ public final class Ships {
     public static Vec3 hitPoint(Level level, net.minecraft.world.phys.HitResult hit, Vec3 from, Vec3 to) {
         if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return to;
         Vec3 at = hit.getLocation();
-        if (SABLE) at = seen(level, at);
+        if (frames != null) at = seen(level, at);
         if (!Double.isFinite(at.x) || !Double.isFinite(at.y) || !Double.isFinite(at.z)) return to;
         double reach = from.distanceTo(to);
         return at.distanceTo(from) > reach + 1 || at.distanceTo(to) > reach + 1 ? to : at;

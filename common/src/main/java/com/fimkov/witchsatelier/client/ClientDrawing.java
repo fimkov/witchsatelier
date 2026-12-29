@@ -15,6 +15,9 @@ import com.fimkov.witchsatelier.item.InkwellItem;
 import com.fimkov.witchsatelier.item.RagItem;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModSounds;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -30,9 +33,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -266,7 +266,7 @@ public final class ClientDrawing {
         } else if (erasing && --eraseCooldown <= 0) {
             Pt at = cursor(1f);
             if (at != null) {
-                PacketDistributor.sendToServer(new Payloads.EraseAt(plane, at.x(), at.y(), (float) eraseRadius()));
+                Net.toServer(new Payloads.EraseAt(plane, at.x(), at.y(), (float) eraseRadius()));
                 eraseCooldown = 2;
             }
         }
@@ -308,7 +308,7 @@ public final class ClientDrawing {
     /** Sends to a server that knows the payload; one without live strokes simply shows the finished line as before. */
     private static void sendIfHeard(CustomPacketPayload payload) {
         var conn = Minecraft.getInstance().getConnection();
-        if (conn != null && conn.hasChannel(payload)) PacketDistributor.sendToServer(payload);
+        if (conn != null && conn.hasChannel(payload)) Net.toServer(payload);
     }
 
     static void sample(float partialTick) {
@@ -538,7 +538,7 @@ public final class ClientDrawing {
                     rel[(i - start) * 2 + 1] = (float) (buf[i * 2 + 1] - av);
                 }
                 if (waiting != null) waiting.add(Payloads.StrokeAck.keyOf(au, av, rel));
-                PacketDistributor.sendToServer(new Payloads.DrawStroke(plane, au, av, rel, strokeWidth));
+                Net.toServer(new Payloads.DrawStroke(plane, au, av, rel, strokeWidth));
                 if (end >= count) break;
             }
         }

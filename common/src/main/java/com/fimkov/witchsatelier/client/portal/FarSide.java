@@ -4,6 +4,8 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.windowway.FarRegion;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.fimkov.witchsatelier.windowway.WindowwayGapBlock;
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -37,8 +39,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -1169,7 +1169,7 @@ final class FarSide {
         private static int vao, vbo;
 
         /** Built while the game loads its shaders (see {@link RawShader}). */
-        static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+        static void register(RegisterShadersEvent e) {
             shader = RawShader.load(e.getResourceProvider(), shader, "windowway_mask", "Position");
         }
 
@@ -1245,7 +1245,7 @@ final class FarSide {
         private static int vao, vbo;
 
         /** Built while the game loads its shaders (see {@link RawShader}). */
-        static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+        static void register(RegisterShadersEvent e) {
             shader = RawShader.load(e.getResourceProvider(), shader, "windowway_punch", "Position", "Color");
         }
 
@@ -1788,11 +1788,10 @@ final class FarSide {
                 s.queued = true;
                 int gen = ++s.gen;
                 inFlight++;
-                var modelData = level == null || level.getModelDataManager() == null ? null
-                        : level.getModelDataManager().snapshotSectionRegion(sx - 1, sy - 1, sz - 1, sx + 1, sy + 1, sz + 1);
+                TerrainModels models = TerrainModels.near(level, sx, sy, sz);
                 long key = s.key;
                 try {
-                    MESHER.execute(() -> DONE.add(meshOff(s, key, gen, modelData)));
+                    MESHER.execute(() -> DONE.add(meshOff(s, key, gen, models)));
                 } catch (java.util.concurrent.RejectedExecutionException e) {
                     inFlight--;
                     s.queued = false;
@@ -1803,10 +1802,10 @@ final class FarSide {
         }
 
         /** On the mesher's thread: meshes one section into a result for {@link #install}. */
-        private Meshed meshOff(Section s, long key, int gen, it.unimi.dsi.fastutil.longs.Long2ObjectFunction<ModelData> modelData) {
+        private Meshed meshOff(Section s, long key, int gen, TerrainModels models) {
             long started = System.nanoTime();
             try {
-                Sink sink = mesh(key, modelData);
+                Sink sink = mesh(key, models);
                 return new Meshed(this, s, gen, sink.data, sink.counts, sink.blocks, sink.places, sink.blockEntities, System.nanoTime() - started, false);
             } catch (Throwable t) {
                 WitchsAtelier.LOGGER.debug("far side mesh of section {} failed", SectionPos.of(key), t);
@@ -1942,12 +1941,12 @@ final class FarSide {
             s.uploadedForPack = pack;
         }
 
-        private Sink mesh(long key, it.unimi.dsi.fastutil.longs.Long2ObjectFunction<ModelData> modelData) {
+        private Sink mesh(long key, TerrainModels models) {
             int sx = SectionPos.x(key), sy = SectionPos.y(key), sz = SectionPos.z(key);
             BlockAndTintGetter getter = blocks();
             // a far side ends at the far disc's plane: what lies behind it is not drawn, and must not hide the faces
             // of what is (the ground the plane cuts through would show holes into itself)
-            BlockAndTintGetter source = near == null ? getter : new Cut(getter, far, modelData);
+            BlockAndTintGetter source = near == null ? getter : new Cut(getter, far, models);
             Sink sink = new Sink(new Matrix4f(toNear).translate(sx * 16f, sy * 16f, sz * 16f), normals);
             PoseStack pose = new PoseStack();
             RandomSource random = RandomSource.create();
@@ -1958,7 +1957,7 @@ final class FarSide {
             // again for every corner of every face round it
             net.minecraft.client.renderer.block.ModelBlockRenderer.enableCaching();
             try {
-                meshBlocks(sx, sy, sz, blocks, getter, source, sink, pose, random, p, c, modelData);
+                meshBlocks(sx, sy, sz, blocks, getter, source, sink, pose, random, p, c, models);
             } finally {
                 net.minecraft.client.renderer.block.ModelBlockRenderer.clearCache();
             }
@@ -1967,7 +1966,7 @@ final class FarSide {
 
         private void meshBlocks(int sx, int sy, int sz, BlockRenderDispatcher blocks, BlockAndTintGetter getter, BlockAndTintGetter source, Sink sink,
                                 PoseStack pose, RandomSource random, BlockPos.MutableBlockPos p, Vec3 c,
-                                it.unimi.dsi.fastutil.longs.Long2ObjectFunction<ModelData> modelData) {
+                                TerrainModels models) {
             List<BlockPos> bes = null;
             for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) {
                 p.set(sx * 16 + x, sy * 16 + y, sz * 16 + z);
@@ -1995,22 +1994,14 @@ final class FarSide {
                     bes.add(p.immutable());
                 }
                 if (st.getRenderShape() != RenderShape.MODEL) continue;
-                var model = blocks.getBlockModel(st);
-                ModelData given = modelData == null ? null : modelData.get(p.asLong());
-                ModelData data = model.getModelData(source, p, st, given == null ? ModelData.EMPTY : given);
-                random.setSeed(st.getSeed(p));
                 sink.block = st;
-                for (RenderType type : model.getRenderTypes(st, random, data)) {
+                pose.pushPose();
+                pose.translate(x, y, z);
+                models.draw(source, st, p, pose, random, type -> {
                     sink.layer = layer(type);
-                    pose.pushPose();
-                    pose.translate(x, y, z);
-                    try {
-                        blocks.renderBatched(st, p, source, pose, sink, true, random, data, type);
-                    } catch (Throwable t) {
-                        WitchsAtelier.LOGGER.debug("far side mesh of {} failed", st, t);
-                    }
-                    pose.popPose();
-                }
+                    return sink;
+                });
+                pose.popPose();
             }
             sink.blockEntities = bes;
         }
@@ -2046,17 +2037,13 @@ final class FarSide {
      * light of the open spaces round the block they belong to, so the top of a floor cut open is lit like the floor
      * and the earth under it stays dark. Everything else (tint, shade, block entities, height) is the place's own.
      */
-    private static final class Cut implements BlockAndTintGetter {
-        private final BlockAndTintGetter real;
+    private static final class Cut extends TerrainView {
         private final PortalFrame far;
         private final net.minecraft.core.Direction forward;
-        /** The model data of the block entities round the section, copied out on the render thread; null for a snapshot. */
-        private final it.unimi.dsi.fastutil.longs.Long2ObjectFunction<ModelData> modelData;
 
-        Cut(BlockAndTintGetter real, PortalFrame far, it.unimi.dsi.fastutil.longs.Long2ObjectFunction<ModelData> modelData) {
-            this.real = real;
+        Cut(BlockAndTintGetter real, PortalFrame far, TerrainModels models) {
+            super(real, models);
             this.far = far;
-            this.modelData = modelData;
             this.forward = net.minecraft.core.Direction.getNearest(far.n().x, far.n().y, far.n().z);
         }
 
@@ -2076,25 +2063,8 @@ final class FarSide {
         }
 
         @Override
-        public ModelData getModelData(BlockPos pos) {
-            if (modelData == null) return real.getModelData(pos);
-            ModelData d = modelData.get(pos.asLong());
-            return d == null ? ModelData.EMPTY : d;
-        }
-
-        @Override
-        public net.neoforged.neoforge.common.world.AuxiliaryLightManager getAuxLightManager(net.minecraft.world.level.ChunkPos pos) {
-            return real.getAuxLightManager(pos);
-        }
-
-        @Override
         public float getShade(net.minecraft.core.Direction direction, boolean shade) {
             return real.getShade(direction, shade);
-        }
-
-        @Override
-        public float getShade(float normalX, float normalY, float normalZ, boolean shade) {
-            return real.getShade(normalX, normalY, normalZ, shade);
         }
 
         @Override

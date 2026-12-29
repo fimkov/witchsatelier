@@ -2,14 +2,11 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.InkwellBlock;
-import com.fimkov.witchsatelier.client.dev.SmokeClient;
-import com.fimkov.witchsatelier.client.dev.VisualCheck;
 import com.fimkov.witchsatelier.client.fx.GlowParticle;
 import com.fimkov.witchsatelier.client.fx.SpellFxClient;
 import com.fimkov.witchsatelier.client.fx.WaterParticle;
 import com.fimkov.witchsatelier.client.model.ClothMotion;
 import com.fimkov.witchsatelier.client.model.WitchModels;
-import com.fimkov.witchsatelier.client.portal.GapModel;
 import com.fimkov.witchsatelier.client.portal.GapRenderer;
 import com.fimkov.witchsatelier.client.portal.WindowwayClient;
 import com.fimkov.witchsatelier.entity.GlyphArrow;
@@ -26,6 +23,32 @@ import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.fimkov.witchsatelier.registry.ModParticles;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.ItemLook;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.ComputeFovModifierEvent;
+import com.fimkov.witchsatelier.platform.event.EntityLeaveLevelEvent;
+import com.fimkov.witchsatelier.platform.event.EntityRenderersEvent;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
+import com.fimkov.witchsatelier.platform.event.ItemTooltipEvent;
+import com.fimkov.witchsatelier.platform.event.LevelEvent;
+import com.fimkov.witchsatelier.platform.event.ModelEvent;
+import com.fimkov.witchsatelier.platform.event.MovementInputUpdateEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterColorHandlersEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterGuiLayersEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterItemLooksEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterKeyMappingsEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterParticleProvidersEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderFrameEvent;
+import com.fimkov.witchsatelier.platform.event.RenderGuiEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLivingEvent;
+import com.fimkov.witchsatelier.platform.event.ScreenEvent;
+import com.fimkov.witchsatelier.platform.event.ViewportEvent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -41,21 +64,12 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
-import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 public final class ClientSetup {
     private ClientSetup() {}
 
-    private static IClientItemExtensions armorModel(ModelLayerLocation loc) {
-        return new IClientItemExtensions() {
+    private static ItemLook armorModel(ModelLayerLocation loc) {
+        return new ItemLook() {
             private HumanoidModel<?> model;
 
             @Override
@@ -75,8 +89,8 @@ public final class ClientSetup {
         };
     }
 
-    private static IClientItemExtensions hatModel(ModelLayerLocation loc) {
-        return new IClientItemExtensions() {
+    private static ItemLook hatModel(ModelLayerLocation loc) {
+        return new ItemLook() {
             private HumanoidModel<?> model;
 
             @Override
@@ -155,55 +169,52 @@ public final class ClientSetup {
         lines.add(line.copy().withStyle(ChatFormatting.GRAY));
     }
 
-    public static void init(IEventBus modBus) {
+    public static void init() {
         ModNetwork.client = ClientGlyphs.INSTANCE;
         com.fimkov.witchsatelier.network.RecruitPayloads.client = com.fimkov.witchsatelier.client.fx.RecruitScene::accept;
 
-        if (System.getProperty("witchsatelier.visualcheck") != null) VisualCheck.init();
-        if (System.getProperty("witchsatelier.smoke") != null) SmokeClient.init();
         PalmQuireItem.clientOpener = hand -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(hand)); };
         com.fimkov.witchsatelier.block.PenBenchBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new PenBenchScreen(pos));
         com.fimkov.witchsatelier.block.DrawingSheetBlock.clientOpener = pos -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(pos)); };
-        IEventBus game = NeoForge.EVENT_BUS;
-        game.addListener(ClientDrawing::onInteract);
-        game.addListener(ClientKeys::onInteract);
-        game.addListener(BlockStamp::onInteract);
-        game.addListener(com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
-        game.addListener(com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);
-        game.addListener(com.fimkov.witchsatelier.client.fx.SpellFxClient::onClientTick);
-        BrushbuddyRider.init(game);
-        BrushbuddyPrints.init(game);
-        modBus.addListener(PushCharges::registerLayer);
-        modBus.addListener(com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
-        game.addListener(ClientDrawing::onClientTick);
-        game.addListener(StrangerShow::tick);
-        game.addListener(net.neoforged.bus.api.EventPriority.LOWEST, StrangerShow::render);
-        game.addListener(StrangerShow::hideHand);
-        game.addListener(StrangerShow::holdPosition);
-        game.addListener(StrangerShow::protectStage);
-        game.addListener(StrangerShow::lens);
+        Events.on(InputEvent.InteractionKeyMappingTriggered.class, ClientDrawing::onInteract);
+        Events.on(InputEvent.InteractionKeyMappingTriggered.class, ClientKeys::onInteract);
+        Events.on(InputEvent.InteractionKeyMappingTriggered.class, BlockStamp::onInteract);
+        Events.on(EntityLeaveLevelEvent.class, com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
+        Events.on(ClientTickEvent.Post.class, com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);
+        Events.on(ClientTickEvent.Post.class, com.fimkov.witchsatelier.client.fx.SpellFxClient::onClientTick);
+        BrushbuddyRider.init();
+        BrushbuddyPrints.init();
+        Events.on(RegisterGuiLayersEvent.class, PushCharges::registerLayer);
+        Events.on(RegisterGuiLayersEvent.class, com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
+        Events.on(ClientTickEvent.Post.class, ClientDrawing::onClientTick);
+        Events.on(ClientTickEvent.Post.class, StrangerShow::tick);
+        Events.on(EventPriority.LOWEST, RenderGuiEvent.Pre.class, StrangerShow::render);
+        Events.on(RenderHandEvent.class, StrangerShow::hideHand);
+        Events.on(MovementInputUpdateEvent.class, StrangerShow::holdPosition);
+        Events.on(InputEvent.InteractionKeyMappingTriggered.class, StrangerShow::protectStage);
+        Events.on(ViewportEvent.ComputeFov.class, StrangerShow::lens);
         // the dusk grade goes over the world first, then the scene's light on top of it
-        game.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, StrangerShow::grade);
-        game.addListener(GlowstonePath::tick);
-        game.addListener(GlowstonePath::render);
-        game.addListener(StrangerMagic::tick);
-        game.addListener(StrangerMagic::render);
-        game.addListener(LightStreaks::tick);
-        game.addListener(LightStreaks::render);
-        game.addListener(ClientDrawing::onScroll);
-        game.addListener(TraceGuide::onScroll);
-        game.addListener(UnreadSmoke::onTick);
-        game.addListener(BlockStamp::onScroll);
-        game.addListener(BlockStamp::renderBar);
-        game.addListener(GlyphRenderer::onRenderLevel);
-        game.addListener(PlateMeshes::onRenderLevel);
-        game.addListener((net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });
-        game.addListener(PennantRibbons::onRenderLevel);
-        game.addListener(SpellFxClient::render);
-        game.addListener(com.fimkov.witchsatelier.client.fx.FlightTrail::render);
-        game.addListener(com.fimkov.witchsatelier.client.fx.FlightTrail::tick);
+        Events.on(EventPriority.HIGHEST, RenderLevelStageEvent.class, StrangerShow::grade);
+        Events.on(ClientTickEvent.Post.class, GlowstonePath::tick);
+        Events.on(RenderLevelStageEvent.class, GlowstonePath::render);
+        Events.on(ClientTickEvent.Post.class, StrangerMagic::tick);
+        Events.on(RenderLevelStageEvent.class, StrangerMagic::render);
+        Events.on(ClientTickEvent.Post.class, LightStreaks::tick);
+        Events.on(RenderLevelStageEvent.class, LightStreaks::render);
+        Events.on(InputEvent.MouseScrollingEvent.class, ClientDrawing::onScroll);
+        Events.on(InputEvent.MouseScrollingEvent.class, TraceGuide::onScroll);
+        Events.on(ClientTickEvent.Post.class, UnreadSmoke::onTick);
+        Events.on(InputEvent.MouseScrollingEvent.class, BlockStamp::onScroll);
+        Events.on(RenderGuiEvent.Post.class, BlockStamp::renderBar);
+        Events.on(RenderLevelStageEvent.class, GlyphRenderer::onRenderLevel);
+        Events.on(RenderLevelStageEvent.class, PlateMeshes::onRenderLevel);
+        Events.on(RenderFrameEvent.Post.class, e -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });
+        Events.on(RenderLevelStageEvent.class, PennantRibbons::onRenderLevel);
+        Events.on(RenderLevelStageEvent.class, SpellFxClient::render);
+        Events.on(RenderLevelStageEvent.class, com.fimkov.witchsatelier.client.fx.FlightTrail::render);
+        Events.on(ClientTickEvent.Post.class, com.fimkov.witchsatelier.client.fx.FlightTrail::tick);
         // the heel seal's push widens the view for a breath, as speed does (scaled by the FOV effects option)
-        game.addListener((net.neoforged.neoforge.client.event.ComputeFovModifierEvent e) -> {
+        Events.on(ComputeFovModifierEvent.class, e -> {
             Minecraft mc = Minecraft.getInstance();
             float k = SoaringClient.dashFov(mc.getTimer().getGameTimeDeltaPartialTick(false));
             if (k != 0) e.setNewFovModifier(e.getNewFovModifier() * (1 + 0.2f * k * mc.options.fovEffectScale().get().floatValue()));
@@ -211,68 +222,71 @@ public final class ClientSetup {
         // what is drawn round a window's far end is drawn again into its far side, seen through the window
         com.fimkov.witchsatelier.client.portal.FarLook.add(GlyphRenderer::drawFar);
         com.fimkov.witchsatelier.client.portal.FarLook.add(SpellFxClient::drawFar);
-        com.fimkov.witchsatelier.client.fx.PassageStarsSky.init(game);
-        com.fimkov.witchsatelier.client.fx.LabyrinthAir.init(modBus, game);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { ClientGlyphs.INSTANCE.reset(); SoaringClient.windHabit = 0; PlateMeshes.clear(); });
-        game.addListener((net.neoforged.neoforge.event.level.LevelEvent.Unload e) -> { if (e.getLevel().isClientSide()) PlateMeshes.clear(); });
-        game.addListener((ClientPlayerNetworkEvent.Clone e) -> PenPoses.clear());
-        game.addListener((net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e) -> {
+        com.fimkov.witchsatelier.client.fx.PassageStarsSky.init();
+        com.fimkov.witchsatelier.client.fx.LabyrinthAir.init();
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { ClientGlyphs.INSTANCE.reset(); SoaringClient.windHabit = 0; PlateMeshes.clear(); });
+        Events.on(LevelEvent.Unload.class, e -> { if (e.getLevel().isClientSide()) PlateMeshes.clear(); });
+        Events.on(ClientPlayerNetworkEvent.Clone.class, e -> PenPoses.clear());
+        Events.on(EntityLeaveLevelEvent.class, e -> {
             if (e.getLevel().isClientSide()) PenPoses.forget(e.getEntity().getId());
         });
-        game.addListener(ClientKeys::onClientTick);
-        game.addListener(WindowwayClient::onClientTickPre);
-        game.addListener(WindowwayClient::onClientTick);
-        game.addListener(WindowwayClient::onClone);
-        game.addListener(WindowwayClient::onScreenOpening);
-        game.addListener(WindowwayClient::onLevelUnload);
-        game.addListener(WindowwayClient::onLoggingOut);
-        game.addListener(WindowwayClient::onFramePre);
-        game.addListener(WindowwayClient::onRenderLevel);
-        game.addListener(WindowwayClient::onGuiPre);
-        game.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, WindowwayClient::onFramePost);
-        game.addListener(WindowwayClient::onMovementInput);
-        game.addListener(WindowwayClient::onScreenRender);
-        modBus.addListener(WindowwayClient::registerShaders);
+        Events.on(ClientTickEvent.Post.class, ClientKeys::onClientTick);
+        Events.on(ClientTickEvent.Pre.class, WindowwayClient::onClientTickPre);
+        Events.on(ClientTickEvent.Post.class, WindowwayClient::onClientTick);
+        Events.on(ClientPlayerNetworkEvent.Clone.class, WindowwayClient::onClone);
+        Events.on(ScreenEvent.Opening.class, WindowwayClient::onScreenOpening);
+        Events.on(LevelEvent.Unload.class, WindowwayClient::onLevelUnload);
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, WindowwayClient::onLoggingOut);
+        Events.on(RenderFrameEvent.Pre.class, WindowwayClient::onFramePre);
+        Events.on(RenderLevelStageEvent.class, WindowwayClient::onRenderLevel);
+        Events.on(RenderGuiEvent.Pre.class, WindowwayClient::onGuiPre);
+        Events.on(EventPriority.HIGHEST, RenderFrameEvent.Post.class, WindowwayClient::onFramePost);
+        Events.on(MovementInputUpdateEvent.class, WindowwayClient::onMovementInput);
+        Events.on(ScreenEvent.Rendering.class, WindowwayClient::onScreenRender);
+        Events.on(RegisterShadersEvent.class, WindowwayClient::registerShaders);
         // after the windows: the mist lies over what is seen through them too
-        MistClient.register(game, modBus);
-        modBus.addListener(SpellFxClient::registerShaders);
-        game.addListener(HandsRenderer::onClientTick);
-        PenDetach.init(modBus);
-        BorrowshadeClient.register(game, modBus);
-        game.addListener(HandsRenderer::onRenderHand);
-        BookAnim.init(modBus, game);
-        PenMotion.init(game);
-        modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
+        MistClient.register();
+        Events.on(RegisterShadersEvent.class, SpellFxClient::registerShaders);
+        Events.on(ClientTickEvent.Post.class, HandsRenderer::onClientTick);
+        PenDetach.init();
+        BorrowshadeClient.register();
+        Events.on(RenderHandEvent.class, HandsRenderer::onRenderHand);
+        BookAnim.init();
+        PenMotion.init();
+        Events.on(RegisterColorHandlersEvent.Block.class, e -> e.register(
                 (state, level, pos, tint) -> tint == 0 ? inkGlow(state.getValue(InkwellBlock.INK)) : -1,
                 ModBlocks.INKWELL.get()));
-        modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
+        Events.on(RegisterColorHandlersEvent.Block.class, e -> e.register(
                 (state, level, pos, tint) -> tint == 0 ? inkGlow(state.getValue(InkwellBlock.INK)) : -1,
                 ModBlocks.INK_VIAL.get()));
-        modBus.addListener(GapModel::colours);
-        modBus.addListener(GapModel::wrap);
-        modBus.addListener(InkwellModels::registerAdditional);
-        modBus.addListener(InkwellModels::wrap);
-        Gadgets.register(modBus);
+        // grass, leaves and the like opened by a window keep their biome's colour from behind
+        Events.on(RegisterColorHandlersEvent.Block.class, e -> e.register((state, level, pos, tint) -> {
+            if (level == null || pos == null || !(level.getBlockEntity(pos) instanceof com.fimkov.witchsatelier.windowway.WindowwayGapBlockEntity be)) return -1;
+            return e.getBlockColors().getColor(be.original(), level, pos, tint);
+        }, ModBlocks.WINDOWWAY_GAP.get()));
+        Events.on(ModelEvent.RegisterAdditional.class, InkwellModels::registerAdditional);
+        Events.on(ModelEvent.ModifyBakingResult.class, InkwellModels::wrap);
+        Gadgets.register();
         com.fimkov.witchsatelier.windowway.ThrownThrough.clientFrames = WindowwayClient::frames;
-        modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
+        Events.on(RegisterColorHandlersEvent.Item.class, e -> e.register((stack, tint) -> {
             if (tint != 0) return -1;
             var c = InkwellItem.contents(stack);
             return c == null ? -1 : inkGlow(c.type());
         }, ModItems.INKWELL.get()));
-        modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
+        Events.on(RegisterColorHandlersEvent.Item.class, e -> e.register((stack, tint) -> {
             var c = tint == 0 ? InkwellItem.contents(stack) : null;
             return c == null ? -1 : inkGlow(c.type());
         }, ModItems.INK_VIAL.get()));
 
-        modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
+        Events.on(RegisterColorHandlersEvent.Item.class, e -> e.register((stack, tint) -> {
             if (tint != 1) return -1;
             if (stack.getItem() instanceof WoodcruorWandItem) return 0xFF6A1E24;
             var nib = InkPenItem.loaded(stack);
             if (nib == null) return stack.getItem() instanceof SearneedleItem ? 0xFFFF7A2A : 0xFFC8CED8;
             return nibTint(stack.getItem() instanceof SearneedleItem ? InkType.SEARED : nib.type());
         }, ModItems.INK_PEN.get(), ModItems.WOODCRUOR_WAND.get(), ModItems.SEARNEEDLE.get()));
-        modBus.addListener(ClientKeys::register);
-        modBus.addListener((RegisterParticleProvidersEvent e) -> {
+        Events.on(RegisterKeyMappingsEvent.class, ClientKeys::register);
+        Events.on(RegisterParticleProvidersEvent.class, e -> {
             e.registerSpriteSet(ModParticles.DROPLET.get(), s -> new WaterParticle.Provider(s, WaterParticle.Kind.DROPLET));
             e.registerSpriteSet(ModParticles.MIST.get(), s -> new WaterParticle.Provider(s, WaterParticle.Kind.MIST));
             e.registerSpriteSet(ModParticles.HAZE.get(), com.fimkov.witchsatelier.client.fx.HazeParticle.Provider::new);
@@ -281,9 +295,9 @@ public final class ClientSetup {
             e.registerSpriteSet(ModParticles.RUNE.get(), s -> new GlowParticle.Provider(s, GlowParticle.Kind.RUNE));
             com.fimkov.witchsatelier.client.fx.DrawnFx.registerProviders(e);
         });
-        modBus.addListener((RegisterClientExtensionsEvent e) -> {
+        Events.on(RegisterItemLooksEvent.class, e -> {
             e.registerItem(new PenAnimation(), ModItems.INK_PEN.get(), ModItems.WOODCRUOR_WAND.get(), ModItems.SEARNEEDLE.get());
-            e.registerItem(new IClientItemExtensions() {
+            e.registerItem(new ItemLook() {
                 private PennantItemRenderer renderer;
 
                 @Override
@@ -297,23 +311,14 @@ public final class ClientSetup {
             e.registerItem(hatModel(WitchModels.BRIMHAT_HAT), ModItems.BRIMHAT_HAT.get());
             e.registerItem(hatModel(com.fimkov.witchsatelier.client.model.StrangerAttire.HAT), ModItems.IGUIN_HAT.get());
             e.registerItem(com.fimkov.witchsatelier.client.model.StrangerAttire.cloakExtension(), ModItems.IGUIN_CLOAK.get());
-            // an opened window's wall, hit from behind: vanilla asks its shape with no one in it (empty there) for the
-            // crack particles and fails on an empty shape, so the wall makes no cracks rather than crash the game
-            e.registerBlock(new net.neoforged.neoforge.client.extensions.common.IClientBlockExtensions() {
-                @Override
-                public boolean addHitEffects(net.minecraft.world.level.block.state.BlockState state, net.minecraft.world.level.Level level,
-                                             net.minecraft.world.phys.HitResult target, net.minecraft.client.particle.ParticleEngine manager) {
-                    return target instanceof net.minecraft.world.phys.BlockHitResult hit && state.getShape(level, hit.getBlockPos()).isEmpty();
-                }
-            }, ModBlocks.WINDOWWAY_GAP.get());
             e.registerItem(com.fimkov.witchsatelier.client.model.MantleModels.extension(), ModItems.MIRROR_MANTLE.get());
         });
-        NeoForge.EVENT_BUS.addListener(SoaringClient::onClientTick);
-        NeoForge.EVENT_BUS.addListener(FlightTilt::onPre);
-        NeoForge.EVENT_BUS.addListener(FlightTilt::onPost);
-        NeoForge.EVENT_BUS.addListener(PennantItemRenderer::onPre);
-        NeoForge.EVENT_BUS.addListener(PennantItemRenderer::onPost);
-        NeoForge.EVENT_BUS.addListener((ItemTooltipEvent e) -> {
+        Events.on(ClientTickEvent.Pre.class, SoaringClient::onClientTick);
+        Events.on(RenderLivingEvent.Pre.class, FlightTilt::onPre);
+        Events.on(RenderLivingEvent.Post.class, FlightTilt::onPost);
+        Events.on(RenderLivingEvent.Pre.class, PennantItemRenderer::onPre);
+        Events.on(RenderLivingEvent.Post.class, PennantItemRenderer::onPost);
+        Events.on(ItemTooltipEvent.class, e -> {
             var id = BuiltInRegistries.ITEM.getKey(e.getItemStack().getItem());
             String desc = "item." + id.getNamespace() + "." + id.getPath() + ".desc";
             if (id.getNamespace().equals(WitchsAtelier.MODID) && e.getItemStack().getItem() instanceof BlockItem
@@ -328,13 +333,13 @@ public final class ClientSetup {
                 e.getToolTip().add(Math.min(1, e.getToolTip().size()), Component.translatable("tooltip.witchsatelier.dormant")
                         .withStyle(ChatFormatting.GOLD, ChatFormatting.ITALIC));
         });
-        modBus.addListener((EntityRenderersEvent.AddLayers e) -> {
+        Events.on(EntityRenderersEvent.AddLayers.class, e -> {
             for (var skin : e.getSkins()) {
                 if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) { pr.addLayer(new SoleSeals<>(pr)); pr.addLayer(new GearSeals<>(pr)); pr.addLayer(new BrushbuddyRider(pr, e.getContext())); }
             }
 
         });
-        modBus.addListener((EntityRenderersEvent.RegisterRenderers e) ->
+        Events.on(EntityRenderersEvent.RegisterRenderers.class, e ->
                 {
                     e.registerEntityRenderer(ModEntities.STRANGER.get(), StrangerRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRUSHBUDDY.get(), BrushbuddyRenderer::new);
@@ -359,7 +364,7 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.KNIGHT_MORALIS.get(), KnightMoralisRenderer::new);
                     e.registerEntityRenderer(net.minecraft.world.entity.EntityType.SMALL_FIREBALL, com.fimkov.witchsatelier.client.fx.DrawnBolts.Renderer::new);
                 });
-        modBus.addListener((EntityRenderersEvent.RegisterLayerDefinitions e) -> {
+        Events.on(EntityRenderersEvent.RegisterLayerDefinitions.class, e -> {
             e.registerLayerDefinition(WitchModels.HAT, WitchModels::pointedHat);
             e.registerLayerDefinition(WitchModels.WITCH_HAT, WitchModels::witchHat);
             e.registerLayerDefinition(WitchModels.BRIMHAT_HAT, WitchModels::brimhatHat);

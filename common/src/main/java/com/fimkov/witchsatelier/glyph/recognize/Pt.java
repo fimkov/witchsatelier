@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.glyph.recognize;
 
+
 public record Pt(double x, double y) {
     public Pt plus(Pt o) { return new Pt(x + o.x, y + o.y); }
     public Pt minus(Pt o) { return new Pt(x - o.x, y - o.y); }

@@ -1,12 +1,12 @@
 package com.fimkov.witchsatelier.client.model;
 
+import com.fimkov.witchsatelier.platform.Platform;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.ModList;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -240,7 +240,7 @@ public final class HatSway {
     private static double[] livingWind(LivingEntity e) {
         if (!looked) {
             looked = true;
-            if (ModList.get() != null && ModList.get().isLoaded("livingwind")) {
+            if (Platform.INSTANCE.loaded("livingwind")) {
                 try {
                     Class<?> api = Class.forName("com.macatmovie.livingwind.api.ClientWindApi");
                     MethodType at = MethodType.methodType(float.class, double.class, double.class, double.class);

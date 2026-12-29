@@ -1,5 +1,8 @@
 package com.fimkov.witchsatelier.spell;
 
+import com.fimkov.witchsatelier.platform.event.LevelTickEvent;
+import com.fimkov.witchsatelier.platform.event.LivingChangeTargetEvent;
+import com.fimkov.witchsatelier.registry.CommonTags;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
@@ -13,7 +16,6 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.Tags;
 
 import java.util.Map;
 import java.util.UUID;
@@ -190,7 +192,7 @@ public final class SpellHits {
     }
 
     /** Keeps a dazed mob from choosing a new target until the daze wears off. */
-    public static void onChangeTarget(net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent e) {
+    public static void onChangeTarget(LivingChangeTargetEvent e) {
         Long until = DAZED.get(e.getEntity());
         if (until == null) return;
         if (e.getEntity().level().getGameTime() >= until) DAZED.remove(e.getEntity());
@@ -213,7 +215,7 @@ public final class SpellHits {
     }
 
     /** Each server tick: a hurled creature that has struck a wall at speed takes the blow (as from flying into a wall). */
-    public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post e) {
+    public static void onLevelTick(LevelTickEvent.Post e) {
         if (!(e.getLevel() instanceof ServerLevel level) || HURLED.isEmpty()) return;
         long now = level.getGameTime();
         var it = HURLED.entrySet().iterator();
@@ -238,7 +240,7 @@ public final class SpellHits {
 
     /** Bosses and the like: never lifted, thrown or shoved by a spell. */
     public static boolean immovable(Entity e) {
-        return e.getType().is(Tags.EntityTypes.BOSSES);
+        return e.getType().is(CommonTags.BOSSES);
     }
 
     /**

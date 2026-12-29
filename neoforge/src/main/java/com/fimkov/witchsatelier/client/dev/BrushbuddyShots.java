@@ -203,7 +203,7 @@ final class BrushbuddyShots {
         ServerPlayer p = VisualCheck.player(l.getServer());
         if (p != null) {
             p.getInventory().clearContent();
-            p.setData(com.fimkov.witchsatelier.registry.ModAttachments.BRUSHBUDDY.get(), new net.minecraft.nbt.CompoundTag());
+            com.fimkov.witchsatelier.registry.ModAttachments.BRUSHBUDDY.set(p, new net.minecraft.nbt.CompoundTag());
         }
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {

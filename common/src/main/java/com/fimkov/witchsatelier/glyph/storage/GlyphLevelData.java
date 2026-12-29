@@ -39,7 +39,7 @@ public final class GlyphLevelData extends SavedData {
         setDirty();
     }
 
-    private static final SavedData.Factory<GlyphLevelData> FACTORY = new SavedData.Factory<>(GlyphLevelData::new, GlyphLevelData::load);
+    private static final SavedData.Factory<GlyphLevelData> FACTORY = new SavedData.Factory<>(GlyphLevelData::new, GlyphLevelData::load, null);
 
     public static GlyphLevelData get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(FACTORY, NAME);

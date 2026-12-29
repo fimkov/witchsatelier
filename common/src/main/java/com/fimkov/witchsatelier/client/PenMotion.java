@@ -3,6 +3,11 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.glyph.surface.LivePreview;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.item.InkPenItem;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLivingEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -24,10 +29,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -121,11 +122,11 @@ public final class PenMotion {
 
     private static final Map<Integer, Track> TRACKS = new HashMap<>();
 
-    public static void init(IEventBus game) {
-        game.addListener(EventPriority.HIGHEST, PenMotion::onRenderHand);
-        game.addListener(EventPriority.LOW, PenMotion::onPre);
-        game.addListener(EventPriority.HIGH, PenMotion::onPost);
-        game.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) -> { TRACKS.clear(); DrawStances.clear(); });
+    public static void init() {
+        Events.on(EventPriority.HIGHEST, RenderHandEvent.class, PenMotion::onRenderHand);
+        Events.on(EventPriority.LOW, RenderLivingEvent.Pre.class, PenMotion::onPre);
+        Events.on(EventPriority.HIGH, RenderLivingEvent.Post.class, PenMotion::onPost);
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { TRACKS.clear(); DrawStances.clear(); });
     }
 
     private static float dtOf(Track t) {
@@ -367,7 +368,7 @@ public final class PenMotion {
     private static final float DRAWING_REACH = BlockDrawingArm.REACH * StanceLegs.PX;
 
     /** Sets up this frame's pen arm for a player drawing on a block, and bends the body, before it is drawn. */
-    private static void onPre(RenderLivingEvent.Pre<?, ?> e) {
+    private static void onPre(RenderLivingEvent.Pre e) {
         if (!(e.getEntity() instanceof Player p)) return;
         float pt = e.getPartialTick();
         Track t = update(p, pt);
@@ -429,7 +430,7 @@ public final class PenMotion {
         return FRAME.get(e.getId());
     }
 
-    private static void onPost(RenderLivingEvent.Post<?, ?> e) {
+    private static void onPost(RenderLivingEvent.Post e) {
         if (PUSHED.remove(e.getEntity().getId())) e.getPoseStack().popPose();
         float[] frame = FRAME.remove(e.getEntity().getId());
         if (!(e.getEntity() instanceof Player p)) return;

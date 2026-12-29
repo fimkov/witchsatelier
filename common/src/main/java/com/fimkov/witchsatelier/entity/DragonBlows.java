@@ -5,6 +5,7 @@ import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.Act;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
+import com.fimkov.witchsatelier.platform.event.LivingFallEvent;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -20,7 +21,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 
 import java.util.ArrayList;
 import java.util.HashMap;

@@ -4,6 +4,12 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.registry.ModAttachments;
 import com.fimkov.witchsatelier.registry.ModSounds;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
+import com.fimkov.witchsatelier.platform.event.ServerStoppedEvent;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -19,11 +25,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
  * A Brushbuddy riding on its witch, on the shoulder or the brim of a wide hat. While it rides it is no entity but saved
@@ -48,17 +49,17 @@ public final class BrushbuddyPerch {
 
     private BrushbuddyPerch() {}
 
-    public static void register(IEventBus bus) {
-        bus.addListener((PlayerEvent.StartTracking e) -> {
+    public static void register() {
+        Events.on(PlayerEvent.StartTracking.class, e -> {
             if (e.getTarget() instanceof ServerPlayer on && e.getEntity() instanceof ServerPlayer to && rides(on)) Net.toPlayer(to, look(on));
         });
-        bus.addListener((PlayerEvent.PlayerLoggedInEvent e) -> own(e.getEntity()));
-        bus.addListener((PlayerEvent.PlayerRespawnEvent e) -> own(e.getEntity()));
-        bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> own(e.getEntity()));
-        bus.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> InkScent.forget(e.getEntity().getUUID()));
-        bus.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> InkScent.clear());
-        bus.addListener(BrushbuddyPerch::tick);
-        bus.addListener(EventPriority.LOW, BrushbuddyPerch::onUseBlock);
+        Events.on(PlayerEvent.PlayerLoggedInEvent.class, e -> own(e.getEntity()));
+        Events.on(PlayerEvent.PlayerRespawnEvent.class, e -> own(e.getEntity()));
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, e -> own(e.getEntity()));
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, e -> InkScent.forget(e.getEntity().getUUID()));
+        Events.on(ServerStoppedEvent.class, e -> InkScent.clear());
+        Events.on(PlayerTickEvent.Post.class, BrushbuddyPerch::tick);
+        Events.on(EventPriority.LOW, PlayerInteractEvent.RightClickBlock.class, BrushbuddyPerch::onUseBlock);
     }
 
     private static void own(Entity e) {
@@ -66,11 +67,11 @@ public final class BrushbuddyPerch {
     }
 
     public static boolean rides(ServerPlayer p) {
-        return p.hasData(ModAttachments.BRUSHBUDDY.get()) && !p.getData(ModAttachments.BRUSHBUDDY.get()).isEmpty();
+        return !ModAttachments.BRUSHBUDDY.get(p).isEmpty();
     }
 
     private static Look look(ServerPlayer p) {
-        CompoundTag t = p.getData(ModAttachments.BRUSHBUDDY.get());
+        CompoundTag t = ModAttachments.BRUSHBUDDY.get(p);
         if (t.isEmpty()) return new Look(p.getId(), (byte) -1, 0);
         byte coat = 0;
         for (BrushbuddyEntity.Coat c : BrushbuddyEntity.Coat.ALL) if (c.id.equals(t.getString("Coat"))) coat = (byte) c.ordinal();
@@ -91,7 +92,7 @@ public final class BrushbuddyPerch {
         q.setOrderedToSit(false);
         CompoundTag t = new CompoundTag();
         if (!q.saveAsPassenger(t)) return false;
-        p.setData(ModAttachments.BRUSHBUDDY.get(), t);
+        ModAttachments.BRUSHBUDDY.set(p, t);
         q.discard();
         p.serverLevel().playSound(null, p.getX(), p.getEyeY(), p.getZ(), ModSounds.BRUSHBUDDY_PERCH.get(), SoundSource.NEUTRAL, 0.5f, 1.2f);
         tell(p);
@@ -102,9 +103,9 @@ public final class BrushbuddyPerch {
     public static BrushbuddyEntity hopDown(ServerPlayer p, Vec3 at) {
         if (!rides(p)) return null;
         ServerLevel level = p.serverLevel();
-        Entity e = EntityType.create(p.getData(ModAttachments.BRUSHBUDDY.get()), level).orElse(null);
+        Entity e = EntityType.create(ModAttachments.BRUSHBUDDY.get(p), level).orElse(null);
         if (!(e instanceof BrushbuddyEntity q)) {
-            p.setData(ModAttachments.BRUSHBUDDY.get(), new CompoundTag());
+            ModAttachments.BRUSHBUDDY.set(p, new CompoundTag());
             tell(p);
             return null;
         }
@@ -112,7 +113,7 @@ public final class BrushbuddyPerch {
         q.setDeltaMovement(Vec3.ZERO);
         q.fallDistance = 0;
         if (!level.addWithUUID(q)) return null;
-        p.setData(ModAttachments.BRUSHBUDDY.get(), new CompoundTag());
+        ModAttachments.BRUSHBUDDY.set(p, new CompoundTag());
         q.act(BrushbuddyEntity.Act.HOP);
         level.playSound(null, at.x, at.y, at.z, ModSounds.BRUSHBUDDY_PERCH.get(), SoundSource.NEUTRAL, 0.5f, 1.4f);
         tell(p);
@@ -147,7 +148,7 @@ public final class BrushbuddyPerch {
             hopDown(p, p.getEyePosition());
             return;
         }
-        CompoundTag t = p.getData(ModAttachments.BRUSHBUDDY.get());
+        CompoundTag t = ModAttachments.BRUSHBUDDY.get(p);
         int left = t.getInt("InkLeft");
         if (left <= 0) return;
         int now = Math.max(0, left - 20);

@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.glyph.surface;
 
+
 /**
  * Decides which freshly drawn points of a stroke go out live, and when: a small batch every few ticks
  * while the pen moves, a bare keep-alive while it rests on the surface, never more than {@link #MAX_BATCH}

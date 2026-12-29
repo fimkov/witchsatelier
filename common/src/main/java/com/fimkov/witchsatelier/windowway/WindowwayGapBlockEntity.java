@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.windowway;
 
 import com.fimkov.witchsatelier.registry.ModBlocks;
+import com.fimkov.witchsatelier.platform.StandInBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
@@ -14,14 +15,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.data.ModelData;
-import net.neoforged.neoforge.client.model.data.ModelProperty;
 
 /** Keeps the block of wall a window opened, to put back when it closes and to show from behind meanwhile. */
-public class WindowwayGapBlockEntity extends BlockEntity {
-    /** The block it stands in for, handed to its model, which draws that block's faces from behind. */
-    public static final ModelProperty<BlockState> ORIGINAL = new ModelProperty<>();
-
+public class WindowwayGapBlockEntity extends StandInBlockEntity {
     private BlockState original = Blocks.STONE.defaultBlockState();
 
     public WindowwayGapBlockEntity(BlockPos pos, BlockState state) {
@@ -33,6 +29,7 @@ public class WindowwayGapBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    @Override
     public BlockState original() {
         return original;
     }
@@ -42,11 +39,6 @@ public class WindowwayGapBlockEntity extends BlockEntity {
         if (level instanceof ServerLevel sl && !WindowwayService.ownsGap(sl, pos)) {
             level.setBlock(pos, be.original, 2 | 16);
         }
-    }
-
-    @Override
-    public ModelData getModelData() {
-        return ModelData.of(ORIGINAL, original);
     }
 
     @Override
@@ -71,7 +63,7 @@ public class WindowwayGapBlockEntity extends BlockEntity {
         if (tag.contains("original")) original = NbtUtils.readBlockState(registries.lookupOrThrow(Registries.BLOCK), tag.getCompound("original"));
         // the wall it stands in for came in: its section is built again, now with that wall's faces
         if (level != null && level.isClientSide) {
-            requestModelDataUpdate();
+            originalChanged();
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 8);
         }
     }

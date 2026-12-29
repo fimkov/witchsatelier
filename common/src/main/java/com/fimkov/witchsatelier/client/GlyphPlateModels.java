@@ -3,6 +3,8 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.block.GlyphPlateBlock;
 import com.fimkov.witchsatelier.registry.ModBlocks;
+import com.fimkov.witchsatelier.platform.event.ModelEvent;
+import com.google.common.base.Suppliers;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -18,9 +20,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ModelEvent;
-import net.neoforged.neoforge.client.model.BakedModelWrapper;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -28,6 +27,7 @@ import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * How a Glyph Plate is built: a board with the lower half of its sheet in the terrain mesh, and the upper half drawn
@@ -38,10 +38,8 @@ import java.util.List;
 public final class GlyphPlateModels {
     private GlyphPlateModels() {}
 
-    private static final ModelResourceLocation BOARD =
-            ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "block/glyph_plate"));
-    private static final ModelResourceLocation FLAP =
-            ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "block/glyph_plate_flap"));
+    private static final ResourceLocation BOARD = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "block/glyph_plate"),
+            FLAP = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "block/glyph_plate_flap");
 
     static void registerAdditional(ModelEvent.RegisterAdditional e) {
         e.register(BOARD);
@@ -50,10 +48,12 @@ public final class GlyphPlateModels {
 
     /** Puts the turned boards in place of the plate's block models. */
     static void wrap(ModelEvent.ModifyBakingResult e) {
-        BakedModel board = e.getModels().get(BOARD);
+        BakedModel board = e.additional(BOARD);
         if (board == null) return;
         for (BlockState st : ModBlocks.GLYPH_PLATE.get().getStateDefinition().getPossibleStates()) {
-            e.getModels().computeIfPresent(BlockModelShaper.stateToModelLocation(st), (k, m) -> new Placed(m, board, st));
+            // turned when first drawn, and kept
+            Supplier<List<BakedQuad>> quads = Suppliers.memoize(() -> turned(board, matrix(st), RandomSource.create()));
+            e.getModels().computeIfPresent(BlockModelShaper.stateToModelLocation(st), (k, m) -> ClientPlatform.INSTANCE.changed(m, quads, null));
         }
     }
 
@@ -75,8 +75,7 @@ public final class GlyphPlateModels {
 
     /** Draws the sheet's upper half, turned up by {@code angle} about its hinge along the far edge. */
     static void renderFlap(BlockState state, double angle, PoseStack ps, MultiBufferSource buffers, int light, int overlay) {
-        Minecraft mc = Minecraft.getInstance();
-        BakedModel m = mc.getModelManager().getModel(FLAP);
+        BakedModel m = ClientPlatform.INSTANCE.additionalModel(FLAP);
         ps.pushPose();
         ps.mulPose(matrix(state));
         if (angle != 0) {
@@ -85,34 +84,13 @@ public final class GlyphPlateModels {
             ps.translate(0, -0.75 / 16, -2 / 16.0);
         }
         RenderType type = Sheets.solidBlockSheet();
-        mc.getBlockRenderer().getModelRenderer().renderModel(ps.last(), buffers.getBuffer(type), state, m, 1, 1, 1, light, overlay,
-                ModelData.EMPTY, type);
+        ClientPlatform.INSTANCE.render(ps.last(), buffers.getBuffer(type), state, m, 1, 1, 1, light, overlay, type);
         ps.popPose();
     }
 
-    /** A plate's terrain model: the board, turned onto the plate's face. */
-    private static final class Placed extends BakedModelWrapper<BakedModel> {
-        private final BakedModel board;
-        private final BlockState state;
-        private List<BakedQuad> quads;
-
-        Placed(BakedModel original, BakedModel board, BlockState state) {
-            super(original);
-            this.board = board;
-            this.state = state;
-        }
-
-        @Override
-        public List<BakedQuad> getQuads(@Nullable BlockState st, @Nullable Direction side, RandomSource rand, ModelData data, @Nullable RenderType type) {
-            if (side != null) return List.of();
-            if (quads == null) quads = turned(board, matrix(state), rand);
-            return quads;
-        }
-    }
-
     private static List<BakedQuad> turned(BakedModel model, Matrix4f m, RandomSource rand) {
-        List<BakedQuad> in = new ArrayList<>(model.getQuads(null, null, rand, ModelData.EMPTY, null));
-        for (Direction d : Direction.values()) in.addAll(model.getQuads(null, d, rand, ModelData.EMPTY, null));
+        List<BakedQuad> in = new ArrayList<>(ClientPlatform.INSTANCE.quads(model, null, null, rand, null));
+        for (Direction d : Direction.values()) in.addAll(ClientPlatform.INSTANCE.quads(model, null, d, rand, null));
         List<BakedQuad> out = new ArrayList<>(in.size());
         Vector4f p = new Vector4f();
         Vector3f nv = new Vector3f();
@@ -135,7 +113,7 @@ public final class GlyphPlateModels {
                 }
             }
             Direction dir = Direction.rotate(m, q.getDirection());
-            out.add(new BakedQuad(v, q.getTintIndex(), dir, q.getSprite(), q.isShade(), q.hasAmbientOcclusion()));
+            out.add(ClientPlatform.INSTANCE.moved(q, v, dir));
         }
         return out;
     }

@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.entity;
 
 import com.fimkov.witchsatelier.spell.SpellProgram;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,7 +13,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**

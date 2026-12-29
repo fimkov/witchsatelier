@@ -15,8 +15,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.EventHooks;
 import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.Platform;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -43,13 +43,13 @@ public final class DragonBreak {
 
     /** Whether it breaks anything here at all: the server's options and the mobGriefing rule. */
     public static boolean allowed(ServerLevel level, LabyrinthDragonEntity dragon) {
-        return ServerConfig.get(ServerConfig.DRAGON_BREAKS) && EventHooks.canEntityGrief(level, dragon);
+        return ServerConfig.get(ServerConfig.DRAGON_BREAKS) && Platform.INSTANCE.mayGrief(level, dragon);
     }
 
     /** Whether it may break that block. {@code lured}: the blow is meant for someone, not for the wall. What holds something (chests, plates) is spared. */
     public static boolean may(ServerLevel level, BlockPos pos, LabyrinthDragonEntity dragon, boolean lured) {
         return level.isLoaded(pos) && allowed(level, dragon) && yields(level, pos, dragon, lured)
-                && EventHooks.onEntityDestroyBlock(dragon, pos, level.getBlockState(pos));
+                && Platform.INSTANCE.mayDestroy(dragon, pos, level.getBlockState(pos));
     }
 
     /** Whether that block could be broken at all, were it allowed to. */

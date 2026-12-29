@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.entity;
 
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.platform.event.LivingEntityUseItemEvent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -9,7 +10,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
-import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 
 /**
  * The knights' binding light holds more than the legs: a player held in it cannot eat or drink (food, potions, milk,

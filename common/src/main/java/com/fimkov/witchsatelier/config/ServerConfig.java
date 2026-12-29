@@ -1,47 +1,48 @@
 package com.fimkov.witchsatelier.config;
 
-import net.neoforged.neoforge.common.ModConfigSpec;
+import com.fimkov.witchsatelier.platform.Settings;
+
 
 /** Gameplay settings stored in witchsatelier-server.toml. */
 public final class ServerConfig {
-    public static final ModConfigSpec SPEC;
+    public static final Settings SPEC;
 
-    public static final ModConfigSpec.DoubleValue PETRIFICATION_BASE_RADIUS;
-    public static final ModConfigSpec.IntValue PETRIFICATION_MAX_RADIUS, PETRIFICATION_TENDRILS, PETRIFICATION_TENDRIL_LENGTH;
+    public static final Settings.DoubleValue PETRIFICATION_BASE_RADIUS;
+    public static final Settings.IntValue PETRIFICATION_MAX_RADIUS, PETRIFICATION_TENDRILS, PETRIFICATION_TENDRIL_LENGTH;
 
-    public static final ModConfigSpec.DoubleValue WET_WEAR, FOOTSTEP_WEAR, MISFIRE_CHANCE;
-    public static final ModConfigSpec.BooleanValue RAIN_WASHES_INK, WATER_WASHES_INK;
+    public static final Settings.DoubleValue WET_WEAR, FOOTSTEP_WEAR, MISFIRE_CHANCE;
+    public static final Settings.BooleanValue RAIN_WASHES_INK, WATER_WASHES_INK;
 
-    public static final ModConfigSpec.DoubleValue LIFT_SPEED, HEEL_THRUST;
-    public static final ModConfigSpec.IntValue SOLE_WEAR_SECONDS, HAND_SPOUT_HEIGHT;
+    public static final Settings.DoubleValue LIFT_SPEED, HEEL_THRUST;
+    public static final Settings.IntValue SOLE_WEAR_SECONDS, HAND_SPOUT_HEIGHT;
 
-    public static final ModConfigSpec.IntValue HUNT_THRESHOLD, DEBT_DECAY_PER_MINUTE;
-    public static final ModConfigSpec.DoubleValue HUNT_CHANCE;
+    public static final Settings.IntValue HUNT_THRESHOLD, DEBT_DECAY_PER_MINUTE;
+    public static final Settings.DoubleValue HUNT_CHANCE;
 
-    public static final ModConfigSpec.IntValue STRANGER_CHECK_SECONDS, STRANGER_VISIT_SECONDS;
-    public static final ModConfigSpec.DoubleValue STRANGER_CHANCE;
-    public static final ModConfigSpec.BooleanValue STRANGER_NEAR_VILLAGES, STRANGER_EVENINGS;
+    public static final Settings.IntValue STRANGER_CHECK_SECONDS, STRANGER_VISIT_SECONDS;
+    public static final Settings.DoubleValue STRANGER_CHANCE;
+    public static final Settings.BooleanValue STRANGER_NEAR_VILLAGES, STRANGER_EVENINGS;
 
     // WA 2.0.1: combat circles, the Tidal Ring's flood and the Vapor Bubble's charge
-    public static final ModConfigSpec.BooleanValue COMBAT_LIMITS, VAPOR_BUBBLE_NEEDS_CHARGE;
-    public static final ModConfigSpec.IntValue COMBAT_DURATION_SECONDS, COMBAT_COOLDOWN_SECONDS, FLOOD_RADIUS, FLOOD_BLOCKS,
+    public static final Settings.BooleanValue COMBAT_LIMITS, VAPOR_BUBBLE_NEEDS_CHARGE;
+    public static final Settings.IntValue COMBAT_DURATION_SECONDS, COMBAT_COOLDOWN_SECONDS, FLOOD_RADIUS, FLOOD_BLOCKS,
             VAPOR_BUBBLE_BUCKETS;
 
     // WA 2.3.0: Tetia's Cloud
-    public static final ModConfigSpec.DoubleValue CLOUD_MAX_RADIUS;
-    public static final ModConfigSpec.DoubleValue BRUSHBUDDY_CHANCE;
+    public static final Settings.DoubleValue CLOUD_MAX_RADIUS;
+    public static final Settings.DoubleValue BRUSHBUDDY_CHANCE;
 
     // the labyrinth dragon
-    public static final ModConfigSpec.DoubleValue DRAGON_DAMAGE;
-    public static final ModConfigSpec.BooleanValue DRAGON_BREAKS;
+    public static final Settings.DoubleValue DRAGON_DAMAGE;
+    public static final Settings.BooleanValue DRAGON_BREAKS;
 
     // the way into the labyrinth
-    public static final ModConfigSpec.BooleanValue LABYRINTH_OPEN;
-    public static final ModConfigSpec.DoubleValue LABYRINTH_CHANCE;
-    public static final ModConfigSpec.IntValue LABYRINTH_MERCY;
+    public static final Settings.BooleanValue LABYRINTH_OPEN;
+    public static final Settings.DoubleValue LABYRINTH_CHANCE;
+    public static final Settings.IntValue LABYRINTH_MERCY;
 
     static {
-        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        Settings.Builder builder = new Settings.Builder();
 
         builder.push("petrification");
         PETRIFICATION_BASE_RADIUS = builder.comment("Starting radius in blocks, before glyph size and spell power are added.")
@@ -154,7 +155,7 @@ public final class ServerConfig {
 
     private ServerConfig() {}
 
-    public static <T> T get(ModConfigSpec.ConfigValue<T> setting) {
-        return SPEC.isLoaded() ? setting.get() : setting.getDefault();
+    public static <T> T get(Settings.Value<T> setting) {
+        return setting.get();
     }
 }

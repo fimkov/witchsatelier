@@ -11,6 +11,13 @@ import com.fimkov.witchsatelier.glyph.recognize.GlyphReading;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.spell.SpellProgram.Curse;
 import com.fimkov.witchsatelier.spell.SpellProgram.Form;
+import com.fimkov.witchsatelier.platform.event.BlockEvent;
+import com.fimkov.witchsatelier.platform.event.LevelTickEvent;
+import com.fimkov.witchsatelier.platform.event.LivingChangeTargetEvent;
+import com.fimkov.witchsatelier.platform.event.LivingEntityUseItemEvent;
+import com.fimkov.witchsatelier.platform.event.LivingHealEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -415,7 +422,7 @@ public final class Curses {
 
     // ---- ticking what curses leave ----
 
-    public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post e) {
+    public static void onLevelTick(LevelTickEvent.Post e) {
         if (!(e.getLevel() instanceof ServerLevel level)) return;
         remember(level);
         if (MARKS.isEmpty()) return;
@@ -546,19 +553,19 @@ public final class Curses {
     // ---- events ----
 
     /** A blighted body does not heal by itself. */
-    public static void onHeal(net.neoforged.neoforge.event.entity.living.LivingHealEvent e) {
+    public static void onHeal(LivingHealEvent e) {
         if (has(e.getEntity(), Curse.BLIGHT)) e.setCanceled(true);
     }
 
     /** Milk washes the blight out. */
-    public static void onUseFinish(net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent.Finish e) {
+    public static void onUseFinish(LivingEntityUseItemEvent.Finish e) {
         if (!e.getItem().is(Items.MILK_BUCKET)) return;
         var m = MARKS.get(e.getEntity());
         if (m != null) m.remove(Curse.BLIGHT);
     }
 
     /** A puppet never turns on its puppeteer or the puppeteer's friends. */
-    public static void onChangeTarget(net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent e) {
+    public static void onChangeTarget(LivingChangeTargetEvent e) {
         var marks = MARKS.get(e.getEntity());
         Mark m = marks == null ? null : marks.get(Curse.MARIONETTE);
         LivingEntity to = e.getNewAboutToBeSetTarget();
@@ -571,18 +578,15 @@ public final class Curses {
     }
 
     /** A witch turned scaled beast cannot use items or blocks. */
-    public static void onInteract(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent e) {
-        if (!(e instanceof net.neoforged.bus.api.ICancellableEvent c) || !has(e.getEntity(), Curse.SCALEWOLF)) return;
-        if (e instanceof net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickEmpty
-                || e instanceof net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickEmpty) return;
-        c.setCanceled(true);
+    public static void onInteract(PlayerInteractEvent e) {
+        if (has(e.getEntity(), Curse.SCALEWOLF)) e.setCanceled(true);
     }
 
-    public static void onBreak(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e) {
+    public static void onBreak(BlockEvent.BreakEvent e) {
         if (has(e.getPlayer(), Curse.SCALEWOLF)) e.setCanceled(true);
     }
 
-    public static void onLeave(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e) {
+    public static void onLeave(PlayerEvent.PlayerLoggedOutEvent e) {
         PAST.remove(e.getEntity().getUUID());
     }
 }

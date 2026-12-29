@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client.fx;
 
 import com.fimkov.witchsatelier.fx.Drawn;
 import com.fimkov.witchsatelier.registry.ModParticles;
+import com.fimkov.witchsatelier.platform.event.EntityLeaveLevelEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -15,7 +16,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.AbstractHurtingProjectile;
 import net.minecraft.world.entity.projectile.SmallFireball;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import org.joml.Matrix4f;
 
 /**

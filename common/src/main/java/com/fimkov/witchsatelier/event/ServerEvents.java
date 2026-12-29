@@ -7,48 +7,55 @@ import com.fimkov.witchsatelier.glyph.surface.LiveRelay;
 import com.fimkov.witchsatelier.util.TimedBlocks;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
 import com.fimkov.witchsatelier.worldgen.WorldGlyphs;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.BlockDropsEvent;
+import com.fimkov.witchsatelier.platform.event.BlockEvent;
+import com.fimkov.witchsatelier.platform.event.ChunkEvent;
+import com.fimkov.witchsatelier.platform.event.ExplosionEvent;
+import com.fimkov.witchsatelier.platform.event.LevelEvent;
+import com.fimkov.witchsatelier.platform.event.LevelTickEvent;
+import com.fimkov.witchsatelier.platform.event.PistonEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerSetSpawnEvent;
+import com.fimkov.witchsatelier.platform.event.ProjectileImpactEvent;
+import com.fimkov.witchsatelier.platform.event.ServerStoppingEvent;
+import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.level.ExplosionEvent;
-import net.neoforged.neoforge.event.level.LevelEvent;
-import net.neoforged.neoforge.event.level.PistonEvent;
-import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 import java.util.List;
 
 public final class ServerEvents {
     private ServerEvents() {}
 
-    public static void register(IEventBus bus) {
-        bus.addListener(ServerEvents::onLevelTick);
-        bus.addListener(ServerEvents::onLogin);
-        bus.addListener(ServerEvents::onChangeDimension);
-        bus.addListener(ServerEvents::onRespawn);
-        bus.addListener(net.neoforged.bus.api.EventPriority.LOWEST, ServerEvents::onBreak);
-        bus.addListener(ServerEvents::onStopping);
-        bus.addListener(ServerEvents::onLogout);
-        bus.addListener(ServerEvents::onExplosion);
-        bus.addListener(ServerEvents::onPiston);
-        bus.addListener(ServerEvents::onLevelUnload);
-        bus.addListener(ServerEvents::onDrops);
-        bus.addListener((LevelEvent.Load e) -> { if (e.getLevel() instanceof ServerLevel level) TimedBlocks.onLoad(level); });
-        bus.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Load e) -> {
+    public static void register() {
+        Events.on(LevelTickEvent.Post.class, ServerEvents::onLevelTick);
+        Events.on(PlayerEvent.PlayerLoggedInEvent.class, ServerEvents::onLogin);
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, ServerEvents::onChangeDimension);
+        Events.on(PlayerEvent.PlayerRespawnEvent.class, ServerEvents::onRespawn);
+        Events.on(EventPriority.LOWEST, BlockEvent.BreakEvent.class, ServerEvents::onBreak);
+        Events.on(ServerStoppingEvent.class, ServerEvents::onStopping);
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, ServerEvents::onLogout);
+        Events.on(ExplosionEvent.Detonate.class, ServerEvents::onExplosion);
+        Events.on(PistonEvent.Post.class, ServerEvents::onPiston);
+        Events.on(LevelEvent.Unload.class, ServerEvents::onLevelUnload);
+        Events.on(BlockDropsEvent.class, ServerEvents::onDrops);
+        Events.on(LevelEvent.Load.class, e -> { if (e.getLevel() instanceof ServerLevel level) TimedBlocks.onLoad(level); });
+        Events.on(ChunkEvent.Load.class, e -> {
             if (e.getLevel() instanceof ServerLevel level) TimedBlocks.onChunkLoad(level, e.getChunk().getPos());
         });
         // a cloud lasts no longer than its ink: sleeping on one leaves the sleeper's bed their home
-        bus.addListener((net.neoforged.neoforge.event.entity.player.PlayerSetSpawnEvent e) -> {
+        Events.on(PlayerSetSpawnEvent.class, e -> {
             if (!e.isForced() && e.getNewSpawn() != null && e.getEntity().level().dimension() == e.getSpawnLevel()
                     && e.getEntity().level().getBlockState(e.getNewSpawn()).is(com.fimkov.witchsatelier.registry.ModBlocks.CLOUD.get())) e.setCanceled(true);
         });
-        com.fimkov.witchsatelier.glyph.page.DrawingPoses.register(bus);
+        com.fimkov.witchsatelier.glyph.page.DrawingPoses.register();
         // on both sides: a client's own arrows fly on into a window too
-        bus.addListener(com.fimkov.witchsatelier.windowway.ThrownThrough::onImpact);
-        bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.FarView.tick(e.getServer()));
-        bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.FarHands.tick(e.getServer()));
-        bus.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> com.fimkov.witchsatelier.windowway.MobsSeeThrough.tick(e.getServer()));
+        Events.on(ProjectileImpactEvent.class, com.fimkov.witchsatelier.windowway.ThrownThrough::onImpact);
+        Events.on(ServerTickEvent.Post.class, e -> com.fimkov.witchsatelier.windowway.FarView.tick(e.getServer()));
+        Events.on(ServerTickEvent.Post.class, e -> com.fimkov.witchsatelier.windowway.FarHands.tick(e.getServer()));
+        Events.on(ServerTickEvent.Post.class, e -> com.fimkov.witchsatelier.windowway.MobsSeeThrough.tick(e.getServer()));
     }
 
     private static void onLevelTick(LevelTickEvent.Post e) {
@@ -81,7 +88,7 @@ public final class ServerEvents {
      * Blocks a spell or an artifact raised for a while (earth walls, earth rise, pillars, Tent Staff domes, any copy of
      * the ground) drop nothing when broken: no loot, no silk-touch copy, no experience. They are conjured, not mined.
      */
-    private static void onDrops(net.neoforged.neoforge.event.level.BlockDropsEvent e) {
+    private static void onDrops(BlockDropsEvent e) {
         if (!TimedBlocks.isTemporary(e.getLevel(), e.getPos(), e.getState())) return;
         e.getDrops().clear();
         e.setDroppedExperience(0);
@@ -97,7 +104,7 @@ public final class ServerEvents {
         com.fimkov.witchsatelier.windowway.FarHands.forget(e.getEntity().getUUID());
     }
 
-    private static void onStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e) {
+    private static void onStopping(ServerStoppingEvent e) {
         for (ServerLevel level : e.getServer().getAllLevels()) {
             WorldGlyphs.tick(level);
             GlyphService.shutdown(level);

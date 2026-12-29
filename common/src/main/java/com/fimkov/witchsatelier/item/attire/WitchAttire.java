@@ -1,6 +1,8 @@
 package com.fimkov.witchsatelier.item.attire;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.platform.Reg;
+import com.fimkov.witchsatelier.platform.Registrar;
 import net.minecraft.Util;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -11,16 +13,14 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.EnumMap;
 import java.util.List;
 
 public final class WitchAttire {
-    public static final DeferredRegister<ArmorMaterial> MATERIALS = DeferredRegister.create(Registries.ARMOR_MATERIAL, WitchsAtelier.MODID);
+    public static final Registrar<ArmorMaterial> MATERIALS = Registrar.of(Registries.ARMOR_MATERIAL);
 
-    public static final DeferredHolder<ArmorMaterial, ArmorMaterial> WITCH_CLOTH = MATERIALS.register("witch_cloth", () -> new ArmorMaterial(
+    public static final Reg<ArmorMaterial, ArmorMaterial> WITCH_CLOTH = MATERIALS.register("witch_cloth", () -> new ArmorMaterial(
             Util.make(new EnumMap<>(ArmorItem.Type.class), m -> {
                 m.put(ArmorItem.Type.HELMET, 1);
                 m.put(ArmorItem.Type.CHESTPLATE, 3);
@@ -32,7 +32,7 @@ public final class WitchAttire {
             List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "witch"))), 0f, 0f));
 
     public static Holder<ArmorMaterial> material() {
-        return WITCH_CLOTH;
+        return WITCH_CLOTH.holder();
     }
 
     private WitchAttire() {}

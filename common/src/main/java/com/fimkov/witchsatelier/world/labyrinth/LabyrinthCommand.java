@@ -1,11 +1,11 @@
 package com.fimkov.witchsatelier.world.labyrinth;
 
 import com.fimkov.witchsatelier.entity.StrangerRun;
+import com.fimkov.witchsatelier.platform.event.RegisterCommandsEvent;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 /**
  * For operators, should anybody ever be stuck: {@code /witchsatelier labyrinth home <players>} brings them home, {@code end} ends

@@ -3,9 +3,8 @@ package com.fimkov.witchsatelier.glyph;
 import com.fimkov.witchsatelier.glyph.recognize.GlyphReading;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
+import com.fimkov.witchsatelier.platform.Platform;
 import com.mojang.logging.LogUtils;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.fml.loading.FMLPaths;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,20 +20,18 @@ public final class DrawingDump {
         List<List<Pt>> pts = new ArrayList<>();
         for (InkStroke s : strokes) pts.add(s.points());
         savePoints(pts, GlyphService.INK_WIDTH, upAngle, reading, "");
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
-                new com.fimkov.witchsatelier.api.GlyphReadEvent(who, true, pts, GlyphService.INK_WIDTH, upAngle, reading, version));
+        Platform.INSTANCE.glyphRead(who, true, pts, GlyphService.INK_WIDTH, upAngle, reading, version);
     }
 
     public static void savePage(List<List<Pt>> strokes, double inkWidth, GlyphReading reading, net.minecraft.server.level.ServerPlayer who, int version) {
         savePoints(strokes, inkWidth, Math.PI / 2, reading, "page_");
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
-                new com.fimkov.witchsatelier.api.GlyphReadEvent(who, false, strokes, inkWidth, Math.PI / 2, reading, version));
+        Platform.INSTANCE.glyphRead(who, false, strokes, inkWidth, Math.PI / 2, reading, version);
     }
 
     private static void savePoints(List<List<Pt>> strokes, double inkWidth, double upAngle, GlyphReading reading, String prefix) {
-        if (FMLEnvironment.production || strokes.isEmpty()) return;
+        if (Platform.INSTANCE.production() || strokes.isEmpty()) return;
         try {
-            Path dir = FMLPaths.GAMEDIR.get().resolve("witchsatelier-drawings");
+            Path dir = Platform.INSTANCE.gameDir().resolve("witchsatelier-drawings");
             Files.createDirectories(dir);
             StringBuilder sb = new StringBuilder();
             sb.append("#ink ").append(inkWidth).append('\n');

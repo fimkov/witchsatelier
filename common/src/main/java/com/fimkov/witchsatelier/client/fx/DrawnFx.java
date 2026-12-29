@@ -12,9 +12,10 @@ import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.ParticleStatus;
 import com.fimkov.witchsatelier.client.fx.StrokeParticle.Look;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterParticleProvidersEvent;
 import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.ParticleType;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 
 import java.util.function.Supplier;
 
@@ -141,7 +142,7 @@ public final class DrawnFx {
         Q_POS[o] = x; Q_POS[o + 1] = y; Q_POS[o + 2] = z; Q_POS[o + 3] = vx; Q_POS[o + 4] = vy; Q_POS[o + 5] = vz;
     }
 
-    public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e) {
+    public static void onClientTick(ClientTickEvent.Post e) {
         clock++;
         if (queued == 0) return;
         if (Minecraft.getInstance().level == null) { queued = 0; return; }

@@ -1,5 +1,8 @@
 package com.fimkov.witchsatelier.client.fx;
 
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.RenderFrameEvent;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -12,9 +15,6 @@ import com.mojang.blaze3d.vertex.VertexSorting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL30;
 
@@ -40,7 +40,7 @@ public final class TvOff {
         active = true;
         if (!listening) {
             listening = true;
-            NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, TvOff::onFramePost);
+            Events.on(EventPriority.HIGH, RenderFrameEvent.Post.class, TvOff::onFramePost);
         }
     }
 

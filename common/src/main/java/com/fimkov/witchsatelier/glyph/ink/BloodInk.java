@@ -5,6 +5,8 @@ import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.item.InkwellItem;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.ItemBox;
+import com.fimkov.witchsatelier.platform.Platform;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.TypedDataComponent;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,9 +14,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.ItemContainerContents;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -75,8 +74,8 @@ public final class BloodInk {
                     kept = true;
                     List<ItemStack> all = new ArrayList<>();
                     boolean any = false;
-                    for (int i = 0; i < box.getSlots(); i++) {
-                        ItemStack in = box.getStackInSlot(i), to = turned(in, deep + 1);
+                    for (ItemStack in : box.stream().toList()) {
+                        ItemStack to = turned(in, deep + 1);
                         any |= in != to && !ItemStack.matches(in, to);
                         all.add(to);
                     }
@@ -103,7 +102,7 @@ public final class BloodInk {
             changed = true;
         }
         if (!kept && was.getCount() == 1) {
-            IItemHandler inside = out.getCapability(Capabilities.ItemHandler.ITEM);
+            ItemBox inside = Platform.INSTANCE.box(out);
             if (inside != null) changed |= inside(inside, deep);
         }
         return changed ? out : was;
@@ -127,21 +126,12 @@ public final class BloodInk {
     }
 
     /** A box only its own mod can open: things are changed in their places, and one that will not take them back keeps what it had. */
-    public static boolean inside(IItemHandler box, int deep) {
+    public static boolean inside(ItemBox box, int deep) {
         boolean any = false;
-        for (int i = 0; i < box.getSlots(); i++) {
-            ItemStack in = box.getStackInSlot(i), to = turned(in.copy(), deep + 1);
+        for (int i = 0; i < box.size(); i++) {
+            ItemStack in = box.get(i), to = turned(in.copy(), deep + 1);
             if (in.isEmpty() || ItemStack.matches(in, to)) continue;
-            if (box instanceof IItemHandlerModifiable m) {
-                m.setStackInSlot(i, to);
-                any = true;
-                continue;
-            }
-            int n = in.getCount();
-            if (box.extractItem(i, n, true).getCount() != n) continue;
-            ItemStack out = box.extractItem(i, n, false);
-            if (box.insertItem(i, to, true).isEmpty()) any |= box.insertItem(i, to, false).isEmpty();
-            else box.insertItem(i, out, false);
+            any |= box.swap(i, to);
         }
         return any;
     }
@@ -167,8 +157,8 @@ public final class BloodInk {
             };
             for (Object o : in) if (o instanceof ItemStack one && holds(one, deep + 1)) return true;
         }
-        if (s.getCount() == 1 && s.getCapability(Capabilities.ItemHandler.ITEM) instanceof IItemHandler box)
-            for (int i = 0; i < box.getSlots(); i++) if (holds(box.getStackInSlot(i), deep + 1)) return true;
+        if (s.getCount() == 1 && Platform.INSTANCE.box(s) instanceof ItemBox box)
+            for (int i = 0; i < box.size(); i++) if (holds(box.get(i), deep + 1)) return true;
         return false;
     }
 

@@ -3,6 +3,9 @@ package com.fimkov.witchsatelier.entity;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.spell.CloudBed;
+import com.fimkov.witchsatelier.platform.Reg;
+import com.fimkov.witchsatelier.platform.event.LivingFallEvent;
+import com.fimkov.witchsatelier.platform.event.VanillaGameEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.server.level.ServerLevel;
@@ -34,8 +37,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.entity.PartEntity;
-import net.neoforged.neoforge.registries.DeferredHolder;
 import org.joml.Vector3f;
 
 import java.util.List;
@@ -336,13 +337,12 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         return parts[p.ordinal()];
     }
 
-    @Override
+    /** The loader looks for these two by name. */
     public boolean isMultipartEntity() {
         return true;
     }
 
-    @Override
-    public PartEntity<?>[] getParts() {
+    public DragonPart[] getParts() {
         return parts;
     }
 
@@ -487,7 +487,7 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     }
 
     /** Whatever sounds in the world is told to every dragon about; each makes of it what it can hear. */
-    public static void onGameEvent(net.neoforged.neoforge.event.VanillaGameEvent e) {
+    public static void onGameEvent(VanillaGameEvent e) {
         DragonSenses.onGameEvent(e);
     }
 
@@ -498,7 +498,7 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     }
 
     /** Someone falls: whom a dragon has struck out of the air comes down hard, but is not killed by that alone. */
-    public static void onFall(net.neoforged.neoforge.event.entity.living.LivingFallEvent e) {
+    public static void onFall(LivingFallEvent e) {
         DragonBlows.onFall(e);
     }
 
@@ -569,7 +569,7 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         mind.load(tag);
     }
 
-    void sound(DeferredHolder<SoundEvent, SoundEvent> what, float volume, float pitch) {
+    void sound(Reg<SoundEvent, SoundEvent> what, float volume, float pitch) {
         level().playSound(null, getX(), getY() + 3, getZ(), what.get(), getSoundSource(), volume, pitch * (0.94f + random.nextFloat() * 0.12f));
     }
 

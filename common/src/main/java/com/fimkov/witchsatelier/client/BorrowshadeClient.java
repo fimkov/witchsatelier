@@ -14,6 +14,14 @@ import com.fimkov.witchsatelier.fx.Drawn;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.fimkov.witchsatelier.registry.ModParticles;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.GuiLayers;
+import com.fimkov.witchsatelier.platform.event.RegisterGuiLayersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
+import com.fimkov.witchsatelier.platform.event.RenderPlayerEvent;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -24,7 +32,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -36,12 +43,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.event.RenderPlayerEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.joml.Matrix4f;
 
 import java.util.HashMap;
@@ -70,13 +71,13 @@ public final class BorrowshadeClient {
     private static final Map<Integer, Veil> VEILS = new HashMap<>();
     private static boolean drawing;
 
-    public static void register(IEventBus game, IEventBus modBus) {
+    public static void register() {
         Borrowshade.clientSink = BorrowshadeClient::look;
-        game.addListener(BorrowshadeClient::tick);
-        game.addListener(BorrowshadeClient::render);
-        game.addListener(net.neoforged.bus.api.EventPriority.HIGH, BorrowshadeClient::hands);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { VEILS.clear(); WRAPS.clear(); });
-        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerBelow(VanillaGuiLayers.CAMERA_OVERLAYS,
+        Events.on(ClientTickEvent.Post.class, BorrowshadeClient::tick);
+        Events.on(RenderPlayerEvent.Pre.class, BorrowshadeClient::render);
+        Events.on(EventPriority.HIGH, RenderHandEvent.class, BorrowshadeClient::hands);
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { VEILS.clear(); WRAPS.clear(); });
+        Events.on(RegisterGuiLayersEvent.class, e -> e.registerBelow(GuiLayers.CAMERA_OVERLAYS,
                 ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "borrowshade"), BorrowshadeClient::cue));
     }
 

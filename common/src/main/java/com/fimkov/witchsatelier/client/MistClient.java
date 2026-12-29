@@ -11,6 +11,17 @@ import com.fimkov.witchsatelier.mixin.client.LastHeldAccess;
 import com.fimkov.witchsatelier.mixin.client.LightPixelsAccess;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.EntityTickEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderFrameEvent;
+import com.fimkov.witchsatelier.platform.event.RenderGuiEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
+import com.fimkov.witchsatelier.platform.event.ScreenEvent;
+import com.fimkov.witchsatelier.platform.event.ViewportEvent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
@@ -21,16 +32,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.client.event.ViewportEvent;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -124,7 +125,7 @@ public final class MistClient {
     private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
     private static long clock;
 
-    public static void register(IEventBus game, IEventBus modBus) {
+    public static void register() {
         LabyrinthPayloads.mist = p -> want = p.thick();
         LabyrinthPayloads.bank = p -> BANKS.computeIfAbsent(p.id(), k -> new Bank(p.at())).told = clock;
         LabyrinthPayloads.gates = p -> gates = p.all();
@@ -136,18 +137,18 @@ public final class MistClient {
             crossing.nowhere = Minecraft.getInstance().player.position();
         };
         LabyrinthPayloads.soon = () -> soon = true;
-        modBus.addListener(MistPass::register);
-        game.addListener(MistClient::before);
-        game.addListener(MistClient::held);
-        game.addListener(MistClient::tick);
-        game.addListener(MistClient::level);
-        game.addListener((RenderGuiEvent.Pre e) -> finished());
-        game.addListener(MistClient::frame);
-        game.addListener((RenderFrameEvent.Pre e) -> land());
-        game.addListener(MistClient::reborn);
-        game.addListener(MistClient::screen);
-        game.addListener(EventPriority.LOWEST, MistClient::fogColour);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+        Events.on(RegisterShadersEvent.class, MistPass::register);
+        Events.on(ClientTickEvent.Pre.class, MistClient::before);
+        Events.on(EntityTickEvent.Pre.class, MistClient::held);
+        Events.on(ClientTickEvent.Post.class, MistClient::tick);
+        Events.on(RenderLevelStageEvent.class, MistClient::level);
+        Events.on(RenderGuiEvent.Pre.class, e -> finished());
+        Events.on(RenderFrameEvent.Post.class, MistClient::frame);
+        Events.on(RenderFrameEvent.Pre.class, e -> land());
+        Events.on(ClientPlayerNetworkEvent.Clone.class, MistClient::reborn);
+        Events.on(ScreenEvent.Opening.class, MistClient::screen);
+        Events.on(EventPriority.LOWEST, ViewportEvent.ComputeFogColor.class, MistClient::fogColour);
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> {
             want = thick = thickWas = 0;
             since = sinceWas = -1;
             crossing = null;

@@ -7,6 +7,7 @@ import com.fimkov.witchsatelier.client.model.WitchModels;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
 import com.fimkov.witchsatelier.entity.StrangerRun;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.event.EntityRenderersEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.HumanoidModel;
@@ -28,7 +29,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
  * The Stranger: Iguin, the masked Brimmed Cap who sold Coco the picture book at the festival, in the anime's colours

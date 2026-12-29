@@ -1,16 +1,17 @@
 package com.fimkov.witchsatelier.config;
 
-import net.neoforged.neoforge.common.ModConfigSpec;
+import com.fimkov.witchsatelier.platform.Settings;
+
 
 /** Personal settings stored in witchsatelier-client.toml. */
 public final class ClientConfig {
-    public static final ModConfigSpec SPEC;
+    public static final Settings SPEC;
 
-    public static final ModConfigSpec.IntValue HAND_OPACITY;
-    public static final ModConfigSpec.BooleanValue KEY_HINTS, DRAWN_EFFECTS, GLOWSTONE_PATH, NESTED_WINDOWS, FAR_PARTICLES, BRUSHBUDDY_PRINTS, KEEP_SHADERS;
+    public static final Settings.IntValue HAND_OPACITY;
+    public static final Settings.BooleanValue KEY_HINTS, DRAWN_EFFECTS, GLOWSTONE_PATH, NESTED_WINDOWS, FAR_PARTICLES, BRUSHBUDDY_PRINTS, KEEP_SHADERS;
 
     static {
-        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        Settings.Builder builder = new Settings.Builder();
         HAND_OPACITY = builder.comment("How solid your drawing hand looks while you draw, in percent. The pen always stays solid.")
                 .defineInRange("handOpacity", 100, 10, 100);
         KEY_HINTS = builder.comment("Whether the Pen-Maker's Table and the glyph stamp show their key hints along the bottom of the screen.")
@@ -32,8 +33,8 @@ public final class ClientConfig {
 
     private ClientConfig() {}
 
-    private static <T> T get(ModConfigSpec.ConfigValue<T> v) {
-        return SPEC.isLoaded() ? v.get() : v.getDefault();
+    private static <T> T get(Settings.Value<T> v) {
+        return v.get();
     }
 
     /** The hand's opacity from 0.1 to 1. */

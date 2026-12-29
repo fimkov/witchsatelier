@@ -2,13 +2,13 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.client.fx.SpellFxClient;
+import com.fimkov.witchsatelier.platform.event.GuiLayers;
+import com.fimkov.witchsatelier.platform.event.RegisterGuiLayersEvent;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 /**
  * The heel seal's pushes under the crosshair while she soars: three small green marks, filled when a push is ready,
@@ -20,7 +20,7 @@ public final class PushCharges {
     private static float shown;
 
     public static void registerLayer(RegisterGuiLayersEvent e) {
-        e.registerAbove(VanillaGuiLayers.CROSSHAIR, ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "push_charges"), PushCharges::render);
+        e.registerAbove(GuiLayers.CROSSHAIR, ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "push_charges"), PushCharges::render);
     }
 
     private static void render(GuiGraphics g, DeltaTracker dt) {

@@ -2,6 +2,10 @@ package com.fimkov.witchsatelier.client.fx;
 
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.world.PassageStars;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -20,10 +24,6 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FogType;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
 /**
@@ -40,11 +40,11 @@ public final class PassageStarsSky {
     private static long start = -1, seed;
     private static int duration;
 
-    public static void init(IEventBus game) {
+    public static void init() {
         PassageStars.clientSink = PassageStarsSky::accept;
-        game.addListener(PassageStarsSky::render);
-        game.addListener(PassageStarsSky::onClientTick);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> clear());
+        Events.on(RenderLevelStageEvent.class, PassageStarsSky::render);
+        Events.on(ClientTickEvent.Post.class, PassageStarsSky::onClientTick);
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> clear());
     }
 
     static void accept(Payloads.StarShower p) {

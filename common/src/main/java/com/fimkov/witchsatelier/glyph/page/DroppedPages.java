@@ -9,6 +9,8 @@ import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
 import com.fimkov.witchsatelier.spell.SpellCompiler;
 import com.fimkov.witchsatelier.spell.SpellProgram;
+import com.fimkov.witchsatelier.platform.event.EntityLeaveLevelEvent;
+import com.fimkov.witchsatelier.platform.event.EntityTickEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -16,8 +18,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 import java.util.HashMap;
 import java.util.HashSet;

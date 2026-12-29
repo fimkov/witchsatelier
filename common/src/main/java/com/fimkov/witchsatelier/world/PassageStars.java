@@ -4,6 +4,10 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.LevelTickEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.SetupEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -17,10 +21,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,14 +47,14 @@ public final class PassageStars {
     /** Set by the client so the payload handler can reach the sky renderer without common code touching client classes. */
     public static Consumer<Payloads.StarShower> clientSink;
 
-    public static void register(IEventBus modBus, IEventBus bus) {
-        modBus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(() -> {
+    public static void register() {
+        Events.on(SetupEvent.Common.class, e -> e.enqueueWork(() -> {
             if (rule == null) rule = GameRules.register("witchsatelierPassageStars", GameRules.Category.MISC, GameRules.BooleanValue.create(true));
         }));
-        bus.addListener(PassageStars::onLevelTick);
-        bus.addListener(PassageStars::onLogin);
-        bus.addListener(PassageStars::onChangeDimension);
-        bus.addListener(PassageStars::onRespawn);
+        Events.on(LevelTickEvent.Post.class, PassageStars::onLevelTick);
+        Events.on(PlayerEvent.PlayerLoggedInEvent.class, PassageStars::onLogin);
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, PassageStars::onChangeDimension);
+        Events.on(PlayerEvent.PlayerRespawnEvent.class, PassageStars::onRespawn);
     }
 
     public static void toClient(Payloads.StarShower p) {
@@ -119,7 +119,7 @@ public final class PassageStars {
 
     public static Data get(ServerLevel level) {
         ServerLevel overworld = level.getServer().overworld();
-        return overworld.getDataStorage().computeIfAbsent(new SavedData.Factory<>(Data::new, Data::load), NAME);
+        return overworld.getDataStorage().computeIfAbsent(new SavedData.Factory<>(Data::new, Data::load, null), NAME);
     }
 
     private static void onLevelTick(LevelTickEvent.Post e) {

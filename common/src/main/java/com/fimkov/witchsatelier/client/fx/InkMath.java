@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client.fx;
 
+
 /**
  * The pure arithmetic of the Drawn style's ink strokes (no game classes, so it is unit tested): how much of a stroke
  * shows at a moment of its life, how wide it is along its length, and the stepped noise that makes it boil.

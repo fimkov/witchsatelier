@@ -8,6 +8,17 @@ import com.fimkov.witchsatelier.windowway.GapSide;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import com.fimkov.witchsatelier.windowway.ThrownThrough;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.Platform;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.LevelEvent;
+import com.fimkov.witchsatelier.platform.event.MovementInputUpdateEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderFrameEvent;
+import com.fimkov.witchsatelier.platform.event.RenderGuiEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
+import com.fimkov.witchsatelier.platform.event.ScreenEvent;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -34,13 +45,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterShadersEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -100,7 +104,7 @@ public final class WindowwayClient {
         if (off.contains("forcepass")) return false;
         if (off.contains("inline")) return true;
         if (inline == null) {
-            String other = OWN_RENDERERS.stream().filter(net.neoforged.fml.ModList.get()::isLoaded).findFirst().orElse(null);
+            String other = OWN_RENDERERS.stream().filter(Platform.INSTANCE::loaded).findFirst().orElse(null);
             inline = other != null;
             if (other != null) WitchsAtelier.LOGGER.info("{} draws the world itself; Windowways draw their far side into it", other);
         }
@@ -504,14 +508,14 @@ public final class WindowwayClient {
     }
 
     /** With a shader pack the frame is finished only after its last pass: the far side's air goes on before the gui. */
-    public static void onGuiPre(net.neoforged.neoforge.client.event.RenderGuiEvent.Pre e) {
+    public static void onGuiPre(RenderGuiEvent.Pre e) {
         if (!FarAtmosphere.afterPack()) return;
         finishPicture();
         FarTunnel.capture();
     }
 
     /** The same with the gui hidden, when nothing is drawn after the frame. */
-    public static void onFramePost(net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) {
+    public static void onFramePost(RenderFrameEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
         if (hold != null && hold.changing) {
             CrossBlend.freeze();
@@ -529,8 +533,7 @@ public final class WindowwayClient {
 
     public static void registerShaders(RegisterShadersEvent e) {
         try {
-            e.registerShader(new ShaderInstance(e.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "portal_view"),
-                    DefaultVertexFormat.POSITION_COLOR), s -> viewShader = s);
+            e.registerShader(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "portal_view"), DefaultVertexFormat.POSITION_COLOR, s -> viewShader = s);
         } catch (IOException ex) {
             throw new RuntimeException(ex);
         }
@@ -568,7 +571,7 @@ public final class WindowwayClient {
             // the server only follows, and nothing of the crossing shows but the far side coming up round her
             Vec3 feet = open && to.here() ? landingSpot(mc, p, f, to.frame(), cur) : null;
             if (!crossed && feet == null) continue;
-            PacketDistributor.sendToServer(new Payloads.PortalCross(f.id(), f.link(), feet != null, false, Optional.of(cur),
+            Net.toServer(new Payloads.PortalCross(f.id(), f.link(), feet != null, false, Optional.of(cur),
                     Optional.of(p.getDeltaMovement()), Optional.ofNullable(feet)));
             if (feet != null) {
                 carry(p, f, to.frame(), feet);
@@ -823,7 +826,7 @@ public final class WindowwayClient {
             Vec3 hit = cur.add(cur.subtract(prev).scale(f.side(cur) / step));
             if (f.inPlane(hit) > f.discRadius() - 0.1 || barred(mc, p, f, hit.subtract(cur))) continue;
             holdFor(mc, p, f, to);
-            PacketDistributor.sendToServer(new Payloads.PortalCross(f.id(), f.link(), false, true, Optional.of(cur), Optional.of(p.getDeltaMovement()), Optional.empty()));
+            Net.toServer(new Payloads.PortalCross(f.id(), f.link(), false, true, Optional.of(cur), Optional.of(p.getDeltaMovement()), Optional.empty()));
             return;
         }
     }
@@ -939,7 +942,7 @@ public final class WindowwayClient {
     }
 
     /** The level is being changed: going through a window, the last frame stays on screen until she stands in the new one. */
-    public static void onLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload e) {
+    public static void onLevelUnload(LevelEvent.Unload e) {
         if (!e.getLevel().isClientSide()) return;
         // the connection has the new level already; leaving the game, or taken to some third place, it is no crossing of ours
         var connection = Minecraft.getInstance().getConnection();
@@ -958,7 +961,7 @@ public final class WindowwayClient {
     }
 
     /** She leaves the game: nothing of a crossing is left for the next one. */
-    public static void onLoggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) {
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut e) {
         hold = null;
         landing = null;
         FarSide.endLanding();
@@ -967,7 +970,7 @@ public final class WindowwayClient {
     }
 
     /** The new level's player goes on where the old one stopped: the hands stay up, the step does not start anew. */
-    public static void onClone(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.Clone e) {
+    public static void onClone(ClientPlayerNetworkEvent.Clone e) {
         ShaderKeep.crossing(false);
         if (hold == null || !hold.changing) return;
         LocalPlayer was = e.getOldPlayer(), is = e.getNewPlayer();
@@ -1042,7 +1045,7 @@ public final class WindowwayClient {
      * The screen a dimension change puts up is not drawn after a crossing: the far side she was looking at stays on
      * screen, drawn where it lies in the new level, until the level has been built round her.
      */
-    public static void onScreenRender(ScreenEvent.Render.Pre e) {
+    public static void onScreenRender(ScreenEvent.Rendering e) {
         if (!(e.getScreen() instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen)) return;
         if ((hold != null && hold.changing) || (landing != null && System.currentTimeMillis() - landing.startedMs() < LANDING_MS)) e.setCanceled(true);
     }

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.fimkov.witchsatelier.windowway.GapSide;
 import com.fimkov.witchsatelier.windowway.WindowwayGapBlock;
 import com.fimkov.witchsatelier.windowway.WindowwayGapBlockEntity;
+import com.fimkov.witchsatelier.client.ClientPlatform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
@@ -20,8 +21,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.RenderTypeHelper;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 /**
  * The face a block of wall opened by a window showed toward it, drawn to an eye in front: round the disc, where the
@@ -47,12 +46,12 @@ public final class GapRenderer implements BlockEntityRenderer<WindowwayGapBlockE
         long seed = st.getSeed(be.getBlockPos());
         int lit = faceLight(be, light);
         random.setSeed(seed);
-        for (RenderType type : model.getRenderTypes(st, random, ModelData.EMPTY)) {
-            VertexConsumer out = buffers.getBuffer(RenderTypeHelper.getEntityRenderType(type, false));
+        for (RenderType type : ClientPlatform.INSTANCE.layers(model, st, random)) {
+            VertexConsumer out = buffers.getBuffer(ClientPlatform.INSTANCE.entityLayer(type));
             random.setSeed(seed);
-            for (BakedQuad q : model.getQuads(st, front, random, ModelData.EMPTY, type)) put(be, st, pose, out, q, lit, overlay);
+            for (BakedQuad q : ClientPlatform.INSTANCE.quads(model, st, front, random, type)) put(be, st, pose, out, q, lit, overlay);
             random.setSeed(seed);
-            for (BakedQuad q : model.getQuads(st, null, random, ModelData.EMPTY, type)) {
+            for (BakedQuad q : ClientPlatform.INSTANCE.quads(model, st, null, random, type)) {
                 if (q.getDirection() == front) put(be, st, pose, out, q, lit, overlay);
             }
         }

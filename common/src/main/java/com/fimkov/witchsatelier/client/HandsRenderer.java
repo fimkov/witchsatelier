@@ -6,6 +6,8 @@ import com.fimkov.witchsatelier.glyph.ink.LoadedInk;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.item.InkwellItem;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -18,8 +20,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 
 public final class HandsRenderer {
     private static final float REACH_X = -0.16f, REACH_Y = 0.10f, REACH_Z = -0.12f, REACH_PITCH = -14f;

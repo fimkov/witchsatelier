@@ -72,7 +72,7 @@ public final class WindowwayNetwork extends SavedData {
     private long nextSeal = 1;
 
     public static WindowwayNetwork get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(WindowwayNetwork::new, WindowwayNetwork::load), NAME);
+        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(WindowwayNetwork::new, WindowwayNetwork::load, null), NAME);
     }
 
     public Station station(UUID wid) {

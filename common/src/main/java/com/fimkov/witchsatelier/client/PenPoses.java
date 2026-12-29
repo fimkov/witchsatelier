@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.network.Net;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.util.Mth;
@@ -12,7 +13,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -55,7 +55,7 @@ public final class PenPoses {
         local = now;
         var conn = mc.getConnection();
         if (changed && conn != null && conn.hasChannel(Payloads.PageDrawing.TYPE)) {
-            PacketDistributor.sendToServer(new Payloads.PageDrawing(pageHand, state));
+            Net.toServer(new Payloads.PageDrawing(pageHand, state));
         }
     }
 

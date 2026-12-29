@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client;
 
+
 /**
  * Whether the page screen shows the rub under way (the points not yet sent) over a page's ink. Only while the rag is
  * down: once it is lifted the rub's last point is kept only to start the next rub, and showing it went on rubbing out,

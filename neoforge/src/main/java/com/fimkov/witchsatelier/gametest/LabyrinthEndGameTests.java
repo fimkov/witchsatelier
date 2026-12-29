@@ -152,8 +152,8 @@ public final class LabyrinthEndGameTests {
             @Override public int getSlotLimit(int i) { return shut.getSlotLimit(i); }
             @Override public boolean isItemValid(int i, ItemStack s) { return true; }
         };
-        BloodInk.inside(open, 0);
-        BloodInk.inside(only, 0);
+        BloodInk.inside(new com.fimkov.witchsatelier.neoforge.NeoPlatform.Box(open), 0);
+        BloodInk.inside(new com.fimkov.witchsatelier.neoforge.NeoPlatform.Box(only), 0);
         for (ItemStackHandler b : new ItemStackHandler[]{open, shut}) {
             if (!b.getStackInSlot(0).is(ModItems.BLOOD_INK.get()) || b.getStackInSlot(0).getCount() != 5) h.fail("not turned: " + b.getStackInSlot(0));
             if (!b.getStackInSlot(2).get(DataComponents.CONTAINER).copyOne().is(ModItems.BLOOD_INK.get())) h.fail("not turned inside the box in it");

@@ -3,6 +3,8 @@ package com.fimkov.witchsatelier.spell;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
+import com.fimkov.witchsatelier.platform.event.BlockEvent;
+import com.fimkov.witchsatelier.platform.Platform;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -61,9 +63,7 @@ public final class Earthworks {
         if (level.getPlayerByUUID(caster) instanceof net.minecraft.server.level.ServerPlayer sp) {
             if (!sp.mayBuild() || !level.mayInteract(sp, pos)) return false;
             BlockState state = level.getBlockState(pos);
-            if (breaking) return !net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(level, pos, state, sp)).isCanceled();
-            var snap = net.neoforged.neoforge.common.util.BlockSnapshot.create(level.dimension(), level, pos);
-            return !net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(snap, state, sp)).isCanceled();
+            return breaking ? Platform.INSTANCE.mayBreak(level, pos, state, sp) : Platform.INSTANCE.mayPlace(level, pos, state, sp);
         }
         if (level.getEntity(caster) instanceof net.minecraft.world.entity.Mob) return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
         return false;

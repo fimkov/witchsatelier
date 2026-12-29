@@ -4,6 +4,15 @@ import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.EntityLeaveLevelEvent;
+import com.fimkov.witchsatelier.platform.event.EntityRenderersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
+import com.fimkov.witchsatelier.platform.event.ScreenEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -22,14 +31,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.WritableBookItem;
 import net.minecraft.world.item.WrittenBookItem;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -323,7 +324,7 @@ public final class BookAnim {
     }
 
     /** A letter typed into a book and quill: the hand writes on along the line. */
-    private static void typed(ScreenEvent.CharacterTyped.Post e) {
+    private static void typed(ScreenEvent.Typed e) {
         if (!(e.getScreen() instanceof BookEditScreen)) return;
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) return;
@@ -335,7 +336,7 @@ public final class BookAnim {
 
     private static void send(InteractionHand hand, byte state) {
         var conn = Minecraft.getInstance().getConnection();
-        if (conn != null && conn.hasChannel(Payloads.PageDrawing.TYPE)) PacketDistributor.sendToServer(new Payloads.PageDrawing(hand, state));
+        if (conn != null && conn.hasChannel(Payloads.PageDrawing.TYPE)) Net.toServer(new Payloads.PageDrawing(hand, state));
     }
 
     // ---- others ---------------------------------------------------------------------------------------------------
@@ -446,15 +447,15 @@ public final class BookAnim {
         }
     }
 
-    public static void init(IEventBus modBus, IEventBus game) {
-        game.addListener(BookAnim::onTick);
-        game.addListener(BookAnim::typed);
-        game.addListener(EventPriority.HIGH, (RenderHandEvent e) -> BookHands.onRenderHand(e));
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { ANIMS.clear(); sent = DrawingPoses.NONE; });
-        game.addListener((net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e) -> {
+    public static void init() {
+        Events.on(ClientTickEvent.Post.class, BookAnim::onTick);
+        Events.on(ScreenEvent.Typed.class, BookAnim::typed);
+        Events.on(EventPriority.HIGH, RenderHandEvent.class, e -> BookHands.onRenderHand(e));
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { ANIMS.clear(); sent = DrawingPoses.NONE; });
+        Events.on(EntityLeaveLevelEvent.class, e -> {
             if (e.getLevel().isClientSide()) forget(e.getEntity().getId());
         });
-        modBus.addListener((EntityRenderersEvent.AddLayers e) -> {
+        Events.on(EntityRenderersEvent.AddLayers.class, e -> {
             for (var skin : e.getSkins()) {
                 if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) pr.addLayer(new BookPoses.Layer(pr));
             }

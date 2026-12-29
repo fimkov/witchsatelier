@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client.fx;
 
+import com.fimkov.witchsatelier.client.ClientPlatform;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
@@ -50,7 +51,7 @@ public final class RubbleParticle extends Particle {
         xd = speed.x;
         yd = speed.y;
         zd = speed.z;
-        sprite = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getTexture(of, level, from);
+        sprite = ClientPlatform.INSTANCE.dust(of, level, from);
         part = Math.min(1, size);
         u = random.nextFloat() * (1 - part);
         v = random.nextFloat() * (1 - part);

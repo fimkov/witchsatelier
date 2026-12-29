@@ -10,10 +10,10 @@ import com.fimkov.witchsatelier.glyph.page.SheetService;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.glyph.surface.LiveRelay;
 import com.fimkov.witchsatelier.windowway.WindowwayService;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.Channel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -22,6 +22,9 @@ public final class ModNetwork {
     private ModNetwork() {}
 
     public static ClientHandlers client;
+
+    /** Clients of another number are turned away. */
+    public static final String VERSION = "12";
 
     public interface ClientHandlers {
         void strokesAdded(Payloads.StrokesAdded p);
@@ -54,7 +57,7 @@ public final class ModNetwork {
         void flightPuff(Payloads.FlightPuffFx p);
     }
 
-    public static void register(RegisterPayloadHandlersEvent event) {
+    public static void register(Channel r) {
         // 2: a crossing tells what the client did, and far sides come as snapshots
         // 3 (1.9): spell fx carry a stream byte, lasting beams' particles are the client's own, spell particles carry
         // no vanilla fallback; a 1.8 client is turned away cleanly instead of failing on a particle
@@ -65,7 +68,6 @@ public final class ModNetwork {
         // 9: no Stranger offers any more (the book is handed over in the scene); creative glyph stamps; the pen-maker's table.
         // 11: a crossing can be asked for ahead of time, and a refusal says whom it is for.
         // 12: the labyrinth's shafts of light.
-        PayloadRegistrar r = event.registrar("12");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());

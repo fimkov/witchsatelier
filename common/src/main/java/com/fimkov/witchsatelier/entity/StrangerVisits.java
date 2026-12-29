@@ -18,7 +18,7 @@ public final class StrangerVisits extends SavedData {
     private final List<BlockPos> places = new ArrayList<>();
 
     public static StrangerVisits of(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(new Factory<>(StrangerVisits::new, StrangerVisits::load), NAME);
+        return level.getDataStorage().computeIfAbsent(new Factory<>(StrangerVisits::new, StrangerVisits::load, null), NAME);
     }
 
     public static StrangerVisits load(CompoundTag tag, HolderLookup.Provider registries) {

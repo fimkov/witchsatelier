@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.windowway.PortalFrame;
+import com.fimkov.witchsatelier.platform.Platform;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -31,8 +32,7 @@ final class FarLights {
 
     private static boolean on() {
         if (on == null) {
-            var mods = net.neoforged.fml.ModList.get();
-            on = mods != null && MODS.stream().anyMatch(mods::isLoaded);
+            on = MODS.stream().anyMatch(Platform.INSTANCE::loaded);
         }
         return on;
     }

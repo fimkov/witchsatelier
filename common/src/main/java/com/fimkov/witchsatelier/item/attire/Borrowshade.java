@@ -4,6 +4,13 @@ import com.fimkov.witchsatelier.item.artifact.Awakening;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.AttackEntityEvent;
+import com.fimkov.witchsatelier.platform.event.LivingDamageEvent;
+import com.fimkov.witchsatelier.platform.event.LivingDeathEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -23,13 +30,6 @@ import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -95,22 +95,22 @@ public final class Borrowshade {
         clientSink.accept(p);
     }
 
-    public static void register(IEventBus bus) {
-        bus.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> { VEILS.remove(e.getEntity().getUUID()); STILLS.remove(e.getEntity().getUUID()); });
-        bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> { if (e.getEntity() instanceof ServerPlayer p) drop(p, 0); });
-        bus.addListener((PlayerEvent.PlayerRespawnEvent e) -> { if (e.getEntity() instanceof ServerPlayer p) drop(p, 0); });
-        bus.addListener((LivingDeathEvent e) -> { if (e.getEntity() instanceof ServerPlayer p) drop(p, 0); });
-        bus.addListener((LivingDamageEvent.Post e) -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
-        bus.addListener((AttackEntityEvent e) -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
-        bus.addListener((PlayerInteractEvent.RightClickItem e) -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
-        bus.addListener((PlayerInteractEvent.RightClickBlock e) -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
-        bus.addListener((PlayerInteractEvent.EntityInteract e) -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
-        bus.addListener((PlayerEvent.StartTracking e) -> {
+    public static void register() {
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, e -> { VEILS.remove(e.getEntity().getUUID()); STILLS.remove(e.getEntity().getUUID()); });
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) drop(p, 0); });
+        Events.on(PlayerEvent.PlayerRespawnEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) drop(p, 0); });
+        Events.on(LivingDeathEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) drop(p, 0); });
+        Events.on(LivingDamageEvent.Post.class, e -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
+        Events.on(AttackEntityEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
+        Events.on(PlayerInteractEvent.RightClickItem.class, e -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
+        Events.on(PlayerInteractEvent.RightClickBlock.class, e -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
+        Events.on(PlayerInteractEvent.EntityInteract.class, e -> { if (e.getEntity() instanceof ServerPlayer p) disturb(p); });
+        Events.on(PlayerEvent.StartTracking.class, e -> {
             if (!(e.getTarget() instanceof ServerPlayer worn) || !(e.getEntity() instanceof ServerPlayer watcher)) return;
             Veil v = VEILS.get(worn.getUUID());
             if (v != null) Net.toPlayer(watcher, new Look(worn.getId(), v.kind(), v.look()));
         });
-        bus.addListener((PlayerTickEvent.Post e) -> {
+        Events.on(PlayerTickEvent.Post.class, e -> {
             if (!VEILS.isEmpty() && e.getEntity() instanceof ServerPlayer p && VEILS.containsKey(p.getUUID()) && cloak(p) == null) drop(p, 0);
         });
     }

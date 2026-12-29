@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.windowway;
 
+import com.fimkov.witchsatelier.platform.event.PlayLevelSoundEvent;
 import net.minecraft.core.Holder;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
@@ -7,7 +8,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 
 /**
  * Sounds carry through open windows. A sound made in front of a far window is heard at the near one too, coming out

@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.entity;
 
+import com.fimkov.witchsatelier.platform.event.CancellableEvent;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
@@ -10,6 +11,15 @@ import com.fimkov.witchsatelier.network.RecruitPayloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.fimkov.witchsatelier.spell.ActiveSpell;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.AttackEntityEvent;
+import com.fimkov.witchsatelier.platform.event.LivingDamageEvent;
+import com.fimkov.witchsatelier.platform.event.LivingIncomingDamageEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
+import com.fimkov.witchsatelier.platform.event.ServerStoppedEvent;
+import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
@@ -31,12 +41,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -453,23 +457,23 @@ public final class Recruitment {
     }
 
     private static void onInteract(PlayerInteractEvent e) {
-        if (!SESSIONS.isEmpty() && held(e.getEntity()) && e instanceof net.neoforged.bus.api.ICancellableEvent c) c.setCanceled(true);
+        if (!SESSIONS.isEmpty() && held(e.getEntity()) && e instanceof CancellableEvent c) c.setCanceled(true);
     }
 
     /** Hooks the asking into the game's events. */
-    public static void listen(net.neoforged.bus.api.IEventBus bus) {
-        bus.addListener(Recruitment::onTick);
-        bus.addListener(net.neoforged.bus.api.EventPriority.LOW, Recruitment::onDamage);
-        bus.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, Recruitment::onIncomingDamage);
-        bus.addListener(Recruitment::onAttack);
-        bus.addListener((PlayerInteractEvent.RightClickItem e) -> onInteract(e));
-        bus.addListener((PlayerInteractEvent.RightClickBlock e) -> onInteract(e));
-        bus.addListener((PlayerInteractEvent.LeftClickBlock e) -> onInteract(e));
-        bus.addListener((PlayerInteractEvent.EntityInteract e) -> onInteract(e));
-        bus.addListener((PlayerInteractEvent.EntityInteractSpecific e) -> onInteract(e));
-        bus.addListener(Recruitment::onLogout);
-        bus.addListener(Recruitment::onChangeDimension);
-        bus.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> clear());
+    public static void listen() {
+        Events.on(ServerTickEvent.Post.class, Recruitment::onTick);
+        Events.on(EventPriority.LOW, LivingDamageEvent.Pre.class, Recruitment::onDamage);
+        Events.on(EventPriority.HIGHEST, LivingIncomingDamageEvent.class, Recruitment::onIncomingDamage);
+        Events.on(AttackEntityEvent.class, Recruitment::onAttack);
+        Events.on(PlayerInteractEvent.RightClickItem.class, e -> onInteract(e));
+        Events.on(PlayerInteractEvent.RightClickBlock.class, e -> onInteract(e));
+        Events.on(PlayerInteractEvent.LeftClickBlock.class, e -> onInteract(e));
+        Events.on(PlayerInteractEvent.EntityInteract.class, e -> onInteract(e));
+        Events.on(PlayerInteractEvent.EntityInteractSpecific.class, e -> onInteract(e));
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, Recruitment::onLogout);
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, Recruitment::onChangeDimension);
+        Events.on(ServerStoppedEvent.class, e -> clear());
     }
 
     /** She leaves the game: the scene is over, the Brimhat let go. */

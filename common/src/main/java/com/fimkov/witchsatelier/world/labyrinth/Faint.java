@@ -2,17 +2,17 @@ package com.fimkov.witchsatelier.world.labyrinth;
 
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.AttackEntityEvent;
+import com.fimkov.witchsatelier.platform.event.LivingChangeTargetEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
+import com.fimkov.witchsatelier.platform.event.ServerStoppedEvent;
+import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
-import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -44,21 +44,21 @@ public final class Faint {
 
     private static final Map<UUID, Lying> LYING = new HashMap<>();
 
-    public static void register(IEventBus bus) {
-        bus.addListener(Faint::tick);
-        bus.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> LYING.remove(e.getEntity().getUUID()));
-        bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> { if (!e.getEntity().level().isClientSide) awake(e.getEntity()); });
-        bus.addListener((ServerStoppedEvent e) -> LYING.clear());
-        bus.addListener((PlayerInteractEvent.EntityInteract e) -> { if (!e.getLevel().isClientSide && e.getTarget() instanceof Player p) touched(p, e.getEntity()); });
-        bus.addListener((AttackEntityEvent e) -> {
+    public static void register() {
+        Events.on(ServerTickEvent.Post.class, Faint::tick);
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, e -> LYING.remove(e.getEntity().getUUID()));
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, e -> { if (!e.getEntity().level().isClientSide) awake(e.getEntity()); });
+        Events.on(ServerStoppedEvent.class, e -> LYING.clear());
+        Events.on(PlayerInteractEvent.EntityInteract.class, e -> { if (!e.getLevel().isClientSide && e.getTarget() instanceof Player p) touched(p, e.getEntity()); });
+        Events.on(AttackEntityEvent.class, e -> {
             if (e.getEntity().level().isClientSide) return;
             if (held(e.getEntity())) e.setCanceled(true);
             else if (e.getTarget() instanceof Player p && held(p)) { touched(p, e.getEntity()); e.setCanceled(true); }
         });
-        bus.addListener((PlayerInteractEvent.RightClickBlock e) -> { if (held(e.getEntity())) e.setCanceled(true); });
-        bus.addListener((PlayerInteractEvent.RightClickItem e) -> { if (held(e.getEntity())) e.setCanceled(true); });
-        bus.addListener((PlayerInteractEvent.LeftClickBlock e) -> { if (held(e.getEntity())) e.setCanceled(true); });
-        bus.addListener((LivingChangeTargetEvent e) -> { if (e.getNewAboutToBeSetTarget() instanceof Player p && safe(p)) e.setCanceled(true); });
+        Events.on(PlayerInteractEvent.RightClickBlock.class, e -> { if (held(e.getEntity())) e.setCanceled(true); });
+        Events.on(PlayerInteractEvent.RightClickItem.class, e -> { if (held(e.getEntity())) e.setCanceled(true); });
+        Events.on(PlayerInteractEvent.LeftClickBlock.class, e -> { if (held(e.getEntity())) e.setCanceled(true); });
+        Events.on(LivingChangeTargetEvent.class, e -> { if (e.getNewAboutToBeSetTarget() instanceof Player p && safe(p)) e.setCanceled(true); });
     }
 
     /** She lies there from now on. {@code several} when others were with her, who will come and look for her. */

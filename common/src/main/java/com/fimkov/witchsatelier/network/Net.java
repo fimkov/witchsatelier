@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.network;
 
+import com.fimkov.witchsatelier.platform.Platform;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -8,8 +9,22 @@ import net.minecraft.world.phys.Vec3;
 public final class Net {
     private Net() {}
 
+    /** How packets go out. */
+    public interface Link {
+        void toServer(CustomPacketPayload payload);
+
+        /** Nothing is sent to a client that does not know the packet. */
+        void toPlayer(ServerPlayer player, CustomPacketPayload payload);
+    }
+
+    private static final Link LINK = Platform.load(Link.class);
+
+    public static void toServer(CustomPacketPayload payload) {
+        LINK.toServer(payload);
+    }
+
     public static void toPlayer(ServerPlayer player, CustomPacketPayload payload) {
-        if (player.connection != null && player.connection.hasChannel(payload)) player.connection.send(payload);
+        if (player.connection != null) LINK.toPlayer(player, payload);
     }
 
     public static void toNear(ServerLevel level, Vec3 at, double range, CustomPacketPayload payload) {

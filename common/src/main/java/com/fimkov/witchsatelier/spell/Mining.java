@@ -9,6 +9,11 @@ import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.spell.SpellProgram.Form;
 import com.fimkov.witchsatelier.util.TimedBlocks;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.BlockDropsEvent;
+import com.fimkov.witchsatelier.platform.event.LevelEvent;
+import com.fimkov.witchsatelier.platform.event.LevelTickEvent;
+import com.fimkov.witchsatelier.platform.Platform;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -33,11 +38,6 @@ import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.level.BlockDropsEvent;
-import net.neoforged.neoforge.event.level.LevelEvent;
-import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -163,10 +163,10 @@ public final class Mining {
 
     private static final Map<ResourceKey<Level>, List<Job>> JOBS = new HashMap<>();
 
-    public static void register(IEventBus bus) {
-        bus.addListener((LevelTickEvent.Post e) -> { if (e.getLevel() instanceof ServerLevel level) tick(level); });
-        bus.addListener((LevelEvent.Unload e) -> { if (e.getLevel() instanceof ServerLevel level) JOBS.remove(level.dimension()); });
-        com.fimkov.witchsatelier.glyph.page.ToolGlyphs.register(bus);
+    public static void register() {
+        Events.on(LevelTickEvent.Post.class, e -> { if (e.getLevel() instanceof ServerLevel level) tick(level); });
+        Events.on(LevelEvent.Unload.class, e -> { if (e.getLevel() instanceof ServerLevel level) JOBS.remove(level.dimension()); });
+        com.fimkov.witchsatelier.glyph.page.ToolGlyphs.register();
     }
 
     /** Whether any earthwork is still at work in this level (for tests). */
@@ -232,7 +232,7 @@ public final class Mining {
     }
 
     /**
-     * The block's drops as a plain tool takes them, through NeoForge's BlockDropsEvent so loot changes of other mods
+     * The block's drops as a plain tool takes them, through the loader's own drop event so loot changes of other mods
      * apply; with a Collection sign they come out at the witch's feet, else where the block was.
      */
     private static void drop(ServerLevel level, BlockPos pos, BlockState s, Entity by, ItemStack tool, boolean gather) {
@@ -247,8 +247,7 @@ public final class Mining {
             if (gather) ie.setNoPickUpDelay();
             items.add(ie);
         }
-        BlockDropsEvent e = new BlockDropsEvent(level, pos, s, null, items, by, tool);
-        NeoForge.EVENT_BUS.post(e);
+        BlockDropsEvent e = Platform.INSTANCE.drops(level, pos, s, items, by, tool);
         if (e.isCanceled()) return;
         for (ItemEntity ie : e.getDrops()) level.addFreshEntity(ie);
         s.spawnAfterBreak(level, pos, tool, false);

@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.item.artifact.LightTracerBangleItem;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -16,7 +17,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 
 /**
  * A Light Tracer Bangle is worn, not held: in first person the hand carrying it is drawn bare with the bangle round its

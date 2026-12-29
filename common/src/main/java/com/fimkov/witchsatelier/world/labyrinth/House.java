@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.world.labyrinth;
 
+
 /** One house of the city: a flat-roofed box. */
 final class House {
     static final int LOW = 0, BAR = 1, COMMON = 2, SLIM = 3, BLOCK = 4, TOWER = 5;

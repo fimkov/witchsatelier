@@ -1,11 +1,11 @@
 package com.fimkov.witchsatelier.network;
 
 import com.fimkov.witchsatelier.entity.Recruitment;
+import com.fimkov.witchsatelier.platform.Channel;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.util.function.Consumer;
 
@@ -37,7 +37,7 @@ public final class RecruitPayloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    static void register(PayloadRegistrar r) {
+    static void register(Channel r) {
         r.playToClient(Stage.TYPE, Stage.CODEC, (p, ctx) -> { if (client != null) client.accept(p); });
         r.playToServer(Answer.TYPE, Answer.CODEC, (p, ctx) -> { if (ctx.player() instanceof ServerPlayer sp) Recruitment.answer(sp, p.yes()); });
     }

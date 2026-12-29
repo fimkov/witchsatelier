@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.network;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.fimkov.witchsatelier.world.labyrinth.Mists;
+import com.fimkov.witchsatelier.platform.Channel;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -11,7 +12,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -225,7 +225,7 @@ public final class LabyrinthPayloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    static void register(PayloadRegistrar r) {
+    static void register(Channel r) {
         r.playToClient(Fall.TYPE, Fall.CODEC, (p, ctx) -> fall.accept(p));
         r.playToClient(Moment.TYPE, Moment.CODEC, (p, ctx) -> moment.accept(p.age()));
         r.playToClient(Over.TYPE, Over.CODEC, (p, ctx) -> over.run());

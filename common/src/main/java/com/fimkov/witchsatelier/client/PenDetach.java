@@ -3,14 +3,14 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.SetupEvent;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -35,12 +35,12 @@ public final class PenDetach {
 
     private static final Map<LivingEntity, Track> TRACK = new WeakHashMap<>();
 
-    public static void init(IEventBus modBus) {
-        modBus.addListener((FMLClientSetupEvent e) -> e.enqueueWork(() -> ItemProperties.register(ModItems.INK_PEN.get(),
+    public static void init() {
+        Events.on(SetupEvent.Client.class, e -> e.enqueueWork(() -> ItemProperties.register(ModItems.INK_PEN.get(),
                 ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "ink_attached"),
                 (stack, level, entity, seed) -> InkPenItem.inkAttached(stack) && (entity == null || since(entity, 0) < 0) ? 1 : 0)));
         // a pen made at the pen-maker's table: its model hands over to the pen's own renderer (see PenGeometry)
-        modBus.addListener((FMLClientSetupEvent e) -> e.enqueueWork(() -> ItemProperties.register(ModItems.INK_PEN.get(),
+        Events.on(SetupEvent.Client.class, e -> e.enqueueWork(() -> ItemProperties.register(ModItems.INK_PEN.get(),
                 ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "custom"),
                 (stack, level, entity, seed) -> stack.has(com.fimkov.witchsatelier.registry.ModComponents.PEN_LOOK.get()) ? 1 : 0)));
     }

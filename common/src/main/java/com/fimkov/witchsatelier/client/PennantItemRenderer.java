@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.client.model.HatSway;
+import com.fimkov.witchsatelier.platform.event.RenderLivingEvent;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -27,7 +28,6 @@ import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -59,11 +59,11 @@ public final class PennantItemRenderer extends BlockEntityWithoutLevelRenderer {
     /** The living thing whose render is under way (its held items are drawn within it), or null. */
     private static LivingEntity holder;
 
-    public static void onPre(RenderLivingEvent.Pre<?, ?> e) {
+    public static void onPre(RenderLivingEvent.Pre e) {
         holder = e.getEntity();
     }
 
-    public static void onPost(RenderLivingEvent.Post<?, ?> e) {
+    public static void onPost(RenderLivingEvent.Post e) {
         if (holder == e.getEntity()) holder = null;
     }
 

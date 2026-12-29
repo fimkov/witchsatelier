@@ -17,6 +17,7 @@ import com.fimkov.witchsatelier.spell.ActiveSpell;
 import com.fimkov.witchsatelier.spell.GlyphFrame;
 import com.fimkov.witchsatelier.spell.SpellCompiler;
 import com.fimkov.witchsatelier.spell.SpellProgram;
+import com.fimkov.witchsatelier.platform.event.LivingDamageEvent;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
@@ -34,7 +35,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -222,7 +222,7 @@ public final class Forgetting {
         if (depth >= NESTED) return n;
         ItemContainerContents box = stack.get(DataComponents.CONTAINER);
         if (box != null && box != ItemContainerContents.EMPTY) {
-            NonNullList<ItemStack> items = NonNullList.withSize(Math.max(1, box.getSlots()), ItemStack.EMPTY);
+            NonNullList<ItemStack> items = NonNullList.withSize(Math.max(1, (int) box.stream().count()), ItemStack.EMPTY);
             box.copyInto(items);
             int inside = 0;
             for (ItemStack s : items) inside += rubOutForbidden(s, depth + 1);

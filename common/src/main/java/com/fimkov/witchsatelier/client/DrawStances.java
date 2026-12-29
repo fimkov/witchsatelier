@@ -788,7 +788,7 @@ public final class DrawStances {
             PoseStack held = inHand(m, arm, model16);
             boolean left = arm == HumanoidArm.LEFT;
             ItemDisplayContext ctx = left ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
-            BakedModel hm = net.neoforged.neoforge.client.ClientHooks.handleCameraTransforms(held,
+            BakedModel hm = ClientPlatform.INSTANCE.transform(held,
                     ir.getModel(s.item, p.level(), p, p.getId() + ctx.ordinal()), ctx, left);
             PoseStack laid = new PoseStack();
             Vector3f[] pl = placed(s);
@@ -797,7 +797,7 @@ public final class DrawStances {
             laid.mulPose(new Quaternionf().setFromNormalized(new org.joml.Matrix3f(x, y, z)));
             float k = s.place == Place.WALL ? 0.5f : 0.55f;
             laid.scale(k, k, k);
-            BakedModel lm = net.neoforged.neoforge.client.ClientHooks.handleCameraTransforms(laid,
+            BakedModel lm = ClientPlatform.INSTANCE.transform(laid,
                     ir.getModel(s.item, p.level(), p, p.getId()), ItemDisplayContext.FIXED, false);
             float e = Mth.clamp(s.placeNow, 0, 1);
             drawBlended(ps, buf, light, s.item, held.last().pose(), laid.last().pose(), e, e < 0.5f ? hm : lm);
@@ -807,7 +807,7 @@ public final class DrawStances {
             PoseStack held = inHand(m, s.penArm, model16);
             boolean left = s.penArm == HumanoidArm.LEFT;
             ItemDisplayContext ctx = left ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
-            BakedModel hm = net.neoforged.neoforge.client.ClientHooks.handleCameraTransforms(held,
+            BakedModel hm = ClientPlatform.INSTANCE.transform(held,
                     ir.getModel(s.pen, p.level(), p, p.getId() + ctx.ordinal()), ctx, left);
             float w = s.penAt == null ? 0 : Mth.clamp(s.handW[0].x, 0, 1);
             Matrix4f nibM = held.last().pose();

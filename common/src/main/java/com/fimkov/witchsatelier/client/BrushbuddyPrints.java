@@ -3,6 +3,9 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.config.ClientConfig;
 import com.fimkov.witchsatelier.entity.BrushbuddyEntity;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.LevelEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -15,7 +18,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayDeque;
 
@@ -33,10 +35,10 @@ final class BrushbuddyPrints {
 
     private BrushbuddyPrints() {}
 
-    static void init(net.neoforged.bus.api.IEventBus game) {
+    static void init() {
         BrushbuddyEntity.clientPrints = BrushbuddyPrints::walk;
-        game.addListener(BrushbuddyPrints::render);
-        game.addListener((net.neoforged.neoforge.event.level.LevelEvent.Unload e) -> { if (e.getLevel().isClientSide()) PRINTS.clear(); });
+        Events.on(RenderLevelStageEvent.class, BrushbuddyPrints::render);
+        Events.on(LevelEvent.Unload.class, e -> { if (e.getLevel().isClientSide()) PRINTS.clear(); });
     }
 
     private static void walk(BrushbuddyEntity q) {

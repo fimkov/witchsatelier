@@ -4,6 +4,18 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.world.labyrinth.Faint;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.GuiLayers;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
+import com.fimkov.witchsatelier.platform.event.MovementInputUpdateEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterGuiLayersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderGuiLayerEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
+import com.fimkov.witchsatelier.platform.event.RenderNameTagEvent;
+import com.fimkov.witchsatelier.platform.event.RenderPlayerEvent;
+import com.fimkov.witchsatelier.platform.event.ViewportEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.DeltaTracker;
@@ -17,18 +29,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.neoforge.client.event.RenderNameTagEvent;
-import net.neoforged.neoforge.client.event.RenderPlayerEvent;
-import net.neoforged.neoforge.client.event.ViewportEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -51,7 +51,7 @@ public final class FaintClient {
     private static final Map<UUID, Lying> LYING = new HashMap<>();
     private static Player turned;
 
-    static void init(IEventBus modBus, IEventBus game) {
+    static void init() {
         LabyrinthPayloads.lies = p -> {
             if (p.age() < 0) {
                 LYING.remove(p.who());
@@ -63,7 +63,7 @@ public final class FaintClient {
             if (l.woke < 0 || p.woke() < 0 || Math.abs(l.woke - p.woke()) > 6) l.woke = p.woke();
             l.silent = 0;
         };
-        game.addListener((ClientTickEvent.Pre e) -> {
+        Events.on(ClientTickEvent.Pre.class, e -> {
             if (LYING.isEmpty() || Minecraft.getInstance().isPaused()) return;
             LYING.entrySet().removeIf(e2 -> {
                 Lying l = e2.getValue();
@@ -72,8 +72,8 @@ public final class FaintClient {
                 return l.woke > Faint.RISE || ++l.silent > 60;
             });
         });
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> LYING.clear());
-        game.addListener((RenderPlayerEvent.Pre e) -> {
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> LYING.clear());
+        Events.on(RenderPlayerEvent.Pre.class, e -> {
             float[] k = stands(e.getEntity(), e.getPartialTick());
             if (k == null) return;
             PoseStack ps = e.getPoseStack();
@@ -87,7 +87,7 @@ public final class FaintClient {
             turned = e.getEntity();
         });
         // the last that is drawn of her is her name: that does not lie down with her, but hangs over her, lower than over one who stands
-        game.addListener((RenderNameTagEvent e) -> {
+        Events.on(RenderNameTagEvent.class, e -> {
             if (turned != e.getEntity()) return;
             float[] k = stands(turned, e.getPartialTick());
             if (k == null) return;
@@ -99,35 +99,35 @@ public final class FaintClient {
             ps.mulPose(Axis.YP.rotationDegrees(yaw));
             ps.translate(0, -k[1] - 1.1f * Math.abs(Mth.sin(k[0])), 0);
         });
-        game.addListener((RenderPlayerEvent.Post e) -> {
+        Events.on(RenderPlayerEvent.Post.class, e -> {
             if (turned != e.getEntity()) return;
             e.getPoseStack().popPose();
             turned = null;
         });
-        game.addListener((RenderHandEvent e) -> { if (mine() != null) e.setCanceled(true); });
-        game.addListener((MovementInputUpdateEvent e) -> {
+        Events.on(RenderHandEvent.class, e -> { if (mine() != null) e.setCanceled(true); });
+        Events.on(MovementInputUpdateEvent.class, e -> {
             if (mine() == null) return;
             var in = e.getInput();
             in.forwardImpulse = in.leftImpulse = 0;
             in.up = in.down = in.left = in.right = in.jumping = in.shiftKeyDown = false;
         });
-        game.addListener((InputEvent.InteractionKeyMappingTriggered e) -> {
+        Events.on(InputEvent.InteractionKeyMappingTriggered.class, e -> {
             if (mine() == null) return;
             e.setCanceled(true);
             e.setSwingHand(false);
         });
-        game.addListener((ViewportEvent.ComputeCameraAngles e) -> {
+        Events.on(ViewportEvent.ComputeCameraAngles.class, e -> {
             Lying l = mine();
             if (l == null || !Minecraft.getInstance().options.getCameraType().isFirstPerson()) return;
             float w = l.woke < 0 ? 0 : l.woke + (float) e.getPartialTick(), k = 1 - up(w, 40, Faint.RISE - 6);
             e.setPitch(Mth.lerp(k, e.getPitch(), -74 + 26 * up(w, 26, 56)));
             e.setRoll(e.getRoll() + 9 * (1 - up(w, 22, 62)) + 3.5f * Mth.sin(up(w, 50, 92) * Mth.PI));
         });
-        game.addListener((RenderGuiLayerEvent.Pre e) -> {
+        Events.on(RenderGuiLayerEvent.Pre.class, e -> {
             Lying l = mine();
-            if (l != null && l.woke < Faint.RISE - 12 && !e.getName().equals(ME) && !e.getName().equals(VanillaGuiLayers.CHAT)) e.setCanceled(true);
+            if (l != null && l.woke < Faint.RISE - 12 && !e.getName().equals(ME) && !e.getName().equals(GuiLayers.CHAT)) e.setCanceled(true);
         });
-        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(ME, FaintClient::lids));
+        Events.on(RegisterGuiLayersEvent.class, e -> e.registerAboveAll(ME, FaintClient::lids));
     }
 
     private static final float HIP = 0.70f;

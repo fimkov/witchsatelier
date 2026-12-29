@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -172,7 +173,7 @@ final class FarAtmosphere {
     }
 
     /** Loaded with the game's own shaders: compiled by hand mid-frame, a program of ours crashed AMD's driver. */
-    static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+    static void register(RegisterShadersEvent e) {
         Program.register(e);
     }
 
@@ -181,7 +182,7 @@ final class FarAtmosphere {
         private static RawShader shader;
         private static int vao, vbo;
 
-        static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent e) {
+        static void register(RegisterShadersEvent e) {
             shader = RawShader.load(e.getResourceProvider(), shader, "windowway_atmosphere", "Position");
         }
 

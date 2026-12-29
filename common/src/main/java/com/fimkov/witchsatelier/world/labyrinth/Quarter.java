@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.world.labyrinth;
 
+
 /**
  * The nine quarters of a labyrinth city. Each has its terrace, its stone and its own measure of houses, so that somebody who
  * looks about knows which one they are in. Roofs are always paler than the walls under them: that is what the city looks like.

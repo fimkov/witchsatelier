@@ -5,6 +5,7 @@ import com.fimkov.witchsatelier.block.PenMaking;
 import com.fimkov.witchsatelier.item.PenLook;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.network.Net;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -23,7 +24,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -174,7 +174,7 @@ public final class PenBenchScreen extends Screen {
 
     private void send() {
         if (!dirty || wood.isEmpty()) return;
-        PacketDistributor.sendToServer(new Payloads.PenWhittle(pos, bytes()));
+        Net.toServer(new Payloads.PenWhittle(pos, bytes()));
         dirty = false;
         lastSent = Util.getMillis();
     }
@@ -1030,7 +1030,7 @@ public final class PenBenchScreen extends Screen {
             }
             pop[slot] = 0;
             partsUntil = Util.getMillis() + 600;
-            PacketDistributor.sendToServer(new Payloads.PenPart(pos, slot, id, slot == 1 ? snapAt : 0));
+            Net.toServer(new Payloads.PenPart(pos, slot, id, slot == 1 ? snapAt : 0));
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.CHAIN_PLACE, 1.7f, 0.5f));
             selected = slot;
         } else {
@@ -1041,7 +1041,7 @@ public final class PenBenchScreen extends Screen {
                     default -> end = "plain";
                 }
                 partsUntil = Util.getMillis() + 600;
-                PacketDistributor.sendToServer(new Payloads.PenPart(pos, slot, "", 0));
+                Net.toServer(new Payloads.PenPart(pos, slot, "", 0));
                 selected = -1;
             }
             flyHome(slot, id, mx, my);
@@ -1069,7 +1069,7 @@ public final class PenBenchScreen extends Screen {
             default -> end = "plain";
         }
         partsUntil = Util.getMillis() + 600;
-        PacketDistributor.sendToServer(new Payloads.PenPart(pos, slot, "", 0));
+        Net.toServer(new Payloads.PenPart(pos, slot, "", 0));
         flyHome(slot, id, at[0], at[1]);
         selected = -1;
     }
@@ -1106,7 +1106,7 @@ public final class PenBenchScreen extends Screen {
             float e = ease((finishing - 0.7f) / 2.1f);
             new Quaternionf().rotateX(0.25f * (float) Math.sin(e * Math.PI)).mul(hero).rotateY(e * (float) Math.PI * 2, turn);
         }
-        if (was < 2.8f && finishing >= 2.8f) PacketDistributor.sendToServer(new Payloads.PenAssemble(pos));
+        if (was < 2.8f && finishing >= 2.8f) Net.toServer(new Payloads.PenAssemble(pos));
         if (finishing >= 3.3f) onClose();
     }
 
@@ -1151,7 +1151,7 @@ public final class PenBenchScreen extends Screen {
                 // a second click on the same dye takes it off again
                 dye = p.id().equals(dye) ? "" : p.id();
                 partsUntil = Util.getMillis() + 600;
-                PacketDistributor.sendToServer(new Payloads.PenPart(pos, 3, dye, 0));
+                Net.toServer(new Payloads.PenPart(pos, 3, dye, 0));
                 Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.DYE_USE, 1.2f, 0.5f));
             }
             return true;
@@ -1205,7 +1205,7 @@ public final class PenBenchScreen extends Screen {
 
     /** Asks for a fresh blank of that wood, turned or a branch as chosen. */
     private void blankOf(String id) {
-        PacketDistributor.sendToServer(new Payloads.PenBlank(pos, (wantBranch ? PenMaking.BRANCH : "") + id));
+        Net.toServer(new Payloads.PenBlank(pos, (wantBranch ? PenMaking.BRANCH : "") + id));
     }
 
     /** Snaps a twig off the branch: a crisp crack, bits of bark and leaf, and it is gone. */
@@ -1214,7 +1214,7 @@ public final class PenBenchScreen extends Screen {
         float[] b = PenGeometry.twigBounds(look, k);
         twigs &= ~(1 << k);
         twigsUntil = Util.getMillis() + 800;
-        PacketDistributor.sendToServer(new Payloads.PenPart(pos, 4, "", k));
+        Net.toServer(new Payloads.PenPart(pos, 4, "", k));
         var sm = Minecraft.getInstance().getSoundManager();
         sm.play(SimpleSoundInstance.forUI(SoundEvents.BAMBOO_BREAK, 1.6f + rnd.nextFloat() * 0.2f, 0.6f));
         sm.play(SimpleSoundInstance.forUI(SoundEvents.AZALEA_LEAVES_BREAK, 1.4f, 0.35f));

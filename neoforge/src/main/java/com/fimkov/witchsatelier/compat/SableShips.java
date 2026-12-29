@@ -11,8 +11,7 @@ import org.joml.Vector3d;
 
 import java.util.function.UnaryOperator;
 
-final class SableShips {
-    private SableShips() {}
+public final class SableShips implements Ships.Frames {
 
     private static Pose3dc pose(Level level, BlockPos pos, float partialTick) {
         SubLevelAccess sub = SableCompanion.INSTANCE.getContaining(level, pos);
@@ -21,12 +20,14 @@ final class SableShips {
         return level.isClientSide && sub instanceof ClientSubLevelAccess c ? c.renderPose(partialTick) : sub.logicalPose();
     }
 
-    static UnaryOperator<Vec3> toWorld(Level level, BlockPos pos, float partialTick) {
+    @Override
+    public UnaryOperator<Vec3> toWorld(Level level, BlockPos pos, float partialTick) {
         Pose3dc p = pose(level, pos, partialTick);
         return p == null ? null : p::transformPosition;
     }
 
-    static UnaryOperator<Vec3> toWorldDirection(Level level, BlockPos pos, float partialTick) {
+    @Override
+    public UnaryOperator<Vec3> toWorldDirection(Level level, BlockPos pos, float partialTick) {
         Pose3dc p = pose(level, pos, partialTick);
         if (p == null) return null;
         return v -> {
@@ -35,7 +36,8 @@ final class SableShips {
         };
     }
 
-    static UnaryOperator<Vec3> toPlot(Level level, BlockPos pos, float partialTick, boolean direction) {
+    @Override
+    public UnaryOperator<Vec3> toPlot(Level level, BlockPos pos, float partialTick, boolean direction) {
         Pose3dc p = pose(level, pos, partialTick);
         if (p == null) return null;
         if (!direction) return p::transformPositionInverse;

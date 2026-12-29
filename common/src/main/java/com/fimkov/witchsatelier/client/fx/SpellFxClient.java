@@ -9,6 +9,10 @@ import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.spell.SpellProgram.Form;
 import com.fimkov.witchsatelier.spell.SpellProgram;
+import com.fimkov.witchsatelier.platform.Platform;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -28,8 +32,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RegisterShadersEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -184,7 +186,7 @@ public final class SpellFxClient {
      * The moving parts of lasting spells, each tick: a Light lantern's rare sparkle (both styles), and in the Drawn
      * style a water jet's curling spiral lines running along it and the curls of its splash where it ends.
      */
-    public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e) {
+    public static void onClientTick(ClientTickEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || FX.isEmpty() || mc.isPaused()) return;
         boolean drawn = DrawnFx.drawn();
@@ -960,9 +962,7 @@ public final class SpellFxClient {
 
     public static void registerShaders(RegisterShadersEvent e) {
         try {
-            e.registerShader(new ShaderInstance(e.getResourceProvider(),
-                    ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "cloud_glass"),
-                    DefaultVertexFormat.POSITION_TEX_COLOR), s -> glassShader = s);
+            e.registerShader(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "cloud_glass"), DefaultVertexFormat.POSITION_TEX_COLOR, s -> glassShader = s);
         } catch (IOException ex) {
             throw new RuntimeException(ex);
         }

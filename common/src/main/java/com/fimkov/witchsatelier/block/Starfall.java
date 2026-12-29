@@ -6,6 +6,8 @@ import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.registry.ModBlocks;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.event.ItemTossEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -23,7 +25,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -136,7 +137,7 @@ public final class Starfall {
     }
 
     /** A lent pen thrown away is gone: it does not lie about for another to carry out. */
-    public static void onToss(net.neoforged.neoforge.event.entity.item.ItemTossEvent e) {
+    public static void onToss(ItemTossEvent e) {
         if (lent(e.getEntity().getItem())) e.setCanceled(true);
     }
 

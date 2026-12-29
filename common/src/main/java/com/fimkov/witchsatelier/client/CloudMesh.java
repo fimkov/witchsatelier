@@ -1,13 +1,13 @@
 package com.fimkov.witchsatelier.client;
 
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Matrix4f;
 
 import java.util.IdentityHashMap;
@@ -34,7 +34,7 @@ final class CloudMesh {
     static void init() {
         if (listening) return;
         listening = true;
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
+        Events.on(ClientTickEvent.Post.class, e -> {
             if (++now % 40 == 0) KEPT.values().removeIf(m -> {
                 if (now - m.used < KEEP) return false;
                 m.buffer.close();

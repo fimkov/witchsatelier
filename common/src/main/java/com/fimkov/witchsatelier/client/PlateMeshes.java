@@ -5,11 +5,11 @@ import com.fimkov.witchsatelier.block.GlyphPlateBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages.Page;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages.PageStroke;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;

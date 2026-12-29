@@ -1,17 +1,17 @@
 package com.fimkov.witchsatelier.client.model;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.platform.ItemLook;
+import com.fimkov.witchsatelier.platform.event.EntityRenderersEvent;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.util.Mth;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.minecraft.client.model.Model;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 
 /**
  * The Stranger's attire, Iguin as in the anime's first episode: a cloth cloak under a feather ruff moved by
@@ -35,8 +35,8 @@ public final class StrangerAttire {
         e.registerLayerDefinition(STALL, StrangerStallData::stall);
     }
 
-    public static IClientItemExtensions cloakExtension() {
-        return new IClientItemExtensions() {
+    public static ItemLook cloakExtension() {
+        return new ItemLook() {
             private HumanoidModel<?> cloak;
 
             @Override

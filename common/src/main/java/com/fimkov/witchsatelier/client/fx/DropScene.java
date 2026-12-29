@@ -10,6 +10,15 @@ import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.registry.ModSounds;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
+import com.fimkov.witchsatelier.platform.event.MovementInputUpdateEvent;
+import com.fimkov.witchsatelier.platform.event.PlaySoundEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterShadersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
+import com.fimkov.witchsatelier.platform.event.ScreenEvent;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -31,15 +40,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
-import net.neoforged.neoforge.client.event.RegisterShadersEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -78,30 +78,30 @@ public final class DropScene {
     /** For the harness: the scene alone, on a clock of its own. */
     private static float alone = -1;
 
-    static void init(IEventBus modBus, IEventBus game) {
-        modBus.addListener((RegisterShadersEvent e) -> DropStage.shaders(e));
-        game.addListener(DropScene::draw);
+    static void init() {
+        Events.on(RegisterShadersEvent.class, e -> DropStage.shaders(e));
+        Events.on(RenderLevelStageEvent.class, DropScene::draw);
         // she hears nothing of what still goes on out there, nor any other music
-        game.addListener(EventPriority.HIGHEST, (PlaySoundEvent e) -> {
+        Events.on(EventPriority.HIGHEST, PlaySoundEvent.class, e -> {
             if (directing() && e.getSound() != null && (!e.getSound().isRelative() || e.getSound().getSource() == SoundSource.MUSIC)) e.setSound(null);
         });
-        game.addListener((MovementInputUpdateEvent e) -> {
+        Events.on(MovementInputUpdateEvent.class, e -> {
             if (!running) return;
             var in = e.getInput();
             in.forwardImpulse = in.leftImpulse = 0;
             in.up = in.down = in.left = in.right = in.jumping = in.shiftKeyDown = false;
         });
-        game.addListener((InputEvent.InteractionKeyMappingTriggered e) -> {
+        Events.on(InputEvent.InteractionKeyMappingTriggered.class, e -> {
             if (!running) return;
             e.setCanceled(true);
             e.setSwingHand(false);
             // the server's clock may be behind hers and let it pass: a little later she can ask again
             if (!still || s() < asked + 1) return;
             asked = s();
-            PacketDistributor.sendToServer(new LabyrinthPayloads.Hurry());
+            Net.toServer(new LabyrinthPayloads.Hurry());
         });
         // she is senseless: nothing she carries is to be seen meanwhile, not even by looking into her own bags
-        game.addListener(EventPriority.LOWEST, (ScreenEvent.Opening e) -> {
+        Events.on(EventPriority.LOWEST, ScreenEvent.Opening.class, e -> {
             if (!running || !bags(e.getNewScreen())) return;
             e.setCanceled(true);
             Minecraft.getInstance().execute(DropScene::shutBags);

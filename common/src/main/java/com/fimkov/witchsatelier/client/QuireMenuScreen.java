@@ -6,6 +6,7 @@ import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
+import com.fimkov.witchsatelier.network.Net;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -18,7 +19,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -244,7 +244,7 @@ public class QuireMenuScreen extends Screen {
     private boolean choose() {
         List<Integer> shown = shown();
         if (hovered < 0 || hovered >= shown.size()) return false;
-        PacketDistributor.sendToServer(new Payloads.QuireCast(shown.get(hovered)));
+        Net.toServer(new Payloads.QuireCast(shown.get(hovered)));
         onClose();
         return true;
     }

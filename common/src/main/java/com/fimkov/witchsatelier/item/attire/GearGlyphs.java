@@ -21,6 +21,11 @@ import com.fimkov.witchsatelier.spell.GlyphFrame;
 import com.fimkov.witchsatelier.spell.SpellCompiler;
 import com.fimkov.witchsatelier.spell.SpellProgram;
 import com.fimkov.witchsatelier.spell.SpellProgram.Form;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.AttackEntityEvent;
+import com.fimkov.witchsatelier.platform.event.LivingIncomingDamageEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,11 +38,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -80,12 +80,12 @@ public final class GearGlyphs {
     /** Every this many ticks in the rain, a glyph not drawn in waterproof ink takes a step of wear. */
     public static final int RAIN_TICKS = 100;
 
-    public static void register(IEventBus bus) {
-        bus.addListener(GearGlyphs::onTick);
-        bus.addListener(GearGlyphs::onAttack);
-        bus.addListener(GearGlyphs::onHurt);
-        bus.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> forget(e.getEntity()));
-        bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> forget(e.getEntity()));
+    public static void register() {
+        Events.on(PlayerTickEvent.Post.class, GearGlyphs::onTick);
+        Events.on(AttackEntityEvent.class, GearGlyphs::onAttack);
+        Events.on(LivingIncomingDamageEvent.class, GearGlyphs::onHurt);
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, e -> forget(e.getEntity()));
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, e -> forget(e.getEntity()));
     }
 
     // ---- reading ------------------------------------------------------------------------------------------------

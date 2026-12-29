@@ -2,7 +2,8 @@ package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.registry.ModBlocks;
 import com.fimkov.witchsatelier.windowway.WindowwayGapBlock;
-import com.fimkov.witchsatelier.windowway.WindowwayGapBlockEntity;
+import com.fimkov.witchsatelier.platform.StandInBlockEntity;
+import com.fimkov.witchsatelier.platform.event.ModelEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockModelShaper;
@@ -13,8 +14,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.ChunkRenderTypeSet;
-import net.neoforged.neoforge.client.event.ModelEvent;
-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.common.util.TriState;
@@ -41,16 +40,8 @@ public final class GapModel extends BakedModelWrapper<BakedModel> {
         }
     }
 
-    /** Grass, leaves and the like opened by a window keep their biome's colour from behind. */
-    public static void colours(RegisterColorHandlersEvent.Block e) {
-        e.register((state, level, pos, tint) -> {
-            if (level == null || pos == null || !(level.getBlockEntity(pos) instanceof WindowwayGapBlockEntity be)) return -1;
-            return e.getBlockColors().getColor(be.original(), level, pos, tint);
-        }, ModBlocks.WINDOWWAY_GAP.get());
-    }
-
     private static @Nullable BlockState original(ModelData data) {
-        return data == null ? null : data.get(WindowwayGapBlockEntity.ORIGINAL);
+        return data == null ? null : data.get(StandInBlockEntity.ORIGINAL);
     }
 
     private static BakedModel modelOf(BlockState original) {

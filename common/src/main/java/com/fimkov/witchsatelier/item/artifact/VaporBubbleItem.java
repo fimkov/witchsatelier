@@ -1,6 +1,8 @@
 package com.fimkov.witchsatelier.item.artifact;
 
 import com.fimkov.witchsatelier.util.TimedBlocks;
+import com.fimkov.witchsatelier.platform.Platform;
+import net.minecraft.core.Direction;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -28,9 +30,6 @@ import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -291,10 +290,9 @@ public class VaporBubbleItem extends Item {
                     return;
                 }
             } else {
-                IFluidHandler tank = sl.getCapability(Capabilities.FluidHandler.BLOCK, into, hit.getDirection());
-                if (tank != null) {
+                int filled = fillTank(sl, into, hit.getDirection(), p, available(stack, MEASURE_MB));
+                if (filled >= 0) {
                     container = true;
-                    int filled = fillTank(sl, into, tank, p, available(stack, MEASURE_MB));
                     if (filled > 0) {
                         spend(stack, filled);
                         stack.hurtAndBreak(1, p, slot);
@@ -357,11 +355,10 @@ public class VaporBubbleItem extends Item {
         return true;
     }
 
-    /** Any block that takes fluid on the side the stream meets: one measure of water, or as much as still fits. */
-    private static int fillTank(ServerLevel sl, BlockPos pos, IFluidHandler tank, Player p, int most) {
-        if (most <= 0) return 0;
-        int filled = tank.fill(new FluidStack(Fluids.WATER, most), IFluidHandler.FluidAction.EXECUTE);
-        if (filled <= 0) return 0;
+    /** Any block that takes fluid on the side the stream meets: one measure of water, or as much as still fits; -1 where nothing holds any. */
+    private static int fillTank(ServerLevel sl, BlockPos pos, Direction side, Player p, int most) {
+        int filled = Platform.INSTANCE.pourWater(sl, pos, side, Math.max(0, most));
+        if (filled <= 0) return filled;
         sl.gameEvent(p, GameEvent.FLUID_PLACE, pos);
         sl.playSound(null, pos, SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 0.5f, 1.3f);
         Vec3 c = Vec3.atCenterOf(pos);

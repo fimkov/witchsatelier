@@ -130,7 +130,7 @@ public final class RegressionGameTests {
         var after = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         Taboo.add(before, 50);
         before.getPersistentData().putBoolean(StrangerEntity.GIFT_TAG, true);
-        Taboo.onClone(new PlayerEvent.Clone(after, before, true));
+        Taboo.onClone(new com.fimkov.witchsatelier.platform.event.PlayerEvent.Clone(after, before, true));
         if (Taboo.of(after) != 50) h.fail("taboo should survive respawning, got " + Taboo.of(after));
         if (!after.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG)) h.fail("the Stranger's gift should be remembered");
         h.succeed();

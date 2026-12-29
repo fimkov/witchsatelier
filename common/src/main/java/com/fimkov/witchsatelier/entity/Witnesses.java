@@ -1,5 +1,7 @@
 package com.fimkov.witchsatelier.entity;
 
+import com.fimkov.witchsatelier.platform.event.EntityTickEvent;
+import com.fimkov.witchsatelier.platform.event.LivingDeathEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -18,8 +20,6 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 import java.util.List;
 import java.util.UUID;

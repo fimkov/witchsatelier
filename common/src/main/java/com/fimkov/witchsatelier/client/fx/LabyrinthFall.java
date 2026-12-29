@@ -6,6 +6,19 @@ import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthEnd;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.GuiLayers;
+import com.fimkov.witchsatelier.platform.event.RegisterGuiLayersEvent;
+import com.fimkov.witchsatelier.platform.event.RenderFrameEvent;
+import com.fimkov.witchsatelier.platform.event.RenderGuiLayerEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
+import com.fimkov.witchsatelier.platform.event.RenderHighlightEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLivingEvent;
+import com.fimkov.witchsatelier.platform.event.ScreenEvent;
+import com.fimkov.witchsatelier.platform.event.ViewportEvent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
@@ -28,19 +41,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
-import net.neoforged.neoforge.client.event.RenderHighlightEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.client.event.ViewportEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.joml.Matrix4f;
 
 /**
@@ -68,31 +68,31 @@ public final class LabyrinthFall {
     private static int arrived = -1;
     private static float dip, dipSpeed;
 
-    public static void init(IEventBus modBus, IEventBus game) {
+    public static void init() {
         LabyrinthPayloads.fall = LabyrinthFall::begin;
         LabyrinthPayloads.moment = t -> behind = now == null ? 0 : t - clock;
         LabyrinthPayloads.over = LabyrinthFall::over;
         LabyrinthPayloads.rubble = RubbleParticle::show;
-        DropScene.init(modBus, game);
-        FaintClient.init(modBus, game);
-        game.addListener(LabyrinthFall::tick);
-        game.addListener(LabyrinthFall::frame);
-        game.addListener(LabyrinthFall::stage);
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { clear(); white = 0; arrived = -1; });
-        game.addListener((RenderHandEvent e) -> { if (running() && aloft) e.setCanceled(true); });
-        game.addListener((ViewportEvent.ComputeCameraAngles e) -> { if (running()) e.setPitch(e.getPitch() + dip); });
-        game.addListener(LabyrinthFall::living);
+        DropScene.init();
+        FaintClient.init();
+        Events.on(ClientTickEvent.Pre.class, LabyrinthFall::tick);
+        Events.on(RenderFrameEvent.Pre.class, LabyrinthFall::frame);
+        Events.on(RenderLevelStageEvent.class, LabyrinthFall::stage);
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { clear(); white = 0; arrived = -1; });
+        Events.on(RenderHandEvent.class, e -> { if (running() && aloft) e.setCanceled(true); });
+        Events.on(ViewportEvent.ComputeCameraAngles.class, e -> { if (running()) e.setPitch(e.getPitch() + dip); });
+        Events.on(RenderLivingEvent.Pre.class, LabyrinthFall::living);
         // what she points at is no longer where it was
-        game.addListener((RenderHighlightEvent.Block e) -> { if (hides()) e.setCanceled(true); });
+        Events.on(RenderHighlightEvent.Block.class, e -> { if (hides()) e.setCanceled(true); });
         // the white stands in for the loading screen
-        game.addListener((ScreenEvent.Opening e) -> {
+        Events.on(ScreenEvent.Opening.class, e -> {
             if (arrived < 0 || !(e.getNewScreen() instanceof ReceivingLevelScreen)) return;
             if (e.getCurrentScreen() != null) e.setNewScreen(null);
             else e.setCanceled(true);
         });
-        game.addListener((RenderLivingEvent.Post<?, ?> e) -> { if (lifted == e.getEntity()) { e.getPoseStack().popPose(); lifted = null; } });
-        game.addListener((RenderGuiLayerEvent.Pre e) -> { if (running() && aloft && !e.getName().equals(ME) && !e.getName().equals(VanillaGuiLayers.CHAT)) e.setCanceled(true); });
-        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(ME, LabyrinthFall::veil));
+        Events.on(RenderLivingEvent.Post.class, e -> { if (lifted == e.getEntity()) { e.getPoseStack().popPose(); lifted = null; } });
+        Events.on(RenderGuiLayerEvent.Pre.class, e -> { if (running() && aloft && !e.getName().equals(ME) && !e.getName().equals(GuiLayers.CHAT)) e.setCanceled(true); });
+        Events.on(RegisterGuiLayersEvent.class, e -> e.registerAboveAll(ME, LabyrinthFall::veil));
     }
 
     private static final ResourceLocation ME = ResourceLocation.fromNamespaceAndPath(com.fimkov.witchsatelier.WitchsAtelier.MODID, "labyrinth_white");
@@ -485,7 +485,7 @@ public final class LabyrinthFall {
 
     private static LivingEntity lifted;
 
-    private static void living(RenderLivingEvent.Pre<?, ?> e) {
+    private static void living(RenderLivingEvent.Pre e) {
         // the scene has figures of its own
         if (!running() || DropScene.directing()) return;
         LivingEntity who = e.getEntity();

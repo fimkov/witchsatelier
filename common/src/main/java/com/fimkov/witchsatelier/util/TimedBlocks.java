@@ -105,7 +105,7 @@ public final class TimedBlocks {
         }
     }
 
-    private static final SavedData.Factory<Data> FACTORY = new SavedData.Factory<>(Data::new, Data::load);
+    private static final SavedData.Factory<Data> FACTORY = new SavedData.Factory<>(Data::new, Data::load, null);
     private static final Map<ResourceKey<Level>, Data> LOADED = new HashMap<>();
 
     private TimedBlocks() {}

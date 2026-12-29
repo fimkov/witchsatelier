@@ -1,11 +1,13 @@
 package com.fimkov.witchsatelier.trade;
 
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.event.WandererTradesEvent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.npc.VillagerTrades;
-import net.neoforged.neoforge.common.BasicItemListing;
-import net.neoforged.neoforge.event.village.WandererTradesEvent;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -35,6 +37,6 @@ public final class WandererInkTrades {
     }
 
     private static VillagerTrades.ItemListing listing(Offer o) {
-        return new BasicItemListing(o.emeralds(), new ItemStack(o.ink().get()), o.maxUses(), o.xp(), 0.05f);
+        return (trader, random) -> new MerchantOffer(new ItemCost(Items.EMERALD, o.emeralds()), new ItemStack(o.ink().get()), o.maxUses(), o.xp(), 0.05f);
     }
 }

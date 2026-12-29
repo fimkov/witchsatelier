@@ -1,13 +1,13 @@
 package com.fimkov.witchsatelier.entity;
 
 import com.fimkov.witchsatelier.registry.ModSounds;
+import com.fimkov.witchsatelier.platform.Reg;
 import net.minecraft.core.Holder;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.registries.DeferredHolder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +19,7 @@ import java.util.List;
  */
 final class DragonVoice {
     /** One sound of several: when it sets in, in ticks. */
-    private record Layer(DeferredHolder<SoundEvent, SoundEvent> sound, int delay) {}
+    private record Layer(Reg<SoundEvent, SoundEvent> sound, int delay) {}
 
     enum Call {
         ROAR(200, new Layer(ModSounds.DRAGON_ROAR, 0), new Layer(ModSounds.DRAGON_ROAR_DEEP, 0), new Layer(ModSounds.DRAGON_ROAR_THROAT, 1), new Layer(ModSounds.DRAGON_ROAR_CHEST, 3)),

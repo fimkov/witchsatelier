@@ -16,12 +16,12 @@ public final class WindHabit {
     static final double SYNC_EVERY = 100;
 
     public static double of(ServerPlayer p) {
-        Double d = p.getData(ModAttachments.WIND_HABIT.get());
+        Double d = ModAttachments.WIND_HABIT.get(p);
         return d == null || !Double.isFinite(d) ? 0 : Math.max(0, d);
     }
 
     public static void set(ServerPlayer p, double soared) {
-        p.setData(ModAttachments.WIND_HABIT.get(), Math.max(0, Math.min(SoaringSpeed.HABIT_FULL, soared)));
+        ModAttachments.WIND_HABIT.set(p, Math.max(0, Math.min(SoaringSpeed.HABIT_FULL, soared)));
         Techniques.sync(p);
     }
 
@@ -29,7 +29,7 @@ public final class WindHabit {
     public static double soared(ServerPlayer p, double moved) {
         double before = of(p), after = SoaringSpeed.addHabit(before, moved);
         if (after == before) return before;
-        p.setData(ModAttachments.WIND_HABIT.get(), after);
+        ModAttachments.WIND_HABIT.set(p, after);
         if (Math.floor(after / SYNC_EVERY) != Math.floor(before / SYNC_EVERY) || after >= SoaringSpeed.HABIT_FULL) Techniques.sync(p);
         return after;
     }

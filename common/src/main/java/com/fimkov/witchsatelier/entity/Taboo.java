@@ -2,6 +2,9 @@ package com.fimkov.witchsatelier.entity;
 
 import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.registry.ModEntities;
+import com.fimkov.witchsatelier.platform.event.LivingDeathEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,8 +14,6 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 public final class Taboo {
     public static final String KEY = "witchsatelier_taboo";
@@ -148,7 +149,7 @@ public final class Taboo {
         return sent;
     }
 
-    public static void onClone(net.neoforged.neoforge.event.entity.player.PlayerEvent.Clone e) {
+    public static void onClone(PlayerEvent.Clone e) {
         var from = e.getOriginal().getPersistentData();
         var to = e.getEntity().getPersistentData();
         for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG, MemoryFog.KEY}) {

@@ -6,6 +6,9 @@ import com.fimkov.witchsatelier.glyph.recognize.Pt;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
+import com.fimkov.witchsatelier.platform.event.RenderGuiEvent;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -16,8 +19,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix4f;
 
 /**
@@ -102,7 +103,7 @@ public final class BlockStamp {
     }
 
     /** The tool strip at the bottom of the screen while a glyph is on the pen: the glyph, its name and the keys. */
-    static void renderBar(net.neoforged.neoforge.client.event.RenderGuiEvent.Post e) {
+    static void renderBar(RenderGuiEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
         GlyphLibrary.Recipe r = active();
         var g = e.getGuiGraphics();
@@ -169,7 +170,7 @@ public final class BlockStamp {
         long now = Util.getMillis();
         if (aim == null || now - lastStamp < 300) return;
         lastStamp = now;
-        PacketDistributor.sendToServer(new Payloads.StampBlock(aim.plane, aim.at.x(), aim.at.y(), (float) aim.turn,
+        Net.toServer(new Payloads.StampBlock(aim.plane, aim.at.x(), aim.at.y(), (float) aim.turn,
                 GlyphPicker.blockScale, r.name(), BrushSize.width(), GlyphPicker.leaveOpen));
         Minecraft.getInstance().player.swing(e.getHand());
         Minecraft.getInstance().player.playNotifySound(SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.6f, 1.2f);

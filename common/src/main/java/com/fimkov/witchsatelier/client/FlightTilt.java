@@ -2,13 +2,13 @@ package com.fimkov.witchsatelier.client;
 
 import com.fimkov.witchsatelier.client.fx.SpellFxClient;
 import com.fimkov.witchsatelier.client.fx.FlightTrail;
+import com.fimkov.witchsatelier.platform.event.RenderLivingEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -28,7 +28,7 @@ public final class FlightTilt {
     /** Speed (blocks a tick) from which she starts to lean in, and how far she leans at most each way (radians). */
     private static final float LEAN_FROM = 0.32f, LEAN_MAX = 1.2f, BACK_MAX = 0.75f;
 
-    public static void onPre(RenderLivingEvent.Pre<?, ?> e) {
+    public static void onPre(RenderLivingEvent.Pre e) {
         Entity en = e.getEntity();
         if (!(en instanceof Player player) || !SpellFxClient.soaring(en)) {
             STATE.remove(en);
@@ -49,7 +49,7 @@ public final class FlightTilt {
         PUSHED.add(en.getId());
     }
 
-    public static void onPost(RenderLivingEvent.Post<?, ?> e) {
+    public static void onPost(RenderLivingEvent.Post e) {
         if (PUSHED.remove(e.getEntity().getId())) e.getPoseStack().popPose();
     }
 

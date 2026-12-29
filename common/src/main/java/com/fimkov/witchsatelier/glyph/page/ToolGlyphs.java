@@ -10,6 +10,9 @@ import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.spell.Mining;
 import com.fimkov.witchsatelier.spell.SpellCompiler;
 import com.fimkov.witchsatelier.spell.SpellProgram;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -22,9 +25,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.List;
 
@@ -45,9 +45,9 @@ public final class ToolGlyphs {
     /** Ticks between two casts from one tool. */
     public static final int COOLDOWN = 60;
 
-    public static void register(IEventBus bus) {
-        bus.addListener(ToolGlyphs::onUse);
-        bus.addListener(ToolGlyphs::onTick);
+    public static void register() {
+        Events.on(PlayerInteractEvent.RightClickBlock.class, ToolGlyphs::onUse);
+        Events.on(PlayerTickEvent.Post.class, ToolGlyphs::onTick);
     }
 
     public static int wearOf(ItemStack tool) {

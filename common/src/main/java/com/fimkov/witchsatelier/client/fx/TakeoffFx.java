@@ -3,10 +3,10 @@ package com.fimkov.witchsatelier.client.fx;
 import com.fimkov.witchsatelier.client.fx.StrokeParticle.Look;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.spell.TakeoffCurve;
+import com.fimkov.witchsatelier.network.Net;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * The witch's flight on enchanted shoes in the Drawn (storybook) style, drawn in flowing pen lines:
@@ -160,6 +160,6 @@ public final class TakeoffFx {
     private static void puff(byte kind) {
         var mc = net.minecraft.client.Minecraft.getInstance();
         var puff = new Payloads.FlightPuff(kind);
-        if (mc.getConnection() != null && mc.getConnection().hasChannel(puff)) PacketDistributor.sendToServer(puff);
+        if (mc.getConnection() != null && mc.getConnection().hasChannel(puff)) Net.toServer(puff);
     }
 }

@@ -17,6 +17,7 @@ import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.fimkov.witchsatelier.registry.ModSounds;
+import com.fimkov.witchsatelier.network.Net;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -42,7 +43,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TieredItem;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
@@ -437,7 +437,7 @@ public class PageScreen extends Screen {
             return;
         }
         float[] at = stampAt();
-        PacketDistributor.sendToServer(new Payloads.StampPage(hand, page, java.util.Optional.ofNullable(sheet), GlyphPicker.chosen().name(),
+        Net.toServer(new Payloads.StampPage(hand, page, java.util.Optional.ofNullable(sheet), GlyphPicker.chosen().name(),
                 at[0], at[1], GlyphPicker.pageScale, (float) (Math.PI / 2 + GlyphPicker.pageTurn), BrushSize.width(), GlyphPicker.leaveOpen));
         player.playNotifySound(SoundEvents.BOOK_PUT, SoundSource.PLAYERS, 0.6f, 1.2f);
     }
@@ -1154,7 +1154,7 @@ public class PageScreen extends Screen {
             return super.keyPressed(key, scan, mods);
         }
         if (key == GLFW.GLFW_KEY_T && kind() == PageKind.PALM_QUIRE && pageCount() > 0) {
-            PacketDistributor.sendToServer(new Payloads.PageTear(hand, page));
+            Net.toServer(new Payloads.PageTear(hand, page));
             page = Math.max(0, Math.min(page, pageCount() - 2));
             return true;
         }
@@ -1186,7 +1186,7 @@ public class PageScreen extends Screen {
         String name = naming == null ? "" : naming.strip();
         naming = null;
         if (name.equals(PageService.quireName(stack(), page))) return;
-        PacketDistributor.sendToServer(new Payloads.PageNote(hand, page, name, ""));
+        Net.toServer(new Payloads.PageNote(hand, page, name, ""));
     }
 
     private void renderNameSlip(GuiGraphics g, float cx, float cy, float r) {
@@ -1304,7 +1304,7 @@ public class PageScreen extends Screen {
         if (rubCount == 0 || rubFresh == 0) return;
         float[] path = Arrays.copyOf(rubPath, rubCount * 2);
         rubs.add(new Rub(rubPage, path, rubRadius, ++sent));
-        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetRub(sheet, rubRadius, path)
+        Net.toServer(sheet != null ? new Payloads.SheetRub(sheet, rubRadius, path)
                 : new Payloads.PageRub(hand, rubPage, rubRadius, path));
         rubPath[0] = path[path.length - 2];
         rubPath[1] = path[path.length - 1];
@@ -1318,7 +1318,7 @@ public class PageScreen extends Screen {
         super.init();
 
         if (kind() == PageKind.GRIMOIRE) {
-            PacketDistributor.sendToServer(new Payloads.PageTurn(hand, page));
+            Net.toServer(new Payloads.PageTurn(hand, page));
         }
         if (kind() == PageKind.WITCH_GRIMOIRE) makeNoteBoxes();
         PageKind k = kind();
@@ -1457,7 +1457,7 @@ public class PageScreen extends Screen {
         part = flowing && d < 0 ? partsOf(page) - 1 : 0;
         contentsChunk = -1;
         flip(d);
-        PacketDistributor.sendToServer(new Payloads.PageTurn(hand, page));
+        Net.toServer(new Payloads.PageTurn(hand, page));
         loadNotes();
     }
 
@@ -1474,7 +1474,7 @@ public class PageScreen extends Screen {
         part = 0;
         contentsChunk = -1;
         flip(d);
-        PacketDistributor.sendToServer(new Payloads.PageTurn(hand, page));
+        Net.toServer(new Payloads.PageTurn(hand, page));
         loadNotes();
     }
 
@@ -1552,7 +1552,7 @@ public class PageScreen extends Screen {
         String t = titleBox.getValue();
 
         String title = t.equals(shownTitle) ? storedTitle : t;
-        PacketDistributor.sendToServer(new Payloads.PageNote(hand, notesPage, title, notesBox.getValue()));
+        Net.toServer(new Payloads.PageNote(hand, notesPage, title, notesBox.getValue()));
         notesDirty = false;
     }
 
@@ -1816,7 +1816,7 @@ public class PageScreen extends Screen {
         for (int i = 2; i + 1 < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
         double cost = Math.max(1, Math.ceil(len * (k == null ? 1 : k.scale) * GlyphService.INK_PER_BLOCK));
         pending.add(new Pending(page, pts, ink, strokeWidth, cost, ++sent));
-        PacketDistributor.sendToServer(sheet != null ? new Payloads.SheetStroke(sheet, pts, strokeWidth)
+        Net.toServer(sheet != null ? new Payloads.SheetStroke(sheet, pts, strokeWidth)
                 : new Payloads.PageStroke(hand, page, pts, strokeWidth));
     }
 

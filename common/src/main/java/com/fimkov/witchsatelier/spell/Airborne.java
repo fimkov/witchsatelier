@@ -1,8 +1,8 @@
 package com.fimkov.witchsatelier.spell;
 
 import com.fimkov.witchsatelier.mixin.ServerGamePacketListenerAccess;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.HashMap;
 import java.util.Map;

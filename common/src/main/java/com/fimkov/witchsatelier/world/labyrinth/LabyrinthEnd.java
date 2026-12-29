@@ -8,6 +8,12 @@ import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthLives.Life;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.Platform;
+import com.fimkov.witchsatelier.platform.event.AttackEntityEvent;
+import com.fimkov.witchsatelier.platform.event.LivingIncomingDamageEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -23,11 +29,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -82,15 +83,15 @@ public final class LabyrinthEnd {
         return new LabyrinthEnd(lives, life);
     }
 
-    public static void register(IEventBus bus) {
-        bus.addListener(EventPriority.HIGHEST, (LivingIncomingDamageEvent e) -> {
+    public static void register() {
+        Events.on(EventPriority.HIGHEST, LivingIncomingDamageEvent.class, e -> {
             if (e.getEntity() instanceof Player p && !p.level().isClientSide && !e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY) && (taken(p) || aloft(p) || Faint.safe(p))) e.setCanceled(true);
         });
-        bus.addListener((AttackEntityEvent e) -> { if (taken(e.getEntity())) e.setCanceled(true); });
-        bus.addListener((PlayerInteractEvent.RightClickBlock e) -> { if (taken(e.getEntity())) e.setCanceled(true); });
-        bus.addListener((PlayerInteractEvent.RightClickItem e) -> { if (taken(e.getEntity())) e.setCanceled(true); });
-        bus.addListener((PlayerInteractEvent.LeftClickBlock e) -> { if (taken(e.getEntity())) e.setCanceled(true); });
-        bus.addListener((PlayerInteractEvent.EntityInteract e) -> { if (taken(e.getEntity())) e.setCanceled(true); });
+        Events.on(AttackEntityEvent.class, e -> { if (taken(e.getEntity())) e.setCanceled(true); });
+        Events.on(PlayerInteractEvent.RightClickBlock.class, e -> { if (taken(e.getEntity())) e.setCanceled(true); });
+        Events.on(PlayerInteractEvent.RightClickItem.class, e -> { if (taken(e.getEntity())) e.setCanceled(true); });
+        Events.on(PlayerInteractEvent.LeftClickBlock.class, e -> { if (taken(e.getEntity())) e.setCanceled(true); });
+        Events.on(PlayerInteractEvent.EntityInteract.class, e -> { if (taken(e.getEntity())) e.setCanceled(true); });
     }
 
     /** Whether she is in a labyrinth that comes down, on the server. */
@@ -256,7 +257,7 @@ public final class LabyrinthEnd {
 
     /** The clients let go of what they drew. Whoever hangs in the air stays there until she is brought home: under her is only rock. */
     void over() {
-        MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        MinecraftServer server = Platform.INSTANCE.server();
         if (server == null) return;
         for (UUID id : there) if (server.getPlayerList().getPlayer(id) instanceof ServerPlayer p) Net.toPlayer(p, new LabyrinthPayloads.Over());
     }

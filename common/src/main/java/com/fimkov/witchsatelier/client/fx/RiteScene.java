@@ -6,6 +6,14 @@ import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.entity.KnightMoralisEntity;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
+import com.fimkov.witchsatelier.platform.event.MovementInputUpdateEvent;
+import com.fimkov.witchsatelier.platform.event.RenderFrameEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
+import com.fimkov.witchsatelier.platform.event.RenderLivingEvent;
+import com.fimkov.witchsatelier.platform.event.ViewportEvent;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -26,13 +34,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
-import net.neoforged.neoforge.client.event.ViewportEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -180,15 +181,15 @@ public final class RiteScene {
         if (running) finish();
         if (!listening) {
             listening = true;
-            NeoForge.EVENT_BUS.addListener(RiteScene::onFrame);
-            NeoForge.EVENT_BUS.addListener(RiteScene::onRenderLevel);
-            NeoForge.EVENT_BUS.addListener(RiteScene::onLivingPre);
-            NeoForge.EVENT_BUS.addListener(RiteScene::onLivingPost);
-            NeoForge.EVENT_BUS.addListener(RiteScene::onFov);
-            NeoForge.EVENT_BUS.addListener(RiteScene::onAngles);
-            NeoForge.EVENT_BUS.addListener(RiteScene::onMoveInput);
-            NeoForge.EVENT_BUS.addListener(RiteScene::onInteract);
-            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) -> { if (running) finish(); });
+            Events.on(RenderFrameEvent.Pre.class, RiteScene::onFrame);
+            Events.on(RenderLevelStageEvent.class, RiteScene::onRenderLevel);
+            Events.on(RenderLivingEvent.Pre.class, RiteScene::onLivingPre);
+            Events.on(RenderLivingEvent.Post.class, RiteScene::onLivingPost);
+            Events.on(ViewportEvent.ComputeFov.class, RiteScene::onFov);
+            Events.on(ViewportEvent.ComputeCameraAngles.class, RiteScene::onAngles);
+            Events.on(MovementInputUpdateEvent.class, RiteScene::onMoveInput);
+            Events.on(InputEvent.InteractionKeyMappingTriggered.class, RiteScene::onInteract);
+            Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { if (running) finish(); });
         }
         origin = new Vec3(p.x(), p.y(), p.z());
         // the frame faces north with the knight before her; turned so the knight is on its own side of her
@@ -452,7 +453,7 @@ public final class RiteScene {
         p.zRot = r[2];
     }
 
-    private static void onLivingPre(RenderLivingEvent.Pre<?, ?> e) {
+    private static void onLivingPre(RenderLivingEvent.Pre e) {
         int role = running ? roleOf(e.getEntity().getId()) : -1;
         Actor a = role >= 0 ? ACTORS.get(role) : null;
         if (a == null) return;
@@ -478,7 +479,7 @@ public final class RiteScene {
         TILTED.add(e.getEntity().getId());
     }
 
-    private static void onLivingPost(RenderLivingEvent.Post<?, ?> e) {
+    private static void onLivingPost(RenderLivingEvent.Post e) {
         if (TILTED.remove(e.getEntity().getId())) e.getPoseStack().popPose();
     }
 

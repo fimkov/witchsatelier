@@ -187,7 +187,7 @@ public final class BadAppleShow {
         s.playing = true;
         s.start = System.nanoTime();
         Minecraft mc = Minecraft.getInstance();
-        ResourceLocation loc = ModSounds.BAD_APPLE.getId();
+        ResourceLocation loc = ModSounds.BAD_APPLE.id();
         if (f == NONE || mc.getSoundManager().getSoundEvent(loc) == null) return;
         Vec3 at = s.plane.toWorld(s.cu, s.cv, 0.1);
         s.sound = new SimpleSoundInstance(loc, SoundSource.RECORDS, 3f, 1f, RandomSource.create(), false, 0,

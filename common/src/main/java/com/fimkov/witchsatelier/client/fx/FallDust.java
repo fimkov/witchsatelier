@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.client.fx.FallCity.Group;
 import com.fimkov.witchsatelier.client.fx.FallCity.Kind;
 import com.fimkov.witchsatelier.client.fx.FallCity.Piece;
 import com.fimkov.witchsatelier.registry.ModSounds;
+import com.fimkov.witchsatelier.platform.event.RenderLevelStageEvent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -24,7 +25,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 

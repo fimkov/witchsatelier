@@ -3,16 +3,16 @@ package com.fimkov.witchsatelier.client;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.registry.ModComponents;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.InputEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterKeyMappingsEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 public final class ClientKeys {
@@ -40,7 +40,7 @@ public final class ClientKeys {
     static void onClientTick(ClientTickEvent.Post e) {
         Minecraft mc = Minecraft.getInstance();
         while (CLOSE_RING.consumeClick()) {
-            if (mc.player != null) PacketDistributor.sendToServer(new Payloads.QuickClose());
+            if (mc.player != null) Net.toServer(new Payloads.QuickClose());
         }
 
         while (GLYPH_PICKER.consumeClick()) BlockStamp.key();
@@ -54,7 +54,7 @@ public final class ClientKeys {
         sinceJump++;
         if (down && !jumpWasDown) {
             if (sinceJump <= 7 && mc.player != null && !mc.player.getAbilities().mayfly && hasBootsGlyph(mc.player)) {
-                PacketDistributor.sendToServer(new Payloads.BootsJoin());
+                Net.toServer(new Payloads.BootsJoin());
                 sinceJump = 100;
             } else {
                 sinceJump = 0;

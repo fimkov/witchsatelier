@@ -3,6 +3,10 @@ package com.fimkov.witchsatelier.block;
 import com.fimkov.witchsatelier.glyph.page.SheetService;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.TriState;
+import com.fimkov.witchsatelier.platform.event.BlockEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
+import com.fimkov.witchsatelier.platform.Platform;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,8 +34,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
@@ -134,8 +136,7 @@ public class DrawingSheetBlock extends HorizontalDirectionalBlock implements Ent
         Level level = player.level();
         if (!(level.getBlockEntity(pos) instanceof DrawingSheetBlockEntity be) || !player.mayBuild()) return;
         // picking it up takes the block away: claim mods answer as for any block broken
-        if (net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
-                level, pos, level.getBlockState(pos), player)).isCanceled()) return;
+        if (!Platform.INSTANCE.mayBreak(player.serverLevel(), pos, level.getBlockState(pos), player)) return;
         ItemStack item = new ItemStack(ModItems.DRAWING_SHEET.get());
         item.applyComponents(be.collectComponents());
         level.removeBlock(pos, false);

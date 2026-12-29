@@ -13,7 +13,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -129,8 +128,7 @@ final class GearFaces {
 
     private static int tintOf(ItemStack stack, PageKind kind) {
         if (kind == PageKind.BLADE || !(stack.getItem() instanceof ArmorItem)) return 0;
-        var ext = IClientItemExtensions.of(stack);
-        return ext.getDefaultDyeColor(stack) ^ (stack.has(net.minecraft.core.component.DataComponents.DYED_COLOR)
+        return ClientPlatform.INSTANCE.defaultDye(stack) ^ (stack.has(net.minecraft.core.component.DataComponents.DYED_COLOR)
                 ? stack.get(net.minecraft.core.component.DataComponents.DYED_COLOR).rgb() : 0);
     }
 
@@ -141,14 +139,13 @@ final class GearFaces {
         var player = Minecraft.getInstance().player;
         if (stack.getItem() instanceof ArmorItem armor && player != null) {
             ArmorMaterial m = armor.getMaterial().value();
-            var ext = IClientItemExtensions.of(stack);
-            int fallback = ext.getDefaultDyeColor(stack);
+            int fallback = ClientPlatform.INSTANCE.defaultDye(stack);
             boolean inner = slot == EquipmentSlot.LEGS;
             for (int i = 0; i < m.layers().size(); i++) {
                 ArmorMaterial.Layer layer = m.layers().get(i);
-                int tint = ext.getArmorLayerTintColor(stack, player, layer, i, fallback);
+                int tint = ClientPlatform.INSTANCE.armorTint(stack, player, layer, i, fallback);
                 if (tint == 0) continue;
-                ResourceLocation tex = net.neoforged.neoforge.client.ClientHooks.getArmorTexture(player, stack, layer, inner, slot);
+                ResourceLocation tex = ClientPlatform.INSTANCE.armorTexture(player, stack, layer, inner, slot);
                 try (InputStream in = Minecraft.getInstance().getResourceManager().open(tex); NativeImage im = NativeImage.read(in)) {
                     if (layers.isEmpty()) { w = im.getWidth(); h = im.getHeight(); }
                     if (im.getWidth() != w || im.getHeight() != h) continue;

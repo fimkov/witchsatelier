@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client.portal;
 
+import com.fimkov.witchsatelier.client.ClientPlatform;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.glyph.surface.SurfacePlane;
 import com.fimkov.witchsatelier.windowway.FarRegion;
@@ -204,7 +205,7 @@ public final class FarLook {
         stack.mul(new Matrix4f(rot));
         RenderSystem.applyModelViewMatrix();
         try {
-            mc.particleEngine.render(mc.gameRenderer.lightTexture(), THROUGH, pt, through, type -> true);
+            ClientPlatform.INSTANCE.particles(mc.gameRenderer.lightTexture(), THROUGH, pt, through);
         } catch (Throwable t) {
             particlesFailed = true;
             WitchsAtelier.LOGGER.warn("windowway far side particles failed; they stay off", t);

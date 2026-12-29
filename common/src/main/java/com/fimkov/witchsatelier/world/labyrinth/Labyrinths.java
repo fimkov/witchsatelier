@@ -4,6 +4,13 @@ import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.Reg;
+import com.fimkov.witchsatelier.platform.Registrar;
+import com.fimkov.witchsatelier.platform.event.LevelEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterCommandsEvent;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -14,12 +21,6 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.level.LevelEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,17 +68,17 @@ public final class Labyrinths {
         }
     }
 
-    private static final DeferredRegister<MapCodec<? extends ChunkGenerator>> GENERATORS = DeferredRegister.create(Registries.CHUNK_GENERATOR, WitchsAtelier.MODID);
-    static final DeferredHolder<MapCodec<? extends ChunkGenerator>, MapCodec<LabyrinthGenerator>> GENERATOR = GENERATORS.register("labyrinth", () -> LabyrinthGenerator.CODEC);
+    private static final Registrar<MapCodec<? extends ChunkGenerator>> GENERATORS = Registrar.of(Registries.CHUNK_GENERATOR);
+    static final Reg<MapCodec<? extends ChunkGenerator>, MapCodec<LabyrinthGenerator>> GENERATOR = GENERATORS.register("labyrinth", () -> LabyrinthGenerator.CODEC);
 
-    public static void register(IEventBus modBus, IEventBus bus) {
-        GENERATORS.register(modBus);
-        bus.addListener(Labyrinths::onPlayerTick);
-        bus.addListener(LabyrinthCommand::register);
-        LabyrinthLives.register(bus);
-        LabyrinthEnd.register(bus);
-        Faint.register(bus);
-        bus.addListener((LevelEvent.Load e) -> {
+    public static void register() {
+        GENERATORS.register();
+        Events.on(PlayerTickEvent.Post.class, Labyrinths::onPlayerTick);
+        Events.on(RegisterCommandsEvent.class, LabyrinthCommand::register);
+        LabyrinthLives.register();
+        LabyrinthEnd.register();
+        Faint.register();
+        Events.on(LevelEvent.Load.class, e -> {
             if (e.getLevel() instanceof ServerLevel l && l.dimension() == LabyrinthDragonEntity.LABYRINTH && l.getChunkSource().getGenerator() instanceof LabyrinthGenerator g)
                 g.keepIn(l.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve("witchsatelier_labyrinths"));
         });
@@ -180,8 +181,8 @@ public final class Labyrinths {
         if (s == null || s.told || !s.plan.isDone() || s.plan.isCompletedExceptionally()) return;
         s.told = true;
         BlockPos c = cell.corner();
-        PacketDistributor.sendToPlayer(p, new Payloads.LabyrinthLight(s.plan.join().shafts.stream().map(f -> new float[]{
+        Net.toPlayer(p, new Payloads.LabyrinthLight(s.plan.join().shafts.stream().map(f -> new float[]{
                 c.getX() + f.x(), f.y(), c.getZ() + f.z(), c.getX() + f.topX(), f.topY(), c.getZ() + f.topZ(), f.radius(), f.topRadius(), f.strength()}).toList()));
-        PacketDistributor.sendToPlayer(p, new LabyrinthPayloads.Gates(s.plan.join().gates.stream().map(g -> new int[]{c.getX() + g.x(), g.y(), c.getZ() + g.z(), g.side(), g.wide(), g.high()}).toList()));
+        Net.toPlayer(p, new LabyrinthPayloads.Gates(s.plan.join().gates.stream().map(g -> new int[]{c.getX() + g.x(), g.y(), c.getZ() + g.z(), g.side(), g.wide(), g.high()}).toList()));
     }
 }

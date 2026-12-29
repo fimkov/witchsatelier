@@ -86,7 +86,7 @@ public final class CreateCompat {
     }
 
     private static void fillTab(BuildCreativeModeTabContentsEvent e) {
-        if (e.getTabKey() == ModItems.TAB.getKey()) e.accept(GLYPH_PRESS_ITEM.get());
+        if (e.getTab() == ModItems.TAB.get()) e.accept(GLYPH_PRESS_ITEM.get());
     }
 
     /** The press item when Create is installed (so the JEI and EMI info lists can name it without touching Create). */

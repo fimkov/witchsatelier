@@ -3,13 +3,13 @@ package com.fimkov.witchsatelier.glyph.page;
 import com.fimkov.witchsatelier.item.InkPenItem;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.network.Payloads;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.LivingDeathEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -37,17 +37,17 @@ public final class DrawingPoses {
 
     private DrawingPoses() {}
 
-    public static void register(IEventBus bus) {
-        bus.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> POSES.remove(e.getEntity().getUUID()));
-        bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> { if (e.getEntity() instanceof ServerPlayer p) clear(p); });
-        bus.addListener((PlayerEvent.PlayerRespawnEvent e) -> { if (e.getEntity() instanceof ServerPlayer p) clear(p); });
-        bus.addListener((LivingDeathEvent e) -> { if (e.getEntity() instanceof ServerPlayer p) clear(p); });
-        bus.addListener((PlayerEvent.StartTracking e) -> {
+    public static void register() {
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, e -> POSES.remove(e.getEntity().getUUID()));
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) clear(p); });
+        Events.on(PlayerEvent.PlayerRespawnEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) clear(p); });
+        Events.on(LivingDeathEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) clear(p); });
+        Events.on(PlayerEvent.StartTracking.class, e -> {
             if (!(e.getTarget() instanceof ServerPlayer drawer) || !(e.getEntity() instanceof ServerPlayer watcher)) return;
             Pose pose = POSES.get(drawer.getUUID());
             if (pose != null) Net.toPlayer(watcher, payload(drawer, pose));
         });
-        bus.addListener(DrawingPoses::tick);
+        Events.on(PlayerTickEvent.Post.class, DrawingPoses::tick);
     }
 
     public static void handle(ServerPlayer player, InteractionHand hand, byte state) {

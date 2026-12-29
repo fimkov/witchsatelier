@@ -5,12 +5,12 @@ import com.fimkov.witchsatelier.glyph.model.Sigil;
 import com.fimkov.witchsatelier.glyph.recognize.GlyphReading;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.fimkov.witchsatelier.spell.SpellProgram;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 import java.util.List;
 
@@ -22,8 +22,8 @@ public final class Feats {
     public static final double CURTAIN_RANGE = 8, RIVER_POWER = 50;
     public static final int CURTAIN_WINDOW = 1200, CHAIN = 8, DEPTH = 3, TRACES = 10;
 
-    public static void register(IEventBus bus) {
-        bus.addListener(Feats::onClone);
+    public static void register() {
+        Events.on(PlayerEvent.Clone.class, Feats::onClone);
     }
 
     /** A villager saw this player at work. */

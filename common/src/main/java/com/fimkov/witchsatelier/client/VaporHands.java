@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client;
 
+import com.fimkov.witchsatelier.platform.event.RenderHandEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
@@ -13,7 +14,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 import org.joml.Vector3f;
 
 /**

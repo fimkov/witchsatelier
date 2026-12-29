@@ -1,11 +1,11 @@
 package com.fimkov.witchsatelier.glyph.page;
 
 import com.fimkov.witchsatelier.glyph.page.GlyphPages.Page;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -30,12 +30,12 @@ public final class PageWake {
 
     private PageWake() {}
 
-    public static void register(IEventBus bus) {
-        bus.addListener((PlayerTickEvent.Post e) -> { if (e.getEntity() instanceof ServerPlayer p) check(p); });
-        bus.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> LAST.remove(e.getEntity().getUUID()));
+    public static void register() {
+        Events.on(PlayerTickEvent.Post.class, e -> { if (e.getEntity() instanceof ServerPlayer p) check(p); });
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, e -> LAST.remove(e.getEntity().getUUID()));
         // a spell left behind in another world or in death ends there; the page still in hand wakes it here
-        bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> LAST.remove(e.getEntity().getUUID()));
-        bus.addListener((PlayerEvent.PlayerRespawnEvent e) -> LAST.remove(e.getEntity().getUUID()));
+        Events.on(PlayerEvent.PlayerChangedDimensionEvent.class, e -> LAST.remove(e.getEntity().getUUID()));
+        Events.on(PlayerEvent.PlayerRespawnEvent.class, e -> LAST.remove(e.getEntity().getUUID()));
     }
 
     /** Looks at what the player's hands show and wakes the spell of a closed page that has just come into one. */

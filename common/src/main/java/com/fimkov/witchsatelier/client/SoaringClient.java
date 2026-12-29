@@ -5,11 +5,11 @@ import com.fimkov.witchsatelier.client.fx.SpellFxClient;
 import com.fimkov.witchsatelier.client.fx.TakeoffFx;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.spell.TakeoffCurve;
+import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class SoaringClient {
     private SoaringClient() {}
@@ -92,7 +92,7 @@ public final class SoaringClient {
         if (takeoff < 0 && p.onGround() && airborne > 10 && vertical <= 0) {
             airborne = 0;
             TakeoffFx.landed(p, lastFlight);
-            PacketDistributor.sendToServer(new Payloads.BootsJoin());
+            Net.toServer(new Payloads.BootsJoin());
             return;
         }
         if (!p.onGround()) airborne++;

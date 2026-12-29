@@ -7,6 +7,10 @@ import com.fimkov.witchsatelier.entity.BrushbuddyEntity.Act;
 import com.fimkov.witchsatelier.entity.BrushbuddyPerch;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.event.ClientPlayerNetworkEvent;
+import com.fimkov.witchsatelier.platform.event.ClientTickEvent;
+import com.fimkov.witchsatelier.platform.event.EntityLeaveLevelEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
@@ -20,8 +24,6 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -54,11 +56,11 @@ public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, Pla
         else RIDERS.computeIfAbsent(l.player(), k -> new Rider()).look = l;
     }
 
-    static void init(net.neoforged.bus.api.IEventBus game) {
+    static void init() {
         BrushbuddyPerch.client = BrushbuddyRider::accept;
-        game.addListener((ClientTickEvent.Post e) -> tick());
-        game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> RIDERS.clear());
-        game.addListener((net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e) -> {
+        Events.on(ClientTickEvent.Post.class, e -> tick());
+        Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> RIDERS.clear());
+        Events.on(EntityLeaveLevelEvent.class, e -> {
             if (e.getLevel().isClientSide() && e.getEntity() instanceof Player && !RIDERS.isEmpty()) RIDERS.remove(e.getEntity().getId());
         });
     }
