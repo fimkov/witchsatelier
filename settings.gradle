@@ -13,4 +13,4 @@ plugins {
 }
 
 rootProject.name = 'witchsatelier'
-include 'neoforge'
+include 'neoforge', 'fabric'

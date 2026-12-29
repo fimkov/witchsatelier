@@ -41,6 +41,7 @@ run-smoke/
 run-smoke-client/
 run-shaders/
 run-fabric/
+run-fabric-server/
 !**/src/**/run/
 **/src/generated/**/.cache/
 repo/

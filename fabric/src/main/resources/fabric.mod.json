@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "witchsatelier",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "Draw your own spells. Magic inspired by drawn-glyph witchcraft: a sigil in the centre, signs around it, and nothing happens until you close the ring.",
+  "authors": ["${author}"],
+  "contact": {
+    "homepage": "https://fimkov.github.io/witchsatelier-wiki/",
+    "issues": "https://github.com/fimkov/witchsatelier/issues",
+    "sources": "https://github.com/fimkov/witchsatelier"
+  },
+  "license": "${license}",
+  "icon": "logo.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.fimkov.witchsatelier.fabric.WitchsAtelierFabric"],
+    "client": ["com.fimkov.witchsatelier.fabric.WitchsAtelierFabricClient"],
+    "jei_mod_plugin": ["com.fimkov.witchsatelier.compat.WitchsAtelierJeiPlugin"]
+  },
+  "mixins": ["witchsatelier.mixins.json", "witchsatelier.fabric.mixins.json"],
+  "accessWidener": "witchsatelier.accesswidener",
+  "depends": {
+    "fabricloader": ">=${loader}",
+    "minecraft": "~${minecraft}",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "custom": {
+    "loom:injected_interfaces": {
+      "net/minecraft/class_1297": ["com/fimkov/witchsatelier/fabric/extra/EntityExtra"],
+      "net/minecraft/class_2248": ["com/fimkov/witchsatelier/fabric/extra/BlockExtra"],
+      "net/minecraft/class_4970$class_4971": ["com/fimkov/witchsatelier/fabric/extra/BlockStateExtra"],
+      "net/minecraft/class_2586": ["com/fimkov/witchsatelier/fabric/extra/BlockEntityExtra"],
+      "net/minecraft/class_827": ["com/fimkov/witchsatelier/fabric/extra/BlockEntityRendererExtra<TT;>"],
+      "net/minecraft/class_703": ["com/fimkov/witchsatelier/fabric/extra/ParticleExtra"],
+      "net/minecraft/class_3999": ["com/fimkov/witchsatelier/fabric/extra/ParticleRenderTypeExtra"],
+      "net/minecraft/class_1792": ["com/fimkov/witchsatelier/fabric/extra/ItemExtra"],
+      "net/minecraft/class_5294": ["com/fimkov/witchsatelier/fabric/extra/DimensionEffectsExtra"],
+      "net/minecraft/class_304": ["com/fimkov/witchsatelier/fabric/extra/KeyMappingExtra"],
+      "net/minecraft/class_3244": ["com/fimkov/witchsatelier/fabric/extra/ConnectionExtra"],
+      "net/minecraft/class_634": ["com/fimkov/witchsatelier/fabric/extra/ConnectionExtra"],
+      "net/minecraft/class_276": ["com/fimkov/witchsatelier/fabric/extra/RenderTargetExtra"]
+    }
+  }
+}

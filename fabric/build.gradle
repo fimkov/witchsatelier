@@ -1,0 +1,127 @@
+plugins {
+    id 'java-library'
+    id 'fabric-loom' version '1.15.5'
+}
+
+// the mod itself is in common; here is what ties it to Fabric
+sourceSets {
+    main {
+        java.srcDir rootProject.file('common/src/main/java')
+        resources {
+            srcDir rootProject.file('common/src/main/resources')
+            exclude '**/*.bbmodel'
+        }
+    }
+}
+
+// plays the mod in the real game and takes pictures (runCheck); no part of the jar
+sourceSets {
+    check {
+        java {
+            srcDir rootProject.file('neoforge/src/main/java')
+            include 'com/fimkov/witchsatelier/check/**', 'com/fimkov/witchsatelier/gametest/GlyphSketch.java'
+        }
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
+repositories {
+    maven {
+        url = 'https://maven.parchmentmc.org'
+        content { includeGroup 'org.parchmentmc.data' }
+    }
+    maven {
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'mezz.jei' }
+    }
+}
+
+base {
+    archivesName = "${mod_id}-fabric"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.layered {
+        officialMojangMappings()
+        parchment("org.parchmentmc.data:parchment-${parchment_minecraft_version}:${parchment_mappings_version}@zip")
+    }
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    // only its API, which is in Mojang's names already
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${fabric_jei_version}"
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/witchsatelier.accesswidener')
+    mods {
+        witchsatelier { sourceSet sourceSets.main }
+        witchsatelier_check { sourceSet sourceSets.check }
+    }
+    runs {
+        client {
+            client()
+            runDir 'run-fabric'
+            ideConfigGenerated false
+        }
+        check {
+            client()
+            source sourceSets.check
+            runDir 'run-fabric'
+            ideConfigGenerated false
+            programArgs '--width', '1920', '--height', '1080'
+        }
+        // the same without a window: a dedicated server, with none of the client's classes, plays the check's tests and stops
+        serverCheck {
+            server()
+            source sourceSets.check
+            runDir 'run-fabric-server'
+            ideConfigGenerated false
+            vmArg '-Dfabric-api.gametest'
+        }
+        server {
+            server()
+            runDir 'run-fabric'
+            ideConfigGenerated false
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xmaxerrs' << '1000'
+}
+
+processResources {
+    var props = [version: mod_version, name: mod_name, license: mod_license, author: mod_authors, minecraft: minecraft_version,
+                 loader: fabric_loader_version]
+    inputs.properties props
+    // not expand: the names of inner classes hold a $
+    filesMatching('fabric.mod.json') { filter { line -> props.inject(line) { l, k, v -> l.replace('${' + k + '}', v.toString()) } } }
+}
+
+dependencies {
+    productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+// the same check with the jar as players get it, in a game with the names players have
+tasks.register('checkJar', Jar) {
+    from sourceSets.check.output
+    archiveClassifier = 'check-dev'
+    destinationDirectory = layout.buildDirectory.dir('check')
+}
+tasks.register('remapCheckJar', net.fabricmc.loom.task.RemapJarTask) {
+    inputFile = tasks.named('checkJar').flatMap { it.archiveFile }
+    classpath.from sourceSets.check.compileClasspath
+    archiveClassifier = 'check'
+    destinationDirectory = layout.buildDirectory.dir('check')
+    addNestedDependencies = false
+}
+tasks.register('runCheckJar', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    mods.from tasks.named('remapCheckJar')
+    runDir = file('run-fabric')
+    programArgs.addAll '--width', '1920', '--height', '1080'
+}
