@@ -27,7 +27,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The Brushbuddy on a witch: on the brim of a wide hat, else on her shoulder. A stand-in that lives on this client alone
+ * The Brushbuddy on a witch: on the brim of a wide hat, beside the cone of a pointed one, else on her shoulder. A stand-in that lives on this client alone
  * carries its springs, so it breathes, looks about, sways with her steps, watches her pen and sleeps when she does.
  */
 public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
@@ -37,6 +37,9 @@ public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, Pla
         int left, next = 80, still;
         float yaw, pitch, wantYaw, wantPitch, yawO, pitchO;
     }
+
+    /** For the dev pictures: where it looks, yaw and pitch, sitting still; or null. */
+    public static float[] testLook;
 
     private static final Map<Integer, Rider> RIDERS = new HashMap<>();
     private final BrushbuddyModel model;
@@ -76,7 +79,7 @@ public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, Pla
             q.setPos(p.getX(), p.getEyeY(), p.getZ());
             Vec3 moved = p.position().subtract(p.xo, p.yo, p.zo);
             BrushbuddyMotion.of(q).carried = moved;
-            BrushbuddyMotion.of(q).seat = brimmed(p) ? BrushbuddyMotion.Seat.BRIM : BrushbuddyMotion.Seat.SHOULDER;
+            BrushbuddyMotion.of(q).seat = brimmed(p) || pointed(p) ? BrushbuddyMotion.Seat.BRIM : BrushbuddyMotion.Seat.SHOULDER;
             q.yBodyRotO = q.yBodyRot;
             q.yBodyRot = p.yBodyRot;
             if (r.left > 0 && --r.left == 0) q.act(Act.NONE);
@@ -88,7 +91,11 @@ public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, Pla
                 r.next = 200 + q.getRandom().nextInt(400);
                 if (moved.lengthSqr() < 0.01) play(r, q.getRandom().nextInt(3) == 0 ? Act.PREEN : Act.SNIFF);
             }
-            if (pen) {
+            if (testLook != null) {
+                r.next = 80;
+                r.wantYaw = testLook[0];
+                r.wantPitch = testLook[1];
+            } else if (pen) {
                 // down along her arm, to the tip of the pen
                 r.wantYaw = -28;
                 r.wantPitch = 34;
@@ -113,6 +120,12 @@ public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, Pla
         return hat.is(ModItems.BRIMHAT_HAT.get()) || hat.is(ModItems.IGUIN_HAT.get());
     }
 
+    /** A hat with no brim to speak of: it sits on her head beside the cone, its tail round it. */
+    private static boolean pointed(Player p) {
+        var hat = p.getItemBySlot(EquipmentSlot.HEAD);
+        return hat.is(ModItems.APPRENTICE_HAT.get()) || hat.is(ModItems.WITCH_HAT.get());
+    }
+
     @Override
     public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer p, float swing, float amount, float partial,
                        float age, float headYaw, float headPitch) {
@@ -124,6 +137,9 @@ public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, Pla
         if (brimmed(p)) {
             getParentModel().head.translateAndRotate(pose);
             pose.translate(0.43, -0.4, -0.06);
+        } else if (pointed(p)) {
+            getParentModel().head.translateAndRotate(pose);
+            pose.translate(0.335, -0.49, -0.1);
         } else {
             getParentModel().body.translateAndRotate(pose);
             pose.translate(0.4, p.getItemBySlot(EquipmentSlot.CHEST).isEmpty() ? 0.01 : -0.045, 0.04);

@@ -58,6 +58,14 @@ final class BrushbuddyShots {
         for (boolean hat : new boolean[]{false, true})
             out.add(new VisualCheck.Shot("brushbuddy_perch_" + (hat ? "brim" : "shoulder"), 60, l -> ride(l, hat), new Vec3(0, G + 1.62, 0), 0, 4, false));
 
+        // a picture for the wiki: the witch in her apprentice's hat ({@code -Pskin}) with hers on it, on a hill of flowers in the low sun
+        for (int i = 0; i < PLACES.length; i++) {
+            float[] c = PLACES[i];
+            Vec3 at = new Vec3(0, G + 2.02, 0), eye = at.add(Math.sin(Math.toRadians(c[1])) * c[2], c[3], Math.cos(Math.toRadians(c[1])) * c[2]);
+            float down = (float) Math.toDegrees(Math.atan2(c[3], c[2]));
+            out.add(new VisualCheck.Shot("brushbuddy_coco_" + i, 100, l -> coco(l, c), eye, 180 - c[1], down, false));
+        }
+
         out.add(new VisualCheck.Shot("brushbuddy_perch_rear", 60, l -> {
             ride(l, false);
             Minecraft.getInstance().execute(() -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
@@ -109,6 +117,58 @@ final class BrushbuddyShots {
                 for (int i = 0; i < n; i++) live(l, i % 10 - 4.5, i / 10 - 4, i * 37, Coat.values()[i % 3]).dip(0x3A2A78);
             }, (l, t) -> { if (t % 40 == 0) com.fimkov.witchsatelier.WitchsAtelier.LOGGER.info("[visualcheck] scene brushbuddies {} fps {} server tick {} ms", n, Minecraft.getInstance().getFps(), String.format("%.2f", l.getServer().getAverageTickTimeNanos() / 1e6)); }));
         return out;
+    }
+
+    /** Time of day; how far round her, how far off and how much higher the camera stands; which way she turns, and her head beyond that. */
+    private static final float[][] PLACES = {{23700, 60, 2.6f, -0.22f, -26, -12}, {150, 62, 2.35f, -0.12f, -34, -4}, {500, 56, 2.9f, -0.3f, -20, -14}, {700, 64, 2.2f, 0.12f, -40, 6}};
+    private static net.minecraft.client.player.RemotePlayer coco;
+
+    private static void coco(ServerLevel l, float[] c) {
+        StrangerShots.ground(l);
+        java.util.Random r = new java.util.Random(5);
+        // flowers all round and a few trees in blossom
+        for (int x = -30; x <= 30; x++) for (int z = -30; z <= 30; z++) {
+            double d = Math.hypot(x, z);
+            if (d > 30) continue;
+            int y = 0;
+            for (int k = 1; k <= 12; k++) l.setBlock(B.offset(x, k, z), Blocks.AIR.defaultBlockState(), 2);
+            for (int k = y - 2; k <= 0; k++) l.setBlock(B.offset(x, k, z), (k > y ? Blocks.AIR : k == y ? Blocks.GRASS_BLOCK : Blocks.DIRT).defaultBlockState(), 2);
+            if (d < 1.2) continue;
+            int h = r.nextInt(20);
+            var s = h < 7 ? Blocks.SHORT_GRASS : h < 9 ? Blocks.OXEYE_DAISY : h == 9 ? Blocks.CORNFLOWER : h == 10 ? Blocks.AZURE_BLUET : h == 11 ? Blocks.PINK_TULIP : h == 12 ? Blocks.ALLIUM : null;
+            if (s != null) l.setBlock(B.offset(x, y + 1, z), s.defaultBlockState(), 2);
+        }
+        for (int[] t : new int[][]{{-12, -1}, {-6, -10}, {-24, -7}, {-17, -20}, {-25, 6}, {-2, -22}}) {
+            int y = 0;
+            for (int k = 1; k <= 4; k++) l.setBlock(B.offset(t[0], y + k, t[1]), Blocks.CHERRY_LOG.defaultBlockState(), 2);
+            for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) for (int k = 4; k <= 7; k++) {
+                BlockPos at = B.offset(t[0] + x, y + k, t[1] + z);
+                if (Math.hypot(Math.hypot(x, z), (k - 5) * 1.5) < 3.1 + r.nextDouble() * 0.7 && l.getBlockState(at).isAir())
+                    l.setBlock(at, Blocks.CHERRY_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true), 2);
+            }
+        }
+        l.setDayTime((long) c[0]);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (mc.level == null) return;
+            FilmSkin.apply(mc);
+            mc.options.fov().set(36);
+            com.fimkov.witchsatelier.client.BrushbuddyRider.testLook = new float[]{-18, -4};
+            if (coco != null) mc.level.removeEntity(coco.getId(), net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+            coco = ShowcaseShots.witch(mc.level, "buddy-coco");
+            coco.setId(Integer.MAX_VALUE - 93);
+            coco.setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.APPRENTICE_HAT.get()));
+            coco.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(ModItems.INK_PEN.get()));
+            coco.moveTo(0, G, 0, c[4], -6);
+            coco.xo = coco.zo = 0;
+            coco.yo = G;
+            coco.yBodyRot = coco.yBodyRotO = c[4];
+            coco.setYHeadRot(c[4] + c[5]);
+            coco.yHeadRotO = c[4] + c[5];
+            coco.xRotO = -6;
+            mc.level.addEntity(coco);
+            BrushbuddyPerch.client.accept(new BrushbuddyPerch.Look(coco.getId(), (byte) 0, 0));
+        });
     }
 
     private static VisualCheck.Shot still(String name, Consumer<ServerLevel> set, Vec3 eye, float yaw, float pitch) {
