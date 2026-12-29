@@ -4,7 +4,7 @@ Draw your spells. A magic mod for Minecraft inspired by Witch Hat Atelier: ink a
 
 **2.0.0: The Atelier Update.** A 2.0 server needs 2.0 clients.
 
-Minecraft 1.21.1 · NeoForge · [Wiki](https://fimkov.github.io/witchsatelier-wiki/) · [Changelog](CHANGELOG.md)
+Minecraft 1.21.1 · NeoForge or Fabric · [Wiki](https://fimkov.github.io/witchsatelier-wiki/) · [Changelog](CHANGELOG.md)
 
 ## Features
 
@@ -26,7 +26,9 @@ Everything in detail, with every glyph, is on the [wiki](https://fimkov.github.i
 
 ## Compatibility
 
-Create (plates on contraptions, the Glyph Press), Create Aeronautics (Sable), Iris and shader packs, Sodium and Embeddium, dynamic lights, WATUT, EMI and JEI.
+On NeoForge: Create (plates on contraptions, the Glyph Press), Create Aeronautics (Sable), Iris and shader packs, Sodium and Embeddium, dynamic lights, WATUT, EMI and JEI.
+
+On Fabric: JEI. Fabric API is needed. Settings are in `config/witchsatelier-client.json` and `config/witchsatelier-server.json`.
 
 ## Build
 

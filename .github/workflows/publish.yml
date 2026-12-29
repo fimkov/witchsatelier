@@ -39,10 +39,10 @@ jobs:
           echo "title=${title}" >> "$GITHUB_OUTPUT"
           echo "minecraft=${minecraft}" >> "$GITHUB_OUTPUT"
       - run: ./gradlew build
-      - name: Attach the jar to the release
+      - name: Attach the jars to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${GITHUB_REF_NAME}" "neoforge/build/libs/witchsatelier-neoforge-${{ steps.meta.outputs.version }}.jar" --clobber
+        run: gh release upload "${GITHUB_REF_NAME}" "neoforge/build/libs/witchsatelier-neoforge-${{ steps.meta.outputs.version }}.jar" "fabric/build/libs/witchsatelier-fabric-${{ steps.meta.outputs.version }}.jar" --clobber
       - name: Check the store tokens
         run: |
           missing=""
@@ -52,7 +52,8 @@ jobs:
             echo "::error::Repository secrets missing:$missing. Add them in Settings > Secrets and variables > Actions, then re-run this job." >&2
             exit 1
           fi
-      - uses: Kir-Antipov/mc-publish@v3.3
+      - name: Publish for NeoForge
+        uses: Kir-Antipov/mc-publish@v3.3
         with:
           modrinth-id: ${{ vars.MODRINTH_ID }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
@@ -68,4 +69,22 @@ jobs:
           java: 21
           dependencies: |
             emi(optional){modrinth:emi}{curseforge:emi}
+            jei(optional){modrinth:jei}{curseforge:jei}
+      - name: Publish for Fabric
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          modrinth-id: ${{ vars.MODRINTH_ID }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge-id: ${{ vars.CURSEFORGE_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: fabric/build/libs/witchsatelier-fabric-${{ steps.meta.outputs.version }}.jar
+          name: Witch's Atelier ${{ steps.meta.outputs.title }} (Fabric)
+          version: ${{ steps.meta.outputs.version }}
+          version-type: release
+          changelog-file: release-notes.md
+          loaders: fabric
+          game-versions: ${{ steps.meta.outputs.minecraft }}
+          java: 21
+          dependencies: |
+            fabric-api(required){modrinth:fabric-api}{curseforge:fabric-api}
             jei(optional){modrinth:jei}{curseforge:jei}
