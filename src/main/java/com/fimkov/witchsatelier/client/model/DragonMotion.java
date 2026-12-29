@@ -671,7 +671,8 @@ public final class DragonMotion {
         }
         back = Math.max(back, py - 2.2f) * (1 - airborne) + py * airborne;
         fore = Math.max(fore, py - 2.2f) * (1 - airborne) + py * airborne;
-        float w = 6.5f + 40 * airborne;
+        // first seen it goes on in long steps, and in those so stiff a spring would run away
+        float w = Math.min(6.5f + 40 * airborne, 0.9f / dt);
         backVel += (w * w * (back - backGround) - 1.8f * w * backVel) * dt;
         backGround += backVel * dt;
         foreVel += (w * w * (fore - foreGround) - 1.8f * w * foreVel) * dt;
@@ -1099,9 +1100,9 @@ public final class DragonMotion {
             y += at[1] - y0;
             z += at[2] - z0;
         }
-        shoved[0] = x - b.x;
-        shoved[1] = y - b.y;
-        shoved[2] = z - b.z;
+        shoved[0] = Math.clamp(x - b.x, -6, 6);
+        shoved[1] = Math.clamp(y - b.y, -6, 6);
+        shoved[2] = Math.clamp(z - b.z, -6, 6);
         float level = (float) Math.hypot(shoved[0], shoved[2]);
         if (level > 0.05f) wallYaw = wrap((float) Math.atan2(-shoved[0], -shoved[2]) - bodyYaw());
         shove += (level - shove) * (1 - (float) Math.exp(-4 * dt));
@@ -1113,9 +1114,13 @@ public final class DragonMotion {
     /** Moves a ball out of every block it touches, the shortest way that leads into the open. */
     private void press(float[] c, float r) {
         int bx = (int) ox, by = (int) oy, bz = (int) oz;
-        for (int i = (int) Math.floor(c[0] - r); i <= (int) Math.floor(c[0] + r); i++)
-            for (int j = (int) Math.floor(c[1] - r); j <= (int) Math.floor(c[1] + r); j++)
-                for (int k = (int) Math.floor(c[2] - r); k <= (int) Math.floor(c[2] + r); k++) {
+        float cx = c[0], cy = c[1], cz = c[2], most = r + 3;
+        // it goes on while it is moved, but never without end
+        int i1 = (int) Math.floor(c[0] + r) + 4, j1 = (int) Math.floor(c[1] + r) + 4, k1 = (int) Math.floor(c[2] + r) + 4;
+        if (!(Math.abs(c[0]) + Math.abs(c[1]) + Math.abs(c[2]) < 1e5f)) return;
+        for (int i = (int) Math.floor(c[0] - r); i <= Math.min(i1, (int) Math.floor(c[0] + r)); i++)
+            for (int j = (int) Math.floor(c[1] - r); j <= Math.min(j1, (int) Math.floor(c[1] + r)); j++)
+                for (int k = (int) Math.floor(c[2] - r); k <= Math.min(k1, (int) Math.floor(c[2] + r)); k++) {
                     if (!ground.block(bx + i, by + j, bz + k, box)) continue;
                     float dx = c[0] - i, dy = c[1] - j, dz = c[2] - k;
                     float qx = dx - Math.clamp(dx, box[0], box[3]), qy = dy - Math.clamp(dy, box[1], box[4]), qz = dz - Math.clamp(dz, box[2], box[5]), d = qx * qx + qy * qy + qz * qz;
@@ -1141,6 +1146,9 @@ public final class DragonMotion {
                     }
                     c[way >> 1] += ((way & 1) * 2 - 1) * ((best < 9 ? best : 1) + r);
                 }
+        c[0] = Math.clamp(c[0], cx - most, cx + most);
+        c[1] = Math.clamp(c[1], cy - most, cy + most);
+        c[2] = Math.clamp(c[2], cz - most, cz + most);
     }
 
     private final float[] other = new float[6];

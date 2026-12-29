@@ -361,7 +361,7 @@ public final class LabyrinthFall {
             if (!FallMotion.place(p, t, (float) mc.player.getX() - city.corner.getX(), (float) mc.player.getZ() - city.corner.getZ(), held, move)) continue;
             move.transformPosition(p.x, p.y, p.z, c);
             // over her there is only light: what still falls is far off
-            if (alone && Math.hypot(Math.hypot(city.corner.getX() + c.x - eye.x, c.y - eye.y), city.corner.getZ() + c.z - eye.z) < (c.y < eye.y - 18 ? 40 : 110) + p.reach) continue;
+            if (alone && Math.hypot(Math.hypot(city.corner.getX() + c.x - eye.x, c.y - eye.y), city.corner.getZ() + c.z - eye.z) < (c.y < eye.y - 25 ? 25 : 130) + p.reach) continue;
             double wx = city.corner.getX() + c.x, wy = c.y, wz = city.corner.getZ() + c.z;
             if (!frustum.isVisible(new AABB(wx - p.reach, wy - p.reach, wz - p.reach, wx + p.reach, wy + p.reach, wz + p.reach))) continue;
             // turned about its middle, which the shader is told of beside it: the haze is reckoned from there

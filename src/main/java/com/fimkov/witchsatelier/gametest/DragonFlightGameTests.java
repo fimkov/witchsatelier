@@ -62,6 +62,39 @@ public final class DragonFlightGameTests {
         at(h, p, 24.5 + Math.cos(a) * far, y, 24.5 + Math.sin(a) * far, false);
     }
 
+    /** Seen for the first time while it is on the wing, over nothing at all or between walls: its body is where it is, and not a thought takes for ever. */
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 100)
+    public static void firstSeenOnTheWingItIsWhole(GameTestHelper h) {
+        for (int walls = 0; walls < 2; walls++) for (int i = 0; i < 40; i++) {
+            boolean rock = walls == 1;
+            var m = new com.fimkov.witchsatelier.client.model.DragonMotion(i);
+            var ground = new com.fimkov.witchsatelier.client.model.DragonMotion.Ground() {
+                @Override
+                public float top(double x, double z, double from) {
+                    return -10000;
+                }
+
+                @Override
+                public boolean block(int x, int y, int z, float[] box) {
+                    for (int k = 0; k < 3; k++) {
+                        box[k] = 0;
+                        box[k + 3] = 1;
+                    }
+                    return rock;
+                }
+            };
+            double x = -1516.43 + i * 0.37, y = 146.27 + i * 0.113, z = 462.72 + i * 0.29;
+            for (int t = 0; t < 30; t++) {
+                m.update(1250 + t, x + t * 0.6, y, z, 80 + i * 9, false, LabyrinthDragonEntity.Act.NONE, 58 + t, false, LabyrinthDragonEntity.Mood.HUNTING, null, ground);
+                for (float f : m.bones) if (!(Math.abs(f) < 60)) {
+                    h.fail("its body flew apart after " + t + " ticks: " + f + (rock ? " in the rock" : " over nothing"));
+                    return;
+                }
+            }
+        }
+        h.succeed();
+    }
+
     @GameTest(template = TOWN, batch = BATCH, skyAccess = true, timeoutTicks = 1500)
     public static void itFliesAfterWhomNoLeapReaches(GameTestHelper h) {
         ground(h);

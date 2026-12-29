@@ -76,7 +76,11 @@ final class FallSky {
     private static final float[][] GOLD = {{1, 0.995f, 0.95f}, {1, 0.99f, 0.92f}, {1, 0.98f, 0.86f}, {1, 0.965f, 0.78f}, {1, 0.94f, 0.68f}, {0.98f, 0.87f, 0.55f}, {0.90f, 0.74f, 0.40f}, {0.76f, 0.57f, 0.27f}};
 
     private static void corner(BufferBuilder b, Matrix4f m, float[] d, float a, float r, float t, float[] dark) {
-        if (DropScene.directing()) for (int i = 0; i < DOME.length; i++) if (DOME[i] == d) d = new float[]{d[0], GOLD[i][0], GOLD[i][1], GOLD[i][2]};
+        if (DropScene.directing()) for (int i = 0; i < DOME.length; i++) if (DOME[i] == d) {
+            float[] g = GOLD[DropScene.above() ? 7 - i : Math.min(7, i + 1)];
+            d = new float[]{d[0], g[0], g[1], g[2]};
+            break;
+        }
         float how = shown(d[0], t);
         float flat = Mth.sqrt(Math.max(0, 1 - d[0] * d[0]));
         b.addVertex(m, Mth.cos(a) * flat * r, d[0] * r, Mth.sin(a) * flat * r).setColor(dawn(how, dark[0], d[1], 0.44f), dawn(how, dark[1], d[2], 0.50f), dawn(how, dark[2], d[3], 0.60f), 1);

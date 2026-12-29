@@ -73,7 +73,7 @@ final class DropBody {
     DropBody(Course course) {
         this.course = course;
         // both arms, both legs, and the head as the way its crown points
-        limbs = new Limb[]{new Limb(-0.72f, 0.66f, 0.12f, 3.2f, 1.5f, 1), new Limb(0.60f, 0.78f, 0.10f, 3.2f, 1.5f, 2), new Limb(-0.10f, 0.99f, 0.0f, 5.5f, 0.7f, 3), new Limb(0.12f, 0.98f, -0.10f, 5.5f, 1.1f, 4), new Limb(0.06f, -1, 0.20f, 6.0f, 0.9f, 5)};
+        limbs = new Limb[]{new Limb(-0.84f, 0.50f, 0.10f, 3.2f, 0.9f, 1), new Limb(0.72f, 0.68f, 0.10f, 3.2f, 0.9f, 2), new Limb(-0.16f, 0.98f, 0.0f, 5.5f, 0.6f, 3), new Limb(0.10f, 0.98f, -0.06f, 5.5f, 0.9f, 4), new Limb(0.14f, -1, 0.02f, 6.0f, 0.4f, 5)};
     }
 
     private static final float DT = 1 / 120f;
@@ -154,7 +154,7 @@ final class DropBody {
         inv.offhand.set(0, ItemStack.EMPTY);
         PoseOverride.Hook before = PoseOverride.hook;
         PoseOverride.hook = (e, m) -> { if (e == p) pose(m); };
-        MantleCloth.adrift = new float[]{0.16f, 0.85f, s};
+        MantleCloth.adrift = new float[]{0.50f, 0.40f, s};
         ps.pushPose();
         ps.translate(place.x, place.y, place.z);
         ps.mulPose(turn);
