@@ -69,6 +69,7 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_FAR = sound("dragon_far");
 
     public static final DeferredHolder<SoundEvent, SoundEvent> BAD_APPLE = sound("bad_apple");
+    public static final DeferredHolder<SoundEvent, SoundEvent> GOLDEN_FALL = sound("golden_fall");
 
     public static SoundEvent element(Sigil s) {
         if (s == null) return null;

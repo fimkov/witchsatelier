@@ -14,6 +14,8 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -26,7 +28,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -72,16 +74,16 @@ public final class DropScene {
     private static DropBody lying;
     private static boolean looked;
     private static DropCity town;
-    private static int heard;
+    private static boolean heard;
     /** For the harness: the scene alone, on a clock of its own. */
     private static float alone = -1;
 
     static void init(IEventBus modBus, IEventBus game) {
         modBus.addListener((RegisterShadersEvent e) -> DropStage.shaders(e));
         game.addListener(DropScene::draw);
-        // she hears nothing of what still goes on out there
+        // she hears nothing of what still goes on out there, nor any other music
         game.addListener(EventPriority.HIGHEST, (PlaySoundEvent e) -> {
-            if (directing() && e.getSound() != null && !e.getSound().isRelative()) e.setSound(null);
+            if (directing() && e.getSound() != null && (!e.getSound().isRelative() || e.getSound().getSource() == SoundSource.MUSIC)) e.setSound(null);
         });
         game.addListener((MovementInputUpdateEvent e) -> {
             if (!running) return;
@@ -141,7 +143,7 @@ public final class DropScene {
         running = true;
         still = false;
         asked = -9;
-        heard = 0;
+        heard = false;
         shutBags();
     }
 
@@ -192,19 +194,28 @@ public final class DropScene {
         float s = t - LabyrinthEnd.DROP / 20f;
         var o = Minecraft.getInstance().options;
         if (s * 20 >= LabyrinthEnd.HURRY - LabyrinthEnd.DROP && !o.keyAttack.isDown() && !o.keyUse.isDown() && !o.keyPickItem.isDown()) still = true;
-        float[] at = {0.1f, 1.6f, HER, HIM + 0.4f, HIM + 1.5f, UNDER, GATHERS, LETS_GO, LETS_GO + 0.5f, FULL + 0.3f};
-        for (; heard < at.length && s >= at[heard]; heard++) switch (heard) {
-            // light that hums, cloth, and nothing else
-            case 0 -> RecruitScene.ui(SoundEvents.BEACON_AMBIENT, 0.5f, 0.45f);
-            case 1 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.5f, 0.30f);
-            case 2 -> RecruitScene.ui(ModSounds.ELEMENT_WIND.get(), 0.5f, 0.20f);
-            case 3 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.5f, 0.55f);
-            case 4 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.6f, 0.60f);
-            case 5 -> RecruitScene.ui(SoundEvents.BEACON_AMBIENT, 0.5f, 0.35f);
-            case 6 -> RecruitScene.ui(SoundEvents.AMBIENT_UNDERWATER_ENTER, 0.5f, 0.12f);
-            case 7 -> RecruitScene.ui(SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, 0.6f, 0.9f);
-            case 8 -> RecruitScene.ui(SoundEvents.AMBIENT_UNDERWATER_ENTER, 0.5f, 0.40f);
-            default -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.6f, 0.45f);
+        if (!heard && s >= 0) {
+            heard = true;
+            Minecraft mc = Minecraft.getInstance();
+            mc.getMusicManager().stopPlaying();
+            // it is timed to the pictures: come in too late, and none is better
+            if (s < 0.5f) mc.getSoundManager().play(new Score());
+        }
+    }
+
+    /** All that is heard of it, in one piece from end to end; when she is brought round before its time it dies away. */
+    private static final class Score extends AbstractTickableSoundInstance {
+        Score() {
+            super(ModSounds.GOLDEN_FALL.get(), SoundSource.MASTER, SoundInstance.createUnseededRandom());
+            relative = true;
+            attenuation = Attenuation.NONE;
+        }
+
+        @Override
+        public void tick() {
+            if (running) return;
+            volume -= 0.05f;
+            if (volume <= 0) stop();
         }
     }
 

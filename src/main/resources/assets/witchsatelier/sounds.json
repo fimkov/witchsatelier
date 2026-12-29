@@ -228,6 +228,14 @@
       }
     ]
   },
+  "golden_fall": {
+    "sounds": [
+      {
+        "name": "witchsatelier:golden_fall",
+        "stream": true
+      }
+    ]
+  },
   "cork_pop": {
     "subtitle": "subtitles.witchsatelier.cork_pop",
     "sounds": [
