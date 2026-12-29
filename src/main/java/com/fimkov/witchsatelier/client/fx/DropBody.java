@@ -73,7 +73,7 @@ final class DropBody {
     DropBody(Course course) {
         this.course = course;
         // both arms, both legs, and the head as the way its crown points
-        limbs = new Limb[]{new Limb(-0.55f, 0.35f, 0.45f, 1.9f, 4.2f, 1), new Limb(0.62f, -0.20f, 0.45f, 1.9f, 3.8f, 2), new Limb(-0.10f, 0.97f, 0.05f, 5.0f, 1.5f, 3), new Limb(0.10f, 0.97f, 0.0f, 5.0f, 2.3f, 4), new Limb(0.10f, -1, 0.42f, 6.0f, 1.3f, 5)};
+        limbs = new Limb[]{new Limb(-0.72f, 0.66f, 0.12f, 3.2f, 1.5f, 1), new Limb(0.60f, 0.78f, 0.10f, 3.2f, 1.5f, 2), new Limb(-0.10f, 0.99f, 0.0f, 5.5f, 0.7f, 3), new Limb(0.12f, 0.98f, -0.10f, 5.5f, 1.1f, 4), new Limb(0.06f, -1, 0.20f, 6.0f, 0.9f, 5)};
     }
 
     private static final float DT = 1 / 120f;

@@ -92,7 +92,7 @@ public final class StrangerRun {
     private final java.util.ArrayDeque<Vec3> trail = new java.util.ArrayDeque<>();
     private double speed;
     /** Whether he comes out of the wisp again, and whether he has run already. */
-    private boolean leaves, ran, slipped;
+    private boolean leaves, ran, slipped, waited;
 
     private StrangerRun(StrangerEntity he, ServerPlayer quarry) {
         this.he = he;
@@ -499,7 +499,7 @@ public final class StrangerRun {
         Mists.Mist mist = Mists.of(p);
         double hers = mist.pace();
         // when he starts he has not got far yet; faster than legs go: before she is there, there is only mist where he was
-        double room = !slipped && phaseAge < 30 ? 3.5 : NEAREST;
+        double room = !slipped && !waited && phaseAge < 30 ? 3.5 : NEAREST;
         List<ServerPlayer> others = others(level, p);
         if (caught(p, room) || others.stream().anyMatch(o -> caught(o, room))) {
             slip(false);
@@ -678,6 +678,7 @@ public final class StrangerRun {
         if (phaseAge > 12 && (off < 12 || sees && off < 17 || others.stream().anyMatch(o -> he.distanceTo(o) < 17))) {
             still = 0;
             inSight = followed = age;
+            waited = true;
             nav.stop();
             to = null;
             phase(Phase.RUN);

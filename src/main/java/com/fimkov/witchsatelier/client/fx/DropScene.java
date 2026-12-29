@@ -1,8 +1,6 @@
 package com.fimkov.witchsatelier.client.fx;
 
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
-import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import com.fimkov.witchsatelier.client.StrangerRenderer;
 import com.fimkov.witchsatelier.client.PackDraws;
@@ -21,6 +19,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -42,16 +42,19 @@ import org.joml.Vector3f;
 
 
 /**
- * What the one he comes to never knows of. The end of the city goes on round her as everybody sees it; her eyes fall shut, we come out
- * of them and see her tip over and hang there on her back, limp, slowly turning. The Stranger comes walking over the air, stops beside
- * her, bends over her, and from under his brim one dark drop falls on her. He straightens up, turns and walks away, and it gets dark.
+ * What the one he comes to never knows of. Her eyes fall shut, and we see from outside what they do not: she lies on her back in the open
+ * light, limp, the ruins of the city far below. The Stranger comes down to her through the air with his cloak spread, tips over and hangs
+ * there head down over her, face to face, and from under his brim one dark drop falls on her. He goes up again as he came, and it gets dark.
+ * Three shots: both of them from afar; the two of them close by; her face and the drop.
  * It is all in the game's own world, on the clock of the whole end ({@link LabyrinthEnd}); {@link DropBody} is she.
  */
 public final class DropScene {
     private DropScene() {}
 
-    /** In seconds from the first: he sets out; is there; bends over her; it lets go; touches her; he goes; it gets dark. */
-    private static final float SETS_OUT = 1.6f, THERE = 8.6f, BENDS = 9.7f, GATHERS = 11.6f, LETS_GO = 13.7f, MEETS = (LabyrinthEnd.MEETS - LabyrinthEnd.DROP) / 20f, GOES = 15.1f, ENDS = (LabyrinthEnd.HOME - LabyrinthEnd.DROP) / 20f;
+    /** In seconds from the first: he is over her; tips over; the drop gathers, lets go, touches her; he goes; it gets dark. */
+    private static final float THERE = 6.4f, TIPS = 4.6f, GATHERS = 10.4f, LETS_GO = 13.0f, MEETS = (LabyrinthEnd.MEETS - LabyrinthEnd.DROP) / 20f, GOES = 14.9f, ENDS = (LabyrinthEnd.HOME - LabyrinthEnd.DROP) / 20f;
+    /** When the second shot begins, and the third. */
+    private static final float NEAR = 6.6f, FACE = 11.0f;
     private static final ResourceLocation PLAIN = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
     private static final int DARK = 0x17131C;
     private static final int GLINT = 0x7E8794;
@@ -77,8 +80,7 @@ public final class DropScene {
         });
         // she is drawn here, and nobody else is there
         game.addListener(EventPriority.HIGHEST, (RenderPlayerEvent.Pre e) -> { if (directing() && !drawing) e.setCanceled(true); });
-        game.addListener(EventPriority.HIGHEST, (RenderLivingEvent.Pre<?, ?> e) -> { if (directing() && e.getEntity() instanceof LabyrinthDragonEntity d && d.distanceToSqr(Minecraft.getInstance().player) < 2500) e.setCanceled(true); });
-        game.addListener((ViewportEvent.ComputeFov e) -> { if (directing()) e.setFOV(Mth.lerp(up(s(), 0, 2.6f), e.getFOV(), 55)); });
+        game.addListener((ViewportEvent.ComputeFov e) -> { if (directing()) e.setFOV(s() < NEAR ? 52 : s() < FACE ? 48 : 46); });
         game.addListener((MovementInputUpdateEvent e) -> {
             if (!running) return;
             var in = e.getInput();
@@ -170,7 +172,7 @@ public final class DropScene {
     /** Black over everything, for {@link LabyrinthFall}: her lids that droop twice, and the end. */
     static float black(float t) {
         float s = t - LabyrinthEnd.DROP / 20f;
-        return Math.max(Math.max(0.55f * up(s, -2.4f, -1.9f) * (1 - up(s, -1.7f, -1.1f)), up(s, -0.7f, -0.05f) * (1 - up(s, 0.15f, 1.0f))), up(s, ENDS - 0.9f, ENDS - 0.1f));
+        return Math.max(Math.max(0.55f * up(s, -2.4f, -1.9f) * (1 - up(s, -1.7f, -1.1f)), up(s, -0.8f, -0.05f) * (1 - up(s, 0.25f, 1.5f))), up(s, ENDS - 0.9f, ENDS - 0.1f));
     }
 
     static void tick(float t) {
@@ -179,21 +181,22 @@ public final class DropScene {
         float s = t - LabyrinthEnd.DROP / 20f;
         var o = Minecraft.getInstance().options;
         if (s * 20 >= LabyrinthEnd.HURRY - LabyrinthEnd.DROP && !o.keyAttack.isDown() && !o.keyUse.isDown() && !o.keyPickItem.isDown()) still = true;
-        float[] at = {0.1f, 0.6f, 5.6f, 6.5f, 7.3f, 8.2f, BENDS + 0.1f, LETS_GO, MEETS, GOES + 0.1f};
+        float[] at = {0.2f, 1.2f, 3.4f, TIPS, THERE + 0.6f, LETS_GO, MEETS, GOES + 0.1f};
         for (; heard < at.length && s >= at[heard]; heard++) switch (heard) {
-            case 0 -> RecruitScene.ui(ModSounds.ELEMENT_WIND.get(), 0.5f, 0.30f);
-            case 1 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.6f, 0.45f);
-            case 2, 3, 4, 5 -> RecruitScene.ui(SoundEvents.WOOL_STEP, 0.7f, 0.08f + 0.05f * (heard - 2));
-            case 6 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.75f, 0.60f);
-            case 7 -> RecruitScene.ui(ModSounds.ELEMENT_WIND.get(), 0.5f, 0.15f);
-            case 8 -> RecruitScene.ui(SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, 0.7f, 0.9f);
-            default -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.7f, 0.50f);
+            case 0 -> RecruitScene.ui(ModSounds.ELEMENT_WIND.get(), 0.5f, 0.32f);
+            case 1 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.5f, 0.25f);
+            case 2 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.55f, 0.45f);
+            case 3 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.65f, 0.60f);
+            case 4 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.6f, 0.30f);
+            case 5 -> RecruitScene.ui(ModSounds.ELEMENT_WIND.get(), 0.5f, 0.12f);
+            case 6 -> RecruitScene.ui(SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, 0.7f, 0.9f);
+            default -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.6f, 0.55f);
         }
     }
 
     // ------------------------------------------------------------------------------------------------ the camera
 
-    /** Where all of it is: the middle of her. Its z is the way she looked, its x is to her left, where we go; he comes from the right. */
+    /** Where all of it is: the middle of her. Its z is the way she looked and where her feet are, its x is to her left, where we are. */
     private static Vec3 middle() {
         return Minecraft.getInstance().player.getPosition(partial()).add(0, 0.9, 0);
     }
@@ -202,37 +205,28 @@ public final class DropScene {
         return v.rotateY(-yaw * Mth.DEG_TO_RAD);
     }
 
-    /** When, where we are, and what we look at. */
-    private static final float[][] WAY = {
-            {0, 1.2f, 0.75f, -1.1f, 0, 0.3f, 0},
-            {2.8f, 4.3f, 1.15f, 1.3f, -0.3f, 0.05f, 0},
-            {6.0f, 4.2f, 0.95f, 0.5f, -0.6f, 0.15f, 0},
-            {9.2f, 3.5f, 0.95f, 0.1f, -0.4f, 0.40f, -0.25f},
-            {11.6f, 2.4f, 0.95f, -0.35f, -0.15f, 0.52f, -0.55f},
-            {13.8f, 1.75f, 0.90f, -0.45f, -0.05f, 0.50f, -0.68f},
-            {15.2f, 2.5f, 1.05f, -0.1f, -0.2f, 0.40f, -0.45f},
-            {17.4f, 4.2f, 1.7f, 0.9f, -0.5f, 0.1f, 0}};
+    /** The shots: from when, where we are first and at last, what we look at first and at last. */
+    private static final float[][] SHOTS = {
+            {0, 5.0f, -1.5f, 5.0f, 3.5f, -0.5f, 3.9f, -0.4f, 2.4f, -1.2f, -0.1f, 0.85f, -0.5f},
+            {NEAR, 3.5f, 0.35f, 0.2f, 2.7f, 0.42f, -0.35f, 0, 0.78f, -0.55f, 0, 0.72f, -0.72f},
+            {FACE, 1.55f, 0.92f, -1.45f, 1.20f, 1.02f, -1.35f, 0, 0.58f, -0.70f, 0, 0.26f, -0.70f}, {ENDS}};
 
-    private static float way(float s, int c) {
-        int i = 0;
-        while (i < WAY.length - 2 && s > WAY[i + 1][0]) i++;
-        float[] a = WAY[Math.max(0, i - 1)], b = WAY[i], d = WAY[i + 1], e = WAY[Math.min(WAY.length - 1, i + 2)];
-        float h = d[0] - b[0], k = Mth.clamp((s - b[0]) / h, 0, 1), m0 = (d[c] - a[c]) / (d[0] - a[0]) * h, m1 = (e[c] - b[c]) / (e[0] - b[0]) * h;
-        float k2 = k * k, k3 = k2 * k;
-        return (2 * k3 - 3 * k2 + 1) * b[c] + (k3 - 2 * k2 + k) * m0 + (3 * k2 - 2 * k3) * d[c] + (k3 - k2) * m1;
+    /** Slowly on through the whole shot, never quite at rest; {@code from} is 1 for the place, 7 for what we look at. */
+    private static Vector3f shot(float s, int from) {
+        int i = s >= FACE ? 2 : s >= NEAR ? 1 : 0;
+        float[] a = SHOTS[i];
+        float k = Mth.clamp((s - a[0]) / (SHOTS[i + 1][0] - a[0]), 0, 1);
+        k = 0.45f * k + 0.55f * k * k * (3 - 2 * k);
+        Vector3f v = new Vector3f(a[from], a[from + 1], a[from + 2]).lerp(new Vector3f(a[from + 3], a[from + 4], a[from + 5]), k);
+        return turned(v.add(0.03f * Mth.sin(s * 0.7f), 0.03f * Mth.sin(s * 0.53f + 1), 0));
     }
 
-    /** Out of her eyes and to her side, all in one. */
     public static Vec3 cameraAt() {
-        float s = s(), k = up(s, 0, 2.6f);
-        Vec3 eyes = Minecraft.getInstance().player.getEyePosition(partial());
-        return eyes.lerp(middle().add(new Vec3(turned(new Vector3f(way(s, 1), way(s, 2), way(s, 3))))), k);
+        return middle().add(new Vec3(shot(s(), 1)));
     }
 
     private static Vec3 look() {
-        float s = s();
-        Vec3 to = middle().add(new Vec3(turned(new Vector3f(way(s, 4), way(s, 5), way(s, 6))))).subtract(cameraAt());
-        return Vec3.directionFromRotation(pitch, yaw).lerp(to.normalize(), up(s, 0, 1.8f));
+        return new Vec3(shot(s(), 7).sub(shot(s(), 1))).normalize();
     }
 
     public static float cameraYaw() {
@@ -247,50 +241,110 @@ public final class DropScene {
 
     // ------------------------------------------------------------------------------------------------ the two of them
 
-    /** She tips over backwards as her senses go, a little too far, and then hangs there turning slowly; where the drop strikes she gives way. */
+    /** She lies on her back as on water, rising and sinking a little, slowly turning; where the drop strikes she gives way. */
     private static void lies(float s, Vector3f place, Quaternionf turn) {
-        float over = swing(s - 0.3f, 1.35f, 1.15f), hit = s - MEETS, sink = hit > 0 ? 0.07f * (float) Math.exp(-1.5f * hit) * Mth.sin(3.2f * hit) : 0;
-        place.set(0, 0.07f * Mth.sin(s * 0.9f) * over - sink, 0);
-        turn.rotationY((9 * Mth.sin(s * 0.38f)) * over * Mth.DEG_TO_RAD).rotateZ(8 * Mth.sin(s * 0.62f + 0.6f) * over * Mth.DEG_TO_RAD).rotateX((-94 * over + 6 * Mth.sin(s * 0.75f) * over) * Mth.DEG_TO_RAD);
+        float hit = s - MEETS, sink = hit > 0 ? 0.05f * (float) Math.exp(-1.5f * hit) * Mth.sin(3.2f * hit) : 0;
+        place.set(0, 0.06f * Mth.sin(s * 0.8f) - sink, 0);
+        turn.rotationY(5 * Mth.sin(s * 0.33f) * Mth.DEG_TO_RAD).rotateZ(5 * Mth.sin(s * 0.55f + 0.6f) * Mth.DEG_TO_RAD).rotateX((-86 + 4 * Mth.sin(s * 0.62f)) * Mth.DEG_TO_RAD);
     }
 
-    /** How far off he is: he walks up evenly and slows down at the end; and away again. */
-    private static float off(float s) {
-        float u = Mth.clamp((s - SETS_OUT) / (THERE - SETS_OUT), 0, 1), g = Math.max(0, s - GOES - 0.5f);
-        return 13.5f * (1 - u) * (1 - u) * (1 + 0.6f * u) + 1.9f * g * g / (g + 0.6f);
+    /** How far he is tipped over, in degrees: 0 upright, 90 face down, more with his head lower than his feet. */
+    private static float tipped(float s) {
+        return 14 + 88 * swing(s - TIPS, 1.25f, 1.15f) * (1 - 0.75f * up(s, GOES, GOES + 2.4f)) + 2.5f * Mth.sin(s * 0.9f);
     }
 
-    private static float hisYaw(float s) {
-        return yaw - 90 + 170 * up(s, GOES, GOES + 1.1f);
+    /** Where the middle of his head is, from her middle: down out of the light, and at the end up into it again. */
+    private static Vector3f head(float s) {
+        float u = Mth.clamp((s - 0.2f) / (THERE - 0.2f), 0, 1), far = (1 - u) * (1 - u) * (1 + 0.5f * u), g = Math.max(0, s - GOES), away = 2.4f * g * g / (g + 0.7f);
+        return new Vector3f(0.05f * Mth.sin(s * 0.7f) - 2.2f * far, 1.24f + 6.4f * far + away + 0.04f * Mth.sin(s * 0.9f + 0.8f), -0.80f - 5.0f * far - 0.8f * away);
     }
 
-    /** Where his feet are: on nothing, beside her. */
-    private static Vector3f his(float s) {
-        float d = off(s);
-        return new Vector3f(-0.66f - d, -0.26f + 0.02f * Mth.sin(s * 1.1f), -0.68f + 0.12f * d);
+    private static Quaternionf his(float s) {
+        float u = Mth.clamp(s / THERE, 0, 1);
+        return new Quaternionf().rotateY(22 * (1 - up(u, 0, 1)) * Mth.DEG_TO_RAD).rotateZ((-16 * up(s, TIPS, THERE + 1) + 3 * Mth.sin(s * 0.6f)) * Mth.DEG_TO_RAD).rotateX(tipped(s) * Mth.DEG_TO_RAD);
     }
+
+    /** From his feet up to the middle of his head. */
+    private static final float TALL = 1.36f;
 
     /** Asked by his model while it is set: how he holds himself here; null for any other of him. */
     public static Lean lean(StrangerEntity e) {
         if (!running || e != him) return null;
-        float s = s(), breath = Mth.sin(s * 1.3f), later = Mth.sin(s * 1.3f - 0.9f);
-        // his steps go by the way he has made
-        float pace = Mth.clamp((off(s - 0.05f) - off(s + 0.05f)) * 10 / 2.2f, -1, 1), step = off(s) * 2.9f, a = Mth.sin(step) * Math.abs(pace), b = Mth.sin(step + 0.5f) * Math.abs(pace);
-        float bend = swing(s - BENDS, 1.9f, 1.7f) * (1 - up(s, GOES - 0.7f, GOES + 0.5f)), arms = swing(s - BENDS - 0.3f, 1.8f, 1.6f) * (1 - up(s, GOES - 0.5f, GOES + 0.6f));
-        // before he bends he draws himself up a little, and looks at her with his head on one side
-        float draw = up(s, BENDS - 0.5f, BENDS) * (1 - up(s, BENDS, BENDS + 0.4f)), tilt = swing(s - THERE + 0.2f, 1.7f, 1.5f) * (1 - up(s, GOES - 0.6f, GOES + 0.2f));
-        return new Lean(0.05f * Math.abs(pace) - 0.07f * draw + 0.62f * bend + 0.012f * breath, 0.05f + 0.22f * tilt + 0.10f * bend + 0.02f * later, 0.05f * b, 0.16f * tilt - 0.10f * bend,
-                new float[]{0.50f * a - 0.55f * arms + 0.03f * later, 0, 0.07f + 0.42f * arms + 0.02f * breath}, new float[]{-0.50f * a - 0.40f * arms + 0.03f * breath, 0, -0.07f - 0.46f * arms - 0.02f * later}, -0.62f * a, 0.62f * a);
+        float s = s(), breath = Mth.sin(s * 1.2f), later = Mth.sin(s * 1.2f - 0.9f), over = Mth.clamp((tipped(s) - 14) / 88, 0, 1.15f);
+        // the wings beat once, slowly, as he comes to a halt
+        float beat = Mth.sin(Mth.clamp((s - 3.2f) / 2.6f, 0, 1) * Mth.TWO_PI) * 0.30f, open = 1 - 0.35f * up(s, GOES, GOES + 1.6f);
+        return new Lean(0.10f * over + 0.015f * breath, -0.08f * over + 0.22f * (1 - over) + 0.03f * later, 0.05f * later, 0.16f * over + 0.07f * Mth.sin(s * 0.5f),
+                new float[]{-0.30f + 0.95f * over + 0.05f * later, 0, (1.22f + beat + 0.07f * breath) * open}, new float[]{-0.26f + 1.05f * over + 0.05f * breath, 0, -(1.26f + beat + 0.07f * later) * open},
+                0.26f + 0.08f * later, 0.08f + 0.08f * breath, open);
     }
 
-    /** How far he bows from the hips, nods, turns and tilts his head; both arms' angles; both legs'. */
-    public record Lean(float bow, float nod, float turn, float side, float[] right, float[] left, float rightLeg, float leftLeg) {}
+    /** How far he bows from the hips, nods, turns and tilts his head; both arms' angles; both legs'; how wide his cloak is open. */
+    public record Lean(float bow, float nod, float turn, float side, float[] right, float[] left, float rightLeg, float leftLeg, float wings) {}
 
     /** His model tells where the front edge of his brim came to be. */
     public static void brim(HumanoidModel<?> m) {
         Vector3f at = new Matrix4f().translation(m.head.x, m.head.y, m.head.z).rotateZYX(m.head.zRot, m.head.yRot, m.head.xRot).transformPosition(new Vector3f(0, -0.6f, -6.2f));
         float k = StrangerRenderer.STATURE / 16;
-        brim.set(-at.x * k, (24 - at.y) * k, at.z * k).rotateY((180 - hisYaw(s())) * Mth.DEG_TO_RAD).add(turned(his(s())));
+        // as he is drawn: from his feet, turned with him
+        brim.set(at.x * k, (24 - at.y) * k - TALL, at.z * -k);
+        brim.rotate(his(s())).add(head(s())).rotateY(-yaw * Mth.DEG_TO_RAD);
+    }
+
+    /** His cloak held out by his arms: a sheet from the neck along each arm, hanging and billowing, pale at the hem, with a fringe. In his model's own measure. */
+    public static void wings(StrangerEntity e, HumanoidModel<?> m, PoseStack ps, MultiBufferSource buffers, int light) {
+        Lean l = lean(e);
+        if (l == null || l.wings <= 0.02f) return;
+        float s = s(), b = m.body.xRot;
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(PLAIN));
+        PoseStack.Pose pose = ps.last();
+        int nu = 16, nv = 9;
+        for (int side = -1; side <= 1; side += 2) {
+            ModelPart a = side < 0 ? m.rightArm : m.leftArm;
+            Vector3f arm = new Vector3f(0, 1, 0).rotateX(a.xRot).rotateY(a.yRot).rotateZ(a.zRot), down = new Vector3f(0, 1, 0).rotateX(b * 0.55f), behind = new Vector3f(0, 0, 1).rotateX(b);
+            Vector3f neck = new Vector3f(side * 1.0f, m.body.y - 0.6f, m.body.z + 2.6f), shoulder = new Vector3f(a.x, a.y - 2.2f, a.z + 1.6f), tip = new Vector3f(arm).mul(12.5f).add(a.x, a.y - 1.2f, a.z + 0.6f);
+            Vector3f[][] p = new Vector3f[nu + 1][nv + 1];
+            for (int i = 0; i <= nu; i++) {
+                float u = i / (float) nu, k = Math.max(0, (u - 0.28f) / 0.72f);
+                Vector3f top = u < 0.28f ? new Vector3f(neck).lerp(shoulder, u / 0.28f) : new Vector3f(shoulder).lerp(tip, k);
+                // the arm bears it, it sags a little between
+                top.add(0, 0.8f * Mth.sin(k * Mth.PI), 0);
+                float length = Mth.lerp((float) Math.pow(k, 1.6), 24.5f, 11.5f) * (0.45f + 0.55f * l.wings);
+                for (int j = 0; j <= nv; j++) {
+                    float v = j / (float) nv, round = Mth.sin(v * Mth.HALF_PI), late = s * 1.7f - v * 2.2f + u * 2.6f * side;
+                    Vector3f q = new Vector3f(top).add(new Vector3f(down).mul(length * v * (1 - 0.06f * v)));
+                    q.add(new Vector3f(arm.x, 0, arm.z).mul(length * 0.34f * k * round * l.wings));
+                    q.add(new Vector3f(behind).mul((2.2f + 4.2f * round) * l.wings + 1.1f * v * Mth.sin(late)));
+                    q.add(0.55f * v * Mth.sin(late * 0.8f + 1), 0, 0);
+                    p[i][j] = q;
+                }
+            }
+            for (int i = 0; i < nu; i++) {
+                for (int j = 0; j < nv; j++) {
+                    int c = shade(j == nv - 1 ? 0xB9A27E : 0x262A3C, 0.86f + 0.28f * hash(i * 31 + j * 7 + side));
+                    Vector3f n = new Vector3f(p[i + 1][j]).sub(p[i][j]).cross(new Vector3f(p[i][j + 1]).sub(p[i][j])).normalize().mul(side);
+                    quad(vc, pose, p[i][j], p[i + 1][j], p[i + 1][j + 1], p[i][j + 1], c, light, n);
+                }
+                for (int f = 0; f < 3; f++) {
+                    float x0 = f / 3f + 0.04f, x1 = (f + 1) / 3f - 0.04f, l0 = 1.3f + 1.6f * hash(i * 3 + f + side * 40);
+                    Vector3f h0 = new Vector3f(p[i][nv]).lerp(p[i + 1][nv], x0), h1 = new Vector3f(p[i][nv]).lerp(p[i + 1][nv], x1), way = new Vector3f(p[i][nv]).sub(p[i][nv - 1]).normalize().mul(l0);
+                    quad(vc, pose, h0, h1, new Vector3f(h1).lerp(h0, 0.3f).add(way), new Vector3f(h0).lerp(h1, 0.3f).add(way), 0xC9B48E, light, new Vector3f(0, 0, -1));
+                }
+            }
+        }
+    }
+
+    private static void quad(VertexConsumer vc, PoseStack.Pose pose, Vector3f a, Vector3f b, Vector3f c, Vector3f d, int rgb, int light, Vector3f n) {
+        for (Vector3f p : new Vector3f[]{a, b, c, d})
+            vc.addVertex(pose, p.x / 16, p.y / 16, p.z / 16).setColor(0xFF000000 | rgb).setUv(0.5f, 0.5f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, n.x, n.y, n.z);
+    }
+
+    private static float hash(int n) {
+        n = (n << 13) ^ n;
+        return ((n * (n * n * 15731 + 789221) + 1376312589) & 0x7fffffff) / 2147483648f;
+    }
+
+    private static int shade(int c, float f) {
+        return (int) Math.min(255, (c >> 16 & 255) * f) << 16 | (int) Math.min(255, (c >> 8 & 255) * f) << 8 | (int) Math.min(255, (c & 255) * f);
     }
 
     // ------------------------------------------------------------------------------------------------ drawing
@@ -310,23 +364,24 @@ public final class DropScene {
         PoseStack ps = new PoseStack();
         ps.translate(middle.x - cam.x, middle.y - cam.y, middle.z - cam.z);
         try {
-            Vector3f his = turned(his(s));
-            Vec3 at = middle.add(his.x, his.y, his.z);
-            him.setPos(at);
-            him.xo = him.xOld = at.x;
-            him.yo = him.yOld = at.y;
-            him.zo = him.zOld = at.z;
-            him.setYRot(hisYaw(s));
-            him.yRotO = him.yBodyRot = him.yBodyRotO = him.yHeadRot = him.yHeadRotO = hisYaw(s);
-            mc.getEntityRenderDispatcher().render(him, his.x, his.y, his.z, hisYaw(s), partial, ps, buffers, light);
-            // not while we are still inside her
-            if (cam.distanceTo(p.getEyePosition(partial)) > 0.7) {
-                ps.pushPose();
-                ps.mulPose(Axis.YP.rotationDegrees(-yaw));
-                body.draw(p, s, partial, ps, buffers, light);
-                ps.popPose();
-                face.set(body.face).sub((float) (middle.x - cam.x), (float) (middle.y - cam.y), (float) (middle.z - cam.z));
-            }
+            him.setPos(middle);
+            him.xo = him.xOld = middle.x;
+            him.yo = him.yOld = middle.y;
+            him.zo = him.zOld = middle.z;
+            him.setYRot(0);
+            him.yRotO = him.yBodyRot = him.yBodyRotO = him.yHeadRot = him.yHeadRotO = 0;
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(-yaw));
+            Vector3f at = head(s);
+            ps.translate(at.x, at.y, at.z);
+            ps.mulPose(his(s));
+            mc.getEntityRenderDispatcher().render(him, 0, -TALL, 0, 0, partial, ps, buffers, light);
+            ps.popPose();
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(-yaw));
+            body.draw(p, s, partial, ps, buffers, light);
+            ps.popPose();
+            face.set(body.face).sub((float) (middle.x - cam.x), (float) (middle.y - cam.y), (float) (middle.z - cam.z));
             drop(s, ps, buffers.getBuffer(RenderType.entityCutoutNoCull(PLAIN)), light);
             buffers.endBatch();
         } finally {
@@ -338,7 +393,7 @@ public final class DropScene {
     /** It gathers under his brim, grows heavy, lets go, and falls slowly; on her it breaks into a few bits. */
     private static void drop(float s, PoseStack ps, VertexConsumer vc, int light) {
         if (s < GATHERS) return;
-        float full = up(s, GATHERS, LETS_GO - 0.3f), w = 0.056f * (float) Math.cbrt(full);
+        float full = up(s, GATHERS, LETS_GO - 0.3f), w = 0.033f * (float) Math.cbrt(full);
         if (s < LETS_GO) {
             float heavy = up(s, LETS_GO - 0.6f, LETS_GO), tall = w * (1.1f + 0.5f * full + 0.7f * heavy);
             hung.set(brim).add(0, -tall - 0.02f * heavy, 0);

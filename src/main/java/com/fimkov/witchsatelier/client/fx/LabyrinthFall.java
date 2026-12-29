@@ -356,9 +356,12 @@ public final class LabyrinthFall {
         Matrix4f move = new Matrix4f(), model = new Matrix4f();
         org.joml.Vector3f c = new org.joml.Vector3f();
         int drawn = 0;
+        boolean alone = DropScene.directing();
         for (FallCity.Piece p : city.pieces) {
             if (!FallMotion.place(p, t, (float) mc.player.getX() - city.corner.getX(), (float) mc.player.getZ() - city.corner.getZ(), held, move)) continue;
             move.transformPosition(p.x, p.y, p.z, c);
+            // over her there is only light: what still falls is far off
+            if (alone && Math.hypot(Math.hypot(city.corner.getX() + c.x - eye.x, c.y - eye.y), city.corner.getZ() + c.z - eye.z) < (c.y < eye.y - 18 ? 40 : 110) + p.reach) continue;
             double wx = city.corner.getX() + c.x, wy = c.y, wz = city.corner.getZ() + c.z;
             if (!frustum.isVisible(new AABB(wx - p.reach, wy - p.reach, wz - p.reach, wx + p.reach, wy + p.reach, wz + p.reach))) continue;
             // turned about its middle, which the shader is told of beside it: the haze is reckoned from there
@@ -442,7 +445,7 @@ public final class LabyrinthFall {
         FallSky.hole(e, now, t);
         if (!hides()) return;
         FallSky.sea(e, t, Vec3.atLowerCornerOf(now.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0));
-        if (dust != null) dust.draw(e, t);
+        if (dust != null && !DropScene.directing()) dust.draw(e, t);
     }
 
     private static void stage(RenderLevelStageEvent e) {

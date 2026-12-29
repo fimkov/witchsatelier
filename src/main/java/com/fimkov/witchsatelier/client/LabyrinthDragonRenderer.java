@@ -166,7 +166,7 @@ public final class LabyrinthDragonRenderer extends EntityRenderer<LabyrinthDrago
     /** The tail, neck and wings reach far out of the box it is told by. */
     @Override
     public boolean shouldRender(LabyrinthDragonEntity e, net.minecraft.client.renderer.culling.Frustum view, double x, double y, double z) {
-        return e.shouldRender(x, y, z) && view.isVisible(e.getBoundingBox().inflate(15, 9, 15));
+        return !com.fimkov.witchsatelier.client.fx.DropScene.directing() && e.shouldRender(x, y, z) && view.isVisible(e.getBoundingBox().inflate(15, 9, 15));
     }
 
     // ------------------------------------------------------------------------------------------------ the world about it

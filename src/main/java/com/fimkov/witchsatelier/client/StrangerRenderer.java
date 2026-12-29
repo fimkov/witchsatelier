@@ -649,6 +649,7 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             model.setAllVisible(true);
             StrangerAttire.moveCloak(model, e, limbSwing, amount, partialTick, age, getParentModel().seated);
             model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(CLOAK)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
+            com.fimkov.witchsatelier.client.fx.DropScene.wings(e, getParentModel(), pose, buffers, light);
         }
     }
 
