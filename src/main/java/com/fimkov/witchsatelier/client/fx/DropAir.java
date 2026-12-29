@@ -76,6 +76,35 @@ final class DropAir {
         end(b);
     }
 
+    /** Her eyelids, so far open: from above and below, round, dark, with a soft edge of lashes' shade. */
+    static void lids(float open, float tilt) {
+        if (open >= 1.02f) return;
+        DropStage.flat();
+        float wide = DropStage.aspect();
+        BufferBuilder b = begin();
+        int n = 48;
+        for (int side = -1; side <= 1; side += 2) for (int i = 0; i < n; i++) {
+            float[] x = new float[2], y = new float[2];
+            for (int k = 0; k < 2; k++) {
+                float u = (i + k) / (float) n * 2 - 1;
+                x[k] = u * wide;
+                // the upper lid does most of the way
+                float mid = -0.12f * (1 - open), half = side > 0 ? 1.62f * open : 1.45f * open;
+                y[k] = mid + tilt * u + side * (half * (1 - 0.42f * u * u) - 0.05f);
+            }
+            float soft = side * (0.05f + 0.22f * open), end = side * 2.6f;
+            put(b, x[0], y[0], 0, 0x0A0504, 0);
+            put(b, x[1], y[1], 0, 0x0A0504, 0);
+            put(b, x[1], y[1] + soft, 0, 0x0A0504, 1);
+            put(b, x[0], y[0] + soft, 0, 0x0A0504, 1);
+            put(b, x[0], y[0] + soft, 0, 0x0A0504, 1);
+            put(b, x[1], y[1] + soft, 0, 0x0A0504, 1);
+            put(b, x[1], end, 0, 0x000000, 1);
+            put(b, x[0], end, 0, 0x000000, 1);
+        }
+        end(b);
+    }
+
     private static float soft(float r) {
         float k = 1 - r;
         return k * k * (3 - 2 * k);

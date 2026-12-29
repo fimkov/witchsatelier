@@ -53,8 +53,8 @@ final class EndShots {
 
     static List<VisualCheck.Shot> shots() {
         return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200), film("skip", 0, 800),
-                scene("scene", com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance(), true), scene("scenecloak", com.fimkov.witchsatelier.registry.ModItems.IGUIN_CLOAK.get().getDefaultInstance(), true),
-                scene("scenebare", net.minecraft.world.item.ItemStack.EMPTY, false));
+                scene("scene", com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance(), true), scene("cloakscene", com.fimkov.witchsatelier.registry.ModItems.IGUIN_CLOAK.get().getDefaultInstance(), true),
+                scene("barescene", net.minecraft.world.item.ItemStack.EMPTY, false));
     }
 
     /** The drop's scene by itself in other clothes, or none. */

@@ -131,7 +131,7 @@ public final class DropScene {
             DropBody.shutEyes(p);
             openEye();
             sinking = new DropBody(true, DropScene::sinks);
-            lying = new DropBody(false, DropScene::lies);
+            lying = DropBody.seen(DropScene::floats, s -> up((float) s, 12.2f, 13.0f) * (1 - up((float) s, 14.6f, 15.4f)));
         }
         if (left <= 60 && him == null) {
             him = ModEntities.STRANGER.get().create(p.level());
@@ -217,27 +217,23 @@ public final class DropScene {
         float s = t - LabyrinthEnd.DROP / 20f;
         var o = Minecraft.getInstance().options;
         if (s * 20 >= LabyrinthEnd.HURRY - LabyrinthEnd.DROP && !o.keyAttack.isDown() && !o.keyUse.isDown() && !o.keyPickItem.isDown()) still = true;
-        float[] at = {0.05f, 1.2f, 3.4f, COMES, COMES + 1.0f, COMES + 2.1f, REACH, REACH + 0.9f, GOLD - 0.3f, GOLD, GOLD + 1.6f, BENDS + 0.2f, BENDS + 1.6f, UNDER - 0.2f, LETS_GO - 0.05f, LETS_GO + 0.35f, FULL - 0.35f};
+        float[] at = {0.05f, 2.0f, 4.3f, 5.0f, 8.9f, 9.9f, 11.3f, 12.4f, 12.9f, 14.6f, 16.0f, 17.6f, LETS_GO - 0.05f, LETS_GO + 0.35f, FULL - 0.35f};
         for (; heard < at.length && s >= at[heard]; heard++) switch (heard) {
-            // under water, and almost nothing
+            // muffled, as under water; then the light
             case 0 -> RecruitScene.ui(SoundEvents.AMBIENT_UNDERWATER_ENTER, 0.5f, 0.28f);
-            case 1 -> RecruitScene.ui(SoundEvents.BUBBLE_COLUMN_UPWARDS_AMBIENT, 0.55f, 0.16f);
-            case 2 -> RecruitScene.ui(SoundEvents.AMBIENT_UNDERWATER_LOOP_ADDITIONS, 0.6f, 0.30f);
-            // the seal, and steps on nothing
+            case 1 -> RecruitScene.ui(SoundEvents.BEACON_AMBIENT, 0.5f, 0.45f);
+            case 2 -> RecruitScene.ui(SoundEvents.CONDUIT_ACTIVATE, 0.5f, 0.65f);
             case 3 -> RecruitScene.ui(SoundEvents.BELL_RESONATE, 0.5f, 0.35f);
-            case 4, 5 -> RecruitScene.ui(SoundEvents.AMETHYST_BLOCK_STEP, 0.5f, 0.14f);
-            case 6 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.6f, 0.30f);
-            // the gold: a deep swell that opens
-            case 7 -> RecruitScene.ui(SoundEvents.BEACON_ACTIVATE, 0.5f, 0.75f);
-            case 8 -> RecruitScene.ui(SoundEvents.CONDUIT_ACTIVATE, 0.5f, 0.65f);
-            case 9 -> RecruitScene.ui(SoundEvents.BELL_BLOCK, 0.5f, 0.045f);
-            case 10 -> RecruitScene.ui(SoundEvents.BEACON_AMBIENT, 0.5f, 0.55f);
-            case 11 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.7f, 0.60f);
-            case 12 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.55f, 0.30f);
-            case 13 -> RecruitScene.ui(SoundEvents.BEACON_AMBIENT, 0.45f, 0.40f);
+            // his steps on nothing, nearer each time
+            case 4, 5 -> RecruitScene.ui(SoundEvents.AMETHYST_BLOCK_STEP, 0.5f, 0.12f);
+            case 6, 7 -> RecruitScene.ui(SoundEvents.AMETHYST_BLOCK_STEP, 0.5f, 0.26f);
+            case 8 -> RecruitScene.ui(SoundEvents.BEACON_AMBIENT, 0.45f, 0.45f);
+            case 9 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.6f, 0.65f);
+            case 10 -> RecruitScene.ui(SoundEvents.BELL_BLOCK, 0.5f, 0.05f);
+            case 11 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.7f, 0.55f);
             // the one drop
-            case 14 -> RecruitScene.ui(SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, 0.9f, 0.55f);
-            case 15 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.7f, 0.40f);
+            case 12 -> RecruitScene.ui(SoundEvents.POINTED_DRIPSTONE_DRIP_WATER, 0.9f, 0.55f);
+            case 13 -> RecruitScene.ui(ModSounds.CLOTH_RUSTLE.get(), 0.7f, 0.40f);
             default -> RecruitScene.ui(SoundEvents.AMBIENT_UNDERWATER_ENTER, 0.5f, 0.35f);
         }
     }
@@ -255,12 +251,102 @@ public final class DropScene {
         try {
             DropStage.aside(() -> {
                 DropAir.fill(0, 1);
-                if (s < GOLD) dark(p, s, partial);
-                else if (s < FULL + 0.05f) gold(p, s, partial);
+                if (s < FULL + 0.05f) seen(p, s, partial);
             });
         } finally {
             mc.options.entityShadows().set(shadows);
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ through her own eyes
+
+    /** How far her eyes are open, second by second. Whenever they fall shut he is nearer when they open. */
+    private static final float[][] LIDS = {{0, 0}, {1.5f, 0}, {2.5f, 0.30f}, {3.1f, 0.24f}, {3.6f, 0}, {4.2f, 0}, {5.2f, 0.62f}, {5.7f, 0.48f}, {6.6f, 0.95f}, {8.2f, 0.95f}, {8.36f, 0}, {8.62f, 0}, {8.95f, 0.95f}, {10.5f, 0.90f}, {10.68f, 0}, {11.0f, 0}, {11.45f, 0.92f}, {13.5f, 0.85f}, {13.8f, 0}, {14.3f, 0}, {15.0f, 0.80f}, {16.6f, 0.92f}, {18.6f, 0.74f}, {19.4f, 1.0f}, {30, 1.0f}};
+    /** Where in that he stands how far off, with nothing seen in between. */
+    private static final float FAR1 = 8.5f, FAR2 = 10.85f, OVER = 14.0f;
+
+    private static float open(float s) {
+        for (int i = 1; i < LIDS.length; i++) if (s < LIDS[i][0]) return Mth.lerp(up(s, LIDS[i - 1][0], LIDS[i][0]), LIDS[i - 1][1], LIDS[i][1]);
+        return 1;
+    }
+
+    /** She lies on her back in the air, her eyes always in the same place: all that turns turns about them. */
+    private static void floats(float s, Vector3f place, Quaternionf turn) {
+        turn.rotationY((90 + 7 * Mth.sin(s * 0.62f + 1)) * Mth.DEG_TO_RAD).rotateZ((10 * Mth.sin(s * 0.71f)) * Mth.DEG_TO_RAD).rotateX((-84 + 7 * Mth.sin(s * 0.83f + 2)) * Mth.DEG_TO_RAD);
+        turn.transform(place.set(0, 0.42f, 0.30f)).negate();
+    }
+
+    /** Her head lolls: from the city over her down to where her feet are and he comes from, then up again to his face. Always late, never quite still. */
+    private static DropStage.Eye hers(float s) {
+        float look = Mth.lerp(up(s, 3.4f, 6.9f), 58, 8) + 7 * up(s, 11.0f, 12.5f) * (1 - up(s, 12.8f, 13.6f)) + 20 * up(s, 13.9f, 15.4f) + 2.6f * Mth.sin(s * 0.83f) + 1.4f * Mth.sin(s * 1.9f + 1);
+        float side = Mth.lerp(up(s, 3.0f, 6.6f), -24, 0) + 3.4f * Mth.sin(s * 0.57f + 0.6f), roll = Mth.lerp(up(s, 3.2f, 7.4f), 34, 0) + 5.5f * Mth.sin(s * 0.47f + 2) - 7 * up(s, 14, 16.5f);
+        Quaternionf q = new Quaternionf().rotationY(side * Mth.DEG_TO_RAD).rotateZ(look * Mth.DEG_TO_RAD).rotateX(roll * Mth.DEG_TO_RAD);
+        return new DropStage.Eye(v(0, 0, 0), q.transform(v(1, 0, 0)), q.transform(v(0, 1, 0)), 66);
+    }
+
+    /** Where he is: far off among the pillars, then near, then her feet, then over her. */
+    private static void comes(float s, PoseStack ps) {
+        if (s < OVER) {
+            float d = s < FAR1 ? 27 - 1.3f * (s - 5) : s < FAR2 ? 11.5f - 1.1f * (s - FAR1) : 5.0f - 0.62f * (s - FAR2);
+            ps.translate(d, 0.045f * d - 0.80f + 0.05f * Mth.sin(s * 2.3f), 0.05f * d * Mth.sin(s * 0.3f));
+            ps.mulPose(Axis.YP.rotationDegrees(-90 + 3 * Mth.sin(s * 0.7f)));
+            ps.mulPose(Axis.ZP.rotationDegrees(2.5f * Mth.sin(s * 1.15f)));
+            return;
+        }
+        // head first over her, feet far behind; when it is done he goes back slowly the way he came
+        float u = s - OVER, near = swing(u - 0.7f, 1.2f, 1.15f), gone = Math.max(0, s - LETS_GO), d = Mth.lerp(near, 2.15f, 1.02f) + 1.1f * gone * gone;
+        ps.translate(d, Mth.lerp(near, 0.80f, 0.62f) + 0.03f * Mth.sin(s * 1.1f) + 0.35f * gone * gone, 0.05f + 0.05f * Mth.sin(s * 0.6f));
+        ps.mulPose(Axis.YP.rotationDegrees(-90 + 5 * Mth.sin(s * 0.45f)));
+        ps.mulPose(Axis.ZP.rotationDegrees(-9 * near + 3 * Mth.sin(s * 0.8f)));
+        ps.mulPose(Axis.XP.rotationDegrees(Mth.lerp(near, 16, 44) - 14 * up(gone, 0, 1.4f)));
+        ps.translate(0, -1.62, 0);
+    }
+
+    private static void seen(LocalPlayer p, float s, float partial) {
+        float open = open(s);
+        if (open <= 0.01f) return;
+        var eye = hers(s);
+        // it takes a while until she sees anything clearly, and after every blink a moment
+        float dim = 1 - up(s, 2.4f, 6.4f), blur = 26 * dim + 10 * (1 - up(open, 0.3f, 0.9f)) + 7 * up(s, OVER, OVER + 1.5f);
+        DropStage.city(overCity(eye), town, blur);
+        DropAir.specks(eye, s, 0.7f, 0x5A421A);
+        var look = new DropStage.Look();
+        look.gold = 1;
+        look.rim = 0.9f;
+        look.expose = 1.0f;
+        look.haze = 0.04f;
+        if (s > 4.5f) {
+            var his = new DropStage.Look();
+            his.gold = 1;
+            his.rim = 0.9f;
+            his.expose = s < FAR1 ? 0.5f : s < FAR2 ? 0.62f : s < OVER ? 0.8f : 1.05f;
+            his.haze = s < FAR1 ? 0.12f : 0.05f;
+            DropStage.figures(eye, v(-0.35f, 0.75f, 0.65f), his, (ps, buffers) -> {
+                ps.pushPose();
+                comes(s, ps);
+                he(s, partial, ps, buffers);
+                ps.popPose();
+            });
+        }
+        DropStage.figures(eye, v(0.1f, 0.8f, 0.6f), look, (ps, buffers) -> lying.draw(p, s, partial, ps, buffers));
+        drop(eye, s, Math.max(0, s - LETS_GO));
+        DropAir.fill(0xFFF8DC, 0.6f * dim * up(s, 1.4f, 2.4f) + 0.30f * (1 - up(open, 0.2f, 0.9f)));
+        DropAir.lids(open, 0.03f * Mth.sin(s * 0.7f));
+        DropAir.fill(0, up(s, FULL - 0.12f, FULL));
+    }
+
+    private static Lean leans(float s) {
+        float breath = Mth.sin(s * 1.15f), later = Mth.sin(s * 1.15f - 0.9f);
+        if (s < OVER) {
+            // long slow steps on nothing
+            float a = Mth.sin(s * 2.5f), b = Mth.sin(s * 2.5f - 0.7f);
+            return new Lean(0.16f + 0.03f * b, 0.06f + 0.04f * a, 0.06f * b, 0.07f * b, new float[]{0.18f - 0.42f * b, 0, 0.28f + 0.06f * later}, new float[]{0.18f + 0.42f * b, 0, -0.28f - 0.06f * later}, 0.62f * a, -0.62f * a, 0, 0.42f + 0.06f * later);
+        }
+        // he looks at her, his head going slowly to one side; a hand comes up to her face, and then both arms open
+        float u = s - OVER, tilt = swing(u - 1.3f, 1.5f, 1.2f), hand = swing(u - 1.1f, 1.7f, 1.6f) * (1 - up(u, 3.4f, 4.6f)), wide = swing(u - 3.5f, 1.5f, 1.3f), back = up(s, LETS_GO, FULL);
+        return new Lean(0.10f + 0.06f * breath, -0.42f + 0.06f * later + 0.15f * back, 0.10f * tilt + 0.05f * later, 0.24f * tilt - 0.14f * wide + 0.05f * breath,
+                new float[]{-0.15f - 1.35f * hand - 0.45f * wide, -0.25f * hand, 0.30f - 0.15f * hand + 0.95f * wide + 0.06f * breath}, new float[]{0.05f - 0.45f * wide, 0, -0.38f - 0.90f * wide - 0.06f * later},
+                0.18f + 0.10f * later, -0.08f + 0.10f * breath, 0, 0.45f + 0.45f * wide + 0.05f * later);
     }
 
     private static Vector3f v(float x, float y, float z) {
@@ -451,7 +537,7 @@ public final class DropScene {
         him.setYRot(0);
         him.yRotO = him.yBodyRot = him.yBodyRotO = him.yHeadRot = him.yHeadRotO = 0;
         ps.pushPose();
-        Minecraft.getInstance().getEntityRenderDispatcher().render(him, 0, 0, 0, 0, partial, ps, type -> buffers.getBuffer(s < GOLD && eyed != null && type == RenderType.entityCutoutNoCull(HAT) ? RenderType.entityCutoutNoCull(eyed) : type), LightTexture.FULL_BRIGHT);
+        Minecraft.getInstance().getEntityRenderDispatcher().render(him, 0, 0, 0, 0, partial, ps, type -> buffers.getBuffer(false && eyed != null && type == RenderType.entityCutoutNoCull(HAT) ? RenderType.entityCutoutNoCull(eyed) : type), LightTexture.FULL_BRIGHT);
         ps.popPose();
         buffers.endBatch();
     }
@@ -466,6 +552,7 @@ public final class DropScene {
     public static Lean lean(StrangerEntity e) {
         if (!running || e != him) return null;
         float s = s(), breath = Mth.sin(s * 1.15f), later = Mth.sin(s * 1.15f - 0.9f);
+        if (s < FULL + 1) return leans(s);
         if (s < GOLD) {
             // long slow steps on nothing that die away; then the arm comes up, a little too far, and settles
             float step = (s - COMES) * 2.3f, walk = 1 - up(s, REACH - 1.2f, REACH + 0.2f), a = Mth.sin(step) * walk, r = swing(s - REACH + 0.2f, 2.3f, 2.1f);

@@ -80,11 +80,27 @@ final class DropBody {
     /** From when on it is, and how far it has been followed. */
     private float at = Float.NaN;
 
+    /** As she sees herself: without her head, and nothing on her that would hang before her eyes. {@code reach} is how much she tries to lift a hand. */
+    private final boolean eyes;
+    private java.util.function.DoubleUnaryOperator reach = s -> 0;
+
+    static DropBody seen(Course course, java.util.function.DoubleUnaryOperator reach) {
+        DropBody b = new DropBody(false, true, course);
+        b.reach = reach;
+        return b;
+    }
+
     DropBody(boolean water, Course course) {
+        this(water, false, course);
+    }
+
+    private DropBody(boolean water, boolean eyes, Course course) {
+        this.eyes = eyes;
         this.water = water;
         this.course = course;
         // both arms, both legs, and the head as the way its crown points
-        limbs = water ? new Limb[]{new Limb(-0.80f, 0.10f, -0.45f, 3.0f, 2.2f, 1), new Limb(0.85f, -0.25f, -0.30f, 2.6f, 2.0f, 2), new Limb(-0.16f, 0.95f, -0.22f, 4.2f, 1.9f, 3), new Limb(0.14f, 0.98f, -0.02f, 4.0f, 1.1f, 4), new Limb(0.10f, -1, 0.42f, 6.5f, -0.5f, 5)}
+        limbs = eyes ? new Limb[]{new Limb(-0.24f, 0.90f, -0.36f, 2.4f, 0.35f, 1), new Limb(0.28f, 0.92f, -0.24f, 2.4f, 0.40f, 2), new Limb(-0.18f, 0.97f, -0.10f, 2.6f, 0.6f, 3), new Limb(0.20f, 0.98f, 0.08f, 2.4f, 0.8f, 4), new Limb(0, -1, 0, 6, 0, 5)}
+                : water ? new Limb[]{new Limb(-0.80f, 0.10f, -0.45f, 3.0f, 2.2f, 1), new Limb(0.85f, -0.25f, -0.30f, 2.6f, 2.0f, 2), new Limb(-0.16f, 0.95f, -0.22f, 4.2f, 1.9f, 3), new Limb(0.14f, 0.98f, -0.02f, 4.0f, 1.1f, 4), new Limb(0.10f, -1, 0.42f, 6.5f, -0.5f, 5)}
                 : new Limb[]{new Limb(-0.55f, 0.35f, 0.45f, 1.9f, 4.2f, 1), new Limb(0.62f, -0.20f, 0.45f, 1.9f, 3.8f, 2), new Limb(-0.10f, 0.97f, 0.05f, 5.0f, 1.5f, 3), new Limb(0.10f, 0.97f, 0.0f, 5.0f, 2.3f, 4), new Limb(0.10f, -1, 0.42f, 6.0f, 1.3f, 5)};
     }
 
@@ -108,7 +124,11 @@ final class DropBody {
             if (by.w < 0) by.mul(-1);
             Vector3f spin = own(new Vector3f(by.x, by.y, by.z).mul(2 / 0.1f));
             Vector3f pull = own(new Vector3f(0, water ? 1 : -1, 0).rotate(new Quaternionf(a).invert()));
-            for (Limb l : limbs) l.step(at, DT, pull, spin);
+            float lift = (float) reach.applyAsDouble(at);
+            for (Limb l : limbs) {
+                l.step(at, DT, pull, spin);
+                if (lift > 0 && l == limbs[0]) l.speed.add(new Vector3f(-0.10f, 0.42f, -0.90f).sub(l.way).mul(lift * 9 * DT));
+            }
             // no arm goes through her, nor a leg far back
             out(limbs[0], -1);
             out(limbs[1], 1);
@@ -141,6 +161,12 @@ final class DropBody {
         Vector3f h = limbs[4].way;
         m.head.setRotation((float) Math.asin(-Mth.clamp(h.z, -0.75f, 0.75f)), found || water ? aside : 1.15f * Math.signum(aside), (float) Math.atan2(h.x, -h.y));
         m.hat.copyFrom(m.head);
+        if (eyes) {
+            // as ever in the game she sees her hands and no more
+            m.setAllVisible(false);
+            m.rightArm.visible = m.leftArm.visible = true;
+            if (m instanceof net.minecraft.client.model.PlayerModel<?> q) q.rightSleeve.visible = q.leftSleeve.visible = true;
+        }
         m.body.setRotation(0, 0, 0);
     }
 
@@ -165,6 +191,9 @@ final class DropBody {
         inv.offhand.set(0, ItemStack.EMPTY);
         // her hat goes its own way
         inv.armor.set(EquipmentSlot.HEAD.getIndex(), ItemStack.EMPTY);
+        ItemStack chest = inv.armor.get(EquipmentSlot.CHEST.getIndex());
+        ItemStack legs = inv.armor.get(EquipmentSlot.LEGS.getIndex()), feet = inv.armor.get(EquipmentSlot.FEET.getIndex());
+        if (eyes) for (EquipmentSlot e : new EquipmentSlot[]{EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) inv.armor.set(e.getIndex(), ItemStack.EMPTY);
         PoseOverride.Hook before = PoseOverride.hook;
         PoseOverride.hook = (e, m) -> { if (e == p) pose(m); };
         MantleCloth.adrift = water ? new float[]{0.62f, 0.10f, s} : new float[]{0.16f, 0.85f, s};
@@ -178,7 +207,7 @@ final class DropBody {
             HeadTurn h = new HeadTurn(limbs[4].way, found || water ? aside : 1.15f * Math.signum(aside));
             // as the game's own renderer goes down to the head of the model
             headAt.set(ps.last().pose()).mul(NECK).rotateZ(h.z).rotateY(h.y).rotateX(h.x);
-            hair(buffers.getBuffer(RenderType.entityCutoutNoCull(PLAIN)), s, turn);
+            if (!eyes) hair(buffers.getBuffer(RenderType.entityCutoutNoCull(PLAIN)), s, turn);
             buffers.endBatch();
         } finally {
             PoseOverride.hook = before;
@@ -187,6 +216,9 @@ final class DropBody {
             inv.items.set(inv.selected, main);
             inv.offhand.set(0, off);
             inv.armor.set(EquipmentSlot.HEAD.getIndex(), worn);
+            inv.armor.set(EquipmentSlot.CHEST.getIndex(), chest);
+            inv.armor.set(EquipmentSlot.LEGS.getIndex(), legs);
+            inv.armor.set(EquipmentSlot.FEET.getIndex(), feet);
             p.yBodyRot = body;
             p.yBodyRotO = bodyO;
             p.yHeadRot = head;
