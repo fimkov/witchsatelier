@@ -198,9 +198,10 @@ public final class LabyrinthEndGameTests {
         });
     }
 
+    /** The game's own recipe advancements are left out: everybody gets the crafting table's on her first tick, whenever that is. */
     private static java.util.Set<String> earned(GameTestHelper h, ServerPlayer p) {
         java.util.Set<String> all = new java.util.TreeSet<>();
-        for (var a : h.getLevel().getServer().getAdvancements().getAllAdvancements()) if (p.getAdvancements().getOrStartProgress(a).isDone()) all.add(a.id().toString());
+        for (var a : h.getLevel().getServer().getAdvancements().getAllAdvancements()) if (!a.id().toString().startsWith("minecraft:recipes/") && p.getAdvancements().getOrStartProgress(a).isDone()) all.add(a.id().toString());
         return all;
     }
 
@@ -233,7 +234,10 @@ public final class LabyrinthEndGameTests {
                 boolean all = true;
                 for (ServerPlayer p : v.people) if (!inside(p)) { v.walk(p); all = false; break; }
                 if (!all) h.fail("not all are in yet");
-            }).thenWaitUntil(() -> { if (!v.life().drawn() || v.life().dragon() == null || lab(h).getEntity(v.life().dragon()) == null) h.fail("not all there yet"); });
+            }).thenWaitUntil(() -> {
+                // it was put there with the first of them, and is let go of again after a while
+                if (v.life().beast() != null) LabyrinthLives.hold(lab(h), v.life().beast(), 2);
+                if (!v.life().drawn() || v.life().dragon() == null || lab(h).getEntity(v.life().dragon()) == null) h.fail("not all there yet"); });
         }
 
         GameTestSequence broken() {

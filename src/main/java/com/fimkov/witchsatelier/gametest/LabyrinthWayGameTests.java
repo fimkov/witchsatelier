@@ -387,7 +387,8 @@ public final class LabyrinthWayGameTests {
             // some two seconds at a sprint would do no harm, but whoever is faster needs more; no city has less than 23 any way one runs
             if (free < Math.min(23, pace * 72) - 1) h.fail("her way is at its end after " + free);
             if (Math.abs(floor) > 0.01) h.fail("the ground is " + floor + " higher or lower there");
-            if (Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - looks[0])) > 1) h.fail("she was turned about from " + looks[0] + " to " + yaw);
+            // she turns after him all the while, some degrees a tick, and may have done so once more in the tick she crossed
+            if (Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - looks[0])) > 5) h.fail("she was turned about from " + looks[0] + " to " + yaw);
         }).thenIdle(80).thenExecute(() -> { out(h, p); if (!before.equals(all(h))) h.fail("it left something"); }).thenSucceed();
         h.onEachTick(() -> { if (!inside(now(h, p))) looks[0] = p.getYRot(); });
     }
@@ -1073,7 +1074,7 @@ public final class LabyrinthWayGameTests {
             dead.setHealth(0);
         }).thenIdle(40).thenExecute(() -> {
             if (v.life().ending()) h.fail("the labyrinth ended because one went offline");
-            lives(h).end(v.life(), LabyrinthLives.Cause.SPELL_GONE);
+            lives(h).end(v.life(), LabyrinthLives.Cause.COMMAND);
             if (Mists.told(p) < 1 || Mists.told(late) < 1) h.fail("no mist comes up about those who are to be brought home");
         }).thenIdle(5).thenExecute(() -> {
             // while it comes up about her

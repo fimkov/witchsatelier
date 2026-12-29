@@ -143,6 +143,11 @@ public final class LabyrinthLives extends SavedData {
             return ink;
         }
 
+        /** Where the dragon was last seen, once there is one: it sleeps on where nothing is loaded. */
+        public BlockPos beast() {
+            return beast;
+        }
+
         public UUID dragon() {
             return dragon;
         }
