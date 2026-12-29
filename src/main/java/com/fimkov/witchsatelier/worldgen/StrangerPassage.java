@@ -2,6 +2,7 @@ package com.fimkov.witchsatelier.worldgen;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.mojang.datafixers.util.Pair;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -15,6 +16,7 @@ import net.minecraft.tags.StructureTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
@@ -28,9 +30,12 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * The Stranger's covered passage: a narrow roofed stone alley that villages build among their houses, with steps up
@@ -140,26 +145,70 @@ public final class StrangerPassage {
     }
 
     /**
-     * The passages of villages near a spot, in chunks already loaded (none is loaded or generated for this), nearest
-     * first.
+     * A village as he looks for it: the chunk it starts in, all of its ground, his seats in its passages (none if it has
+     * no passage), its streets and squares, and its houses.
      */
-    public static List<Seat> near(ServerLevel level, BlockPos around, int chunks) {
+    public record Village(long key, BoundingBox box, List<Seat> seats, List<BoundingBox> streets, List<BoundingBox> houses) {
+        public BlockPos centre() {
+            return box.getCenter();
+        }
+
+        /** How far a spot is from the village's ground, level; 0 inside it. */
+        public double distance(BlockPos p) {
+            double dx = Math.max(0, Math.max(box.minX() - p.getX(), p.getX() - box.maxX()));
+            double dz = Math.max(0, Math.max(box.minZ() - p.getZ(), p.getZ() - box.maxZ()));
+            return Math.hypot(dx, dz);
+        }
+    }
+
+    /** The villages already looked through, by the chunk they start in: a village's plan never changes once laid. */
+    private static final Map<ServerLevel, Map<Long, Village>> KNOWN = new WeakHashMap<>();
+
+    /**
+     * The villages reaching into loaded chunks round a spot (no ground is loaded or generated for this), nearest first.
+     * Cheap to ask again: a village's plan is gone through only the first time it is met.
+     */
+    public static List<Village> villages(ServerLevel level, BlockPos around, int chunks) {
         var structures = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
-        Set<StructureStart> seen = new HashSet<>();
-        List<Seat> out = new ArrayList<>();
+        Map<Long, Village> known = KNOWN.computeIfAbsent(level, k -> new HashMap<>());
+        Set<Long> seen = new HashSet<>();
+        List<Village> out = new ArrayList<>();
         ChunkPos c = new ChunkPos(around);
         for (int dx = -chunks; dx <= chunks; dx++) for (int dz = -chunks; dz <= chunks; dz++) {
-            int x = c.x + dx, z = c.z + dz;
-            if (!level.hasChunk(x, z)) continue;
-            for (StructureStart start : level.structureManager().startsForStructure(new ChunkPos(x, z),
-                    s -> structures.wrapAsHolder(s).is(StructureTags.VILLAGE))) {
-                if (!seen.add(start)) continue;
-                for (StructurePiece piece : start.getPieces()) {
-                    if (piece instanceof PoolElementStructurePiece p && isPassage(p.getElement()))
-                        out.add(seat(p.getPosition(), p.getRotation()));
+            var chunk = level.getChunkSource().getChunkNow(c.x + dx, c.z + dz);
+            if (chunk == null) continue;
+            for (var e : chunk.getAllReferences().entrySet()) {
+                if (e.getValue().isEmpty() || !structures.wrapAsHolder(e.getKey()).is(StructureTags.VILLAGE)) continue;
+                for (long key : e.getValue()) {
+                    if (!seen.add(key)) continue;
+                    Village v = known.get(key);
+                    if (v == null) {
+                        level.structureManager().fillStartsForStructure(e.getKey(), LongSet.of(key), start -> known.put(key, plan(key, start)));
+                        v = known.get(key);
+                    }
+                    if (v != null) out.add(v);
                 }
             }
         }
+        out.sort(java.util.Comparator.comparingDouble(v -> v.distance(around)));
+        return out;
+    }
+
+    private static Village plan(long key, StructureStart start) {
+        List<Seat> seats = new ArrayList<>();
+        List<BoundingBox> streets = new ArrayList<>(), houses = new ArrayList<>();
+        for (StructurePiece piece : start.getPieces()) {
+            String name = piece instanceof PoolElementStructurePiece p ? p.getElement().toString() : "";
+            if (piece instanceof PoolElementStructurePiece p && isPassage(p.getElement())) seats.add(seat(p.getPosition(), p.getRotation()));
+            (name.contains("/streets/") || name.contains("/town_centers/") ? streets : houses).add(piece.getBoundingBox());
+        }
+        return new Village(key, start.getBoundingBox(), List.copyOf(seats), List.copyOf(streets), List.copyOf(houses));
+    }
+
+    /** The passages of villages near a spot, nearest first. */
+    public static List<Seat> near(ServerLevel level, BlockPos around, int chunks) {
+        List<Seat> out = new ArrayList<>();
+        for (Village v : villages(level, around, chunks)) out.addAll(v.seats());
         out.sort((a, b) -> Double.compare(a.at.distanceToSqr(Vec3.atCenterOf(around)), b.at.distanceToSqr(Vec3.atCenterOf(around))));
         return out;
     }

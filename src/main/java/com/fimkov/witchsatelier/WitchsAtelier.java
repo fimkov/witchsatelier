@@ -55,6 +55,7 @@ public final class WitchsAtelier {
         WitchAttire.MATERIALS.register(modBus);
         ModEntities.ENTITIES.register(modBus);
         ModFeatures.FEATURES.register(modBus);
+        com.fimkov.witchsatelier.world.labyrinth.Labyrinths.register(modBus, NeoForge.EVENT_BUS);
         ModStructures.TYPES.register(modBus);
         ModStructures.PIECES.register(modBus);
         MagicTrigger.TRIGGERS.register(modBus);
@@ -94,6 +95,8 @@ public final class WitchsAtelier {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> com.fimkov.witchsatelier.entity.RiteSession.clear());
         com.fimkov.witchsatelier.entity.Recruitment.listen(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, com.fimkov.witchsatelier.entity.KnightMoralisEntity::capExperience);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.entity.LabyrinthDragonEntity::onGameEvent);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.entity.LabyrinthDragonEntity::onFall);
         NeoForge.EVENT_BUS.addListener(Witnesses::onTick);
         NeoForge.EVENT_BUS.addListener(Witnesses::onDeath);
         ModItems.ITEMS.register(modBus);
@@ -108,6 +111,7 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.spell.Mining.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.trade.WandererInkTrades::onTrades);
         NeoForge.EVENT_BUS.addListener(StrangerSpawner::onLevelTick);
+        com.fimkov.witchsatelier.entity.BrushbuddyPerch.register(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.worldgen.StrangerPassage::addToPools);
         com.fimkov.witchsatelier.world.PassageStars.register(modBus, NeoForge.EVENT_BUS);
         com.fimkov.witchsatelier.windowway.WindowwayService.register(modBus);

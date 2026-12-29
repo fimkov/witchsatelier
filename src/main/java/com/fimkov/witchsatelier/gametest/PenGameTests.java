@@ -1,5 +1,7 @@
 package com.fimkov.witchsatelier.gametest;
 
+import com.fimkov.witchsatelier.item.InkwellItem;
+import com.fimkov.witchsatelier.block.InkVialBlock;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.glyph.ink.InkSupply;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
@@ -90,16 +92,24 @@ public final class PenGameTests {
         player.stopUsingItem();
         if (InkPenItem.inkAttached(left) || InkPenItem.inkAttached(player.getMainHandItem())) h.fail("the pen should be plain once the ink is off");
         if (!(player.getMainHandItem().getItem() instanceof InkPenItem)) h.fail("the pen should stay in the hand");
-        if (!player.getOffhandItem().is(ModItems.CONJURING_INK.get()) || player.getOffhandItem().getCount() != 1)
-            h.fail("one conjuring ink should come into the free hand, got " + player.getOffhandItem());
-        int inks = player.getInventory().countItem(ModItems.CONJURING_INK.get());
-        if (inks != 1) h.fail("exactly one ink should come off, got " + inks);
-        if (InkSupply.of(player) == null) h.fail("the plain pen should draw again");
+        ItemStack vial = player.getOffhandItem();
+        if (!vial.is(ModItems.INK_VIAL.get()) || vial.getCount() != 1) h.fail("the vial should come into the free hand, got " + vial);
+        int vials = player.getInventory().countItem(ModItems.INK_VIAL.get());
+        if (vials != 1) h.fail("exactly one vial should come off, got " + vials);
+        LoadedInk held = InkwellItem.contents(vial);
+        if (held == null || held.type() != InkType.CONJURING || held.amount() != InkVialBlock.CAPACITY || InkwellItem.fillLevel(vial) != 3)
+            h.fail("the vial should come off full of conjuring ink, got " + held);
+        // the pen draws at once out of the vial, on the world and on a page
+        InkSupply supply = InkSupply.of(player);
+        if (supply == null || supply.available() != InkVialBlock.CAPACITY) h.fail("the plain pen should draw from the vial");
+        else supply.consume(8);
+        if (InkwellItem.contents(vial).amount() != InkVialBlock.CAPACITY - 8 - InkPenItem.NIB_CAPACITY) h.fail("drawing should dip into the vial, left " + InkwellItem.contents(vial));
         // with the other hand full, the vial goes into the inventory
         ItemStack again = InkPenItem.withInkAttached();
         player.setItemInHand(InteractionHand.MAIN_HAND, again);
         InkPenItem.detach(player, again);
-        if (player.getInventory().countItem(ModItems.CONJURING_INK.get()) != 2) h.fail("a second vial should go into the inventory");
+        if (!again.has(ModComponents.PEN_LOOK.get())) h.fail("the pen should stay the Stranger's own under the ball");
+        if (player.getInventory().countItem(ModItems.INK_VIAL.get()) != 2) h.fail("a second vial should go into the inventory");
         h.succeed();
     }
 

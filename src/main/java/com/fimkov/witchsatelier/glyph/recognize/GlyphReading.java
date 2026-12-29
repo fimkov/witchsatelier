@@ -18,8 +18,15 @@ public record GlyphReading(
         double neatness,
         List<Integer> usedStrokes,
         GlyphReading core,
-        List<Sigil> sides
+        List<Sigil> sides,
+        List<Integer> unread
 ) {
+    /** {@code unread}: the strokes of the marks counted in {@code unknown}, and of those of the glyph inside. They play no part in the reading. */
+    public GlyphReading(RingFinder.Ring ring, List<RingFinder.Ring> innerRings, Sigil sigil, SignType centerSign, double centerScore,
+                        List<ReadSign> signs, int unknown, Pt imbalance, double neatness, List<Integer> usedStrokes, GlyphReading core, List<Sigil> sides) {
+        this(ring, innerRings, sigil, centerSign, centerScore, signs, unknown, imbalance, neatness, usedStrokes, core, sides, List.of());
+    }
+
     public GlyphReading(RingFinder.Ring ring, List<RingFinder.Ring> innerRings, Sigil sigil, SignType centerSign, double centerScore,
                         List<ReadSign> signs, int unknown, Pt imbalance, double neatness, List<Integer> usedStrokes) {
         this(ring, innerRings, sigil, centerSign, centerScore, signs, unknown, imbalance, neatness, usedStrokes, null, List.of());

@@ -159,6 +159,22 @@ public record PenLook(String wood, byte[] profile, String nib, String band, Stri
     }
 
     /**
+     * The Stranger's pen, the one Coco draws with first: a plain straight handle of pale wood, a brass ferrule at the
+     * nib, and its far end flared into a cup for the ball of ink (canon: episode 1).
+     */
+    public static final PenLook STRANGERS = new PenLook("oak", flared(), "iron", "gold", "plain", 0f);
+
+    private static byte[] flared() {
+        byte[] per = new byte[SAMPLES];
+        for (int i = 0; i < SAMPLES; i++) {
+            float t = i / (float) (SAMPLES - 1), r = 0.5f + 0.06f * t;
+            if (t > 0.78f) r += 0.44f * (float) Math.pow((t - 0.78f) / 0.22f, 1.7);
+            per[i] = (byte) Math.round(Math.min(1, r) * 255);
+        }
+        return round(per);
+    }
+
+    /**
      * A twig on a natural branch: where it grows from ({@code sample} along the body, on face {@code side}), how many
      * voxels long it reaches, how steeply it climbs (voxels up for each out), and what is on its tip: "" bare, "leaf",
      * "needles" or "blossom".

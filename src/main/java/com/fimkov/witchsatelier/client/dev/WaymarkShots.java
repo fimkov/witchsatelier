@@ -58,7 +58,7 @@ final class WaymarkShots {
 
     private static final BlockPos BASE = VisualCheck.BASE;
     private static final BlockPos FAR72 = BASE.offset(72, 0, 0);
-    private static final BlockPos FAR1200 = BASE.offset(1200, 0, 0);
+    static final BlockPos FAR1200 = BASE.offset(1200, 0, 0);
 
     static boolean owns(VisualCheck.Shot s) {
         return s.name().startsWith("waymark_");
@@ -264,7 +264,7 @@ final class WaymarkShots {
     }
 
     /** A Kin on the west wall, straight ahead of the camera, onto a Sill 72 blocks east: both in this client's level. */
-    private static void crossNearStage(ServerLevel l) {
+    static void crossNearStage(ServerLevel l) {
         MinecraftServer server = l.getServer();
         ServerPlayer me = VisualCheck.player(server);
         VisualCheck.clear(l, BASE, 18);
@@ -289,7 +289,7 @@ final class WaymarkShots {
         for (int y = 2; y <= 3; y++) l.setBlock(BASE.offset(-7, y, 0), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
     }
 
-    private static void crossFarStage(ServerLevel l) {
+    static void crossFarStage(ServerLevel l) {
         MinecraftServer server = l.getServer();
         ServerPlayer me = VisualCheck.player(server);
         VisualCheck.clear(l, BASE, 18);
@@ -448,7 +448,7 @@ final class WaymarkShots {
     }
 
     /** The same, onto a Sill in the Nether. */
-    private static void crossNetherStage(ServerLevel l) {
+    static void crossNetherStage(ServerLevel l) {
         MinecraftServer server = l.getServer();
         ServerPlayer me = VisualCheck.player(server);
         ServerLevel nether = server.getLevel(Level.NETHER);
@@ -478,7 +478,7 @@ final class WaymarkShots {
     private static final Vec3 PLAIN_NEAR = new Vec3(-5, 222.5, 0.5), PLAIN_FAR = new Vec3(6, 222.2, 1.0);
     private static volatile PortalFrame plainNear, plainFar;
 
-    private static void crossPlainStage(ServerLevel l) {
+    static void crossPlainStage(ServerLevel l) {
         MinecraftServer server = l.getServer();
         ServerPlayer me = VisualCheck.player(server);
         plainNear = plainFar = null;
@@ -568,7 +568,7 @@ final class WaymarkShots {
     }
 
     /** Runs, on the server, the work that has come due; called each client tick of a waymark shot. */
-    private static void runDue(MinecraftServer server) {
+    static void runDue(MinecraftServer server) {
         server.execute(() -> {
             List<Runnable> due = new ArrayList<>();
             synchronized (LATER) {
@@ -633,7 +633,7 @@ final class WaymarkShots {
      * window the way she then faces, for a second. Logs where the eye is each tick round the crossing, against the
      * window she went in by and the one she came out of, so a frame from the old side or a snap can be told from the log.
      */
-    private static void crossTick(Minecraft mc, int filmTick) {
+    static void crossTick(Minecraft mc, int filmTick) {
         var p = mc.player;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         if (filmTick < 0) {
@@ -669,7 +669,7 @@ final class WaymarkShots {
      * out of the far one and across the room into the near one again, as long as the film lasts. Each frame's eye is
      * noted ({@link #plainFrame}), and the eye of each tick ({@link #plainSegment}).
      */
-    private static void plainTick(Minecraft mc, int filmTick, int film, double speed) {
+    static void plainTick(Minecraft mc, int filmTick, int film, double speed) {
         var p = mc.player;
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         if (filmTick < 0) {

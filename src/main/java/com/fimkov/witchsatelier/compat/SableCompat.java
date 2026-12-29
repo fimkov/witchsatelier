@@ -59,7 +59,12 @@ public final class SableCompat {
         var ink = GlyphService.inkWhere(level, at -> ship.getPlot().contains(at));
         if (ink.isEmpty()) return;
         var server = level.getServer();
-        server.tell(new net.minecraft.server.TickTask(server.getTickCount(), () -> GlyphService.eraseStrokes(level, ink)));
+        server.tell(new net.minecraft.server.TickTask(server.getTickCount(), () -> {
+            // what those spells kept up there went with the ship; Sable throws at a change to blocks no ship keeps any more
+            for (ActiveSpell spell : GlyphService.activeSpells(level))
+                if (!java.util.Collections.disjoint(spell.strokes, ink)) spell.abandon(level, at -> ship.getPlot().contains(Vec3.atCenterOf(at)));
+            GlyphService.eraseStrokes(level, ink);
+        }));
     }
 
     /** Whether the ship being added is a new one. Sable tells its observers the same of a ship loaded with its chunk. */

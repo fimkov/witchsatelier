@@ -360,10 +360,11 @@ public final class GlyphAnalyzer {
                 SymbolRecognizer.IN_CORE.set(wasInCore);
             }
             if (inside.ring() != null && inside.ring().radius() > nest.radius() * 0.9) {
-                List<Integer> mapped = new ArrayList<>();
+                List<Integer> mapped = new ArrayList<>(), dim = new ArrayList<>();
                 for (int i : inside.usedStrokes()) mapped.add(coreIdx.get(i));
+                for (int i : inside.unread()) dim.add(coreIdx.get(i));
                 core = new GlyphReading(inside.ring(), inside.innerRings(), inside.sigil(), inside.centerSign(), inside.centerScore(),
-                        inside.signs(), inside.unknown(), inside.imbalance(), inside.neatness(), List.copyOf(mapped), inside.core(), inside.sides());
+                        inside.signs(), inside.unknown(), inside.imbalance(), inside.neatness(), List.copyOf(mapped), inside.core(), inside.sides(), List.copyOf(dim));
                 for (int i : coreIdx) inCore[i] = true;
                 used.addAll(coreIdx);
             }
@@ -527,6 +528,8 @@ public final class GlyphAnalyzer {
 
         double scoreSum = 0;
         int scored = 0, unknown = 0;
+        List<Integer> unread = new ArrayList<>();
+        if (core != null) unread.addAll(core.unread());
         Sigil sigil = null;
         SignType centerSign = null;
         double centerScore = 0;
@@ -541,6 +544,7 @@ public final class GlyphAnalyzer {
                 scored++;
             } else {
                 unknown++;
+                unread.addAll(centerGroup);
             }
         }
 
@@ -679,6 +683,7 @@ public final class GlyphAnalyzer {
             Match m = chosen[k];
             if (m == null) {
                 unknown++;
+                unread.addAll(g);
                 continue;
             }
             List<List<Pt>> sym = pick(strokes, g);
@@ -706,7 +711,7 @@ public final class GlyphAnalyzer {
         Pt imbalance = wsum > 0 ? new Pt(wx / wsum, wy / wsum) : new Pt(0, 0);
         double neatness = scored > 0 ? scoreSum / (scored + unknown) : 0;
         return new GlyphReading(outer, inner, sigil, centerSign, centerScore, signs, unknown, imbalance, neatness,
-                List.copyOf(new java.util.LinkedHashSet<>(used)), core, List.copyOf(sides));
+                List.copyOf(new java.util.LinkedHashSet<>(used)), core, List.copyOf(sides), List.copyOf(unread));
     }
 
     /**

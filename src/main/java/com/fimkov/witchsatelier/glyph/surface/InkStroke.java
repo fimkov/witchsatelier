@@ -17,7 +17,7 @@ public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID 
     public static final int MAX_POINTS = 4096;
 
     public InkStroke {
-        width = StrokeWidth.clamp(width);
+        width = Math.clamp(width, StrokeWidth.MIN, StrokeWidth.BROAD);
     }
 
     public static final StreamCodec<ByteBuf, InkStroke> STREAM_CODEC = new StreamCodec<>() {
@@ -144,6 +144,6 @@ public record InkStroke(long id, int au, int av, float[] rel, InkType ink, UUID 
         StrokeState state = StrokeState.byId(t.getByte("state"));
         UUID author = t.hasUUID("author") ? t.getUUID("author") : NOBODY;
         return new InkStroke(t.getLong("id"), t.getInt("au"), t.getInt("av"), rel, InkType.byId(t.getByte("ink")), author,
-                state, t.getInt("color"), t.contains("width") ? t.getByte("width") : StrokeWidth.FULL);
+                state, t.getInt("color"), t.contains("width") ? t.getByte("width") & 0xFF : StrokeWidth.FULL);
     }
 }

@@ -20,12 +20,25 @@ public final class ServerConfig {
 
     public static final ModConfigSpec.IntValue STRANGER_CHECK_SECONDS, STRANGER_VISIT_SECONDS;
     public static final ModConfigSpec.DoubleValue STRANGER_CHANCE;
-    public static final ModConfigSpec.BooleanValue STRANGER_NEAR_VILLAGES;
+    public static final ModConfigSpec.BooleanValue STRANGER_NEAR_VILLAGES, STRANGER_EVENINGS;
 
     // WA 2.0.1: combat circles, the Tidal Ring's flood and the Vapor Bubble's charge
     public static final ModConfigSpec.BooleanValue COMBAT_LIMITS, VAPOR_BUBBLE_NEEDS_CHARGE;
     public static final ModConfigSpec.IntValue COMBAT_DURATION_SECONDS, COMBAT_COOLDOWN_SECONDS, FLOOD_RADIUS, FLOOD_BLOCKS,
             VAPOR_BUBBLE_BUCKETS;
+
+    // WA 2.3.0: Tetia's Cloud
+    public static final ModConfigSpec.DoubleValue CLOUD_MAX_RADIUS;
+    public static final ModConfigSpec.DoubleValue BRUSHBUDDY_CHANCE;
+
+    // the labyrinth dragon
+    public static final ModConfigSpec.DoubleValue DRAGON_DAMAGE;
+    public static final ModConfigSpec.BooleanValue DRAGON_BREAKS;
+
+    // the way into the labyrinth
+    public static final ModConfigSpec.BooleanValue LABYRINTH_OPEN;
+    public static final ModConfigSpec.DoubleValue LABYRINTH_CHANCE;
+    public static final ModConfigSpec.IntValue LABYRINTH_MERCY;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -77,11 +90,13 @@ public final class ServerConfig {
         builder.push("stranger");
         STRANGER_CHECK_SECONDS = builder.comment("Seconds between checks for a natural Stranger visit in the Overworld.")
                 .defineInRange("checkIntervalSeconds", 60, 1, 3600);
-        STRANGER_CHANCE = builder.comment("Probability per eligible player per check, from zero to one. Zero disables natural visits.")
+        STRANGER_CHANCE = builder.comment("Probability per eligible player per check, from zero to one. Zero disables all natural visits.")
                 .defineInRange("spawnChance", 0.012, 0, 1);
         STRANGER_NEAR_VILLAGES = builder.comment("Whether the Stranger only visits players near a village.")
                 .define("onlyNearVillages", true);
-        STRANGER_VISIT_SECONDS = builder.comment("How long the Stranger stays after a natural visit, in seconds.")
+        STRANGER_EVENINGS = builder.comment("Whether the Stranger is certain to sit in every village a player comes near between dusk and dawn, once a night, until dawn. Off, evenings go by spawnChance like the day. A spawnChance of zero turns these visits off too.")
+                .define("certainEveningVisit", true);
+        STRANGER_VISIT_SECONDS = builder.comment("How long the Stranger stays after a natural visit by chance, in seconds.")
                 .defineInRange("visitDurationSeconds", 1200, 30, 7200);
         builder.pop();
 
@@ -105,6 +120,33 @@ public final class ServerConfig {
                 .define("vaporBubbleNeedsCharge", false);
         VAPOR_BUBBLE_BUCKETS = builder.comment("How many buckets of water a charged Vapor Bubble holds.")
                 .defineInRange("vaporBubbleBuckets", 16, 1, 256);
+        builder.pop();
+
+        // WA 2.3.0: Tetia's Cloud
+        builder.push("tetiasCloud");
+        CLOUD_MAX_RADIUS = builder.comment("How far, in blocks, the largest Tetia's Cloud reaches from its middle, however large its ring.")
+                .defineInRange("cloudMaxRadius", 6.0, 1.5, 10.0);
+        builder.pop();
+
+        builder.push("brushbuddy");
+        BRUSHBUDDY_CHANCE = builder.comment("How often a Brushbuddy appears where the world would place one, from zero to one. Zero stops them appearing by themselves.")
+                .defineInRange("brushbuddySpawnChance", 0.5, 0, 1);
+        builder.pop();
+
+        builder.push("labyrinthDragon");
+        DRAGON_DAMAGE = builder.comment("Multiplier for the damage of the Labyrinth Dragon's blows. Zero makes them only push.")
+                .defineInRange("dragonDamageMultiplier", 1.0, 0, 5);
+        DRAGON_BREAKS = builder.comment("Whether the Labyrinth Dragon may break blocks with its blows and landings, where the mobGriefing rule allows it. Hard blocks and those that hold something are always spared.")
+                .define("dragonBreaksBlocks", true);
+        builder.pop();
+
+        builder.push("labyrinth");
+        LABYRINTH_OPEN = builder.comment("Whether the Stranger may turn up in the evening for those who have his book, run from them and lead whoever follows into his labyrinth through the mist. Turned off, everybody in a labyrinth comes home.")
+                .define("strangerLeadsIntoLabyrinth", true);
+        LABYRINTH_CHANCE = builder.comment("How likely he is to turn up on any one night for each player who has his book, from zero to one. He runs only from those near their own home or a village, and leaves those alone for eight days who have been in a labyrinth.")
+                .defineInRange("strangerRunsChance", 0.12, 0, 1);
+        LABYRINTH_MERCY = builder.comment("After how many deaths in one labyrinth a bank of mist that leads home gathers near the place somebody comes to again.")
+                .defineInRange("deathsUntilWayHome", 3, 1, 100);
         builder.pop();
 
         SPEC = builder.build();

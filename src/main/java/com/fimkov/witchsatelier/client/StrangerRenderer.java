@@ -5,6 +5,7 @@ import com.fimkov.witchsatelier.client.model.HatSway;
 import com.fimkov.witchsatelier.client.model.StrangerAttire;
 import com.fimkov.witchsatelier.client.model.WitchModels;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
+import com.fimkov.witchsatelier.entity.StrangerRun;
 import com.fimkov.witchsatelier.registry.ModItems;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -83,8 +84,19 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
     @Override
     public void render(StrangerEntity e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (hidden(e, partialTick)) return;
         if (e.hasStall()) renderStall(e, partialTick, pose, buffers, light);
         super.render(e, yaw, partialTick, pose, buffers, light);
+    }
+
+    /** The wisp has closed about him: he is not there until he comes out of it somewhere else. */
+    private static boolean hidden(StrangerEntity e, float partial) {
+        return e.gone(partial);
+    }
+
+    @Override
+    protected float getShadowRadius(StrangerEntity e) {
+        return hidden(e, 0) ? 0 : super.getShadowRadius(e);
     }
 
     /** The trunk and the bowl, where the stall was set down: they stay there if the Stranger gets up and walks off. */
@@ -140,13 +152,53 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             pose.mulPose(Axis.ZP.rotationDegrees(fall));
             return;
         }
-        super.setupRotations(e, pose, bob, yBodyRot, partialTick, scale);
+        Gait g = gait(e, partialTick);
+        super.setupRotations(e, pose, bob, g == null ? yBodyRot : g.yaw, partialTick, scale);
+        // into the bend, and past upright out of it
+        if (g != null) pose.mulPose(Axis.ZP.rotationDegrees(-g.roll));
         float v = e.vanishTime(partialTick);
         if (v >= 0 && v < StrangerEntity.VANISH_TICKS) {
             // it turns in its cloak, slowly and then fast
             float t = Mth.clamp((v - 8) / (StrangerEntity.VANISH_TICKS - 8), 0, 1);
             pose.mulPose(Axis.YP.rotationDegrees(-540 * t * t));
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------- the run
+
+    /** His weight while he runs: the body comes round after his feet, leans into the bend, and he looks back over a shoulder, all on springs. */
+    private static final class Gait {
+        float yaw, turn, roll, rollV, over, overV;
+        double last = Double.NaN;
+    }
+
+    private static final java.util.Map<StrangerEntity, Gait> GAITS = new java.util.WeakHashMap<>();
+
+    /** Null when he is not on his run. */
+    private static Gait gait(StrangerEntity e, float partial) {
+        if (e.runPhase() == StrangerRun.Phase.NONE) return null;
+        Gait g = GAITS.computeIfAbsent(e, k -> new Gait());
+        float want = Mth.rotLerp(partial, e.yBodyRotO, e.yBodyRot);
+        double now = e.tickCount + partial, dt = now - g.last;
+        if (Double.isNaN(dt) || dt > 10 || dt < 0) {
+            g.yaw = want;
+            g.turn = g.roll = g.rollV = 0;
+            g.last = now;
+            return g;
+        }
+        g.last = now;
+        float speed = Mth.clamp(e.walkAnimation.speed(partial), 0, 1);
+        int n = Math.max(1, Mth.ceil(dt / 0.2));
+        float h = (float) dt / n;
+        for (int i = 0; i < n; i++) {
+            g.turn = Mth.clamp(g.turn + (0.3f * Mth.wrapDegrees(want - g.yaw) - 0.85f * g.turn) * h, -24, 24);
+            g.yaw += g.turn * h;
+            g.rollV += (0.16f * (Mth.clamp(g.turn * 1.1f, -15, 15) * speed - g.roll) - 0.34f * g.rollV) * h;
+            g.roll += g.rollV * h;
+            g.overV += (0.13f * (e.over() - g.over) - 0.42f * g.overV) * h;
+            g.over += g.overV * h;
+        }
+        return g;
     }
 
     // ------------------------------------------------------------------------------------------------- curves
@@ -244,6 +296,8 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
 
         @Override
         public void setupAnim(StrangerEntity e, float limbSwing, float amount, float age, float yaw, float pitch) {
+            // the base model does not set these back
+            body.x = body.yRot = body.zRot = 0;
             super.setupAnim(e, limbSwing, amount, age, yaw, pitch);
             float partial = age - e.tickCount;
             amount = Mth.clamp(amount, 0, 1);
@@ -334,8 +388,66 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             if (gift >= 0) bow += 0.06f * (1 - smooth((gift - 6) / 14)) + 0.06f * hump(gift, 0, 10);
             if (back >= 0) bow += 0.2f * hump(back, 0, 18);
 
+            float dip = 0, over = 0;
+            turned = 0;
+            var phase = e.runPhase();
+            if (phase != StrangerRun.Phase.NONE) {
+                float t = e.runTime(partial);
+                Gait g = gait(e, partial);
+                over = g.over;
+                // the head's own turn is told against the body as it is, not as it is drawn
+                head.yRot += Mth.wrapDegrees(Mth.rotLerp(partial, e.yBodyRotO, e.yBodyRot) - g.yaw) * Mth.DEG_TO_RAD;
+                // a stride no wider than legs go, and the hips sink with it, so that a foot is on the ground
+                float stride = Mth.lerp(run, 1, 0.6f);
+                rightLeg.xRot *= stride;
+                leftLeg.xRot *= stride;
+                dip += 11 * run * (1 - Mth.cos(Math.max(Math.abs(rightLeg.xRot), Math.abs(leftLeg.xRot))));
+                // she has seen him: he is quite still, his head goes slowly over to one side, and a hand comes up out of the cloak
+                float meet = phase == StrangerRun.Phase.MEET ? t : phase == StrangerRun.Phase.RUN && t < 5 ? 40 : -1;
+                if (meet >= 0 && seated < 0.1f) {
+                    float let = phase == StrangerRun.Phase.RUN ? 1 - smooth(t / 5) : 1;
+                    head.zRot += 0.34f * let * spring((meet - 4) / 26);
+                    aimAt(rightArm, -6.2f, 5.5f - 3.5f * spring((meet - 14) / 20), -10, let * smooth((meet - 9) / 9));
+                }
+                switch (phase) {
+                    case RUN -> {
+                        // a crouch before he is off, then leaning far into it, the lean itself coming in with a swing
+                        dip = 2.6f * hump(t, 0, 9);
+                        bow += 0.14f * hump(t, 0, 7) + 0.2f * run * spring((t - 4) / 20);
+                        // the arms kept low while he looks back, or the shoulder would hide the eye
+                        float low = smooth(Math.abs(over));
+                        rightArm.xRot *= 1 - 0.6f * low;
+                        leftArm.xRot *= 1 - 0.6f * low;
+                    }
+                    case WAIT -> {
+                        bow += 0.12f * (1 - spring(t / 18)) + 0.035f * Mth.sin(age * 0.16f) * (1 - smooth(t / 90));
+                        // come on: the hand drawn up and in, twice, then the head to one side while he waits for an answer
+                        float c = (t - 16) % 84;
+                        if (t > 16 && still > 0) {
+                            float up = still * smooth(c / 9) * (1 - smooth((c - 40) / 12)), curl = hump(c, 9, 22) + hump(c, 23, 36);
+                            aimAt(rightArm, -6.2f + 2.4f * curl, 4.5f - 1.5f * curl, -10.5f + 4.5f * curl, up);
+                            head.zRot += 0.26f * still * smooth((c - 38) / 12) * (1 - smooth((c - 68) / 14));
+                        }
+                    }
+                    default -> { }
+                }
+            }
+
+            var drop = com.fimkov.witchsatelier.client.fx.DropScene.lean(e);
+            if (drop != null) {
+                bow = drop.bow();
+                head.setRotation(drop.nod(), drop.turn(), drop.side());
+            }
             hipBow(bow);
-            lowerBy(lower);
+            if (drop != null) {
+                rightArm.setRotation(drop.right()[0], drop.right()[1], drop.right()[2]);
+                leftArm.setRotation(drop.left()[0], drop.left()[1], drop.left()[2]);
+                rightLeg.xRot = drop.rightLeg();
+                leftLeg.xRot = drop.leftLeg();
+            }
+            setAllVisible(drop == null || drop.part() != 2);
+            if (Math.abs(over) > 0.002f) twist(over * 0.65f, over * 1.6f);
+            lowerBy(lower + dip);
             legs(fwd, cross);
 
             // seated, the hands rest in the lap; the right one goes down to the ground while sitting or rising
@@ -458,6 +570,22 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
             return new float[]{Mth.lerp(w, a[0], b[0]), Mth.lerp(w, a[1], b[1]), Mth.lerp(w, a[2], b[2])};
         }
 
+        /** How many degrees further round his head is than the entity's, for the hat. */
+        float turned;
+
+        /** Turns the trunk with the arms by so much about its own spine, however it is bent, and the head by {@code more} beyond that. */
+        private void twist(float by, float more) {
+            var turn = new org.joml.Quaternionf().rotateX(body.xRot).rotateY(by).rotateX(-body.xRot);
+            for (ModelPart p : new ModelPart[]{body, rightArm, leftArm}) {
+                var at = turn.transform(new org.joml.Vector3f(p.x, p.y - 12, p.z));
+                p.setPos(at.x, at.y + 12, at.z);
+                var to = turn.mul(new org.joml.Quaternionf().rotationZYX(p.zRot, p.yRot, p.xRot), new org.joml.Quaternionf()).getEulerAnglesZYX(new org.joml.Vector3f());
+                p.setRotation(to.x, to.y, to.z);
+            }
+            head.yRot += by + more;
+            turned = (by + more) * Mth.RAD_TO_DEG;
+        }
+
         /** Lowers everything above the hips by l pixels: seated, the hips sit on the ground. */
         private void lowerBy(float l) {
             body.y += l;
@@ -516,11 +644,14 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         @SuppressWarnings("unchecked")
         public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float amount,
                            float partialTick, float age, float yaw, float pitch) {
+            var drop = com.fimkov.witchsatelier.client.fx.DropScene.lean(e);
+            if (drop != null && drop.part() == 2) return;
             if (model == null) model = (HumanoidModel<StrangerEntity>) WitchModels.bake(StrangerAttire.CLOAK);
             getParentModel().copyPropertiesTo(model);
             model.setAllVisible(true);
             StrangerAttire.moveCloak(model, e, limbSwing, amount, partialTick, age, getParentModel().seated);
             model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(CLOAK)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
+            if (drop != null) com.fimkov.witchsatelier.client.fx.DropScene.wings(e, getParentModel(), pose, buffers, light);
         }
     }
 
@@ -536,11 +667,12 @@ public class StrangerRenderer extends HumanoidMobRenderer<StrangerEntity, Strang
         @SuppressWarnings("unchecked")
         public void render(PoseStack pose, MultiBufferSource buffers, int light, StrangerEntity e, float limbSwing, float amount,
                            float partialTick, float age, float yaw, float pitch) {
+            var drop = com.fimkov.witchsatelier.client.fx.DropScene.lean(e);
             if (model == null) model = (HumanoidModel<StrangerEntity>) WitchModels.bake(StrangerAttire.HAT);
             getParentModel().copyPropertiesTo(model);
             model.setAllVisible(false);
             model.head.visible = true;
-            HatSway.apply(model, e, partialTick, age);
+            HatSway.apply(model, e, partialTick, age, getParentModel().turned, drop == null && e.runPhase() == StrangerRun.Phase.NONE ? 9 : 0.34f);
             model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(HAT)), light, LivingEntityRenderer.getOverlayCoords(e, 0));
         }
     }

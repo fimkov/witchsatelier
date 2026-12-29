@@ -269,6 +269,36 @@ public final class TimedBlocks {
         return held;
     }
 
+    /** An entry taken up with its block by {@link #lift}. */
+    public record Taken(BlockPos pos, BlockState placed, BlockState original, long until, boolean whenClear) {}
+
+    /** Takes up the entries of {@code blocks}, which another mod is about to carry off (see {@link #settle}). */
+    public static List<Taken> lift(ServerLevel level, java.util.Set<BlockPos> blocks) {
+        Data d = LOADED.get(level.dimension());
+        if (d == null || d.entries.isEmpty()) return List.of();
+        List<Taken> out = new ArrayList<>();
+        for (Entry e : List.copyOf(d.entries.values())) {
+            BlockPos pos = BlockPos.of(e.pos);
+            if (!blocks.contains(pos) || level.getBlockState(pos) != e.placed) continue;
+            out.add(new Taken(pos, e.placed, e.original, e.until, e.whenClear));
+            d.entries.remove(e.pos);
+        }
+        if (!out.isEmpty()) d.setDirty();
+        return out;
+    }
+
+    /**
+     * Sets down an entry whose block was carried to {@code to}, where it is now {@code placed}: it keeps its time and
+     * still counts as conjured. A block of the world it stood in for (a deck turned to magma) went along too, turned to
+     * {@code original}; what merely gave way to it (air, water, grass) stayed behind, and air comes there.
+     */
+    public static void settle(ServerLevel level, Taken t, BlockPos to, BlockState placed, BlockState original) {
+        boolean solid = !original.isAir() && original.getFluidState().isEmpty() && !original.canBeReplaced();
+        Entry e = new Entry(to.asLong(), placed, solid ? original : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), t.until);
+        e.whenClear = t.whenClear;
+        data(level).put(e);
+    }
+
     /** A chunk was loaded: entries waiting in it are put back on the next tick. */
     public static void onChunkLoad(ServerLevel level, ChunkPos chunk) {
         if (!level.getServer().isSameThread()) return; // the periodic look in tick() finds it

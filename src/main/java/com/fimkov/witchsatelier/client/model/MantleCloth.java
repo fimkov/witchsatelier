@@ -40,6 +40,12 @@ public final class MantleCloth {
         final float[] wind = new float[2];
     }
 
+    /**
+     * For the drop's scene, while it draws one who hangs senseless in water or air: how far the cloth spreads round her, how far it
+     * hangs off her back, and the seconds it drifts by. Null for everybody else.
+     */
+    public static float[] adrift;
+
     private static final Map<LivingEntity, State> STATES = new WeakHashMap<>();
     private static final Map<ModelPart, ModelPart[][][]> PARTS = new WeakHashMap<>();
     private static final Map<ModelPart, Shape> SHAPE_OF = new WeakHashMap<>();
@@ -245,6 +251,10 @@ public final class MantleCloth {
             double roll = s.side * (0.35 + 0.65 * depth) * (gr.resp() < 1 ? 0.15 : 1) + fan;
             double flare = cl.flare() * (1 - o) + 0.03 * r;
             flare -= 0.32 * wr * depth;
+            if (adrift != null) {
+                stream += adrift[1] * (0.25 + 0.55 * depth) + 0.16 * depth * Math.sin(adrift[2] * 0.9 - depth * 2.0 + c * 0.35);
+                flare += adrift[0] * (0.10 + 0.70 * depth) + 0.13 * depth * Math.sin(adrift[2] * 1.05 - depth * 2.2 + c * 1.3);
+            }
             float w = cl.widths()[r], len = gr.lengths()[r];
             float need = gr.collide() ? clearance(col, px, py, pz, roll, stream, theta, flare, w, len) : 0;
             // a pushed row keeps some of the push below it so the cloth curves out rather than folding back in

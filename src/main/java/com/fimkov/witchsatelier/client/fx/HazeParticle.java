@@ -14,6 +14,9 @@ import net.minecraft.util.Mth;
  * under the pen strokes. Shown the same in every effect style; it swells slowly, drifts and fades in and out.
  */
 public class HazeParticle extends TextureSheetParticle {
+    /** The washes themselves, for what else is made of them. */
+    static SpriteSet sprites;
+
     private final float baseAlpha, baseSize, spin;
 
     HazeParticle(ClientLevel level, double x, double y, double z, double vx, double vy, double vz, ColorParticleOption o, SpriteSet sprites) {
@@ -54,6 +57,10 @@ public class HazeParticle extends TextureSheetParticle {
     }
 
     public record Provider(SpriteSet sprites) implements ParticleProvider<ColorParticleOption> {
+        public Provider {
+            HazeParticle.sprites = sprites;
+        }
+
         @Override
         public Particle createParticle(ColorParticleOption o, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
             return new HazeParticle(level, x, y, z, vx, vy, vz, o, sprites);

@@ -27,6 +27,7 @@ public final class ModNetwork {
         void strokesAdded(Payloads.StrokesAdded p);
         void strokesRemoved(Payloads.StrokesRemoved p);
         void strokeStates(Payloads.StrokeStates p);
+        void unreadInk(Payloads.UnreadInk p);
         void strokeWear(Payloads.StrokeWear p);
         void inkLive(Payloads.InkLive p);
         void inkLiveEnd(Payloads.InkLiveEnd p);
@@ -62,7 +63,9 @@ public final class ModNetwork {
         // 6: book offers and answers for the Stranger.
         // 7: an unanswered Stranger offer can close without being counted as a permanent refusal.
         // 9: no Stranger offers any more (the book is handed over in the scene); creative glyph stamps; the pen-maker's table.
-        PayloadRegistrar r = event.registrar("10");
+        // 11: a crossing can be asked for ahead of time, and a refusal says whom it is for.
+        // 12: the labyrinth's shafts of light.
+        PayloadRegistrar r = event.registrar("12");
         r.playToServer(Payloads.DrawStroke.TYPE, Payloads.DrawStroke.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
             boolean drawn = GlyphService.handleDraw(sp, p.plane(), p.absolute(), p.width());
@@ -151,6 +154,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.InkLiveEnd.TYPE, Payloads.InkLiveEnd.CODEC, (p, ctx) -> { if (client != null) client.inkLiveEnd(p); });
         r.playToClient(Payloads.StrokesRemoved.TYPE, Payloads.StrokesRemoved.CODEC, (p, ctx) -> { if (client != null) client.strokesRemoved(p); });
         r.playToClient(Payloads.StrokeWear.TYPE, Payloads.StrokeWear.CODEC, (p, ctx) -> { if (client != null) client.strokeWear(p); });
+        r.playToClient(Payloads.UnreadInk.TYPE, Payloads.UnreadInk.CODEC, (p, ctx) -> { if (client != null) client.unreadInk(p); });
         r.playToClient(Payloads.StrokeStates.TYPE, Payloads.StrokeStates.CODEC, (p, ctx) -> { if (client != null) client.strokeStates(p); });
         r.playToClient(Payloads.SpellFx.TYPE, Payloads.SpellFx.CODEC, (p, ctx) -> { if (client != null) client.spellFx(p); });
         r.playToClient(Payloads.BirdFx.TYPE, Payloads.BirdFx.CODEC, (p, ctx) -> { if (client != null) client.birdFx(p); });
@@ -158,6 +162,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.KnightBound.TYPE, Payloads.KnightBound.CODEC, (p, ctx) -> { if (client != null) client.knightBound(p); });
         r.playToClient(Payloads.RiteScene.TYPE, Payloads.RiteScene.CODEC, (p, ctx) -> { if (client != null) client.riteScene(p); });
         RecruitPayloads.register(r);
+        LabyrinthPayloads.register(r);
         r.playToClient(Payloads.RiteFade.TYPE, Payloads.RiteFade.CODEC, (p, ctx) -> { if (client != null) client.riteFade(p); });
         r.playToClient(Payloads.BadApple.TYPE, Payloads.BadApple.CODEC, (p, ctx) -> { if (client != null) client.badApple(p); });
         r.playToClient(Payloads.BadAppleStop.TYPE, Payloads.BadAppleStop.CODEC, (p, ctx) -> { if (client != null) client.badAppleStop(p); });
@@ -165,13 +170,16 @@ public final class ModNetwork {
         r.playToClient(Payloads.DrawingPose.TYPE, Payloads.DrawingPose.CODEC, (p, ctx) -> { if (client != null) client.drawingPose(p); });
         r.playToClient(Payloads.Techniques.TYPE, Payloads.Techniques.CODEC, (p, ctx) -> { if (client != null) client.techniques(p); });
         r.playToClient(Payloads.StarShower.TYPE, Payloads.StarShower.CODEC, (p, ctx) -> com.fimkov.witchsatelier.world.PassageStars.toClient(p));
+        r.playToClient(Payloads.LabyrinthLight.TYPE, Payloads.LabyrinthLight.CODEC, (p, ctx) -> com.fimkov.witchsatelier.world.labyrinth.Labyrinths.toClient(p));
         r.playToClient(Payloads.WindowwaySync.TYPE, Payloads.WindowwaySync.CODEC, (p, ctx) -> { if (client != null) client.windowways(p); });
         r.playToClient(Payloads.WindowwayLink.TYPE, Payloads.WindowwayLink.CODEC, (p, ctx) -> { if (client != null) client.windowwayLink(p); });
         r.playToClient(Payloads.WindowwayRefuse.TYPE, Payloads.WindowwayRefuse.CODEC, (p, ctx) -> { if (client != null) client.windowwayRefuse(p); });
         r.playToClient(Payloads.WindowwayCarried.TYPE, Payloads.WindowwayCarried.CODEC, (p, ctx) -> { if (client != null) client.windowwayCarried(p); });
         r.playToServer(Payloads.PortalCross.TYPE, Payloads.PortalCross.CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer sp) WindowwayService.handleCross(sp, p.id(), p.expectedLink(), p.carried(),
-                    new WindowwayService.Report(p.from().orElse(null), p.vel().orElse(null), p.feet().orElse(null)));
+            if (!(ctx.player() instanceof ServerPlayer sp)) return;
+            var report = new WindowwayService.Report(p.from().orElse(null), p.vel().orElse(null), p.feet().orElse(null));
+            if (p.ahead()) WindowwayService.askedAhead(sp, p.id(), p.expectedLink(), report);
+            else WindowwayService.handleCross(sp, p.id(), p.expectedLink(), p.carried(), report);
         });
         r.playToServer(Payloads.FarBreak.TYPE, Payloads.FarBreak.CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer sp)) return;
@@ -192,6 +200,7 @@ public final class ModNetwork {
         });
         r.playToClient(Payloads.FlightPuffFx.TYPE, Payloads.FlightPuffFx.CODEC, (p, ctx) -> { if (client != null) client.flightPuff(p); });
         r.playToClient(com.fimkov.witchsatelier.item.attire.Borrowshade.Look.TYPE, com.fimkov.witchsatelier.item.attire.Borrowshade.Look.CODEC, (p, ctx) -> com.fimkov.witchsatelier.item.attire.Borrowshade.toClient(p));
+        r.playToClient(com.fimkov.witchsatelier.entity.BrushbuddyPerch.Look.TYPE, com.fimkov.witchsatelier.entity.BrushbuddyPerch.Look.CODEC, (p, ctx) -> com.fimkov.witchsatelier.entity.BrushbuddyPerch.client.accept(p));
         r.playToClient(Payloads.ResetGlyphs.TYPE, Payloads.ResetGlyphs.CODEC, (p, ctx) -> { if (client != null) client.reset(); });
     }
 

@@ -93,6 +93,10 @@ public final class VisualCheck {
 
     private static final List<Later> LATER = new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    static void later(ServerLevel l, int ticks, Runnable run) {
+        LATER.add(new Later(l.getServer().getTickCount() + ticks, run));
+    }
+
     private static FilmRecorder recorder;
     private static int filmTick;
 
@@ -138,6 +142,7 @@ public final class VisualCheck {
         NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> {
             if (recorder != null) recorder.frame();
             WaymarkShots.plainFrame(Minecraft.getInstance());
+            CrossFrameShots.frame(Minecraft.getInstance());
             frameTimes();
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> WaymarkShots.plainSegment(Minecraft.getInstance()));
@@ -581,6 +586,8 @@ public final class VisualCheck {
         SHOTS.addAll(WaymarkShots.shots());
         SHOTS.addAll(CheckShots.shots());
         SHOTS.addAll(RemoteShots.shots());
+        SHOTS.addAll(CrossSpeedShots.shots());
+        SHOTS.addAll(CrossFrameShots.shots());
         SHOTS.addAll(SheetShots.shots());
         walkingShot();
         traceShot();
@@ -845,6 +852,7 @@ public final class VisualCheck {
             return;
         }
         SHOTS.addAll(InkwellShots.shots());
+        SHOTS.addAll(StartShots.shots());
         SHOTS.addAll(MantleShots.shots());
         SHOTS.addAll(ObsidianShots.shots());
         SHOTS.addAll(MirrorShots.shots());
@@ -857,6 +865,18 @@ public final class VisualCheck {
         SHOTS.addAll(StampShots.shots());
         SHOTS.addAll(PenBenchShots.shots());
         SHOTS.addAll(GalleryShots.shots());
+        SHOTS.addAll(ShipInkShots.shots());
+        SHOTS.addAll(CloudShots.shots());
+        SHOTS.addAll(BrushbuddyShots.shots());
+        SHOTS.addAll(DragonShots.shots());
+        SHOTS.addAll(DragonMindShots.shots());
+        SHOTS.addAll(LabyrinthShots.shots());
+        SHOTS.addAll(SealShots.shots());
+        SHOTS.addAll(WayShots.shots());
+        SHOTS.addAll(EndShots.shots());
+        SHOTS.addAll(FlyShots.shots());
+        SHOTS.addAll(WingShots.shots());
+        SHOTS.addAll(BreakShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1090,6 +1110,8 @@ public final class VisualCheck {
         }
         if (CheckShots.owns(now)) CheckShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (RemoteShots.owns(now)) RemoteShots.clientTick(mc, now, timer);
+        if (CrossSpeedShots.owns(now)) CrossSpeedShots.clientTick(mc, now, timer);
+        if (CrossFrameShots.owns(now)) CrossFrameShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (StampShots.owns(now)) StampShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (PenBenchShots.owns(now)) PenBenchShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
@@ -1098,13 +1120,26 @@ public final class VisualCheck {
         if (PenAnimShots.owns(now)) PenAnimShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (GearShots.owns(now)) GearShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         if (ItemShots.owns(now)) ItemShots.clientTick(mc, now, timer);
+        if (StartShots.owns(now)) StartShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (InkwellShots.owns(now)) InkwellShots.clientTick(mc, now, timer);
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
         if (SettingsShots.owns(now)) SettingsShots.clientTick(mc, now);
         if (BookAnimShots.owns(now)) BookAnimShots.clientTick(mc, now, timer);
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
         if (VaporShots.owns(now)) VaporShots.clientTick(mc, now, timer);
+        if (DragonMindShots.owns(now)) DragonMindShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        else if (now.name().contains("dragon")) DragonMindShots.filmed(recorder != null ? filmTick : -1);
+        if (LabyrinthShots.owns(now)) LabyrinthShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (WingShots.owns(now)) WingShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (BreakShots.owns(now)) BreakShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (FlyShots.owns(now)) FlyShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (WayShots.owns(now)) WayShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (EndShots.owns(now)) EndShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (CloudShots.owns(now)) CloudShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (RecruitShots.owns(now)) RecruitShots.clientTick(mc, now, timer);
+        if (now.name().contains("brushbuddy")) BrushbuddyShots.clientTick(mc, now);
+        if (now.name().startsWith("dragon_")) DragonShots.clientTick(mc, timer);
+        if (now.name().equals("film_dragon_turn")) DragonShots.turnTick(mc);
         if (ModelShots.owns(now)) ModelShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {
@@ -1135,6 +1170,10 @@ public final class VisualCheck {
         }
     }
 
+    static Shot now() {
+        return index >= 0 && index < SHOTS.size() ? SHOTS.get(index) : null;
+    }
+
     private static long lastFrame;
 
     /**
@@ -1147,6 +1186,8 @@ public final class VisualCheck {
         lastFrame = now;
         if (recorder != null && index >= 0 && index < SHOTS.size() && SHOTS.get(index).name().startsWith("wha_stress"))
             SpellFilms.stressFrame(SHOTS.get(index).name(), filmTick, SHOTS.get(index).film(), dt);
+        if (recorder != null && index >= 0 && index < SHOTS.size() && EndShots.owns(SHOTS.get(index))) EndShots.frame(dt);
+        if (recorder != null && index >= 0 && index < SHOTS.size() && WayShots.owns(SHOTS.get(index))) WayShots.frame(filmTick, dt);
         String far = com.fimkov.witchsatelier.client.portal.WindowwayClient.farSideStats();
         if (recorder == null && index >= 0 && index < SHOTS.size() && (SHOTS.get(index).name().startsWith("windowway_hub") || SHOTS.get(index).name().startsWith("windowway_mirror")) && timer > 0
                 && timer <= (SHOTS.get(index).name().endsWith("_move") ? 150 : 60))
@@ -1195,6 +1236,7 @@ public final class VisualCheck {
         WaymarkShots.finish(mc);
         RemoteShots.finish(mc);
         VaporShots.finish(mc);
+        CloudShots.finish();
         PenAnimShots.finish(mc);
         mc.options.hideGui = !s.firstPerson();
         server.execute(() -> {

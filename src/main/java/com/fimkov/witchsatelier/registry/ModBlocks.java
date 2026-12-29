@@ -7,6 +7,7 @@ import com.fimkov.witchsatelier.block.DrawingSheetBlockEntity;
 import com.fimkov.witchsatelier.block.GlowstonePathBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlock;
 import com.fimkov.witchsatelier.block.GlyphPlateBlockEntity;
+import com.fimkov.witchsatelier.block.InkVialBlock;
 import com.fimkov.witchsatelier.block.InkwellBlock;
 import com.fimkov.witchsatelier.block.InkwellBlockEntity;
 import com.fimkov.witchsatelier.block.PetrifiedBlock;
@@ -57,8 +58,11 @@ public final class ModBlocks {
     public static final DeferredBlock<InkwellBlock> INKWELL = BLOCKS.registerBlock("inkwell", InkwellBlock::new,
             BlockBehaviour.Properties.of().strength(0.3f).sound(SoundType.GLASS).noOcclusion().pushReaction(PushReaction.DESTROY));
 
+    public static final DeferredBlock<InkVialBlock> INK_VIAL = BLOCKS.registerBlock("ink_vial", InkVialBlock::new,
+            BlockBehaviour.Properties.of().strength(0.2f).sound(SoundType.GLASS).noOcclusion().pushReaction(PushReaction.DESTROY));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<InkwellBlockEntity>> INKWELL_BE = BLOCK_ENTITIES.register("inkwell",
-            () -> BlockEntityType.Builder.of(InkwellBlockEntity::new, INKWELL.get()).build(null));
+            () -> BlockEntityType.Builder.of(InkwellBlockEntity::new, INKWELL.get(), INK_VIAL.get()).build(null));
 
 
     public static final DeferredBlock<WashingBarrelBlock> WASHING_BARREL = BLOCKS.registerBlock("washing_barrel",
@@ -127,6 +131,39 @@ public final class ModBlocks {
                     .sound(SoundType.WOOD).noOcclusion().ignitedByLava().lightLevel(st -> 7));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.PenBenchBlockEntity>> PEN_BENCH_BE =
             BLOCK_ENTITIES.register("pen_bench", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.PenBenchBlockEntity::new, PEN_BENCH.get()).build(null));
+
+    /** Tetia's Cloud (see CloudBed): only ever conjured, so it has no item and drops nothing. */
+    public static final DeferredBlock<com.fimkov.witchsatelier.block.CloudBlock> CLOUD = BLOCKS.registerBlock("cloud",
+            com.fimkov.witchsatelier.block.CloudBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).strength(-1f, 0f).noLootTable()
+                    .sound(com.fimkov.witchsatelier.block.CloudBlock.SOUND).noOcclusion().pushReaction(PushReaction.DESTROY)
+                    .isValidSpawn((st, l, p, e) -> false).isRedstoneConductor((st, l, p) -> false).isViewBlocking((st, l, p) -> false)
+                    .isSuffocating((st, l, p) -> false).lightLevel(st -> st.getValue(com.fimkov.witchsatelier.block.CloudBlock.HEART) ? 6 : 0));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.CloudBlockEntity>> CLOUD_BE =
+            BLOCK_ENTITIES.register("cloud", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.CloudBlockEntity::new, CLOUD.get()).build(null));
+
+    /** The rock the labyrinth's city lies in: looks like the stone beside it, cannot be broken or had. */
+    public static final DeferredBlock<net.minecraft.world.level.block.Block> LABYRINTH_ROCK = BLOCKS.registerSimpleBlock("labyrinth_rock", labyrinth(Blocks.STONE)),
+            LABYRINTH_DEEP_ROCK = BLOCKS.registerSimpleBlock("labyrinth_deep_rock", labyrinth(Blocks.DEEPSLATE)),
+            LABYRINTH_CRAG = BLOCKS.registerSimpleBlock("labyrinth_crag", labyrinth(Blocks.ANDESITE)),
+            LABYRINTH_GLEAM = BLOCKS.registerBlock("labyrinth_gleam", com.fimkov.witchsatelier.block.LabyrinthVaultBlock::new, labyrinth(Blocks.SEA_LANTERN).lightLevel(s -> 15));
+    public static final DeferredBlock<com.fimkov.witchsatelier.block.LabyrinthVaultBlock> LABYRINTH_VAULT = BLOCKS.registerBlock("labyrinth_vault",
+            com.fimkov.witchsatelier.block.LabyrinthVaultBlock::new, labyrinth(Blocks.STONE));
+
+    /** Its woodwork, grey with age and crumbling at a touch: floor boards, shutters, the ends of the roof beams. Nothing of it can be had. */
+    public static final DeferredBlock<net.minecraft.world.level.block.Block> LABYRINTH_BOARDS = BLOCKS.registerSimpleBlock("labyrinth_boards", rotten());
+    public static final DeferredBlock<net.minecraft.world.level.block.TrapDoorBlock> LABYRINTH_SHUTTER = BLOCKS.registerBlock("labyrinth_shutter",
+            p -> new net.minecraft.world.level.block.TrapDoorBlock(net.minecraft.world.level.block.state.properties.BlockSetType.DARK_OAK, p), rotten().noOcclusion());
+    public static final DeferredBlock<com.fimkov.witchsatelier.block.LabyrinthBeamBlock> LABYRINTH_BEAM = BLOCKS.registerBlock("labyrinth_beam",
+            com.fimkov.witchsatelier.block.LabyrinthBeamBlock::new, rotten().noOcclusion());
+
+    private static BlockBehaviour.Properties rotten() {
+        return BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).sound(SoundType.WOOD).strength(1f).noLootTable();
+    }
+
+    private static BlockBehaviour.Properties labyrinth(net.minecraft.world.level.block.Block like) {
+        return BlockBehaviour.Properties.of().mapColor(like.defaultMapColor()).sound(like.defaultBlockState().getSoundType())
+                .strength(-1f, 3600000f).noLootTable().pushReaction(PushReaction.BLOCK).isValidSpawn((s, l, p, e) -> false);
+    }
 
     private ModBlocks() {}
 }

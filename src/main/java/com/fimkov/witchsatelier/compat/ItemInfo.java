@@ -26,6 +26,7 @@ public final class ItemInfo {
         List<Entry> all = new ArrayList<>(List.of(
                 of(ModItems.INK_PEN, "item.witchsatelier.ink_pen.hint_draw", "item.witchsatelier.ink_pen.hint_dip", "jei.witchsatelier.info.ink_pen"),
                 of(ModItems.INKWELL, "item.witchsatelier.inkwell.hint"),
+                of(ModItems.INK_VIAL, "jei.witchsatelier.info.ink_vial", "item.witchsatelier.inkwell.hint"),
                 of(ModItems.CONJURING_INK, "item.witchsatelier.conjuring_ink.desc", "item.witchsatelier.ink.hint"),
                 of(ModItems.WATERPROOF_INK, "item.witchsatelier.waterproof_ink.desc", "item.witchsatelier.ink.hint"),
                 of(ModItems.INVISIBLE_INK, "item.witchsatelier.invisible_ink.desc", "item.witchsatelier.ink.hint"),

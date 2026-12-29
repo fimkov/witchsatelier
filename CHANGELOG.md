@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.3.0
+
+Clients and servers both need 2.3.0.
+
+### Added
+- The Endless Labyrinth: a stone city under a sky of rock, in a dimension of its own. If you have the Stranger's book, he may turn up some evening near your home or a village, and run. Follow him. You are not alone in there, and there is more than one way to get through it. Fall too often and a way home opens. Server options for how often he comes, how hard the dragon hits and whether it breaks blocks, and one to turn it all off.
+- The Brushbuddy, a small animal that comes to magic ink. It lives in windswept hills and forests, in flower and old birch forests, and now and then in meadows and cherry groves. Win it over with magic ink, or with berries and patience. It watches you draw, dips its tail and leaves faint prints that fade, and it never uses up your ink. Show yours a pen and it rides on your shoulder or your witch hat; sneak and use an empty hand on the ground to set it down. Options for how often it appears and for its prints.
+- Tetia's Cloud, a new glyph: Billowing in the middle with four Collections around it. Land on it from any height, bounce on it, or sleep on it at night. A wider ring makes a wider cloud, and a rag in hand brushes it aside. Server option for the largest cloud.
+- The ball of ink on the Stranger's pen is a tiny inkwell. Pull it off, set it down or keep it, and dip your pen in it. It holds one bottle and can be refilled.
+
+### Changes
+- The Stranger is in every village you come near between dusk and dawn, once a night. Server option to go back to chance visits.
+- Going through a Windowway no longer blinks or waits, your shader pack stays loaded (there is a setting for it), and you keep your speed even when the connection stutters.
+- Glyphs stay on blocks that are built into a Sable ship or Create Aeronautics craft and on blocks that come off it again, turned along with them, and lit ones keep burning. On moving Create contraptions they sleep until it stops. An open Windowway shuts when its wall moves and opens again on land.
+- Your drawing hand turns see-through by itself wherever it covers ink, on pages, quires, gear and blocks. The pen and the sleeve stay clear to see. Hand Opacity now works while drawing on blocks too.
+- Tracing a pinned page: the parts you have drawn over warm to gold, and what you missed stays pale.
+- When a ring closes and some marks cannot be read, those marks flicker and smoke where they lie. A ring that is too small gives a small puff.
+
+### Fixes
+- A world no longer hangs on closing, or a server on loading chunks, when chunks are wanted again just as they are being unloaded. This is a bug of Minecraft 1.21.1 itself.
+
 ## 2.2.5
 
 2.2.x clients and servers play together.

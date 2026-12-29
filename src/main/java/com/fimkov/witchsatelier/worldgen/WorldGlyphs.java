@@ -28,10 +28,16 @@ public final class WorldGlyphs {
     public static void draw(ResourceKey<Level> dim, BlockPos pos, Direction face, String recipe, double radius, boolean open, RandomSource rnd) {
         GlyphLibrary.Recipe r = GlyphLibrary.byName(recipe);
         if (r == null) return;
-        GlyphPages.Page page = GlyphLibrary.draw(r, rnd, open, InkType.LASTING);
         SurfacePlane plane = SurfacePlane.of(pos, face);
+        List<double[]> strokes = strokes(r, plane, pos, face, radius, open, rnd);
+        QUEUE.add(new Job(dim, plane, strokes));
+    }
+
+    /** The strokes of that recipe on the face of a block, its ring that wide. */
+    public static List<double[]> strokes(GlyphLibrary.Recipe r, SurfacePlane plane, BlockPos pos, Direction face, double radius, boolean open, RandomSource rnd) {
+        GlyphPages.Page page = GlyphLibrary.draw(r, rnd, open, InkType.LASTING);
         Pt c = plane.toUV(Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5)));
-        double k = radius / 0.85;
+        double k = radius / GlyphLibrary.OUTER_RADIUS;
         List<double[]> strokes = new ArrayList<>();
         for (var s : page.strokes()) {
             float[] f = s.pts();
@@ -42,7 +48,7 @@ public final class WorldGlyphs {
             }
             strokes.add(d);
         }
-        QUEUE.add(new Job(dim, plane, strokes));
+        return strokes;
     }
 
     public static void clearLevel(ResourceKey<Level> dim) {

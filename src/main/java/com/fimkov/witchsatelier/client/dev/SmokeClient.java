@@ -18,6 +18,10 @@ public final class SmokeClient {
     private SmokeClient() {}
 
     public static void init() {
+        if (System.getProperty("witchsatelier.smoke").equals("duo")) {
+            DuoClient.init();
+            return;
+        }
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
     }
 

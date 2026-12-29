@@ -666,12 +666,16 @@ public final class PenMotion {
         Vector3f hand = new Vector3f(grip).add(sx * 0.03f, -0.035f, -0.01f);
         // the wrist rolls a little with the stroke's way across
         float roll = FP_ROLL.step(Mth.clamp(v.x, -1, 1) * 14, t.dt, 2.5f, 0.5f);
-        twoBone(ps, e.getMultiBufferSource(), e.getPackedLight(), p, penArm, hand, roll);
         ps.pushPose();
         ps.translate(nib.x, nib.y, nib.z);
         ps.scale(scale, scale, scale);
         BookPoses.renderPen(ps, e.getMultiBufferSource(), e.getPackedLight(), p, t.pen, dir);
         ps.popPose();
+        // the pen first, so that it shows through the hand; the hand clears as the pen comes to the surface
+        if (e.getMultiBufferSource() instanceof MultiBufferSource.BufferSource now) now.endBatch();
+        MultiBufferSource buffers = HandFade.over(e.getMultiBufferSource(), p, ps.last().pose().transformPosition(new Vector3f(hand)),
+                Mth.clamp(r, 0, 1), com.fimkov.witchsatelier.config.ClientConfig.handOpacity());
+        twoBone(ps, buffers, e.getPackedLight(), p, penArm, hand, roll);
         ps.popPose();
     }
 

@@ -14,7 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A GL program of the window passes, built from {@code shaders/core/<name>.vsh} and {@code .fsh} while the game loads
+ * A GL program of the window passes and of the drop's scene, built from {@code shaders/core/<name>.vsh} and {@code .fsh} while the game loads
  * its own shaders, and used directly rather than as a {@link net.minecraft.client.renderer.ShaderInstance}.
  *
  * <p>Both halves matter. Compiled by hand mid-frame, such a program crashed AMD's driver inside
@@ -22,8 +22,8 @@ import java.util.Map;
  * every {@code ShaderInstance} it does not know (Iris with {@code allowUnknownShaders=false}, as the pack ships it): as
  * one, the punch and the mask never ran under the pack, and every window showed its wall.</p>
  */
-final class RawShader {
-    final int program;
+public final class RawShader {
+    public final int program;
     private final Map<String, Integer> uniforms = new HashMap<>();
 
     private RawShader(int program) {
@@ -34,11 +34,16 @@ final class RawShader {
      * Builds the program {@code name}, its attributes bound in the order given; null (logged) when it cannot be built.
      * The program it replaces, from an earlier load, is let go.
      */
-    static RawShader load(ResourceProvider resources, RawShader before, String name, String... attributes) {
+    public static RawShader load(ResourceProvider resources, RawShader before, String name, String... attributes) {
+        return load(resources, before, name, name, attributes);
+    }
+
+    /** As above, with the vertex half of another name. */
+    public static RawShader load(ResourceProvider resources, RawShader before, String vertex, String name, String[] attributes) {
         if (before != null) GL20.glDeleteProgram(before.program);
         int vs = 0, fs = 0;
         try {
-            vs = compile(GL20.GL_VERTEX_SHADER, read(resources, name + ".vsh"));
+            vs = compile(GL20.GL_VERTEX_SHADER, read(resources, vertex + ".vsh"));
             fs = compile(GL20.GL_FRAGMENT_SHADER, read(resources, name + ".fsh"));
             int p = GL20.glCreateProgram();
             GL20.glAttachShader(p, vs);
@@ -53,7 +58,7 @@ final class RawShader {
             }
             return new RawShader(p);
         } catch (Throwable t) {
-            WitchsAtelier.LOGGER.warn("windowway shader {} failed to build", name, t);
+            WitchsAtelier.LOGGER.warn("shader {} failed to build", name, t);
             return null;
         } finally {
             if (vs != 0) GL20.glDeleteShader(vs);
@@ -81,11 +86,11 @@ final class RawShader {
     }
 
     /** Where uniform {@code name} is, or -1 when the program has none by that name. */
-    int uniform(String name) {
+    public int uniform(String name) {
         return uniforms.computeIfAbsent(name, n -> GL20.glGetUniformLocation(program, n));
     }
 
-    void use() {
+    public void use() {
         GlStateManager._glUseProgram(program);
     }
 }

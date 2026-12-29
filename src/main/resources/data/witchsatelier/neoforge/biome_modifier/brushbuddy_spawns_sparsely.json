@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#witchsatelier:spawns_brushbuddies_sparsely",
+  "spawners": {
+    "type": "witchsatelier:brushbuddy",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 2
+  }
+}

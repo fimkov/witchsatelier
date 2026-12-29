@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "witchsatelier:labyrinth_rock",
+    "witchsatelier:labyrinth_crag",
+    "witchsatelier:labyrinth_deep_rock",
+    "witchsatelier:labyrinth_vault",
+    "witchsatelier:labyrinth_gleam"
+  ]
+}

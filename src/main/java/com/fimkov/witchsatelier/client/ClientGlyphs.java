@@ -21,6 +21,13 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     private final Map<Long, Entry> strokes = new HashMap<>();
     private final Map<Long, byte[]> wear = new HashMap<>();
 
+    private int revision;
+
+    /** Changes whenever a stroke comes, goes or changes its state. */
+    int revision() {
+        return revision;
+    }
+
     public Collection<Entry> all() {
         return strokes.values();
     }
@@ -54,6 +61,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
 
     @Override
     public void strokesAdded(Payloads.StrokesAdded p) {
+        revision++;
         for (InkStroke s : p.strokes()) {
             strokes.put(s.id(), new Entry(p.plane(), s, s.absolute(), 0, 0));
             ClientDrawing.arrived(p.plane(), s);
@@ -83,6 +91,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
 
     @Override
     public void strokesRemoved(Payloads.StrokesRemoved p) {
+        revision++;
         for (long id : p.ids()) {
             strokes.remove(id);
             wear.remove(id);
@@ -91,6 +100,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
 
     @Override
     public void strokeStates(Payloads.StrokeStates p) {
+        revision++;
         StrokeState st = StrokeState.byId(p.state());
         var level = Minecraft.getInstance().level;
         long now = level == null ? 0 : level.getGameTime();
@@ -106,7 +116,14 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void unreadInk(Payloads.UnreadInk p) {
+        UnreadSmoke.start(p.ids(), p.delay());
+    }
+
+    @Override
     public void reset() {
+        UnreadSmoke.clear();
+        revision++;
         strokes.clear();
         wear.clear();
         LiveStrokes.clear();
@@ -142,7 +159,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
 
     @Override
     public void windowwayRefuse(Payloads.WindowwayRefuse p) {
-        WindowwayClient.refused(p.id());
+        WindowwayClient.refused(p.id(), p.who(), p.quiet());
     }
 
     @Override

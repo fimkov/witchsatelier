@@ -1,5 +1,8 @@
 package com.fimkov.witchsatelier.windowway;
 
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
+import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
+import com.fimkov.witchsatelier.world.labyrinth.MistWindows;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
@@ -347,6 +350,35 @@ public final class WindowwayService {
         }
     }
 
+    /** Whether the window a glyph opened hollows any of {@code blocks}. */
+    public static boolean hollows(ActiveSpell spell, Set<BlockPos> blocks) {
+        Open o = BY_SPELL.get(spell.id);
+        if (o != null) for (BlockPos p : o.gaps) if (blocks.contains(p)) return true;
+        return false;
+    }
+
+    /** Puts back the wall in any of {@code blocks} hollowed by a window that is gone (it would do so itself within a second). */
+    public static void healStray(ServerLevel level, Set<BlockPos> blocks) {
+        for (BlockPos p : blocks)
+            if (level.getBlockState(p).is(ModBlocks.WINDOWWAY_GAP.get()) && !ownsGap(level, p) && level.getBlockEntity(p) instanceof WindowwayGapBlockEntity be)
+                level.setBlock(p, be.original(), 2 | 16);
+    }
+
+    /**
+     * Ink that is being carried off with its blocks: a window the network still knows by it (shut, waiting for its
+     * chunk to wake) is forgotten, for it is not there any more.
+     */
+    public static void inkTaken(ServerLevel level, long stroke) {
+        UUID wid = GlyphLevelData.get(level).windowIdOf(List.of(stroke));
+        if (wid == null) return;
+        WindowwayNetwork net = WindowwayNetwork.get(level.getServer());
+        Station st = net.station(wid);
+        if (st == null) return;
+        net.forget(wid);
+        relink(level.getServer(), st.mark());
+        sync(level);
+    }
+
     public static void close(ServerLevel level, long spellId, Reason reason) {
         Open me = BY_SPELL.remove(spellId);
         if (me == null) return;
@@ -559,7 +591,8 @@ public final class WindowwayService {
 
     /**
      * Whether a place will take someone in: all its ink still burns (which the network can tell while its chunk is
-     * not loaded), it is not held shut by a Tread, and if it is drawn in blood only its own witch may come.
+     * not loaded), it is not held shut by a Tread, no labyrinth lies between, and if it is drawn in blood only its own
+     * witch may come.
      */
     public static boolean valid(Dest d, Entity who, ServerLevel from) {
         return valid(d, who, from, false);
@@ -569,6 +602,7 @@ public final class WindowwayService {
     private static boolean valid(Dest d, Entity who, ServerLevel from, boolean anyone) {
         if (d == null) return false;
         if (d.level() != from && !rule(from.getServer(), acrossDimensions)) return false;
+        if (Labyrinths.sealed(from, who == null ? null : who.position(), d.level(), d.frame().center())) return false;
         Station st = d.station();
         if (st == null) return d.live();
         Open live = d.live() ? find(d.frame().id()) : null;
@@ -688,6 +722,8 @@ public final class WindowwayService {
 
     private static void carryMarked(ServerLevel level, Open o, long now, List<Runnable> later) {
         PortalFrame f = o.frame;
+        boolean misty = misty(o);
+        if (misty) MistWindows.tick(level, f);
         Double back = backOf(o);
         AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2);
         // wide enough to have seen, the tick before, whoever comes in falling or flying as fast as anyone can
@@ -764,6 +800,14 @@ public final class WindowwayService {
             // what is thrown at a window that will not carry it glances off: an ender pearl lands nowhere behind the wall
             if (shut || e.getType().is(BLOCKED)) {
                 if (thrown) bounce(level, o, e, prev, now);
+                continue;
+            }
+            if (misty) {
+                Vec3 out = now - o.linkedAt < SETTLE_TICKS ? null : MistWindows.out(level, f, e, thrown ? 1.2 : 0);
+                if (out != null) {
+                    COOLDOWN.put(e.getUUID(), now);
+                    place(e, out, new float[]{e.getYRot(), e.getXRot()}, e.getDeltaMovement());
+                } else if (thrown) bounce(level, o, e, prev, now);
                 continue;
             }
             Dest d = dest(level.getServer(), f.link());
@@ -970,6 +1014,7 @@ public final class WindowwayService {
     /** Whether a marked window would carry a thing across now, as far as what it is and where the window looks go. */
     private static boolean carries(ServerLevel level, Open o, Entity e, boolean shut, long now) {
         if (shut || e.getType().is(BLOCKED) || now - o.linkedAt < SETTLE_TICKS) return false;
+        if (misty(o)) return MistWindows.out(level, o.frame, e, 0) != null;
         Dest d = dest(level.getServer(), o.frame.link());
         return valid(d, e, level) && (d.level() == level || e.canChangeDimensions(level, d.level()));
     }
@@ -1002,6 +1047,19 @@ public final class WindowwayService {
 
     public static void handleCross(ServerPlayer player, long id, long expectedLink, boolean carried) {
         handleCross(player, id, expectedLink, carried, Report.NONE);
+    }
+
+    /** Who is asking ahead of her step just now, while that is looked into. */
+    private static ServerPlayer asking;
+
+    /** A player's client asks for a crossing she is about to make: as {@link #handleCross}, but she is not pushed back when it is refused. */
+    public static void askedAhead(ServerPlayer player, long id, long expectedLink, Report report) {
+        asking = player;
+        try {
+            handleCross(player, id, expectedLink, false, report);
+        } finally {
+            asking = null;
+        }
     }
 
     /**
@@ -1132,11 +1190,16 @@ public final class WindowwayService {
         return inWindow(f, player, was);
     }
 
-    /** Her speed going in: as her client tells it, when that is a speed anyone can have, else as the server last saw it. */
+    /**
+     * Her speed going in: as her client tells it, when that is a speed anyone can have. With no word from her client (a
+     * connection held up just then, so the server makes the crossing itself) it is the last step her client made: the
+     * server's own idea of a player's speed is next to nothing, and she would drop to a standstill in the window.
+     */
     private static Vec3 speedOf(ServerPlayer player, Report r) {
         Vec3 v = r.vel();
         if (v != null && Double.isFinite(v.x) && Double.isFinite(v.y) && Double.isFinite(v.z) && v.length() <= FAST) return v;
-        return player.getDeltaMovement();
+        Vec3 step = player.getKnownMovement(), own = player.getDeltaMovement();
+        return step.lengthSqr() > own.lengthSqr() && step.length() <= FAST ? step : own;
     }
 
     /** How far from where the server would set her down her client may have set her, for the server to go by it. */
@@ -1219,7 +1282,14 @@ public final class WindowwayService {
 
     /** Whether a window would take her in now, as far as who she is and where it looks go. */
     private static boolean takes(ServerLevel level, Open o, ServerPlayer who, long now) {
-        return now - o.linkedAt >= SETTLE_TICKS && valid(dest(level.getServer(), o.frame.link()), who, level);
+        return now - o.linkedAt >= SETTLE_TICKS && (misty(o) ? MistWindows.out(level, o.frame, who, 0) != null : valid(dest(level.getServer(), o.frame.link()), who, level));
+    }
+
+    /** Whether it looks out of a labyrinth it is drawn in: then it leads into the mist, and out of that in the same city. */
+    private static boolean misty(Open o) {
+        if (!o.marked() || o.frame.link() < 0 || o.level.dimension() != LabyrinthDragonEntity.LABYRINTH) return false;
+        Dest d = dest(o.level.getServer(), o.frame.link());
+        return d != null && Labyrinths.sealed(o.level, o.frame.center(), d.level(), d.frame().center());
     }
 
     /**
@@ -1247,7 +1317,7 @@ public final class WindowwayService {
         o.refusedAt = now;
         Vec3 c = o.frame.center();
         level.playSound(null, c.x, c.y, c.z, ModSounds.WINDOWWAY_REFUSE.get(), SoundSource.BLOCKS, 0.8f, 1f);
-        Net.toNear(level, c, 64, new Payloads.WindowwayRefuse(o.frame.id()));
+        Net.toNear(level, c, 64, new Payloads.WindowwayRefuse(o.frame.id(), -1, false));
     }
 
     /**
@@ -1349,6 +1419,21 @@ public final class WindowwayService {
         }
         MinecraftServer server = level.getServer();
         long now = level.getGameTime();
+        if (misty(o)) {
+            Vec3 out = now - o.linkedAt < SETTLE_TICKS ? null : MistWindows.out(level, f, player, 0);
+            if (out == null) {
+                refused(level, o, player, was, carried);
+                return false;
+            }
+            COOLDOWN.put(player.getUUID(), now);
+            through(player, f, report);
+            Vec3 speed = speedOf(player, report);
+            MistWindows.lead(player, f, out, speed);
+            seen(player, out.add(0, player.getBbHeight() / 2, 0), now);
+            player.setDeltaMovement(speed);
+            o.lastCross = now;
+            return true;
+        }
         Dest d = dest(server, f.link());
         boolean stale = expectedLink != ANY_LINK && expectedLink != f.link();
         if (stale || now - o.linkedAt < SETTLE_TICKS || !valid(d, player, level)) {
@@ -1421,11 +1506,16 @@ public final class WindowwayService {
      */
     private static void refused(ServerLevel level, Open o, ServerPlayer who, Vec3 was, boolean carried) {
         PortalFrame f = o.frame;
+        if (who != null && who == asking) {
+            // she is not at the window yet: only her client hears of it, and she is turned away if she goes on into it
+            if (hearsCrossings(who)) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(who, new Payloads.WindowwayRefuse(f.id(), who.getId(), true));
+            return;
+        }
         Vec3 c = f.center();
         long now = level.getGameTime();
         if (now - o.refusedAt >= 6 || who == null) {
             level.playSound(null, c.x, c.y, c.z, ModSounds.WINDOWWAY_REFUSE.get(), SoundSource.BLOCKS, 0.8f, 1f);
-            Net.toNear(level, c, 64, new Payloads.WindowwayRefuse(f.id()));
+            Net.toNear(level, c, 64, new Payloads.WindowwayRefuse(f.id(), who == null ? -1 : who.getId(), false));
         }
         if (who == null) return;
         o.refusedAt = now;
@@ -1534,8 +1624,14 @@ public final class WindowwayService {
         if (o.kind == Kind.STATION || o.kind == Kind.INERT) f |= STATION;
         if (o.kind == Kind.PAGE || (st != null && st.role() == Role.VISITOR)) f |= VISITOR;
         if (o.tuner != null) f |= TUNED;
-        if (o.marked() && o.frame.link() >= 0 && !valid(dest(server, o.frame.link()), null, o.level, true)) f |= SHUT;
+        if (o.marked() && o.frame.link() >= 0 && !opens(dest(server, o.frame.link()), o)) f |= SHUT;
+        if (misty(o)) f |= PortalFrame.MIST;
         return f;
+    }
+
+    /** Whether that place would take anyone in from this window at all. */
+    private static boolean opens(Dest d, Open o) {
+        return valid(d, null, o.level, true) && !Labyrinths.sealed(o.level, o.frame.center(), d.level(), d.frame().center());
     }
 
     /**
@@ -1557,7 +1653,8 @@ public final class WindowwayService {
         long link = o.frame.link();
         Dest d = link < 0 ? null : dest(server, link);
         UUID privateTo = o.marked() && d != null && d.station() != null && d.station().blood() ? d.station().owner() : null;
-        FarFrame far = d == null || here.containsKey(link) ? null : new FarFrame(o.frame.id(), d.level().dimension(), look(server, d));
+        // of what a window full of mist would look at nobody is told
+        FarFrame far = d == null || here.containsKey(link) || misty(o) ? null : new FarFrame(o.frame.id(), d.level().dimension(), look(server, d));
         return new Told(look(server, o), far, privateTo);
     }
 

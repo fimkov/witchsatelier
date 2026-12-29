@@ -146,6 +146,7 @@ final class PlateMeshes {
     private static boolean inLevel;
 
     static void onRenderLevel(RenderLevelStageEvent e) {
+        if (com.fimkov.witchsatelier.client.fx.LabyrinthFall.hides()) return;
         var st = e.getStage();
         if (st == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES || st == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS
                 || st == RenderLevelStageEvent.Stage.AFTER_LEVEL) {

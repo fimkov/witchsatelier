@@ -9,10 +9,17 @@
     "ServerGamePacketListenerAccess",
     "ServerGamePacketListenerMixin",
     "ServerChunkCacheMixin",
+    "ChunkMapMixin",
+    "NothingOldMixin",
     "PlayerReachMixin",
     "ServerPlayerGameModeMixin",
     "LivingEntityBlowMixin",
-    "LevelChunkHollowMixin"
+    "LevelChunkHollowMixin",
+    "TrackedEntityMixin",
+    "GameTestServerMixin",
+    "LabyrinthWeatherMixin",
+    "LabyrinthWakeMixin",
+    "PlayerAloftMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -34,6 +41,16 @@
     "client.CompositeStateAccess",
     "client.TextureShardAccess",
     "client.ItemRendererToolInkMixin",
-    "client.ItemRendererGlyphMixin"
+    "client.ItemRendererGlyphMixin",
+    "client.IrisPipelineMixin",
+    "client.IrisSettingsMixin",
+    "client.HandLightMixin",
+    "client.LightPixelsAccess",
+    "client.MuffledMixin",
+    "client.UnbrokenSoundMixin",
+    "client.UnbrokenMusicMixin",
+    "client.AttackStrengthAccess",
+    "client.LastHeldAccess",
+    "client.BlockEntityFallMixin"
   ]
 }

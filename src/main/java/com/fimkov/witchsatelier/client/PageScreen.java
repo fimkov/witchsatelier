@@ -64,7 +64,7 @@ public class PageScreen extends Screen {
     private float[] cur = new float[512];
     private int count;
     private int strokeWidth = BrushSize.width();
-    private final DrawArms.InkOverlap soleInk = new DrawArms.InkOverlap();
+    private final DrawArms.InkOverlap inkOverlap = new DrawArms.InkOverlap();
     private boolean drawing, erasing;
     /** The rub under way: the brush's path not yet sent, in page units, and on which page. */
     private final float[] rubPath = new float[PageService.MAX_RUB_POINTS * 2];
@@ -342,17 +342,16 @@ public class PageScreen extends Screen {
             for (GlyphPages.PageStroke s : shown.strokes()) line(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * 2.6f * s.widthScale(), wash);
         }
         boolean paper = k != PageKind.BOOTS && k != PageKind.ARTIFACT && k != PageKind.PLATE && k != PageKind.TOOL && !k.gear();
-        DrawArms.InkOverlap inkOverlap = k == PageKind.BOOTS ? soleInk : null;
-        if (inkOverlap != null) inkOverlap.startFrame(m, cx, cy, r);
+        inkOverlap.startFrame(m, cx, cy, r);
         for (GlyphPages.PageStroke s : shown.strokes()) {
             DrawSurface.inkLine(vc, m, s.pts(), s.pts().length / 2, cx, cy, r, w * s.widthScale(), inkColor(s.ink()), paper);
-            if (inkOverlap != null) inkOverlap.add(s.pts(), s.pts().length / 2);
+            inkOverlap.add(s.pts(), s.pts().length / 2);
         }
         for (Pending p : pending) {
             if (p.page != page) continue;
             for (float[] part : rubbedLater(p)) {
                 DrawSurface.inkLine(vc, m, part, part.length / 2, cx, cy, r, w * p.width / 100f, inkColor(p.ink), paper);
-                if (inkOverlap != null) inkOverlap.add(part, part.length / 2);
+                inkOverlap.add(part, part.length / 2);
             }
         }
         if (count > 0 && imagining) {
@@ -366,7 +365,7 @@ public class PageScreen extends Screen {
             g.pose().popPose();
         } else if (count > 0) {
             DrawSurface.inkLine(vc, m, cur, count, cx, cy, r, w * strokeWidth / 100f, inkColor(ClientDrawing.inkOf(pen())), paper);
-            if (inkOverlap != null) inkOverlap.add(cur, count);
+            inkOverlap.add(cur, count);
         }
         if (stamping() && !GlyphPicker.over(mouseX, mouseY)) renderStampGhost(vc, m, cx, cy, r, w);
         g.flush();
@@ -377,7 +376,7 @@ public class PageScreen extends Screen {
         if (guideButton) renderGuideButton(g, k, cx, cy, r, mouseX, mouseY);
         updateLean(mouseX);
         if (erasing) DrawArms.rub(g, mouseX, mouseY, rubTravel, lean, width, height, inkOverlap);
-        else if (!reading()) renderPenCursor(g, mouseX, mouseY, inkOverlap);
+        else if (!reading()) renderPenCursor(g, mouseX, mouseY);
         if (!reading() && k.erasable && !pen().isEmpty()) {
             float since = (Util.getMillis() - sizedAt) / 900f;
             float show = !erasing && hasShiftDown() ? 1 : since < 1 ? 1 - since * since : 0;
@@ -1243,7 +1242,7 @@ public class PageScreen extends Screen {
         lean += (Mth.clamp(speed, -1, 1) - lean) * (1 - (float) Math.exp(-dt * 7));
     }
 
-    private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY, DrawArms.InkOverlap inkOverlap) {
+    private void renderPenCursor(GuiGraphics g, int mouseX, int mouseY) {
         ItemStack pen = pen();
         // with no pen the finger draws, where there is anything to draw on
         PageKind k = kind();

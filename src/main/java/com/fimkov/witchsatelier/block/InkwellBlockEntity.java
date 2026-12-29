@@ -20,14 +20,19 @@ public class InkwellBlockEntity extends BlockEntity {
         super(ModBlocks.INKWELL_BE.get(), pos, state);
     }
 
+    /** The most ink the block it stands in holds: an inkwell four bottles, the Stranger's vial one. */
+    public int capacity() {
+        return getBlockState().getBlock() instanceof InkwellBlock well ? well.capacity() : CAPACITY;
+    }
+
     public InkType ink() { return ink; }
     public int amount() { return amount; }
 
     public boolean pour(InkType type, int units) {
         if (amount > 0 && type != ink) return false;
-        if (amount >= CAPACITY) return false;
+        if (amount >= capacity()) return false;
         ink = type;
-        amount = Math.min(CAPACITY, amount + units);
+        amount = Math.min(capacity(), amount + units);
         changed();
         return true;
     }
@@ -47,7 +52,7 @@ public class InkwellBlockEntity extends BlockEntity {
         setChanged();
         if (level != null && !level.isClientSide) {
             BlockState s = getBlockState();
-            BlockState n = s.setValue(InkwellBlock.FILL, InkwellBlock.fillFor(amount)).setValue(InkwellBlock.INK, ink);
+            BlockState n = s.setValue(InkwellBlock.FILL, InkwellBlock.fillFor(amount, capacity())).setValue(InkwellBlock.INK, ink);
             if (n != s) level.setBlock(worldPosition, n, 3);
         }
     }

@@ -21,13 +21,16 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 public final class GlyphRenderer {
-    private static final double OFFSET = 0.0025;
-    private static final double MAX_DIST_SQR = 96 * 96;
+    /** How far from its wall ink is drawn, and what is seen from so far off that this would be lost in the depth of the view. */
+    private static final double OFFSET = 0.0025, BROAD_OFFSET = 0.02;
+    /** So far off ink is still drawn; and what is painted broader than any pen writes. */
+    private static final double MAX_DIST_SQR = 96 * 96, BROAD_DIST_SQR = 220 * 220;
     private static final int SPENT = 0x8C5A5A60;
 
     private GlyphRenderer() {}
 
     static void onRenderLevel(RenderLevelStageEvent e) {
+        if (com.fimkov.witchsatelier.client.fx.LabyrinthFall.hides()) return;
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
         partial = pt;
@@ -59,6 +62,7 @@ public final class GlyphRenderer {
             card = false;
         }
         InkMeshes.draw(pose, cam);
+        UnreadSmoke.render(vc, pose, cam, time);
 
         BadAppleShow.render(vc, pose, cam, w);
 
@@ -138,7 +142,7 @@ public final class GlyphRenderer {
         buffers.endBatch(RenderType.debugQuads());
     }
 
-    private static float inkWidth(int width) {
+    static float inkWidth(int width) {
         return (float) GlyphService.INK_WIDTH * StrokeWidth.scale(width);
     }
 
@@ -163,7 +167,8 @@ public final class GlyphRenderer {
                 if (!far.shows(raw) || Math.abs(far.far().side(raw)) < 0.1) continue;
             }
             Vec3 at = seen(plane, uv[0], uv[1], 0);
-            if (at.distanceToSqr(cam) > MAX_DIST_SQR) continue;
+            boolean broad = s.width() > StrokeWidth.FULL;
+            if (at.distanceToSqr(cam) > (broad ? BROAD_DIST_SQR : MAX_DIST_SQR) || broad && com.fimkov.witchsatelier.client.fx.LabyrinthFall.undone()) continue;
             if (view != null && far == null) {
                 var box = bounds(plane, uv, s.size(), at);
                 if (box != null && !view.isVisible(box)) continue;
@@ -176,7 +181,7 @@ public final class GlyphRenderer {
             if (InkCache.enabled && plane.toWorld(uv[0], uv[1], 0).distanceToSqr(at) <= 1e-8
                     && keptInk(out, en, s, plane, uv, w, time, worn)) continue;
             switch (s.state()) {
-                case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, OFFSET, worn, s.id(), s.ink().color);
+                case IDLE -> drawInk(vc, pose, cam, plane, uv, s.size(), w, s.ink().color, lift(s), worn, s.id(), s.ink().color);
                 case SPENT -> drawInk(vc, pose, cam, plane, uv, s.size(), w, SPENT, OFFSET, worn, s.id(), SPENT);
                 case ACTIVE -> {
                     if ((s.color() >>> 24 & 0xFF) == 2) {
@@ -214,6 +219,10 @@ public final class GlyphRenderer {
         }
     }
 
+    private static double lift(InkStroke s) {
+        return s.width() > StrokeWidth.FULL ? BROAD_OFFSET : OFFSET;
+    }
+
     /**
      * Hands the stroke to {@link InkMeshes} where its look is a kept shape in one colour a layer (or, worn, in colours
      * that only change as it wears); false leaves it to be drawn per frame. Colours are worked out as below.
@@ -225,7 +234,8 @@ public final class GlyphRenderer {
             case IDLE, SPENT -> {
                 int col = s.state() == StrokeState.IDLE ? s.ink().color : SPENT;
                 if (worn == null || n < 2) {
-                    InkMeshes.layer(out, uv, origin, w, OFFSET, col, false, white(plane, uv, n, w, OFFSET));
+                    double lift = lift(s);
+                    InkMeshes.layer(out, uv, origin, w, lift, col, false, white(plane, uv, n, w, lift));
                 } else {
                     // built right here when the wear (or colour) changed
                     long key = (long) java.util.Arrays.hashCode(worn) << 32 ^ (col & 0xFFFFFFFFL);
@@ -397,6 +407,38 @@ public final class GlyphRenderer {
             double nu = -dv * hw, nv = du * hw;
             quad(vc, pose, cam, plane, su + nu, sv + nv, eu + nu, ev + nv, eu - nu, ev - nv, su - nu, sv - nv, offset, r, g, b, a);
         }
+    }
+
+    /** A line whose colour changes along it, {@code argb} one a point: its pieces share their corners, so no joint is laid twice. */
+    static void drawBlend(VertexConsumer vc, Matrix4f pose, Vec3 cam, SurfacePlane plane, double[] uv, int n, float width, int[] argb, double offset) {
+        if (n < 2) return;
+        double hw = width / 2.0;
+        double[] side = new double[n * 2];
+        for (int i = 0; i < n; i++) {
+            int a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+            double du = uv[b * 2] - uv[a * 2], dv = uv[b * 2 + 1] - uv[a * 2 + 1], len = Math.hypot(du, dv);
+            if (len < 1e-6) {
+                if (i > 0) { side[i * 2] = side[i * 2 - 2]; side[i * 2 + 1] = side[i * 2 - 1]; }
+                continue;
+            }
+            side[i * 2] = -dv / len * hw;
+            side[i * 2 + 1] = du / len * hw;
+        }
+        withFrame(plane, uv, n, () -> {
+            for (int i = 1; i < n; i++) {
+                int j = i - 1;
+                if (argb[i] >>> 24 == 0 && argb[j] >>> 24 == 0) continue;
+                double u0 = uv[j * 2], v0 = uv[j * 2 + 1], u1 = uv[i * 2], v1 = uv[i * 2 + 1];
+                blendVertex(vc, pose, cam, plane.toWorld(u0 + side[j * 2], v0 + side[j * 2 + 1], offset), argb[j]);
+                blendVertex(vc, pose, cam, plane.toWorld(u1 + side[i * 2], v1 + side[i * 2 + 1], offset), argb[i]);
+                blendVertex(vc, pose, cam, plane.toWorld(u1 - side[i * 2], v1 - side[i * 2 + 1], offset), argb[i]);
+                blendVertex(vc, pose, cam, plane.toWorld(u0 - side[j * 2], v0 - side[j * 2 + 1], offset), argb[j]);
+            }
+        });
+    }
+
+    private static void blendVertex(VertexConsumer vc, Matrix4f pose, Vec3 cam, Vec3 p, int argb) {
+        vertex(vc, pose, cam, p, argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, argb >>> 24);
     }
 
     private static void drawInk(VertexConsumer vc, Matrix4f pose, Vec3 cam, SurfacePlane plane, double[] uv, int n,

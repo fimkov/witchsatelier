@@ -7,7 +7,7 @@ public final class ClientConfig {
     public static final ModConfigSpec SPEC;
 
     public static final ModConfigSpec.IntValue HAND_OPACITY;
-    public static final ModConfigSpec.BooleanValue KEY_HINTS, DRAWN_EFFECTS, GLOWSTONE_PATH, NESTED_WINDOWS, FAR_PARTICLES;
+    public static final ModConfigSpec.BooleanValue KEY_HINTS, DRAWN_EFFECTS, GLOWSTONE_PATH, NESTED_WINDOWS, FAR_PARTICLES, BRUSHBUDDY_PRINTS, KEEP_SHADERS;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -23,6 +23,10 @@ public final class ClientConfig {
                 .define("nestedWindows", true);
         FAR_PARTICLES = builder.comment("Whether particles on the far side of a Windowway are drawn. Off is faster.")
                 .define("farSideParticles", true);
+        BRUSHBUDDY_PRINTS = builder.comment("Whether a Brushbuddy with ink on its tail leaves faint prints that fade. They are only drawn, never ink.")
+                .define("brushbuddyPrints", true);
+        KEEP_SHADERS = builder.comment("Whether a shader pack stays loaded for both dimensions a Windowway joins, so stepping through does not freeze the game. Uses more video memory.")
+                .define("keepShadersLoaded", true);
         SPEC = builder.build();
     }
 
@@ -43,5 +47,9 @@ public final class ClientConfig {
 
     public static boolean nestedWindows() { return get(NESTED_WINDOWS); }
 
+    public static boolean brushbuddyPrints() { return get(BRUSHBUDDY_PRINTS); }
+
     public static boolean farParticles() { return get(FAR_PARTICLES); }
+
+    public static boolean keepShaders() { return get(KEEP_SHADERS); }
 }

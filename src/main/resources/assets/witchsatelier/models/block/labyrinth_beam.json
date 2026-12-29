@@ -1,0 +1,69 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "side": "witchsatelier:block/labyrinth_boards",
+    "end": "witchsatelier:block/labyrinth_beam_end",
+    "particle": "witchsatelier:block/labyrinth_boards"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        5,
+        7
+      ],
+      "to": [
+        11,
+        11,
+        16
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            5,
+            7,
+            11,
+            16
+          ],
+          "texture": "#side"
+        },
+        "down": {
+          "uv": [
+            5,
+            7,
+            11,
+            16
+          ],
+          "texture": "#side"
+        },
+        "east": {
+          "uv": [
+            7,
+            5,
+            16,
+            11
+          ],
+          "texture": "#side"
+        },
+        "west": {
+          "uv": [
+            7,
+            5,
+            16,
+            11
+          ],
+          "texture": "#side"
+        },
+        "north": {
+          "uv": [
+            5,
+            5,
+            11,
+            11
+          ],
+          "texture": "#end"
+        }
+      }
+    }
+  ]
+}

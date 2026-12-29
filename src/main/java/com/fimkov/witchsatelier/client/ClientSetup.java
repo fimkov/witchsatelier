@@ -171,6 +171,8 @@ public final class ClientSetup {
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnBolts::onLeave);
         game.addListener(com.fimkov.witchsatelier.client.fx.DrawnFx::onClientTick);
         game.addListener(com.fimkov.witchsatelier.client.fx.SpellFxClient::onClientTick);
+        BrushbuddyRider.init(game);
+        BrushbuddyPrints.init(game);
         modBus.addListener(PushCharges::registerLayer);
         modBus.addListener(com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
         game.addListener(ClientDrawing::onClientTick);
@@ -190,6 +192,7 @@ public final class ClientSetup {
         game.addListener(LightStreaks::render);
         game.addListener(ClientDrawing::onScroll);
         game.addListener(TraceGuide::onScroll);
+        game.addListener(UnreadSmoke::onTick);
         game.addListener(BlockStamp::onScroll);
         game.addListener(BlockStamp::renderBar);
         game.addListener(GlyphRenderer::onRenderLevel);
@@ -209,6 +212,7 @@ public final class ClientSetup {
         com.fimkov.witchsatelier.client.portal.FarLook.add(GlyphRenderer::drawFar);
         com.fimkov.witchsatelier.client.portal.FarLook.add(SpellFxClient::drawFar);
         com.fimkov.witchsatelier.client.fx.PassageStarsSky.init(game);
+        com.fimkov.witchsatelier.client.fx.LabyrinthAir.init(modBus, game);
         game.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { ClientGlyphs.INSTANCE.reset(); SoaringClient.windHabit = 0; PlateMeshes.clear(); });
         game.addListener((net.neoforged.neoforge.event.level.LevelEvent.Unload e) -> { if (e.getLevel().isClientSide()) PlateMeshes.clear(); });
         game.addListener((ClientPlayerNetworkEvent.Clone e) -> PenPoses.clear());
@@ -216,14 +220,21 @@ public final class ClientSetup {
             if (e.getLevel().isClientSide()) PenPoses.forget(e.getEntity().getId());
         });
         game.addListener(ClientKeys::onClientTick);
+        game.addListener(WindowwayClient::onClientTickPre);
         game.addListener(WindowwayClient::onClientTick);
+        game.addListener(WindowwayClient::onClone);
+        game.addListener(WindowwayClient::onScreenOpening);
+        game.addListener(WindowwayClient::onLevelUnload);
+        game.addListener(WindowwayClient::onLoggingOut);
         game.addListener(WindowwayClient::onFramePre);
         game.addListener(WindowwayClient::onRenderLevel);
         game.addListener(WindowwayClient::onGuiPre);
-        game.addListener(WindowwayClient::onFramePost);
+        game.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, WindowwayClient::onFramePost);
         game.addListener(WindowwayClient::onMovementInput);
         game.addListener(WindowwayClient::onScreenRender);
         modBus.addListener(WindowwayClient::registerShaders);
+        // after the windows: the mist lies over what is seen through them too
+        MistClient.register(game, modBus);
         modBus.addListener(SpellFxClient::registerShaders);
         game.addListener(HandsRenderer::onClientTick);
         PenDetach.init(modBus);
@@ -234,6 +245,9 @@ public final class ClientSetup {
         modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
                 (state, level, pos, tint) -> tint == 0 ? inkGlow(state.getValue(InkwellBlock.INK)) : -1,
                 ModBlocks.INKWELL.get()));
+        modBus.addListener((RegisterColorHandlersEvent.Block e) -> e.register(
+                (state, level, pos, tint) -> tint == 0 ? inkGlow(state.getValue(InkwellBlock.INK)) : -1,
+                ModBlocks.INK_VIAL.get()));
         modBus.addListener(GapModel::colours);
         modBus.addListener(GapModel::wrap);
         modBus.addListener(InkwellModels::registerAdditional);
@@ -245,6 +259,10 @@ public final class ClientSetup {
             var c = InkwellItem.contents(stack);
             return c == null ? -1 : inkGlow(c.type());
         }, ModItems.INKWELL.get()));
+        modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
+            var c = tint == 0 ? InkwellItem.contents(stack) : null;
+            return c == null ? -1 : inkGlow(c.type());
+        }, ModItems.INK_VIAL.get()));
 
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register((stack, tint) -> {
             if (tint != 1) return -1;
@@ -312,14 +330,16 @@ public final class ClientSetup {
         });
         modBus.addListener((EntityRenderersEvent.AddLayers e) -> {
             for (var skin : e.getSkins()) {
-                if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) { pr.addLayer(new SoleSeals<>(pr)); pr.addLayer(new GearSeals<>(pr)); }
+                if (e.getSkin(skin) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) { pr.addLayer(new SoleSeals<>(pr)); pr.addLayer(new GearSeals<>(pr)); pr.addLayer(new BrushbuddyRider(pr, e.getContext())); }
             }
 
         });
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) ->
                 {
                     e.registerEntityRenderer(ModEntities.STRANGER.get(), StrangerRenderer::new);
+                    e.registerEntityRenderer(ModEntities.BRUSHBUDDY.get(), BrushbuddyRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
+                    e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), LabyrinthDragonRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PEN_BENCH_BE.get(), PenBenchRenderer::new);
@@ -327,6 +347,7 @@ public final class ClientSetup {
                     e.registerBlockEntityRenderer(ModBlocks.PLANTED_RAINCLEAVER_BE.get(), PlantedRaincleaverRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STAR_BLOCK_BE.get(), StarBlockRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.WINDOWWAY_GAP_BE.get(), GapRenderer::new);
+                    e.registerBlockEntityRenderer(ModBlocks.CLOUD_BE.get(), CloudRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.GLYPH_PLATE_BE.get(), GlyphPlateRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.DRAWING_SHEET_BE.get(), DrawingSheetRenderer::new);
                     e.registerEntityRenderer(ModEntities.GLYPH_ARROW.get(), ctx -> new ArrowRenderer<GlyphArrow>(ctx) {
@@ -344,6 +365,7 @@ public final class ClientSetup {
             e.registerLayerDefinition(WitchModels.BRIMHAT_HAT, WitchModels::brimhatHat);
             StrangerRenderer.registerLayers(e);
             e.registerLayerDefinition(BrimhatRenderer.LAYER, BrimhatRenderer::layer);
+            e.registerLayerDefinition(com.fimkov.witchsatelier.client.model.BrushbuddyModel.LAYER, com.fimkov.witchsatelier.client.model.BrushbuddyModel::layer);
             e.registerLayerDefinition(WaterHorseModel.LAYER, WaterHorseModel::layer);
             e.registerLayerDefinition(KnightMoralisRenderer.LAYER, KnightMoralisRenderer::layer);
             e.registerLayerDefinition(WitchModels.CAPELET, WitchModels::capelet);

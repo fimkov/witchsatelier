@@ -81,7 +81,8 @@ import java.util.UUID;
 public final class ActiveSpell {
     public final long id;
 
-    public final SurfacePlane plane;
+    /** The face the glyph is drawn on; it changes only when its blocks are carried off (see {@link #carried}). */
+    public SurfacePlane plane;
 
     public GlyphFrame frame;
 
@@ -196,6 +197,8 @@ public final class ActiveSpell {
 
     /** The name drawn around a Window in signs (see {@link com.fimkov.witchsatelier.windowway.WindowMark}); empty for a plain Window. */
     public String windowMark = "";
+    /** The ids of the strokes in its glyph that could not be read. */
+    public java.util.Set<Long> unread = java.util.Set.of();
 
     /** Set for glyphs cast from a page laid on a surface rather than drawn there: such a window only ever visits. */
     public boolean fromPage;
@@ -387,6 +390,10 @@ public final class ActiveSpell {
      */
     private boolean tickOnShip(ServerLevel level) {
         if (handheld || worn || plane == null) return tickAs(level);
+        if (!toShine.isEmpty()) {
+            for (TempBlock t : toShine) placeTempAt(level, t.pos(), t.placed());
+            toShine.clear();
+        }
         BlockPos anchor = BlockPos.containing(program.origin().subtract(program.normal().scale(0.2)));
         var place = com.fimkov.witchsatelier.compat.Ships.toWorld(level, anchor, 1f);
         if (place == null) return tickAs(level);
@@ -573,6 +580,7 @@ public final class ActiveSpell {
 
     public void pause(ServerLevel level) {
         WindowwayService.close(level, id, WindowwayService.Reason.PAUSED);
+        dropCloud();
         for (TempBlock t : temps) {
             if (level.getBlockState(t.pos()) == t.placed()) level.setBlock(t.pos(), Blocks.AIR.defaultBlockState(), 3);
             TimedBlocks.release(level, t.pos());
@@ -762,6 +770,8 @@ public final class ActiveSpell {
         stopped = true;
         if (steed != null && level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.WaterHorseEntity w) w.splash();
         WindowwayService.close(level, id, reason);
+        // (when the server stops, TimedBlocks takes the cloud's blocks away with every other conjured block)
+        if (reason != WindowwayService.Reason.SHUTDOWN) dropCloud();
 
         for (TempBlock t : temps) {
             for (LivingEntity le : level.getEntitiesOfClass(LivingEntity.class, new AABB(t.pos().above()).inflate(0.2, 1, 0.2))) {
@@ -1604,8 +1614,46 @@ public final class ActiveSpell {
         }
     }
 
+    /** Tetia's Cloud over this glyph, while it is there. */
+    private CloudBed cloud;
+
+    /**
+     * Keeps Tetia's Cloud over the glyph; false where there can be none and the glyph is only a Billowing one, which still
+     * breaks falls: on armour and shoes, on a plate a contraption carries, and on a Sable ship, whose blocks lie far from
+     * where it is seen.
+     */
+    private boolean cloud(ServerLevel level) {
+        if (worn || keepWhile != null || moving || shipToWorld != null) {
+            dropCloud();
+            return false;
+        }
+        if (cloud != null && age % 10 == 0 && !handheld && Math.abs(cloud.radius() - CloudBed.reach(program.radius())) > 0.3) dropCloud();
+        if (cloud != null) return true;
+        Vec3 at = program.origin(), out = program.normal();
+        if (handheld) {
+            LivingEntity by = casterEntity(level);
+            if (by == null) return false;
+            // from a page in the hand it swells up under the one who holds it
+            at = by.position().subtract(0, by.onGround() ? 0.3 : 1.3, 0).add(0, 0.05, 0);
+            out = new Vec3(0, 1, 0);
+        }
+        cloud = CloudBed.grow(level, at, out, program.radius(), caster, quiet);
+        return true;
+    }
+
+    /** Whether Tetia's Cloud over this glyph has swelled up. */
+    public boolean cloudStands() {
+        return cloud != null && cloud.risen();
+    }
+
+    private void dropCloud() {
+        if (cloud != null) cloud.thin();
+        cloud = null;
+    }
+
     private void centerSign(ServerLevel level) {
         SpellProgram p = program;
+        if (CloudBed.asked(p) && cloud(level)) return;
         if (p.centerSign() == SignType.WINDOW) {
             if (age == 1) onShipBlocks(() -> WindowwayService.open(level, this));
             return;
@@ -1694,6 +1742,12 @@ public final class ActiveSpell {
             e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, Math.min(6, t / 3), false, false));
             e.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 20, 2, false, false));
             if (t % 4 == 0) level.sendParticles(dust, e.getX(), e.getY() + e.getBbHeight() * level.random.nextDouble(), e.getZ(), 3, 0.25, 0.1, 0.25, 0.02);
+            if (t >= 20 && e instanceof com.fimkov.witchsatelier.entity.LabyrinthDragonEntity dragon) {
+                // too large to stay stone: the crust holds it for a while and bursts
+                dragon.stiffen();
+                stoneGaze.remove(e.getId());
+                continue;
+            }
             if (t >= 20 && e instanceof Mob mob && !(e instanceof WitherBoss)
                     && !(e instanceof EnderDragon)) {
                 if (StatueBlock.petrify(level, mob) && caster != null) {
@@ -1941,7 +1995,7 @@ public final class ActiveSpell {
                 if (age % 6 == 0) level.sendParticles(ParticleTypes.NOTE, m.getX(), m.getY() + m.getBbHeight() + 0.4, m.getZ(), 1, 0.2, 0, 0.2, 1);
             }
         }
-        if (p.has(SpellProgram.GATHER)) {
+        if (p.has(SpellProgram.GATHER) && cloud == null) {
             double reach = r * 2;
             LivingEntity self = handheld ? casterEntity(level) : null;
             // gathered from the hand, loose things come to the caster's feet, where they can be picked up
@@ -2531,12 +2585,90 @@ public final class ActiveSpell {
 
     /** A block this spell keeps up was pushed by a piston from {@code from} to {@code to}: it is kept there now. */
     public void tempMoved(BlockPos from, BlockPos to) {
+        tempMoved(from, to, null);
+    }
+
+    /** As {@link #tempMoved(BlockPos, BlockPos)}, the block turned to {@code as} on the way (null: as it was). */
+    public void tempMoved(BlockPos from, BlockPos to, BlockState as) {
         if (!tempAt.remove(from)) return;
         for (var it = temps.listIterator(); it.hasNext(); ) {
             TempBlock t = it.next();
-            if (t.pos().equals(from)) it.set(new TempBlock(to.immutable(), t.placed()));
+            if (t.pos().equals(from)) it.set(new TempBlock(to.immutable(), as == null ? t.placed() : as));
         }
         tempAt.add(to.immutable());
+    }
+
+    /** Light this spell keeps in air round blocks that are being carried off, to shine again where they went. */
+    private final List<TempBlock> toShine = new ArrayList<>();
+
+    /**
+     * Whether the spell can go along running when {@code blocks}, which hold all its ink, are carried off: the blocks
+     * it keeps up must be among them. Light may be anywhere, it is put out and lit again. (Earth it raised on the land
+     * beside a ship is no part of the ship: such a spell ends and raises it anew.)
+     */
+    public boolean ridesWith(Set<BlockPos> blocks) {
+        for (TempBlock t : temps) if (!t.placed().is(Blocks.LIGHT) && !blocks.contains(t.pos())) return false;
+        return true;
+    }
+
+    /** The blocks this spell's ink is on are about to be carried off: takes away the light it leaves in the air there. */
+    public void lift(ServerLevel level, Set<BlockPos> blocks) {
+        dropMovingLight(level);
+        for (TempBlock t : List.copyOf(temps)) {
+            if (blocks.contains(t.pos())) continue;
+            clearTemp(level, t.pos());
+            toShine.add(t);
+        }
+    }
+
+    /** The blocks were set down (see {@link com.fimkov.witchsatelier.glyph.GlyphCarry}): the spell runs on from there. */
+    public void carried(ServerLevel level, com.fimkov.witchsatelier.glyph.Turn turn, SurfacePlane to, Set<Long> ids) {
+        // worked out once: a frame that asked the one before it would grow with every voyage
+        Vec3 fu = turn.turn(frame.planeVector(1, 0)), fv = turn.turn(frame.planeVector(0, 1)), fn = turn.turn(frame.normal());
+        plane = to;
+        frame = new GlyphFrame() {
+            @Override public Vec3 normal() { return fn; }
+            @Override public Vec3 planeVector(double du, double dv) { return fu.scale(du).add(fv.scale(dv)); }
+        };
+        strokes.clear();
+        strokes.addAll(ids);
+        program = program.moved(turn::place, turn::turn);
+        toShine.replaceAll(t -> new TempBlock(turn.place(t.pos()), t.placed()));
+        if (lampLight != null) lampLight = turn.place(lampLight);
+        Vec3 hung = lampKept != null ? lampKept : lamp;
+        lamp = lampKept = hung == null ? null : turn.place(hung);
+        // these begin again from the new place: water poured stays where it is, crystal grown is grown through
+        flood = null;
+        curseAnchor = null;
+        if (stoneBranches != null) {
+            boolean blood = drawnInBlood(level);
+            stoneBranches = new StoneBranches(program.origin(), program.normal(), frame, stoneReach,
+                    PetrificationSettings.branches(blood), PetrificationSettings.branchLength(blood), id);
+        }
+    }
+
+    /** What is left of the spell, for the same glyph read again elsewhere to {@link #takeUp}; null for one that waits to be set off. */
+    public int[] left() {
+        return waiting() || program.has(SpellProgram.TREAD) ? null : new int[]{ticksLeft, coolLeft, burst};
+    }
+
+    /** Goes on with what another casting of the same glyph had left. */
+    public void takeUp(int[] left) {
+        ticksLeft = Math.max(1, Math.min(ticksLeft, left[0]));
+        coolLeft = left[1];
+        burst = left[2];
+    }
+
+    /** Lets go of the blocks this spell keeps up where {@code gone} says, leaving them as they are: their ship is no more. */
+    public void abandon(ServerLevel level, java.util.function.Predicate<BlockPos> gone) {
+        temps.removeIf(t -> {
+            if (!gone.test(t.pos())) return false;
+            tempAt.remove(t.pos());
+            TimedBlocks.release(level, t.pos());
+            return true;
+        });
+        toShine.removeIf(t -> gone.test(t.pos()));
+        if (lampLight != null && gone.test(lampLight)) lampLight = null;
     }
 
     /** Takes away a block this spell keeps at {@code pos} (where it is kept: on a ship, the ship's own position). */
@@ -2868,7 +3000,8 @@ public final class ActiveSpell {
             caged = null;
             double best = reach * reach;
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(reach), LivingEntity::isAlive)) {
-                if (caster != null && e.getUUID().equals(caster) || e.isSpectator()) continue;
+                // no ball of water closes round a body as large as a dragon's
+                if (caster != null && e.getUUID().equals(caster) || e.isSpectator() || e.getBbWidth() > 4) continue;
                 double d = e.distanceToSqr(c);
                 if (d < best) { best = d; target = e; }
             }

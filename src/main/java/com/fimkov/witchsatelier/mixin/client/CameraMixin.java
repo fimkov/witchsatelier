@@ -41,6 +41,12 @@ public abstract class CameraMixin {
             setPosition(com.fimkov.witchsatelier.client.fx.RecruitScene.cameraAt());
             return;
         }
+        if (com.fimkov.witchsatelier.client.fx.DropScene.directing()) {
+            this.detached = true;
+            // nothing of the level is seen in it: up into the empty sky costs the least
+            setRotation(0, -90);
+            return;
+        }
         if (com.fimkov.witchsatelier.client.PenMotion.debugCamAt != null) {
             this.detached = true;
             setRotation(com.fimkov.witchsatelier.client.PenMotion.debugCamYaw, com.fimkov.witchsatelier.client.PenMotion.debugCamPitch);
@@ -52,6 +58,11 @@ public abstract class CameraMixin {
             setRotation(RiteScene.cameraYaw(), RiteScene.cameraPitch());
             setPosition(RiteScene.cameraAt());
             return;
+        }
+        if (!detached && entity instanceof net.minecraft.world.entity.LivingEntity who) {
+            float heave = com.fimkov.witchsatelier.client.fx.LabyrinthFall.heave(who, partial);
+            Vec3 lies = com.fimkov.witchsatelier.client.fx.FaintClient.eyes(who, partial);
+            if (heave != 0 || lies != Vec3.ZERO) setPosition(getPosition().add(lies.x, lies.y + heave, lies.z));
         }
         StrangerShow.Look look = StrangerShow.camera(entity, getPosition(), getYRot(), getXRot(), partial);
         if (look != null) setRotation(look.yaw(), look.pitch());

@@ -2,6 +2,9 @@
   "replace": false,
   "values": [
     "witchsatelier:silverwood_log",
+    "witchsatelier:labyrinth_boards",
+    "witchsatelier:labyrinth_shutter",
+    "witchsatelier:labyrinth_beam",
     "witchsatelier:washing_barrel",
     "witchsatelier:pen_bench"
   ]

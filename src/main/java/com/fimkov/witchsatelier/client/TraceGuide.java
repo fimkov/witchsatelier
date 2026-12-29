@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client;
 
+import com.fimkov.witchsatelier.glyph.Tracing;
 import com.fimkov.witchsatelier.glyph.page.GlyphPages;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.recognize.Pt;
@@ -13,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
@@ -33,6 +35,8 @@ public final class TraceGuide {
         lockAt = null;
         sentPlane = null;
         shown = 0;
+        progress = null;
+        progressPage = null;
     }
 
     private static SurfacePlane lockPlane;
@@ -94,6 +98,10 @@ public final class TraceGuide {
             turn = upAngle(plane, p.getLookAngle());
         }
 
+        if (lockPlane != null) {
+            pinned(vc, pose, cam, inkWidth, page);
+            return;
+        }
         double rot = turn - Math.PI / 2, c = Math.cos(rot), s = Math.sin(rot);
         float pulse = 0.75f + 0.25f * (float) Math.sin(now / 400.0);
         int argb = ((int) (0x70 * pulse) << 24) | 0xD8E6FF;
@@ -108,6 +116,50 @@ public final class TraceGuide {
             }
             GlyphRenderer.drawStroke(vc, pose, cam, plane, uv, n, inkWidth * 0.8f, argb, 0.0012);
         }
+    }
+
+    private static final int PALE = 0xD8E6FF, WARM = 0xFFC468, HALO = 0xFFA63C;
+
+    /** The pinned guide's coverage, and what it was worked out for. */
+    private static TraceProgress progress;
+    private static GlyphPages.Page progressPage;
+    private static Tracing.Pin progressPin;
+
+    /** The pinned guide: the parts with ink over them have warmed and glow softly beside it, the rest stays pale. */
+    private static void pinned(VertexConsumer vc, Matrix4f pose, Vec3 cam, float inkWidth, GlyphPages.Page page) {
+        Tracing.Pin pin = new Tracing.Pin(lockPlane, lockAt.x(), lockAt.y(), lockTurn, scale);
+        if (progress == null || progressPage != page || !pin.equals(progressPin)) {
+            progress = new TraceProgress(lockPlane, Tracing.layOut(page, pin));
+            progressPage = page;
+            progressPin = pin;
+        }
+        progress.update();
+        float pulse = 0.75f + 0.25f * (float) Math.sin(Util.getMillis() / 400.0);
+        for (TraceProgress.Line l : progress.lines) {
+            int n = l.size();
+            int[] core = new int[n], halo = new int[n];
+            for (int i = 0; i < n; i++) {
+                float w = l.warm[i], turning = 4 * w * (1 - w);
+                core[i] = FastColor.ARGB32.color((int) Mth.lerp(w, 0x70 * pulse, 0xE6), mix(PALE, WARM, w));
+                halo[i] = FastColor.ARGB32.color((int) (0x58 * w + 0x40 * turning), HALO);
+            }
+            GlyphRenderer.drawBlend(vc, pose, cam, lockPlane, l.uv, n, inkWidth * 2.8f, halo, 0.0010);
+            GlyphRenderer.drawBlend(vc, pose, cam, lockPlane, l.uv, n, inkWidth * 0.8f, core, 0.0014);
+        }
+    }
+
+    private static int mix(int a, int b, float t) {
+        return FastColor.ARGB32.lerp(t, a, b);
+    }
+
+    /** The share of the pinned guide under ink, or -1: for the films' log. */
+    public static double debugCovered() {
+        return lockPlane == null || progress == null ? -1 : progress.covered();
+    }
+
+    /** Where the guide is pinned, or null: for the films. */
+    public static Tracing.Pin debugPin() {
+        return lockPlane == null ? null : new Tracing.Pin(lockPlane, lockAt.x(), lockAt.y(), lockTurn, scale);
     }
 
     private static SurfacePlane sentPlane;

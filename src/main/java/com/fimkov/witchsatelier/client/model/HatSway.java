@@ -40,9 +40,14 @@ public final class HatSway {
     private static final Map<ModelPart, float[]> REST = new WeakHashMap<>();
 
     public static void apply(HumanoidModel<?> m, LivingEntity e, float partialTick, float age) {
+        apply(m, e, partialTick, age, 0, 9);
+    }
+
+    /** As above, for a head turned so many degrees further round than the wearer's own, on a crown that bends no further than {@code most}. */
+    public static void apply(HumanoidModel<?> m, LivingEntity e, float partialTick, float age, float turned, float most) {
         if (e == null || !m.head.hasChild("hat_root")) return;
         State s = STATES.computeIfAbsent(e, k -> new State());
-        step(s, e, partialTick, age);
+        step(s, e, partialTick, age, turned);
 
         ModelPart root = m.head.getChild("hat_root");
         float[] r0 = REST.computeIfAbsent(root, p -> new float[]{p.y});
@@ -81,7 +86,7 @@ public final class HatSway {
             float[] r = REST.computeIfAbsent(part, p -> new float[]{p.xRot, p.zRot});
             // the tiers near the top give most, the bottom one sits on the head
             float k = i == 0 ? 0 : 0.6f * i / n;
-            part.xRot = r[0] - s.pitch * k;
+            part.xRot = r[0] - Mth.clamp(s.pitch, -most, most) * k;
             part.zRot = r[1] + s.roll * k;
             sumX += part.xRot;
             sumZ += part.zRot;
@@ -120,9 +125,9 @@ public final class HatSway {
         p.zRot = r[1] + dz;
     }
 
-    private static void step(State s, LivingEntity e, float partialTick, float t) {
+    private static void step(State s, LivingEntity e, float partialTick, float t, float turned) {
         double x = Mth.lerp(partialTick, e.xo, e.getX()), y = Mth.lerp(partialTick, e.yo, e.getY()), z = Mth.lerp(partialTick, e.zo, e.getZ());
-        float yaw = Mth.rotLerp(partialTick, e.yHeadRotO, e.yHeadRot);
+        float yaw = Mth.rotLerp(partialTick, e.yHeadRotO, e.yHeadRot) + turned;
         if (Double.isNaN(s.lastT) || t - s.lastT > 10 || t < s.lastT) {
             s.lastT = t; s.lx = x; s.ly = y; s.lz = z; s.lastYaw = yaw; s.lvy = 0;
             return;
