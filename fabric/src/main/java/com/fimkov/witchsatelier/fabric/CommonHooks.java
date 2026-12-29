@@ -49,13 +49,11 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
-import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.fabricmc.fabric.api.object.builder.v1.trade.TradeOfferHelper;
 import net.minecraft.world.InteractionResult;
@@ -135,8 +133,6 @@ final class CommonHooks {
     private static void players() {
         FabricEvents.told(PlayerEvent.PlayerLoggedInEvent.class, PlayerEvent.PlayerLoggedOutEvent.class, PlayerEvent.Clone.class, PlayerEvent.PlayerRespawnEvent.class,
                 PlayerEvent.PlayerChangedDimensionEvent.class, PlayerEvent.StartTracking.class);
-        ServerPlayConnectionEvents.JOIN.register((h, sender, s) -> FabricEvents.tell(new PlayerEvent.PlayerLoggedInEvent(h.player)));
-        ServerPlayConnectionEvents.DISCONNECT.register((h, s) -> FabricEvents.tell(new PlayerEvent.PlayerLoggedOutEvent(h.player)));
         ServerPlayerEvents.COPY_FROM.register((was, now, alive) -> FabricEvents.tell(new PlayerEvent.Clone(now, was, !alive)));
         ServerPlayerEvents.AFTER_RESPAWN.register((was, now, alive) -> FabricEvents.tell(new PlayerEvent.PlayerRespawnEvent(now)));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((p, from, to) -> FabricEvents.tell(new PlayerEvent.PlayerChangedDimensionEvent(p)));
@@ -154,16 +150,18 @@ final class CommonHooks {
         });
         UseBlockCallback.EVENT.register((p, level, hand, hit) -> {
             var e = FabricEvents.tell(new PlayerInteractEvent.RightClickBlock(p, hand, hit));
+            BlockClicks.now(e);
             if (e.isCanceled()) return off(e);
             // called off for both is called off
             return e.getUseBlock() == TriState.FALSE && e.getUseItem() == TriState.FALSE ? InteractionResult.FAIL : InteractionResult.PASS;
         });
         AttackBlockCallback.EVENT.register((p, level, hand, pos, side) -> FabricEvents.tell(new PlayerInteractEvent.LeftClickBlock(p, pos, side)).isCanceled() ? InteractionResult.FAIL : InteractionResult.PASS);
         UseEntityCallback.EVENT.register((p, level, hand, target, hit) -> {
-            var e = FabricEvents.tell(hit != null ? new PlayerInteractEvent.EntityInteractSpecific(p, hand, target) : new PlayerInteractEvent.EntityInteract(p, hand, target));
+            // the click on no particular spot is told of where the game does it (PlayerMixin)
+            if (hit == null) return InteractionResult.PASS;
+            var e = FabricEvents.tell(new PlayerInteractEvent.EntityInteractSpecific(p, hand, target));
             return e.isCanceled() ? off(e) : InteractionResult.PASS;
         });
-        AttackEntityCallback.EVENT.register((p, level, hand, target, hit) -> FabricEvents.tell(new AttackEntityEvent(p, target)).isCanceled() ? InteractionResult.FAIL : InteractionResult.PASS);
         PlayerBlockBreakEvents.BEFORE.register((level, p, pos, state, be) -> !FabricEvents.tell(new BlockEvent.BreakEvent(level, pos, state, p)).isCanceled());
     }
 

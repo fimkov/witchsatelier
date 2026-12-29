@@ -8,6 +8,8 @@
     "PlayerMixin",
     "ServerPlayerMixin",
     "MobMixin",
+    "EntityTypeBuilderMixin",
+    "PlayerListMixin",
     "EntityMixin",
     "ServerLevelMixin",
     "LevelMixin",

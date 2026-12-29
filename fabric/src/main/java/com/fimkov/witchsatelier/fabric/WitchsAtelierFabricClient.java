@@ -92,6 +92,7 @@ public final class WitchsAtelierFabricClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        ClientLink.register();
         SettingsFile.keep("witchsatelier-client", ClientConfig.SPEC);
         looks();
         models();

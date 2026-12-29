@@ -45,6 +45,7 @@ public final class FabricHandRules implements HandRules {
             e.setCancellationResult(r);
             e.setCanceled(true);
         }
+        BlockClicks.said(e, hit);
         return e;
     }
 
@@ -52,5 +53,5 @@ public final class FabricHandRules implements HandRules {
     public InteractionResult useFirst(ItemStack stack, UseOnContext context) { return InteractionResult.PASS; }
 
     @Override
-    public boolean sneakBypassed(ItemStack stack, ServerPlayer player, ServerLevel level, BlockPos pos) { return stack.isEmpty(); }
+    public boolean sneakBypassed(ItemStack stack, ServerPlayer player, ServerLevel level, BlockPos pos) { return stack.isEmpty() || stack.getItem().doesSneakBypassUse(stack, level, pos, player); }
 }

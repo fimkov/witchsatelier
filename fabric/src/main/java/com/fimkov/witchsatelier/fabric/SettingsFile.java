@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.fabricmc.loader.api.FabricLoader;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,16 +22,43 @@ final class SettingsFile {
     private final Path file;
     private final Settings settings;
     private final Map<Settings.Value<?>, Object> values = new HashMap<>();
+    /** What the server this client is on goes by instead; null where the game is its own server. */
+    private volatile @Nullable Map<Settings.Value<?>, Object> told;
 
     private SettingsFile(Path file, Settings settings) {
         this.file = file;
         this.settings = settings;
     }
 
-    static void keep(String name, Settings settings) {
+    static SettingsFile keep(String name, Settings settings) {
         SettingsFile f = new SettingsFile(FabricLoader.getInstance().getConfigDir().resolve(name + ".json"), settings);
         f.read();
         f.write();
+        return f;
+    }
+
+    /** The values as numbers, in the order the settings are in. */
+    List<Double> told() {
+        return settings.values().stream().map(v -> values.get(v) instanceof Boolean b ? (Double) (b ? 1.0 : 0.0) : (Double) ((Number) values.get(v)).doubleValue()).toList();
+    }
+
+    /** Goes by those from now on, or by the file again for null. */
+    void goBy(@Nullable List<Double> numbers) {
+        List<? extends Settings.Value<?>> all = List.copyOf(settings.values());
+        if (numbers == null || numbers.size() != all.size()) {
+            told = null;
+            return;
+        }
+        Map<Settings.Value<?>, Object> to = new HashMap<>();
+        for (int i = 0; i < all.size(); i++) {
+            double n = numbers.get(i);
+            to.put(all.get(i), switch (all.get(i).getDefault()) {
+                case Boolean b -> n != 0;
+                case Integer x -> (int) n;
+                default -> n;
+            });
+        }
+        told = to;
     }
 
     private void read() {
@@ -50,7 +78,10 @@ final class SettingsFile {
         v.keepIn(new Settings.Store<>() {
             @Override
             @SuppressWarnings("unchecked")
-            public T get() { return (T) values.get(v); }
+            public T get() {
+                var there = told;
+                return (T) (there != null ? there : values).get(v);
+            }
 
             @Override
             public void set(T value) {

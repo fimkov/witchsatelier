@@ -1,7 +1,6 @@
 package com.fimkov.witchsatelier.fabric;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
-import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.platform.Registrar;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.Registry;
@@ -20,12 +19,13 @@ public final class WitchsAtelierFabric implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        SettingsFile.keep("witchsatelier-server", ServerConfig.SPEC);
+        ServerSettings.register();
         WitchsAtelier.init();
         List<Registrar<?>> all = new ArrayList<>(Registrar.all());
         for (var key : FIRST) for (Registrar<?> r : Registrar.all()) if (r.registry() == key) { fill(r); all.remove(r); }
         all.forEach(WitchsAtelierFabric::fill);
         FabricNetwork.register();
+        SameVersion.register();
         CommonHooks.register();
         WorldAdditions.register();
     }

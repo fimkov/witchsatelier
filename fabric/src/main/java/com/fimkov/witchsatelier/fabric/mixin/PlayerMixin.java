@@ -1,11 +1,16 @@
 package com.fimkov.witchsatelier.fabric.mixin;
 
 import com.fimkov.witchsatelier.fabric.FabricEvents;
+import com.fimkov.witchsatelier.platform.event.AttackEntityEvent;
 import com.fimkov.witchsatelier.platform.event.ItemTossEvent;
 import com.fimkov.witchsatelier.platform.event.LivingDamageEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
 import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -17,6 +22,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Player.class)
 abstract class PlayerMixin {
+    /** Told of here and not by Fabric's callback, which only knows of clicks that came from the player's own client. */
+    @Inject(method = "interactOn", at = @At("HEAD"), cancellable = true)
+    private void witchsatelier$interact(Entity target, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
+        Player me = (Player) (Object) this;
+        if (me.isSpectator()) return;
+        var e = FabricEvents.tell(new PlayerInteractEvent.EntityInteract(me, hand, target));
+        if (e.isCanceled()) cir.setReturnValue(e.getCancellationResult());
+    }
+
+    @Inject(method = "attack", at = @At("HEAD"), cancellable = true)
+    private void witchsatelier$attack(Entity target, CallbackInfo ci) {
+        if (FabricEvents.tell(new AttackEntityEvent((Player) (Object) this, target)).isCanceled()) ci.cancel();
+    }
+
     @Inject(method = "tick", at = @At("TAIL"))
     private void witchsatelier$ticked(CallbackInfo ci) {
         FabricEvents.tell(new PlayerTickEvent.Post((Player) (Object) this));
