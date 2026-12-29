@@ -42,7 +42,7 @@ jobs:
       - name: Attach the jar to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${GITHUB_REF_NAME}" "build/libs/witchsatelier-${{ steps.meta.outputs.version }}.jar" --clobber
+        run: gh release upload "${GITHUB_REF_NAME}" "neoforge/build/libs/witchsatelier-neoforge-${{ steps.meta.outputs.version }}.jar" --clobber
       - name: Check the store tokens
         run: |
           missing=""
@@ -58,7 +58,7 @@ jobs:
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
           curseforge-id: ${{ vars.CURSEFORGE_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: build/libs/witchsatelier-${{ steps.meta.outputs.version }}.jar
+          files: neoforge/build/libs/witchsatelier-neoforge-${{ steps.meta.outputs.version }}.jar
           name: Witch's Atelier ${{ steps.meta.outputs.title }}
           version: ${{ steps.meta.outputs.version }}
           version-type: release
