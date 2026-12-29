@@ -343,6 +343,8 @@ public final class LabyrinthWayGameTests {
             p.setPos(to.x, y, to.z);
             // what her client's move would do
             h.getLevel().getChunkSource().move(p);
+            // these players see two chunks far; whoever really plays has more ground than that about them
+            if (h.getTick() % 20 == 0) LabyrinthLives.hold(h.getLevel(), p.blockPosition(), 7);
             at = p.position();
         }
 

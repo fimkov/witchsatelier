@@ -72,15 +72,7 @@ final class FallSky {
         RenderSystem.defaultBlendFunc();
     }
 
-    /** While he is with her: gold, white in the depth. */
-    private static final float[][] GOLD = {{1, 0.995f, 0.95f}, {1, 0.99f, 0.92f}, {1, 0.98f, 0.86f}, {1, 0.965f, 0.78f}, {1, 0.94f, 0.68f}, {0.98f, 0.87f, 0.55f}, {0.90f, 0.74f, 0.40f}, {0.76f, 0.57f, 0.27f}};
-
     private static void corner(BufferBuilder b, Matrix4f m, float[] d, float a, float r, float t, float[] dark) {
-        if (DropScene.directing()) for (int i = 0; i < DOME.length; i++) if (DOME[i] == d) {
-            float[] g = GOLD[DropScene.above() ? 7 - i : Math.min(7, i + 1)];
-            d = new float[]{d[0], g[0], g[1], g[2]};
-            break;
-        }
         float how = shown(d[0], t);
         float flat = Mth.sqrt(Math.max(0, 1 - d[0] * d[0]));
         b.addVertex(m, Mth.cos(a) * flat * r, d[0] * r, Mth.sin(a) * flat * r).setColor(dawn(how, dark[0], d[1], 0.44f), dawn(how, dark[1], d[2], 0.50f), dawn(how, dark[2], d[3], 0.60f), 1);
@@ -99,7 +91,6 @@ final class FallSky {
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         RandomSource rnd = RandomSource.create(77);
-        boolean gold = DropScene.directing();
         for (int ring = 0; ring < 4; ring++) {
             int n = 26 - ring * 3;
             float far = 520 - ring * 85, level = 118 - ring * 14;
@@ -109,7 +100,7 @@ final class FallSky {
                 if (up.y < 0) up = up.scale(-1);
                 float lit = 0.95f + 0.05f * rnd.nextFloat(), alpha = (0.34f + 0.12f * ring) * there;
                 float warm = 0.92f - ring * 0.03f + 0.08f * rnd.nextFloat();
-                quad(b, m, at, side.scale(size * 1.6), up.scale(size * 0.62), lit, lit * (gold ? 0.90f : 0.975f), lit * warm * (gold ? 0.66f : 1), alpha * (gold ? 0.6f : 1));
+                quad(b, m, at, side.scale(size * 1.6), up.scale(size * 0.62), lit, lit * 0.975f, lit * warm, alpha);
             }
         }
         BufferUploader.drawWithShader(b.buildOrThrow());

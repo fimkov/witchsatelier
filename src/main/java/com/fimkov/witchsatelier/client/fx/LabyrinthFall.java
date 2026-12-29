@@ -73,7 +73,7 @@ public final class LabyrinthFall {
         LabyrinthPayloads.moment = t -> behind = now == null ? 0 : t - clock;
         LabyrinthPayloads.over = LabyrinthFall::over;
         LabyrinthPayloads.rubble = RubbleParticle::show;
-        DropScene.init(game);
+        DropScene.init(modBus, game);
         FaintClient.init(modBus, game);
         game.addListener(LabyrinthFall::tick);
         game.addListener(LabyrinthFall::frame);
@@ -228,8 +228,8 @@ public final class LabyrinthFall {
         }
         aloft = up;
         if (aloft) rise(p);
-        if (age >= LabyrinthEnd.DROP - 120 && age < LabyrinthEnd.DROP && p.getUUID().equals(now.chosen())) DropScene.prepare(p);
-        if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p);
+        if (age >= LabyrinthEnd.DROP - 120 && age < LabyrinthEnd.DROP && p.getUUID().equals(now.chosen())) DropScene.prepare(p, now.boxes(), now.posts(), LabyrinthEnd.DROP - age);
+        if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p, now.boxes(), now.posts());
         DropScene.tick(age / 20f);
         // one long nod as the wave goes by, and one when the pillar strikes
         float comes = comes(p);
@@ -356,12 +356,9 @@ public final class LabyrinthFall {
         Matrix4f move = new Matrix4f(), model = new Matrix4f();
         org.joml.Vector3f c = new org.joml.Vector3f();
         int drawn = 0;
-        boolean alone = DropScene.directing();
         for (FallCity.Piece p : city.pieces) {
             if (!FallMotion.place(p, t, (float) mc.player.getX() - city.corner.getX(), (float) mc.player.getZ() - city.corner.getZ(), held, move)) continue;
             move.transformPosition(p.x, p.y, p.z, c);
-            // over her there is only light: what still falls is far off
-            if (alone && Math.hypot(Math.hypot(city.corner.getX() + c.x - eye.x, c.y - eye.y), city.corner.getZ() + c.z - eye.z) < (c.y < eye.y - 25 ? 25 : 130) + p.reach) continue;
             double wx = city.corner.getX() + c.x, wy = c.y, wz = city.corner.getZ() + c.z;
             if (!frustum.isVisible(new AABB(wx - p.reach, wy - p.reach, wz - p.reach, wx + p.reach, wy + p.reach, wz + p.reach))) continue;
             // turned about its middle, which the shader is told of beside it: the haze is reckoned from there
@@ -430,7 +427,6 @@ public final class LabyrinthFall {
             }
             buffers.endBatch();
             bed(e);
-            DropScene.draw(e);
         } finally {
             mv.popMatrix();
             RenderSystem.applyModelViewMatrix();
@@ -445,22 +441,19 @@ public final class LabyrinthFall {
         FallSky.hole(e, now, t);
         if (!hides()) return;
         FallSky.sea(e, t, Vec3.atLowerCornerOf(now.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0));
-        if (dust != null && !DropScene.directing()) dust.draw(e, t);
+        if (dust != null) dust.draw(e, t);
     }
 
     private static void stage(RenderLevelStageEvent e) {
         if (!running() || PackDraws.shadow()) return;
         float t = seconds(e.getPartialTick().getGameTimeDeltaPartialTick(false));
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-            if (byPack && hides()) over(e, t);
+            if (byPack && hides() && !DropScene.directing()) over(e, t);
             byPack = false;
         }
         if (PackDraws.on() && hides()) return;
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY && hides()) FallSky.dome(e, t, eyeHigh(e.getCamera()));
-        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && hides()) {
-            bed(e);
-            DropScene.draw(e);
-        }
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && hides()) bed(e);
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             // at this stage the game's own matrix holds the view already, and what is drawn here brings it along
             var mv = RenderSystem.getModelViewStack();
@@ -490,7 +483,8 @@ public final class LabyrinthFall {
     private static LivingEntity lifted;
 
     private static void living(RenderLivingEvent.Pre<?, ?> e) {
-        if (!running()) return;
+        // the scene has figures of its own
+        if (!running() || DropScene.directing()) return;
         LivingEntity who = e.getEntity();
         // he has come to her, and nobody else sees her there
         if (age >= LabyrinthEnd.DROP - 10 && who instanceof Player && who.getUUID().equals(now.chosen()) && who != Minecraft.getInstance().player) {

@@ -580,7 +580,7 @@ public final class StrangerRun {
         // only his weight is left him: a mob that does not press on the ground finds no way
         he.setDeltaMovement(0, Math.min(he.getDeltaMovement().y, -0.08), 0);
         if (leaves || p == null || phaseAge > OUT + 120) {
-            if (!leaves) WitchsAtelier.LOGGER.debug("The Stranger found no place to be seen at again near {}", p == null ? null : p.position());
+            if (!leaves) WitchsAtelier.LOGGER.debug("The Stranger found no place to be seen at again near {}; the ground sixteen off lives: {}", p == null ? null : p.position(), p == null ? null : Direction.Plane.HORIZONTAL.stream().map(d -> level.isPositionEntityTicking(p.blockPosition().relative(d, 16))).toList());
             he.discard();
             return;
         }

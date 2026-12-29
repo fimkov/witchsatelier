@@ -52,7 +52,20 @@ final class EndShots {
     }
 
     static List<VisualCheck.Shot> shots() {
-        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200), film("skip", 0, 800), film("cloakdrop", 0, 760), film("baredrop", 0, 760), film("cloakhimdrop", 0, 760));
+        return List.of(film("collapse", 2, 780), film("low", 2, 780), film("weak", 2, 780), film("over", 2, 780), film("sleeper", 2, 780), film("drop", 0, 1000), film("waking", 1, 1200), film("skip", 0, 800), film("cloakdrop", 0, 760), film("baredrop", 0, 760), scene("scene"), scene("barescene"));
+    }
+
+    /** The drop's scene by itself. */
+    private static VisualCheck.Shot scene(String name) {
+        return new VisualCheck.Shot("film_end_" + name, 60, l -> alone(l, name), new Vec3(HOME.x, HOME.y + 1.62, HOME.z), 0, 0, false, LabyrinthEnd.HOME - LabyrinthEnd.DROP + 4, null);
+    }
+
+    private static volatile LabyrinthPlan shown;
+
+    /** Without the labyrinth it ends: quick to look at. */
+    private static void alone(ServerLevel l, String name) {
+        dress(VisualCheck.player(l.getServer()), name);
+        shown = com.fimkov.witchsatelier.world.labyrinth.Labyrinths.plan(LabyrinthLives.labyrinth(l.getServer()), com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell.at(5000, 5000));
     }
 
     private static VisualCheck.Shot film(String name, int more, int ticks) {
@@ -61,7 +74,6 @@ final class EndShots {
 
     private static void dress(ServerPlayer me, String name) {
         Minecraft.getInstance().execute(() -> FilmSkin.apply(Minecraft.getInstance()));
-        com.fimkov.witchsatelier.client.fx.DropScene.shown = name.contains("him");
         me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, name.startsWith("bare") ? net.minecraft.world.item.ItemStack.EMPTY : com.fimkov.witchsatelier.registry.ModItems.APPRENTICE_HAT.get().getDefaultInstance());
         me.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, name.startsWith("bare") ? net.minecraft.world.item.ItemStack.EMPTY : com.fimkov.witchsatelier.registry.ModItems.MIRROR_MANTLE.get().getDefaultInstance());
     }
@@ -226,6 +238,10 @@ final class EndShots {
         if (p == null || server == null) return;
         DragonMindShots.filmed(t);
         String name = now.name();
+        if (name.contains("scene")) {
+            if (shown != null) com.fimkov.witchsatelier.client.fx.DropScene.debugAlone(p, shown.boxes, shown.posts, t);
+            return;
+        }
         if (t < 0) server.execute(() -> prepare(server, name));
         boolean lab = p.level().dimension() == LabyrinthDragonEntity.LABYRINTH;
         int age = LabyrinthFall.debugAge();
