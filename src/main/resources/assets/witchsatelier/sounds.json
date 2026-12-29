@@ -498,6 +498,57 @@
       }
     ]
   },
+  "dragon_collapse": {
+    "subtitle": "subtitles.witchsatelier.dragon_collapse",
+    "sounds": [
+      {
+        "name": "minecraft:item/mace/smash_ground_heavy",
+        "volume": 0.75,
+        "pitch": 0.5,
+        "attenuation_distance": 200
+      },
+      {
+        "name": "minecraft:item/mace/smash_ground1",
+        "volume": 0.8,
+        "pitch": 0.45,
+        "attenuation_distance": 200
+      },
+      {
+        "name": "minecraft:item/mace/smash_ground2",
+        "volume": 0.8,
+        "pitch": 0.45,
+        "attenuation_distance": 200
+      },
+      {
+        "name": "minecraft:item/mace/smash_ground3",
+        "volume": 0.8,
+        "pitch": 0.45,
+        "attenuation_distance": 200
+      }
+    ]
+  },
+  "dragon_collapse_deep": {
+    "sounds": [
+      {
+        "name": "minecraft:ambient/weather/thunder1",
+        "volume": 0.4,
+        "pitch": 0.5,
+        "attenuation_distance": 200
+      },
+      {
+        "name": "minecraft:ambient/weather/thunder2",
+        "volume": 0.4,
+        "pitch": 0.5,
+        "attenuation_distance": 200
+      },
+      {
+        "name": "minecraft:ambient/weather/thunder3",
+        "volume": 0.4,
+        "pitch": 0.5,
+        "attenuation_distance": 200
+      }
+    ]
+  },
   "dragon_hurt": {
     "subtitle": "subtitles.witchsatelier.dragon_hurt",
     "sounds": [

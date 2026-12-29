@@ -117,6 +117,8 @@ public final class DragonBody {
             case WAKE -> 1 - ease(done / 0.7f);
             case DIE -> ease(done / 0.6f);
             case CROUCH -> 0.4f * ease(done);
+            case BRACE, BARGE -> 0.3f * ease(t / 12);
+            case RISE -> 0.35f * ease(t / 12) * (1 - ease((t - 14) / 12));
             case LAND -> 0.45f * (1 - ease(done));
             default -> 0;
         };
@@ -126,7 +128,7 @@ public final class DragonBody {
 
         Vec3 from = new Vec3(0, 5.6 + 2.2 * rear - 3 * down, 2.9 - rear);
         Vec3 gaze = look == null ? null : own(look, yaw).subtract(from);
-        if (gaze != null && act == Act.SNAP) gaze = before(gaze, SNAP_SIDE);
+        if (gaze != null && (act == Act.SNAP || act == Act.SNATCH)) gaze = before(gaze, SNAP_SIDE);
         // the head at rest, turned to what it looks at as far as the neck allows
         Vec3 head = new Vec3(0, HEAD_Y, HEAD_Z);
         if (gaze != null) {
@@ -148,13 +150,20 @@ public final class DragonBody {
             }
             case SMASH -> head = t < act.hit ? head.lerp(new Vec3(0, 10.6, 5), rear) : new Vec3(0, 5.2, 7.6).lerp(head, ease((t - act.hit - 6) / 14));
             case CLAW -> head = head.add(-side * 0.8 * Math.sin(done * Math.PI), -0.8 * Math.sin(done * Math.PI), 0);
-            case LEAP, GLIDE -> head = new Vec3(head.x * 0.5, 6.4, 8.6);
+            case LEAP, GLIDE, FLY -> head = new Vec3(head.x * 0.5, 6.4, 8.6);
+            case DIVE -> head = new Vec3(head.x * 0.4, 5.2, 9.2);
+            case SNATCH -> {
+                Vec3 far = new Vec3(head.x * 0.5, 6.4, 8.6), back = new Vec3(head.x * 0.4, 7.8, 5.2);
+                if (t < act.hit - 4) head = far.lerp(back, ease(t / (act.hit - 5)));
+                else if (t < act.hit) head = back.lerp(there, Mth.square((t - act.hit + 4) / 4));
+                else head = there.lerp(far, ease((t - act.hit - 5) / 12));
+            }
             case STAGGER -> head = head.add(side * 2.2 * Math.sin(done * Math.PI), -2.6 * Math.sin(done * Math.PI), -0.6);
             default -> {}
         }
         // asleep it lies curled, head by its flank
-        Vec3 lying = act == Act.DIE ? new Vec3(1.5, 1, 7.4) : act == Act.CROUCH || act == Act.LAND ? new Vec3(0, 3.4, 7.6) : new Vec3(3.4, 1.1, 3.2);
-        head = head.lerp(lying, act == Act.CROUCH || act == Act.LAND ? Math.min(1, down * 2) : down);
+        Vec3 lying = act == Act.DIE ? new Vec3(1.5, 1, 7.4) : act == Act.CROUCH || act == Act.LAND || act == Act.RISE || act == Act.BRACE || act == Act.BARGE ? new Vec3(0, 3.4, 7.6) : new Vec3(3.4, 1.1, 3.2);
+        head = head.lerp(lying, act == Act.CROUCH || act == Act.LAND || act == Act.RISE || act == Act.BRACE || act == Act.BARGE ? Math.min(1, down * 2) : down);
         Vec3 arch = new Vec3(0, 0.6 * (1 - down), 0);
         out[Part.HEAD.ordinal()] = head;
         out[Part.NECK_LOW.ordinal()] = from.lerp(head, 0.28).add(arch);
@@ -168,8 +177,9 @@ public final class DragonBody {
             double lag = Mth.wrapDegrees((tail == null ? yaw : tail[i]) - yaw), a = lag;
             // thrown, the whole tail swings from its root; asleep it lies round the body
             if (act == Act.TAIL) a = bend * (0.55 + 0.15 * i);
-            else if (down > 0 && act != Act.CROUCH && act != Act.LAND) a = Mth.lerp(down, lag, act == Act.DIE ? -12 * i : -34 * (i + 1));
-            double y = Mth.lerp(low, 4.1 - 0.95 * i, 1.1) , r = a * Mth.DEG_TO_RAD;
+            else if (down > 0 && act != Act.CROUCH && act != Act.LAND && act != Act.RISE && act != Act.BRACE && act != Act.BARGE) a = Mth.lerp(down, lag, act == Act.DIE ? -12 * i : -34 * (i + 1));
+            // in the air it trails straight behind
+            double y = act == Act.FLY || act == Act.DIVE ? 4.2 - 0.25 * i : Mth.lerp(low, 4.1 - 0.95 * i, 1.1), r = a * Mth.DEG_TO_RAD;
             Vec3 end = new Vec3(link.x + Math.sin(r) * LINK, y - 0.5, link.z - Math.cos(r) * LINK);
             out[Part.TAIL_1.ordinal() + i] = i == TAIL_LINKS - 1 ? link.lerp(end, 0.75) : link.lerp(end, 0.5);
             link = end;
@@ -187,7 +197,10 @@ public final class DragonBody {
     /** How far the wings are open, 0 folded on the back to 1 spread; folded ones cannot be struck apart from the body. */
     public static float spread(Act act, float t) {
         return switch (act) {
-            case GLIDE -> ease(t / 6);
+            case GLIDE, FLY -> ease(t / 6);
+            case DIVE -> 1 - 0.55f * ease(t / 10);
+            case RISE -> 0.9f * ease(t / 14);
+            case SNATCH -> 1;
             case LEAP -> 0.55f * ease(t / 6);
             case ROAR -> 0.8f * ease(t / 16) * (1 - ease((t - 50) / 20));
             case SMASH -> 0.7f * ease(t / 14) * (1 - ease((t - 28) / 16));

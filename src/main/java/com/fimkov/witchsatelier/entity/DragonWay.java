@@ -23,6 +23,8 @@ final class DragonWay {
     private static final double DRAUGHT = DragonGround.DRAUGHT - 0.15;
 
     private final LabyrinthDragonEntity dragon;
+    final DragonWings wings;
+    final DragonBarge barge;
     private final DragonGround ground = new DragonGround();
     private DragonGround scout, field;
     private Spots spots;
@@ -36,6 +38,9 @@ final class DragonWay {
     private boolean reaches = true;
     private float length;
     private Vec3 pathGoal;
+    /** Where nothing led when it last looked to the end, and when that was: it still knows while it looks again. */
+    private Vec3 nowhere;
+    private int nowhereAt;
 
     /** What it turns to when it does not walk. */
     private Vec3 face;
@@ -48,6 +53,8 @@ final class DragonWay {
     private Vec3 facing;
     /** Whether this leap is meant for whoever is under it. */
     private boolean stamping;
+    /** Gathering to leap at someone in the air; where to is only settled as it leaves the ground. */
+    private boolean vaulting;
     /** Whether the goal lies past its border, so that it only goes as far as that. */
     private boolean fenced;
 
@@ -62,33 +69,65 @@ final class DragonWay {
 
     DragonWay(LabyrinthDragonEntity dragon) {
         this.dragon = dragon;
+        wings = new DragonWings(dragon);
+        barge = new DragonBarge(dragon);
     }
 
-    /** One flight: up until it clears {@code over}, across, and down. */
+    /** One leap: up until it clears {@code over}, across, and down. */
     private static final class Leap {
         final Vec3 from, to;
         final double rise, vy, whole, start, stop;
+        /** The top of a leap at someone in the air, and where they are to be then; null for any other. */
+        final Vec3 top, mark;
         int t;
+
+        /** Up to a place in the air and down again beyond it, in one bow. */
+        Leap(Vec3 from, Vec3 top, Vec3 to, Vec3 mark) {
+            this.from = from;
+            this.to = to;
+            this.top = top;
+            this.mark = mark;
+            rise = top.y - from.y;
+            vy = Math.sqrt(2 * GRAVITY * rise);
+            whole = vy / GRAVITY + Math.sqrt(2 * (top.y - to.y) / GRAVITY);
+            start = 0;
+            stop = whole;
+        }
+
+        double peak() {
+            return vy / GRAVITY;
+        }
 
         Leap(Vec3 from, Vec3 to, double over) {
             this.from = from;
             this.to = to;
+            top = mark = null;
             double flat = Math.hypot(to.x - from.x, to.z - from.z);
-            double top = Math.max(over, Math.max(from.y, to.y)) + 1.4 + flat * 0.13;
-            rise = top - from.y;
+            double high = Math.max(over, Math.max(from.y, to.y)) + 1.4 + flat * 0.13;
+            rise = high - from.y;
             vy = Math.sqrt(2 * GRAVITY * rise);
             double peak = vy / GRAVITY;
-            whole = peak + Math.sqrt(2 * (top - to.y) / GRAVITY);
+            whole = peak + Math.sqrt(2 * (high - to.y) / GRAVITY);
             // it goes across only while it is over what is in its way
-            double clear = Math.sqrt(2 * (top - Math.max(over, to.y) - 0.15) / GRAVITY);
-            start = over > from.y + 0.5 ? Math.max(0, peak - Math.sqrt(2 * (top - over - 0.15) / GRAVITY)) : 0;
+            double clear = Math.sqrt(2 * (high - Math.max(over, to.y) - 0.15) / GRAVITY);
+            start = over > from.y + 0.5 ? Math.max(0, peak - Math.sqrt(2 * (high - over - 0.15) / GRAVITY)) : 0;
             stop = Math.min(whole, peak + clear);
         }
 
         Vec3 at(double t) {
+            double y = Math.max(from.y + vy * t - GRAVITY * t * t / 2, to.y - 1);
+            if (top != null) {
+                // at a steady pace to under the top, then at the pace that is left, the one going over into the other
+                double p = peak(), s = Mth.clamp(t, 0, whole), k = s < p ? s / p : 1 + (s - p) / (whole - p);
+                Vec3 a = from.lerp(top, Math.min(k, 1)), b = top.lerp(to, Math.max(0, k - 1));
+                double bend = Math.max(0, 1 - Math.abs(k - 1) / 0.5);
+                Vec3 in = top.subtract(from), out = to.subtract(top);
+                Vec3 flat = (k < 1 ? a : b).add(out.subtract(in).scale(0.125 * bend * bend));
+                return new Vec3(flat.x, y, flat.z);
+            }
             double k = Mth.clamp((t - start) / (stop - start), 0, 1);
             k = k * k * (3 - 2 * k) * 0.4 + k * 0.6;
-            return new Vec3(Mth.lerp(k, from.x, to.x), Math.max(from.y + vy * t - GRAVITY * t * t / 2, to.y - 1), Mth.lerp(k, from.z, to.z));
+            return new Vec3(Mth.lerp(k, from.x, to.x), y, Mth.lerp(k, from.z, to.z));
         }
     }
 
@@ -159,6 +198,11 @@ final class DragonWay {
         return goal != null && search == null && !reaches && pathGoal != null;
     }
 
+    /** Whether nothing led there when it last looked, however often it looks again meanwhile. */
+    boolean noWayTo(Vec3 at) {
+        return nowhere != null && dragon.tickCount - nowhereAt < 200 && nowhere.distanceToSqr(at) < 16;
+    }
+
     /** As near as it may come to someone past its border. */
     boolean fenced() {
         return fenced && arrived();
@@ -170,11 +214,16 @@ final class DragonWay {
     }
 
     boolean flying() {
-        return leap != null;
+        return leap != null || wings.flying();
     }
 
     boolean leaping() {
-        return leap != null || gathering != null;
+        return leap != null || gathering != null || wings.active() || barge.active();
+    }
+
+    /** On its way down with nothing under it: it minds nothing else until it stands. */
+    boolean falling() {
+        return !dragon.onGround() && fellFrom - dragon.getY() > 2.5;
     }
 
     boolean going() {
@@ -184,6 +233,12 @@ final class DragonWay {
     /** What the way it is on costs from its beginning. */
     float length() {
         return length;
+    }
+
+    /** Whether the way it is on goes over something higher than itself by a leap before long. */
+    boolean hops() {
+        for (int i = next; i < Math.min(steps.size(), next + 14); i++) if (steps.get(i).leap() && steps.get(i).over() > dragon.getY() + 2.5) return true;
+        return false;
     }
 
     /** How many times in a row it got nowhere. */
@@ -199,6 +254,7 @@ final class DragonWay {
 
     /** What stood in its way is broken: it looks again. */
     void freed() {
+        nowhere = null;
         stuck = 0;
         shut.clear();
         pathGoal = null;
@@ -267,6 +323,8 @@ final class DragonWay {
             if (search.done) {
                 steps = search.way();
                 reaches = search.reached;
+                nowhere = reaches ? null : pathGoal;
+                nowhereAt = dragon.tickCount;
                 length = search.length();
                 next = steps.isEmpty() ? 0 : 1;
                 search = null;
@@ -309,8 +367,18 @@ final class DragonWay {
 
     private boolean clearLeap(Vec3 from, Vec3 to) {
         if (to.y > from.y + DragonSearch.LEAP_UP) return false;
+        return clear(new Leap(from, to, Math.max(from.y, to.y)));
+    }
+
+    /** A leap borne by its wings, farther and higher than those a way is made of. */
+    boolean soar(Vec3 to) {
+        if (leaping() || !dragon.onGround() || to.y > dragon.getY() + SOAR || !clear(new Leap(dragon.position(), to, Math.max(dragon.getY(), to.y)))) return false;
+        gather(new DragonSearch.Step(to, Math.max(dragon.getY(), to.y)));
+        return true;
+    }
+
+    private boolean clear(Leap l) {
         ServerLevel level = (ServerLevel) dragon.level();
-        Leap l = new Leap(from, to, Math.max(from.y, to.y));
         for (double t = 2; t < l.whole - 1; t += 2)
             if (!level.noCollision(dragon, dragon.getDimensions(dragon.getPose()).makeBoundingBox(l.at(t)).deflate(0.05))) return false;
         return true;
@@ -332,15 +400,50 @@ final class DragonWay {
         return true;
     }
 
+    /** The most it rises in a leap at someone in the air, and the least, for it needs the time to draw its neck back. */
+    private static final double SOAR = 26, VAULT = 17, VAULT_LEAST = 5;
+
+    /** Gathers to leap at someone in the air, if as they fly now it could have them. */
+    boolean vault(DragonSenses.Quarry q) {
+        if (leaping() || !dragon.onGround() || bow(q, Act.CROUCH.ticks) == null) return false;
+        gather(new DragonSearch.Step(q.at, q.at.y));
+        vaulting = true;
+        return true;
+    }
+
+    /** The leap that brings its jaws to someone in the air if they keep their course, begun in so many ticks; null when there is none. */
+    private Leap bow(DragonSenses.Quarry q, int wait) {
+        Vec3 from = dragon.position(), mark = null, top = null;
+        double t = 16;
+        for (int i = 0; i < 4; i++) {
+            mark = q.at.add(q.speed.scale(wait + t)).add(0, q.tall * 0.5, 0);
+            Vec3 way = mark.subtract(from).multiply(1, 0, 1);
+            double flat = way.length(), far = Math.max(0, flat - 5.5);
+            // the neck does the rest, up and forward
+            top = from.add(flat < 0.1 ? Vec3.ZERO : way.scale(far / flat)).multiply(1, 0, 1).add(0, Mth.clamp(mark.y - 9, from.y + VAULT_LEAST, from.y + VAULT), 0);
+            t = Math.sqrt(2 * (top.y - from.y) / GRAVITY);
+        }
+        Vec3 on = top.subtract(from).multiply(1, 0, 1), neck = new Vec3(top.x, top.y + 5.6, top.z);
+        if (on.length() > t * 0.9 || neck.distanceTo(mark) > DragonBody.REACH + 1 || mark.y < top.y + 1) return null;
+        for (double beyond : new double[]{0.8, 0.45, 0.15, 0, -0.5, -1}) {
+            Vec3 land = standing(new Vec3(top.x + on.x * beyond, Math.min(from.y, top.y), top.z + on.z * beyond), DragonSearch.LEAP_UP, DragonSearch.LEAP_DOWN);
+            if (land == null || land.y > top.y - 1.5 || !dragon.within(land)) continue;
+            Leap l = new Leap(from, top, land, mark);
+            if (clear(l)) return l;
+        }
+        return null;
+    }
+
     private void gather(DragonSearch.Step to) {
         gathering = to;
+        vaulting = false;
         facing = null;
         stamping = false;
         speed = 0;
         dragon.act(Act.CROUCH);
     }
 
-    private double slowed() {
+    double slowed() {
         // bonds and cold slow it, but never hold the whole of it
         double now = dragon.getAttributeValue(Attributes.MOVEMENT_SPEED), own = dragon.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
         return own <= 0 ? 0 : Math.max(0.3, now / own);
@@ -366,12 +469,23 @@ final class DragonWay {
     void travel() {
         if (dragon.isDeadOrDying()) { leap = null; gathering = null; }
         if (leap != null) { fly(); return; }
+        if (barge.active()) { fellFrom = Double.NaN; barge.tick(); return; }
+        if (wings.active()) {
+            long began = System.nanoTime();
+            wings.tick();
+            dragon.mind.flew(System.nanoTime() - began);
+            return;
+        }
         if (gathering != null && dragon.act() != Act.CROUCH) {
             // the crouch ran its length; anything else has thrown it off
             DragonSearch.Step to = gathering;
             gathering = null;
-            if (dragon.act() == Act.NONE && dragon.onGround()) {
-                leap = new Leap(dragon.position(), to.at(), Double.isNaN(to.over()) ? to.at().y : to.over());
+            boolean at = vaulting, ready = dragon.act() == Act.NONE && dragon.onGround();
+            vaulting = false;
+            Leap up = at && ready && dragon.mind.sprung() ? bow(dragon.mind.prey(), 0) : null;
+            // have they turned off meanwhile, it only straightens up again
+            if (ready && (!at || up != null)) {
+                leap = up != null ? up : new Leap(dragon.position(), to.at(), Double.isNaN(to.over()) ? to.at().y : to.over());
                 dragon.act(Act.LEAP);
                 dragon.sound(com.fimkov.witchsatelier.registry.ModSounds.DRAGON_WINGS, 2.5f, 1);
                 fly();
@@ -385,7 +499,7 @@ final class DragonWay {
         // where it is too deep to wade it swims, and swimming it stands as well as on ground: it bites, climbs out and leaps from there
         boolean afloat = deep > DRAUGHT + 0.2 || deep > DRAUGHT - 1 && !dragon.verticalCollisionBelow;
         if (afloat) dragon.setOnGround(true);
-        if (gathering != null) turn(facing != null ? facing : gathering.at(), 7);
+        if (gathering != null) turn(vaulting && dragon.mind.prey() != null ? dragon.mind.prey().at : facing != null ? facing : gathering.at(), 7);
         else if (free && goal != null && next < steps.size() && !arrived()) {
             Vec3 p = dragon.position();
             DragonSearch.Step s = steps.get(next);
@@ -418,13 +532,14 @@ final class DragonWay {
 
         if (dragon.onGround() || Double.isNaN(fellFrom)) { fall = 0; fellFrom = dragon.getY(); }
         fellFrom = Math.max(fellFrom, dragon.getY());
-        fall = afloat ? Mth.lerp(0.3, fall, Mth.clamp((deep - DRAUGHT) * 0.25, -0.2, 0.3)) : Math.max(dragon.act() == Act.GLIDE ? -0.42 : -1, fall - 0.08);
+        fall = afloat ? Mth.lerp(0.3, fall, Mth.clamp((deep - DRAUGHT) * 0.25, -0.2, 0.3)) : Math.max(dragon.act() == Act.GLIDE ? -0.42 : dragon.stiff() ? -1.6 : -1, fall - 0.08);
         dragon.setDeltaMovement(dir.x * speed, fall, dir.z * speed);
         dragon.move(MoverType.SELF, dragon.getDeltaMovement());
         if (afloat) dragon.setOnGround(true);
         double fell = fellFrom - dragon.getY();
         if (dragon.onGround()) {
             if (fell > 2.5 && free) { dragon.act(Act.LAND); landed(null); }
+            else if (fell > 6 && (dragon.stiff() || dragon.asleep() || dragon.act() == Act.STAGGER || dragon.isDeadOrDying())) crashed(fell);
             else if (dragon.act() == Act.GLIDE || dragon.act() == Act.LEAP) dragon.act(Act.NONE);
             dragon.setDeltaMovement(dragon.getDeltaMovement().multiply(1, 0, 1));
         } else if (fell > 3.5 && free) dragon.act(Act.GLIDE);
@@ -444,7 +559,9 @@ final class DragonWay {
     private void fly() {
         Leap l = leap;
         l.t++;
-        turn(facing != null ? facing : l.to, 9);
+        turn(facing != null ? facing : l.mark != null && l.t < l.peak() + 6 ? l.mark : l.to, 9);
+        if (l.mark != null && l.t == (int) l.peak() - Act.SNATCH.hit) dragon.mind.blows.begin(Act.SNATCH, dragon.getRandom().nextBoolean(), dragon.mind.prey(), l.mark);
+        else if (dragon.act() == Act.NONE) dragon.act(Act.GLIDE);
         Vec3 now = dragon.position(), want = l.at(l.t);
         Vec3 by = want.subtract(now);
         if (by.length() > 2.6) by = by.normalize().scale(2.6);
@@ -466,17 +583,36 @@ final class DragonWay {
             if (dragon.onGround()) {
                 Act was = dragon.act();
                 // sprung back from someone it is on its feet at once, to bite as they come after it
-                if (was == Act.LEAP || was == Act.GLIDE) dragon.act(facing != null ? Act.NONE : Act.LAND);
-                landed(l.from);
+                if (was == Act.LEAP || was == Act.GLIDE || was == Act.SNATCH) dragon.act(facing != null ? Act.NONE : Act.LAND);
+                landed(l.from, l.from.y + l.rise - dragon.getY());
             }
             dragon.setDeltaMovement(Vec3.ZERO);
         }
     }
 
+    /** Stone, asleep or dead it cannot break its fall. */
+    private void crashed(double fell) {
+        landed(dragon.position().add(0, fell, 0), fell);
+        if (dragon.isAlive()) dragon.hurt(dragon.damageSources().fall(), (float) Math.min(30, fell));
+    }
+
+    /** Back on its feet from a flight begun there. */
+    void down(Vec3 from) {
+        fall = 0;
+        fellFrom = dragon.getY();
+        sinceSearch = 1000;
+        landed(from, 20);
+    }
+
     private void landed(Vec3 from) {
+        landed(from, 0);
+    }
+
+    /** {@code fell}: from how high it came down. */
+    private void landed(Vec3 from, double fell) {
         speed = 0;
         dragon.sound(com.fimkov.witchsatelier.registry.ModSounds.DRAGON_STEP, 3, 0.7f);
-        dragon.mind.blows.landing(from != null && (stamping || from.distanceTo(dragon.position()) > 5));
+        dragon.mind.blows.landing(from != null && (stamping || from.distanceTo(dragon.position()) > 5), from == null ? 0 : fell);
         stamping = false;
     }
 }

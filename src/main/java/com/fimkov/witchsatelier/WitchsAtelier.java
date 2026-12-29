@@ -96,6 +96,7 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.entity.Recruitment.listen(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, com.fimkov.witchsatelier.entity.KnightMoralisEntity::capExperience);
         NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.entity.LabyrinthDragonEntity::onGameEvent);
+        NeoForge.EVENT_BUS.addListener(com.fimkov.witchsatelier.entity.LabyrinthDragonEntity::onFall);
         NeoForge.EVENT_BUS.addListener(Witnesses::onTick);
         NeoForge.EVENT_BUS.addListener(Witnesses::onDeath);
         ModItems.ITEMS.register(modBus);

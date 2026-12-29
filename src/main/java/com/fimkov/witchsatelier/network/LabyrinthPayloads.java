@@ -7,6 +7,7 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.VarInt;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,6 +31,7 @@ public final class LabyrinthPayloads {
     public static Consumer<Fall> fall = p -> {};
     public static IntConsumer moment = t -> {};
     public static Consumer<Lies> lies = p -> {};
+    public static Consumer<Rubble> rubble = p -> {};
 
     /**
      * A passage on a wall: the middle of its sill, the way the wall faces, how many ticks ago it began to be drawn, in how many
@@ -120,6 +122,35 @@ public final class LabyrinthPayloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** Blocks that have just given way under the dragon, for the client to throw about: from where they were struck, and which way. */
+    public record Rubble(Vec3 at, Vec3 push, List<BlockPos> blocks, List<Integer> states) implements CustomPacketPayload {
+        public static final Type<Rubble> TYPE = Payloads.typeOf("dragon_rubble");
+        public static final StreamCodec<ByteBuf, Rubble> CODEC = StreamCodec.of((buf, f) -> {
+            for (Vec3 v : new Vec3[]{f.at, f.push}) {
+                buf.writeDouble(v.x);
+                buf.writeDouble(v.y);
+                buf.writeDouble(v.z);
+            }
+            buf.writeShort(f.blocks.size());
+            for (int i = 0; i < f.blocks.size(); i++) {
+                buf.writeLong(f.blocks.get(i).asLong());
+                VarInt.write(buf, f.states.get(i));
+            }
+        }, buf -> {
+            Vec3 at = new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()), push = new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble());
+            List<BlockPos> blocks = new ArrayList<>();
+            List<Integer> states = new ArrayList<>();
+            for (int n = buf.readUnsignedShort(); n > 0; n--) {
+                blocks.add(BlockPos.of(buf.readLong()));
+                states.add(VarInt.read(buf));
+            }
+            return new Rubble(at, push, blocks, states);
+        });
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     private static void uuid(ByteBuf buf, UUID id) {
         buf.writeLong(id == null ? 0 : id.getMostSignificantBits());
         buf.writeLong(id == null ? 0 : id.getLeastSignificantBits());
@@ -179,6 +210,7 @@ public final class LabyrinthPayloads {
         r.playToClient(Arch.TYPE, Arch.CODEC, (p, ctx) -> arch.accept(p));
         r.playToClient(Veil.TYPE, Veil.CODEC, (p, ctx) -> veil.run());
         r.playToClient(Gates.TYPE, Gates.CODEC, (p, ctx) -> gates.accept(p));
+        r.playToClient(Rubble.TYPE, Rubble.CODEC, (p, ctx) -> rubble.accept(p));
         r.playToServer(Push.TYPE, Push.CODEC, (p, ctx) -> { if (ctx.player() instanceof ServerPlayer sp) Passages.push(sp, p.id()); });
     }
 }

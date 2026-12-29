@@ -21,6 +21,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
@@ -31,6 +32,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -68,7 +70,15 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         STAGGER(44, 0),
         /** Drowsy: blinks, sways, folds its legs, lays the head down; then asleep. */
         SETTLE(110, 0), SLEEP(0, 0), WAKE(80, 0),
-        DIE(130, 0);
+        DIE(130, 0),
+        /** At the top of a leap: neck and claws drawn back, then thrown at whoever flies there. */
+        SNATCH(32, 12),
+        /** Low on its legs with wings raised, then two heavy beats: about to fly. */
+        RISE(36, 0),
+        /** Borne by its wings; and shooting down at someone with these half shut. */
+        FLY(0, 0), DIVE(0, 0),
+        /** Head down and a shoulder turned to a wall; and through it, for as long as that takes. {@link #left()}: which shoulder. */
+        BRACE(20, 0), BARGE(0, 0);
 
         /** Length in ticks, 0 for one that lasts; and the tick its blow falls. */
         public final int ticks, hit;
@@ -238,6 +248,27 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     public void guard(BlockPos at, int range, List<BlockPos> rounds) {
         guard(at, range);
         this.rounds = rounds.stream().map(Vec3::atBottomCenterOf).toList();
+    }
+
+    /** Of its city: what no blow of it brings down, that nobody is cut off from the way on; and the spell's tower, which falls only to a blow meant for someone. */
+    private List<AABB> spared = List.of();
+    private AABB tower;
+
+    public void spare(List<AABB> places, AABB tower) {
+        spared = List.copyOf(places);
+        this.tower = tower;
+    }
+
+    /** Whether it has been told what to spare; it does not remember that itself. */
+    public boolean told() {
+        return tower != null;
+    }
+
+    boolean spares(BlockPos pos, boolean lured) {
+        double x = pos.getX() + 0.5, y = pos.getY() + 0.5, z = pos.getZ() + 0.5;
+        if (!lured && tower != null && tower.contains(x, y, z)) return true;
+        for (AABB a : spared) if (a.contains(x, y, z)) return true;
+        return false;
     }
 
     /** Where it passes on its rounds; empty when it only keeps about its guard point. */
@@ -458,6 +489,17 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
     /** Whatever sounds in the world is told to every dragon about; each makes of it what it can hear. */
     public static void onGameEvent(net.neoforged.neoforge.event.VanillaGameEvent e) {
         DragonSenses.onGameEvent(e);
+    }
+
+    /** Whether someone may be flying: a first rough look, for the dragon to be there to judge. */
+    public static boolean offGround(Player p) {
+        Entity body = p.getRootVehicle();
+        return !p.isSpectator() && !p.getAbilities().invulnerable && !body.onGround() && Flight.open(body, 3);
+    }
+
+    /** Someone falls: whom a dragon has struck out of the air comes down hard, but is not killed by that alone. */
+    public static void onFall(net.neoforged.neoforge.event.entity.living.LivingFallEvent e) {
+        DragonBlows.onFall(e);
     }
 
     @Override

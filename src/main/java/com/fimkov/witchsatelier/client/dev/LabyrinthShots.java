@@ -29,7 +29,7 @@ final class LabyrinthShots {
 
     private interface Pick { View of(LabyrinthPlan p); }
 
-    private static LabyrinthDragonEntity dragon;
+    static LabyrinthDragonEntity dragon;
     private static List<Vec3> path = List.of(), looks = List.of();
 
     private static final int[] DX = {1, -1, 0, 0}, DZ = {0, 0, 1, -1};
@@ -246,7 +246,7 @@ final class LabyrinthShots {
         }, Vec3.ZERO, 0, 0, false));
     }
 
-    private static void wake(ServerLevel lab, LabyrinthPlan plan, Vec3 corner) {
+    static void wake(ServerLevel lab, LabyrinthPlan plan, Vec3 corner) {
         lab.setChunkForced((int) (corner.x + plan.bed.x()) >> 4, (int) (corner.z + plan.bed.z()) >> 4, true);
         dragon = ModEntities.LABYRINTH_DRAGON.get().create(lab);
         Vec3 bed = corner.add(at(plan.bed));
@@ -336,12 +336,12 @@ final class LabyrinthShots {
         return round;
     }
 
-    private static Vec3 along(List<Vec3> way, double s) {
+    static Vec3 along(List<Vec3> way, double s) {
         int i = Mth.clamp((int) s, 0, way.size() - 2);
         return way.get(i).lerp(way.get(i + 1), Mth.clamp(s - i, 0, 1));
     }
 
-    private static void whole(ServerLevel lab, Cell c) {
+    static void whole(ServerLevel lab, Cell c) {
         for (int x = 0; x < LabyrinthPlan.CHUNKS; x++) for (int z = 0; z < LabyrinthPlan.CHUNKS; z++) lab.setChunkForced((c.corner().getX() >> 4) + x, (c.corner().getZ() >> 4) + z, true);
     }
 

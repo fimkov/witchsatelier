@@ -2,12 +2,16 @@ package com.fimkov.witchsatelier.entity;
 
 import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.Act;
+import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.registry.ModSounds;
+import com.fimkov.witchsatelier.spell.ActiveSpell;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -16,9 +20,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * The dragon's blows. Each is seen coming for as long as its act says; until shortly before it falls the dragon still leads
@@ -27,6 +37,7 @@ import java.util.Set;
 final class DragonBlows {
     /** Ticks before the blow when the aim is fixed. */
     static final int FIXED = 6;
+    private static final double SWAY = 1;
 
     private final LabyrinthDragonEntity dragon;
     private Act blow;
@@ -34,6 +45,8 @@ final class DragonBlows {
     private boolean left, judged, hitMark, aims;
     private DragonSenses.Quarry mark;
     private Vec3 aim = Vec3.ZERO;
+    /** Where someone in the air was to be when it left the ground: the neck makes up for a little, not for another course. */
+    private Vec3 meant = Vec3.ZERO;
     /** Outside a window it claws into: the blow is felt from there. */
     private Vec3 through;
     /** A blow at a place and not at someone: the aim does not follow them. */
@@ -42,6 +55,8 @@ final class DragonBlows {
     private final Set<Integer> struck = new HashSet<>();
     /** Ticks until it may strike again. */
     int rest;
+    /** The blow under way has struck somebody out of the air. */
+    private boolean downed;
     /** What the last SMASH or TAIL broke. */
     int broke;
 
@@ -59,7 +74,8 @@ final class DragonBlows {
         roof = fixed = false;
         judged = hitMark = false;
         broke = 0;
-        aims = act == Act.SNAP || act == Act.SMASH;
+        aims = act == Act.SNAP || act == Act.SMASH || act == Act.SNATCH;
+        meant = aim;
         struck.clear();
         // it does not always lead by the same: someone who keeps turning back is caught by the blow that does not lead
         lead = mark != null && mark.dodged(act) > 0 && dragon.getRandom().nextBoolean() ? 0.15 : 0.75 + dragon.getRandom().nextDouble() * 0.35;
@@ -69,7 +85,7 @@ final class DragonBlows {
 
     /** Where the blow would fall as it stands now: neither neck nor feet reach round behind it, whatever they are meant for. */
     private Vec3 held() {
-        if (blow == Act.SNAP) {
+        if (blow == Act.SNAP || blow == Act.SNATCH) {
             Vec3 from = from();
             return from.add(DragonBody.turned(DragonBody.before(DragonBody.own(aim.subtract(from), dragon.getYRot()), DragonBody.SNAP_SIDE), dragon.getYRot()));
         }
@@ -105,6 +121,7 @@ final class DragonBlows {
 
     void tick() {
         if (rest > 0) rest--;
+        if (!felled.isEmpty()) thrown(dragon.level().getGameTime());
         if (blow == null) return;
         if (dragon.act() != blow) {
             // thrown off, or done
@@ -116,18 +133,23 @@ final class DragonBlows {
         if (follows && t < blow.hit - FIXED) {
             aim = mark.ahead(dragon.position(), (blow.hit - t) * lead).add(0, mark.tall * 0.5, 0);
             if (blow == Act.CLAW) dragon.gaze(aim);
+            if (blow == Act.SNATCH) {
+                Vec3 off = aim.subtract(meant);
+                aim = off.length() > SWAY ? meant.add(off.normalize().scale(SWAY)) : aim;
+            }
         }
-        if (blow != Act.TAIL && t < blow.hit - FIXED) dragon.way.turn(aim, blow == Act.SNAP ? 5 : 4);
+        if (blow != Act.TAIL && blow != Act.SNATCH && t < blow.hit - FIXED) dragon.way.turn(aim, blow == Act.SNAP ? 5 : 4);
         if (aims && t <= blow.hit) dragon.gaze(held());
         ServerLevel level = (ServerLevel) dragon.level();
         switch (blow) {
             case SNAP -> { if (t == blow.hit) snap(level); }
+            case SNATCH -> { if (t == blow.hit) snatch(level); }
             case CLAW -> { if (t >= blow.hit && t < blow.hit + 4) claw(level, t - blow.hit); }
             case TAIL -> { if (t >= blow.hit && t < blow.hit + DragonBody.SWEEP_TICKS) tail(level, t); }
             case SMASH -> { if (t == blow.hit) smash(level); }
             default -> {}
         }
-        if (t == blow.hit) dragon.sound(blow == Act.SNAP ? ModSounds.DRAGON_SNAP : blow == Act.SMASH ? ModSounds.DRAGON_STEP : ModSounds.DRAGON_SWING, 2.5f, blow == Act.SMASH ? 0.55f : 1);
+        if (t == blow.hit) dragon.sound(blow == Act.SNAP || blow == Act.SNATCH ? ModSounds.DRAGON_SNAP : blow == Act.SMASH ? ModSounds.DRAGON_STEP : ModSounds.DRAGON_SWING, 2.5f, blow == Act.SMASH ? 0.55f : 1);
         if (t == blow.hit + DragonBody.SWEEP_TICKS + 1) judge();
     }
 
@@ -146,6 +168,9 @@ final class DragonBlows {
         blow = null;
         // no beat to count on; after a miss it takes a moment longer
         rest = 8 + dragon.getRandom().nextInt(22) + (hitMark ? 10 : 6) + (dragon.mind.careful() ? 14 : 0);
+        // someone lies there who has just come down hard: it savours that, and they have the time to get up and run
+        if (downed) rest += 45;
+        downed = false;
         through = null;
         roof = false;
         mark = null;
@@ -167,6 +192,15 @@ final class DragonBlows {
         Vec3 jaws = to, back = to.subtract(way.normalize().scale(Math.min(2.5, way.length())));
         for (LivingEntity e : near(level, new AABB(back, jaws).inflate(2.4)))
             if (distance(e, back, jaws) < 1.5 && clear(level, jaws, e)) strike(e, 1, way.normalize().scale(0.9), 0.35);
+    }
+
+    /** Jaws and forefeet together, on whoever is up there before it. */
+    private void snatch(ServerLevel level) {
+        Vec3 from = from(), way = held().subtract(from);
+        if (way.length() > DragonBody.REACH) way = way.normalize().scale(DragonBody.REACH);
+        Vec3 jaws = from.add(way), back = jaws.subtract(way.normalize().scale(Math.min(3, way.length())));
+        for (LivingEntity e : near(level, new AABB(back, jaws).inflate(3)))
+            if (distance(e, back, jaws) < 1.7 && clear(level, from, e)) strike(e, 0.9f, way.multiply(1, 0, 1).normalize().scale(0.5), 0);
     }
 
     private void claw(ServerLevel level, int k) {
@@ -229,8 +263,34 @@ final class DragonBlows {
         dust(level, at);
     }
 
+    /** Whoever is before it as it goes through a wall is thrown aside, each once. */
+    void trample(Vec3 dir) {
+        if (dragon.act() != Act.BARGE) return;
+        if (dragon.actTick() < 2) struck.clear();
+        ServerLevel level = (ServerLevel) dragon.level();
+        Vec3 side = new Vec3(-dir.z, 0, dir.x);
+        for (LivingEntity e : near(level, dragon.getBoundingBox().contract(0, 2, 0).inflate(0.3, 0, 0.3).expandTowards(dir.scale(1.6)))) {
+            Vec3 to = e.position().subtract(dragon.position());
+            if (to.dot(dir) < 0 || !clear(level, dragon.position().add(0, 2, 0), e)) continue;
+            strike(e, 0.55f, dir.scale(0.6).add(side.scale(to.dot(side) < 0 ? -0.6 : 0.6)), 0.4);
+        }
+    }
+
+    /** Whether what it has come down on is a roof: over hollow room, and nowhere thicker than two blocks. */
+    private boolean roofed(ServerLevel level, Vec3 feet) {
+        int held = 0, hollow = 0;
+        net.minecraft.core.BlockPos.MutableBlockPos p = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+            int bx = Mth.floor(feet.x) + x, by = Mth.floor(feet.y - 0.6), bz = Mth.floor(feet.z) + z;
+            if (level.getBlockState(p.set(bx, by, bz)).getCollisionShape(level, p).isEmpty()) continue;
+            held++;
+            for (int k = 1; k <= 2; k++) if (level.getBlockState(p.set(bx, by - k, bz)).isAir() && level.getBlockState(p.set(bx, by - k - 1, bz)).isAir()) { hollow++; break; }
+        }
+        return hollow > 8 && hollow * 2 > held;
+    }
+
     /** It has come down from a leap or a fall; when {@code heavy}, whoever is under it or close by feels it, and what holds only an edge of it gives way. */
-    void landing(boolean heavy) {
+    void landing(boolean heavy, double fell) {
         ServerLevel level = (ServerLevel) dragon.level();
         Vec3 feet = dragon.position();
         struck.clear();
@@ -253,7 +313,10 @@ final class DragonBlows {
             float hard = s.getDestroySpeed(level, p);
             weak |= hard >= 0 && hard < 0.6f && !s.hasBlockEntity() && level.getBlockState(p.below()).isAir();
         }
-        if (held > 0 && held < 5 || weak) DragonBreak.blow(level, dragon, feet.add(0, -1, 0), held < 5 ? 3 : 1.9, held < 5 ? 24 : 12, feet.y - 4, false);
+        // a roof holds a hop, mostly; it does not hold that weight coming down from above the houses
+        if (heavy && dragon.mood() != LabyrinthDragonEntity.Mood.CALM && fell > 2 && (fell > 8 || dragon.getRandom().nextInt(3) == 0) && roofed(level, feet)
+                && DragonBreak.blow(level, dragon, feet.add(0, -0.9, 0), 3.3, DragonBreak.MOST, feet.y - 3.1, false) > 0) dragon.mind.fellIn();
+        else if (held > 0 && held < 5 || weak) DragonBreak.blow(level, dragon, feet.add(0, -1, 0), held < 5 ? 3 : 1.9, held < 5 ? 24 : 12, feet.y - 4, false);
         dust(level, feet);
     }
 
@@ -292,16 +355,60 @@ final class DragonBlows {
         if (!struck.add(e.getId())) return;
         if (mark != null && e.getUUID().equals(mark.id)) hitMark = true;
         DamageSource by = dragon.damageSources().mobAttack(dragon);
-        boolean shield = e.isDamageSourceBlocked(by);
+        boolean shield = e.isDamageSourceBlocked(by), aloft = e instanceof ServerPlayer && dragon.mind.senses.aloft(e);
+        // the ground deals out the rest
+        if (aloft) part *= 0.65f;
         float hurt = (float) (dragon.getAttributeValue(Attributes.ATTACK_DAMAGE) * part * ServerConfig.get(ServerConfig.DRAGON_DAMAGE));
         boolean hit = hurt > 0 && e.hurt(by, hurt);
         if (!hit && !shield) return;
         // a shield takes the blow, but not the whole weight of it; both feet on it beat it down
         if (shield && blow == Act.SMASH && e instanceof Player p) p.disableShield();
+        if (aloft) { fell((ServerPlayer) e, push); return; }
         double k = (shield ? 0.5 : 1) * (1 - e.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
         if (k <= 0) return;
         Vec3 v = e.getDeltaMovement();
         e.setDeltaMovement(v.x * 0.3 + push.x * k, Math.max(v.y, up * k), v.z * 0.3 + push.z * k);
         e.hurtMarked = true;
+    }
+
+    /** Someone it has struck out of the air, and how long yet they are thrown down. */
+    private record Felled(ServerPlayer who, Vec3 speed, long until) {}
+    private final List<Felled> felled = new ArrayList<>();
+    /** Who was struck down when: that fall hurts, but it does not finish what the blow has left. */
+    private static final Map<UUID, Long> STRUCK_DOWN = new HashMap<>();
+    /** Blocks such a fall counts for at most. */
+    private static final float FALL = 8;
+
+    /** Whatever held them up is broken off, and down they go. */
+    private void fell(ServerPlayer p, Vec3 push) {
+        ServerLevel level = p.serverLevel();
+        for (ActiveSpell s : GlyphService.activeSpells(level)) if (p.getUUID().equals(s.caster) && (s.worn || s.handheld)) GlyphService.stop(level, s);
+        p.stopUsingItem();
+        p.stopFallFlying();
+        p.stopRiding();
+        p.removeEffect(MobEffects.LEVITATION);
+        p.removeEffect(MobEffects.SLOW_FALLING);
+        long now = level.getGameTime();
+        STRUCK_DOWN.values().removeIf(t -> now - t > 400 || now < t);
+        STRUCK_DOWN.put(p.getUUID(), now);
+        p.resetFallDistance();
+        downed = true;
+        // the flier's own game moves them, and hears of the broken flight a moment later than of the throw
+        felled.add(new Felled(p, new Vec3(push.x, -0.8, push.z), now + 3));
+        thrown(now);
+    }
+
+    void thrown(long now) {
+        felled.removeIf(f -> {
+            if (now > f.until || f.who.isRemoved() || f.who.onGround()) return true;
+            f.who.setDeltaMovement(f.speed);
+            f.who.hurtMarked = true;
+            return false;
+        });
+    }
+
+    static void onFall(LivingFallEvent e) {
+        Long at = e.getEntity() instanceof ServerPlayer p ? STRUCK_DOWN.remove(p.getUUID()) : null;
+        if (at != null && e.getEntity().level().getGameTime() - at < 200) e.setDistance(Math.min(e.getDistance(), FALL));
     }
 }

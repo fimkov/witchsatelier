@@ -22,6 +22,11 @@ public final class DragonProbe {
         return d.mind.prey() != null && d.mind.prey().id.equals(e.getUUID());
     }
 
+    /** Whether it knows that one to be in the air. */
+    public static boolean aloft(LabyrinthDragonEntity d, LivingEntity e) {
+        return d.mind.senses.aloft(e);
+    }
+
     public static boolean suspects(LabyrinthDragonEntity d) {
         return d.mind.senses.guess() != null;
     }
@@ -41,6 +46,59 @@ public final class DragonProbe {
 
     public static int breakAt(LabyrinthDragonEntity d, Vec3 at, double reach, boolean lured) {
         return DragonBreak.blow((ServerLevel) d.level(), d, at, reach, DragonBreak.MOST, -4096, lured);
+    }
+
+    /** Whether its wings bear it, for how many ticks now, how long it was at the most, how often it dived; and whether it must rest from it. */
+    public static boolean flying(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.flying();
+    }
+
+    public static int aloft(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.aloft();
+    }
+
+    public static int longest(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.longest;
+    }
+
+    public static int dives(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.dives;
+    }
+
+    public static boolean winded(LabyrinthDragonEntity d) {
+        return d.mind.way.wings.winded();
+    }
+
+    /** Whether it sets out to fly that way now. */
+    public static boolean launch(LabyrinthDragonEntity d, Vec3 to) {
+        return d.mind.way.wings.launch(to);
+    }
+
+    /** It does not try leaps first. */
+    public static void eager(LabyrinthDragonEntity d) {
+        d.mind.eager = true;
+    }
+
+    /** As if it had flown just now, and must rest for so long. */
+    public static void tire(LabyrinthDragonEntity d, int ticks) {
+        d.mind.way.wings.tire(ticks);
+    }
+
+    public static boolean leap(LabyrinthDragonEntity d, Vec3 to) {
+        return d.mind.way.pounce(to, null);
+    }
+
+    /** Whether it sets itself to go through to there now; whether it is at that; what the last one broke, and the most in one tick. */
+    public static boolean barge(LabyrinthDragonEntity d, Vec3 to) {
+        return d.mind.way.barge.begin(to);
+    }
+
+    public static boolean barging(LabyrinthDragonEntity d) {
+        return d.mind.way.barge.active();
+    }
+
+    public static int[] barged(LabyrinthDragonEntity d) {
+        return new int[]{d.mind.way.barge.broke, d.mind.way.barge.most};
     }
 
     public static boolean stiff(LabyrinthDragonEntity d) {

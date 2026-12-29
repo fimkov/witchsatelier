@@ -265,7 +265,11 @@ final class DragonActs {
                 g[TLIFT] = 0.55f * k;
                 g[TWAG] = 0;
             }
-            case LEAP, GLIDE -> air(m, t);
+            case LEAP, GLIDE, FLY -> air(m, t);
+            case DIVE -> stoop(m, t);
+            case RISE -> rise(m, t);
+            case BRACE, BARGE -> barge(m, t, side);
+            case SNATCH -> snatch(m, t, side);
             case LAND -> {
                 float squash = hold(t, 0, 3, 6, 22), brake = 1 - up(t, 4, 20);
                 g[HY] = -1.7f * squash;
@@ -438,26 +442,28 @@ final class DragonActs {
         float[] g = m.goal, w = m.rate;
         boolean leap = m.act == Act.LEAP;
         float push = leap ? hold(t, 0, 3, 7, 14) : 0, climb = Math.clamp(m.vy * 0.09f, -0.45f, 0.55f), near = m.landing;
-        g[HY] = -0.55f;
+        boolean fly = m.act == Act.FLY;
+        float beat = m.beat, stroke = (float) Math.sin(beat + (fly ? 0.35f * Math.sin(beat) : 0));
+        // the stroke down throws the body up, and it sinks again while the wings are drawn up
+        g[HY] = -0.55f - (fly ? 0.42f * m.beating * stroke : 0);
         g[HX] = g[TWIST] = 0;
-        g[PITCH] = climb * 0.85f + 0.32f * near;
+        g[PITCH] = climb * 0.85f + 0.32f * near + (fly ? 0.05f * m.beating * (float) Math.cos(beat) : 0);
         g[ARCH] = 0.05f + 0.15f * push;
-        g[ROLL] = -Math.clamp(m.turning * 0.55f, -0.6f, 0.6f);
+        g[ROLL] = -Math.clamp(m.turning * 0.55f, -0.7f, 0.7f);
+        if (fly) g[TWIST] = Math.clamp(m.turning * 0.14f, -0.2f, 0.2f);
         fast(w, 6, AIR_BODY);
         float yaw = m.gazing ? Math.clamp(m.gazeYaw, -0.8f, 0.8f) : Math.clamp(m.turning * 0.5f, -0.6f, 0.6f);
         place(m, 1, yaw * 1.8f, 5.0f + 3.5f * g[PITCH] + 0.8f * near, 9.0f - 0.8f * near);
         aim(m, 1, yaw, m.gazing ? Math.clamp(m.gazePitch, -0.7f, 0.4f) : climb * 0.6f - 0.08f, 0);
-        float beat = m.beat;
         for (int i = 0; i < 2; i++) {
-            float stroke = (float) Math.sin(beat);
             g[SPREAD + i] = leap ? 0.45f + 0.55f * up(t, 2, 9) : 1 - 0.28f * m.beating * Math.max(0, (float) Math.cos(beat));
-            g[FLAP + i] = 0.10f + 0.03f * noise(m.seconds * 0.7f, 40 + i) + m.beating * 0.62f * stroke + 0.35f * near;
+            g[FLAP + i] = 0.10f + 0.03f * noise(m.seconds * 0.7f, 40 + i) + m.beating * (fly ? 0.80f : 0.62f) * stroke + (fly ? 0.12f * (1 - m.beating) : 0) + 0.35f * near;
             g[TIGHT + i] = 0;
             fast(w, 11, STROKES[i]);
         }
         g[TLIFT] = 1.0f;
         g[TSTIFF] = 1.4f;
-        g[TWAG] = -Math.clamp(m.turning * 0.10f, -0.09f, 0.09f);
+        g[TWAG] = -Math.clamp(m.turning * (fly ? 0.16f : 0.10f), -0.16f, 0.16f);
         g[FRILL] = -0.5f + 0.6f * near;
         g[JAW] = 0.05f;
         for (int f = 0; f < 4; f++) {
@@ -465,6 +471,122 @@ final class DragonActs {
             if (f < 2) m.free(f, x * mix(0.95f, 1.35f, near), mix(1.75f + 2.6f * up, 0.4f, near), mix(0.9f, 3.7f, near), 7, 0.8f * (1 - near));
             else m.free(f, x * mix(1.0f, 1.45f, near), mix(1.9f - 5.6f * up - 0.8f * push, 0.1f, near), mix(-5.7f, -1.6f, near), 7, 0.9f * (1 - near));
         }
+    }
+
+    /** Shooting down at someone: wings half shut and swept up, neck and body one line, claws held ready under its chest. */
+    private static void stoop(DragonMotion m, float t) {
+        air(m, t);
+        float[] g = m.goal;
+        float k = up(t, 0, 9);
+        g[PITCH] = mix(g[PITCH], Math.clamp(m.vy * 0.055f, -0.75f, 0.3f), k);
+        g[ARCH] = -0.06f * k;
+        float yaw = m.gazing ? Math.clamp(m.gazeYaw, -0.6f, 0.6f) : 0;
+        place(m, k, yaw * 1.6f, 5.0f + 4.2f * g[PITCH], 9.4f);
+        aim(m, k, yaw, m.gazing ? Math.clamp(m.gazePitch, -0.9f, 0.4f) : g[PITCH], 0);
+        for (int i = 0; i < 2; i++) {
+            g[SPREAD + i] = mix(g[SPREAD + i], 0.42f, k);
+            g[FLAP + i] = mix(g[FLAP + i], 0.42f + 0.03f * noise(m.seconds * 1.3f, 44 + i), k);
+            m.toes[i] = 0.6f * k;
+        }
+        g[JAW] = 0.25f * up(t, 6, 16);
+        g[FRILL] = -0.7f * k;
+        g[TSTIFF] = 2.2f;
+    }
+
+    /** Drawn back with the head tucked to one side, then the shoulder first, all its weight behind it. */
+    private static void barge(DragonMotion m, float t, float side) {
+        float[] g = m.goal, w = m.rate;
+        boolean go = m.act == Act.BARGE;
+        float set = go ? 1 : up(t, 0, 13), on = go ? up(t, 0, 5) : 0, back = go ? 1 - on : set;
+        // it works its way on, first with one side and then with the other
+        float work = go ? noise(m.seconds * 1.6f, 61) : 0;
+        g[HY] = -0.85f * set - 0.15f * on;
+        g[HZ] = -0.75f * back + 0.55f * on;
+        g[HX] = side * 0.25f * set;
+        g[PITCH] = -0.05f * back - 0.13f * on;
+        g[BYAW] = -side * (0.10f * back + 0.24f * on) + 0.05f * work;
+        g[TWIST] = side * (0.10f * back + 0.16f * on);
+        g[ROLL] = side * 0.10f * on + 0.05f * work;
+        fast(w, go && t < 8 ? 15 : 8, CLAW_BODY);
+        // the head out of the way, close by the other shoulder and low
+        place(m, set, -side * (1.3f + 0.4f * on), 4.7f - 0.6f * on, 5.7f);
+        aim(m, set, -side * 0.35f, -0.35f, -side * 0.18f);
+        g[LID] = g[LID + 1] = 0.55f * set;
+        g[FRILL] = -0.6f * set;
+        g[JAW] = 0.12f * set;
+        for (int i = 0; i < 2; i++) {
+            g[TIGHT + i] = set;
+            g[SPREAD + i] = 0;
+            g[FLAP + i] = -0.1f * set;
+        }
+        g[TLIFT] = 0.35f * set;
+        g[TSTIFF] = 1.8f;
+    }
+
+    /** Low on its legs, wings thrown up; the first beat only lifts it on its toes, the second takes it off the ground. */
+    private static void rise(DragonMotion m, float t) {
+        float[] g = m.goal, w = m.rate;
+        float low = hold(t, 0, 11, 12, 18) + 0.75f * hold(t, 20, 25, 26, 31), one = hold(t, 12, 18, 20, 25), two = up(t, 26, 33);
+        g[HY] = -1.55f * low + 0.55f * one + 0.75f * two;
+        g[HZ] = -0.45f * low + 0.25f * two;
+        g[PITCH] = -0.03f * low + 0.16f * one + 0.30f * two;
+        g[ARCH] = -0.14f * low + 0.12f * one;
+        fast(w, t < 11 ? 8 : 12, CROUCH_BODY);
+        place(m, up(t, 0, 10), m.aimX, 5.4f + 1.6f * one + 1.8f * two, 7.0f);
+        aim(m, up(t, 0, 10), m.gazing ? m.gazeYaw * 0.7f : 0, m.gazing ? m.gazePitch : 0.2f, 0);
+        g[FRILL] = 0.8f;
+        g[JAW] = 0.3f * low;
+        float high = hold(t, 2, 11, 12, 18) + hold(t, 19, 25, 26, 32), down = one * (1 - up(t, 19, 24)) + two;
+        for (int i = 0; i < 2; i++) {
+            g[TIGHT + i] = 0;
+            g[SPREAD + i] = 0.95f * up(t, 1, 9) - 0.22f * hold(t, 18, 21, 23, 26);
+            g[FLAP + i] = 0.95f * high - 0.62f * down;
+            fast(w, 12, STROKES[i]);
+        }
+        g[TLIFT] = 0.4f + 0.5f * two;
+        g[TSTIFF] = 1.6f;
+    }
+
+    /** At the top of a leap: all of it drawn back and up, then neck and claws thrown out together, and it is carried on by its own throw. */
+    private static void snatch(DragonMotion m, float t, float side) {
+        air(m, t);
+        float[] g = m.goal, w = m.rate;
+        float hit = Act.SNATCH.hit, back = hold(t, 0, 7, hit - 3.6f, hit - 2.8f), strike = hold(t, hit - 3.6f, hit - 2.6f, hit + 4, hit + 13), after = hold(t, hit, hit + 5, hit + 8, 32);
+        float a = m.gazing ? Math.clamp(m.gazeYaw, -1, 1) : 0;
+        g[PITCH] += 0.30f * back - 0.16f * strike - 0.12f * after;
+        g[ARCH] += 0.20f * back - 0.24f * strike;
+        g[HZ] = -0.7f * back + 0.7f * strike;
+        g[ROLL] += side * (0.12f * back - 0.20f * after);
+        g[TWIST] = side * (0.16f * back - 0.22f * strike);
+        fast(w, t > hit - 4 && t < hit + 3 ? 16 : 8, SNAP_BODY);
+        w[ARCH] = w[TWIST] = w[ROLL] = 9;
+        place(m, back, (float) Math.sin(a) * 1.6f, 8.2f, 4.6f);
+        aim(m, back, a, m.gazing ? m.gazePitch : 0, side * 0.12f);
+        if (strike > 0) {
+            m.reach(strike, 2.15f, mix(1.05f, 0.42f, up(t, hit - 1, hit + 0.6f)));
+            float tug = hold(t, hit + 1, hit + 4, hit + 6, hit + 12);
+            g[HROLL] = side * 0.35f * tug;
+            g[NY] -= 0.9f * tug;
+        }
+        fast(w, t > hit - 4 && t < hit + 3 ? 34 : 11, HEAD_WAY);
+        g[JAW] = Math.max(0.92f * hold(t, 2, 8, hit - 0.8f, hit - 0.1f), 0.12f);
+        w[JAW] = t > hit - 2 ? 52 : 14;
+        g[FRILL] = 0.3f + 1.0f * hold(t, 1, 8, hit + 8, 32);
+        for (int i = 0; i < 2; i++) {
+            // the wings go up with the head and beat down with the blow
+            g[SPREAD + i] = 1;
+            g[FLAP + i] = mix(g[FLAP + i], 0.95f * back - 0.55f * strike + 0.25f * after, Math.max(Math.max(back, strike), after));
+            fast(w, 13, STROKES[i]);
+            // claws open at its chest, then out before it, one a little after the other
+            float x = i == 0 ? 1 : -1, late = i == 0 == m.left ? 0 : 1.6f, out = hold(t, hit - 3.6f + late, hit - 1.6f + late, hit + 4 + late, hit + 11), k = Math.max(back, out);
+            if (k > 0.02f) {
+                float up = g[PITCH];
+                m.free(i, x * mix(1.55f, 0.75f, out), mix(3.9f, 4.6f, out) + 2.2f * up, mix(3.0f, 6.0f, out), t > hit - 4 && t < hit + 3 ? 26 : 10, 0.35f * (1 - out));
+                m.toes[i] = k;
+            }
+        }
+        g[TLIFT] = 1.0f - 0.7f * strike;
+        g[TWAG] += -side * 0.18f * strike;
     }
 
     /** Down on its belly: the hind legs folded by k1, the forelegs by k2, the head laid down and all of it curled by k3. */
