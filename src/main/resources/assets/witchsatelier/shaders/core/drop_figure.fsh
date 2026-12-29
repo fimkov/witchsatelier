@@ -92,7 +92,7 @@ void main() {
         }
         float rim = smoothstep(0.05, 0.85, open / sum), lit = max(0.0, dot(facing(uv, px, z), normalize(Light)));
         vec3 dim = mix(vec3(light(own)), own, 0.45);
-        seen = dim * vec3(0.085, 0.105, 0.145) + tint * (0.35 + 0.65 * dim) * (0.34 * lit * lit + 1.05 * rim) * Cold * (1.0 + 0.9 * Warm);
+        seen = dim * vec3(0.21, 0.255, 0.34) + tint * (0.35 + 0.65 * dim) * (0.42 * lit * lit + 1.35 * rim) * Cold * (1.0 + 0.9 * Warm);
         // the eye on his hat was painted in a colour nothing else has
         float mark = smoothstep(0.12, 0.30, min(own.r, own.b) - own.g);
         seen = mix(seen, mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.95, 0.80), Warm) * Cold, mark);

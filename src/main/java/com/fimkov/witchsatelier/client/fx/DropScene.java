@@ -273,13 +273,13 @@ public final class DropScene {
     private static void sinks(float s, Vector3f place, Quaternionf turn) {
         float t = Math.max(s, -2), away = up(s, COMES - 0.6f, REACH);
         place.set(0.30f - 0.06f * t - 0.35f * away + 0.10f * Mth.sin(t * 0.55f), 2.7f * (float) Math.exp(-0.62f * t) + 0.09f * Mth.sin(t * 0.8f) - 0.22f * away, 0.4f * away);
-        turn.rotationY((58 + 6.6f * t + 5 * Mth.sin(t * 0.52f)) * Mth.DEG_TO_RAD).rotateZ((26 + 13 * Mth.sin(t * 0.47f + 0.4f)) * Mth.DEG_TO_RAD).rotateX((-90 - 10 + 17 * Mth.sin(t * 0.60f - 0.9f)) * Mth.DEG_TO_RAD);
+        turn.rotationY((62 + 4.2f * t + 5 * Mth.sin(t * 0.52f)) * Mth.DEG_TO_RAD).rotateZ((14 + 11 * Mth.sin(t * 0.47f + 0.4f)) * Mth.DEG_TO_RAD).rotateX((-90 - 10 + 17 * Mth.sin(t * 0.60f - 0.9f)) * Mth.DEG_TO_RAD);
     }
 
     /** Goes down with her and slowly round her, and lets the one behind her into the picture. */
     private static DropStage.Eye beside(float s) {
-        float k = Mth.clamp(s / GOLD, 0, 1), a = (-34 + 48 * Mth.lerp(0.5f, k, k * k * (3 - 2 * k))) * Mth.DEG_TO_RAD, off = 4.7f - 0.25f * up(s, 0, 5) + 1.5f * up(s, 4.8f, 8.6f) - 1.1f * up(s, REACH, GOLD + 1), b = Mth.lerp(k, 0.44f, 0.10f);
-        Vector3f to = v(0, 0.05f, 0).lerp(v(0.30f, 0.55f, -0.8f), up(s, COMES - 0.6f, REACH));
+        float k = Mth.clamp(s / GOLD, 0, 1), a = (-34 + 48 * Mth.lerp(0.5f, k, k * k * (3 - 2 * k))) * Mth.DEG_TO_RAD, off = 4.7f - 0.25f * up(s, 0, 5) + 1.5f * up(s, 4.8f, 8.6f) - 1.1f * up(s, REACH, GOLD + 1), b = Mth.lerp(k, 0.36f, 0.10f);
+        Vector3f to = v(0, 0.05f, 0).lerp(v(0.30f, 0.42f, -0.8f), up(s, COMES - 0.6f, REACH));
         return new DropStage.Eye(v(Mth.sin(a) * Mth.cos(b), Mth.sin(b), Mth.cos(a) * Mth.cos(b)).mul(off).add(to), to, UP, 40);
     }
 
@@ -293,7 +293,7 @@ public final class DropScene {
         if (lit > 0) {
             var look = new DropStage.Look();
             look.warm = grows;
-            look.cold = 1.45f * up(s, COMES + 0.3f, COMES + 2.2f);
+            look.cold = 1.7f * up(s, COMES + 0.3f, COMES + 2.2f);
             look.light.set(-0.25f, 1, -0.25f);
             DropStage.figures(eye, v(0.2f, 1, 0.4f), look, (ps, buffers) -> {
                 // he comes on evenly and stops slowly
@@ -331,13 +331,19 @@ public final class DropScene {
     /** From far among the pillars to the two of them in one long way, and then round under him, to where she looks from. */
     private static DropStage.Eye near(float s) {
         float u = Mth.clamp((s - GOLD) / (UNDER + 0.4f - GOLD), 0, 1), off = 30 * (float) Math.pow(4.1f / 30, 1 - (float) Math.pow(1 - u, 1.55)), k = u * u * (3 - 2 * u);
-        float a = Mth.lerp(k, -20, 8) * Mth.DEG_TO_RAD, b = Mth.lerp(k, 12, 12) * Mth.DEG_TO_RAD;
+        float a = Mth.lerp(k, -20, 8) * Mth.DEG_TO_RAD, b = Mth.lerp(k, 8, 8) * Mth.DEG_TO_RAD;
         Vector3f to = v(0.15f, Mth.lerp(k, 2.1f, 0.55f), 0), at = v(Mth.sin(a) * Mth.cos(b), Mth.sin(b), Mth.cos(a) * Mth.cos(b)).mul(off).add(to), up = v(0, 1, 0);
         float w = up(s, UNDER, LETS_GO + 0.1f);
         if (w > 0) {
             at.lerp(v(0.05f, 0.33f, 0.02f), w).add(0, 0.35f * Mth.sin(w * Mth.PI), 0);
             to.lerp(new Vector3f(hung == null ? mask : hung).add(0.05f, 0.1f, 0.08f), up(s, UNDER - 0.1f, LETS_GO - 0.2f));
-            up.lerp(v(0.55f, 0, 0.84f), w).normalize();
+            up.lerp(v(0, 0, 1), w).normalize();
+        }
+        // he hangs head down: the picture turns over slowly, until it is he who stands upright
+        float roll = up(s, UNDER - 1.7f, LETS_GO + 0.3f);
+        if (roll > 0) {
+            Vector3f way = new Vector3f(to).sub(at).normalize();
+            up.rotateAxis(-155 * roll * Mth.DEG_TO_RAD, way.x, way.y, way.z);
         }
         return new DropStage.Eye(at, to, up, Mth.lerp(w, 42, 58));
     }
@@ -394,8 +400,12 @@ public final class DropScene {
         if (grown <= 0) return;
         if (gone <= 0 || hung == null) hung = new Vector3f(mask);
         Vector3f from = new Vector3f(hung);
-        float r = 0.125f * (float) Math.sqrt(grown), fall = Mth.clamp(gone / (FULL - LETS_GO), 0, 1), k = 0.12f * fall + 0.88f * fall * fall * fall;
+        float r = 0.085f * (float) Math.sqrt(grown), fall = Mth.clamp(gone / (FULL - LETS_GO), 0, 1), k = 0.12f * fall + 0.88f * fall * fall * fall;
         Vector3f at = new Vector3f(from).add(0, -0.75f * r - 0.10f * up(s, LETS_GO - 0.7f, LETS_GO), 0).lerp(new Vector3f(eye.at()).add(0.0f, 0.02f, 0.0f), k);
+        if (gone > 0 && at.distance(eye.at()) < 1.5f * r * (1 + 0.9f * fall)) {
+            DropAir.fill(0, 1);
+            return;
+        }
         // it holds on to him by a thread, that then goes back into it
         float tail = 0.55f * grown + 0.9f * up(s, LETS_GO - 0.6f, LETS_GO + 0.12f) - 1.25f * swing(gone - 0.12f, 5.0f, 2.6f);
         var look = new DropStage.Look();
@@ -403,7 +413,7 @@ public final class DropScene {
         look.gold = 1;
         // from up on the left as we see it: a light in the middle of it would make an eye of it
         Vector3f way = new Vector3f(eye.to()).sub(eye.at()).normalize(), right = new Vector3f(way).cross(eye.up()).normalize(), sun = new Vector3f(right).mul(-0.8f).add(new Vector3f(right).cross(way).mul(1.0f)).sub(way.mul(0.25f));
-        DropStage.figures(eye, sun, look, (ps, buffers) -> new DropAir.Drop(at, r * (1 + 0.45f * fall), new Vector3f(from).add(0, 0.05f, 0), Math.max(-0.15f, tail), s).draw(eye.at(), sun.normalize(new Vector3f())));
+        DropStage.figures(eye, sun, look, (ps, buffers) -> new DropAir.Drop(at, r * (1 + 0.9f * fall), new Vector3f(from).add(0, 0.05f, 0), Math.max(-0.15f, tail), s).draw(eye.at(), sun.normalize(new Vector3f())));
     }
 
     /** How far he has gone into his hat, so many seconds after he let go. */
@@ -424,9 +434,9 @@ public final class DropScene {
      */
     private static void over(float s, PoseStack ps) {
         float u = Math.max(0, s - LETS_GO), bends = swing(s - BENDS, 1.35f, 1.25f), far = 3.4f * (1 - (float) Math.exp(-1.5f * u)) * up(u, 0, 0.5f) + 1.1f * u * u;
-        ps.translate(Mth.lerp(bends, 0.35f, -0.10f) + 0.30f * u, Mth.lerp(bends, 1.75f, 1.36f) + 0.05f * Mth.sin(s * 0.9f + 1) + far, Mth.lerp(bends, -0.10f, -0.16f) + 0.42f * u);
-        ps.mulPose(Axis.YP.rotationDegrees(Mth.lerp(bends, -90, -60) + 4 * Mth.sin(s * 0.45f) + 40 * u * u / (u + 0.8f)));
-        ps.mulPose(Axis.ZP.rotationDegrees(-Mth.lerp(bends, 176, 110) + 3 * Mth.sin(s * 0.6f) + 95 * u * u / (u + 0.7f)));
+        ps.translate(Mth.lerp(bends, 0.10f, -0.12f) + 0.30f * u, Mth.lerp(bends, 2.35f, 1.62f) + 0.05f * Mth.sin(s * 0.9f + 1) + far, Mth.lerp(bends, -0.30f, 0.02f) + 0.20f * u);
+        ps.mulPose(Axis.YP.rotationDegrees(Mth.lerp(bends, 62, 78) + 4 * Mth.sin(s * 0.45f) + 40 * u * u / (u + 0.8f)));
+        ps.mulPose(Axis.ZP.rotationDegrees(-Mth.lerp(bends, 180, 154) + 3 * Mth.sin(s * 0.6f) + 95 * u * u / (u + 0.7f)));
         ps.mulPose(Axis.YP.rotationDegrees(90));
         ps.translate(0, -1.36, 0);
     }
@@ -459,7 +469,7 @@ public final class DropScene {
         if (s < GOLD) {
             // long slow steps on nothing that die away; then the arm comes up, a little too far, and settles
             float step = (s - COMES) * 2.3f, walk = 1 - up(s, REACH - 1.2f, REACH + 0.2f), a = Mth.sin(step) * walk, r = swing(s - REACH + 0.2f, 2.3f, 2.1f);
-            return new Lean(0.10f + 0.10f * walk + 0.10f * r, 0.12f + 0.03f * breath, 0, 0.05f * breath, new float[]{Mth.lerp(r, 0.35f - 0.25f * a, -1.42f + 0.04f * breath), 0, Mth.lerp(r, 0.38f + 0.05f * later, 0.10f)},
+            return new Lean(0.10f + 0.10f * walk + 0.10f * r, 0.12f + 0.03f * breath, 0, 0.05f * breath, new float[]{Mth.lerp(r, 0.35f - 0.25f * a, -1.34f + 0.04f * breath), 0.85f * r, Mth.lerp(r, 0.38f + 0.05f * later, 0.10f)},
                     new float[]{0.35f + 0.25f * a + 0.25f * r, 0, -0.42f - 0.05f * later - 0.20f * r}, 0.46f * a + 0.05f * later, -0.46f * a - 0.10f - 0.05f * later, part, 0.45f + 0.25f * r + 0.04f * later);
         }
         // arms open late and one after the other; when he lets go they are thrown up, his knees come up, and it all goes in
@@ -481,7 +491,7 @@ public final class DropScene {
         if (l == null || l.part == 2) return;
         PoseStack.Pose now = ps.last();
         now.pose().transformPosition(new Matrix4f().translation(m.rightArm.x / 16, m.rightArm.y / 16, m.rightArm.z / 16).rotateZYX(m.rightArm.zRot, m.rightArm.yRot, m.rightArm.xRot).transformPosition(hand.set(-1 / 16f, 10 / 16f, 0)));
-        now.pose().transformPosition(new Matrix4f().translation(m.head.x / 16, m.head.y / 16, m.head.z / 16).rotateZYX(m.head.zRot, m.head.yRot, m.head.xRot).transformPosition(mask.set(0, -0.6f / 16, -5.2f / 16)));
+        now.pose().transformPosition(new Matrix4f().translation(m.head.x / 16, m.head.y / 16, m.head.z / 16).rotateZYX(m.head.zRot, m.head.yRot, m.head.xRot).transformPosition(mask.set(0, 2.6f / 16, -5.6f / 16)));
         if (l.wings <= 0.02f) return;
         float s = s(), b = m.body.xRot;
         VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(PLAIN));
