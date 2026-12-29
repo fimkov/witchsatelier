@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client;
 
+import com.fimkov.witchsatelier.mixin.client.GameRendererBlurAccess;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.registry.ModItems;
@@ -92,9 +93,6 @@ public final class DrawSurface {
         vignette(g, w / 2f, h / 2f, w * 0.7f, h * 0.8f, 0x00000000, Math.round(0x9A * shown) << 24 | 0x0A0604);
     }
 
-    private static java.lang.reflect.Field blurField;
-    private static boolean blurLooked;
-
     /**
      * The world behind softened by {@code amount} of the player's menu blur, so it blurs in as the screen comes up rather
      * than all at once: the game's own blur pass, its radius scaled.
@@ -103,21 +101,8 @@ public final class DrawSurface {
         Minecraft mc = Minecraft.getInstance();
         float radius = mc.options.getMenuBackgroundBlurriness() * amount;
         if (radius < 1) return;
-        if (!blurLooked) {
-            blurLooked = true;
-            try {
-                blurField = net.minecraft.client.renderer.GameRenderer.class.getDeclaredField("blurEffect");
-                blurField.setAccessible(true);
-            } catch (Exception e) {
-                blurField = null;
-            }
-        }
         RenderSystem.disableDepthTest();
-        net.minecraft.client.renderer.PostChain chain = null;
-        try {
-            if (blurField != null) chain = (net.minecraft.client.renderer.PostChain) blurField.get(mc.gameRenderer);
-        } catch (Exception ignored) {
-        }
+        net.minecraft.client.renderer.PostChain chain = ((GameRendererBlurAccess) mc.gameRenderer).witchsatelier$blurEffect();
         if (chain != null) {
             chain.setUniform("Radius", radius);
             chain.process(partialTick);

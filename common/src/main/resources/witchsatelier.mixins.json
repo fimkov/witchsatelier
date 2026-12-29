@@ -19,7 +19,8 @@
     "GameTestServerMixin",
     "LabyrinthWeatherMixin",
     "LabyrinthWakeMixin",
-    "PlayerAloftMixin"
+    "PlayerAloftMixin",
+    "TemplatePoolAccess"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -51,6 +52,11 @@
     "client.UnbrokenMusicMixin",
     "client.AttackStrengthAccess",
     "client.LastHeldAccess",
-    "client.BlockEntityFallMixin"
+    "client.BlockEntityFallMixin",
+    "client.BookViewAccess",
+    "client.BookEditAccess",
+    "client.GameRendererBlurAccess",
+    "client.CameraEyeAccess",
+    "client.LevelRendererGraphAccess"
   ]
 }

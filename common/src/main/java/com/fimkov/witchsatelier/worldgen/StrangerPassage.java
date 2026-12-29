@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.worldgen;
 
+import com.fimkov.witchsatelier.mixin.TemplatePoolAccess;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.platform.event.ServerAboutToStartEvent;
 import com.mojang.datafixers.util.Pair;
@@ -28,7 +29,6 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.Vec3;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -79,26 +79,17 @@ public final class StrangerPassage {
                     ResourceLocation.withDefaultNamespace(mossy ? "mossify_10_percent" : "empty"))).orElse(null);
             if (list == null) continue;
             StructurePoolElement element = StructurePoolElement.single(template(type).toString(), list).apply(StructureTemplatePool.Projection.RIGID);
-            try {
-                List<StructurePoolElement> templates = field(pool, "templates");
-                for (int i = 0; i < WEIGHT; i++) templates.add(element);
-                List<Pair<StructurePoolElement, Integer>> raw = field(pool, "rawTemplates");
-                List<Pair<StructurePoolElement, Integer>> grown = new ArrayList<>(raw);
-                grown.add(Pair.of(element, WEIGHT));
-                setField(pool, "rawTemplates", grown);
-            } catch (ReflectiveOperationException e) {
-                WitchsAtelier.LOGGER.warn("Could not add the Stranger's passage to {}", pool(type), e);
-            }
+            TemplatePoolAccess in = (TemplatePoolAccess) pool;
+            for (int i = 0; i < WEIGHT; i++) in.witchsatelier$templates().add(element);
+            List<Pair<StructurePoolElement, Integer>> grown = new ArrayList<>(in.witchsatelier$rawTemplates());
+            grown.add(Pair.of(element, WEIGHT));
+            in.witchsatelier$rawTemplates(grown);
         }
     }
 
     /** Whether the pool can hand out this type's passage. */
     public static boolean holds(StructureTemplatePool pool, String type) {
-        try {
-            List<StructurePoolElement> templates = field(pool, "templates");
-            for (StructurePoolElement e : templates) if (isPassage(e, type)) return true;
-        } catch (ReflectiveOperationException ignored) {
-        }
+        for (StructurePoolElement e : ((TemplatePoolAccess) pool).witchsatelier$templates()) if (isPassage(e, type)) return true;
         return false;
     }
 
@@ -109,19 +100,6 @@ public final class StrangerPassage {
     private static boolean isPassage(StructurePoolElement e) {
         return e instanceof SinglePoolElement && e.toString().contains(WitchsAtelier.MODID + ":village/")
                 && e.toString().contains("/stranger_passage");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> T field(StructureTemplatePool pool, String name) throws ReflectiveOperationException {
-        Field f = StructureTemplatePool.class.getDeclaredField(name);
-        f.setAccessible(true);
-        return (T) f.get(pool);
-    }
-
-    private static void setField(StructureTemplatePool pool, String name, Object value) throws ReflectiveOperationException {
-        Field f = StructureTemplatePool.class.getDeclaredField(name);
-        f.setAccessible(true);
-        f.set(pool, value);
     }
 
     // --------------------------------------------------------------------------------------------- the seat

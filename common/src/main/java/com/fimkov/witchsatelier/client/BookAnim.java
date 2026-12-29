@@ -1,5 +1,7 @@
 package com.fimkov.witchsatelier.client;
 
+import com.fimkov.witchsatelier.mixin.client.BookViewAccess;
+import com.fimkov.witchsatelier.mixin.client.BookEditAccess;
 import com.fimkov.witchsatelier.glyph.page.DrawingPoses;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.item.InkPenItem;
@@ -32,7 +34,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.WritableBookItem;
 import net.minecraft.world.item.WrittenBookItem;
 
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -298,19 +299,8 @@ public final class BookAnim {
         return null;
     }
 
-    private static Field viewPage, editPage;
-
     private static int vanillaPage(Screen s) {
-        try {
-            if (s instanceof BookViewScreen) {
-                if (viewPage == null) { viewPage = BookViewScreen.class.getDeclaredField("currentPage"); viewPage.setAccessible(true); }
-                return viewPage.getInt(s);
-            }
-            if (editPage == null) { editPage = BookEditScreen.class.getDeclaredField("currentPage"); editPage.setAccessible(true); }
-            return editPage.getInt(s);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return -1;
-        }
+        return s instanceof BookViewAccess v ? v.witchsatelier$currentPage() : s instanceof BookEditAccess e ? e.witchsatelier$currentPage() : -1;
     }
 
     private static void vanillaTurns(Screen s, Anim a) {

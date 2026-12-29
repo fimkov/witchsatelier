@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.client.portal;
 
+import com.fimkov.witchsatelier.mixin.client.CameraEyeAccess;
 import com.fimkov.witchsatelier.windowway.PortalFrame;
 import net.minecraft.client.Camera;
 import net.minecraft.world.phys.Vec3;
@@ -18,25 +19,10 @@ final class PortalCamera extends Camera {
         setPosition(pos);
     }
 
-    private static final java.lang.reflect.Field EYE = field("eyeHeight"), EYE_OLD = field("eyeHeightOld");
-
-    private static java.lang.reflect.Field field(String name) {
-        try {
-            java.lang.reflect.Field f = Camera.class.getDeclaredField(name);
-            f.setAccessible(true);
-            return f;
-        } catch (NoSuchFieldException e) {
-            throw new IllegalStateException("Camera." + name, e);
-        }
-    }
-
     static void copyEyeHeight(Camera from, Camera to) {
-        try {
-            EYE.setFloat(to, EYE.getFloat(from));
-            EYE_OLD.setFloat(to, EYE_OLD.getFloat(from));
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(e);
-        }
+        CameraEyeAccess a = (CameraEyeAccess) from, b = (CameraEyeAccess) to;
+        b.witchsatelier$eyeHeight(a.witchsatelier$eyeHeight());
+        b.witchsatelier$eyeHeightOld(a.witchsatelier$eyeHeightOld());
     }
 
     private static Vec3 toVec(Vector3f v) {
