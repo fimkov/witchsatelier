@@ -13,13 +13,15 @@ import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.ItemStack;
 
 public class AwakeningJeiCategory implements IRecipeCategory<Awakening.Entry> {
     public static final RecipeType<Awakening.Entry> TYPE = RecipeType.create(WitchsAtelier.MODID, "awakening", Awakening.Entry.class);
-    private static final int GLYPH = 54, GX = 46;
+    private static final int GLYPH = 54, GX = 46, TIP_WIDTH = 200;
 
     private final IDrawable icon, arrow;
 
@@ -71,6 +73,9 @@ public class AwakeningJeiCategory implements IRecipeCategory<Awakening.Entry> {
 
     @Override
     public void getTooltip(ITooltipBuilder tip, Awakening.Entry e, IRecipeSlotsView slots, double mx, double my) {
-        if (mx >= GX && mx < GX + GLYPH && my >= 2 && my < 2 + GLYPH) tip.add(Component.translatable("jei.witchsatelier.awakening.how"));
+        if (mx >= GX && mx < GX + GLYPH && my >= 2 && my < 2 + GLYPH) {
+            // JEI on Fabric does not break a long line by itself
+            tip.addAll(Minecraft.getInstance().font.getSplitter().splitLines(Component.translatable("jei.witchsatelier.awakening.how"), TIP_WIDTH, Style.EMPTY));
+        }
     }
 }
