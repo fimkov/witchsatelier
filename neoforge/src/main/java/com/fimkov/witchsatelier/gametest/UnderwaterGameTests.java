@@ -73,6 +73,8 @@ public final class UnderwaterGameTests {
         Pt c = plane.toUV(Vec3.atCenterOf(abs).add(0, 0.5, 0));
         double[] line = new double[22];
         for (int i = 0; i < 11; i++) { line[i * 2] = c.x() - 0.3 + i * 0.06; line[i * 2 + 1] = c.y(); }
+        // what an earlier test left lying at this place is not what is asked about
+        GlyphService.eraseArea(h.getLevel(), Vec3.atCenterOf(abs), 3);
         flood(h, true);
         // the face above the water line is dry, but the hand comes from under it
         GlyphService.handleDraw(player, plane, line);

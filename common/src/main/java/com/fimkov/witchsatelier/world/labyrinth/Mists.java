@@ -53,6 +53,8 @@ public final class Mists {
         private int deep, waited, idle, lost;
         private boolean follows, spent, soon;
         private LabyrinthLives.Place place;
+        /** Where the first of them came in when the place was chosen, null for nobody yet. */
+        private BlockPos beside;
 
         private Mist(ServerPlayer p) {
             who = p.getUUID();
@@ -112,7 +114,7 @@ public final class Mists {
                 told = thick;
                 tell(p, thick);
             }
-            if (deep >= DEEP && lost == 0 && pace() > WALKS && place != null) {
+            if (deep >= DEEP && lost == 0 && pace() > WALKS && place != null && ready.holds(place)) {
                 double above = above(p);
                 if (above >= 0 && LabyrinthLives.of(p.server).enter(p, ready, place, above, way)) return false;
             }
@@ -125,9 +127,12 @@ public final class Mists {
             Vec3 on = way.normalize();
             // so far that she sees what comes before she is there; but one that is always changed for a better one is never loaded
             double need = Math.max(14, Mth.clamp(pace() * 100, 20, 40) - waited * 0.1);
-            if (place == null || ready.free(place.at(), on, 48) < need && p.tickCount % 5 == 0) {
+            // chosen before anybody was in, it may be at the other end of the city from the one who is there by now
+            boolean alone = ready.beside() != beside;
+            if (place == null || alone || ready.free(place.at(), on, 48) < need && p.tickCount % 5 == 0) {
                 LabyrinthLives.Place other = ready.place(on, p, need);
                 if (other != null) place = other;
+                beside = ready.beside();
             }
             if (place == null || !ready.holds(place) || ready.free(place.at(), on, 48) < Math.min(need, place.free() - 1)) return false;
             // no street of that city is long enough for somebody so fast: she may turn, or slow down, before it has to do

@@ -375,6 +375,9 @@ public final class LabyrinthLives extends SavedData {
             return best;
         }
 
+        /** Where the first of them came in, null for nobody yet. */
+        BlockPos beside() { return first; }
+
         private Place likely;
 
         /** Long before she runs: a street for the way she will most likely go is built meanwhile, and one near it will be chosen then. */
