@@ -21,7 +21,7 @@ public final class LabyrinthPlan {
     /** An arch through the outer wall: the middle of its sill in the wall's face, the way it opens, and the number of the gate opposite, which is just like it. */
     public record Gate(int x, int y, int z, int side, int wide, int high, int pair) {}
 
-    /** The clean wall the spell is drawn on: its middle block, the way it faces, and its size. */
+    /** The clean stone the spell is drawn on, round the side of its pillar (see {@link LabyrinthSeal}): the foremost block in its middle, the way it faces, and its size. */
     public record Face(int x, int y, int z, int side, int wide, int high) {}
 
     /** A shaft of pale light: where it comes down, the crack it comes from, how broad it is at both, and how strong. */
@@ -88,7 +88,7 @@ public final class LabyrinthPlan {
     }
 
     /** Everything about a city but its blocks. */
-    record Places(List<Spot> arrivals, List<Spot> respawns, List<Gate> gates, Face face, List<Integer> tower, List<Integer> court, Spot bed, List<Spot> rounds, List<Food> food,
+    record Places(List<Spot> arrivals, List<Spot> respawns, List<Gate> gates, Face face, List<Spot> climb, List<Integer> court, Spot bed, List<Spot> rounds, List<Food> food,
                   List<Held> held, List<Laid> laid, List<Shaft> shafts, List<Spot> homes, Spot stairsFoot, Spot stairsTop, List<List<Spot>> streets, String quarters, int houses, List<Box> boxes, List<Post> posts) {}
 
     final Part[][] parts;
@@ -98,11 +98,13 @@ public final class LabyrinthPlan {
     public final List<Spot> arrivals, respawns;
     public final List<Gate> gates;
     public final Face face;
-    /** The spell's tower and the dragon's court, as x0, z0, x1, z1. */
-    public final int[] tower, court;
+    /** Up the middle of the stair round the spell's pillar, from the first step to where it breaks off beyond the drawing. */
+    public final List<Spot> climb;
+    /** The dragon's court, as x0, z0, x1, z1. */
+    public final int[] court;
     /** The middle of the court, where the dragon sleeps. */
     public final Spot bed;
-    /** Where the dragon passes on its rounds: all along the wide streets, never far from one to the next, and before the spell's tower. */
+    /** Where the dragon passes on its rounds: all along the wide streets, never far from one to the next, and before the spell's pillar. */
     public final List<Spot> rounds;
     public final List<Food> food;
     public final List<Held> held;
@@ -130,7 +132,7 @@ public final class LabyrinthPlan {
         respawns = p.respawns;
         gates = p.gates;
         face = p.face;
-        tower = p.tower.stream().mapToInt(i -> i).toArray();
+        climb = p.climb;
         court = p.court.stream().mapToInt(i -> i).toArray();
         bed = p.bed;
         rounds = p.rounds;
@@ -159,8 +161,7 @@ public final class LabyrinthPlan {
         List<List<Spot>> ways = new ArrayList<>();
         for (int[][] road : city.map.roads) ways.add(Arrays.stream(road).map(p -> new Spot(p[0], city.map.top[CityMap.at(p[0], p[1])], p[1])).toList());
         int[] court = city.court;
-        House t = city.spellTower;
-        return new LabyrinthPlan(seed, parts, walk, new Places(List.copyOf(larder.arrivals), List.copyOf(larder.respawns), List.copyOf(city.gates), city.face, List.of(t.x0, t.z0, t.x1, t.z1),
+        return new LabyrinthPlan(seed, parts, walk, new Places(List.copyOf(larder.arrivals), List.copyOf(larder.respawns), List.copyOf(city.gates), city.seal.face(), List.copyOf(city.seal.climb),
                 List.of(court[0], court[1], court[2], court[3]), new Spot((court[0] + court[2]) / 2, Quarter.COURT.height(), (court[1] + court[3]) / 2), rounds(city), List.copyOf(larder.food),
                 List.copyOf(larder.held), List.copyOf(larder.laid), List.copyOf(city.shafts), List.copyOf(larder.homes), new Spot(city.flights.x(17, 2), city.stairsLow, city.flights.z(17, 2)),
                 new Spot(city.flights.x(17, 33), city.stairsLow + 12, city.flights.z(17, 33)), List.copyOf(ways), Arrays.toString(city.map.seat), city.houses.size(),
@@ -169,7 +170,8 @@ public final class LabyrinthPlan {
 
     private static List<Spot> rounds(City city) {
         List<Spot> out = new ArrayList<>();
-        out.add(new Spot(city.spellFrame.x(8, -5), city.map.top[CityMap.at(city.spellFrame.x(8, -1), city.spellFrame.z(8, -1))], city.spellFrame.z(8, -5)));
+        SealPillar p = city.seal;
+        out.add(new Spot(p.x + CityBlocks.DX[p.side] * SealPillar.HALF, p.base, p.z + CityBlocks.DZ[p.side] * SealPillar.HALF));
         for (int[][] road : city.map.roads) for (int i = 0; i + 1 < road.length; i++) {
             int dx = road[i + 1][0] - road[i][0], dz = road[i + 1][1] - road[i][1], n = Math.max(1, Math.round((Math.abs(dx) + Math.abs(dz)) / 18f));
             for (int k = 0; k <= n; k++) {
@@ -196,19 +198,18 @@ public final class LabyrinthPlan {
 
     /** What is wrong with the city, or null: nothing that people or later work rely on may be left to luck. */
     public String flaw() {
+        return flaw(stone());
+    }
+
+    private CityStone stone() {
         CityStone s = new CityStone();
         for (int x = 0; x < SIZE; x++) for (int z = 0; z < SIZE; z++) for (int y = BOTTOM; y < TOP; y++) s.set(x, y, z, at(x, y, z));
-        return flaw(s);
+        return s;
     }
 
     private String flaw(CityStone s) {
-        boolean alongZ = face.side < 2;
-        for (int u = -face.wide / 2; u <= face.wide / 2; u++) for (int v = -face.high / 2; v <= face.high / 2; v++) {
-            int x = face.x + (alongZ ? 0 : u), z = face.z + (alongZ ? u : 0), y = face.y + v;
-            if (s.get(x, y, z) != CityBlocks.SPELL_FACE) return "the spell's face has a hole at " + x + " " + y + " " + z;
-            for (int k = 1; k <= 3; k++) if (!s.air(x + CityBlocks.DX[face.side] * k, y, z + CityBlocks.DZ[face.side] * k)) return "something stands before the spell's face";
-        }
-        if (!walked(new Spot(face.x + CityBlocks.DX[face.side], face.y - face.high / 2, face.z + CityBlocks.DZ[face.side]))) return "nobody gets to the spell";
+        String seal = SealPillar.flaw(s, this);
+        if (seal != null) return seal;
         for (Gate g : gates) if (!walked(new Spot(g.x - CityBlocks.DX[g.side] * 5, g.y, g.z - CityBlocks.DZ[g.side] * 5))) return "nobody gets to a gate";
         for (List<Spot> road : streets) for (int i = 0; i + 1 < road.size(); i++) {
             Spot a = road.get(i), b = road.get(i + 1);
@@ -259,6 +260,12 @@ public final class LabyrinthPlan {
     /** Whether one walks there from the court and back again, without breaking or placing a block. */
     public boolean walked(Spot at) {
         return walk.get(CityStone.at(at.x(), at.y(), at.z()));
+    }
+
+    /** Blocks on foot to that place from each of these, by the shortest way there is, the gates' too. */
+    public double[] onFoot(Spot to, List<Spot> from) {
+        short[] far = stone().far(walk, to, gates);
+        return from.stream().mapToDouble(s -> far[CityStone.at(s.x, s.y, s.z)] / 5.0).toArray();
     }
 
     /** How many places can be walked to in all. */

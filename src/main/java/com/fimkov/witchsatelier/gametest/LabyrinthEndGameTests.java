@@ -233,7 +233,7 @@ public final class LabyrinthEndGameTests {
                 boolean all = true;
                 for (ServerPlayer p : v.people) if (!inside(p)) { v.walk(p); all = false; break; }
                 if (!all) h.fail("not all are in yet");
-            }).thenWaitUntil(() -> { if (!v.life().lit() || v.life().dragon() == null || lab(h).getEntity(v.life().dragon()) == null) h.fail("not all there yet"); });
+            }).thenWaitUntil(() -> { if (!v.life().drawn() || v.life().dragon() == null || lab(h).getEntity(v.life().dragon()) == null) h.fail("not all there yet"); });
         }
 
         GameTestSequence broken() {

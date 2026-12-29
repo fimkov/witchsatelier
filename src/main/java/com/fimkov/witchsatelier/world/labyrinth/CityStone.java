@@ -112,4 +112,49 @@ final class CityStone {
         }
         return seen;
     }
+
+    /**
+     * How far it is from everywhere in {@code walk} to that place, in fifths of a block, by the shortest way on foot and through the
+     * gates; what is farther than {@link Short#MAX_VALUE} or cannot be reached is that far.
+     */
+    short[] far(BitSet walk, LabyrinthPlan.Spot to, java.util.List<LabyrinthPlan.Gate> gates) {
+        short[] far = new short[all.length];
+        java.util.Arrays.fill(far, Short.MAX_VALUE);
+        java.util.Map<Integer, Integer> through = new java.util.HashMap<>();
+        for (LabyrinthPlan.Gate g : gates) for (int a = -(g.wide() / 2); a <= g.wide() / 2; a++) through.put(sill(g, a), sill(gates.get(g.pair()), a));
+        // as many rings of places as the longest step is long, each no farther than the next
+        java.util.ArrayDeque<Integer>[] next = rings(13);
+        int start = at(to.x(), to.y(), to.z());
+        far[start] = 0;
+        next[0].add(start);
+        for (int now = 0, left = 1; left > 0 && now < Short.MAX_VALUE - 13; now++) for (Integer p; (p = next[now % 13].poll()) != null; left--) {
+            if (far[p] != now) continue;
+            int y = p % H + Y0, z = p / H % N, x = p / H / N;
+            Integer gate = through.get(p);
+            if (gate != null && walk.get(gate) && far[gate] > now + 5) { far[gate] = (short) (now + 5); next[(now + 5) % 13].add(gate); left++; }
+            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int k = -1; k <= 3; k++) {
+                boolean across = a != 0 && b != 0;
+                int tx = x + a, ty = y + k, tz = z + b;
+                if (across && k != 0 || !within(tx, ty, tz) || !within(tx, ty - 1, tz)) continue;
+                int t = at(tx, ty, tz), cost = now + (across ? 7 : a == 0 && b == 0 ? 12 : 5);
+                if (far[t] <= cost || !walk.get(t) || !moves(tx, ty, tz, x, y, z)) continue;
+                if (across && !(air(tx, y, z) && air(x, y, tz) && air(tx, y + 1, z) && air(x, y + 1, tz))) continue;
+                far[t] = (short) cost;
+                next[cost % 13].add(t);
+                left++;
+            }
+        }
+        return far;
+    }
+
+    private static int sill(LabyrinthPlan.Gate g, int a) {
+        return at(g.x() + CityBlocks.DX[g.side()] + (g.side() < 2 ? 0 : a), g.y(), g.z() + CityBlocks.DZ[g.side()] + (g.side() < 2 ? a : 0));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.ArrayDeque<Integer>[] rings(int n) {
+        java.util.ArrayDeque<Integer>[] out = new java.util.ArrayDeque[n];
+        for (int i = 0; i < n; i++) out[i] = new java.util.ArrayDeque<>();
+        return out;
+    }
 }

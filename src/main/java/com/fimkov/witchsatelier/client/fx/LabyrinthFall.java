@@ -143,6 +143,11 @@ public final class LabyrinthFall {
         return now != null && city != null && city.ready;
     }
 
+    /** Whether the spell is undone: what is left of its ink comes off the wall in {@link FallSky#tear}. */
+    public static boolean undone() {
+        return now != null;
+    }
+
     static LabyrinthPayloads.Fall told() {
         return now;
     }
@@ -225,7 +230,7 @@ public final class LabyrinthFall {
         if (age >= LabyrinthEnd.DROP - 120 && age < LabyrinthEnd.DROP && p.getUUID().equals(now.chosen())) DropScene.prepare(p, now.boxes(), now.posts(), LabyrinthEnd.DROP - age);
         if (age >= LabyrinthEnd.DROP && age < LabyrinthEnd.MEETS && !DropScene.running() && p.getUUID().equals(now.chosen())) DropScene.play(p, now.boxes(), now.posts());
         DropScene.tick(age / 20f);
-        // one long nod as the wave goes by, and one when the tower strikes
+        // one long nod as the wave goes by, and one when the pillar strikes
         float comes = comes(p);
         float push = past(was, comes) ? 1.5f : past(was, FallMotion.FALL + 3.2f) ? 0.7f : 0;
         dipSpeed += (aloft ? push * 0.3f : push) - dip * 0.05f - dipSpeed * 0.24f;
@@ -432,6 +437,7 @@ public final class LabyrinthFall {
     /** What is seen through: the last of the spell, the sea of cloud, the dust. */
     private static void air(RenderLevelStageEvent e, float t) {
         FallSky.tear(e, now, t);
+        FallSky.hole(e, now, t);
         if (!hides()) return;
         FallSky.sea(e, t, Vec3.atLowerCornerOf(now.corner()).add(LabyrinthPlan.SIZE / 2.0, 0, LabyrinthPlan.SIZE / 2.0));
         if (dust != null) dust.draw(e, t);
@@ -447,7 +453,19 @@ public final class LabyrinthFall {
         if (PackDraws.on() && hides()) return;
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY && hides()) FallSky.dome(e, t, eyeHigh(e.getCamera()));
         if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && hides()) bed(e);
-        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) air(e, t);
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+            // at this stage the game's own matrix holds the view already, and what is drawn here brings it along
+            var mv = RenderSystem.getModelViewStack();
+            mv.pushMatrix();
+            mv.identity();
+            RenderSystem.applyModelViewMatrix();
+            try {
+                air(e, t);
+            } finally {
+                mv.popMatrix();
+                RenderSystem.applyModelViewMatrix();
+            }
+        }
     }
 
     private static float eyeHigh(Camera c) {

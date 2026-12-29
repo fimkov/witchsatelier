@@ -6,6 +6,7 @@ import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.world.labyrinth.CityBlocks;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan.Spot;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthSeal;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell;
 import net.minecraft.client.Minecraft;
@@ -42,7 +43,7 @@ final class LabyrinthShots {
         for (int c = 0; c < 4; c++) {
             int cell = c;
             // from a high roof over the city
-            still(out, cell, "over", p -> new View(new Vec3(p.tower[0] + 8, p.face.y() + 23, p.tower[1] + 7), new Vec3(144, 44, 144)));
+            still(out, cell, "over", p -> new View(at(p.climb.get(p.climb.size() - 1)).add(0, 3, 0), new Vec3(144, 44, 144)));
             still(out, cell, "corner", p -> new View(new Vec3(34, 104, 34), new Vec3(150, 46, 150)));
             still(out, cell, "high", p -> new View(new Vec3(250, 118, 40), new Vec3(130, 44, 150)));
             still(out, cell, "court", p -> new View(at(p.bed).add(-17, 2.6, -17), at(p.bed).add(8, 7, 8)));
@@ -75,7 +76,16 @@ final class LabyrinthShots {
         return out;
     }
 
-    private static Vec3 at(Spot s) {
+    /** One block of the stone its outer line runs over goes: the spell is undone. */
+    static void undo(ServerLevel lab, Cell cell) {
+        LabyrinthPlan plan = Labyrinths.plan(lab, cell);
+        int[] b = LabyrinthSeal.pieces(plan.face.side()).get(0).block(0, plan.face);
+        var at = cell.corner().offset(b[0], b[1], b[2]);
+        lab.destroyBlock(at, false);
+        com.fimkov.witchsatelier.glyph.GlyphService.onBlocksRemoved(lab, List.of(at));
+    }
+
+    static Vec3 at(Spot s) {
         return new Vec3(s.x() + 0.5, s.y(), s.z() + 0.5);
     }
 
@@ -176,7 +186,7 @@ final class LabyrinthShots {
         return best == null ? new View(new Vec3(144, 90, 144), to) : best;
     }
 
-    private static boolean sees(LabyrinthPlan p, Vec3 eye, Vec3 to, double short_) {
+    static boolean sees(LabyrinthPlan p, Vec3 eye, Vec3 to, double short_) {
         double d = eye.distanceTo(to);
         for (double q = 0; q < d - short_; q += 0.3) {
             Vec3 v = eye.lerp(to, q / d);
@@ -250,7 +260,7 @@ final class LabyrinthShots {
     }
 
     /** The camera's player is put there; the shot itself would put her back into the overworld, so this comes a tick later. */
-    private static void place(ServerLevel l, ServerLevel lab, Vec3 eye, Vec3 to) {
+    static void place(ServerLevel l, ServerLevel lab, Vec3 eye, Vec3 to) {
         Vec3 d = to.subtract(eye);
         float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitch = (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
         Minecraft mc = Minecraft.getInstance();
@@ -266,7 +276,7 @@ final class LabyrinthShots {
         VisualCheck.later(l, 60, go);
     }
 
-    private static void clear(ServerLevel lab) {
+    static void clear(ServerLevel lab) {
         List<net.minecraft.world.entity.Entity> gone = new ArrayList<>();
         for (var e : lab.getAllEntities()) if (e instanceof LabyrinthDragonEntity || e instanceof net.minecraft.world.entity.npc.Villager) gone.add(e);
         gone.forEach(net.minecraft.world.entity.Entity::discard);
@@ -454,7 +464,7 @@ final class LabyrinthShots {
 
     // ------------------------------------------------------------------------------------------------ the flight
 
-    /** Along the roofs from the highest tower, down into a street and through it, out over the court and up to the spell's tower. */
+    /** Along the roofs from the highest tower, down into a street and through it, out over the court and up to the spell's pillar. */
     private static void flight(ServerLevel l, int cell) {
         ServerLevel lab = l.getServer().getLevel(LabyrinthDragonEntity.LABYRINTH);
         Cell c = new Cell(cell, 0);

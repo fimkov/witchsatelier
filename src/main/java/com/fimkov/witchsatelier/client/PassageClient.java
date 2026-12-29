@@ -50,7 +50,7 @@ import java.util.function.ToDoubleFunction;
 public final class PassageClient {
     private PassageClient() {}
 
-    /** The colour his spell on the tower burns in, so that the two are seen to be one. */
+    /** The colour in which the lines of his great spell blaze up when it is undone (FallSky.tear), so that the two are seen to be one. */
     private static final int LIGHT = 0xC4B8FF, HOT = 0xFBF8FF;
     private static final int N = 56;
     private static final double MID = 1.42, RADIUS = 1.22;

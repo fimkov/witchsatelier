@@ -10,6 +10,7 @@ import com.fimkov.witchsatelier.world.labyrinth.CityBlocks;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthGenerator;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan.Spot;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthSeal;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths.Cell;
 import net.minecraft.core.BlockPos;
@@ -90,8 +91,8 @@ public final class LabyrinthGameTests {
         places.addAll(p.respawns);
         p.food.forEach(f -> places.add(f.at()));
         places.add(p.bed);
-        // before the spell, on the ledge under it, and in every gate
-        places.add(new Spot(p.face.x() + DX[p.face.side()], p.face.y() - p.face.high() / 2, p.face.z() + DZ[p.face.side()]));
+        // up the whole stair to the spell and past it, and in every gate
+        places.addAll(p.climb);
         for (var g : p.gates) places.add(new Spot(g.x() - DX[g.side()] * 5, g.y(), g.z() - DZ[g.side()] * 5));
         for (Spot s : places) if (!p.walked(s)) h.fail(at + "nobody can walk to " + s);
         for (Spot s : p.arrivals) {
@@ -110,16 +111,27 @@ public final class LabyrinthGameTests {
         for (int x = 0; x < LabyrinthPlan.SIZE; x++) for (int z = 0; z < LabyrinthPlan.SIZE; z++) for (int y = LabyrinthPlan.BOTTOM + 1; y < LabyrinthPlan.TOP; y++)
             if (LabyrinthGenerator.state(p.at(x, y, z)).getBlock() instanceof net.minecraft.world.level.block.Fallable && CityBlocks.kind(p.at(x, y - 1, z)) != CityBlocks.Kind.SOLID)
                 h.fail(at + kinds.get(p.at(x, y, z)) + " hangs over nothing at " + x + " " + y + " " + z);
-        // the face: whole, clear before it, and its stone nowhere else
-        int faced = 0;
-        for (int x = 0; x < LabyrinthPlan.SIZE; x++) for (int z = 0; z < LabyrinthPlan.SIZE; z++) for (int y = LabyrinthPlan.BOTTOM; y < LabyrinthPlan.TOP; y++) if (p.at(x, y, z) == CityBlocks.SPELL_FACE) faced++;
-        if (faced != p.face.wide() * p.face.high()) h.fail(at + "the spell's stone is found " + faced + " times");
-        for (int u = -p.face.wide() / 2; u <= p.face.wide() / 2; u++) for (int v = -p.face.high() / 2; v <= p.face.high() / 2; v++) {
-            boolean alongZ = p.face.side() < 2;
-            int x = p.face.x() + (alongZ ? 0 : u), z = p.face.z() + (alongZ ? u : 0), y = p.face.y() + v;
-            if (p.at(x, y, z) != CityBlocks.SPELL_FACE) h.fail(at + "the spell's face has a hole");
-            for (int k = 1; k <= 3; k++) if (p.at(x + DX[p.face.side()] * k, y, z + DZ[p.face.side()] * k) != CityBlocks.AIR) h.fail(at + "something stands before the spell's face");
+        // one drawing, on whole stone that is nowhere else, with nothing before it; and the stair leads by under it, a person's height below
+        java.util.Set<Spot> under = new java.util.HashSet<>();
+        for (var piece : LabyrinthSeal.pieces(p.face.side())) for (int i = 0; i < piece.p().length; i += 3) {
+            int[] b = piece.block(i, p.face);
+            if (p.at(b[0], b[1], b[2]) != CityBlocks.SPELL_FACE) h.fail(at + "the spell's stone has a hole");
+            if (p.at(b[0] + DX[piece.way()], b[1], b[2] + DZ[piece.way()]) != CityBlocks.AIR) h.fail(at + "something stands before the spell");
+            under.add(new Spot(b[0], b[1], b[2]));
         }
+        int[] middle = LabyrinthSeal.middle(p.face);
+        for (int x = 0; x < LabyrinthPlan.SIZE; x++) for (int z = 0; z < LabyrinthPlan.SIZE; z++) for (int y = LabyrinthPlan.BOTTOM; y < LabyrinthPlan.TOP; y++)
+            if (p.at(x, y, z) == CityBlocks.SPELL_FACE && (Math.hypot(x - middle[0], z - middle[2]) > LabyrinthSeal.PILLAR + 0.5 || y < middle[1] - 40)) h.fail(at + "the spell's stone is found at " + x + " " + y + " " + z);
+        if (under.size() < 80) h.fail(at + "the drawing covers only " + under.size() + " blocks");
+        Spot foot = p.climb.get(0), before = p.climb.stream().filter(s -> s.y() > p.face.y() - 12).min(java.util.Comparator.comparingDouble(s -> Math.hypot(s.x() - p.face.x() - 2 * DX[p.face.side()], s.z() - p.face.z() - 2 * DZ[p.face.side()]))).get();
+        if (before.y() - foot.y() < 45) h.fail(at + "the spell is only " + (before.y() - foot.y()) + " over its place");
+        double below = p.face.y() + 0.5 - LabyrinthSeal.RADIUS - before.y();
+        if (below < 0 || below > 2.5) h.fail(at + "the drawing begins " + below + " over the stair");
+        // two minutes even at a run from anywhere people come in, by the shortest way there is and the gates' too
+        double[] far = p.onFoot(before, p.arrivals);
+        double least = java.util.Arrays.stream(far).min().orElse(0), longest = java.util.Arrays.stream(far).max().orElse(0);
+        if (least < 680 || longest > 1100) h.fail(at + "it is " + least + " to " + longest + " blocks to the spell");
+        WitchsAtelier.LOGGER.info("[labyrinth] {}{} to {} blocks on foot to the spell, {} to {} s at a walk, {} at the least at a run", at, Math.round(least), Math.round(longest), Math.round(least / 4.317), Math.round(longest / 4.317), Math.round(least / 5.612));
         String flaw = p.flaw();
         if (flaw != null) h.fail(at + flaw);
         for (var held : p.held) if (p.at(held.x(), held.y(), held.z()) != CityBlocks.of(held.block())) h.fail(at + "something stands in the place of a " + held.block());

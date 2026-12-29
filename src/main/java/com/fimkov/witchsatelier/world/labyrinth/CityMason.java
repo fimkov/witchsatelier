@@ -79,7 +79,7 @@ final class CityMason {
     }
 
     private Masonry masonry(House h) {
-        return h == city.spellTower ? Masonry.DARK : Masonry.in(h.quarter, !h.wall.equals(h.quarter.wall));
+        return Masonry.in(h.quarter, !h.wall.equals(h.quarter.wall));
     }
 
     private Frame frame(House h, int side) {

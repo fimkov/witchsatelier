@@ -871,6 +871,7 @@ public final class VisualCheck {
         SHOTS.addAll(DragonShots.shots());
         SHOTS.addAll(DragonMindShots.shots());
         SHOTS.addAll(LabyrinthShots.shots());
+        SHOTS.addAll(SealShots.shots());
         SHOTS.addAll(WayShots.shots());
         SHOTS.addAll(EndShots.shots());
         List<String> keep = Arrays.asList(want.split(","));

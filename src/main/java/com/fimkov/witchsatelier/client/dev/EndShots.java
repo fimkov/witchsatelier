@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The end of a labyrinth, truly played: she stands in one, the ring on the tower is cut, and what follows is filmed until she is home.
+ * The end of a labyrinth, truly played: she stands in one, a line of the spell is cut, and what follows is filmed until she is home.
  * {@code film_end_collapse} with two others there, so that the drop is for one of them; {@code film_end_over} the same from a corner
  * high over the city; {@code film_end_drop} alone, with the drop, and {@code film_end_waking} finding the one it was for.
  */
@@ -103,7 +103,7 @@ final class EndShots {
         frames.clear();
     }
 
-    private static ServerPlayer join(MinecraftServer server, String name) {
+    static ServerPlayer join(MinecraftServer server, String name) {
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.nameUUIDFromBytes(name.getBytes()), name), false);
         ServerPlayer p = new ServerPlayer(server, server.overworld(), cookie.gameProfile(), cookie.clientInformation());
         Connection c = new Connection(PacketFlow.SERVERBOUND);
@@ -196,11 +196,7 @@ final class EndShots {
             d.act(LabyrinthDragonEntity.Act.SLEEP);
         }
         // the ring is cut
-        if (t == 24 && face != null) {
-            BlockPos at = BlockPos.containing(face).above((int) Math.round(LabyrinthLives.SPELL_RADIUS));
-            lab.destroyBlock(at, false);
-            GlyphService.onBlocksRemoved(lab, List.of(at));
-        }
+        if (t == 24 && face != null) LabyrinthShots.undo(lab, life.cell);
         if (t > 700 && me != null && me.serverLevel() == l && me.getAbilities().flying) {
             me.getAbilities().flying = false;
             me.onUpdateAbilities();

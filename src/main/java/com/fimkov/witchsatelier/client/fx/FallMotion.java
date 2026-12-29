@@ -57,12 +57,24 @@ final class FallMotion {
             float away = (float) Math.hypot(p.x() - city.face.x(), p.z() - city.face.z());
             l.dx = (float) (p.leanX() / Math.max(n, 1e-4));
             l.dz = (float) (p.leanZ() / Math.max(n, 1e-4));
+            boolean seals = city.seals(p);
+            if (seals) {
+                // back from the side the spell was on, as if it had held it upright
+                int side = city.face.side();
+                l.dx = side == 0 ? -1 : side == 1 ? 1 : 0;
+                l.dz = side == 2 ? -1 : side == 3 ? 1 : 0;
+            }
             l.px = p.x() + l.dx * p.thick();
             l.pz = p.z() + l.dz * p.thick();
             l.py = p.from() + 3;
             // the greatest of them go last, and slowest
             l.start = comes(away) + 1.6f + 2.2f * ((i * 0.618f) % 1) + p.thick() * 0.12f;
             l.slow = 1.05f + p.thick() * 0.03f;
+            if (seals) {
+                // but the spell's is the first of all
+                l.start = FALL - 0.5f;
+                l.slow = 1.02f;
+            }
             l.most = 1.5f;
             l.torn = 0.42f;
         }
@@ -128,20 +140,11 @@ final class FallMotion {
         float mx = (g.x0 + g.x1 + 1) / 2f, mz = (g.z0 + g.z1 + 1) / 2f, dx = mx - city.face.x(), dz = mz - city.face.z(), away = (float) Math.hypot(dx, dz);
         long h = (g.x0 * 73856093L ^ g.z0 * 19349663L ^ g.floor * 83492791L) & 0xFFFFFF;
         float a = (h % 1000) / 1000f, b = (h / 1000 % 1000) / 1000f, high = g.top - g.floor;
-        if (g == city.spell) {
-            // the first of all: back from the face the spell was on, as if it had held it upright
-            int side = city.face.side();
-            l.dx = side == 0 ? -1 : side == 1 ? 1 : 0;
-            l.dz = side == 2 ? -1 : side == 3 ? 1 : 0;
-            l.start = FALL - 0.5f;
-            l.slow = 1.02f;
-        } else {
-            float turn = (a - 0.5f) * 1.9f, c = Mth.cos(turn), s = Mth.sin(turn), n = Math.max(away, 1);
-            l.dx = (dx * c - dz * s) / n;
-            l.dz = (dx * s + dz * c) / n;
-            l.start = comes(away) + 0.25f + (g.tower ? 0.5f : 0) + 1.3f * b;
-            l.slow = 0.24f + 0.105f * Mth.sqrt(Math.max(4, high));
-        }
+        float turn = (a - 0.5f) * 1.9f, c = Mth.cos(turn), s = Mth.sin(turn), n = Math.max(away, 1);
+        l.dx = (dx * c - dz * s) / n;
+        l.dz = (dx * s + dz * c) / n;
+        l.start = comes(away) + 0.25f + (g.tower ? 0.5f : 0) + 1.3f * b;
+        l.slow = 0.24f + 0.105f * Mth.sqrt(Math.max(4, high));
         l.px = mx + l.dx * (g.x1 - g.x0 + 1) * 0.46f;
         l.pz = mz + l.dz * (g.z1 - g.z0 + 1) * 0.46f;
         l.py = g.floor;

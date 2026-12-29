@@ -37,8 +37,8 @@ final class City {
     int[] court, stairs;
     Frame flights;
     int stairsLow;
-    LabyrinthPlan.Face face;
-    House spellTower;
+    /** The pillar with the labyrinth's spell. */
+    SealPillar seal;
     /** Every door and window, for the mason to dress. */
     final List<CityMason.Hole> holes = new ArrayList<>();
     /** The small boxes on the roofs, as x0, z0, x1, z1 and the height on top of them. */
@@ -69,10 +69,12 @@ final class City {
     boolean build() {
         if (!map.ring(8) || !squares()) return false;
         pillars();
+        turn();
+        pillars.add(new Pillar(seal.x, seal.z, seal.base, 0, 0, SealPillar.THICK, false));
         if (!outlets()) return false;
         map.cut(STREET, 40, 92, 5400, 7);
         arches();
-        if (!works()) return false;
+        works();
         map.cut(ALLEY, 14, 23, 380, 5);
         for (Pillar p : pillars) for (int x = M; x < E; x++) for (int z = M; z < E; z++)
             if (map.use[at(x, z)] == FREE && p.holds(x, z, map.quarter(x, z).height(), -2)) map.fill(x, z, x, z, WORK, map.quarter(x, z).height());
@@ -83,10 +85,10 @@ final class City {
         rock();
         squaresInStone();
         in.raise();
-        spell();
         for (Runnable r : later) r.run();
         in.join();
         stand();
+        seal.build(s);
         in.open();
         new CityMason(this).dress();
         overhead();
@@ -142,7 +144,46 @@ final class City {
                 map.ramp[at(x, z)] = (byte) (f.in() + 1);
             } else map.fill(x, z, x, z, WORK, u >= 34 ? h + 2 * (1 + (u - 34) / 2) : h + 12);
         }
+        return place();
+    }
+
+    /** The place of the pillar with the spell: far from the middle and from the dragon's court, and rather low, for a long way up. */
+    private boolean place() {
+        int half = SealPillar.HALF, cx = (court[0] + court[2]) / 2, cz = (court[1] + court[3]) / 2;
+        double most = Double.NEGATIVE_INFINITY;
+        for (int t = 0; t < 900; t++) {
+            int x = between(M + 30 + half, E - 31 - half), z = between(M + 30 + half, E - 31 - half), h = map.quarter(x, z).height();
+            if (!map.free(x - half - 9, z - half - 9, x + half + 9, z + half + 9)) continue;
+            double how = Math.hypot(x - cx, z - cz) + 0.8 * (Math.abs(x - N / 2) + Math.abs(z - N / 2)) - 4 * h;
+            if (how <= most) continue;
+            most = how;
+            seal = new SealPillar(x, z, h);
+        }
+        // from higher ground the way up is too short, and that is known here long before the whole city stands
+        if (seal == null || seal.base > SealPillar.LOW) return false;
+        map.fill(seal.x - half, seal.z - half, seal.x + half, seal.z + half, STREET, seal.base);
+        int r = (int) SealPillar.THICK;
+        for (int a = -r; a <= r; a++) for (int b = -r; b <= r; b++) if (LabyrinthSeal.stone(a, b)) map.fill(seal.x + a, seal.z + b, seal.x + a, seal.z + b, WORK, seal.base);
         return true;
+    }
+
+    /** The drawing faces where most of the city sees it, past the other pillars. */
+    private void turn() {
+        int most = -1;
+        for (int side = 0; side < 4; side++) {
+            int seen = 0;
+            for (int x = M + 4; x < E; x += 8) for (int z = M + 4; z < E; z += 8) {
+                double dx = x - seal.x, dz = z - seal.z, far = Math.hypot(dx, dz);
+                if (far < 24 || far > 150 || dx * DX[side] + dz * DZ[side] < far * 0.6) continue;
+                boolean free = true;
+                for (Pillar p : pillars) for (int y = 60; y <= 100 && free; y += 20) {
+                    double px = p.x(y) - seal.x, pz = p.z(y) - seal.z, along = (px * dx + pz * dz) / far;
+                    free = along < 0 || along > far || Math.abs(px * dz - pz * dx) / far > p.r;
+                }
+                if (free) seen++;
+            }
+            if (seen > most) { most = seen; seal.side = side; }
+        }
     }
 
     private void pillars() {
@@ -163,6 +204,7 @@ final class City {
                 double tx = p.x(135), tz = p.z(135);
                 if (tx < M || tz < M || tx > E || tz > E) continue;
                 boolean apart = pillars.stream().allMatch(o -> Math.hypot(o.x - p.x, o.z - p.z) > (o.r + p.r) * 2.4 + 16);
+                for (int y = h; y < 136 && apart; y += 4) apart = seal.off(p.x(y), p.z(y)) > SealPillar.OUTER + r + 5;
                 if (!apart || !clear(p, h)) continue;
                 pillars.add(p);
                 for (int y = h - 4; y < Math.max(h + 18, 80); y++) for (int a = -12; a <= 12; a++) for (int b = -12; b <= 12; b++) {
@@ -190,6 +232,9 @@ final class City {
         Frame f = flights;
         boolean front = outlet(f, 5, 32), back = outlet(new Frame(s, stairs[0], stairs[1], stairs[2], stairs[3], f.in()), 5, 34);
         if (!front || !back) return false;
+        n = 0;
+        for (int side = 0; side < 4; side++) if (outlet(new Frame(s, seal.x - SealPillar.HALF, seal.z - SealPillar.HALF, seal.x + SealPillar.HALF, seal.z + SealPillar.HALF, side), 5, 31)) n++;
+        if (n < 2) return false;
         // and one off the upper landing or the lower court to the side
         for (int side : new int[]{f.more(), f.less()}) {
             Frame g = new Frame(s, stairs[0], stairs[1], stairs[2], stairs[3], side);
@@ -261,21 +306,6 @@ final class City {
         return best;
     }
 
-    /** How much of the view of a place, from where it is looked at, the pillars take. The plot's middle and its side. */
-    private double hidden(int[] p) {
-        double bad = 0;
-        for (int far = 12; far <= 44; far += 8) for (Pillar o : pillars)
-            if (Math.hypot(o.x(80) - p[0] - DX[p[2]] * far, o.z(80) - p[1] - DZ[p[2]] * far) < o.r + 9) bad += 14;
-        return bad;
-    }
-
-    /** Whether a pillar comes near the spell's tower, or the space before its face, at any height. */
-    private boolean leans(int[] p) {
-        for (Pillar o : pillars) for (int y = 36; y < 104; y++)
-            if (Math.abs(o.x(y) - p[0] - DX[p[2]] * 3) < o.r + 14 && Math.abs(o.z(y) - p[1] - DZ[p[2]] * 3) < o.r + 14) return true;
-        return false;
-    }
-
     private int street(Frame f) {
         return map.top[at(f.x(f.wide() / 2, -1), f.z(f.wide() / 2, -1))];
     }
@@ -300,19 +330,15 @@ final class City {
         return t;
     }
 
-    /** The spell's tower, two or three halls with open roofs and four or five towers, no two alike. */
-    private boolean works() {
-        Frame f = plot(17, 13, p -> Math.min(90, off(p, court)) - 0.3 * Math.max(0, Math.max(Math.abs(p[0] - N / 2), Math.abs(p[1] - N / 2)) - 80) - hidden(p) - (leans(p) ? 1000 : 0));
-        if (f == null || leans(new int[]{(f.x0() + f.x1()) / 2, (f.z0() + f.z1()) / 2, f.side()})) return false;
-        spellTower = tower(f, 45, 9, "cyan_terracotta");
-        spellFrame = f;
+    /** Two or three halls with open roofs and four or five towers, no two alike. */
+    private void works() {
         for (int k = 0; k < 2; k++) {
             Frame g = plot(27, 17, p -> (map.quarter(p[0], p[1]) == Quarter.HALLS ? 60 : 0) + halls.stream().mapToDouble(h -> Math.min(80, off(p, h))).min().orElse(0));
             if (g == null) g = plot(19, 13, p -> 0);
             if (g != null) hall(g);
         }
         // towers stand far apart, and rather near the walls
-        List<int[]> stand = new ArrayList<>(List.of(new int[]{f.x0(), f.z0(), f.x1(), f.z1()}));
+        List<int[]> stand = new ArrayList<>(List.of(new int[]{seal.x - SealPillar.HALF, seal.z - SealPillar.HALF, seal.x + SealPillar.HALF, seal.z + SealPillar.HALF}));
         for (int kind = 0; kind < 5; kind++) {
             int w = kind == 0 ? 17 : kind == 1 ? 13 : kind == 2 ? 11 : 9, d = kind == 0 ? 8 : kind == 1 ? 13 : kind == 2 ? 11 : 9;
             Frame g = plot(w, d, p -> stand.stream().mapToDouble(o -> Math.min(95, off(p, o))).min().orElse(0) + 0.25 * Math.max(Math.abs(p[0] - N / 2), Math.abs(p[1] - N / 2)));
@@ -365,7 +391,6 @@ final class City {
                 if (kind == 4) later.add(() -> gallery(t));
             }
         }
-        return true;
     }
 
     private static Frame part(Frame g, int u0, int v0, int u1, int v1) {
@@ -408,31 +433,6 @@ final class City {
         s.box(t.x0, y, z, t.x0, y + 2, z, AIR);
         s.box(t.x1, y, z, t.x1, y + 2, z, AIR);
         for (int x : new int[]{t.x0 - 1, t.x0, t.x0 + 1, t.x1 - 1, t.x1, t.x1 + 1}) s.keep(x, y, z);
-    }
-
-    Frame spellFrame;
-
-    /** The blank face high on the spell's tower, a ledge before it and a door to the ledge at both its ends. */
-    private void spell() {
-        Frame f = spellFrame;
-        int y = spellTower.storey(5);
-        f.box(2, y, 0, 14, y + 12, 0, CityBlocks.SPELL_FACE);
-        f.box(0, y - 1, -3, 16, y - 1, -1, of("smooth_stone"));
-        for (int u : new int[]{1, 5, 11, 15}) for (int v = -2; v <= -1; v++) f.set(u, y - 2, v, CityBlocks.corbel("stone", f.in()));
-        for (int u : new int[]{1, 15}) {
-            f.box(u, y, 0, u, y + 2, 0, AIR);
-            for (int v = -1; v <= 1; v++) s.keep(f.x(u, v), y, f.z(u, v));
-        }
-        // it lies two steps deep between two piers, under one heavy lintel
-        short stone = of("stone_bricks"), carved = of("chiseled_stone_bricks"), smooth = of("andesite");
-        for (int u : new int[]{0, 16}) f.box(u, y, -2, u, y + 14, -1, stone);
-        for (int u : new int[]{1, 15}) f.box(u, y + 3, -1, u, y + 12, -1, smooth);
-        for (int u : new int[]{1, 15}) f.set(u, y + 12, -2, CityBlocks.corbel("stone_brick", u == 1 ? f.less() : f.more()));
-        f.box(0, y + 13, -2, 16, y + 14, -1, smooth);
-        for (int u : new int[]{0, 16, 8}) f.set(u, y + 13, -2, carved);
-        for (int u = 0; u <= 16; u++) f.set(u, y + 15, -2, noise(9, u / 2.6, y) > 0.35 ? CityBlocks.stair("stone_brick", f.in()) : AIR);
-        f.box(0, y + 15, -1, 16, y + 15, -1, stone);
-        face = new LabyrinthPlan.Face(f.x(8, 0), y + 6, f.z(8, 0), f.side(), 13, 13);
     }
 
     /** A hall with rows of arches and no roof left but its beams. */
@@ -622,7 +622,7 @@ final class City {
         List<int[]> feet = new ArrayList<>();
         feet.add(new int[]{(court[0] + court[2]) / 2 + between(-6, 6), (court[1] + court[3]) / 2 + between(-6, 6)});
         feet.add(new int[]{flights.x(27, 22), flights.z(27, 22)});
-        feet.add(new int[]{spellFrame.x(8, -6), spellFrame.z(8, -6)});
+        feet.add(new int[]{seal.x + DX[seal.side] * 13, seal.z + DZ[seal.side] * 13});
         int most = between(12, 14);
         for (int t = 0; t < 300 && feet.size() < most; t++) {
             int x = between(M + 14, E - 15), z = between(M + 14, E - 15);

@@ -124,7 +124,7 @@ final class BrushbuddyGoals {
         }
     }
 
-    /** In the labyrinth it smells the great glyph on the tower: now and then it stops, turns its nose that way and sniffs. */
+    /** In the labyrinth it smells the great glyph on its pillar: now and then it stops, turns its nose that way and sniffs. */
     static final class PointToSpell extends Goal {
         private final BrushbuddyEntity q;
         private Vec3 spell;

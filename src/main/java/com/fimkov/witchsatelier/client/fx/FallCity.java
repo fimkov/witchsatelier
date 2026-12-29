@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.client.fx;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthPlan;
+import com.fimkov.witchsatelier.world.labyrinth.LabyrinthSeal;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -55,7 +56,7 @@ final class FallCity {
         final int key, group, part;
         float x0 = 1e9f, y0 = 1e9f, z0 = 1e9f, x1 = -1e9f, y1 = -1e9f, z1 = -1e9f;
         int from, quads;
-        /** Its middle, which its corners on the card are counted from, how far they reach, and how far it is from the tower. */
+        /** Its middle, which its corners on the card are counted from, how far they reach, and how far it is from the spell's pillar. */
         float x, y, z, reach, away;
         /** For the motion: its own luck. */
         float a, b, c, d;
@@ -87,10 +88,11 @@ final class FallCity {
     final LabyrinthPlan.Face face;
     final List<LabyrinthPlan.Post> posts;
     final List<Group> groups = new ArrayList<>();
-    final Group spell;
     private final short[] house = new short[N * N];
     /** Per column the first height with nothing above the deep rock, and the underside of the vault. */
     private final short[] ground = new short[N * N], vault = new short[N * N];
+    /** The vault's height by the spell's pillar. */
+    private int under;
     private final short[] cell = new short[N * N], slab = new short[N * N];
     private final int cells, slabs;
     private final float[] cellX, cellZ;
@@ -117,7 +119,6 @@ final class FallCity {
         List<LabyrinthPlan.Box> boxes = new ArrayList<>(f.boxes());
         boxes.sort(Comparator.comparingInt(LabyrinthPlan.Box::floor));
         List<LabyrinthPlan.Box> laid = new ArrayList<>();
-        Group his = null;
         for (LabyrinthPlan.Box b : boxes) {
             Group g = null;
             // what stands on another's roof falls with it
@@ -136,12 +137,10 @@ final class FallCity {
             laid.add(b);
             short id = (short) (groups.indexOf(g) + 1);
             for (int x = Math.max(0, b.x0()); x <= Math.min(N - 1, b.x1()); x++) for (int z = Math.max(0, b.z0()); z <= Math.min(N - 1, b.z1()); z++) house[x * N + z] = id;
-            if (face.x() >= b.x0() && face.x() <= b.x1() && face.z() >= b.z0() && face.z() <= b.z1() && b.tower() == 1 && his == null) his = g;
         }
-        spell = his;
         for (Group g : groups) {
             int high = g.top - g.floor, wide = Math.min(g.x1 - g.x0, g.z1 - g.z0) + 1;
-            g.tower = high >= 15 && high > wide * 1.1 || g == spell;
+            g.tower = high >= 15 && high > wide * 1.1;
             int n = g.tower ? Math.max(2, Math.round(high / 11f)) : high > 9 ? 2 : 1;
             g.cuts = new int[n + 1];
             for (int i = 0; i <= n; i++) g.cuts[i] = g.floor + high * i / n;
@@ -238,6 +237,8 @@ final class FallCity {
                 while (v > 0 && (full[ids[at(x, v, z)]] || v >= H - 2)) v--;
                 vault[x * N + z] = (short) (v + 1 + LOW);
             }
+            int[] m = LabyrinthSeal.middle(face);
+            under = vaultOver(m[0], m[2], (int) (LabyrinthSeal.PILLAR + LabyrinthSeal.STAIR) + 2);
             light();
             return null;
         }, pool).thenComposeAsync(q -> {
@@ -322,8 +323,9 @@ final class FallCity {
         }
         for (int i = 0; i < posts.size(); i++) {
             LabyrinthPlan.Post p = posts.get(i);
-            if (y < p.from() || y > v + 5) continue;
-            float px = p.x() + p.leanX() * (y - p.from()) - x, pz = p.z() + p.leanZ() * (y - p.from()) - z, r = p.thick() + 1.1f;
+            // the spell's pillar is upright: in its columns there is stone from the ground to the vault, and the vault is only known beside it
+            if (y < p.from() || y > (seals(p) ? under : v) + 5) continue;
+            float px = p.x() + p.leanX() * (y - p.from()) - x, pz = p.z() + p.leanZ() * (y - p.from()) - z, r = p.thick() + (seals(p) ? (float) LabyrinthSeal.STAIR + 0.6f : 1.1f);
             if (p.square() == 1 ? Math.abs(px) <= r && Math.abs(pz) <= r : px * px + pz * pz <= r * r) {
                 float at = (y - p.from() + 5 * (hash(x / 3, z / 3, i) - 0.5f)) / 17f;
                 return key(Kind.POST, i, Mth.clamp((int) at, 0, 7));
@@ -349,6 +351,20 @@ final class FallCity {
         int top = ground[col];
         if (y < top + 1) return key(Kind.GROUND, cell[col], 0);
         return key(Kind.LOOSE, cell[col], Math.min(7, (y - 28) / 14));
+    }
+
+    /** The lowest the vault comes down within so far of that column. */
+    private int vaultOver(int x, int z, int within) {
+        int low = TOP;
+        for (int i = Math.max(0, x - within); i <= Math.min(N - 1, x + within); i++) for (int k = Math.max(0, z - within); k <= Math.min(N - 1, z + within); k++)
+            if (vault[i * N + k] > 96) low = Math.min(low, vault[i * N + k]);
+        return low;
+    }
+
+    /** Whether that is the pillar the spell was on, with a stair round it. */
+    boolean seals(LabyrinthPlan.Post p) {
+        int[] m = LabyrinthSeal.middle(face);
+        return p.x() == m[0] && p.z() == m[2];
     }
 
     private static int key(Kind k, int group, int part) {

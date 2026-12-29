@@ -494,11 +494,11 @@ public final class LabyrinthWayGameTests {
         }).thenWaitUntil(() -> {
             if (!(lab(h).getEntity(v.life().dragon() == null ? UUID.randomUUID() : v.life().dragon()) instanceof LabyrinthDragonEntity d)) h.fail("no dragon yet");
             else if (d.act() != LabyrinthDragonEntity.Act.SLEEP || d.position().distanceTo(Vec3.atBottomCenterOf(v.ready.cell.pos(Labyrinths.plan(lab(h), v.ready.cell).bed))) > 4) h.fail("it should sleep on its bed");
-        }).thenWaitUntil(() -> { if (!v.life().lit()) h.fail("the spell does not burn"); })
+        }).thenWaitUntil(() -> { if (!v.life().drawn()) h.fail("the spell is not drawn"); }).thenExecute(() -> oneDrawing(h, v))
                 .thenWaitUntil(() -> { if (!v.passage.gone()) h.fail("the passage is still open"); }).thenExecuteFor(20, () -> {
             stands.setPos(v.wall.before(stands.position().distanceTo(v.wall.foot()) > 0.8 ? 0.31 : 1));
             if (inside(stands)) h.fail("a passage that is shut let her in");
-        }).thenExecute(v::done).thenSucceed();
+        }).thenExecute(() -> oneDrawing(h, v)).thenExecute(v::done).thenSucceed();
     }
 
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
@@ -506,7 +506,7 @@ public final class LabyrinthWayGameTests {
         Visit v = new Visit(h, 1);
         ServerPlayer p = v.people.get(0);
         BrushbuddyEntity[] q = {null};
-        h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(p); if (!inside(p)) h.fail("not in yet"); }).thenWaitUntil(() -> { if (!v.life().lit()) h.fail("the spell does not burn"); }).thenExecute(() -> {
+        h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(p); if (!inside(p)) h.fail("not in yet"); }).thenWaitUntil(() -> { if (!v.life().drawn()) h.fail("the spell is not drawn"); }).thenExecute(() -> {
             q[0] = ModEntities.BRUSHBUDDY.get().create(lab(h));
             q[0].tame(p);
             q[0].setPos(p.position());
@@ -514,8 +514,17 @@ public final class LabyrinthWayGameTests {
         }).thenWaitUntil(() -> {
             Vec3 to = LabyrinthLives.spellAt(lab(h), q[0].position()).subtract(q[0].position());
             float want = (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90;
-            if (q[0].act() != BrushbuddyEntity.Act.SNIFF || Math.abs(net.minecraft.util.Mth.wrapDegrees(q[0].getYRot() - want)) > 15) h.fail("it has not turned its nose to the tower yet: " + q[0].act() + " " + q[0].getYRot() + " for " + want + ", lived " + q[0].tickCount + ", on ground " + q[0].onGround() + ", " + q[0].distanceTo(p) + " from her, removed " + q[0].getRemovalReason() + ", at " + q[0].position() + ", chunk ticks " + lab(h).isPositionEntityTicking(q[0].blockPosition()));
+            if (q[0].act() != BrushbuddyEntity.Act.SNIFF || Math.abs(net.minecraft.util.Mth.wrapDegrees(q[0].getYRot() - want)) > 15) h.fail("it has not turned its nose to the spell yet: " + q[0].act() + " " + q[0].getYRot() + " for " + want + ", lived " + q[0].tickCount + ", on ground " + q[0].onGround() + ", " + q[0].distanceTo(p) + " from her, removed " + q[0].getRemovalReason() + ", at " + q[0].position() + ", chunk ticks " + lab(h).isPositionEntityTicking(q[0].blockPosition()));
         }).thenExecute(v::done).thenSucceed();
+    }
+
+    /** All the ink in the whole labyrinth is the one drawing, every line of it once. */
+    private static void oneDrawing(GameTestHelper h, Visit v) {
+        Vec3 corner = Vec3.atLowerCornerOf(v.ready.cell.corner());
+        AABB all = new AABB(corner.x, -64, corner.z, corner.x + LabyrinthPlan.SIZE, 320, corner.z + LabyrinthPlan.SIZE);
+        List<Long> found = GlyphService.inkWhere(lab(h), all::contains), his = v.life().ink();
+        int lines = com.fimkov.witchsatelier.world.labyrinth.LabyrinthSeal.pieces(Labyrinths.plan(lab(h), v.ready.cell).face.side()).size();
+        if (his.size() != lines || !java.util.Set.copyOf(found).equals(java.util.Set.copyOf(his))) h.fail("there should be one drawing of " + lines + " lines: he drew " + his.size() + ", and there are " + found.size());
     }
 
     /** Everything that is kept is read again from what was written, as after a stop, and goes on from there. */
@@ -524,7 +533,7 @@ public final class LabyrinthWayGameTests {
         Visit v = new Visit(h, 1);
         ServerPlayer p = v.people.get(0);
         h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(p); if (!inside(p)) h.fail("not in yet"); })
-                .thenWaitUntil(() -> { if (!v.life().lit() || v.life().dragon() == null) h.fail("not all there yet"); }).thenExecute(() -> {
+                .thenWaitUntil(() -> { if (!v.life().drawn() || v.life().dragon() == null) h.fail("not all there yet"); }).thenExecute(() -> {
             var reg = server(h).registryAccess();
             CompoundTag kept = lives(h).save(new CompoundTag(), reg);
             LabyrinthLives again = LabyrinthLives.load(kept, reg);
@@ -536,6 +545,7 @@ public final class LabyrinthWayGameTests {
         }).thenExecute(() -> {
             if (!inside(p) || v.life() == null || v.life().ending()) h.fail("the labyrinth ended with the restart");
             if (lab(h).getEntities(ModEntities.LABYRINTH_DRAGON.get(), d -> Cell.at(d.getX(), d.getZ()).equals(v.ready.cell)).size() != 1) h.fail("there should still be one dragon");
+            oneDrawing(h, v);
             GlyphService.eraseStrokes(lab(h), v.life().ink());
         }).thenWaitUntil(() -> home(h, v, p)).thenExecute(v::done).thenSucceed();
     }
@@ -597,7 +607,7 @@ public final class LabyrinthWayGameTests {
         ServerPlayer p = v.people.get(0);
         UUID[] dragon = {null};
         h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(p); if (!inside(p)) h.fail("not in yet"); })
-                .thenWaitUntil(() -> { if (!v.life().lit() || v.life().dragon() == null) h.fail("not all there yet"); }).thenIdle(20).thenExecute(() -> {
+                .thenWaitUntil(() -> { if (!v.life().drawn() || v.life().dragon() == null) h.fail("not all there yet"); }).thenIdle(20).thenExecute(() -> {
             if (v.life().ending()) h.fail("it ended by itself");
             p.getInventory().add(new ItemStack(Items.EMERALD, 5));
             ItemEntity lost = new ItemEntity(lab(h), p.getX(), p.getY(), p.getZ(), new ItemStack(Items.DIAMOND, 3));
@@ -620,16 +630,42 @@ public final class LabyrinthWayGameTests {
         }).thenExecute(v::done).thenSucceed();
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
-    public static void washedOffTheSpellIsGone(GameTestHelper h) {
-        ends(h, (lab, life, face, out) -> GlyphService.washArea(lab, Vec3.atCenterOf(face), 9, java.util.Set.of()));
+    /** Something is there to be undone: one of the lines he drew, by its middle. */
+    private static Vec3 on(ServerLevel lab, LabyrinthLives.Life life, int line) {
+        var data = com.fimkov.witchsatelier.glyph.storage.GlyphLevelData.get(lab);
+        long id = life.ink().get(line);
+        var s = data.get(id);
+        return data.planeOf(id).toWorld(s.u(s.size() / 2), s.v(s.size() / 2), 0);
     }
 
-    /** One block of the wall the ring runs over is enough: a glyph with a gap in its ring is none. */
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    public static void washedOffTheSpellIsGone(GameTestHelper h) {
+        ends(h, (lab, life, face, out) -> GlyphService.washArea(lab, on(lab, life, 60), 2, java.util.Set.of()));
+    }
+
+    /** One wipe with a rag, over one of the small signs in its middle. */
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    public static void wipedOnceTheSpellIsGone(GameTestHelper h) {
+        ends(h, (lab, life, face, out) -> {
+            Vec3 at = on(lab, life, life.ink().size() / 2);
+            var data = com.fimkov.witchsatelier.glyph.storage.GlyphLevelData.get(lab);
+            var plane = data.planeOf(life.ink().get(life.ink().size() / 2));
+            var uv = plane.toUV(at);
+            ServerPlayer p = lab.players().stream().filter(o -> life.people().contains(o.getUUID())).findFirst().get();
+            ItemStack held = p.getMainHandItem();
+            p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(com.fimkov.witchsatelier.registry.ModItems.RAG.get()));
+            p.setPos(at.add(plane.normal().scale(1.5)).add(0, -1.4, 0));
+            GlyphService.handleErase(p, plane, uv.x(), uv.y(), GlyphService.RAG_RADIUS);
+            p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, held);
+        });
+    }
+
+    /** One block of the stone any line runs over is enough. */
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void brokenTheSpellIsGone(GameTestHelper h) {
         ends(h, (lab, life, face, out) -> {
-            BlockPos at = face.above((int) Math.round(LabyrinthLives.SPELL_RADIUS));
+            Vec3 on = on(lab, life, 0);
+            BlockPos at = BlockPos.containing(on.subtract(com.fimkov.witchsatelier.glyph.storage.GlyphLevelData.get(lab).planeOf(life.ink().get(0)).normal().scale(0.5)));
             lab.removeBlock(at, false);
             GlyphService.onBlocksRemoved(lab, List.of(at));
         });
@@ -638,8 +674,20 @@ public final class LabyrinthWayGameTests {
     @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
     public static void blownUpTheSpellIsGone(GameTestHelper h) {
         ends(h, (lab, life, face, out) -> {
-            Vec3 at = Vec3.atCenterOf(face.relative(out)).add(0, -LabyrinthLives.SPELL_RADIUS, 0);
+            Vec3 at = Vec3.atCenterOf(face.relative(out));
             lab.explode(null, at.x, at.y, at.z, 5, Level.ExplosionInteraction.TNT);
+        });
+    }
+
+    /** The dragon's blow at somebody before the drawing goes through its stone; any other blow spares it. */
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 24000, skyAccess = true)
+    public static void theDragonSmashesTheSpellWhenLured(GameTestHelper h) {
+        ends(h, (lab, life, face, out) -> {
+            LabyrinthDragonEntity d = (LabyrinthDragonEntity) lab.getEntity(life.dragon());
+            Vec3 at = Vec3.atCenterOf(face).relative(out, 0.5);
+            com.fimkov.witchsatelier.entity.DragonBreak.blow(lab, d, at, 3, 20, 0, false);
+            if (!lab.getBlockState(face).is(com.fimkov.witchsatelier.entity.DragonBreak.SPELL)) h.fail("a blow meant for nobody there broke the spell's stone");
+            if (com.fimkov.witchsatelier.entity.DragonBreak.blow(lab, d, at, 3, 20, 0, true) == 0) h.fail("it does not get through the spell's stone");
         });
     }
 
@@ -697,7 +745,7 @@ public final class LabyrinthWayGameTests {
         BlockPos[] fell = {null};
         int view = server(h).getPlayerList().getViewDistance();
         h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(first); if (!inside(first)) h.fail("not in yet"); })
-                .thenWaitUntil(() -> { if (!v.life().lit() || v.life().dragon() == null) h.fail("not all there yet"); }).thenExecute(() -> {
+                .thenWaitUntil(() -> { if (!v.life().drawn() || v.life().dragon() == null) h.fail("not all there yet"); }).thenExecute(() -> {
             sits(h, first);
             fell[0] = first.blockPosition();
         }).thenIdle(60).thenExecute(() -> {
