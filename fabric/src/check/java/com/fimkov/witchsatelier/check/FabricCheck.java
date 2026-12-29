@@ -1,6 +1,8 @@
 package com.fimkov.witchsatelier.check;
 
 import com.fimkov.witchsatelier.client.PageScreen;
+import com.fimkov.witchsatelier.client.dev.SmokeClient;
+import com.fimkov.witchsatelier.client.dev.VisualCheck;
 import com.fimkov.witchsatelier.gametest.GlyphSketch;
 import com.fimkov.witchsatelier.glyph.GlyphService;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
@@ -59,6 +61,14 @@ public final class FabricCheck implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        if (System.getProperty("witchsatelier.visualcheck") != null) {
+            VisualCheck.init();
+            return;
+        }
+        if (System.getProperty("witchsatelier.smoke") != null) {
+            SmokeClient.init();
+            return;
+        }
         script();
         ClientTickEvents.END_CLIENT_TICK.register(mc -> tick());
     }

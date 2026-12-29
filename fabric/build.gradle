@@ -17,10 +17,7 @@ sourceSets {
 // plays the mod in the real game and takes pictures (runCheck); no part of the jar
 sourceSets {
     check {
-        java {
-            srcDir rootProject.file('neoforge/src/main/java')
-            include 'com/fimkov/witchsatelier/check/**', 'com/fimkov/witchsatelier/gametest/GlyphSketch.java'
-        }
+        java.srcDir rootProject.file('common/src/dev/java')
         compileClasspath += main.output + main.compileClasspath
         runtimeClasspath += main.output + main.runtimeClasspath
     }
@@ -74,13 +71,23 @@ loom {
             ideConfigGenerated false
             programArgs '--width', '1920', '--height', '1080'
         }
+        // NeoForge's visual check, shot for shot, in a copy of its world
+        visualCheck {
+            client()
+            source sourceSets.check
+            runDir 'run-fabric-shots'
+            ideConfigGenerated false
+            vmArgs "-Dwitchsatelier.visualcheck=${project.findProperty('shots') ?: 'all'}", "-Dwitchsatelier.fxoff=${project.findProperty('fxoff') ?: ''}",
+                    "-Dwitchsatelier.filmskin=${project.findProperty('skin') ?: ''}"
+            programArgs '--quickPlaySingleplayer', 'WitchcraftVisualTest', '--width', '1920', '--height', '1200'
+        }
         // the same without a window: a dedicated server, with none of the client's classes, plays the check's tests and stops
         serverCheck {
             server()
             source sourceSets.check
             runDir 'run-fabric-server'
             ideConfigGenerated false
-            vmArg '-Dfabric-api.gametest'
+            vmArgs '-Dfabric-api.gametest', '-Dwitchsatelier.syncReading=true', "-Dwitchsatelier.tests=${project.findProperty('tests') ?: ''}"
         }
         server {
             server()

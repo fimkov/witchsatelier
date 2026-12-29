@@ -8,7 +8,7 @@ import com.fimkov.witchsatelier.compat.create.CreateCompat;
 import com.fimkov.witchsatelier.config.ClientConfig;
 import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.dev.SmokeServer;
-import com.fimkov.witchsatelier.gametest.TestTanks;
+import com.fimkov.witchsatelier.gametest.NeoTestLoader;
 import com.fimkov.witchsatelier.loot.SpellLootModifier;
 import com.fimkov.witchsatelier.platform.Platform;
 import com.fimkov.witchsatelier.platform.Registrar;
@@ -34,7 +34,7 @@ public final class WitchsAtelierNeoForge {
         NeoPlayerData.TYPES.register(modBus);
         SpellLootModifier.SERIALIZERS.register(modBus);
 
-        if (TestTanks.enabled()) modBus.addListener(TestTanks::register);
+        if (NeoTestLoader.enabled()) modBus.addListener(NeoTestLoader::registerTanks);
         if (System.getProperty("witchsatelier.smoke") != null && !Platform.INSTANCE.client()) SmokeServer.init();
         if (Platform.INSTANCE.loaded("sable")) {
             try {

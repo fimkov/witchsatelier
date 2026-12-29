@@ -5,6 +5,7 @@
   "name": "Witch's Atelier check",
   "environment": "*",
   "entrypoints": {
+    "main": ["com.fimkov.witchsatelier.check.SharedTests"],
     "client": ["com.fimkov.witchsatelier.check.FabricCheck"],
     "fabric-gametest": ["com.fimkov.witchsatelier.check.ServerCheck"]
   },
