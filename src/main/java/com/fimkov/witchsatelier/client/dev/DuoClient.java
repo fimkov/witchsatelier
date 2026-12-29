@@ -1,0 +1,105 @@
+package com.fimkov.witchsatelier.client.dev;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.client.fx.DropScene;
+import com.fimkov.witchsatelier.client.fx.LabyrinthFall;
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
+import com.fimkov.witchsatelier.entity.StrangerEntity;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** One of the two players of the check on a dedicated server: does what the server's side of it writes into her file. */
+final class DuoClient {
+    private DuoClient() {}
+
+    private static final Path DIR = Path.of(System.getProperty("witchsatelier.duo", "."));
+    private static String last = "", doing = "idle";
+    private static int t, use;
+    private static long back;
+
+    static void init() {
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick(Minecraft.getInstance()));
+    }
+
+    private static void say(String s, Object... a) {
+        WitchsAtelier.LOGGER.info("[duo] " + String.format(s, a));
+    }
+
+    private static void tick(Minecraft mc) {
+        t++;
+        if (t % 4 == 0) orders(mc);
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null) {
+            if (t % 60 == 0 && System.currentTimeMillis() > back && !(mc.screen instanceof ConnectScreen) && mc.getOverlay() == null) {
+                say("connects, from %s", mc.screen == null ? "nothing" : mc.screen.getClass().getSimpleName() + " " + mc.screen.getTitle().getString());
+                ConnectScreen.startConnecting(new TitleScreen(), mc, ServerAddress.parseString("127.0.0.1:25570"), new ServerData("duo", "127.0.0.1:25570", ServerData.Type.OTHER), false, null);
+            }
+            return;
+        }
+        if (mc.screen instanceof DeathScreen && t % 30 == 0) p.respawn();
+        var o = mc.options;
+        boolean inside = p.level().dimension() == LabyrinthDragonEntity.LABYRINTH;
+        Entity to = null;
+        if (doing.equals("chase") && !inside) for (Entity e : mc.level.entitiesForRendering()) if (e instanceof StrangerEntity) to = e;
+        if (doing.equals("find") || doing.equals("look") || doing.equals("watch")) for (Entity e : mc.level.players()) if (e != p) to = e;
+        if (to != null) {
+            Vec3 d = (doing.equals("look") || to instanceof StrangerEntity ? to.getEyePosition() : to.position().add(0, 0.5, 0)).subtract(p.getEyePosition());
+            p.setYRot(p.getYRot() + Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-d.x, d.z)) - p.getYRot()) * 0.35f);
+            p.setXRot(p.getXRot() + ((float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())) - p.getXRot()) * 0.35f);
+        }
+        boolean goes = doing.equals("chase") && !inside && t % 1200 > 1 || doing.equals("find") && to != null && p.distanceTo(to) > 1.9 || doing.equals("watch") && to != null && p.distanceTo(to) > 4;
+        o.keyUp.setDown(goes);
+        o.keySprint.setDown(goes);
+        o.keyJump.setDown(goes && p.horizontalCollision);
+        if (use > 0) {
+            if (--use == 30) o.keyUse.setDown(true);
+            if (use == 26) o.keyUse.setDown(false);
+            if (use == 20) KeyMapping.click(o.keyAttack.getKey());
+        }
+        if (t % 40 == 0) {
+            StringBuilder seen = new StringBuilder();
+            for (var one : mc.level.players()) if (one != p) seen.append(String.format("%s at %.0f; ", one.getGameProfile().getName(), one.distanceTo(p)));
+            say("%s in %s at %.0f %.0f %.0f, %d fps, screen %s, sees %sshow %s directing %s", doing, p.level().dimension().location().getPath(), p.getX(), p.getY(), p.getZ(), mc.getFps(),
+                    mc.screen == null ? "none" : mc.screen.getClass().getSimpleName(), seen.isEmpty() ? "nobody; " : seen, LabyrinthFall.debugState(), DropScene.directing());
+        }
+    }
+
+    private static void orders(Minecraft mc) {
+        String name = mc.getUser().getName(), s;
+        try {
+            Path f = DIR.resolve("orders-" + name);
+            if (!Files.exists(f)) return;
+            s = Files.readString(f);
+        } catch (IOException e) {
+            return;
+        }
+        if (s.equals(last)) return;
+        last = s;
+        String what = s.substring(s.indexOf(' ') + 1);
+        say("told: %s", what);
+        if (what.startsWith("shot:")) Screenshot.grab(DIR.toFile(), name + "_" + what.substring(5) + ".png", mc.getMainRenderTarget(), c -> {});
+        else if (what.startsWith("leave:")) {
+            back = System.currentTimeMillis() + Long.parseLong(what.substring(6));
+            if (mc.level != null) mc.level.disconnect();
+            mc.disconnect(new TitleScreen());
+        } else if (what.equals("use")) use = 31;
+        else if (what.equals("quit")) mc.stop();
+        else doing = what;
+    }
+}

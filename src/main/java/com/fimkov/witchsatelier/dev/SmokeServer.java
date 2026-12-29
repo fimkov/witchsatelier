@@ -37,6 +37,10 @@ public final class SmokeServer {
     private SmokeServer() {}
 
     public static void init() {
+        if (System.getProperty("witchsatelier.smoke").equals("duo")) {
+            DuoServer.init();
+            return;
+        }
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer p) {
                 guest = p;

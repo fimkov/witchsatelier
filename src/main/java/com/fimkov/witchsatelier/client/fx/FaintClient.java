@@ -25,6 +25,7 @@ import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -84,6 +85,19 @@ public final class FaintClient {
             ps.mulPose(Axis.YP.rotationDegrees(yaw));
             ps.translate(0, -HIP, 0);
             turned = e.getEntity();
+        });
+        // the last that is drawn of her is her name: that does not lie down with her, but hangs over her, lower than over one who stands
+        game.addListener((RenderNameTagEvent e) -> {
+            if (turned != e.getEntity()) return;
+            float[] k = stands(turned, e.getPartialTick());
+            if (k == null) return;
+            PoseStack ps = e.getPoseStack();
+            float yaw = Mth.rotLerp(e.getPartialTick(), turned.yBodyRotO, turned.yBodyRot);
+            ps.translate(0, HIP, 0);
+            ps.mulPose(Axis.YP.rotationDegrees(-yaw));
+            ps.mulPose(Axis.XP.rotation(-k[0]));
+            ps.mulPose(Axis.YP.rotationDegrees(yaw));
+            ps.translate(0, -k[1] - 1.1f * Math.abs(Mth.sin(k[0])), 0);
         });
         game.addListener((RenderPlayerEvent.Post e) -> {
             if (turned != e.getEntity()) return;
