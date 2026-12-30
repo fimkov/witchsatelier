@@ -240,6 +240,14 @@ public final class FerryGameTests {
         h.succeed();
     }
 
+    /** From the door of every house of Kalhn one can walk up to each of its floors and down again. */
+    @GameTest(template = "empty")
+    public static void everyFloorOfAHouseCanBeReached(GameTestHelper h) {
+        var shut = com.fimkov.witchsatelier.world.kalhn.KalhnHomeLook.shut(com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get());
+        h.assertTrue(shut.isEmpty(), shut.size() + " cannot: " + shut);
+        h.succeed();
+    }
+
     /** The cartographer has a map among what they may offer, and it bears the mark of the ferry. */
     @GameTest(template = "empty")
     public static void theCartographerMapsTheFerry(GameTestHelper h) {

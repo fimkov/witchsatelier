@@ -157,6 +157,7 @@ final class KalhnShots {
         life(out, "kalhn_f9_desk", 3000, 3.4, 2.1, false, e -> e.kin() == TownLook.TARTAH);
         // at home: each kind of household from two corners below, and once upstairs
         for (int k = 0; k < 10; k++) for (int v = 0; v < (k == 0 ? 4 : k == 9 ? 2 : 3); v++) home(out, k, v);
+        for (int k = 0; k < 10; k++) for (int v = 4; v < 6; v++) home(out, k, v);
         // inside the Starry Sword, from its own corner
         shop(out, "kalhn_s0_front", -14, 9.2, 16, 4, 14.5, 9.5);
         shop(out, "kalhn_s1_tree", 1.6, 9, 14.2, 11, 13.6, 9.5);

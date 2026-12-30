@@ -53,6 +53,8 @@ public final class KalhnTown {
 
     /** The houses that are furnished for who lives there. */
     final List<KalhnRooms> rooms = new ArrayList<>();
+    /** The upper floors of the teachers' manors. */
+    final List<KalhnRooms> manors = new ArrayList<>();
 
     List<H> houses() { return houses; }
 
@@ -79,6 +81,8 @@ public final class KalhnTown {
         tower();
         gate();
         lamps();
+        // the crown of a tree by the wall may have grown in where a stair goes up
+        for (H h : houses) for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) for (int y = h.floor + 1; y < h.top; y++) if (get(x, y, z).getBlock() instanceof LeavesBlock) set(x, y, z, AIR);
     }
 
     // ------------------------------------------------------------------------------------------------ the grid
@@ -499,10 +503,12 @@ public final class KalhnTown {
             in.put(fire + 1, 5, S - 3, com.fimkov.witchsatelier.registry.ModBlocks.INKWELL.get().defaultBlockState());
         }
         for (int i = 6; i < L - 2; i++) {
+            if (get(in.px(i, 0), y + 4, in.pz(i, 0)).getBlock() instanceof BedBlock) continue;
             boolean glass = get(in.px(i, -1), y + 5, in.pz(i, -1)).getBlock() instanceof IronBarsBlock;
             in.put(i, 4, 0, i % 2 == 0 ? Blocks.BOOKSHELF.defaultBlockState() : Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, over));
             in.put(i, 5, 0, glass || i % 2 == 1 ? Blocks.POTTED_FERN.defaultBlockState() : Blocks.BOOKSHELF.defaultBlockState());
         }
+        if (h.top - h.floor >= 12) { in.put(L - 2, 4, 1, AIR); manors.add(new KalhnRooms(this, h, over, on, L, S)); }
         ateliers.add(new Atelier(h, new int[]{in.px(1, mid), in.pz(1, mid)}, on.toYRot(), seats));
         return true;
     }
