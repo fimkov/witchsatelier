@@ -60,7 +60,7 @@ jobs:
           curseforge-id: ${{ vars.CURSEFORGE_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           files: neoforge/build/libs/witchsatelier-neoforge-${{ steps.meta.outputs.version }}.jar
-          name: Witch's Atelier ${{ steps.meta.outputs.title }}
+          name: Witch's Atelier ${{ steps.meta.outputs.title }} [NeoForge]
           version: ${{ steps.meta.outputs.version }}
           version-type: release
           changelog-file: release-notes.md
@@ -78,7 +78,7 @@ jobs:
           curseforge-id: ${{ vars.CURSEFORGE_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           files: fabric/build/libs/witchsatelier-fabric-${{ steps.meta.outputs.version }}.jar
-          name: Witch's Atelier ${{ steps.meta.outputs.title }} (Fabric)
+          name: Witch's Atelier ${{ steps.meta.outputs.title }} [Fabric]
           version: ${{ steps.meta.outputs.version }}
           version-type: release
           changelog-file: release-notes.md

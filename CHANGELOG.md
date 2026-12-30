@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.2
+
+2.3.x clients and servers play together.
+
+### Fixes
+- Fabric: the drawn effects of spells show again: strokes of wind, sparks, stars, splashes, glows and haze. They were missing in 2.3.1 for Fabric. Nothing changes for NeoForge.
+
 ## 2.3.1
 
 2.3.x clients and servers play together.
