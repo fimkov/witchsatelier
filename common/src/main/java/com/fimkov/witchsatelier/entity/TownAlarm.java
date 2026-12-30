@@ -71,6 +71,7 @@ public final class TownAlarm {
         all.sort(Comparator.comparingDouble(e -> e.distanceToSqr(who)));
         TownWitchEntity theirs = who.led();
         int guards = 0;
+        TownWitchEntity calls = null, cries = null;
         for (TownWitchEntity e : all) if (e.fright().guards()) guards++;
         for (TownWitchEntity e : all) {
             double d = e.distanceTo(who);
@@ -82,7 +83,12 @@ public final class TownAlarm {
             boolean guard = e.fright().guards() || able && (e == who || e == theirs || guards < GUARDS && d < 18 && e.shop() == 0);
             if (guard && !e.fright().guards()) guards++;
             e.fright().hear(by, guard, delay);
+            if (e.isSleeping()) continue;
+            if (guard && calls == null) calls = e;
+            if (e.child() && cries == null) cries = e;
         }
+        if (cries != null) TownSpeech.say(cries, "hide");
+        if (calls != null) TownSpeech.say(calls, "guard");
     }
 
     /** The tower burns: some of those farther off come to help, the children and the old get indoors. */

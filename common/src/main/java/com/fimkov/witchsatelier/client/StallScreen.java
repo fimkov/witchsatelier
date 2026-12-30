@@ -67,6 +67,9 @@ public final class StallScreen extends Screen {
         cloth = tex(CLOTH[o.kind() % CLOTH.length]);
     }
 
+    /** Whether this is the one who trades here. */
+    boolean of(int who) { return who == trader; }
+
     public static void open(TradePayloads.Open o) { Minecraft.getInstance().setScreen(new StallScreen(o)); }
 
     public static void sold(TradePayloads.Sold s) {
@@ -248,6 +251,7 @@ public final class StallScreen extends Screen {
             g.renderTooltip(font, over < TownTrades.GOODS ? o.getResult() : o.getCostA(), (int) mx, (int) my + (over < TownTrades.GOODS ? 62 : 0));
             ps.popPose();
         }
+        TownSubtitles.draw(g, height - 4);
         if (handX >= 0) hand(g, (int) mx, (int) my);
     }
 

@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.gametest;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.entity.FerryEntity;
 import com.fimkov.witchsatelier.entity.TownAlarm;
+import com.fimkov.witchsatelier.entity.TownSpeech;
 import com.fimkov.witchsatelier.entity.TownWitchEntity;
 import com.fimkov.witchsatelier.registry.ModItems;
 import net.minecraft.core.BlockPos;
@@ -23,6 +24,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 /** The ferry of Kalhn: who may come over to the town, and that it gets there with everybody on it. */
 @GameTestHolder(WitchsAtelier.MODID)
@@ -175,6 +178,21 @@ public final class FerryGameTests {
             });
             h.runAfterDelay(w.passage(), () -> { h.assertTrue(((FerryEntity) again).away(), "it should arrive"); w.done(h); });
         });
+    }
+
+    /** Every line there is to say can be said. */
+    @GameTest(template = "empty")
+    public static void theyHaveWordsForEverything(GameTestHelper h) {
+        List<String> keys = new java.util.ArrayList<>();
+        TownSpeech.TOPICS.forEach((t, n) -> { for (int i = 0; i < n; i++) keys.add(t + "." + i); });
+        for (int i = 0; i < TownSpeech.CHATS; i++) for (int k = 0; k < TownSpeech.TURNS; k++) keys.add("chat." + i + "." + k);
+        for (int i = 0; i < TownSpeech.CHILD_CHATS; i++) for (int k = 0; k < TownSpeech.TURNS; k++) keys.add("chat_child." + i + "." + k);
+        for (String s : new String[]{"ferry", "witch", "child", "teacher", "nolnoa", "tartah", "trader1", "trader2", "trader3", "trader4", "trader5", "trader6"}) keys.add("name." + s);
+        try (var in = FerryGameTests.class.getResourceAsStream("/assets/witchsatelier/lang/en_us.json")) {
+            var all = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            for (String k : keys) h.assertTrue(all.has("talk.witchsatelier." + k), "no words for " + k);
+        } catch (java.io.IOException e) { h.fail(e.toString()); }
+        h.succeed();
     }
 
     private static void shun(ServerPlayer p, ServerLevel l) { p.getPersistentData().putLong(TownAlarm.GRUDGE, l.getGameTime() + 24000); }

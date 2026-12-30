@@ -443,7 +443,7 @@ final class TownFright extends Goal {
         }
 
         @Override
-        public void start() { left = 90; me.getNavigation().stop(); me.act(TownWitchEntity.WARY, 9999); }
+        public void start() { left = 90; me.getNavigation().stop(); me.act(TownWitchEntity.WARY, 9999); TownSpeech.say(me, TownAlarm.shuns(who) ? "shun" : "wary"); }
 
         @Override
         public boolean canContinueToUse() { return left > 0 && !me.fright().on() && who.isAlive() && !me.isSleeping() && me.distanceToSqr(who) < 49; }

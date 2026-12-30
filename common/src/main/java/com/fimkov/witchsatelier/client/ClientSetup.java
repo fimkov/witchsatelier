@@ -173,6 +173,7 @@ public final class ClientSetup {
         ModNetwork.client = ClientGlyphs.INSTANCE;
         com.fimkov.witchsatelier.network.TradePayloads.opened = StallScreen::open;
         com.fimkov.witchsatelier.network.TradePayloads.sold = StallScreen::sold;
+        com.fimkov.witchsatelier.network.TradePayloads.said = TownSubtitles::hear;
         com.fimkov.witchsatelier.network.RecruitPayloads.client = com.fimkov.witchsatelier.client.fx.RecruitScene::accept;
 
         PalmQuireItem.clientOpener = hand -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(hand)); };
@@ -187,6 +188,7 @@ public final class ClientSetup {
         BrushbuddyRider.init();
         BrushbuddyPrints.init();
         Events.on(RegisterGuiLayersEvent.class, PushCharges::registerLayer);
+        Events.on(RegisterGuiLayersEvent.class, TownSubtitles::registerLayer);
         Events.on(RegisterGuiLayersEvent.class, com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
         Events.on(ClientTickEvent.Post.class, FerryRide::tick);
         Events.on(ClientTickEvent.Post.class, ClientDrawing::onClientTick);

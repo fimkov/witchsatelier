@@ -48,7 +48,7 @@ public class TownWitchEntity extends PathfinderMob {
             CHEER = 17, LAUGH = 18, POINT = 19, SKY = 20, TUG = 21, GIVE = 22, CLAP = 23, BECKON = 24, BOARD = 25, COVER = 26, PEER = 27, HUSH = 28, TOUCH = 29, STOOP = 30, SHRUG = 31;
     /** And while somebody attacks the town, or looks as if they might ({@link TownFright}). */
     public static final int HALT = 32, CAST = 33, COWER = 34, STARTLE = 35, RUN = 36, WARY = 37, REFUSE = 38, SIGNAL = 39, RELIEF = 40, PEEP = 41, LASH = 42;
-    /** Shows whoever would come over to the town what they lack: a picture of a pointed hat. */
+    /** Tells whoever would come over to the town what they lack: a hand at the own hat, a shake of the head. */
     public static final int ASK = 43;
     /** How they hold themselves. */
     public static final int STAND = 0, SIT = 1, KNEEL = 2, GROUND = 3, DESK = 4;
@@ -176,8 +176,11 @@ public class TownWitchEntity extends PathfinderMob {
             if (fright.on()) return net.minecraft.world.InteractionResult.CONSUME;
             if (TownAlarm.shuns(who)) refuse(who);
             else if (trades()) TownTrades.open(sp, this);
-            // whoever is not busy greets back
-            else if (act() == IDLE && posture() == STAND && game() == 0) { getLookControl().setLookAt(who, 30, 30); act(child() ? WAVE : random.nextBoolean() ? TIP : WAVE, 36); }
+            else {
+                if (tickCount > answered) { answered = tickCount + 50; getLookControl().setLookAt(who, 30, 30); TownSpeech.say(this, TownSpeech.greeting(this, who)); }
+                // whoever is not busy greets back
+                if (act() == IDLE && posture() == STAND && game() == 0) { getLookControl().setLookAt(who, 30, 30); act(child() ? WAVE : random.nextBoolean() ? TIP : WAVE, 36); }
+            }
         }
         return net.minecraft.world.InteractionResult.sidedSuccess(level().isClientSide);
     }
@@ -305,6 +308,10 @@ public class TownWitchEntity extends PathfinderMob {
         return s;
     }
 
+    /** The line they said last, and when they may speak to a passer-by again. */
+    String lastSaid = "";
+    private int answered;
+
     /** The boat they are on, or null. */
     public FerryEntity ferry() { return getVehicle() instanceof FerryEntity f ? f : null; }
 
@@ -328,6 +335,8 @@ public class TownWitchEntity extends PathfinderMob {
         getLookControl().setLookAt(p, 30, 30);
         act(child() ? random.nextInt(3) == 0 ? CHEER : WAVE : random.nextInt(2) == 0 ? TIP : WAVE, 38);
         greetAgain = 1200 + random.nextInt(1200);
+        // not everybody has something to say, and those in a talk only nod
+        if (partner == null && random.nextInt(3) == 0) TownSpeech.say(this, TownSpeech.greeting(this, p));
     }
 
     private final java.util.Map<BlockPos, Integer> opened = new java.util.HashMap<>();
@@ -661,7 +670,7 @@ public class TownWitchEntity extends PathfinderMob {
                     if (watch != null ? may(26) : may(90)) {
                         if (watch != null) act(one(SHOW, TALK, TALK, GIVE, LAUGH), 60);
                         else if (kin() == TownLook.NOLNOA) act(one(OWN, SHOW, SHOW, DRINK), 80);
-                        else act(one(DRINK, BECKON, OWN, SKY, PONDER, YAWN), 60);
+                        else { act(one(DRINK, BECKON, OWN, SKY, PONDER, YAWN), 60); if (act() == BECKON) TownSpeech.murmur(TownWitchEntity.this, "seller"); }
                     }
                 }
                 case BROWSE -> {
@@ -675,7 +684,7 @@ public class TownWitchEntity extends PathfinderMob {
                     // at the board, a word to the class, then round to the one who asks or to any of them
                     switch (lesson++ % 5) {
                         case 0 -> act(BOARD, 250);
-                        case 1, 3 -> act(TEACH, 100);
+                        case 1, 3 -> { act(TEACH, 100); TownSpeech.murmur(TownWitchEntity.this, "teach"); }
                         default -> {
                             visit = near(9, e -> e.aim != null && e.aim.what == STUDY && e.act() == RAISE);
                             if (visit == null) {
@@ -879,12 +888,13 @@ public class TownWitchEntity extends PathfinderMob {
         if (isSleeping() || fright.on()) return;
         getLookControl().setLookAt(who, 40, 40);
         act(STARTLE, 14);
+        TownSpeech.say(this, "struck");
     }
 
     /** Arms crossed: not with you. */
     public void refuse(Player who) {
         getLookControl().setLookAt(who, 30, 30);
-        if (act() != REFUSE) { act(REFUSE, 54); playSound(SoundEvents.VILLAGER_NO, 0.6f, child() ? 1.4f : 1.05f); }
+        if (act() != REFUSE) { act(REFUSE, 54); TownSpeech.say(this, ferry() != null ? "ferry_shun" : "shun"); playSound(SoundEvents.VILLAGER_NO, 0.6f, child() ? 1.4f : 1.05f); }
     }
 
     @Override
@@ -906,7 +916,8 @@ public class TownWitchEntity extends PathfinderMob {
     /** Stops by another of them and talks a while, each in turn. */
     private final class TalkGoal extends Goal {
         private TownWitchEntity other;
-        private int left;
+        private int left, chat, turn, pause;
+        private boolean leads;
 
         TalkGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
@@ -933,13 +944,17 @@ public class TownWitchEntity extends PathfinderMob {
         public void start() {
             left = 240 + random.nextInt(260);
             // the other one stops and answers
-            if (partner == null) act(random.nextInt(2) == 0 ? TIP : WAVE, 36);
+            leads = partner == null;
+            chat = random.nextInt(child() ? TownSpeech.CHILD_CHATS : TownSpeech.CHATS);
+            turn = 0;
+            pause = 45;
+            if (leads) act(random.nextInt(2) == 0 ? TIP : WAVE, 36);
             partner = other;
             other.partner = TownWitchEntity.this;
         }
 
         @Override
-        public boolean canContinueToUse() { return left > 0 && other.isAlive() && partner == other && other.partner == TownWitchEntity.this && distanceToSqr(other) < 64; }
+        public boolean canContinueToUse() { return (left > 0 || !leads) && other.isAlive() && partner == other && other.partner == TownWitchEntity.this && distanceToSqr(other) < 64; }
 
         @Override
         public boolean requiresUpdateEveryTick() { return true; }
@@ -962,7 +977,19 @@ public class TownWitchEntity extends PathfinderMob {
                 float yaw = (float) Math.toDegrees(Math.atan2(getX() - other.getX(), other.getZ() - getZ()));
                 setYRot(Mth.approachDegrees(getYRot(), yaw, 10));
                 yBodyRot = getYRot();
-                if (act() == IDLE && random.nextInt(22) == 0) {
+                // turn by turn, and only for somebody to hear
+                if (leads && --pause <= 0 && (turn > 0 || level().getNearestPlayer(TownWitchEntity.this, 6.5) != null)) {
+                    TownWitchEntity who = turn % 2 == 0 ? TownWitchEntity.this : other;
+                    TownSpeech.aside(who, (child() ? "chat_child." : "chat.") + chat + "." + turn, getId());
+                    who.act(TALK, 46);
+                    pause = 62;
+                    if (++turn == TownSpeech.TURNS) {
+                        turn = 0;
+                        chat = random.nextInt(child() ? TownSpeech.CHILD_CHATS : TownSpeech.CHATS);
+                        pause = 150;
+                    }
+                    left = Math.max(left, 90);
+                } else if (turn == 0 && other.act() != TALK && level().getNearestPlayer(TownWitchEntity.this, 6.5) == null && act() == IDLE && random.nextInt(22) == 0) {
                     if (other.act() != TALK) act(random.nextInt(5) == 0 ? POINT : TALK, 40 + random.nextInt(50));
                     else act(random.nextInt(2) == 0 ? LAUGH : PONDER, 40);
                 }

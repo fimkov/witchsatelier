@@ -26,7 +26,7 @@ import static com.fimkov.witchsatelier.entity.TownWitchEntity.*;
 final class TownGrip {
     private TownGrip() {}
 
-    static final int NONE = 0, SWEEP = 1, BROOM = 2, DRAW = 3, BOARD = 4, BALL = 5, ROPE = 6, EYES = 7, RING = 8, CLAP = 9, OAR = 10, SHEET = 11;
+    static final int NONE = 0, SWEEP = 1, BROOM = 2, DRAW = 3, BOARD = 4, BALL = 5, ROPE = 6, EYES = 7, RING = 8, CLAP = 9, OAR = 10, OWN_HAT = 11;
 
     /** A thing on its own: where its origin is, how it is turned and how large it is. */
     record Free(String part, Vector3f at, Quaternionf turn, float size) {}
@@ -36,7 +36,7 @@ final class TownGrip {
         if (e.isSleeping()) return NONE;
         if (e.act() == TownWitchEntity.DRAW) return DRAW;
         if (e.act() == TownWitchEntity.BOARD) return BOARD;
-        if (e.act() == ASK) return SHEET;
+        if (e.act() == ASK) return OWN_HAT;
         if (e.ferry() != null && e.ferry().ferryman() == e && e.ferry().rowing(1) >= 0) return OAR;
         if (e.act() == COVER) return EYES;
         if (e.gameStart() >= 0) switch (e.game()) {
@@ -116,16 +116,13 @@ final class TownGrip {
         if (k > 0.01f) switch (m.grip) {
             case SWEEP, BROOM -> broom(e, b, m, slim, k, m.grip == SWEEP ? now - m.gripAt : -1, partial);
             case OAR -> oar(e, b, m, slim, k, partial);
-            case SHEET -> {
-                // held up before the chest, the page toward the other, a finger on the own hat
-                float up = ease(t, 10, 24);
-                Vector3f c = new Vector3f(3.4f, b.body.y + 8.5f - 3.5f * up, b.body.z - 7.6f - 1.6f * up);
-                Quaternionf q = new Quaternionf().rotationX(0.4f + 0.95f * up).rotateY(Mth.PI);
-                m.free.add(new Free("quire", c, q, 1.3f * k));
-                reach(b.leftArm, false, slim, new Vector3f(c).add(3.2f, 4.2f, 1.2f), k);
+            case OWN_HAT -> {
+                // the other hand open, there is nothing to be done
+                float up = ease(t, 6, 20) - ease(t, 80, 94);
+                if (up > 0.01f) reach(b.leftArm, false, slim, new Vector3f(8.4f, b.body.y + 8.6f - 1.4f * up, b.body.z - 4.6f - 1.2f * up), k * up);
                 float tap = Math.max(0, Mth.sin((t - 26) * 0.42f)) * (t > 26 && t < 72 ? 1 : 0);
                 Vector3f cuff = new Quaternionf().rotationZYX(b.head.zRot, b.head.yRot, b.head.xRot).transform(new Vector3f(-5.6f - 1.6f * tap, -8.4f * b.head.yScale, -1.6f)).add(b.head.x, b.head.y, b.head.z);
-                reach(b.rightArm, true, slim, cuff, k * ease(t, 16, 28));
+                reach(b.rightArm, true, slim, cuff, k * (ease(t, 10, 22) - ease(t, 80, 94)));
             }
             case DRAW -> {
                 Vector3f c = page(e, b.body);

@@ -88,6 +88,7 @@ public final class TownTrades {
         e.serve(p);
         Net.toPlayer(p, new TradePayloads.Open(e.getId(), e.shop(), e.offers()));
         e.act(TownWitchEntity.BECKON, 34);
+        TownSpeech.say(e, e.kin() == TownLook.NOLNOA ? "nolnoa" : "trade");
     }
 
     /** A player buys offer {@code index} of the trader they stand before, once. */
@@ -113,6 +114,7 @@ public final class TownTrades {
             if (index < GOODS) show(e);
         }
         e.act(ok ? index < GOODS ? TownWitchEntity.GIVE : TownWitchEntity.LAUGH : TownWitchEntity.SHRUG, 40);
+        TownSpeech.say(e, ok ? "thanks" : "poor");
         Net.toPlayer(p, new TradePayloads.Sold(entity, index, o.getUses(), ok));
     }
 

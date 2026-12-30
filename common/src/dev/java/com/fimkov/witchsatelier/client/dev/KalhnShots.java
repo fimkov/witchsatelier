@@ -385,6 +385,7 @@ final class KalhnShots {
     // ------------------------------------------------------------------------------------------------ the ferry
 
     private static int landed;
+    private static final List<TownWitchEntity> speakers = new ArrayList<>();
 
     private static net.minecraft.world.item.ItemStack hat() { return new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.APPRENTICE_HAT.get()); }
 
@@ -405,9 +406,9 @@ final class KalhnShots {
         mc.execute(() -> {
             var p = mc.player;
             Vec3 d = to.subtract(p.getEyePosition()).normalize();
-            gaze = gaze == null ? d : gaze.add(d.subtract(gaze).scale(0.13)).normalize();
-            p.setYRot((float) Math.toDegrees(Math.atan2(-gaze.x, gaze.z)));
-            p.setXRot((float) -Math.toDegrees(Math.atan2(gaze.y, Math.hypot(gaze.x, gaze.z))));
+            float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)));
+            p.setYRot(p.getYRot() + net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot()) * 0.13f, -6, 6));
+            p.setXRot(p.getXRot() + (pitch - p.getXRot()) * 0.13f);
         });
     }
 
@@ -427,6 +428,7 @@ final class KalhnShots {
                 p.getPersistentData().remove(com.fimkov.witchsatelier.entity.TownAlarm.GRUDGE);
                 Vec3 at = f.world(f.position(), -6, 2, 10);
                 p.teleportTo(l, at.x, at.y, at.z, 180, 6);
+                Minecraft.getInstance().execute(() -> Minecraft.getInstance().options.hideGui = false);
             });
         }, Vec3.atBottomCenterOf(new BlockPos(cx, 80, cz)), 0, 0, false, 1040, (l, t) -> {
             var p = VisualCheck.player(l.getServer());
@@ -456,6 +458,39 @@ final class KalhnShots {
                 walk(off && at.x > -4.6);
             }
             if (t < 5) landed = 0;
+            gaze(p, to);
+        }));
+        // in the town: two who chat, a third one and a child who are spoken to
+        out.add(new VisualCheck.Shot("kalhn_v1_talk", 260, l -> {
+            ready(l, 66);
+            gaze = null;
+            speakers.clear();
+            BlockPos at = folk.greens.get(0).at();
+            for (int i = 0; i < 4; i++) {
+                int seed = new int[]{3, 60, 25, 9}[i];
+                while (i < 3 && TownLook.of(seed, TownLook.GROWN, 0).old()) seed++;
+                BlockPos q = com.fimkov.witchsatelier.entity.TownWays.settle(l, at.offset(new int[]{-2, 0, 3, 5}[i], 0, new int[]{-2, -2, -1, 0}[i]));
+                var e = person(l, seed, i < 3 ? TownLook.GROWN : TownLook.CHILD, 0, q.getX() + 0.5, q.getY(), q.getZ() + 0.5, 0);
+                if (i < 2) { VisualCheck.later(l, 245, () -> e.setNoAi(false)); e.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.ABOUT, q, 0)), List.of()); }
+                speakers.add(e);
+            }
+            VisualCheck.later(l, 245, () -> {
+                var p = VisualCheck.player(l.getServer());
+                p.getInventory().clearContent();
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, hat());
+                p.getPersistentData().remove(com.fimkov.witchsatelier.entity.TownAlarm.GRUDGE);
+                p.teleportTo(l, at.getX() + 0.5, at.getY(), at.getZ() + 1.8, 160, 4);
+                Minecraft.getInstance().execute(() -> Minecraft.getInstance().options.hideGui = false);
+            });
+        }, Vec3.atBottomCenterOf(new BlockPos(cx, 80, cz)), 0, 0, false, 680, (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p == null || speakers.size() < 4) return;
+            var a = speakers.get(0);
+            var b = speakers.get(1);
+            Vec3 to = a.position().add(b.position()).scale(0.5).add(0, 1.4, 0);
+            if (t > 390) to = speakers.get(t < 530 ? 2 : 3).getEyePosition();
+            if (t == 420 || t == 560) { var e = speakers.get(t == 420 ? 2 : 3); e.setNoAi(false); e.interact(p, net.minecraft.world.InteractionHand.MAIN_HAND); }
             gaze(p, to);
         }));
         // from the side: the one who rows, close by, and the boat before the town

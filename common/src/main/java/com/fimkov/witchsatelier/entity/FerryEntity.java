@@ -64,7 +64,7 @@ public class FerryEntity extends Entity {
     }
 
     private BlockPos homeBell, farBell, tower, landing;
-    private int waited, asked, missing, seed = 1;
+    private int called, turned, again, waited, asked, missing, seed = 1;
     /** Who came over and has not left the boat yet: they are neither asked for a hat nor taken straight back. */
     private final java.util.Set<java.util.UUID> arrived = new java.util.HashSet<>();
     /** On the client the time since casting off, which runs evenly though the clock of the world may leap. */
@@ -254,10 +254,13 @@ public class FerryEntity extends Entity {
     /** The one at the gangway turns down whoever has no hat, and whoever the town shuns. */
     private void refuse(TownWitchEntity w, Player p) {
         w.getLookControl().setLookAt(p, 30, 30);
-        if (w.act() == TownWitchEntity.ASK || w.act() == TownWitchEntity.REFUSE) return;
+        if (w.act() == TownWitchEntity.ASK || w.act() == TownWitchEntity.REFUSE || p.getId() == turned && w.tickCount < again) return;
+        turned = p.getId();
+        again = w.tickCount + 190;
         if (TownAlarm.shuns(p)) { w.refuse(p); return; }
         w.act(TownWitchEntity.ASK, 96);
-        w.playSound(SoundEvents.BOOK_PAGE_TURN, 0.8f, 1);
+        ItemStack s = p.getItemBySlot(EquipmentSlot.HEAD);
+        TownSpeech.say(w, s.is(ModItems.BRIMHAT_HAT.get()) || s.is(ModItems.IGUIN_HAT.get()) ? "ferry_brim" : "ferry_hat");
     }
 
     /** Somebody speaks to the one who rows. */
@@ -265,7 +268,7 @@ public class FerryEntity extends Entity {
         if (underway() || w != ferryman()) return;
         if (away() && !welcome(p)) refuse(w, p);
         else if (aboard(p)) { arrived.remove(p.getUUID()); waited = Math.max(waited, 40); }
-        else { w.getLookControl().setLookAt(p, 30, 30); w.act(TownWitchEntity.BECKON, 44); }
+        else { w.getLookControl().setLookAt(p, 30, 30); if (w.act() != TownWitchEntity.BECKON) TownSpeech.say(w, away() ? "ferry_welcome" : "ferry_board"); w.act(TownWitchEntity.BECKON, 44); }
     }
 
     /** Casts off for the other side. */
@@ -275,7 +278,7 @@ public class FerryEntity extends Entity {
         entityData.set(START, level().getGameTime());
         playSound(SoundEvents.BELL_BLOCK, 0.9f, 1.25f);
         TownWitchEntity w = ferryman();
-        if (w != null) w.act(TownWitchEntity.IDLE, 0);
+        if (w != null) { w.act(TownWitchEntity.IDLE, 0); TownSpeech.say(w, "ferry_off"); }
     }
 
     /** Puts it at the other pier at once. */
@@ -300,11 +303,12 @@ public class FerryEntity extends Entity {
             arrived.removeIf(id -> on.stream().noneMatch(p -> p.getUUID().equals(id)));
             on.removeIf(p -> arrived.contains(p.getUUID()));
         }
+        if (on.isEmpty()) waited = 0;
         Player bad = null;
         if (away()) for (Player p : on) if (!welcome(p)) bad = p;
         if (bad != null) { waited = 0; refuse(w, bad); return; }
         if (!on.isEmpty()) {
-            if (waited == 0) { w.getLookControl().setLookAt(on.get(0), 30, 30); w.act(TownWitchEntity.TIP, 40); }
+            if (waited == 0) { w.getLookControl().setLookAt(on.get(0), 30, 30); w.act(TownWitchEntity.TIP, 40); if (w.tickCount > called) TownSpeech.say(w, away() ? "ferry_welcome" : "ferry_board"); }
             waited += 5;
             if (waited >= 65) castOff();
             return;
@@ -321,7 +325,7 @@ public class FerryEntity extends Entity {
                 if (asked <= 0 && w.act() == TownWitchEntity.IDLE) {
                     asked = 260;
                     if (away() && !welcome(p)) refuse(w, p);
-                    else w.act(TownWitchEntity.BECKON, 44);
+                    else { w.act(TownWitchEntity.BECKON, 44); TownSpeech.say(w, away() ? "ferry_welcome" : "ferry_board"); called = w.tickCount + 120; }
                 }
                 return;
             }
@@ -359,15 +363,17 @@ public class FerryEntity extends Entity {
         if (by.lengthSqr() > 0) for (Entity e : level().getEntities(this, getBoundingBox().inflate(0, 1.5, 0), q -> !(q instanceof Player) && !q.isPassenger() && !q.noPhysics && !(q instanceof FerryEntity))) e.move(MoverType.SHULKER_BOX, by);
         float t = rowing(1);
         if (t >= 0 && (int) t % (int) STROKE == 6) playSound(SoundEvents.BOAT_PADDLE_WATER, 0.7f, 0.8f + random.nextFloat() * 0.2f);
+        if (w != null && (int) clock(1) == (int) (passage() * 0.45) && !guests().isEmpty()) TownSpeech.say(w, "ferry_row");
         if (clock(1) >= passage()) {
             entityData.set(AWAY, !away());
             entityData.set(START, -1L);
             place(course(-1));
-            asked = 60;
+            asked = 300;
+            called = 0;
             arrived.clear();
             for (Player p : guests()) arrived.add(p.getUUID());
             level().playSound(null, getX(), getY() + 1, getZ(), SoundEvents.WOOD_HIT, SoundSource.NEUTRAL, 0.8f, 0.7f);
-            if (w != null) w.act(TownWitchEntity.GIVE, 44);
+            if (w != null) { w.act(TownWitchEntity.GIVE, 44); TownSpeech.say(w, away() ? "ferry_shore" : "ferry_kalhn"); }
         }
     }
 

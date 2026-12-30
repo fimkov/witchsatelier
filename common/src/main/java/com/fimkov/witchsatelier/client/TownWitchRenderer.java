@@ -572,21 +572,6 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             pose.popPose();
         }
 
-        /** A pointed hat with a bent tip and its band, as anybody would draw it. */
-        private static final float[][] HAT = {{-.78f, -.62f, -.5f, -.12f, -.26f, .34f, -.02f, .74f, .2f, .92f, .5f, .8f, .28f, .66f, .3f, .3f, .5f, -.12f, .78f, -.62f, .4f, -.74f, 0, -.78f, -.4f, -.74f, -.78f, -.62f}, {-.66f, -.42f, -.34f, -.53f, 0, -.57f, .34f, -.53f, .66f, -.42f}};
-
-        static void drawHat(PoseStack pose, MultiBufferSource buffers, int light, TownGrip.Free on) {
-            pose.pushPose();
-            pose.translate(on.at().x / 16, on.at().y / 16, on.at().z / 16);
-            pose.mulPose(on.turn());
-            pose.scale(on.size() / 16f, on.size() / 16f, on.size() / 16f);
-            VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
-            float b = Math.max(light >> 4 & 15, (light >> 20 & 15) * 0.9f) / 15f;
-            int ink = 0xF0000000 | Mth.color(0.17f * b, 0.13f * b, 0.21f * b) & 0xFFFFFF;
-            for (float[] f : HAT) for (int i = 2; i + 1 < f.length; i += 2) quad(vc, pose.last().pose(), -f[i - 2] * 3.3f, -f[i - 1] * 3.3f, -f[i] * 3.3f, -f[i + 1] * 3.3f, 0.42f, -0.08f, ink);
-            pose.popPose();
-        }
-
         private static void cube(VertexConsumer vc, Matrix4f m, float r, int argb) {
             for (int f = 0; f < 6; f++) {
                 int a = f / 2, b = (a + 1) % 3, c = (a + 2) % 3;
@@ -812,7 +797,6 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 if (f.part().equals("quire")) quire = f;
             }
             if (quire != null && m.glyph != null && !m.board && quire.size() > 0.9f) m.drawPage(e, partialTick, pose, buffers, light, quire.at(), quire.turn());
-            if (quire != null && m.grip == TownGrip.SHEET) Motion.drawHat(pose, buffers, light, quire);
             if (m.prop.isEmpty()) return;
             getParentModel().copyPropertiesTo(props);
             props.setAllVisible(true);

@@ -8,7 +8,7 @@ public final class ClientConfig {
     public static final Settings SPEC;
 
     public static final Settings.IntValue HAND_OPACITY;
-    public static final Settings.BooleanValue KEY_HINTS, DRAWN_EFFECTS, GLOWSTONE_PATH, NESTED_WINDOWS, FAR_PARTICLES, BRUSHBUDDY_PRINTS, KEEP_SHADERS;
+    public static final Settings.BooleanValue KEY_HINTS, DRAWN_EFFECTS, GLOWSTONE_PATH, NESTED_WINDOWS, FAR_PARTICLES, BRUSHBUDDY_PRINTS, KEEP_SHADERS, TOWN_SUBTITLES;
 
     static {
         Settings.Builder builder = new Settings.Builder();
@@ -28,6 +28,8 @@ public final class ClientConfig {
                 .define("brushbuddyPrints", true);
         KEEP_SHADERS = builder.comment("Whether a shader pack stays loaded for both dimensions a Windowway joins, so stepping through does not freeze the game. Uses more video memory.")
                 .define("keepShadersLoaded", true);
+        TOWN_SUBTITLES = builder.comment("Whether what the people of Kalhn say is written at the bottom of the screen.")
+                .define("townSubtitles", true);
         SPEC = builder.build();
     }
 
@@ -39,6 +41,8 @@ public final class ClientConfig {
 
     /** The hand's opacity from 0.1 to 1. */
     public static float handOpacity() { return get(HAND_OPACITY) / 100f; }
+
+    public static boolean townSubtitles() { return get(TOWN_SUBTITLES); }
 
     public static boolean keyHints() { return get(KEY_HINTS); }
 
