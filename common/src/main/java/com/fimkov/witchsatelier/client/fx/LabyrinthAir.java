@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client.fx;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.client.PackDraws;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
@@ -64,6 +65,11 @@ public final class LabyrinthAir {
     private static boolean here() {
         ClientLevel level = Minecraft.getInstance().level;
         return level != null && level.dimension() == LabyrinthDragonEntity.LABYRINTH;
+    }
+
+    /** How much light a shader pack is to give everything in here: the pale light of the streets, and the dusk of a room. */
+    public static float packLight() {
+        return here() ? Mth.lerp(open, 0.12f, 0.5f) * (1 - 0.86f * LabyrinthFall.dark()) : 0;
     }
 
     private static final class Look extends DimensionSpecialEffects {
@@ -145,8 +151,21 @@ public final class LabyrinthAir {
         return ((h ^ h >>> 27) >>> 11 & 0xFFFFFFFFL) * 0x1.0p-32;
     }
 
+    /**
+     * A shader pack draws this world. It would gather what is only added light in a layer of its own, where it stands as black or
+     * far too bright: then the shafts are drawn over what the pack made.
+     */
+    private static boolean byPack;
+
     private static void render(RenderLevelStageEvent e) {
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || shafts.isEmpty() || !here() || e.getCamera().getFluidInCamera() != FogType.NONE) return;
+        if (PackDraws.shadow()) return;
+        boolean over = e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && byPack;
+        if (over) byPack = false;
+        if (!over && e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || shafts.isEmpty() || !here() || e.getCamera().getFluidInCamera() != FogType.NONE) return;
+        if (!over && PackDraws.on()) {
+            byPack = true;
+            return;
+        }
         float still = LabyrinthFall.shafts();
         if (still < 0.01f) return;
         Vec3 eye = e.getCamera().getPosition();
@@ -177,7 +196,14 @@ public final class LabyrinthAir {
         RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        // among the particles the game's own matrix holds the view already, and these points bring it along
+        var mv = RenderSystem.getModelViewStack();
+        mv.pushMatrix();
+        mv.identity();
+        RenderSystem.applyModelViewMatrix();
         BufferUploader.drawWithShader(mesh);
+        mv.popMatrix();
+        RenderSystem.applyModelViewMatrix();
         FxGlState.settle();
     }
 

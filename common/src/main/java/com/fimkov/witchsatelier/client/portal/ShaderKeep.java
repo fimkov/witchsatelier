@@ -2,7 +2,9 @@ package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.config.ClientConfig;
+import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -136,6 +138,39 @@ public final class ShaderKeep {
         }
     }
 
+    private static Object nether;
+    private static boolean noNether;
+
+    /**
+     * What a pack is to take the labyrinth for: the Nether, which has a roof as well, instead of the overworld with its sky and
+     * sun. Null where nothing is to be changed: elsewhere, and with a pack that names the labyrinth itself.
+     */
+    public static Object roofed(Object own) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (own == null || level == null || level.dimension() != LabyrinthDragonEntity.LABYRINTH) return null;
+        try {
+            return look() && !named(own) ? nether() : null;
+        } catch (Throwable t) {
+            noNether = true;
+            WitchsAtelier.LOGGER.debug("the shader pack is not told of the labyrinth's roof", t);
+            return null;
+        }
+    }
+
+    private static Object nether() throws ReflectiveOperationException {
+        if (nether == null && !noNether) {
+            nether = prepare.getParameterTypes()[0].getConstructor(String.class, String.class)
+                    .newInstance(Level.NETHER.location().getNamespace(), Level.NETHER.location().getPath());
+        }
+        return nether;
+    }
+
+    /** Whether the pack in use has something of its own for that dimension. */
+    private static boolean named(Object dimension) throws ReflectiveOperationException {
+        Object pack = ((Optional<?>) currentPack.invoke(null)).orElse(null);
+        return pack != null && ((Map<?, ?>) pack.getClass().getMethod("getDimensionMap").invoke(pack)).containsKey(dimension);
+    }
+
     /** The name Iris builds the pipeline of a dimension under. */
     private static Object nameOf(ResourceKey<Level> dim, String dimType) throws ReflectiveOperationException {
         Class<?> id = prepare.getParameterTypes()[0];
@@ -145,6 +180,7 @@ public final class ShaderKeep {
         if (pack == null) return null;
         Map<?, ?> named = (Map<?, ?>) pack.getClass().getMethod("getDimensionMap").invoke(pack);
         if (named.containsKey(own)) return own;
+        if (dim == LabyrinthDragonEntity.LABYRINTH) return nether();
         Minecraft mc = Minecraft.getInstance();
         ResourceLocation type = ResourceLocation.tryParse(dimType);
         ResourceLocation effects = type == null || mc.level == null ? null
