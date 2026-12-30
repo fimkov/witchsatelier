@@ -857,6 +857,8 @@ public final class LabyrinthWayGameTests {
                     double off = Math.hypot(d.getX() - p.getX(), d.getZ() - p.getZ());
                     still[0] = d.position().distanceTo(was[0]) > 3 || off < 24 ? 0 : still[0] + 1;
                     if (still[0] == 0) was[0] = d.position();
+                    // it does not walk where the city is not there yet, and the city takes its own time to load
+                    if (still[0] > 20) slowly(5);
                     worst[0] = Math.max(worst[0], still[0]);
                     if (still[0] % 200 == 199) WitchsAtelier.LOGGER.info("[dragon] it stands about: leg {}, {} off, {} {} at {}", leg[0], Math.round(off), DragonProbe.plan(d), d.act(), d.position().subtract(Vec3.atLowerCornerOf(v.ready.cell.corner())));
                     if (off > 22) h.fail("leg " + leg[0] + ", " + t[0] + " ticks: " + Math.round(off) + " off, " + DragonProbe.plan(d) + " " + d.act() + " at " + d.position().subtract(Vec3.atLowerCornerOf(v.ready.cell.corner())) + ", still for " + still[0]);
@@ -1221,6 +1223,15 @@ public final class LabyrinthWayGameTests {
             if (deep > LabyrinthGates.DEEP || deep < -2) h.fail("she is not at the gate opposite, " + deep + " deep in it");
             if (Math.abs(p.getYRot() - 77) > 0.1 || Math.abs(p.getXRot() - 11) > 0.1) h.fail("she was turned about");
             if (!lab(h).noCollision(p)) h.fail("she is in the wall");
+            lab(h).getChunkSource().move(p);
+        }).thenWaitUntil(() -> {
+            // where nothing moves yet, nothing thrown flies
+            if (!lab(h).isPositionEntityTicking(p.blockPosition())) {
+                slowly(4);
+                h.fail("nothing moves at the other side yet");
+            }
+        }).thenExecute(() -> {
+            BlockPos c = v.ready.cell.corner();
             // and back, thrown
             Snowball s = new Snowball(EntityType.SNOWBALL, lab(h));
             s.setPos(c.getX() + g[1].x() + 0.5 - dx[g[1].side()] * 4.5, g[1].y() + 3, c.getZ() + g[1].z() + 0.5 - dz[g[1].side()] * 4.5);
