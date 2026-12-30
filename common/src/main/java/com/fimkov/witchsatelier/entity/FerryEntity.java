@@ -58,13 +58,17 @@ public class FerryEntity extends Entity {
     private static final EntityDataAccessor<Integer> CREW = SynchedEntityData.defineId(FerryEntity.class, EntityDataSerializers.INT);
     @SuppressWarnings("unchecked")
     private static final EntityDataAccessor<Integer>[] TAKEN = new EntityDataAccessor[SEATS.length];
+    /** Since when one of the town walks from the gangway to that seat, or below 0 from there to the gangway; 0 while they sit. */
+    @SuppressWarnings("unchecked")
+    private static final EntityDataAccessor<Long>[] WALKS = new EntityDataAccessor[SEATS.length];
 
     static {
         for (int i = 0; i < TAKEN.length; i++) TAKEN[i] = SynchedEntityData.defineId(FerryEntity.class, EntityDataSerializers.INT);
+        for (int i = 0; i < WALKS.length; i++) WALKS[i] = SynchedEntityData.defineId(FerryEntity.class, EntityDataSerializers.LONG);
     }
 
     private BlockPos homeBell, farBell, tower, landing;
-    private int called, turned, again, waited, asked, missing, seed = 1;
+    private int called, turned, again, waited, asked, missing, held, seed = 1;
     /** Who came over and has not left the boat yet: they are neither asked for a hat nor taken straight back. */
     private final java.util.Set<java.util.UUID> arrived = new java.util.HashSet<>();
     /** On the client the time since casting off, which runs evenly though the clock of the world may leap. */
@@ -102,6 +106,7 @@ public class FerryEntity extends Entity {
         b.define(START, -1L);
         b.define(CREW, -1);
         for (var t : TAKEN) b.define(t, -1);
+        for (var t : WALKS) b.define(t, 0L);
     }
 
     @Override
@@ -155,6 +160,9 @@ public class FerryEntity extends Entity {
         return world(Vec3.atBottomCenterOf(entityData.get(HOME)), off, 0, z);
     }
 
+    /** Whether it goes to that pier. */
+    boolean serves(BlockPos pier) { return farBell != null && farBell.closerThan(pier, 6); }
+
     /** From the terms of the boat into the world. */
     public Vec3 world(Vec3 at, double x, double y, double z) {
         double a = facing().toYRot() * Mth.DEG_TO_RAD, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
@@ -178,7 +186,8 @@ public class FerryEntity extends Entity {
     // ------------------------------------------------------------------------------------------------ the one who rows
 
     public TownWitchEntity ferryman() {
-        for (Entity e : getPassengers()) if (e instanceof TownWitchEntity w && w.isAlive()) return w;
+        // others of the town may be on it to go over: they have a home there
+        for (Entity e : getPassengers()) if (e instanceof TownWitchEntity w && w.isAlive() && (level().isClientSide ? w.getId() == entityData.get(CREW) : w.home() == null)) return w;
         return null;
     }
 
@@ -304,9 +313,17 @@ public class FerryEntity extends Entity {
             on.removeIf(p -> arrived.contains(p.getUUID()));
         }
         if (on.isEmpty()) waited = 0;
+        int came = 0, come = 0;
+        for (TownWitchEntity e : level().getEntitiesOfClass(TownWitchEntity.class, getBoundingBox().inflate(10, 5, 10), e -> e.isAlive() && e.pier() != null))
+            if (e.getVehicle() == this && !(away() && walks(e))) came++; else come++;
+        // those who come to live here get on and off in peace
+        held = came + come > 0 ? held + 5 : 0;
+        boolean hold = away() ? come > 0 : came > 0;
         Player bad = null;
         if (away()) for (Player p : on) if (!welcome(p)) bad = p;
         if (bad != null) { waited = 0; refuse(w, bad); return; }
+        if (hold && held < 900) { waited = 0; if (w.act() == TownWitchEntity.IDLE && held % 120 == 5) w.act(away() ? TownWitchEntity.BECKON : TownWitchEntity.GIVE, 44); return; }
+        if (away() && came > 0) { held = 0; castOff(); return; }
         if (!on.isEmpty()) {
             if (waited == 0) { w.getLookControl().setLookAt(on.get(0), 30, 30); w.act(TownWitchEntity.TIP, 40); if (w.tickCount > called) TownSpeech.say(w, away() ? "ferry_welcome" : "ferry_board"); }
             waited += 5;
@@ -352,12 +369,16 @@ public class FerryEntity extends Entity {
         Vec3 by = position().subtract(from);
         TownWitchEntity w = ferryman();
         if (w != null) man(w);
+        for (Entity e : getPassengers()) if (e != w && e instanceof TownWitchEntity t) usher(t);
         if (level().isClientSide) { if (underway()) wake(by); return; }
         entityData.set(CREW, w == null ? -1 : w.getId());
         if (tickCount % 20 == 0) for (var t : TAKEN) {
             int id = entityData.get(t);
             if (id >= 0 && (level().getEntity(id) == null || level().getEntity(id).getVehicle() != this)) entityData.set(t, -1);
         }
+        // the seats are not saved
+        if (tickCount % 20 == 1) for (Entity e : getPassengers()) if (e != w && seatOf(e) < 0)
+            for (int i = TAKEN.length - 1; i >= 0; i--) if (entityData.get(TAKEN[i]) < 0) { entityData.set(TAKEN[i], e.getId()); break; }
         if (!underway()) { moored(); return; }
         // players carry themselves along, on their own side
         if (by.lengthSqr() > 0) for (Entity e : level().getEntities(this, getBoundingBox().inflate(0, 1.5, 0), q -> !(q instanceof Player) && !q.isPassenger() && !q.noPhysics && !(q instanceof FerryEntity))) e.move(MoverType.SHULKER_BOX, by);
@@ -427,7 +448,74 @@ public class FerryEntity extends Entity {
         if (!e.startRiding(this)) entityData.set(TAKEN[seat], -1);
     }
 
-    private int seatOf(Entity e) {
+    /** Lets one of the town come aboard to the next free seat, on foot from the gangway or sitting at once. */
+    void seat(Entity e, boolean walk) {
+        for (int i = TAKEN.length - 1; i >= 0; i--) if (entityData.get(TAKEN[i]) < 0) {
+            sit(e, i);
+            entityData.set(WALKS[i], walk && e.getVehicle() == this ? level().getGameTime() : 0L);
+            return;
+        }
+    }
+
+    /** They get up and go to the gangway; true once they are there. */
+    boolean leave(Entity e) {
+        int s = seatOf(e);
+        if (s < 0) return true;
+        long t = entityData.get(WALKS[s]);
+        if (t >= 0) entityData.set(WALKS[s], -level().getGameTime());
+        return t < 0 && walked(s, 1) <= 0.05;
+    }
+
+    /** Whether they are on their feet between the gangway and the seat. */
+    public boolean walks(Entity e) {
+        int s = seatOf(e);
+        return s >= 0 && (entityData.get(WALKS[s]) < 0 || entityData.get(WALKS[s]) > 0 && walked(s, 1) < length(s));
+    }
+
+    private static final double[][] GANGWAY = {{-4.4, DECK + 0.5, 0}, {-3.3, DECK, 0}, {-0.1, DECK, 0}};
+    private static final double STEP = 0.11;
+
+    private static double length(int s) { return 1.21 + 3.2 + Math.abs(SEATS[s][1]) + 1.2; }
+
+    /** How far from the gangway they are on their way. */
+    private double walked(int s, float partial) {
+        long t = entityData.get(WALKS[s]);
+        double d = (level().getGameTime() - Math.abs(t) + partial - 1) * STEP;
+        return Mth.clamp(t < 0 ? length(s) - d : d, 0, length(s));
+    }
+
+    private Vec3 aisle(int s, double d) {
+        double z = SEATS[s][1], x = Math.signum(SEATS[s][0]) * 1.2;
+        double[][] way = {GANGWAY[0], GANGWAY[1], GANGWAY[2], {-0.1, DECK, z}, {x, DECK, z}};
+        for (int i = 1; i < way.length; i++) {
+            double[] a = way[i - 1], b = way[i];
+            double n = Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]));
+            if (d <= n || i == way.length - 1) { double k = Math.min(1, d / n); return new Vec3(Mth.lerp(k, a[0], b[0]), Mth.lerp(k, a[1], b[1]), Mth.lerp(k, a[2], b[2])); }
+            d -= n;
+        }
+        return Vec3.ZERO;
+    }
+
+    /** Turns those on the way to their seat, or off it, where they go, and the others where they sit. */
+    private void usher(TownWitchEntity e) {
+        int s = seatOf(e);
+        if (s < 0) return;
+        float yaw = (float) SEATS[s][2];
+        boolean walk = walks(e);
+        if (walk) {
+            double d = walked(s, 1), by = entityData.get(WALKS[s]) < 0 ? -0.3 : 0.3;
+            Vec3 a = aisle(s, Mth.clamp(d, 0.3, length(s) - 0.3)), b = aisle(s, Mth.clamp(d, 0.3, length(s) - 0.3) + by);
+            yaw = (float) Math.toDegrees(Math.atan2(a.x - b.x, b.z - a.z));
+        }
+        yaw += facing().toYRot();
+        yaw = e.yBodyRot + Mth.clamp(Mth.wrapDegrees(yaw - e.yBodyRot) * 0.3f, -18, 18);
+        e.setYRot(yaw);
+        e.yBodyRot = yaw;
+        if (level().isClientSide) e.walkAnimation.update(walk ? 0.55f : 0, 0.4f);
+        else if (walk) e.setYHeadRot(yaw);
+    }
+
+    int seatOf(Entity e) {
         for (int i = 0; i < TAKEN.length; i++) if (entityData.get(TAKEN[i]) == e.getId()) return i;
         return -1;
     }
@@ -435,7 +523,7 @@ public class FerryEntity extends Entity {
     @Override
     protected void addPassenger(Entity e) {
         super.addPassenger(e);
-        if (!level().isClientSide && e instanceof TownWitchEntity) entityData.set(CREW, e.getId());
+        if (!level().isClientSide && e instanceof TownWitchEntity w && w.home() == null) entityData.set(CREW, e.getId());
     }
 
     @Override
@@ -446,6 +534,7 @@ public class FerryEntity extends Entity {
         Vec3 p;
         int s = seatOf(e);
         if (e.getId() == entityData.get(CREW)) p = post(clock(1));
+        else if (s >= 0 && e instanceof TownWitchEntity && walks(e)) p = aisle(s, walked(s, 1));
         else if (s >= 0) p = new Vec3(SEATS[s][0] * 0.97, DECK + 0.5 - e.getVehicleAttachmentPoint(this).y, SEATS[s][1]);
         else p = new Vec3(0, DECK, 0);
         p = world(position(), p.x, p.y, p.z);
@@ -454,6 +543,8 @@ public class FerryEntity extends Entity {
 
     @Override
     public Vec3 getDismountLocationForPassenger(LivingEntity e) {
+        // whoever has walked to the gangway steps off there
+        if (e instanceof TownWitchEntity && !underway() && local(e.position()).x < -3.6) return world(position(), -4.4, DECK + 0.52, 0);
         Vec3 p = local(e.position());
         return world(position(), Mth.clamp(p.x, -1, 1), DECK + 0.02, Mth.clamp(p.z, -5, 5));
     }

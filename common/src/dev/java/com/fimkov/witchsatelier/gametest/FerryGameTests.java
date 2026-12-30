@@ -254,4 +254,52 @@ public final class FerryGameTests {
         h.assertTrue(java.util.Arrays.stream(all).anyMatch(t -> t.getClass().getName().contains("FerryMap")), "no cartographer offers it");
         h.succeed();
     }
+
+    /** Who comes to live in the town rings for the boat, sits down in it, and gets off at the landing, the place of the dead one theirs. */
+    @GameTest(template = "empty", batch = "kalhn_ferry_5", timeoutTicks = 2000)
+    public static void whoTakesAPlaceComesByTheFerry(GameTestHelper h) {
+        Water w = new Water(h, 4);
+        for (BlockPos b : new BlockPos[]{w.homeBell, w.farBell}) for (BlockPos q : BlockPos.betweenClosed(b.offset(-1, -1, -9), b.offset(3, -1, 9))) w.l.setBlock(q, Blocks.STONE.defaultBlockState(), 2);
+        BlockPos bed = w.homeBell.offset(1, 0, -6), pier = w.farBell.offset(2, 0, 0);
+        TownWitchEntity dead = com.fimkov.witchsatelier.registry.ModEntities.TOWN_WITCH.get().create(w.l);
+        dead.setLook(5, com.fimkov.witchsatelier.entity.TownLook.GROWN, 0);
+        dead.shop(2);
+        dead.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.BED, bed, 0)), List.of());
+        dead.town(w.home.above(60), w.homeBell.offset(2, 0, 0));
+        java.util.List<TownWitchEntity> two = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            TownWitchEntity n = TownWitchEntity.inPlace(w.l, dead.place());
+            h.assertTrue(n.getUUID().equals(dead.getUUID()) && n.shop() == 2 && bed.equals(n.home()), "they do not take the place");
+            if (i == 1) n.setUUID(java.util.UUID.randomUUID());
+            n.moveTo(pier.getX() + 0.5, pier.getY(), pier.getZ() + 8 - i, 180, 0);
+            n.arriveBy(pier);
+            w.l.addFreshEntity(n);
+            two.add(n);
+        }
+        boolean[] rode = {false, false};
+        int[] over = {0};
+        TownWitchEntity crew = w.boat.ferryman();
+        h.onEachTick(() -> {
+            for (int i = 0; i < 2; i++) rode[i] |= two.get(i).getVehicle() == w.boat && w.boat.underway();
+            // what an earlier run that failed has left there is loaded a little later
+            for (Entity e : w.l.getEntities((Entity) null, new AABB(w.home).inflate(48), e -> (e instanceof FerryEntity || e instanceof TownWitchEntity) && e != w.boat && e != crew && !two.contains(e))) e.discard();
+            if (w.boat.ferryman() != crew) h.fail("a passenger is taken for the one who rows");
+        });
+        h.succeedWhen(() -> {
+            for (int i = 0; i < 2; i++) h.assertTrue(rode[i] && two.get(i).pier() == null, "not over yet: " + two.get(i).position() + " " + two.get(i).getVehicle() + " the boat away " + w.boat.away() + " underway " + w.boat.underway());
+            if (over[0]++ < 45) h.fail("they live on for a while");
+            for (TownWitchEntity e : two) h.assertTrue(e.getZ() < w.home.getZ() + 9 && e.getY() > w.home.getY() + 1, "they are not ashore: " + e.position());
+            for (Entity e : w.l.getEntities((Entity) null, new AABB(w.home).inflate(48), e -> !(e instanceof ServerPlayer))) e.discard();
+            w.p.getServer().getPlayerList().remove(w.p);
+            w.chunks(false);
+        });
+    }
+
+    /** Whose place is free is still known after the world was closed, and somebody new does not come before the time. */
+    @GameTest(template = "empty")
+    public static void thePlacesOfTheDeadAreKept(GameTestHelper h) {
+        String wrong = com.fimkov.witchsatelier.world.kalhn.KalhnGoneCheck.run(h.getLevel());
+        h.assertTrue(wrong == null, wrong);
+        h.succeed();
+    }
 }

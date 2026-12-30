@@ -639,7 +639,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
         @Override
         public void setupAnim(TownWitchEntity e, float limbSwing, float limbSwingAmount, float age, float yaw, float pitch) {
             // on the ferry they stand
-            if (e.ferry() != null && e.ferry().ferryman() == e) riding = false;
+            if (e.ferry() != null && (e.ferry().ferryman() == e || e.ferry().walks(e))) riding = false;
             super.setupAnim(e, limbSwing, limbSwingAmount, age, yaw, pitch);
             Motion m = Motion.of(e);
             // children have larger heads for their size

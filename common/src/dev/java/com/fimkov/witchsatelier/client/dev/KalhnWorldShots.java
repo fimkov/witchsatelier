@@ -29,6 +29,9 @@ final class KalhnWorldShots {
         map(out);
         shot(out, "kalhn_x4_landing", 3000, 26, 60, s -> new Vec3[]{new Vec3(s.cx() + 26, 69, s.cz() + 134), new Vec3(s.cx() + 2, 68, s.cz() + 100)});
         shot(out, "kalhn_x5_high", 6000, 32, 60, s -> new Vec3[]{new Vec3(s.cx() + 190, 230, s.cz() + s.run() + 250), new Vec3(s.cx(), 70, s.cz() + 60)});
+        // three are killed, among them a trader and Nolnoa; those who come after them ring, cross and get off
+        coming(out, "kalhn_z0_pier", 1200, s -> new Vec3[]{new Vec3(s.pier().getX() - 8, 69, s.pier().getZ() + 9), new Vec3(s.pier().getX() + 1.5, 64.5, s.pier().getZ() - 2)});
+        coming(out, "kalhn_z1_landing", 900, s -> new Vec3[]{new Vec3(s.cx() - 3.5, 68.5, s.cz() + 122.5), new Vec3(s.cx() + 7, 63.5, s.cz() + 115)});
         shot(out, "kalhn_x6_ferry", 3000, 26, 1000, s -> new Vec3[]{new Vec3(s.pier().getX() - 7, 69.5, s.pier().getZ() + 5), new Vec3(s.pier().getX() + 6, 64, s.pier().getZ() - 14)});
     }
 
@@ -105,6 +108,35 @@ final class KalhnWorldShots {
             l.addFreshEntity(v);
             v.setNoAi(true);
             VisualCheck.later(l, 20, () -> v.mobInteract(p, net.minecraft.world.InteractionHand.MAIN_HAND));
+        }));
+    }
+
+    private static void coming(List<VisualCheck.Shot> out, String name, int film, Function<KalhnPlace.Site, Vec3[]> look) {
+        boolean first = name.contains("z0");
+        out.add(new VisualCheck.Shot(name, first ? 480 : 130, l -> {
+            KalhnPlace.Site s = KalhnPlace.of(l.getSeed());
+            if (s == null) return;
+            var p = VisualCheck.player(l.getServer());
+            p.setGameMode(GameType.SPECTATOR);
+            l.setDayTime(3000);
+            l.setWeatherParameters(100000, 0, false, false);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> { mc.options.hideGui = false; mc.options.renderDistance().set(12); mc.options.fov().set(62); });
+            VisualCheck.later(l, 30, () -> aim(l, look.apply(s)));
+            // the cartographer of an earlier shot stands in the way
+            if (first) VisualCheck.later(l, 300, () -> l.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, new AABB(s.pier()).inflate(60)).forEach(v -> { WitchsAtelier.LOGGER.info("[visualcheck] kalhn: a villager at {}", v.position()); v.discard(); }));
+            if (first) VisualCheck.later(l, 460, () -> {
+                int n = 0;
+                WitchsAtelier.LOGGER.info("[visualcheck] kalhn: {} in the town", l.getEntitiesOfClass(TownWitchEntity.class, AABB.of(KalhnPlan.bounds(s.cx(), s.cz())).inflate(8)).size());
+                for (TownWitchEntity e : l.getEntitiesOfClass(TownWitchEntity.class, AABB.of(KalhnPlan.bounds(s.cx(), s.cz())).inflate(8)))
+                    if (e.kin() == com.fimkov.witchsatelier.entity.TownLook.NOLNOA || e.child() && n < 9 && (n += 9) > 0 || e.shop() == 2) { e.kill(); }
+                WitchsAtelier.LOGGER.info("[visualcheck] kalhn: {} places are free", com.fimkov.witchsatelier.world.kalhn.KalhnKeeper.hasten(l));
+            });
+        }, new Vec3(0, 200, 0), 0, 0, false, film, (l, t) -> {
+            KalhnPlace.Site s = KalhnPlace.of(l.getSeed());
+            if (s == null) return;
+            if (t == 0 || t == 5) { VisualCheck.player(l.getServer()).setGameMode(GameType.SPECTATOR); aim(l, look.apply(s)); }
+            if (t % 100 == 0) WitchsAtelier.LOGGER.info("[visualcheck] kalhn: {} t {}: {}", name, t, l.getEntitiesOfClass(TownWitchEntity.class, new AABB(s.pier()).inflate(150, 20, 150), e -> e.pier() != null).stream().map(e -> e.kin() + " " + e.position() + " on " + (e.ferry() != null)).toList());
         }));
     }
 

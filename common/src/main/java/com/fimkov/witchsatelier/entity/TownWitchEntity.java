@@ -173,7 +173,7 @@ public class TownWitchEntity extends PathfinderMob {
     protected net.minecraft.world.InteractionResult mobInteract(net.minecraft.world.entity.player.Player who, net.minecraft.world.InteractionHand hand) {
         if (hand != net.minecraft.world.InteractionHand.MAIN_HAND || isSleeping()) return super.mobInteract(who, hand);
         if (who instanceof net.minecraft.server.level.ServerPlayer sp) {
-            if (ferry() != null) { ferry().spoken(this, who); return net.minecraft.world.InteractionResult.CONSUME; }
+            if (rows()) { ferry().spoken(this, who); return net.minecraft.world.InteractionResult.CONSUME; }
             if (fright.on()) return net.minecraft.world.InteractionResult.CONSUME;
             if (TownAlarm.shuns(who)) refuse(who);
             else if (trades()) TownTrades.open(sp, this);
@@ -285,6 +285,7 @@ public class TownWitchEntity extends PathfinderMob {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, fright = new TownFright(this));
         goalSelector.addGoal(1, new TownFright.Wary(this));
+        goalSelector.addGoal(2, new TownArrival(this));
         goalSelector.addGoal(2, new HeedGoal());
         goalSelector.addGoal(3, new TalkGoal());
         goalSelector.addGoal(4, life = new LifeGoal());
@@ -357,6 +358,25 @@ public class TownWitchEntity extends PathfinderMob {
     /** The boat they are on, or null. */
     public FerryEntity ferry() { return getVehicle() instanceof FerryEntity f ? f : null; }
 
+    /** Whether they see to the ferry, and are not on it to go over. */
+    public boolean rows() { return ferry() != null && ferry().ferryman() == this; }
+
+    /** The far pier while they are on their way to live here, or null; and for how long they have been. */
+    private BlockPos pier;
+    int arriving;
+
+    public BlockPos pier() { return pier; }
+
+    /** They come from the shore by the ferry. */
+    public void arriveBy(BlockPos pier) { this.pier = pier; arriving = 0; carry(BASKET); }
+
+    void arrived() { pier = null; }
+
+    /** Whether the town is new to them. */
+    boolean stranger() { return kin() != TownLook.NOLNOA && kin() != TownLook.TARTAH; }
+
+    int actLeft() { return actLeft; }
+
     private boolean calm() { return act() == IDLE && !isSleeping(); }
 
     TownWitchEntity led() {
@@ -389,7 +409,7 @@ public class TownWitchEntity extends PathfinderMob {
     private String about = "";
     private int said, breath, chatterAgain;
 
-    private boolean romps() { return child() && isAlive() && !isSleeping() && !fright.on() && partner == null && now() != null && (now().what == FOLLOW || now().what == PLAY); }
+    private boolean romps() { return child() && pier == null && isAlive() && !isSleeping() && !fright.on() && partner == null && now() != null && (now().what == FOLLOW || now().what == PLAY); }
 
     /** Children do not stand still for a talk: they have it on the way behind the teacher, and between two throws. */
     private void chatter() {
@@ -450,8 +470,14 @@ public class TownWitchEntity extends PathfinderMob {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        tag.putInt("Shop", shop());
         tag.putInt("Seed", seed());
+        if (pier != null) { tag.putLong("Pier", pier.asLong()); tag.putInt("Arriving", arriving); }
+        writeLife(tag);
+    }
+
+    /** Their place in the town: all but who they are themselves. */
+    private void writeLife(CompoundTag tag) {
+        tag.putInt("Shop", shop());
         tag.putInt("Kin", kin());
         tag.putInt("Atelier", atelier());
         tag.put("Day", save(day));
@@ -479,6 +505,29 @@ public class TownWitchEntity extends PathfinderMob {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        if (tag.contains("Pier")) { pier = BlockPos.of(tag.getLong("Pier")); arriving = tag.getInt("Arriving"); }
+        readLife(tag);
+    }
+
+    /** What somebody has to know who takes their place, under their id, so that a child or a pupil goes with the new one. */
+    public CompoundTag place() {
+        CompoundTag tag = new CompoundTag();
+        writeLife(tag);
+        tag.putUUID("Id", getUUID());
+        return tag;
+    }
+
+    /** Somebody else for the bed, the work and the ways of one who is gone. */
+    public static TownWitchEntity inPlace(ServerLevel l, CompoundTag place) {
+        TownWitchEntity e = com.fimkov.witchsatelier.registry.ModEntities.TOWN_WITCH.get().create(l);
+        CompoundTag tag = place.copy();
+        tag.putInt("Seed", l.random.nextInt(100000));
+        e.readLife(tag);
+        e.setUUID(place.getUUID("Id"));
+        return e;
+    }
+
+    private void readLife(CompoundTag tag) {
         self(16, tag.getInt("Shop"));
         setLook(tag.getInt("Seed"), tag.getInt("Kin"), tag.getInt("Atelier"));
         live(load(tag, "Day"), load(tag, "Haunts"));
@@ -885,6 +934,8 @@ public class TownWitchEntity extends PathfinderMob {
     public void settle() {
         Stop s = now();
         if (s == null) return;
+        pier = null;
+        carry(NOTHING);
         if (s.what == BED && level().getBlockState(s.at).getBlock() instanceof BedBlock) { startSleeping(s.at); return; }
         if (isSleeping()) stopSleeping();
         TownWitchEntity l = s.what == FOLLOW ? led() : null;
@@ -950,7 +1001,7 @@ public class TownWitchEntity extends PathfinderMob {
     void rest(int ticks) { life.wait = ticks; }
 
     /** Their own bed, or null. */
-    BlockPos home() {
+    public BlockPos home() {
         for (Stop s : day) if (s.what == BED) return s.at;
         return null;
     }
@@ -980,7 +1031,7 @@ public class TownWitchEntity extends PathfinderMob {
     /** Arms crossed: not with you. */
     public void refuse(Player who) {
         heed(who, 70, true);
-        if (act() != REFUSE) { act(REFUSE, 54); TownSpeech.say(this, ferry() != null ? "ferry_shun" : "shun"); playSound(SoundEvents.VILLAGER_NO, 0.6f, child() ? 1.4f : 1.05f); }
+        if (act() != REFUSE) { act(REFUSE, 54); TownSpeech.say(this, rows() ? "ferry_shun" : "shun"); playSound(SoundEvents.VILLAGER_NO, 0.6f, child() ? 1.4f : 1.05f); }
     }
 
     @Override
@@ -996,6 +1047,7 @@ public class TownWitchEntity extends PathfinderMob {
     @Override
     public void die(net.minecraft.world.damagesource.DamageSource s) {
         super.die(s);
+        if (level() instanceof ServerLevel l && isDeadOrDying()) com.fimkov.witchsatelier.world.kalhn.KalhnKeeper.died(l, this);
         if (!level().isClientSide && s.getEntity() instanceof net.minecraft.world.entity.LivingEntity by) TownAlarm.struck(this, by, TownAlarm.DEATH);
     }
 
@@ -1011,7 +1063,7 @@ public class TownWitchEntity extends PathfinderMob {
         /** On a stroll, with no one in tow, and not among those who are busy. */
         private boolean idle(TownWitchEntity e) {
             Stop s = e.now();
-            return s != null && s.what == ABOUT && !e.isSleeping() && e.posture() == STAND && e.tickCount - e.lagAt > 40;
+            return s != null && s.what == ABOUT && e.pier == null && !e.isSleeping() && e.posture() == STAND && e.tickCount - e.lagAt > 40;
         }
 
         @Override

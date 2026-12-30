@@ -75,17 +75,29 @@ public final class KalhnPlace {
         KalhnKeeper.register();
     }
 
+    /** A place somebody left; whichever clock gets there first, as nights are slept through and the day may be set back. */
+    record Gone(CompoundTag place, long day, long time) {
+        /** How long somebody new could have come, below 0 as long as it is too early. */
+        long due(ServerLevel l) { return Math.max(l.getDayTime() - day, l.getGameTime() - time); }
+    }
+
     static final class Data extends SavedData {
         Site site;
         /** Whether the search is over, whether the people live there, and when somebody was last by. */
         boolean sought, peopled;
         long last;
+        /** The places of those who died, each with the time of day and of the world at which somebody new comes for it. */
+        final java.util.List<Gone> gone = new java.util.ArrayList<>();
 
         static Data load(CompoundTag t, HolderLookup.Provider r) {
             Data d = new Data();
             d.sought = t.getBoolean("Sought");
             d.peopled = t.getBoolean("Peopled");
             d.last = t.getLong("Last");
+            for (net.minecraft.nbt.Tag g : t.getList("Gone", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                CompoundTag c = (CompoundTag) g;
+                d.gone.add(new Gone(c.getCompound("Place"), c.getLong("Day"), c.getLong("Time")));
+            }
             if (t.contains("X")) d.site = new Site(t.getLong("Seed"), t.getInt("X"), t.getInt("Z"), BlockPos.of(t.getLong("Pier")), t.getInt("Land"), t.getInt("Run"), t.getInt("Floor"));
             return d;
         }
@@ -95,6 +107,15 @@ public final class KalhnPlace {
             t.putBoolean("Sought", sought);
             t.putBoolean("Peopled", peopled);
             t.putLong("Last", last);
+            net.minecraft.nbt.ListTag all = new net.minecraft.nbt.ListTag();
+            for (Gone g : gone) {
+                CompoundTag c = new CompoundTag();
+                c.put("Place", g.place);
+                c.putLong("Day", g.day);
+                c.putLong("Time", g.time);
+                all.add(c);
+            }
+            t.put("Gone", all);
             if (site != null) {
                 t.putLong("Seed", site.seed);
                 t.putInt("X", site.cx);

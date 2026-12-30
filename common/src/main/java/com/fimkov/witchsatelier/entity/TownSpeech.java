@@ -31,6 +31,8 @@ public final class TownSpeech {
             Map.entry("ferry_row", 5),
             Map.entry("ferry_kalhn", 3),
             Map.entry("ferry_shore", 3),
+            Map.entry("new_pier", 4),
+            Map.entry("new_home", 4),
             Map.entry("greet", 10),
             Map.entry("greet_bare", 2),
             Map.entry("night", 5),
@@ -110,7 +112,7 @@ public final class TownSpeech {
     }
 
     private static String name(TownWitchEntity e) {
-        if (e.ferry() != null) return "ferry";
+        if (e.rows()) return "ferry";
         if (e.kin() == TownLook.NOLNOA) return "nolnoa";
         if (e.kin() == TownLook.TARTAH) return "tartah";
         if (e.shop() > 0 && e.shop() < TownTrades.NOLNOA) return "trader" + e.shop();
