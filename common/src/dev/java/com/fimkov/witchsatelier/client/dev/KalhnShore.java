@@ -1,17 +1,12 @@
 package com.fimkov.witchsatelier.client.dev;
 
+import com.fimkov.witchsatelier.world.kalhn.KalhnPier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.StairBlock;
-import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.SlabType;
 
 import java.util.Random;
 
@@ -44,41 +39,10 @@ final class KalhnShore {
             if (road) l.setBlock(p.set(px + x, top, z0 + z), (r.nextInt(4) == 0 ? Blocks.COARSE_DIRT : r.nextInt(5) == 0 ? Blocks.GRAVEL : Blocks.DIRT_PATH).defaultBlockState(), 18);
             else if (in > 6 && r.nextInt(3) == 0) l.setBlock(p.set(px + x, top + 1, z0 + z), (r.nextInt(9) == 0 ? Blocks.OXEYE_DAISY : r.nextInt(9) == 0 ? Blocks.CORNFLOWER : Blocks.SHORT_GRASS).defaultBlockState(), 18);
         }
-        // the pier, with the same posts as over there
-        for (int z = pier.getZ() - 7; z <= z0 + 1; z++) for (int x = -2; x <= 2; x++) {
-            l.setBlock(p.set(px + x, sea + 1, z), (r.nextInt(10) < 7 ? Blocks.SPRUCE_PLANKS : Blocks.OAK_PLANKS).defaultBlockState(), 18);
-            for (int y = sea + 2; y < sea + 6; y++) l.setBlock(p.set(px + x, y, z), Blocks.AIR.defaultBlockState(), 18);
-            int k = Math.floorMod(z - pier.getZ() + 2, 4);
-            if (Math.abs(x) == 2 && k == 0) {
-                for (int y = sea - 12; y <= sea + 2; y++) l.setBlock(p.set(px + x, y, z), Blocks.SPRUCE_LOG.defaultBlockState(), 18);
-                l.setBlock(p.set(px + x, sea + 3, z), (Math.floorMod(z - pier.getZ() + 2, 8) == 0 ? Blocks.LANTERN : Blocks.SPRUCE_FENCE).defaultBlockState(), 18);
-            }
-        }
-        BlockPos bell = new BlockPos(px - 2, sea + 2, pier.getZ());
-        l.setBlock(bell, Blocks.BELL.defaultBlockState(), 18);
-        // the shelter: a bench under a steep roof
-        int hx = px - 7, hz = z0 + 4, y = sea + 2;
-        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
-            set(l, hx + x, y - 1, hz + z, Blocks.SPRUCE_PLANKS);
-            boolean corner = Math.abs(x) == 2 && Math.abs(z) == 2;
-            for (int k = 0; k < 3; k++) set(l, hx + x, y + k, hz + z, corner ? Blocks.DARK_OAK_LOG : x == -2 ? k == 0 ? Blocks.STONE_BRICKS : Blocks.CALCITE : Math.abs(z) == 2 && x < 1 && k == 0 ? Blocks.STONE_BRICKS : Blocks.AIR);
-            if (x == -1 && Math.abs(z) < 2) l.setBlock(p.set(hx + x, y, hz + z), Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.WEST), 18);
-        }
-        for (int z = -3; z <= 3; z++) for (int k = 0; k <= 3; k++) for (int s = -1; s <= 1; s += 2) {
-            BlockState t = k == 3 ? Blocks.DEEPSLATE_TILE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM) : Blocks.DEEPSLATE_TILE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, s < 0 ? Direction.EAST : Direction.WEST);
-            l.setBlock(p.set(hx + s * (3 - k), y + 2 + k + (k == 3 ? 0 : 0), hz + z), t, 18);
-            if (Math.abs(z) == 2 && k < 3) for (int x = -(2 - k); x <= 2 - k; x++) set(l, hx + x, y + 3 + k, hz + z, Blocks.CALCITE);
-        }
-        l.setBlock(p.set(hx, y + 4, hz), Blocks.SPRUCE_FENCE.defaultBlockState(), 18);
-        l.setBlock(p.set(hx, y + 3, hz), Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true), 18);
-        BlockPos board = new BlockPos(px - 4, y, z0 + 1);
-        l.setBlock(board, Blocks.SPRUCE_SIGN.defaultBlockState().setValue(StandingSignBlock.ROTATION, 2), 18);
-        if (l.getBlockEntity(board) instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign) {
-            String[] says = {"Ferry to Kalhn", "Pointed hats only", "Ring the bell"};
-            for (int i = 0; i < 3; i++) sign.setText(sign.getFrontText().setMessage(i, net.minecraft.network.chat.Component.literal(says[i])), true);
-        }
+        KalhnPier.build(l, new net.minecraft.world.level.levelgen.structure.BoundingBox(px - 60, 0, pier.getZ() - 60, px + 60, 200, pier.getZ() + 80), pier, z0, sea + 2,
+                (x, z) -> l.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z));
         for (int[] t : new int[][]{{14, 20}, {-18, 22}, {24, 28}, {-28, 27}, {9, 31}, {-10, 34}, {34, 30}}) tree(l, r, px + t[0], z0 + t[1]);
-        return bell;
+        return KalhnPier.bell(pier);
     }
 
     private static void set(ServerLevel l, int x, int y, int z, Block b) { l.setBlock(new BlockPos(x, y, z), b.defaultBlockState(), 18); }

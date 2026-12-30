@@ -231,4 +231,12 @@ public final class FerryGameTests {
     }
 
     private static void shun(ServerPlayer p, ServerLevel l) { p.getPersistentData().putLong(TownAlarm.GRUDGE, l.getGameTime() + 24000); }
+
+    /** The place for the town is looked for without its plan, so where its landing is has to be known there. */
+    @GameTest(template = "empty")
+    public static void theLandingIsWhereItIsLookedFor(GameTestHelper h) {
+        net.minecraft.core.BlockPos p = com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get().pier(0, 0, 0), q = com.fimkov.witchsatelier.world.kalhn.KalhnPlace.landing(0, 0);
+        h.assertTrue(p.equals(q), "it is at " + p.toShortString() + ", not at " + q.toShortString());
+        h.succeed();
+    }
 }

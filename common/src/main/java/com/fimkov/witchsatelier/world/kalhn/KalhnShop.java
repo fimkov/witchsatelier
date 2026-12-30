@@ -1,4 +1,4 @@
-package com.fimkov.witchsatelier.client.dev;
+package com.fimkov.witchsatelier.world.kalhn;
 
 import com.fimkov.witchsatelier.block.InkVialBlock;
 import com.fimkov.witchsatelier.registry.ModBlocks;
@@ -14,9 +14,9 @@ import java.util.Random;
  * silverwood grows from a patch of grass up through an open well to the skylights, with the stairs winding about it.
  * All coordinates count from the house's own corner, heights from the sea.
  */
-final class KalhnShop {
+public final class KalhnShop {
     /** Its corner beside the market, from the middle of the town, and how broad and deep it is with its walls. */
-    static final int X0 = 17, Z0 = 61, WIDE = 23, DEEP = 21;
+    public static final int X0 = 17, Z0 = 61, WIDE = 23, DEEP = 21;
     /** The three floors, and where the roof begins. */
     static final int ONE = 6, TWO = 13, THREE = 19, EAVES = 19;
     /** Where the tree stands. */

@@ -75,6 +75,7 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.world.labyrinth.Labyrinths.register();
         ModStructures.TYPES.register();
         ModStructures.PIECES.register();
+        ModStructures.PLACEMENTS.register();
         MagicTrigger.TRIGGERS.register();
         ModSounds.SOUNDS.register();
         Events.on(EntityAttributeCreationEvent.class, ModEntities::attributes);
@@ -128,6 +129,7 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.entity.BrushbuddyPerch.register();
         Events.on(ServerAboutToStartEvent.class, com.fimkov.witchsatelier.worldgen.StrangerPassage::addToPools);
         com.fimkov.witchsatelier.world.PassageStars.register();
+        com.fimkov.witchsatelier.world.kalhn.KalhnPlace.register();
         com.fimkov.witchsatelier.windowway.WindowwayService.register();
         com.fimkov.witchsatelier.advancement.Feats.register();
         Events.on(PlayerInteractEvent.RightClickItem.class, DormantEvents::onUseItem);

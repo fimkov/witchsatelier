@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
@@ -29,7 +30,7 @@ public final class TownWays {
     private static final int MOST = 60000;
 
     /** How high the feet are for one who stands in this cell, or NaN where no one can. */
-    public static double floor(Level l, BlockPos p) {
+    public static double floor(BlockGetter l, BlockPos p) {
         BlockState in = l.getBlockState(p);
         if (in.getBlock() instanceof BedBlock || !in.getFluidState().isEmpty() || in.getBlock() instanceof CampfireBlock) return Double.NaN;
         // the upper half of a door is no place for the feet
@@ -58,16 +59,16 @@ public final class TownWays {
 
     private static boolean passes(BlockState s) { return s.getBlock() instanceof DoorBlock d && d.type().canOpenByHand(); }
 
-    private static boolean clear(Level l, BlockPos p) {
+    private static boolean clear(BlockGetter l, BlockPos p) {
         BlockState s = l.getBlockState(p);
         return passes(s) || s.getCollisionShape(l, p).isEmpty();
     }
 
     /** The way from one place to within {@code near} blocks of another, cell by cell; empty where there is none. */
-    public static List<BlockPos> route(Level l, BlockPos from, BlockPos to, double near) { return route(l, from, to, near, 0); }
+    public static List<BlockPos> route(BlockGetter l, BlockPos from, BlockPos to, double near) { return route(l, from, to, near, 0); }
 
     /** With {@code own} other than 0 everyone has their own lane of a wide street, so that a crowd does not walk in one file. */
-    public static List<BlockPos> route(Level l, BlockPos from, BlockPos to, double near, int own) {
+    public static List<BlockPos> route(BlockGetter l, BlockPos from, BlockPos to, double near, int own) {
         BlockPos start = settle(l, from);
         List<BlockPos> out = new ArrayList<>();
         if (start == null) return out;
@@ -93,6 +94,9 @@ public final class TownWays {
                 BlockPos q = step(l, p, i > 3 ? p.relative(a).relative(b) : p.relative(a), h);
                 if (i < 4) straight[i] = q;
                 if (q == null || i > 3 && Math.abs(floor(l, q) - h) > 0.6 || done.contains(q.asLong())) continue;
+                // cutting a corner on a stair, one brushes past the cells beside
+                double top = Math.max(floor(l, q), h);
+                if (i > 3 && Math.abs(floor(l, q) - h) > 0.12 && (!head(l, straight[i & 3], top) || !head(l, straight[(i + 1) & 3], top))) continue;
                 double up = Math.abs(floor(l, q) - h), n = g + (i > 3 ? 1.42 : 1) + (up > 0.6 ? 2 : 0) + (l.getBlockState(q.below()).is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) ? 1.5 : 0)
                         // over a stool only to sit on it
                         + (l.getBlockState(q).getBlock() instanceof com.fimkov.witchsatelier.block.StoolBlock ? 9 : 0)
@@ -120,7 +124,7 @@ public final class TownWays {
     }
 
     /** Every cell one can walk to from here, no further off than {@code reach}. */
-    public static LongOpenHashSet flood(Level l, BlockPos from, int reach) {
+    public static LongOpenHashSet flood(BlockGetter l, BlockPos from, int reach) {
         LongOpenHashSet seen = new LongOpenHashSet();
         BlockPos start = settle(l, from);
         if (start == null) return seen;
@@ -139,19 +143,25 @@ public final class TownWays {
         return seen;
     }
 
-    private static BlockPos step(Level l, BlockPos p, BlockPos q, double h) {
+    /** Whether one whose feet are as high as the upper side has room for the head over the lower cell. */
+    private static boolean head(BlockGetter l, BlockPos low, double feet) {
+        for (int y = low.getY() + 2; y < feet + 1.9; y++) if (!clear(l, low.atY(y))) return false;
+        return true;
+    }
+
+    private static BlockPos step(BlockGetter l, BlockPos p, BlockPos q, double h) {
         for (int dy = 1; dy >= -1; dy--) {
             BlockPos c = q.above(dy);
-            if (!l.hasChunk(c.getX() >> 4, c.getZ() >> 4)) return null;
+            if (l instanceof Level v && !v.hasChunk(c.getX() >> 4, c.getZ() >> 4)) return null;
             double f = floor(l, c);
             // a step up or down needs room over the head on the lower side: a lantern over a stair stops one
-            if (!Double.isNaN(f) && Math.abs(f - h) <= 1.05 && (Math.abs(f - h) < 0.12 || clear(l, (f > h ? p : c).above(2)))) return c;
+            if (!Double.isNaN(f) && Math.abs(f - h) <= 1.05 && (Math.abs(f - h) < 0.12 || head(l, f > h ? p : c, Math.max(f, h)))) return c;
         }
         return null;
     }
 
     /** The cell that carries someone who stands here: at the edge of a step it is not the one their middle is over. */
-    public static BlockPos under(Level l, double x, double y, double z) {
+    public static BlockPos under(BlockGetter l, double x, double y, double z) {
         BlockPos at = BlockPos.containing(x, y, z), best = at;
         double least = Math.abs(floor(l, at) - y) < 0.3 ? 0 : 9;
         if (least > 0) for (BlockPos q : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1))) {
@@ -164,7 +174,7 @@ public final class TownWays {
     }
 
     /** The nearest cell to stand in, by a mob whose feet may be over an edge or on a slab. */
-    public static BlockPos settle(Level l, BlockPos p) {
+    public static BlockPos settle(BlockGetter l, BlockPos p) {
         for (int r = 0; r <= 2; r++) for (int dy : new int[]{0, 1, -1, 2, -2}) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) {
             if (Math.max(Math.abs(x), Math.abs(z)) != r) continue;
             BlockPos q = p.offset(x, dy, z);
@@ -178,5 +188,5 @@ public final class TownWays {
     }
 
     /** For the places of a town: no block here, but the ground of one. */
-    public static boolean solid(Level l, BlockPos p) { return Block.isShapeFullBlock(l.getBlockState(p).getCollisionShape(l, p)); }
+    public static boolean solid(BlockGetter l, BlockPos p) { return Block.isShapeFullBlock(l.getBlockState(p).getCollisionShape(l, p)); }
 }

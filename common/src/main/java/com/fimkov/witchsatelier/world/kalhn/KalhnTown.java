@@ -1,4 +1,4 @@
-package com.fimkov.witchsatelier.client.dev;
+package com.fimkov.witchsatelier.world.kalhn;
 
 import com.fimkov.witchsatelier.block.StallBlock;
 import com.fimkov.witchsatelier.entity.TownTrades;
@@ -13,11 +13,11 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * A mock of Kalhn, the witches' island town: a hill of pale houses behind a sea wall, a market inside the gate and the great
+ * Kalhn, the witches' island town: a hill of pale houses behind a sea wall, a market inside the gate and the great
  * watchtower on top. Built whole in memory from a seed; height 0 is the topmost layer of the sea.
  */
-final class KalhnTown {
-    static final int N = 240, C = N / 2, LOW = -14, HIGH = 158;
+public final class KalhnTown {
+    public static final int N = 240, C = N / 2, LOW = -14, HIGH = 158;
     private static final byte FREE = 0, STREET = 1, HOUSE = 2, WALL = 3, TOWER = 4, MARKET = 5, SEA = 6, YARD = 7;
     /** How far from the middle the sea wall stands. */
     private static final double RIM = 91;
@@ -123,7 +123,7 @@ final class KalhnTown {
     }
 
     /** The middle of the main street at this distance south of the tower. */
-    static double main(double z) { return 2.5 * Math.sin(z / 12); }
+    public static double main(double z) { return 2.5 * Math.sin(z / 12); }
 
     private void lay() {
         // narrow stairs between the ring streets, never one right above the other
@@ -829,9 +829,9 @@ final class KalhnTown {
     }
 
     /** How high one stands in the street here. */
-    boolean walk(double dx, double dz) { byte u = use[at((int) Math.floor(C + dx), (int) Math.floor(C + dz))]; return u == STREET || u == MARKET; }
+    public boolean walk(double dx, double dz) { byte u = use[at((int) Math.floor(C + dx), (int) Math.floor(C + dz))]; return u == STREET || u == MARKET; }
 
-    double street(double dx, double dz) { return ground[at((int) Math.floor(C + dx), (int) Math.floor(C + dz))]; }
+    public double street(double dx, double dz) { return ground[at((int) Math.floor(C + dx), (int) Math.floor(C + dz))]; }
 
     /** The end of the wooden landing before the gate, and the air over the tip of the watchtower, where its light burns, in the plan. */
     int[] landing() {

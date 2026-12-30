@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client.dev;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.world.kalhn.*;
 import com.fimkov.witchsatelier.entity.TownLook;
 import com.fimkov.witchsatelier.entity.TownWitchEntity;
 import net.minecraft.client.Minecraft;
@@ -23,11 +24,14 @@ final class KalhnShots {
     private static KalhnTown town;
     private static int cx, cz;
     private static boolean built;
-    private static KalhnFolk folk;
+    private static KalhnFolk.Settled folk;
+    private static com.fimkov.witchsatelier.entity.FerryEntity ferry;
+    private static KalhnPlan plan;
 
     static List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>();
         if (!System.getProperty("witchsatelier.visualcheck", "all").contains("kalhn_")) return out;
+        KalhnWorldShots.add(out);
         // where the eye is and what it looks at, from the tower's foot at the level of the sea
         double g = 92;
         view(out, "kalhn_00_air", 6000, -115, 105, 135, 0, 34, 0);
@@ -162,7 +166,7 @@ final class KalhnShots {
             l.setWeatherParameters(100000, 0, false, false);
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(12); mc.options.fov().set(58); });
-            for (TownWitchEntity e : folk.all) e.settle();
+            for (TownWitchEntity e : folk.all()) e.settle();
             aimed(l, name, off, high, follow, who);
             // they do not stand still for the painter: a second look right before the film
             VisualCheck.later(l, 238, () -> {
@@ -192,8 +196,8 @@ final class KalhnShots {
             l.setWeatherParameters(100000, 0, false, false);
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(8); mc.options.fov().set(68); });
-            for (TownWitchEntity e : folk.all) { e.settle(); e.setInvisible(false); }
-            var s = folk.sellers.get(Math.min(which, folk.sellers.size() - 1));
+            for (TownWitchEntity e : folk.all()) { e.settle(); e.setInvisible(false); }
+            var s = folk.sellers().get(Math.min(which, folk.sellers().size() - 1));
             Vec3 on = Vec3.directionFromRotation(0, s.yaw()), at = Vec3.atBottomCenterOf(s.at());
             Vec3 eye = at.add(on.scale(1 + off)).add(on.yRot((float) -Math.PI / 2).scale(aside)).add(0, up, 0), d = at.add(on).add(0, low, 0).subtract(eye);
             float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)));
@@ -203,7 +207,7 @@ final class KalhnShots {
                 var p = VisualCheck.player(l.getServer());
                 if (p == null) return;
                 // nobody between the lens and the goods
-                for (TownWitchEntity e : folk.all) if (e.shop() == 0 && e.distanceToSqr(eye.x, s.at().getY(), eye.z) < 7) e.teleportTo(e.getX(), e.getY() - 40, e.getZ());
+                for (TownWitchEntity e : folk.all()) if (e.shop() == 0 && e.distanceToSqr(eye.x, s.at().getY(), eye.z) < 7) e.teleportTo(e.getX(), e.getY() - 40, e.getZ());
                 p.getInventory().clearContent();
                 p.setGameMode(trade ? net.minecraft.world.level.GameType.SURVIVAL : net.minecraft.world.level.GameType.SPECTATOR);
                 if (trade) p.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 17));
@@ -212,10 +216,10 @@ final class KalhnShots {
                 VisualCheck.visitLook = null;
             });
         }, new Vec3(cx, 80, cz), 0, 0, false, trade ? 420 : 200, !trade ? null : (l, t) -> {
-            var s = folk.sellers.get(which);
+            var s = folk.sellers().get(which);
             if (t == 20) {
                 var p = VisualCheck.player(l.getServer());
-                for (TownWitchEntity e : folk.all) if (e.shop() > 0 && e.distanceToSqr(Vec3.atBottomCenterOf(s.at())) < 2 && p != null) com.fimkov.witchsatelier.entity.TownTrades.open(p, e);
+                for (TownWitchEntity e : folk.all()) if (e.shop() > 0 && e.distanceToSqr(Vec3.atBottomCenterOf(s.at())) < 2 && p != null) com.fimkov.witchsatelier.entity.TownTrades.open(p, e);
             }
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> {
@@ -248,8 +252,8 @@ final class KalhnShots {
             l.setWeatherParameters(100000, 0, false, false);
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(8); mc.options.fov().set(70); });
-            for (TownWitchEntity e : folk.all) e.settle();
-            var s = folk.lessons.get(Math.min(which, folk.lessons.size() - 1));
+            for (TownWitchEntity e : folk.all()) e.settle();
+            var s = folk.lessons().get(Math.min(which, folk.lessons().size() - 1));
             Vec3 on = Vec3.directionFromRotation(0, s.yaw()), side = on.yRot((float) -Math.PI / 2), at = Vec3.atBottomCenterOf(s.at());
             Vec3 eye = at.add(on.scale(ea)).add(side.scale(es)).add(0, eu, 0), d = at.add(on.scale(ta)).add(side.scale(ts)).add(0, tu, 0).subtract(eye);
             Runnable go = () -> {
@@ -269,7 +273,7 @@ final class KalhnShots {
     private static void aimed(ServerLevel l, String name, double off, double high, boolean follow, java.util.function.Predicate<TownWitchEntity> who) {
             double most = -100;
             TownWitchEntity best = null;
-            for (TownWitchEntity e : folk.all) {
+            for (TownWitchEntity e : folk.all()) {
                 if (e.isRemoved() || !who.test(e)) continue;
                 boolean on = e.isSleeping() || (follow ? e.getDeltaMovement().horizontalDistanceSqr() > 0.0006 && (!name.contains("hand") || e.hand() != null) : e.aim() == null || e.stop().what() == TownWitchEntity.PLAY || e.distanceToSqr(e.aim().at().getBottomCenter()) < 1);
                 Vec3 t = e.position().add(0, name.contains("stall") ? 1.35 : e.isSleeping() ? 0.35 : 0.9, 0);
@@ -292,12 +296,12 @@ final class KalhnShots {
                     // a flower on the counter hides a face as well as a wall does
                     for (double k = 0.1; k < 0.85; k += 0.05) if (!l.getBlockState(BlockPos.containing(eye.lerp(t, k))).isAir()) { free -= e.isSleeping() ? 40 : 3; break; }
                     int near = 0;
-                    for (TownWitchEntity o : folk.all) if (o != e) {
+                    for (TownWitchEntity o : folk.all()) if (o != e) {
                         double q = o.position().add(0, 1, 0).distanceTo(eye);
                         if (q < off * 0.7) free -= 2;
                         if (o.stop().what() == e.stop().what() && o.distanceToSqr(e) < 36) near++;
                     }
-                    if (name.contains("stall")) for (TownWitchEntity o : folk.all) if (o != e && o.distanceToSqr(e) < 9) { free += 1.5; break; }
+                    if (name.contains("stall")) for (TownWitchEntity o : folk.all()) if (o != e && o.distanceToSqr(e) < 9) { free += 1.5; break; }
                     if (name.contains("tag")) free += 3 * Math.min(near, 3);
                     if (free > most) {
                         most = free;
@@ -401,7 +405,7 @@ final class KalhnShots {
         l.setWeatherParameters(100000, 0, false, false);
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(16); mc.options.fov().set(fov); });
-        for (TownWitchEntity e : folk.all) { e.settle(); e.setInvisible(false); }
+        for (TownWitchEntity e : folk.all()) { e.settle(); e.setInvisible(false); }
     }
 
     /** Turns the head of the one who films, softly, toward a place in the world. */
@@ -423,7 +427,7 @@ final class KalhnShots {
         out.add(new VisualCheck.Shot("kalhn_o1_eyes", 260, l -> {
             ready(l, 70);
             gaze = null;
-            var f = folk.ferry;
+            var f = ferry;
             VisualCheck.later(l, 2, () -> { if (!f.away()) f.jump(); });
             VisualCheck.later(l, 250, () -> {
                 var p = VisualCheck.player(l.getServer());
@@ -436,7 +440,7 @@ final class KalhnShots {
             });
         }, Vec3.atBottomCenterOf(new BlockPos(cx, 80, cz)), 0, 0, false, 1040, (l, t) -> {
             var p = VisualCheck.player(l.getServer());
-            var f = folk.ferry;
+            var f = ferry;
             var man = f.ferryman();
             if (p == null || man == null) return;
             Vec3 face = man.position().add(0, 1.55, 0), at = f.local(p.position());
@@ -471,7 +475,7 @@ final class KalhnShots {
             speakers.forEach(net.minecraft.world.entity.Entity::discard);
             gaze = null;
             speakers.clear();
-            BlockPos at = folk.greens.get(0).at();
+            BlockPos at = folk.greens().get(0).at();
             for (int i = 0; i < 4; i++) {
                 int seed = new int[]{3, 60, 25, 9}[i];
                 while (i < 3 && TownLook.of(seed, TownLook.GROWN, 0).old()) seed++;
@@ -505,7 +509,7 @@ final class KalhnShots {
             ready(l, 50);
             speakers.forEach(net.minecraft.world.entity.Entity::discard);
             speakers.clear();
-            BlockPos at = folk.greens.get(0).at();
+            BlockPos at = folk.greens().get(0).at();
             String[] cuts = {"craft", "mantle", "robe", "ragged", "cape", "vest", "capelet"};
             for (int i = 0; i < cuts.length; i++) {
                 int kin = i < 6 ? TownLook.GROWN : TownLook.CHILD, seed = 1;
@@ -515,18 +519,18 @@ final class KalhnShots {
             VisualCheck.visitEye = new Vec3(at.getX() - 0.4, at.getY() + 7.3, at.getZ() + 9);
         }, Vec3.atBottomCenterOf(new BlockPos(cx, 80, cz)), 180, 2, false, 26 * 30, (l, t) -> {
             var p = VisualCheck.player(l.getServer());
-            if (p != null) p.teleportTo(l, folk.greens.get(0).at().getX() - 0.4, folk.greens.get(0).at().getY() + 5.9, folk.greens.get(0).at().getZ() + 9, 180, 2);
+            if (p != null) p.teleportTo(l, folk.greens().get(0).at().getX() - 0.4, folk.greens().get(0).at().getY() + 5.9, folk.greens().get(0).at().getZ() + 9, 180, 2);
             int[] acts = {TownWitchEntity.TALK, TownWitchEntity.WAVE, TownWitchEntity.TIP, TownWitchEntity.SHRUG, TownWitchEntity.POINT, TownWitchEntity.CHEER, TownWitchEntity.REFUSE, TownWitchEntity.HALT, TownWitchEntity.PONDER, TownWitchEntity.STRETCH, TownWitchEntity.GIVE, TownWitchEntity.CAST, TownWitchEntity.SKY};
             if (t % 60 == 0 && t / 60 < acts.length) for (var e : speakers) e.act(acts[t / 60], 60);
         })); }
         // from the side: the one who rows, close by, and the boat before the town
         out.add(new VisualCheck.Shot("kalhn_o2_row", 200, l -> {
             ready(l, 50);
-            VisualCheck.later(l, 60, () -> { Vec3 v = folk.ferry.position(); VisualCheck.player(l.getServer()).teleportTo(l, v.x + 12, v.y + 8, v.z, 90, 20); });
-            VisualCheck.later(l, 150, () -> { if (!folk.ferry.underway()) folk.ferry.castOff(); });
+            VisualCheck.later(l, 60, () -> { Vec3 v = ferry.position(); VisualCheck.player(l.getServer()).teleportTo(l, v.x + 12, v.y + 8, v.z, 90, 20); });
+            VisualCheck.later(l, 150, () -> { if (!ferry.underway()) ferry.castOff(); });
         }, Vec3.atBottomCenterOf(new BlockPos(cx, 80, cz)), 0, 0, false, 560, (l, t) -> {
             var p = VisualCheck.player(l.getServer());
-            var f = folk.ferry;
+            var f = ferry;
             if (p == null) return;
             if (!f.underway() && t < 5) f.castOff();
             int d = f.heading();
@@ -560,9 +564,9 @@ final class KalhnShots {
             l.setWeatherParameters(100000, 0, false, false);
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(14); mc.options.fov().set(72); });
-            for (TownWitchEntity e : folk.all) { e.settle(); e.setInvisible(false); }
+            for (TownWitchEntity e : folk.all()) { e.settle(); e.setInvisible(false); }
             // the most open place of the town
-            BlockPos at = folk.greens.get(0).at();
+            BlockPos at = folk.greens().get(0).at();
             VisualCheck.later(l, 236, () -> {
                 var p = VisualCheck.player(l.getServer());
                 if (p == null) return;
@@ -577,7 +581,7 @@ final class KalhnShots {
                 int k = 0;
                 victim = null;
                 posts.clear();
-                for (TownWitchEntity e : folk.all) if (k < 4 && !e.child() && !e.look().old() && e.shop() == 0 && e.kin() == TownLook.GROWN) {
+                for (TownWitchEntity e : folk.all()) if (k < 4 && !e.child() && !e.look().old() && e.shop() == 0 && e.kin() == TownLook.GROWN) {
                     BlockPos q = com.fimkov.witchsatelier.entity.TownWays.settle(l, at.offset(new int[]{0, 2, -2, 1}[k], 0, new int[]{0, -2, -2, -3}[k]));
                     if (victim == null) victim = e;
                     if (q != null) { e.moveTo(q.getX() + 0.5, q.getY(), q.getZ() + 0.5, 0, 0); posts.put(e, e.position()); }
@@ -591,14 +595,14 @@ final class KalhnShots {
             if (t < 34) posts.forEach((e, v) -> { e.getNavigation().stop(); if (e.position().distanceToSqr(v) > 0.04) e.setPos(v); });
             if (t == 34) { p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true); if (victim.distanceToSqr(p) < 25) victim.hurt(l.damageSources().playerAttack(p), 100); }
             Vec3 to;
-            var up = folk.all.stream().filter(e -> e.act() == TownWitchEntity.SIGNAL).findFirst();
+            var up = folk.all().stream().filter(e -> e.act() == TownWitchEntity.SIGNAL).findFirst();
             if (com.fimkov.witchsatelier.entity.TownWind.has(p)) {
                 Vec3 v = p.getDeltaMovement();
                 to = p.getEyePosition().add(new Vec3(v.x, 0, v.z).normalize().scale(10)).add(0, -5, 0);
                 if (Math.hypot(v.x, v.z) < 0.15) to = p.getY() > victim.getY() + 3 ? victim.position() : null;
             } else if (up.isPresent()) { signal = t; to = up.get().position().add(0, 9, 0); }
             else if (signal > 0 && t - signal < 60) to = new Vec3(cx, 212, cz);
-            else to = folk.all.stream().filter(TownWitchEntity::guarding).min(java.util.Comparator.comparingDouble(p::distanceToSqr)).orElse(victim).position().add(0, 1.4, 0);
+            else to = folk.all().stream().filter(TownWitchEntity::guarding).min(java.util.Comparator.comparingDouble(p::distanceToSqr)).orElse(victim).position().add(0, 1.4, 0);
             if (t == 1) { signal = 0; gaze = null; }
             if (to == null || t > 60 && p.distanceToSqr(victim) > 50 * 50 && !com.fimkov.witchsatelier.entity.TownWind.has(p)) return;
             Vec3 d = to.subtract(p.getEyePosition()).normalize();
@@ -729,9 +733,11 @@ final class KalhnShots {
             for (int a = -280; a <= 280 && all; a += 70) for (int b = -280; b <= 280; b += 70) if (!sea(l, i * 128 + a, j * 128 + b)) { all = false; break; }
             if (all) { cx = i * 128; cz = j * 128; break search; }
         }
-        town = KalhnSite.build(l, cx, cz);
+        plan = KalhnSite.build(l, cx, cz);
+        town = plan.town;
         // the whole town stays awake: people put into a chunk that goes to sleep come back as others than the ones held here
         for (int x = -8; x <= 8; x++) for (int z = -8; z <= 18; z++) l.setChunkForced((cx >> 4) + x, (cz >> 4) + z, true);
-        folk = KalhnFolk.settle(l, town, cx, cz);
+        folk = plan.folk.settle(l, cx, cz);
+        ferry = KalhnSite.ferry(l, plan, cx, cz);
     }
 }

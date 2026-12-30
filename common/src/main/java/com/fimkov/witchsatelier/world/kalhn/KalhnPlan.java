@@ -1,0 +1,143 @@
+package com.fimkov.witchsatelier.world.kalhn;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.mojang.serialization.DynamicOps;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.material.FluidState;
+
+import java.lang.ref.SoftReference;
+
+/**
+ * Kalhn as it is before it stands anywhere: all its blocks, and who lives in it. It is the same town in every world, worked
+ * out once when a world needs it. Read as blocks it lies round 0 0, the sea at 62.
+ */
+public final class KalhnPlan implements BlockGetter {
+    public static final int SEA = 62;
+    private static SoftReference<KalhnPlan> last = new SoftReference<>(null);
+
+    public final KalhnTown town;
+    public final KalhnFolk folk;
+
+    private KalhnPlan() {
+        long t = System.nanoTime();
+        town = new KalhnTown(7);
+        folk = new KalhnFolk(this);
+        WitchsAtelier.LOGGER.debug("Kalhn: planned in {} ms, {}", (System.nanoTime() - t) / 1_000_000, town.count());
+    }
+
+    public static synchronized KalhnPlan get() {
+        KalhnPlan p = last.get();
+        if (p == null) last = new SoftReference<>(p = new KalhnPlan());
+        return p;
+    }
+
+    /** Works it out ahead of need, so that no chunk has to wait for it. */
+    public static void prepare() {
+        Thread t = new Thread(KalhnPlan::get, "Kalhn plan");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    void set(BlockPos p, BlockState s) { town.set(p.getX() + KalhnTown.C, p.getY() - SEA, p.getZ() + KalhnTown.C, s); }
+
+    /** Whether nothing is above this cell. */
+    boolean open(BlockPos p) {
+        for (int y = p.getY() + 1; y < SEA + KalhnTown.HIGH; y++) if (!getBlockState(new BlockPos(p.getX(), y, p.getZ())).isAir()) return false;
+        return true;
+    }
+
+    @Override
+    public BlockState getBlockState(BlockPos p) {
+        BlockState s = town.get(p.getX() + KalhnTown.C, p.getY() - SEA, p.getZ() + KalhnTown.C);
+        return s != null ? s : (p.getY() <= SEA ? Blocks.WATER : Blocks.AIR).defaultBlockState();
+    }
+
+    @Override
+    public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
+
+    @Override
+    public BlockEntity getBlockEntity(BlockPos p) { return null; }
+
+    @Override
+    public int getHeight() { return 384; }
+
+    @Override
+    public int getMinBuildHeight() { return -64; }
+
+    // ------------------------------------------------------------------------------------------------ into a world
+
+    /** The cell of the pier beside the gangway when the ferry lies {@code run} blocks south of its landing at the town. */
+    public BlockPos pier(int cx, int cz, int run) {
+        int[] b = town.bell();
+        return new BlockPos(b[0] - KalhnTown.C + cx + 2, b[1] + SEA, b[2] - KalhnTown.C + cz + run);
+    }
+
+    public static BoundingBox bounds(int cx, int cz) {
+        return new BoundingBox(cx - KalhnTown.C, SEA + KalhnTown.LOW, cz - KalhnTown.C, cx - KalhnTown.C + KalhnTown.N - 1, SEA + KalhnTown.HIGH - 1, cz - KalhnTown.C + KalhnTown.N - 1);
+    }
+
+    /** Builds what of the town lies within {@code box}, its middle at {@code cx cz}. */
+    public void build(WorldGenLevel l, int cx, int cz, BoundingBox box) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int ox = cx - KalhnTown.C, oz = cz - KalhnTown.C;
+        int x0 = Math.max(0, box.minX() - ox), x1 = Math.min(KalhnTown.N - 1, box.maxX() - ox), z0 = Math.max(0, box.minZ() - oz), z1 = Math.min(KalhnTown.N - 1, box.maxZ() - oz);
+        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) {
+            // the rock goes down to the bottom of the sea
+            if (town.get(x, KalhnTown.LOW, z) != null) for (int y = SEA + KalhnTown.LOW - 1; y > l.getMinBuildHeight(); y--) {
+                p.set(ox + x, y, oz + z);
+                if (l.getFluidState(p).isEmpty() && !l.getBlockState(p).isAir()) break;
+                l.setBlock(p, Blocks.STONE.defaultBlockState(), 18);
+            }
+            for (int y = KalhnTown.LOW; y < KalhnTown.HIGH; y++) {
+                BlockState s = town.get(x, y, z);
+                if (s != null && l.getBlockState(p.set(ox + x, SEA + y, oz + z)) != s) l.setBlock(p, s, 18);
+            }
+        }
+        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) for (int y = 0; y < KalhnTown.HIGH; y++) {
+            BlockState s = town.get(x, y, z);
+            if (s == null || !KalhnTown.joins(s)) continue;
+            // the neighbours in the next chunk may not stand yet
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                int a = x + d.getStepX(), b = z + d.getStepZ();
+                if (a >= x0 && a <= x1 && b >= z0 && b <= z1) continue;
+                BlockState n = town.get(a, y, b);
+                if (n != null && !n.hasBlockEntity() && !l.getBlockState(p.set(ox + a, SEA + y, oz + b)).is(n.getBlock())) l.setBlock(p, n, 18);
+            }
+            p.set(ox + x, SEA + y, oz + z);
+            BlockState t = Block.updateFromNeighbourShapes(s, l, p);
+            if (t != s) l.setBlock(p, t, 18);
+        }
+        BlockPos sign = new BlockPos(cx + KalhnShop.X0 - 1, SEA + KalhnShop.ONE + 4, cz + KalhnShop.Z0 + 13);
+        if (box.isInside(sign)) write(l, sign, "", "The Starry", "Sword");
+    }
+
+    /** Writes on both sides of a sign, in a world or in one that is only being made. */
+    static void write(WorldGenLevel l, BlockPos at, String... lines) {
+        BlockEntity e = l.getBlockEntity(at);
+        if (e == null) return;
+        HolderLookup.Provider r = l.registryAccess();
+        SignText t = new SignText();
+        for (int i = 0; i < lines.length; i++) t = t.setMessage(i, Component.literal(lines[i]));
+        DynamicOps<Tag> ops = r.createSerializationContext(NbtOps.INSTANCE);
+        CompoundTag tag = e.saveWithoutMetadata(r);
+        Tag text = SignText.DIRECT_CODEC.encodeStart(ops, t).getOrThrow();
+        tag.put("front_text", text);
+        tag.put("back_text", text.copy());
+        e.loadWithComponents(tag, r);
+        e.setChanged();
+    }
+}

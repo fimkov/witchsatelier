@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.entity;
 
+import com.fimkov.witchsatelier.WitchsAtelier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -658,16 +659,17 @@ public class TownWitchEntity extends PathfinderMob {
                 Vec3 on = new Vec3(p.getX() + 0.5 - getX(), 0, p.getZ() + 0.5 - getZ());
                 behind = near(1.1, e -> e.getId() < getId() && !e.isSleeping() && e.position().subtract(position()).multiply(1, 0, 1).dot(on) > 0 && e.getDeltaMovement().horizontalDistanceSqr() > 0.0006) != null;
             }
-            getMoveControl().setWantedPosition(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, (end && d < 0.8 ? 0.6 : pace()) * (behind ? 0.45 : 1));
+            // from slab to slab it is a whole block up, which takes a jump
+            getMoveControl().setWantedPosition(p.getX() + 0.5, high(p), p.getZ() + 0.5, (end && d < 0.8 ? 0.6 : pace()) * (behind ? 0.45 : 1));
             // over an edge and down: back to where the way went
-            if (getY() < p.getY() - 6 && unseen()) { lifted++; moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5); }
+            if (getY() < p.getY() - 6 && unseen()) { lift(); moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5); }
             if (tickCount % 60 == 0) {
                 stuck = position().distanceTo(last) < 0.8 ? stuck + 1 : 0;
                 last = position();
                 if (stuck == 2 || stuck == 5) { way = List.of(); planned = 0; return; }
                 if (stuck > 6 && unseen()) {
                     if (aim.what == BED) { arrive(); return; }
-                    lifted++;
+                    lift();
                     p = way.get(Math.min(way.size() - 1, at + 1));
                     moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
                     stuck = 0;
@@ -676,12 +678,17 @@ public class TownWitchEntity extends PathfinderMob {
             if (calm() && random.nextInt(260) == 0) act(child() ? one(SKY, POINT, CHEER) : one(SKY, OWN, YAWN), 40);
         }
 
+        private void lift() {
+            lifted++;
+            WitchsAtelier.LOGGER.debug("Kalhn: no way on for one of its people: {}", state());
+        }
+
         private boolean doorBy(BlockPos p) { return level().getBlockState(p).getBlock() instanceof DoorBlock; }
 
         private boolean unseen() { return level().getNearestPlayer(getX(), getY(), getZ(), 40, false) == null; }
 
         private void arrive() {
-            lifted++;
+            lift();
             BlockPos p = aim.at;
             if (aim.what == BED) { carry(NOTHING); there = true; stay = 0; lie(p); return; }
             p = TownWays.settle(level(), p);
@@ -899,6 +906,9 @@ public class TownWitchEntity extends PathfinderMob {
 
     /** Where they are to be now; null for one without a day. */
     public Stop stop() { return now(); }
+
+    /** Whether something has frightened them, or they stand up to it. */
+    public boolean alarmed() { return fright.on(); }
 
     /** In a word, for the checks. */
     public String state() {

@@ -1,0 +1,12 @@
+{
+  "structures": [
+    {
+      "structure": "witchsatelier:kalhn_ferry",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "witchsatelier:kalhn",
+    "shore": true
+  }
+}
