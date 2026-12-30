@@ -184,6 +184,9 @@ public final class WitchRenderTypes extends RenderType {
         }
     };
 
+    /** Every sheet of ours, the washes and lights first and the strokes over them: the Fabric build has to name them to the game. */
+    public static final java.util.List<ParticleRenderType> SHEETS = java.util.List.of(HAZE_PARTICLES, HALO_PARTICLES, CEL_PARTICLES, GLOW_PARTICLES);
+
     private WitchRenderTypes(String name, VertexFormat fmt, VertexFormat.Mode mode, int size, boolean crumbling, boolean sort,
                              Runnable setup, Runnable clear) {
         super(name, fmt, mode, size, crumbling, sort, setup, clear);
