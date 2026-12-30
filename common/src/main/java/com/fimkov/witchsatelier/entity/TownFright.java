@@ -28,14 +28,21 @@ import java.util.List;
 /** What one of the people of Kalhn does while somebody attacks the town (see {@link TownAlarm}). */
 final class TownFright extends Goal {
     private static final int NONE = 0, GUARD = 1, HIDE = 2, FLEE = 3, DUCK = 4;
-    private static final int GUST = 1, BIND = 2, WARD = 3;
+    /** What they cast: all of it magic the Pact allows. OUT is the wind that carries an attacker out of the town. */
+    private static final int GUST = 1, WARD = 2, OUT = 3, BOLTS = 4, WHIP = 5, SLASH = 6, SPEAR = 7, NEEDLES = 8;
+    /** The spells each of them is at home with: two of these, by who they are. */
+    private static final int[] KNOWN = {BOLTS, SLASH, SPEAR, NEEDLES, WHIP};
+    /** An attacker with no more health than this is seen off, and so is one who holds out this long. */
+    static final float WORN = 6;
+    static final int PATIENCE = 900;
     /** From the first stroke of the pen to the spell, and to the end of the gesture. */
     static final int STROKE = 10, CAST = 26;
 
     private final TownWitchEntity me;
     private LivingEntity foe;
-    private int part, left, delay, cool, casting = -1, spell, calling = -1, at, rethink, tries, warded;
-    private boolean there;
+    private int part, left, delay, cool, casting = -1, spell, calling = -1, at, rethink, tries, warded, fought, side = 1, last;
+    private boolean there, called, closed;
+    private Vec3 mark;
     private TownWitchEntity behind;
     private List<BlockPos> way = List.of();
     /** How many spells they have cast, for the tests. */
@@ -52,6 +59,9 @@ final class TownFright extends Goal {
 
     boolean hides() { return on() && part != GUARD; }
 
+    /** The danger is past; they stay on their guard a moment longer. */
+    void over() { left = Math.min(left, 70); }
+
     LivingEntity foe() { return on() ? foe : null; }
 
     /** The noise reaches them, {@code delay} ticks before they have taken it in. */
@@ -65,7 +75,7 @@ final class TownFright extends Goal {
             behind = null;
             way = List.of();
         }
-        if (fresh) { this.delay = delay; cool = 0; casting = calling = -1; }
+        if (fresh) { this.delay = delay; cool = 0; casting = calling = -1; fought = 0; called = closed = false; }
     }
 
     @Override
@@ -103,7 +113,7 @@ final class TownFright extends Goal {
     public void tick() {
         left--;
         double d = foe.level() == me.level() ? me.distanceTo(foe) : 99;
-        if (!TownAlarm.foe(foe) || d > 40) left = Math.min(left, 60);
+        if (!TownAlarm.foe(foe) || d > 70) left = Math.min(left, 60);
         if (delay > 0) {
             // the head comes round first; only then do they start
             if (me.isSleeping()) return;
@@ -112,6 +122,14 @@ final class TownFright extends Goal {
             return;
         }
         if (me.isSleeping()) { me.rise(); me.act(TownWitchEntity.STARTLE, 14); delay = 14; return; }
+        // the great lantern of the watch, as long as the one who called it is on their feet
+        if (called && me.tower() != null && me.tickCount % 5 == 0) {
+            Vec3 t = Vec3.atCenterOf(me.tower());
+            far((ServerLevel) me.level(), Drawn.star(Sigil.LIGHT, 70f + 14 * Mth.sin(me.tickCount * 0.12f)), t.x, t.y, t.z, 1, 0, 0, 0);
+            double a = me.tickCount * 0.09;
+            // wide enough round it to be seen from the very foot of the tower
+            for (int k = 0; k < 4; k++) far((ServerLevel) me.level(), Drawn.star(Sigil.LIGHT, 34f), t.x + Math.cos(a + k * Math.PI / 2) * 24, t.y - 8, t.z + Math.sin(a + k * Math.PI / 2) * 24, 1, 0.2, 0.2, 0.01);
+        }
         switch (part) {
             case GUARD -> guard(d);
             case HIDE -> hide();
@@ -126,9 +144,14 @@ final class TownFright extends Goal {
         me.posture(TownWitchEntity.STAND);
         if (!TownAlarm.foe(foe)) { me.getNavigation().stop(); act(TownWitchEntity.HALT); return; }
         if (warded > 0) warded--;
+        fought++;
+        // once they have met, an attacker who is thrown back is not run after
+        if (d < 13) closed = true;
         if (casting >= 0) {
             me.getNavigation().stop();
-            face(foe.getEyePosition(), 30);
+            // the aim is taken a moment before the spell flies: whoever keeps moving is missed
+            if (casting < STROKE - 3 || spell == OUT || spell == GUST || spell == WHIP) mark = foe.getBoundingBox().getCenter();
+            face(mark, 30);
             if (++casting == STROKE) cast();
             if (casting >= CAST) { casting = -1; act(TownWitchEntity.HALT); }
             return;
@@ -136,23 +159,27 @@ final class TownFright extends Goal {
         if (calling >= 0) { call(); return; }
         boolean sees = me.hasLineOfSight(foe);
         if (me.getHealth() < 6) { part = FLEE; there = false; way = List.of(); return; }
-        // the light over the roofs: one of them sends it up while the others hold the attacker off
-        if (d > 5 && me.tickCount % 10 == 0 && TownAlarm.due(foe) && near(24, e -> e.fright().calling >= 0) == null) {
+        // the light over the roofs: one of them sends it up for the watch, or for the knights, while the others hold the attacker off
+        if (d > 5 && me.tickCount % 10 == 0 && (TownAlarm.due(foe) || fought > 50 && me.tower() != null && !called && near(40, e -> e.fright().called) == null) && near(24, e -> e.fright().calling >= 0) == null) {
             calling = 0;
             me.getNavigation().stop();
             me.act(TownWitchEntity.SIGNAL, 9999);
             return;
         }
         if (cool > 0) cool--;
-        if (cool <= 0 && sees && d < 14) {
-            boolean shot = TownAlarm.shoots(foe);
-            int s = d < 5 ? GUST : shot && warded == 0 && near(6, e -> e.fright().warded > 60) == null ? WARD : TownAlarm.blows(foe) >= 2 && d < 13 && near(20, e -> e.fright().casting >= 0 && e.fright().spell == BIND) == null ? BIND : 0;
-            if (s != 0) {
-                spell = s;
+        if (cool <= 0 && sees && d < 16 && !(foe instanceof ServerPlayer p && TownWind.has(p))) {
+            // one after the other, never all at once
+            if (near(20, e -> e.fright().casting >= 0 && e.fright().casting < 14) != null) cool = 5 + me.getRandom().nextInt(6);
+            else {
+                spell = choose(d);
+                if (spell == 0) { cool = 20; return; }
+                last = spell;
                 casting = 0;
-                me.act(TownWitchEntity.CAST, 9999);
+                mark = foe.getBoundingBox().getCenter();
+                me.act(spell == WHIP || spell == SLASH ? TownWitchEntity.LASH : TownWitchEntity.CAST, 9999);
                 me.playSound(ModSounds.QUILL_SCRATCH.get(), 0.7f, 1.3f);
-                cool = s == GUST ? 34 + me.getRandom().nextInt(16) : 80 + me.getRandom().nextInt(50);
+                cool = spell == GUST ? 34 + me.getRandom().nextInt(16) : 56 + me.getRandom().nextInt(44);
+                side = me.getRandom().nextBoolean() ? 1 : -1;
                 return;
             }
         }
@@ -160,7 +187,7 @@ final class TownFright extends Goal {
         if (d < 3.2) {
             Vec3 off = me.position().subtract(foe.position()).multiply(1, 0, 1).normalize().scale(1.6).add(me.position());
             if (me.footing(off)) me.getMoveControl().setWantedPosition(off.x, me.getY(), off.z, 0.9);
-        } else if (d > 7 && d < 24 && (!sees || weak != null && weak.distanceTo(foe) < d + 1 || TownAlarm.shoots(foe) && d > 11)) {
+        } else if (d > 7 && d < (closed ? 19 : 70) && (!sees || weak != null && weak.distanceTo(foe) < d + 1 || d > 11)) {
             // whoever is still in the way of the blows comes first
             if (me.tickCount % 8 == 0) me.getNavigation().moveTo(foe, 1.25);
             act(TownWitchEntity.RUN);
@@ -173,10 +200,49 @@ final class TownFright extends Goal {
                 Vec3 off = me.position().subtract(by.position()).multiply(1, 0, 1), line = foe.position().subtract(me.position()).multiply(1, 0, 1).normalize().yRot(Mth.HALF_PI);
                 Vec3 to = me.position().add(line.scale(off.dot(line) > 0.02 || Math.abs(off.dot(line)) <= 0.02 && me.getId() > by.getId() ? 0.8 : -0.8));
                 if (me.footing(to)) me.getMoveControl().setWantedPosition(to.x, me.getY(), to.z, 0.8);
+            } else if (cool > 26 && weak == null) {
+                // a few steps aside after a spell, not to be where the answer lands
+                Vec3 to = me.position().add(foe.position().subtract(me.position()).multiply(1, 0, 1).normalize().yRot(Mth.HALF_PI).scale(side));
+                if (me.footing(to)) me.getMoveControl().setWantedPosition(to.x, me.getY(), to.z, 0.75); else side = -side;
             }
         }
         face(foe.getEyePosition(), 20);
         act(TownWitchEntity.HALT);
+    }
+
+    private int choose(double d) {
+        // whom the knights are to have, the town only keeps off
+        boolean theirs = foe instanceof ServerPlayer p && (TownAlarm.due(p) || Taboo.huntOf(p) != 0 && !me.level().getEntitiesOfClass(KnightMoralisEntity.class, p.getBoundingBox().inflate(28), k -> k.isHunting(p)).isEmpty());
+        if (!theirs && foe instanceof ServerPlayer p && !p.gameMode.isCreative() && (p.getHealth() <= WORN || fought > PATIENCE)) return OUT;
+        if (d < 3.6) return GUST;
+        if (TownAlarm.shoots(foe) && warded == 0 && near(6, e -> e.fright().warded > 60) == null) return WARD;
+        if (theirs) return 0;
+        int a = KNOWN[Math.floorMod(me.seed(), 5)], b = KNOWN[Math.floorMod(me.seed() / 5 + 1 + me.seed(), 5)];
+        int s = last == a ? b : a;
+        // the lash and the cut do not reach so far
+        if (s == WHIP && d > 8.5) s = BOLTS;
+        if (s == SLASH && d > 7) s = NEEDLES;
+        return s;
+    }
+
+    /** From the hand, along the look. */
+    private void shoot(ServerLevel l, Sigil element, SpellProgram.Form form, double radius, int ticks, boolean one, int bolts, int mods) {
+        Vec3 look = mark.subtract(me.getEyePosition()).normalize(), hand = me.getEyePosition().add(look.scale(0.9)).subtract(0, 0.25, 0);
+        me.setXRot((float) -Math.toDegrees(Math.asin(look.y)));
+        me.setYHeadRot((float) Math.toDegrees(Math.atan2(-look.x, look.z)));
+        GlyphService.startSpell(l, null, new SpellProgram(element, null, form, false, hand, look, look, radius, 1, ticks, one, false, false, 0, bolts, 0, false, 0).withMods(mods), me.getUUID(), true);
+    }
+
+    /** The wind that takes them out, to the landing before the gate; without one, as far off as they can be seen. */
+    private void out(ServerLevel l) {
+        if (!(foe instanceof ServerPlayer p)) return;
+        BlockPos to = me.landing();
+        if (to == null) {
+            Vec3 off = foe.position().subtract(me.position()).multiply(1, 0, 1).normalize().scale(34).add(foe.position());
+            to = l.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, BlockPos.containing(off));
+        }
+        TownWind.carry(p, to);
+        TownAlarm.calm(l, p);
     }
 
     private void cast() {
@@ -199,11 +265,19 @@ final class TownFright extends Goal {
                 foe.setDeltaMovement(foe.getDeltaMovement().scale(0.2).add(push));
                 foe.hurtMarked = true;
             }
-            case BIND -> {
-                BlockPos under = foe.blockPosition().below();
-                program(l, under, new Vec3(foe.getX(), under.getY() + 1.02, foe.getZ()), 70, SpellProgram.BIND);
-                l.playSound(null, foe.getX(), foe.getY(), foe.getZ(), ModSounds.KNIGHT_BIND.get(), SoundSource.NEUTRAL, 0.7f, 1.35f);
+            case OUT -> {
+                for (int k = 0; k < 28; k++) {
+                    double t = k * 0.45, r = 0.6 + k * 0.05;
+                    l.sendParticles(Drawn.streak(1.4f), foe.getX() + Math.cos(t) * r, foe.getY() + k * 0.09, foe.getZ() + Math.sin(t) * r, 0, -Math.sin(t), 0.7, Math.cos(t), 0.35);
+                }
+                l.sendParticles(ParticleTypes.GUST, foe.getX(), foe.getY() + 0.4, foe.getZ(), 1, 0, 0, 0, 0);
+                out(l);
             }
+            case BOLTS -> shoot(l, Sigil.WATER, SpellProgram.Form.BOLTS, 0.5, 8, false, 2, 0);
+            case NEEDLES -> shoot(l, Sigil.CRYSTAL, SpellProgram.Form.BOLTS, 0.5, 8, false, 2, 0);
+            case SPEAR -> shoot(l, Sigil.EARTH, SpellProgram.Form.BOLTS, 0.5, 4, true, 1, 0);
+            case WHIP -> shoot(l, Sigil.WATER, SpellProgram.Form.BEAM, 1, 7, false, 0, SpellProgram.LASH);
+            case SLASH -> shoot(l, Sigil.WIND, SpellProgram.Form.BEAM, 3, 7, false, 0, SpellProgram.LASH);
             default -> {
                 warded = 200;
                 BlockPos under = me.blockPosition().below();
@@ -218,7 +292,7 @@ final class TownFright extends Goal {
         GlyphService.startSpell(l, SurfacePlane.of(under, Direction.UP), new SpellProgram(Sigil.CRYSTAL, null, SpellProgram.Form.MANIFEST, false, at, up, up, 1.3, 3, ticks, false, true, false, 0, 0, 0, false, 0).withMods(mods), me.getUUID(), false);
     }
 
-    /** A light goes up over the roofs and opens there; the Knights Moralis know what it means. */
+    /** A light goes up over the roofs and opens there; the watch on the tower answers it, and the knights where they are meant. */
     private void call() {
         ServerLevel l = (ServerLevel) me.level();
         double top = me.getY() + 2.4 * me.look().scale();
@@ -240,6 +314,11 @@ final class TownFright extends Goal {
         if (calling < 80) return;
         calling = -1;
         if (TownAlarm.due(foe) && foe instanceof ServerPlayer p) TownAlarm.call(p);
+        if (me.tower() != null) {
+            called = true;
+            TownAlarm.watch(l, me, foe);
+            l.playSound(null, me.getX(), me.getY() + 12, me.getZ(), net.minecraft.sounds.SoundEvents.BELL_BLOCK, SoundSource.NEUTRAL, 3f, 0.7f);
+        }
         act(TownWitchEntity.HALT);
     }
 

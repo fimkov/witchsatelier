@@ -449,7 +449,7 @@ public final class GearGlyphs {
         if (program.form() == Form.BEAM || program.form() == Form.SPILL || program.form() == Form.PULL)
             s.ticksLeft = Math.min(s.ticksLeft, BURST_TICKS);
         else s.ticksLeft = Math.min(s.ticksLeft, PageService.HELD_TICKS);
-        if (Taboo.forbidden(program)) Taboo.add(p, Taboo.weight(program));
+        Taboo.cast(p, program);
         MagicTrigger.cast(p, program, "gear");
         level.playSound(null, p.getX(), p.getY(), p.getZ(), ModSounds.RING_IGNITE.get(), SoundSource.PLAYERS, 0.6f, 1.3f);
         GearWear.wear(st, 1);

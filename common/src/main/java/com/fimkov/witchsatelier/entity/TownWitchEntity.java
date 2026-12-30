@@ -47,7 +47,7 @@ public class TownWitchEntity extends PathfinderMob {
     public static final int IDLE = 0, WAVE = 1, OWN = 2, TALK = 3, DRAW = 4, WRITE = 5, RAISE = 6, TEACH = 7, READ = 8, SWEEP = 9, SHOW = 10, PONDER = 11, DRINK = 12, STRETCH = 13, YAWN = 14, TIP = 15, LIGHT = 16,
             CHEER = 17, LAUGH = 18, POINT = 19, SKY = 20, TUG = 21, GIVE = 22, CLAP = 23, BECKON = 24, BOARD = 25, COVER = 26, PEER = 27, HUSH = 28, TOUCH = 29, STOOP = 30, SHRUG = 31;
     /** And while somebody attacks the town, or looks as if they might ({@link TownFright}). */
-    public static final int HALT = 32, CAST = 33, COWER = 34, STARTLE = 35, RUN = 36, WARY = 37, REFUSE = 38, SIGNAL = 39, RELIEF = 40, PEEP = 41;
+    public static final int HALT = 32, CAST = 33, COWER = 34, STARTLE = 35, RUN = 36, WARY = 37, REFUSE = 38, SIGNAL = 39, RELIEF = 40, PEEP = 41, LASH = 42;
     /** How they hold themselves. */
     public static final int STAND = 0, SIT = 1, KNEEL = 2, GROUND = 3, DESK = 4;
     /** What they carry on the way. */
@@ -96,6 +96,8 @@ public class TownWitchEntity extends PathfinderMob {
     private BlockPos toward;
     private LifeGoal life;
     private TownFright fright;
+    /** Where the light of their town's watchtower burns, and the landing before its gate; null where there is none. */
+    private BlockPos tower, landing;
     /** One long way is looked for at a time in a tick. */
     private static long lastPlan;
     /** How often somebody had to be set down where they were going, for want of a way. */
@@ -242,6 +244,12 @@ public class TownWitchEntity extends PathfinderMob {
     }
 
     /** Their life: a bed, the stops of the day and the places they like. */
+    public void town(BlockPos tower, BlockPos landing) { this.tower = tower; this.landing = landing; }
+
+    BlockPos tower() { return tower; }
+
+    BlockPos landing() { return landing; }
+
     public void live(List<Stop> stops, List<Stop> places) {
         day.clear();
         day.addAll(stops);
@@ -355,6 +363,8 @@ public class TownWitchEntity extends PathfinderMob {
         tag.putInt("Atelier", atelier());
         tag.put("Day", save(day));
         tag.put("Haunts", save(haunts));
+        if (tower != null) tag.putLong("Tower", tower.asLong());
+        if (landing != null) tag.putLong("Landing", landing.asLong());
         if (leader != null) {
             tag.putUUID("Leader", leader);
             tag.putBoolean("ByHand", byHand);
@@ -379,6 +389,7 @@ public class TownWitchEntity extends PathfinderMob {
         self(16, tag.getInt("Shop"));
         setLook(tag.getInt("Seed"), tag.getInt("Kin"), tag.getInt("Atelier"));
         live(load(tag, "Day"), load(tag, "Haunts"));
+        town(tag.contains("Tower") ? BlockPos.of(tag.getLong("Tower")) : null, tag.contains("Landing") ? BlockPos.of(tag.getLong("Landing")) : null);
         if (tag.hasUUID("Leader")) {
             leader = tag.getUUID("Leader");
             byHand = tag.getBoolean("ByHand");

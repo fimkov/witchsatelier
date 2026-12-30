@@ -42,6 +42,13 @@ public final class Taboo {
         };
     }
 
+    /** Somebody has cast this: forbidden magic goes on their debt, and the people of Kalhn who see it call the knights. */
+    public static void cast(Player p, com.fimkov.witchsatelier.spell.SpellProgram program) {
+        if (!forbidden(program)) return;
+        add(p, weight(program));
+        if (p instanceof ServerPlayer sp) TownAlarm.forbidden(sp);
+    }
+
     public static int huntThreshold() {
         return ServerConfig.get(ServerConfig.HUNT_THRESHOLD);
     }
@@ -152,7 +159,7 @@ public final class Taboo {
     public static void onClone(PlayerEvent.Clone e) {
         var from = e.getOriginal().getPersistentData();
         var to = e.getEntity().getPersistentData();
-        for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG, MemoryFog.KEY, TownAlarm.GRUDGE, TownAlarm.BLOWS}) {
+        for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG, MemoryFog.KEY, TownAlarm.GRUDGE, TownAlarm.BLOWS, TownAlarm.SEEN}) {
             if (from.contains(k)) to.put(k, from.get(k).copy());
         }
     }

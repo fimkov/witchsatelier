@@ -130,6 +130,9 @@ public final class SpellHits {
         // it took the old sword: magic that went through it shredded an armoured witch faster than a bare one
         if (caster instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity knight)
             return hurt(level, target, caster, level.damageSources().mobProjectile(knight, knight), amount);
+        // the people of Kalhn mean to drive a witch off, not to kill
+        if (caster instanceof com.fimkov.witchsatelier.entity.TownWitchEntity town)
+            return hurt(level, target, caster, level.damageSources().mobProjectile(town, town), target instanceof Player ? amount * 0.5f : amount);
         return hurt(level, target, caster, caster == null ? level.damageSources().magic() : level.damageSources().indirectMagic(caster, caster), amount);
     }
 

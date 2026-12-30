@@ -415,7 +415,7 @@ public final class Curses {
         var spell = GlyphService.startSpell(level, null, program, p, true);
         spell.ticksLeft = Math.min(spell.ticksLeft, 200);
         p.getPersistentData().putLong(SKIN_AT, now);
-        Taboo.add(p, Taboo.weight(program));
+        Taboo.cast(p, program);
         level.sendParticles(ParticleTypes.SQUID_INK, p.getX(), p.getY() + 1.2, p.getZ(), 8, 0.2, 0.3, 0.2, 0.01);
         return true;
     }

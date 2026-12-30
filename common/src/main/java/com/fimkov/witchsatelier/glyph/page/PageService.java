@@ -432,7 +432,7 @@ public final class PageService {
                 HeldPages.markClosed(stack, pg);
             } else spell.ticksLeft = Math.min(spell.ticksLeft, HELD_TICKS);
         }
-        if (Taboo.forbidden(program)) Taboo.add(player, Taboo.weight(program));
+        Taboo.cast(player, program);
         MagicTrigger.cast(player, program, "page");
         LOGGER.debug("[cast] {}", program.summary());
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.5f, 1.6f);
@@ -666,7 +666,7 @@ public final class PageService {
         spell.bloodInk = inBlood(pg, r);
         spell.ticksLeft = Math.min(spell.ticksLeft, CARRIED_TICKS);
         spell.expiresAt = level.getGameTime() + (program.has(SpellProgram.TREAD) ? TREAD_WAIT_TICKS : CARRIED_TICKS) + CARRIED_TICKS;
-        if (Taboo.forbidden(program) && caster != null && level.getPlayerByUUID(caster) instanceof ServerPlayer sp) Taboo.add(sp, Taboo.weight(program));
+        if (Taboo.forbidden(program) && caster != null && level.getPlayerByUUID(caster) instanceof ServerPlayer sp) Taboo.cast(sp, program);
         int color = ElementLook.color(program.element(), program.centerSign());
         level.sendParticles(new DustParticleOptions(new Vector3f(((color >> 16) & 255) / 255f,
                 ((color >> 8) & 255) / 255f, (color & 255) / 255f), 1.2f), at.x, at.y, at.z, 16, 0.25, 0.25, 0.25, 0.02);

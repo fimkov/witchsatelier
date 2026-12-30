@@ -86,6 +86,7 @@ public final class WitchsAtelier {
         Events.on(PlayLevelSoundEvent.AtEntity.class, com.fimkov.witchsatelier.windowway.SoundThrough::onSoundAtEntity);
         Events.on(LivingChangeTargetEvent.class, com.fimkov.witchsatelier.spell.SpellHits::onChangeTarget);
         Events.on(LevelTickEvent.Post.class, com.fimkov.witchsatelier.spell.SpellHits::onLevelTick);
+        Events.on(LevelTickEvent.Post.class, com.fimkov.witchsatelier.entity.TownWind::onLevelTick);
         Events.on(LevelTickEvent.Post.class, com.fimkov.witchsatelier.spell.Curses::onLevelTick);
         Events.on(LivingHealEvent.class, com.fimkov.witchsatelier.spell.Curses::onHeal);
         Events.on(LivingEntityUseItemEvent.Finish.class, com.fimkov.witchsatelier.spell.Curses::onUseFinish);

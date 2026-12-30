@@ -100,7 +100,7 @@ public final class TownAlarmGameTests {
         h.runAfterDelay(20, () -> s.hit(struck, 3));
         h.runAfterDelay(170, () -> {
             long guards = s.all.stream().filter(TownWitchEntity::guarding).count();
-            h.assertTrue(guards >= 2 && guards <= TownAlarm.GUARDS, "two or three should step in, not " + guards + s.told());
+            h.assertTrue(guards >= 2 && guards <= TownAlarm.GUARDS + TownAlarm.HELPERS, "two or three should step in, not " + guards + s.told());
             h.assertTrue(struck.guarding(), "the one struck should stand their ground");
             h.assertTrue(s.all.stream().mapToInt(TownWitchEntity::casts).sum() > 0, "no guard cast anything");
             for (TownWitchEntity c : List.of(a, b)) {
@@ -108,7 +108,7 @@ public final class TownAlarmGameTests {
                 double nearest = s.all.stream().filter(TownWitchEntity::guarding).mapToDouble(g -> g.distanceTo(s.p)).min().orElse(0);
                 h.assertTrue(c.distanceTo(s.p) > nearest, "a child stands nearer to the attacker than the guards: " + c.distanceTo(s.p) + " and " + nearest);
             }
-            h.assertTrue(s.p.getHealth() == s.p.getMaxHealth(), "their magic must not wound a body");
+            h.assertTrue(Taboo.of(s.p) == 0, "a blow is no matter for the Pact: " + Taboo.of(s.p));
             h.assertTrue(TownAlarm.shuns(s.p) && TownAlarm.blows(s.p) == TownAlarm.BLOW, "the town should remember it");
             s.done(h);
         });
@@ -121,7 +121,7 @@ public final class TownAlarmGameTests {
         h.runAfterDelay(10, () -> {
             s.hit(c, 50);
             h.assertTrue(c.isAlive() && c.getHealth() == c.getMaxHealth(), "the child was wounded");
-            h.assertTrue(Taboo.of(s.p) == TownAlarm.AT_CHILD * TownAlarm.DEBT, "the Pact should count it: " + Taboo.of(s.p));
+            h.assertTrue(TownAlarm.blows(s.p) == TownAlarm.AT_CHILD, "the town should count it: " + TownAlarm.blows(s.p));
         });
         h.runAfterDelay(60, () -> {
             h.assertTrue(c.hiding() && c.distanceTo(s.p) > 4, "the child should run: " + c.distanceTo(s.p) + s.told());
@@ -184,20 +184,55 @@ public final class TownAlarmGameTests {
         s.done(h);
     }
 
-    @GameTest(template = "empty", batch = "kalhn_alarm_5", timeoutTicks = 700)
-    public static void whoGoesOnMeetsTheKnights(GameTestHelper h) {
+    /** They fight back with spells the Pact allows, do not kill, and in the end the wind carries the attacker to the landing. */
+    @GameTest(template = "empty", batch = "kalhn_alarm_5", timeoutTicks = 1600)
+    public static void theyFightBackAndCarryTheAttackerOut(GameTestHelper h) {
         Square s = new Square(h, 4);
-        TownWitchEntity dead = s.grown(0, 2), sees = s.grown(0, 9);
-        boolean[] signal = {false}, sent = {false};
-        h.runAfterDelay(20, () -> s.hit(dead, 100));
+        TownWitchEntity struck = s.grown(0, 4);
+        s.grown(4, 7);
+        s.grown(-4, 7);
+        BlockPos landing = s.at.offset(-17, 0, -17);
+        for (TownWitchEntity e : s.all) e.town(s.at.above(30), landing);
+        for (BlockPos q : BlockPos.betweenClosed(s.at.offset(-12, 0, -16), s.at.offset(-10, 14, -6))) s.l.setBlock(q, Blocks.STONE.defaultBlockState(), 2);
+        boolean[] hurt = {false}, carried = {false}, high = {false};
+        int[] forbidden = {0};
+        h.runAfterDelay(20, () -> s.hit(struck, 3));
         h.onEachTick(() -> {
-            signal[0] |= sees.act() == TownWitchEntity.SIGNAL;
-            if (sent[0] || !signal[0]) return;
+            s.p.invulnerableTime = Math.min(s.p.invulnerableTime, 10);
+            hurt[0] |= s.p.getHealth() < s.p.getMaxHealth();
+            for (var spell : com.fimkov.witchsatelier.glyph.GlyphService.activeSpells(s.l)) if (s.all.stream().anyMatch(e -> e.getUUID().equals(spell.caster)) && Taboo.forbidden(spell.program)) forbidden[0]++;
+            h.assertTrue(s.p.isAlive(), "they killed the attacker");
+            if (com.fimkov.witchsatelier.entity.TownWind.has(s.p)) {
+                carried[0] = true;
+                // the mock player has no client to move it
+                s.p.move(net.minecraft.world.entity.MoverType.SELF, s.p.getDeltaMovement());
+                high[0] |= s.p.getY() > s.at.getY() + 6;
+            } else if (carried[0]) {
+                h.assertTrue(hurt[0], "their spells did nothing");
+                h.assertTrue(forbidden[0] == 0, "they cast forbidden magic");
+                h.assertTrue(high[0], "the wind should lift them over the roofs");
+                h.assertTrue(s.p.position().distanceTo(Vec3.atBottomCenterOf(landing)) < 3, "set down in the wrong place: " + s.p.position() + " for " + landing);
+                h.assertTrue(s.l.getEntitiesOfClass(KnightMoralisEntity.class, new AABB(s.at).inflate(48)).isEmpty() && Taboo.huntOf(s.p) == 0, "the knights have no part in a brawl");
+                s.done(h);
+            }
+        });
+    }
+
+    /** The knights come for forbidden magic that one of the town has seen. */
+    @GameTest(template = "empty", batch = "kalhn_alarm_8", timeoutTicks = 700)
+    public static void forbiddenMagicBringsTheKnights(GameTestHelper h) {
+        Square s = new Square(h, 7);
+        s.grown(0, 9);
+        boolean[] sent = {false};
+        h.runAfterDelay(20, () -> Taboo.cast(s.p, new com.fimkov.witchsatelier.spell.SpellProgram(com.fimkov.witchsatelier.glyph.model.Sigil.EARTH, null, com.fimkov.witchsatelier.spell.SpellProgram.Form.PETRIFY, false,
+                s.p.position(), new Vec3(0, 1, 0), new Vec3(0, 1, 0), 1, 1, 20, false, false, false, 0, 0, 0, false, 0)));
+        h.onEachTick(() -> {
+            s.p.setHealth(s.p.getMaxHealth());
+            if (sent[0]) return;
             var knights = s.l.getEntitiesOfClass(KnightMoralisEntity.class, new AABB(s.at).inflate(40));
             if (knights.isEmpty()) return;
             sent[0] = true;
-            h.assertTrue(knights.stream().allMatch(k -> k.isHunting(s.p)), "the knights should come for the killer");
-            h.assertTrue(Taboo.huntOf(s.p) != 0, "the hunt should be on");
+            h.assertTrue(knights.stream().allMatch(k -> k.isHunting(s.p)), "the knights should come for the caster");
             s.done(h);
         });
     }

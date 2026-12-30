@@ -444,6 +444,13 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                     g[LX] = -1.05f - 0.55f * p; g[LY] = 0.32f * w; g[LZ] = 0; g[RX] = -1.05f * w + 0.6f * out + 0.24f * w * Mth.sin(t * 1.25f); g[RY] = (-0.5f + 0.22f * Mth.cos(t * 1.25f)) * w; g[RZ] = 0.1f + 0.3f * out;
                     g[NOD] = 0.36f * w; g[LEAN] = 0.05f + 0.22f * out; g[TWIST] = 0.4f * out; prop = "book";
                 }
+                case LASH -> {
+                    // the ring is closed, the arm winds up behind the shoulder and lashes across, and swings on
+                    float p = ease(t, 7, 10), over = ease(t, 10, 14), out = ease(t, 19, 26), w = 1 - p, back = p * (1 - over), on = over * (1 - out);
+                    g[LX] = -1.05f - 0.2f * p; g[LY] = 0.32f * w; g[LZ] = -0.35f * p * (1 - out);
+                    g[RX] = -1.05f * w - 1.75f * back - 1.3f * on - 0.9f * out + 0.24f * w * Mth.sin(t * 1.25f); g[RY] = (-0.5f + 0.22f * Mth.cos(t * 1.25f)) * w - 0.95f * on; g[RZ] = 0.1f * w + 0.95f * back;
+                    g[NOD] = 0.36f * w; g[LEAN] = 0.05f - 0.08f * back + 0.26f * on; g[TWIST] = 0.5f * back - 0.55f * on; prop = "book";
+                }
                 case SIGNAL -> { float p = ease(t, 2, 14); g[RX] = -2.95f * p; g[RZ] = -0.12f * p; g[NOD] = -0.4f * p; g[LEAN] = -0.08f * p; g[LX] = -0.9f; g[LY] = 0.3f; g[HOP] = 1.2f * bump(t, 14, 26); prop = "book"; }
                 case REFUSE -> { g[RX] = -1.02f; g[RY] = -0.78f; g[RZ] = 0; g[LX] = -1.12f; g[LY] = 0.7f; g[LZ] = 0; g[LEAN] = -0.06f; g[NOD] = 0.06f; g[TURN] = 0.38f * Mth.sin(t * 0.36f) * (1 - ease(t, 34, 48)); }
                 case RELIEF -> { float p = ease(t, 6, 16) - ease(t, 40, 52), up = bump(t, 0, 18); g[HOP] = 0.7f * up; g[RX] = -2.25f * p; g[RY] = -0.4f; g[RZ] = 0; g[LEAN] += 0.1f * p; g[NOD] = 0.2f * p; }

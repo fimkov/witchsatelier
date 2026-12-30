@@ -53,6 +53,8 @@ public final class KalhnFolk {
         KalhnFolk f = new KalhnFolk(l, town, cx, cz);
         f.places();
         f.people();
+        int[] q = town.landing(), t = town.lantern();
+        for (TownWitchEntity e : f.all) e.town(f.at(t[0], t[1], t[2]), f.at(q[0], q[1], q[2]));
         return f;
     }
 

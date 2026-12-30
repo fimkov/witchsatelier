@@ -848,6 +848,15 @@ final class KalhnTown {
 
     double street(double dx, double dz) { return ground[at((int) Math.floor(C + dx), (int) Math.floor(C + dz))]; }
 
+    /** The end of the wooden landing before the gate, and the air over the tip of the watchtower, where its light burns, in the plan. */
+    int[] landing() {
+        int z0 = C + gateZ(), z1 = z0;
+        while (use[at(C, z1)] == WALL) z1++;
+        return new int[]{C + (int) Math.round(main(z0 - C)), 2, z1 + 15};
+    }
+
+    int[] lantern() { return new int[]{C, 156, C}; }
+
     int gateZ() { int z = C; while (use[at(C, z)] != WALL) z++; return z - C; }
 
     String count() {
