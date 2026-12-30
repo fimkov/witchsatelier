@@ -1,0 +1,148 @@
+package com.fimkov.witchsatelier;
+
+import com.fimkov.witchsatelier.config.ServerConfig;
+import com.fimkov.witchsatelier.advancement.MagicTrigger;
+import com.fimkov.witchsatelier.block.Starfall;
+import com.fimkov.witchsatelier.client.ClientSetup;
+import com.fimkov.witchsatelier.entity.StrangerSpawner;
+import com.fimkov.witchsatelier.entity.Taboo;
+import com.fimkov.witchsatelier.entity.Witnesses;
+import com.fimkov.witchsatelier.event.ServerEvents;
+import com.fimkov.witchsatelier.glyph.page.DroppedPages;
+import com.fimkov.witchsatelier.glyph.page.PageDispensing;
+import com.fimkov.witchsatelier.glyph.page.PageService;
+import com.fimkov.witchsatelier.item.artifact.DormantEvents;
+import com.fimkov.witchsatelier.item.attire.WitchAttire;
+import com.fimkov.witchsatelier.item.attire.WitchAttireItem;
+import com.fimkov.witchsatelier.network.ModNetwork;
+import com.fimkov.witchsatelier.recipe.ModRecipes;
+import com.fimkov.witchsatelier.registry.ModAttachments;
+import com.fimkov.witchsatelier.registry.ModBlocks;
+import com.fimkov.witchsatelier.registry.ModBrewing;
+import com.fimkov.witchsatelier.registry.ModComponents;
+import com.fimkov.witchsatelier.registry.ModEntities;
+import com.fimkov.witchsatelier.registry.ModFeatures;
+import com.fimkov.witchsatelier.registry.ModItems;
+import com.fimkov.witchsatelier.registry.ModParticles;
+import com.fimkov.witchsatelier.registry.ModSounds;
+import com.fimkov.witchsatelier.registry.ModStructures;
+import com.fimkov.witchsatelier.spell.Airborne;
+import com.fimkov.witchsatelier.platform.EventPriority;
+import com.fimkov.witchsatelier.platform.Events;
+import com.fimkov.witchsatelier.platform.Platform;
+import com.fimkov.witchsatelier.platform.event.BlockEvent;
+import com.fimkov.witchsatelier.platform.event.EntityAttributeCreationEvent;
+import com.fimkov.witchsatelier.platform.event.EntityLeaveLevelEvent;
+import com.fimkov.witchsatelier.platform.event.EntityTickEvent;
+import com.fimkov.witchsatelier.platform.event.ItemTossEvent;
+import com.fimkov.witchsatelier.platform.event.LevelTickEvent;
+import com.fimkov.witchsatelier.platform.event.LivingChangeTargetEvent;
+import com.fimkov.witchsatelier.platform.event.LivingDamageEvent;
+import com.fimkov.witchsatelier.platform.event.LivingDeathEvent;
+import com.fimkov.witchsatelier.platform.event.LivingEntityUseItemEvent;
+import com.fimkov.witchsatelier.platform.event.LivingExperienceDropEvent;
+import com.fimkov.witchsatelier.platform.event.LivingFallEvent;
+import com.fimkov.witchsatelier.platform.event.LivingHealEvent;
+import com.fimkov.witchsatelier.platform.event.LivingIncomingDamageEvent;
+import com.fimkov.witchsatelier.platform.event.PlayLevelSoundEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerInteractEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerTickEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterBrewingRecipesEvent;
+import com.fimkov.witchsatelier.platform.event.RegisterSpawnPlacementsEvent;
+import com.fimkov.witchsatelier.platform.event.ServerAboutToStartEvent;
+import com.fimkov.witchsatelier.platform.event.ServerStoppedEvent;
+import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
+import com.fimkov.witchsatelier.platform.event.SetupEvent;
+import com.fimkov.witchsatelier.platform.event.VanillaGameEvent;
+import com.fimkov.witchsatelier.platform.event.WandererTradesEvent;
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
+
+/** The mod itself; each loader has an entry of its own that calls {@link #init}. */
+public final class WitchsAtelier {
+    public static final Logger LOGGER = LogUtils.getLogger();
+    public static final String MODID = "witchsatelier";
+
+    private WitchsAtelier() {}
+
+    public static void init() {
+        ModBlocks.BLOCKS.register();
+        ModBlocks.BLOCK_ENTITIES.register();
+        WitchAttire.MATERIALS.register();
+        ModEntities.ENTITIES.register();
+        ModFeatures.FEATURES.register();
+        com.fimkov.witchsatelier.world.labyrinth.Labyrinths.register();
+        ModStructures.TYPES.register();
+        ModStructures.PIECES.register();
+        MagicTrigger.TRIGGERS.register();
+        ModSounds.SOUNDS.register();
+        Events.on(EntityAttributeCreationEvent.class, ModEntities::attributes);
+        Events.on(SetupEvent.Common.class, e -> e.enqueueWork(PageDispensing::register));
+        Events.on(RegisterSpawnPlacementsEvent.class, ModEntities::spawnPlacements);
+        Events.on(PlayerTickEvent.Post.class, Taboo::onPlayerTick);
+        com.fimkov.witchsatelier.item.attire.GearGlyphs.register();
+        Events.on(PlayLevelSoundEvent.AtPosition.class, com.fimkov.witchsatelier.windowway.SoundThrough::onSoundAt);
+        Events.on(PlayLevelSoundEvent.AtEntity.class, com.fimkov.witchsatelier.windowway.SoundThrough::onSoundAtEntity);
+        Events.on(LivingChangeTargetEvent.class, com.fimkov.witchsatelier.spell.SpellHits::onChangeTarget);
+        Events.on(LevelTickEvent.Post.class, com.fimkov.witchsatelier.spell.SpellHits::onLevelTick);
+        Events.on(LevelTickEvent.Post.class, com.fimkov.witchsatelier.spell.Curses::onLevelTick);
+        Events.on(LivingHealEvent.class, com.fimkov.witchsatelier.spell.Curses::onHeal);
+        Events.on(LivingEntityUseItemEvent.Finish.class, com.fimkov.witchsatelier.spell.Curses::onUseFinish);
+        Events.on(LivingChangeTargetEvent.class, com.fimkov.witchsatelier.spell.Curses::onChangeTarget);
+        Events.on(BlockEvent.BreakEvent.class, com.fimkov.witchsatelier.spell.Curses::onBreak);
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, com.fimkov.witchsatelier.spell.Curses::onLeave);
+        Events.on(PlayerInteractEvent.RightClickItem.class, e -> com.fimkov.witchsatelier.spell.Curses.onInteract(e));
+        Events.on(PlayerInteractEvent.RightClickBlock.class, e -> com.fimkov.witchsatelier.spell.Curses.onInteract(e));
+        Events.on(PlayerInteractEvent.LeftClickBlock.class, e -> com.fimkov.witchsatelier.spell.Curses.onInteract(e));
+        Events.on(PlayerInteractEvent.EntityInteract.class, e -> com.fimkov.witchsatelier.spell.Curses.onInteract(e));
+        Events.on(PlayerTickEvent.Post.class, Airborne::onPlayerTick);
+
+        Events.on(LivingDeathEvent.class, Taboo::onDeath);
+        Events.on(PlayerEvent.Clone.class, Taboo::onClone);
+        Events.on(LivingEntityUseItemEvent.Start.class, com.fimkov.witchsatelier.entity.KnightBinding::onUseStart);
+        Events.on(EventPriority.LOWEST, LivingDamageEvent.Pre.class, com.fimkov.witchsatelier.entity.Forgetting::onDamage);
+        Events.on(PlayerTickEvent.Post.class, com.fimkov.witchsatelier.entity.MemoryFog::onPlayerTick);
+        Events.on(ServerTickEvent.Post.class, com.fimkov.witchsatelier.entity.RiteSession::onTick);
+        Events.on(EventPriority.HIGHEST, LivingIncomingDamageEvent.class, com.fimkov.witchsatelier.entity.RiteSession::onIncomingDamage);
+        Events.on(PlayerEvent.PlayerLoggedOutEvent.class, com.fimkov.witchsatelier.entity.RiteSession::onLogout);
+        Events.on(ServerStoppedEvent.class, e -> com.fimkov.witchsatelier.entity.RiteSession.clear());
+        com.fimkov.witchsatelier.entity.Recruitment.listen();
+        Events.on(EventPriority.LOWEST, LivingExperienceDropEvent.class, com.fimkov.witchsatelier.entity.KnightMoralisEntity::capExperience);
+        Events.on(VanillaGameEvent.class, com.fimkov.witchsatelier.entity.LabyrinthDragonEntity::onGameEvent);
+        Events.on(LivingFallEvent.class, com.fimkov.witchsatelier.entity.LabyrinthDragonEntity::onFall);
+        Events.on(EntityTickEvent.Post.class, Witnesses::onTick);
+        Events.on(LivingDeathEvent.class, Witnesses::onDeath);
+        ModItems.ITEMS.register();
+        ModRecipes.SERIALIZERS.register();
+        ModItems.TABS.register();
+        ModComponents.COMPONENTS.register();
+        ModAttachments.init();
+        ModParticles.TYPES.register();
+        ServerEvents.register();
+        com.fimkov.witchsatelier.item.artifact.ArtifactEvents.register();
+        com.fimkov.witchsatelier.spell.Mining.register();
+        Events.on(WandererTradesEvent.class, com.fimkov.witchsatelier.trade.WandererInkTrades::onTrades);
+        Events.on(LevelTickEvent.Post.class, StrangerSpawner::onLevelTick);
+        com.fimkov.witchsatelier.entity.BrushbuddyPerch.register();
+        Events.on(ServerAboutToStartEvent.class, com.fimkov.witchsatelier.worldgen.StrangerPassage::addToPools);
+        com.fimkov.witchsatelier.world.PassageStars.register();
+        com.fimkov.witchsatelier.windowway.WindowwayService.register();
+        com.fimkov.witchsatelier.advancement.Feats.register();
+        Events.on(PlayerInteractEvent.RightClickItem.class, DormantEvents::onUseItem);
+        Events.on(PlayerTickEvent.Post.class, Starfall::onPlayerTick);
+        Events.on(ItemTossEvent.class, Starfall::onToss);
+        Events.on(PlayerTickEvent.Post.class, PageService::washBoots);
+        Events.on(EntityTickEvent.Post.class, DroppedPages::onTick);
+        Events.on(PlayerInteractEvent.RightClickBlock.class, com.fimkov.witchsatelier.block.DrawingSheetBlock::onRightClickBlock);
+        Events.on(EntityLeaveLevelEvent.class, DroppedPages::onLeave);
+        com.fimkov.witchsatelier.glyph.page.PageWake.register();
+        Events.on(PlayerInteractEvent.RightClickBlock.class, DormantEvents::onUseOnBlock);
+        Events.on(LivingChangeTargetEvent.class, WitchAttireItem::onChangeTarget);
+        com.fimkov.witchsatelier.item.attire.Borrowshade.register();
+        Events.on(RegisterBrewingRecipesEvent.class, ModBrewing::register);
+        if (Platform.INSTANCE.client()) {
+            ClientSetup.init();
+        }
+    }
+}

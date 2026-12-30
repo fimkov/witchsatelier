@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "witchsatelier_check",
+  "version": "1",
+  "name": "Witch's Atelier check",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.fimkov.witchsatelier.check.SharedTests"],
+    "client": ["com.fimkov.witchsatelier.check.FabricCheck"],
+    "fabric-gametest": ["com.fimkov.witchsatelier.check.ServerCheck"]
+  },
+  "depends": { "witchsatelier": "*" }
+}

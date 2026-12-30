@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.1
+
+2.3.x clients and servers play together.
+
+### Added
+- Witch's Atelier is there for Fabric 1.21.1 too, in a file of its own. It needs Fabric API. JEI is supported, Mod Menu opens the settings, and claims of FTB Chunks, Open Parties and Claims, and mods that use the Common Protection API are heeded.
+
+### Fixes
+- With a shader pack the Endless Labyrinth no longer has blue sky and sunshine under its ceiling of rock, and its shafts of light are no longer black.
+- The shafts of light in the labyrinth stay where they fall instead of turning along when you look around.
+- Two players who run into the labyrinth at the same moment come out together.
+
 ## 2.3.0
 
 Clients and servers both need 2.3.0.

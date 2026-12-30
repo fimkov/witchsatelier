@@ -1,0 +1,73 @@
+package com.fimkov.witchsatelier.registry;
+
+import com.mojang.serialization.MapCodec;
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.fx.StyledParticleOption;
+import com.fimkov.witchsatelier.platform.Reg;
+import com.fimkov.witchsatelier.platform.Registrar;
+import net.minecraft.core.particles.ColorParticleOption;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+
+public final class ModParticles {
+    public static final Registrar<ParticleType<?>> TYPES = Registrar.of(Registries.PARTICLE_TYPE);
+
+    public static final Reg<ParticleType<?>, ParticleType<ColorParticleOption>> MOTE = colored("mote");
+    public static final Reg<ParticleType<?>, ParticleType<ColorParticleOption>> SPARK = colored("spark");
+    public static final Reg<ParticleType<?>, ParticleType<ColorParticleOption>> RUNE = colored("rune");
+
+    public static final Reg<ParticleType<?>, ParticleType<ColorParticleOption>> DROPLET = colored("droplet");
+
+    public static final Reg<ParticleType<?>, ParticleType<ColorParticleOption>> MIST = colored("mist");
+    /** A large soft wash of haze in a colour (a Sandstorm's dust). */
+    public static final Reg<ParticleType<?>, ParticleType<ColorParticleOption>> HAZE = colored("haze");
+
+    // The ink-stroke gestures spell particles are drawn as (the ids are older than the look).
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_FLAME = styled("cel_flame");
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_BURST = styled("cel_burst");
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_PUFF = styled("cel_puff");
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_SPLASH = styled("cel_splash");
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_DROP = styled("cel_drop");
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_SICKLE = styled("cel_sickle");
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_STREAK = styled("cel_streak");
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_STAR = styled("cel_star");
+    public static final Reg<ParticleType<?>, ParticleType<StyledParticleOption>> CEL_BOLT = styled("cel_bolt");
+
+    private static Reg<ParticleType<?>, ParticleType<StyledParticleOption>> styled(String name) {
+        return TYPES.register(name, () -> new ParticleType<StyledParticleOption>(false) {
+            @Override
+            public MapCodec<StyledParticleOption> codec() {
+                return StyledParticleOption.codec(this);
+            }
+
+            @Override
+            public StreamCodec<? super RegistryFriendlyByteBuf, StyledParticleOption> streamCodec() {
+                return StyledParticleOption.streamCodec(this);
+            }
+        });
+    }
+
+    private static Reg<ParticleType<?>, ParticleType<ColorParticleOption>> colored(String name) {
+        return TYPES.register(name, () -> new ParticleType<ColorParticleOption>(false) {
+            @Override
+            public MapCodec<ColorParticleOption> codec() {
+                return ColorParticleOption.codec(this);
+            }
+
+            @Override
+            public StreamCodec<? super RegistryFriendlyByteBuf, ColorParticleOption> streamCodec() {
+                return ColorParticleOption.streamCodec(this);
+            }
+        });
+    }
+
+    public static ColorParticleOption mote(int argb) { return ColorParticleOption.create(MOTE.get(), argb); }
+    public static ColorParticleOption spark(int argb) { return ColorParticleOption.create(SPARK.get(), argb); }
+    public static ColorParticleOption rune(int argb) { return ColorParticleOption.create(RUNE.get(), argb); }
+    public static ColorParticleOption droplet(int argb) { return ColorParticleOption.create(DROPLET.get(), argb); }
+    public static ColorParticleOption mist(int argb) { return ColorParticleOption.create(MIST.get(), argb); }
+
+    private ModParticles() {}
+}
