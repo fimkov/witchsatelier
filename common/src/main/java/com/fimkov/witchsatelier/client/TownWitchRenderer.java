@@ -187,6 +187,8 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
         private float room = 99;
         private int looked = -1;
         private final Spring brim = new Spring();
+        /** How far what hangs from the hand swings, along the way and across it. */
+        final Spring pitch = new Spring(), roll = new Spring();
         /** The hat is off and stands on the grass, since when, and where. */
         boolean bare;
         float bareAt = -100;
@@ -308,6 +310,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             g[TILT] = 0.03f * slow; g[LEAN] = l.old() ? 0.12f : walking ? 0.05f : 0; g[SWAY] = walking ? 0 : 0.35f * Mth.sin(now * 0.017f + own * 3);
             g[HOP] = child && walking ? 0.5f * Math.abs(Mth.sin(at)) * amount : 0;
             if (e.posture() == SIT) { g[DOWN] = 9.6f; g[LEG] = -1.42f; g[RX] = g[LX] = -0.55f; g[RZ] = 0.05f; g[LZ] = -0.05f; g[SWAY] = 0; }
+            if (e.ferry() != null && e.ferry().ferryman() != e && !e.ferry().walks(e)) { g[LEG] = -1.42f; g[RX] = g[LX] = -0.55f; g[RZ] = 0.05f; g[LZ] = -0.05f; g[SWAY] = 0; }
             if (e.posture() == GROUND || e.posture() == DESK) { g[DOWN] = 9.6f; g[LEG] = -1.42f; g[RX] = g[LX] = -0.62f; g[RY] = -0.3f; g[LY] = 0.3f; g[LEAN] = 0.1f; g[SWAY] = 0; }
             if (e.posture() == KNEEL) { g[DOWN] = 6.6f; g[LEG] = 1.25f; g[LEAN] = 0.42f; g[LX] = -0.95f; g[LZ] = -0.1f; g[RX] = -0.8f; g[SWAY] = 0; }
             prop = carried(e, g, swing);
@@ -320,6 +323,13 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             }
             if (ledBy != null && (ledBy.hand() != e || ledBy.isRemoved())) ledBy = null;
             if (ledBy != null && (prop.contains("book") || prop.contains("basket"))) prop = "";
+            if (prop.equals("basket")) {
+                // it hangs from the hand whatever the rest of them does; who sits has it on the lap
+                boolean lap = g[LEG] < -1;
+                g[LX] = lap ? -1.46f : -0.5f + 0.06f * swing; g[LY] = lap ? 0.24f : 0; g[LZ] = lap ? 0 : -0.2f - 0.02f * breathe;
+                pitch.step(lap ? 0 : 0.13f * swing + 0.02f * slow, 1.15f, 0.28f, dt);
+                roll.step(lap ? 0 : 0.07f * Mth.sin(at) * amount + 0.015f * breathe, 1.3f, 0.3f, dt);
+            }
             if (wants == TownGrip.OAR) {
                 // the whole body goes into the stroke
                 float a = e.ferry().rowing(partial) / com.fimkov.witchsatelier.entity.FerryEntity.STROKE * Mth.TWO_PI;
@@ -803,6 +813,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             propRoot.getChild("free").visible = false;
             props.head.visible = props.hat.visible = false;
             Townsfolk.hold(propRoot, m.prop);
+            if (m.prop.equals("basket")) Townsfolk.plumb(propRoot, "basket", m.pitch.v, props.body.yRot, m.roll.v);
             props.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(d.props())), light, over);
         }
     }

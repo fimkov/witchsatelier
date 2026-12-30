@@ -30,7 +30,7 @@ final class KalhnWorldShots {
         shot(out, "kalhn_x4_landing", 3000, 26, 60, s -> new Vec3[]{new Vec3(s.cx() + 26, 69, s.cz() + 134), new Vec3(s.cx() + 2, 68, s.cz() + 100)});
         shot(out, "kalhn_x5_high", 6000, 32, 60, s -> new Vec3[]{new Vec3(s.cx() + 190, 230, s.cz() + s.run() + 250), new Vec3(s.cx(), 70, s.cz() + 60)});
         // three are killed, among them a trader and Nolnoa; those who come after them ring, cross and get off
-        coming(out, "kalhn_z0_pier", 1200, s -> new Vec3[]{new Vec3(s.pier().getX() - 8, 69, s.pier().getZ() + 9), new Vec3(s.pier().getX() + 1.5, 64.5, s.pier().getZ() - 2)});
+        coming(out, "kalhn_z0_pier", 760, s -> new Vec3[]{new Vec3(s.pier().getX() - 8, 69, s.pier().getZ() + 9), new Vec3(s.pier().getX() + 1.5, 64.5, s.pier().getZ() - 2)});
         coming(out, "kalhn_z1_landing", 900, s -> new Vec3[]{new Vec3(s.cx() - 3.5, 68.5, s.cz() + 122.5), new Vec3(s.cx() + 7, 63.5, s.cz() + 115)});
         shot(out, "kalhn_x6_ferry", 3000, 26, 1000, s -> new Vec3[]{new Vec3(s.pier().getX() - 7, 69.5, s.pier().getZ() + 5), new Vec3(s.pier().getX() + 6, 64, s.pier().getZ() - 14)});
     }

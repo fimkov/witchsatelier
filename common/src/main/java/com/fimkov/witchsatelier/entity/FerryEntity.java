@@ -450,7 +450,8 @@ public class FerryEntity extends Entity {
 
     /** Lets one of the town come aboard to the next free seat, on foot from the gangway or sitting at once. */
     void seat(Entity e, boolean walk) {
-        for (int i = TAKEN.length - 1; i >= 0; i--) if (entityData.get(TAKEN[i]) < 0) {
+        // the bench on the side of the water first: by the gangway stands the one who rows
+        for (int i : new int[]{3, 0, 2, 1, 5, 4}) if (entityData.get(TAKEN[i]) < 0) {
             sit(e, i);
             entityData.set(WALKS[i], walk && e.getVehicle() == this ? level().getGameTime() : 0L);
             return;

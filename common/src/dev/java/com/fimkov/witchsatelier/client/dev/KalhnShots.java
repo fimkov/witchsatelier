@@ -75,6 +75,22 @@ final class KalhnShots {
                 });
             }
         });
+        // what hangs from a hand: standing, seated, and there and back again
+        close(out, "kalhn_c4_basket", 4.6, 1.7, (l, b) -> {
+            for (int i = 0; i < 4; i++) {
+                boolean walks = i > 1;
+                var e = person(l, new int[]{3, 25, 12, 60}[i], i == 3 ? TownLook.CHILD : TownLook.GROWN, i % 2, b.getX() + new double[]{-1.2, 2.2, -3, -4.4}[i], b.getY() + 1, b.getZ() + (walks ? -1.2 : 0.5), walks ? -90 : i == 0 ? 35 : 0);
+                e.carry(TownWitchEntity.BASKET);
+                if (i == 1) { l.setBlock(b.offset(2, 1, 0), Blocks.SPRUCE_SLAB.defaultBlockState(), 3); e.posture(TownWitchEntity.SIT); }
+                if (!walks) continue;
+                e.setNoAi(false);
+                int[] at = {0};
+                for (int t = 60; t < 520; t++) VisualCheck.later(l, t, () -> {
+                    if (Math.abs(e.getX() - (b.getX() + (at[0] == 0 ? 4.5 : -3.5))) < 0.7) at[0] ^= 1;
+                    e.getMoveControl().setWantedPosition(b.getX() + (at[0] == 0 ? 4.5 : -3.5), b.getY() + 1, e.getZ(), 0.96);
+                });
+            }
+        });
         close(out, "kalhn_c3_arms", 4.4, 1.9, (l, b) -> {
             int[] acts = {TownWitchEntity.WAVE, TownWitchEntity.CHEER, TownWitchEntity.RAISE, TownWitchEntity.STRETCH, TownWitchEntity.TIP};
             for (int i = 0; i < 5; i++) {

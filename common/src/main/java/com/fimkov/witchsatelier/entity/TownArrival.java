@@ -22,7 +22,7 @@ final class TownArrival extends Goal {
     private final TownWitchEntity w;
     private FerryEntity boat;
     private List<BlockPos> way = List.of();
-    private int at, planned, rang, sat, landed;
+    private int at, planned, rang, sat, seat, landed;
     private boolean spoke;
 
     TownArrival(TownWitchEntity w) {
@@ -128,6 +128,7 @@ final class TownArrival extends Goal {
         way = List.of();
         if (boat.underway() || boat.away()) {
             sat = 0;
+            seat = boat.seatOf(w);
             // now at the water, now at the town ahead
             Vec3 ahead = boat.world(boat.position(), w.tickCount / 90 % 3 == 0 ? 8 : 0, 3, -20);
             w.getLookControl().setLookAt(ahead.x, ahead.y, ahead.z, 6, 20);
@@ -144,7 +145,10 @@ final class TownArrival extends Goal {
             if (w.stranger()) TownSpeech.say(w, "new_home");
             w.act(w.child() ? TownWitchEntity.CHEER : TownWitchEntity.SKY, 60);
         }
-        if (w.landing() != null) look(new Vec3(w.landing().getX(), 0, w.landing().getZ() - 40));
+        // out of the way of the next one, each to a place of their own
+        Vec3 aside = boat.world(Vec3.atBottomCenterOf(w.landing()), 0.9 * (seat % 2) - 0.7, 0, 1.5 * (seat % 3) - 1.5);
+        if (landed < 45 && Math.hypot(aside.x - w.getX(), aside.z - w.getZ()) > 0.3) go(new Vec3(aside.x, w.getY(), aside.z), 0.7);
+        else look(new Vec3(w.landing().getX(), 0, w.landing().getZ() - 40));
         if (++landed > 60) w.arrived();
     }
 }

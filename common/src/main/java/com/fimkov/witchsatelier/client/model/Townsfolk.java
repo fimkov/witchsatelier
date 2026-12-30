@@ -158,6 +158,19 @@ public final class Townsfolk {
         for (TownsfolkData.Part p : TownsfolkData.PROPS) root.getChild(p.parent()).getChild(p.name() + "_" + i++).visible = !p.parent().equals("free") && (" " + what + " ").contains(" " + p.name() + " ");
     }
 
+    /** Lets a thing hang from its hand: straight down however the arm is held, but for its own swing. */
+    public static void plumb(ModelPart root, String what, float pitch, float yaw, float roll) {
+        int i = 0;
+        for (TownsfolkData.Part p : TownsfolkData.PROPS) {
+            String name = p.name() + "_" + i++;
+            if (!p.name().equals(what)) continue;
+            ModelPart arm = root.getChild(p.parent());
+            var turn = new org.joml.Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot).conjugate().mul(new org.joml.Quaternionf().rotationZYX(roll, yaw, pitch));
+            var to = turn.getEulerAnglesZYX(new org.joml.Vector3f());
+            arm.getChild(name).setRotation(to.x, to.y, to.z);
+        }
+    }
+
     /** One of the things that are not fastened to a hand, drawn where the pose is, in pixels of the model. */
     public static void free(ModelPart root, String what, com.mojang.blaze3d.vertex.PoseStack pose, com.mojang.blaze3d.vertex.VertexConsumer to, int light, int overlay) {
         int i = 0;
