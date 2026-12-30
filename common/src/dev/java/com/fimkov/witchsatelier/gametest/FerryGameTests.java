@@ -195,5 +195,33 @@ public final class FerryGameTests {
         h.succeed();
     }
 
+    /** Whoever is spoken to turns round to the one who speaks, and stays so while the words last. */
+    @GameTest(template = "empty")
+    public static void whoAnswersTurnsRound(GameTestHelper h) {
+        ServerLevel l = h.getLevel();
+        BlockPos at = new BlockPos(7008, 120, 9400);
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) l.setChunkForced((at.getX() >> 4) + x, (at.getZ() >> 4) + z, true);
+        for (BlockPos q : BlockPos.betweenClosed(at.offset(-5, -1, -5), at.offset(5, 4, 5))) l.setBlock(q, (q.getY() < at.getY() ? Blocks.STONE : Blocks.AIR).defaultBlockState(), 2);
+        for (TownWitchEntity e : l.getEntitiesOfClass(TownWitchEntity.class, new AABB(at).inflate(8))) e.discard();
+        TownWitchEntity w = com.fimkov.witchsatelier.registry.ModEntities.TOWN_WITCH.get().create(l);
+        w.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0, 0);
+        w.setLook(3, com.fimkov.witchsatelier.entity.TownLook.GROWN, 0);
+        w.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.ABOUT, at, 0)), List.of());
+        l.addFreshEntity(w);
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.setGameMode(GameType.SURVIVAL);
+        h.runAfterDelay(5, () -> {
+            // right behind their back
+            Vec3 back = w.position().subtract(Vec3.directionFromRotation(0, w.yBodyRot).scale(2.5));
+            p.moveTo(back.x, back.y, back.z);
+            w.interact(p, net.minecraft.world.InteractionHand.MAIN_HAND);
+        });
+        for (int t : new int[]{40, 75}) h.runAfterDelay(t, () -> {
+            float yaw = (float) Math.toDegrees(Math.atan2(w.getX() - p.getX(), p.getZ() - w.getZ()));
+            for (float y : new float[]{w.yBodyRot, w.getYHeadRot()}) if (Math.abs(net.minecraft.util.Mth.wrapDegrees(y - yaw)) > 25) h.fail("looks elsewhere after " + t + ": " + y + " and not " + yaw);
+        });
+        h.runAfterDelay(80, () -> { w.discard(); p.discard(); h.succeed(); });
+    }
+
     private static void shun(ServerPlayer p, ServerLevel l) { p.getPersistentData().putLong(TownAlarm.GRUDGE, l.getGameTime() + 24000); }
 }

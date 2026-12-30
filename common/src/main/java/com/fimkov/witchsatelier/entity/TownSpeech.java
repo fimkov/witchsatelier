@@ -41,7 +41,7 @@ public final class TownSpeech {
             Map.entry("hide", 2),
             Map.entry("shun", 2));
     /** Whole conversations of four lines each, turn by turn. */
-    public static final int CHATS = 8, CHILD_CHATS = 4, TURNS = 4;
+    public static final int CHATS = 7, CHILD_CHATS = 4, TURNS = 4;
     private static final double HEARD = 12, OVERHEARD = 6.5;
 
     private TownSpeech() {}

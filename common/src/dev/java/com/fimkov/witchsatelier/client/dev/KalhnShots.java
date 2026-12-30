@@ -471,7 +471,8 @@ final class KalhnShots {
                 while (i < 3 && TownLook.of(seed, TownLook.GROWN, 0).old()) seed++;
                 BlockPos q = com.fimkov.witchsatelier.entity.TownWays.settle(l, at.offset(new int[]{-2, 0, 3, 5}[i], 0, new int[]{-2, -2, -1, 0}[i]));
                 var e = person(l, seed, i < 3 ? TownLook.GROWN : TownLook.CHILD, 0, q.getX() + 0.5, q.getY(), q.getZ() + 0.5, 0);
-                if (i < 2) { VisualCheck.later(l, 245, () -> e.setNoAi(false)); e.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.ABOUT, q, 0)), List.of()); }
+                VisualCheck.later(l, 245, () -> e.setNoAi(false));
+                if (i < 2) e.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.ABOUT, q, 0)), List.of());
                 speakers.add(e);
             }
             VisualCheck.later(l, 245, () -> {
@@ -490,9 +491,28 @@ final class KalhnShots {
             var b = speakers.get(1);
             Vec3 to = a.position().add(b.position()).scale(0.5).add(0, 1.4, 0);
             if (t > 390) to = speakers.get(t < 530 ? 2 : 3).getEyePosition();
-            if (t == 420 || t == 560) { var e = speakers.get(t == 420 ? 2 : 3); e.setNoAi(false); e.interact(p, net.minecraft.world.InteractionHand.MAIN_HAND); }
+            if (t == 420 || t == 560) { var e = speakers.get(t == 420 ? 2 : 3); e.interact(p, net.minecraft.world.InteractionHand.MAIN_HAND); }
             gaze(p, to);
         }));
+        // every cut of cloak in a row, through the gestures, for the arms and the cloth
+        for (int half = 0; half < 2; half++) { int side = half; out.add(new VisualCheck.Shot("kalhn_w" + (half + 1) + "_sleeves", 200, l -> {
+            ready(l, 50);
+            speakers.forEach(net.minecraft.world.entity.Entity::discard);
+            speakers.clear();
+            BlockPos at = folk.greens.get(0).at();
+            String[] cuts = {"craft", "mantle", "robe", "ragged", "cape", "vest", "capelet"};
+            for (int i = 0; i < cuts.length; i++) {
+                int kin = i < 6 ? TownLook.GROWN : TownLook.CHILD, seed = 1;
+                while (!TownLook.of(seed, kin, 0).cloak().equals(cuts[i])) seed++;
+                speakers.add(person(l, seed, kin, 0, at.getX() - 5.5 + i * 1.7, at.getY() + 6, at.getZ() + 0.5, side == 0 ? 20 : -60));
+            }
+            VisualCheck.visitEye = new Vec3(at.getX() - 0.4, at.getY() + 7.3, at.getZ() + 9);
+        }, Vec3.atBottomCenterOf(new BlockPos(cx, 80, cz)), 180, 2, false, 26 * 30, (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            if (p != null) p.teleportTo(l, folk.greens.get(0).at().getX() - 0.4, folk.greens.get(0).at().getY() + 5.9, folk.greens.get(0).at().getZ() + 9, 180, 2);
+            int[] acts = {TownWitchEntity.TALK, TownWitchEntity.WAVE, TownWitchEntity.TIP, TownWitchEntity.SHRUG, TownWitchEntity.POINT, TownWitchEntity.CHEER, TownWitchEntity.REFUSE, TownWitchEntity.HALT, TownWitchEntity.PONDER, TownWitchEntity.STRETCH, TownWitchEntity.GIVE, TownWitchEntity.CAST, TownWitchEntity.SKY};
+            if (t % 60 == 0 && t / 60 < acts.length) for (var e : speakers) e.act(acts[t / 60], 60);
+        })); }
         // from the side: the one who rows, close by, and the boat before the town
         out.add(new VisualCheck.Shot("kalhn_o2_row", 200, l -> {
             ready(l, 50);
