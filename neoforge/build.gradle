@@ -225,6 +225,7 @@ tasks.named('test', Test).configure {
 tasks.named('jar', Jar) {
     exclude 'com/fimkov/witchsatelier/client/dev/**'
     exclude 'com/fimkov/witchsatelier/dev/**'
+    exclude 'com/fimkov/witchsatelier/world/kalhn/KalhnHomeLook*'
     exclude 'com/fimkov/witchsatelier/compat/SableFilm*'
     exclude 'META-INF/services/com.fimkov.witchsatelier.client.dev.*'
 }
