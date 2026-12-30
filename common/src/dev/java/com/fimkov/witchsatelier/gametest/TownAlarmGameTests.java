@@ -91,17 +91,17 @@ public final class TownAlarmGameTests {
     }
 
     @GameTest(template = "empty", batch = "kalhn_alarm_1", timeoutTicks = 400)
-    public static void aBlowBringsGuardsAndTheChildrenGetBehindThem(GameTestHelper h) {
+    public static void aDeathBringsGuardsAndTheChildrenGetBehindThem(GameTestHelper h) {
         Square s = new Square(h, 0);
         TownWitchEntity struck = s.grown(0, 2);
         s.grown(5, 6);
         s.grown(-5, 6);
+        s.grown(0, 8);
         TownWitchEntity a = s.person(9, TownLook.CHILD, 2, 5), b = s.person(17, TownLook.CHILD, -2, 5);
-        h.runAfterDelay(20, () -> s.hit(struck, 3));
+        h.runAfterDelay(20, () -> s.hit(struck, 100));
         h.runAfterDelay(170, () -> {
             long guards = s.all.stream().filter(TownWitchEntity::guarding).count();
             h.assertTrue(guards >= 2 && guards <= TownAlarm.GUARDS + TownAlarm.HELPERS, "two or three should step in, not " + guards + s.told());
-            h.assertTrue(struck.guarding(), "the one struck should stand their ground");
             h.assertTrue(s.all.stream().mapToInt(TownWitchEntity::casts).sum() > 0, "no guard cast anything");
             for (TownWitchEntity c : List.of(a, b)) {
                 h.assertTrue(c.hiding(), "a child should keep out of the way");
@@ -109,7 +109,7 @@ public final class TownAlarmGameTests {
                 h.assertTrue(c.distanceTo(s.p) > nearest, "a child stands nearer to the attacker than the guards: " + c.distanceTo(s.p) + " and " + nearest);
             }
             h.assertTrue(Taboo.of(s.p) == 0, "a blow is no matter for the Pact: " + Taboo.of(s.p));
-            h.assertTrue(TownAlarm.shuns(s.p) && TownAlarm.blows(s.p) == TownAlarm.BLOW, "the town should remember it");
+            h.assertTrue(TownAlarm.shuns(s.p) && TownAlarm.blows(s.p) == TownAlarm.DEATH, "the town should remember it");
             s.done(h);
         });
     }
@@ -121,10 +121,9 @@ public final class TownAlarmGameTests {
         h.runAfterDelay(10, () -> {
             s.hit(c, 50);
             h.assertTrue(c.isAlive() && c.getHealth() == c.getMaxHealth(), "the child was wounded");
-            h.assertTrue(TownAlarm.blows(s.p) == TownAlarm.AT_CHILD, "the town should count it: " + TownAlarm.blows(s.p));
         });
         h.runAfterDelay(60, () -> {
-            h.assertTrue(c.hiding() && c.distanceTo(s.p) > 4, "the child should run: " + c.distanceTo(s.p) + s.told());
+            h.assertTrue(!TownAlarm.shuns(s.p) && !c.hiding(), "it may have been an accident" + s.told());
             s.done(h);
         });
     }
@@ -145,7 +144,7 @@ public final class TownAlarmGameTests {
             s.p.startUsingItem(InteractionHand.MAIN_HAND);
         });
         h.runAfterDelay(150, () -> {
-            h.assertTrue(e.guarding(), "an arrow on the string is a threat");
+            h.assertTrue(e.act() == TownWitchEntity.WARY && !e.guarding(), "an arrow on the string makes them wary, no more" + s.told());
             s.done(h);
         });
     }
@@ -165,7 +164,7 @@ public final class TownAlarmGameTests {
             s.p.setYHeadRot(s.p.getYRot());
         });
         h.runAfterDelay(5, () -> struck.moveTo(s.at.getX() + 2.5, s.at.getY(), s.at.getZ() + 2.5));
-        h.runAfterDelay(60, () -> { h.assertTrue(wary[0], "the child should have been wary first" + s.told()); s.hit(struck, 3); });
+        h.runAfterDelay(60, () -> { h.assertTrue(wary[0], "the child should have been wary first" + s.told()); s.hit(struck, 100); });
         h.runAfterDelay(120, () -> {
             h.assertTrue(c.hiding() && c.act() != TownWitchEntity.WARY, "the child still stands there" + s.told());
             s.done(h);
@@ -189,6 +188,7 @@ public final class TownAlarmGameTests {
     public static void theyFightBackAndCarryTheAttackerOut(GameTestHelper h) {
         Square s = new Square(h, 4);
         TownWitchEntity struck = s.grown(0, 4);
+        s.grown(0, 8);
         s.grown(4, 7);
         s.grown(-4, 7);
         BlockPos landing = s.at.offset(-17, 0, -17);
@@ -196,7 +196,7 @@ public final class TownAlarmGameTests {
         for (BlockPos q : BlockPos.betweenClosed(s.at.offset(-12, 0, -16), s.at.offset(-10, 14, -6))) s.l.setBlock(q, Blocks.STONE.defaultBlockState(), 2);
         boolean[] hurt = {false}, carried = {false}, high = {false};
         int[] forbidden = {0};
-        h.runAfterDelay(20, () -> s.hit(struck, 3));
+        h.runAfterDelay(20, () -> s.hit(struck, 100));
         h.onEachTick(() -> {
             s.p.invulnerableTime = Math.min(s.p.invulnerableTime, 10);
             hurt[0] |= s.p.getHealth() < s.p.getMaxHealth();
@@ -215,6 +215,25 @@ public final class TownAlarmGameTests {
                 h.assertTrue(s.l.getEntitiesOfClass(KnightMoralisEntity.class, new AABB(s.at).inflate(48)).isEmpty() && Taboo.huntOf(s.p) == 0, "the knights have no part in a brawl");
                 s.done(h);
             }
+        });
+    }
+
+    /** A blow may be an accident: nobody fights, nobody bears a grudge. */
+    @GameTest(template = "empty", batch = "kalhn_alarm_9", timeoutTicks = 300)
+    public static void aBlowIsLetPass(GameTestHelper h) {
+        Square s = new Square(h, 8);
+        TownWitchEntity struck = s.grown(0, 2);
+        s.grown(4, 5);
+        boolean[] started = {false};
+        h.onEachTick(() -> {
+            started[0] |= struck.act() == TownWitchEntity.STARTLE;
+            for (TownWitchEntity e : s.all) h.assertTrue(!e.guarding() && !e.hiding() && e.casts() == 0, "a blow should not make them fight" + s.told());
+        });
+        for (int t = 20; t <= 100; t += 40) h.runAfterDelay(t, () -> s.hit(struck, 3));
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(started[0], "the one struck should start");
+            h.assertTrue(!TownAlarm.shuns(s.p) && s.p.getHealth() == s.p.getMaxHealth(), "the town should not mind a blow");
+            s.done(h);
         });
     }
 
@@ -240,11 +259,11 @@ public final class TownAlarmGameTests {
     @GameTest(template = "empty", batch = "kalhn_alarm_6", timeoutTicks = 1100)
     public static void afterwardsTheyGoBackToTheirDay(GameTestHelper h) {
         Square s = new Square(h, 5);
-        TownWitchEntity a = s.grown(0, 2), b = s.person(9, TownLook.CHILD, 4, 5);
-        h.runAfterDelay(20, () -> s.hit(a, 2));
+        TownWitchEntity dead = s.grown(0, 2), a = s.grown(0, 6), b = s.person(9, TownLook.CHILD, 4, 5);
+        h.runAfterDelay(20, () -> s.hit(dead, 100));
         h.runAfterDelay(120, () -> s.stand(-80, 0, 0));
         h.runAfterDelay(1000, () -> {
-            for (TownWitchEntity e : s.all) h.assertTrue(!e.guarding() && !e.hiding() && e.act() < TownWitchEntity.HALT && e.posture() == TownWitchEntity.STAND, "still afraid: " + e.state());
+            for (TownWitchEntity e : s.all) if (e != dead) h.assertTrue(!e.guarding() && !e.hiding() && e.act() < TownWitchEntity.HALT && e.posture() == TownWitchEntity.STAND, "still afraid: " + e.state());
             h.assertTrue(a.isAlive() && b.isAlive(), "someone was lost");
             s.done(h);
         });

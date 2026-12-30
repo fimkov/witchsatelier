@@ -17,7 +17,8 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * How Kalhn takes an attack on one of its own. Whoever is near hears it: the grown witches step in between and fight
+ * How Kalhn takes the killing of one of its own. A blow that a player deals is let pass, as it may well have been an
+ * accident: the one struck starts and looks round. But when somebody is killed, whoever is near hears it: the grown witches step in between and fight
  * back with the water, wind, stone and crystal every witch may draw, the children get behind them, the traders duck and
  * the others run home ({@link TownFright}). A light goes up, the great watchtower answers it, and more come to help; an
  * attacker who is worn down is carried out of the gate by a great wind ({@link TownWind}). The town remembers a player
@@ -34,8 +35,8 @@ public final class TownAlarm {
     /** How far the light of the tower is seen, and how many more come for it. */
     public static final double WATCHED = 60;
     public static final int HELPERS = 2;
-    /** What a blow counts, one at a child, and a death. */
-    public static final int BLOW = 1, AT_CHILD = 2, DEATH = 8;
+    /** What a blow counts, and a death. */
+    public static final int BLOW = 1, DEATH = 8;
     /** How long the town shuns for each of them, and at most. */
     public static final int SHUNS = 6000, SHUNS_MOST = 72000;
 
@@ -53,6 +54,8 @@ public final class TownAlarm {
     /** One of the people has been struck, or killed. */
     static void struck(TownWitchEntity who, LivingEntity by, int weight) {
         if (!(who.level() instanceof ServerLevel l) || !foe(by)) return;
+        // it may have been an accident; not so from one who has killed here
+        if (by instanceof Player p && weight < DEATH && !shuns(p)) { who.start(p); return; }
         if (by instanceof ServerPlayer p && !p.gameMode.isCreative()) {
             long now = l.getGameTime(), until = Math.max(now, p.getPersistentData().getLong(GRUDGE));
             int before = blows(p);

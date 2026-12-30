@@ -434,11 +434,9 @@ final class TownFright extends Goal {
             Player p = me.level().getNearestPlayer(me, 12);
             if (p == null || p.isSpectator()) { seen = 0; return false; }
             boolean aimed = threat(p);
-            // an arrow on the string is no longer a question
-            if (aimed && TownAlarm.drawn(p) && ++seen > 3) { TownAlarm.raise((ServerLevel) me.level(), me, p); seen = 0; return false; }
             if (me.posture() != TownWitchEntity.STAND || me.game() != 0) return false;
             boolean near = me.distanceToSqr(p) < 5 * 5;
-            if (aimed && near) seen++; else if (!TownAlarm.drawn(p)) seen = 0;
+            if (aimed && (near || TownAlarm.drawn(p))) seen++; else seen = 0;
             if (seen < 4 && !(near && rest == 0 && TownAlarm.shuns(p) && me.hasLineOfSight(p))) return false;
             who = p;
             return true;
@@ -457,7 +455,6 @@ final class TownFright extends Goal {
         public void tick() {
             if (threat(who)) {
                 left = Math.max(left, 30);
-                if (TownAlarm.drawn(who) && ++seen > 14) { TownAlarm.raise((ServerLevel) me.level(), me, who); return; }
             }
             left--;
             float yaw = (float) Math.toDegrees(Math.atan2(me.getX() - who.getX(), who.getZ() - me.getZ()));

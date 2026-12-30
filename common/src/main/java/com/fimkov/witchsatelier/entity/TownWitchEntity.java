@@ -867,6 +867,13 @@ public class TownWitchEntity extends PathfinderMob {
         return Math.abs(f - getY()) < 0.7;
     }
 
+    /** Struck, and more surprised than angry. */
+    void start(Player who) {
+        if (isSleeping() || fright.on()) return;
+        getLookControl().setLookAt(who, 40, 40);
+        act(STARTLE, 14);
+    }
+
     /** Arms crossed: not with you. */
     public void refuse(Player who) {
         getLookControl().setLookAt(who, 30, 30);
@@ -879,7 +886,7 @@ public class TownWitchEntity extends PathfinderMob {
         // no player takes a child's life in this town
         boolean spared = child() && by instanceof Player;
         boolean hit = super.hurt(s, spared ? 0 : amount);
-        if (hit && isAlive()) TownAlarm.struck(this, by, child() ? TownAlarm.AT_CHILD : TownAlarm.BLOW);
+        if (hit && isAlive()) TownAlarm.struck(this, by, TownAlarm.BLOW);
         return hit;
     }
 

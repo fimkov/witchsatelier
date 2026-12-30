@@ -490,6 +490,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             glyphColour = 0xFFF1C8;
             boardYaw = Math.round((e.yBodyRot + 180) / 90) * 90;
             Vec3 on = e.position().add(0, 1.85, 0);
+            boolean found = false;
             for (int i = 0; i < 4; i++) {
                 float a = (boardYaw + 90 * i) * Mth.DEG_TO_RAD;
                 Vec3 from = new Vec3(e.getX() - Mth.cos(a) * 0.56, e.getY() + 1.85, e.getZ() - Mth.sin(a) * 0.56);
@@ -497,9 +498,12 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 if (!(e.level().getBlockState(hit.getBlockPos()).getBlock() instanceof com.fimkov.witchsatelier.block.SlateBoardBlock)) continue;
                 boardYaw += 90 * i;
                 on = hit.getLocation().add(Mth.sin(a) * 0.012, 0, -Mth.cos(a) * 0.012);
+                found = true;
                 break;
             }
             gx = on.x; gy = on.y; gz = on.z;
+            // no board, no chalk: nothing is drawn in the air
+            if (!found) glyph = null;
         }
 
         static final float CHALK = 0.36f;

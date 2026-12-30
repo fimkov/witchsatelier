@@ -111,7 +111,7 @@ final class KalhnShots {
                 if (at % 45 == 15 && foe.distanceToSqr(near) < 7) { foe.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true); near.hurt(l.damageSources().mobAttack(foe), 2); }
             }); }
         });
-        close(out, "kalhn_e2_eyes", 4.4, 1.62, (l, b) -> eyes(l, b, 0, 190, 215));
+        close(out, "kalhn_e2_eyes", 4.4, 1.62, (l, b) -> eyes(l, b, 0, 130, 215));
         // forbidden magic before their eyes: the light goes up and the Knights Moralis come
         close(out, "kalhn_e3_call", 4.4, 1.62, (l, b) -> eyes(l, b, 1, 130));
         // in the town itself: a blow in the market, the fight, the light on the watchtower, and out over the roofs
@@ -362,17 +362,22 @@ final class KalhnShots {
             p.getPersistentData().putInt(com.fimkov.witchsatelier.entity.Taboo.KEY, 0);
             p.teleportTo(l, b.getX() + 0.5, b.getY() + 1, b.getZ() + 5.4, 180, 4);
         });
+        // near enough for the blow, wherever they have strolled
+        if (taboo == 0) VisualCheck.later(l, 112, () -> {
+            for (int i = 0; i < 3; i++) all.get(i).moveTo(b.getX() + 0.5 + new double[]{0, 2.4, -2.2}[i], b.getY() + 1, b.getZ() + new double[]{2.6, 1.2, 0.6}[i], 0, 0);
+            all.forEach(e -> e.getNavigation().stop());
+        });
         for (int t : blows) VisualCheck.later(l, t, () -> {
             var p = VisualCheck.player(l.getServer());
+            if (taboo == 0 && all.get(0).isAlive()) all.get(0).moveTo(b.getX() + 0.5, b.getY() + 1, b.getZ() + 2.6, 0, 0);
             p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
             if (taboo > 0) com.fimkov.witchsatelier.entity.Taboo.cast(p, new com.fimkov.witchsatelier.spell.SpellProgram(com.fimkov.witchsatelier.glyph.model.Sigil.EARTH, null, com.fimkov.witchsatelier.spell.SpellProgram.Form.PETRIFY, false, p.position(), new Vec3(0, 1, 0), new Vec3(0, 1, 0), 1, 1, 20, false, false, false, 0, 0, 0, false, 0));
-            else if (p.distanceToSqr(all.get(0)) < 20) all.get(0).hurt(l.damageSources().playerAttack(p), 3);
+            else if (p.distanceToSqr(all.get(0)) < 20) all.get(0).hurt(l.damageSources().playerAttack(p), t == blows[0] ? 3 : 100);
         });
         for (int t = blows[0] + 12; t < 520; t += 2) VisualCheck.later(l, t, () -> {
-            if (all.get(0).isRemoved()) return;
             // up after the light when one goes up
             var up = all.stream().filter(e -> e.act() == TownWitchEntity.SIGNAL).findFirst();
-            VisualCheck.player(l.getServer()).lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, up.map(e -> e.position().add(0, 9, 0)).orElse(all.get(0).position().add(0, 1.6, 0)));
+            VisualCheck.player(l.getServer()).lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, up.map(e -> e.position().add(0, 9, 0)).orElseGet(() -> all.stream().filter(e -> e.isAlive() && !e.child()).findFirst().orElse(all.get(0)).position().add(0, 1.6, 0)));
         });
     }
 
@@ -416,7 +421,7 @@ final class KalhnShots {
             if (p == null || victim == null) return;
             // they stay for the blow
             if (t < 34) posts.forEach((e, v) -> { e.getNavigation().stop(); if (e.position().distanceToSqr(v) > 0.04) e.setPos(v); });
-            if (t == 34) { p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true); if (victim.distanceToSqr(p) < 25) victim.hurt(l.damageSources().playerAttack(p), 3); }
+            if (t == 34) { p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true); if (victim.distanceToSqr(p) < 25) victim.hurt(l.damageSources().playerAttack(p), 100); }
             Vec3 to;
             var up = folk.all.stream().filter(e -> e.act() == TownWitchEntity.SIGNAL).findFirst();
             if (com.fimkov.witchsatelier.entity.TownWind.has(p)) {
