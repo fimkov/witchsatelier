@@ -55,6 +55,7 @@ import com.fimkov.witchsatelier.platform.event.ServerStoppedEvent;
 import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
 import com.fimkov.witchsatelier.platform.event.SetupEvent;
 import com.fimkov.witchsatelier.platform.event.VanillaGameEvent;
+import com.fimkov.witchsatelier.platform.event.VillagerTradesEvent;
 import com.fimkov.witchsatelier.platform.event.WandererTradesEvent;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
@@ -76,6 +77,7 @@ public final class WitchsAtelier {
         ModStructures.TYPES.register();
         ModStructures.PIECES.register();
         ModStructures.PLACEMENTS.register();
+        com.fimkov.witchsatelier.trade.FerryMap.MARKS.register();
         MagicTrigger.TRIGGERS.register();
         ModSounds.SOUNDS.register();
         Events.on(EntityAttributeCreationEvent.class, ModEntities::attributes);
@@ -124,6 +126,7 @@ public final class WitchsAtelier {
         ServerEvents.register();
         com.fimkov.witchsatelier.item.artifact.ArtifactEvents.register();
         com.fimkov.witchsatelier.spell.Mining.register();
+        Events.on(VillagerTradesEvent.class, com.fimkov.witchsatelier.trade.FerryMap::onTrades);
         Events.on(WandererTradesEvent.class, com.fimkov.witchsatelier.trade.WandererInkTrades::onTrades);
         Events.on(LevelTickEvent.Post.class, StrangerSpawner::onLevelTick);
         com.fimkov.witchsatelier.entity.BrushbuddyPerch.register();

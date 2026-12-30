@@ -239,4 +239,19 @@ public final class FerryGameTests {
         h.assertTrue(p.equals(q), "it is at " + p.toShortString() + ", not at " + q.toShortString());
         h.succeed();
     }
+
+    /** The cartographer has a map among what they may offer, and it bears the mark of the ferry. */
+    @GameTest(template = "empty")
+    public static void theCartographerMapsTheFerry(GameTestHelper h) {
+        net.minecraft.core.BlockPos pier = h.absolutePos(new net.minecraft.core.BlockPos(1, 1, 1));
+        var map = com.fimkov.witchsatelier.trade.FerryMap.to(h.getLevel(), pier);
+        var marks = map.get(net.minecraft.core.component.DataComponents.MAP_DECORATIONS).decorations().values();
+        h.assertTrue(marks.size() == 1, "marks: " + marks.size());
+        var m = marks.iterator().next();
+        h.assertTrue(m.type().value() == com.fimkov.witchsatelier.trade.FerryMap.HAT.get() && m.x() == pier.getX() && m.z() == pier.getZ(), "the mark is " + m);
+        h.assertTrue(net.minecraft.world.item.MapItem.getSavedData(map, h.getLevel()) != null, "nothing is drawn on it");
+        var all = net.minecraft.world.entity.npc.VillagerTrades.TRADES.get(net.minecraft.world.entity.npc.VillagerProfession.CARTOGRAPHER).get(2);
+        h.assertTrue(java.util.Arrays.stream(all).anyMatch(t -> t.getClass().getName().contains("FerryMap")), "no cartographer offers it");
+        h.succeed();
+    }
 }

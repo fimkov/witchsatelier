@@ -26,6 +26,7 @@ final class KalhnWorldShots {
         shot(out, "kalhn_x1_pier", 3000, 26, 60, s -> new Vec3[]{new Vec3(s.pier().getX() + 13, 70, s.land() - 9), new Vec3(s.pier().getX() - 4, 65, s.land() + 3)});
         shot(out, "kalhn_x2_air", 6000, 26, 60, s -> new Vec3[]{new Vec3(s.cx() - 135, 172, s.cz() + 160), new Vec3(s.cx(), 92, s.cz() + 10)});
         shot(out, "kalhn_x3_market", 3000, 12, 200, s -> new Vec3[]{new Vec3(s.cx() + 2, 76, s.cz() + 64), new Vec3(s.cx() + 2, 69, s.cz() + 84)});
+        map(out);
         shot(out, "kalhn_x4_landing", 3000, 26, 60, s -> new Vec3[]{new Vec3(s.cx() + 26, 69, s.cz() + 134), new Vec3(s.cx() + 2, 68, s.cz() + 100)});
         shot(out, "kalhn_x5_high", 6000, 32, 60, s -> new Vec3[]{new Vec3(s.cx() + 190, 230, s.cz() + s.run() + 250), new Vec3(s.cx(), 70, s.cz() + 60)});
         shot(out, "kalhn_x6_ferry", 3000, 26, 1000, s -> new Vec3[]{new Vec3(s.pier().getX() - 7, 69.5, s.pier().getZ() + 5), new Vec3(s.pier().getX() + 6, 64, s.pier().getZ() - 14)});
@@ -58,6 +59,53 @@ final class KalhnWorldShots {
                 aim(l, look.apply(s));
             });
         }, new Vec3(0, 200, 0), 0, 0, false, film, null));
+    }
+
+    /** The map in the hands of somebody who has nearly got there, then the cartographer who sells it. */
+    private static void map(List<VisualCheck.Shot> out) {
+        for (boolean trade : new boolean[]{true, false}) out.add(new VisualCheck.Shot(trade ? "kalhn_y0_trade" : "kalhn_y1_map", 400, l -> {
+            KalhnPlace.Site s = KalhnPlace.of(l.getSeed());
+            if (s == null) { WitchsAtelier.LOGGER.info("[visualcheck] kalhn: no place in this world"); return; }
+            l.setDayTime(3000);
+            l.setWeatherParameters(100000, 0, false, false);
+            var p = VisualCheck.player(l.getServer());
+            p.setGameMode(GameType.CREATIVE);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> { mc.options.hideGui = false; mc.options.renderDistance().set(12); mc.options.fov().set(70); });
+            Vec3 at = new Vec3(s.pier().getX() + 0.5, s.floor() + 3, s.land() + 20.5);
+            for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) l.setChunkForced(((int) at.x >> 4) + x, ((int) at.z >> 4) + z, true);
+            p.teleportTo(l, at.x, at.y, at.z, 180, 0);
+        }, new Vec3(0, 200, 0), 0, 0, false, 160, (l, t) -> {
+            KalhnPlace.Site s = KalhnPlace.of(l.getSeed());
+            if (s == null || t != 10) return;
+            var p = VisualCheck.player(l.getServer());
+            Vec3 at = new Vec3(s.pier().getX() + 0.5, s.floor() + 3, s.land() + 20.5);
+            p.getInventory().clearContent();
+            double y = l.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(at.x), (int) Math.floor(at.z));
+            p.teleportTo(l, at.x, y, at.z, 180, trade ? 8 : 38);
+            if (!trade) {
+                p.closeContainer();
+                l.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, p.getBoundingBox().inflate(16)).forEach(net.minecraft.world.entity.Entity::discard);
+                p.getInventory().setItem(p.getInventory().selected, com.fimkov.witchsatelier.trade.FerryMap.to(l, s.pier()));
+                return;
+            }
+            p.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 40));
+            p.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COMPASS));
+            var v = net.minecraft.world.entity.EntityType.VILLAGER.create(l);
+            v.moveTo(at.x, y, at.z - 2.5, 0, 0);
+            v.setVillagerData(v.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.CARTOGRAPHER).setLevel(2));
+            v.setVillagerXp(20);
+            var offers = new net.minecraft.world.item.trading.MerchantOffers();
+            for (var kind : net.minecraft.world.entity.npc.VillagerTrades.TRADES.get(net.minecraft.world.entity.npc.VillagerProfession.CARTOGRAPHER).get(2)) {
+                var o = kind.getOffer(v, l.random);
+                if (o != null) offers.add(o);
+            }
+            v.setOffers(offers);
+            WitchsAtelier.LOGGER.info("[visualcheck] kalhn: the cartographer offers {}", offers.stream().map(o -> o.getResult().getHoverName().getString()).toList());
+            l.addFreshEntity(v);
+            v.setNoAi(true);
+            VisualCheck.later(l, 20, () -> v.mobInteract(p, net.minecraft.world.InteractionHand.MAIN_HAND));
+        }));
     }
 
     private static void aim(ServerLevel l, Vec3[] look) {

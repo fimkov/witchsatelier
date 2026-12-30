@@ -37,6 +37,7 @@ import com.fimkov.witchsatelier.platform.event.ServerStoppingEvent;
 import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
 import com.fimkov.witchsatelier.platform.event.SetupEvent;
 import com.fimkov.witchsatelier.platform.event.VanillaGameEvent;
+import com.fimkov.witchsatelier.platform.event.VillagerTradesEvent;
 import com.fimkov.witchsatelier.platform.event.WandererTradesEvent;
 import com.fimkov.witchsatelier.platform.TriState;
 import net.minecraft.world.entity.EntityType;
@@ -115,6 +116,7 @@ final class CommonBindings extends Bindings {
                 n.register(type, where, on, when, net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent.Operation.REPLACE);
             }
         });
+        bind(VillagerTradesEvent.class, net.neoforged.neoforge.event.village.VillagerTradesEvent.class, n -> new VillagerTradesEvent(n.getType(), level -> n.getTrades().get(level)));
         bind(WandererTradesEvent.class, net.neoforged.neoforge.event.village.WandererTradesEvent.class, n -> new WandererTradesEvent(n.getGenericTrades(), n.getRareTrades()));
         bind(RegisterBrewingRecipesEvent.class, net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent.class, n -> (bottle, added, brew) ->
                 n.getBuilder().addRecipe(bottle.isComponentsPatchEmpty() ? Ingredient.of(bottle.getItem()) : DataComponentIngredient.of(false, bottle), added, brew));
