@@ -26,7 +26,7 @@ import static com.fimkov.witchsatelier.entity.TownWitchEntity.*;
 final class TownGrip {
     private TownGrip() {}
 
-    static final int NONE = 0, SWEEP = 1, BROOM = 2, DRAW = 3, BOARD = 4, BALL = 5, ROPE = 6, EYES = 7, RING = 8, CLAP = 9;
+    static final int NONE = 0, SWEEP = 1, BROOM = 2, DRAW = 3, BOARD = 4, BALL = 5, ROPE = 6, EYES = 7, RING = 8, CLAP = 9, OAR = 10, SHEET = 11;
 
     /** A thing on its own: where its origin is, how it is turned and how large it is. */
     record Free(String part, Vector3f at, Quaternionf turn, float size) {}
@@ -36,6 +36,8 @@ final class TownGrip {
         if (e.isSleeping()) return NONE;
         if (e.act() == TownWitchEntity.DRAW) return DRAW;
         if (e.act() == TownWitchEntity.BOARD) return BOARD;
+        if (e.act() == ASK) return SHEET;
+        if (e.ferry() != null && e.ferry().ferryman() == e && e.ferry().rowing(1) >= 0) return OAR;
         if (e.act() == COVER) return EYES;
         if (e.gameStart() >= 0) switch (e.game()) {
             case TownGame.BALL -> { return BALL; }
@@ -113,6 +115,18 @@ final class TownGrip {
         boolean slim = Townsfolk.slim(e.look());
         if (k > 0.01f) switch (m.grip) {
             case SWEEP, BROOM -> broom(e, b, m, slim, k, m.grip == SWEEP ? now - m.gripAt : -1, partial);
+            case OAR -> oar(e, b, m, slim, k, partial);
+            case SHEET -> {
+                // held up before the chest, the page toward the other, a finger on the own hat
+                float up = ease(t, 10, 24);
+                Vector3f c = new Vector3f(3.4f, b.body.y + 8.5f - 3.5f * up, b.body.z - 7.6f - 1.6f * up);
+                Quaternionf q = new Quaternionf().rotationX(0.4f + 0.95f * up).rotateY(Mth.PI);
+                m.free.add(new Free("quire", c, q, 1.3f * k));
+                reach(b.leftArm, false, slim, new Vector3f(c).add(3.2f, 4.2f, 1.2f), k);
+                float tap = Math.max(0, Mth.sin((t - 26) * 0.42f)) * (t > 26 && t < 72 ? 1 : 0);
+                Vector3f cuff = new Quaternionf().rotationZYX(b.head.zRot, b.head.yRot, b.head.xRot).transform(new Vector3f(-5.6f - 1.6f * tap, -8.4f * b.head.yScale, -1.6f)).add(b.head.x, b.head.y, b.head.z);
+                reach(b.rightArm, true, slim, cuff, k * ease(t, 16, 28));
+            }
             case DRAW -> {
                 Vector3f c = page(e, b.body);
                 Quaternionf q = slant(e);
@@ -200,6 +214,27 @@ final class TownGrip {
         // a hand further off than the pen is long takes the pen with it
         if (up.length() > 6.5f) nib = new Vector3f(hand).sub(new Vector3f(up).normalize(6.5f));
         m.free.add(new Free("nib", nib, new Quaternionf().rotationTo(new Vector3f(0, -1, 0), up.normalize()), k));
+    }
+
+    /** How long the oar is, in pixels of the model. */
+    static final float OAR_LONG = 78;
+
+    /** The oar turns on the rail beside and behind them: forward with the hands while the blade is down, back with it lifted out. */
+    private static void oar(TownWitchEntity e, TownWitchRenderer.Model b, Motion m, boolean slim, float k, float partial) {
+        float t = e.ferry().rowing(partial), a = t / com.fimkov.witchsatelier.entity.FerryEntity.STROKE * Mth.TWO_PI, px = 16 / e.look().scale();
+        Vector3f rail = new Vector3f(-1.42f * px, 24 - 0.57f * px, 0.35f * px);
+        Vector3f hand = new Vector3f(-2.6f, 3.8f - 2.2f * Mth.sin(a), -7.4f + b.body.z * 0.5f + 3.6f * Mth.cos(a));
+        Vector3f dir = new Vector3f(rail).sub(hand).normalize();
+        Vector3f held = reach(b.leftArm, false, slim, hand, k);
+        reach(b.rightArm, true, slim, new Vector3f(held).add(new Vector3f(dir).mul(6.5f)), k);
+        m.free.add(new Free("oar", new Vector3f(dir).mul(OAR_LONG - 3).add(hand), new Quaternionf().rotationTo(new Vector3f(0, -1, 0), new Vector3f(dir).negate()), k * OAR_LONG / 74));
+        // drops run from the blade as it comes up
+        if (Mth.sin(a) < 0 && e.tickCount != m.swept && e.tickCount % 3 == 0) {
+            m.swept = e.tickCount;
+            Vec3 w = world(e, partial, new Vector3f(dir).mul(OAR_LONG - 8).add(hand));
+            e.level().addParticle(ParticleTypes.SPLASH, w.x, w.y, w.z, 0, 0, 0);
+        }
+        look(b.head, new Vector3f(0, 2, -60), 0.6f * k);
     }
 
     private static final float STROKE = 38;

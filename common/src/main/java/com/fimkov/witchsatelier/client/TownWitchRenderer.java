@@ -320,6 +320,11 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             }
             if (ledBy != null && (ledBy.hand() != e || ledBy.isRemoved())) ledBy = null;
             if (ledBy != null && (prop.contains("book") || prop.contains("basket"))) prop = "";
+            if (wants == TownGrip.OAR) {
+                // the whole body goes into the stroke
+                float a = e.ferry().rowing(partial) / com.fimkov.witchsatelier.entity.FerryEntity.STROKE * Mth.TWO_PI;
+                g[LEAN] = 0.17f - 0.15f * Mth.cos(a + 0.3f); g[SWAY] = -0.8f * Mth.sin(a); g[TWIST] = 0.12f * Mth.cos(a); g[DOWN] += 0.5f * (1 - Mth.sin(a)) * 0.5f;
+            }
             if (e.gameStart() >= 0) game(e, g, e.level().getGameTime() - e.gameStart() + partial);
             for (int i = 0; i < N; i++) {
                 if (first) s[i].v = g[i]; else s[i].step(g[i], HZ[i] * (child ? 1.12f : 1), ZETA[i], dt);
@@ -455,6 +460,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 case REFUSE -> { g[RX] = -1.02f; g[RY] = -0.78f; g[RZ] = 0; g[LX] = -1.12f; g[LY] = 0.7f; g[LZ] = 0; g[LEAN] = -0.06f; g[NOD] = 0.06f; g[TURN] = 0.38f * Mth.sin(t * 0.36f) * (1 - ease(t, 34, 48)); }
                 case RELIEF -> { float p = ease(t, 6, 16) - ease(t, 40, 52), up = bump(t, 0, 18); g[HOP] = 0.7f * up; g[RX] = -2.25f * p; g[RY] = -0.4f; g[RZ] = 0; g[LEAN] += 0.1f * p; g[NOD] = 0.2f * p; }
                 case CLAP -> { float c = Mth.sin(t * 0.62f); g[RX] = g[LX] = -1.25f; g[RY] = -0.42f - 0.2f * c; g[LY] = 0.42f + 0.2f * c; g[HOP] = 1.2f * Math.max(0, Mth.sin(t * 0.31f)); g[TILT] = 0.08f * c; }
+                case ASK -> { float p = ease(t, 34, 44) - ease(t, 78, 90); g[LEAN] = 0.1f; g[TILT] = 0.1f * (1 - p); g[TURN] = 0.3f * p * Mth.sin((t - 34) * 0.3f); g[NOD] = 0.04f; g[RX] = -1.6f; g[RY] = -0.3f; }
                 case BECKON -> { g[RX] = -2.1f - 0.4f * Mth.sin(t * 0.32f); g[RZ] = 0.3f; g[LX] = -2.0f; g[LY] = 0.5f; g[LEAN] += 0.08f; g[NOD] = -0.08f; }
                 default -> {}
             }
@@ -566,6 +572,21 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             pose.popPose();
         }
 
+        /** A pointed hat with a bent tip and its band, as anybody would draw it. */
+        private static final float[][] HAT = {{-.78f, -.62f, -.5f, -.12f, -.26f, .34f, -.02f, .74f, .2f, .92f, .5f, .8f, .28f, .66f, .3f, .3f, .5f, -.12f, .78f, -.62f, .4f, -.74f, 0, -.78f, -.4f, -.74f, -.78f, -.62f}, {-.66f, -.42f, -.34f, -.53f, 0, -.57f, .34f, -.53f, .66f, -.42f}};
+
+        static void drawHat(PoseStack pose, MultiBufferSource buffers, int light, TownGrip.Free on) {
+            pose.pushPose();
+            pose.translate(on.at().x / 16, on.at().y / 16, on.at().z / 16);
+            pose.mulPose(on.turn());
+            pose.scale(on.size() / 16f, on.size() / 16f, on.size() / 16f);
+            VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
+            float b = Math.max(light >> 4 & 15, (light >> 20 & 15) * 0.9f) / 15f;
+            int ink = 0xF0000000 | Mth.color(0.17f * b, 0.13f * b, 0.21f * b) & 0xFFFFFF;
+            for (float[] f : HAT) for (int i = 2; i + 1 < f.length; i += 2) quad(vc, pose.last().pose(), -f[i - 2] * 3.3f, -f[i - 1] * 3.3f, -f[i] * 3.3f, -f[i + 1] * 3.3f, 0.42f, -0.08f, ink);
+            pose.popPose();
+        }
+
         private static void cube(VertexConsumer vc, Matrix4f m, float r, int argb) {
             for (int f = 0; f < 6; f++) {
                 int a = f / 2, b = (a + 1) % 3, c = (a + 2) % 3;
@@ -632,6 +653,8 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
 
         @Override
         public void setupAnim(TownWitchEntity e, float limbSwing, float limbSwingAmount, float age, float yaw, float pitch) {
+            // on the ferry they stand
+            if (e.ferry() != null && e.ferry().ferryman() == e) riding = false;
             super.setupAnim(e, limbSwing, limbSwingAmount, age, yaw, pitch);
             Motion m = Motion.of(e);
             // children have larger heads for their size
@@ -789,6 +812,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 if (f.part().equals("quire")) quire = f;
             }
             if (quire != null && m.glyph != null && !m.board && quire.size() > 0.9f) m.drawPage(e, partialTick, pose, buffers, light, quire.at(), quire.turn());
+            if (quire != null && m.grip == TownGrip.SHEET) Motion.drawHat(pose, buffers, light, quire);
             if (m.prop.isEmpty()) return;
             getParentModel().copyPropertiesTo(props);
             props.setAllVisible(true);

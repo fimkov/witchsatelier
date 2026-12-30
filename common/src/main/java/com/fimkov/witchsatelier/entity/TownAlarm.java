@@ -67,7 +67,7 @@ public final class TownAlarm {
 
     /** Everybody within hearing takes their part. */
     static void raise(ServerLevel l, TownWitchEntity who, LivingEntity by) {
-        List<TownWitchEntity> all = l.getEntitiesOfClass(TownWitchEntity.class, new AABB(who.position(), who.position()).inflate(HEARD, 14, HEARD), e -> e.isAlive() && !e.isNoAi());
+        List<TownWitchEntity> all = l.getEntitiesOfClass(TownWitchEntity.class, new AABB(who.position(), who.position()).inflate(HEARD, 14, HEARD), e -> e.isAlive() && !e.isPassenger() && !e.isNoAi());
         all.sort(Comparator.comparingDouble(e -> e.distanceToSqr(who)));
         TownWitchEntity theirs = who.led();
         int guards = 0;
@@ -87,7 +87,7 @@ public final class TownAlarm {
 
     /** The tower burns: some of those farther off come to help, the children and the old get indoors. */
     static void watch(ServerLevel l, TownWitchEntity who, LivingEntity by) {
-        List<TownWitchEntity> all = l.getEntitiesOfClass(TownWitchEntity.class, new AABB(who.position(), who.position()).inflate(WATCHED, 40, WATCHED), e -> e.isAlive() && !e.isNoAi() && !e.isSleeping() && !e.fright().on());
+        List<TownWitchEntity> all = l.getEntitiesOfClass(TownWitchEntity.class, new AABB(who.position(), who.position()).inflate(WATCHED, 40, WATCHED), e -> e.isAlive() && !e.isPassenger() && !e.isNoAi() && !e.isSleeping() && !e.fright().on());
         all.sort(Comparator.comparingDouble(e -> e.distanceToSqr(by)));
         int come = 0;
         for (TownWitchEntity e : all) {
@@ -108,7 +108,7 @@ public final class TownAlarm {
         if (p.gameMode.isCreative()) return;
         ServerLevel l = p.serverLevel();
         TownWitchEntity saw = null;
-        for (TownWitchEntity e : l.getEntitiesOfClass(TownWitchEntity.class, p.getBoundingBox().inflate(HEARD), e -> e.isAlive() && !e.isNoAi() && !e.isSleeping() && e.hasLineOfSight(p)))
+        for (TownWitchEntity e : l.getEntitiesOfClass(TownWitchEntity.class, p.getBoundingBox().inflate(HEARD), e -> e.isAlive() && !e.isPassenger() && !e.isNoAi() && !e.isSleeping() && e.hasLineOfSight(p)))
             if (saw == null || e.distanceToSqr(p) < saw.distanceToSqr(p)) saw = e;
         if (saw == null) return;
         p.getPersistentData().putLong(SEEN, l.getGameTime() + 2400);

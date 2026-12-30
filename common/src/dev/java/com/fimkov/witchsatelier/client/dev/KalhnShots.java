@@ -116,6 +116,7 @@ final class KalhnShots {
         close(out, "kalhn_e3_call", 4.4, 1.62, (l, b) -> eyes(l, b, 1, 130));
         // in the town itself: a blow in the market, the fight, the light on the watchtower, and out over the roofs
         brawl(out);
+        ferry(out);
         // its life, close by: the time of the day, what they are at, how far off, how high above their feet
         // a lesson in a manor: from the stair over the class to the slate, from the slate on the class, and one page close by
         for (int i = 0; i < 6; i++) stall(out, "kalhn_s" + i + "_stall", i, i == 5 ? 1.5 : 1.25, 1.72, i % 2 == 0 ? 0.3 : -0.3, 0.95, false);
@@ -381,6 +382,112 @@ final class KalhnShots {
         });
     }
 
+    // ------------------------------------------------------------------------------------------------ the ferry
+
+    private static int landed;
+
+    private static net.minecraft.world.item.ItemStack hat() { return new net.minecraft.world.item.ItemStack(com.fimkov.witchsatelier.registry.ModItems.APPRENTICE_HAT.get()); }
+
+    private static void ready(ServerLevel l, int fov) {
+        build(l);
+        followed = -1;
+        lens = null;
+        l.setDayTime(3000);
+        l.setWeatherParameters(100000, 0, false, false);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(16); mc.options.fov().set(fov); });
+        for (TownWitchEntity e : folk.all) { e.settle(); e.setInvisible(false); }
+    }
+
+    /** Turns the head of the one who films, softly, toward a place in the world. */
+    private static void gaze(net.minecraft.server.level.ServerPlayer sp, Vec3 to) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            var p = mc.player;
+            Vec3 d = to.subtract(p.getEyePosition()).normalize();
+            gaze = gaze == null ? d : gaze.add(d.subtract(gaze).scale(0.13)).normalize();
+            p.setYRot((float) Math.toDegrees(Math.atan2(-gaze.x, gaze.z)));
+            p.setXRot((float) -Math.toDegrees(Math.atan2(gaze.y, Math.hypot(gaze.x, gaze.z))));
+        });
+    }
+
+    private static void walk(boolean on) { Minecraft mc = Minecraft.getInstance(); mc.execute(() -> mc.options.keyUp.setDown(on)); }
+
+    private static void ferry(List<VisualCheck.Shot> out) {
+        // through the eyes of somebody without a hat, on the other shore: down the pier, aboard, turned down; then with the hat on over to the town
+        out.add(new VisualCheck.Shot("kalhn_o1_eyes", 260, l -> {
+            ready(l, 70);
+            gaze = null;
+            var f = folk.ferry;
+            VisualCheck.later(l, 2, () -> { if (!f.away()) f.jump(); });
+            VisualCheck.later(l, 250, () -> {
+                var p = VisualCheck.player(l.getServer());
+                p.getInventory().clearContent();
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.getPersistentData().remove(com.fimkov.witchsatelier.entity.TownAlarm.GRUDGE);
+                Vec3 at = f.world(f.position(), -6, 2, 10);
+                p.teleportTo(l, at.x, at.y, at.z, 180, 6);
+            });
+        }, Vec3.atBottomCenterOf(new BlockPos(cx, 80, cz)), 0, 0, false, 1040, (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            var f = folk.ferry;
+            var man = f.ferryman();
+            if (p == null || man == null) return;
+            Vec3 face = man.position().add(0, 1.55, 0), at = f.local(p.position());
+            Vec3 to;
+            // along the pier, then across the gangway
+            if (t < 190) {
+                boolean turn = at.z < 1.2 || at.x > -5;
+                to = turn ? f.world(f.position(), 6, 2.4, 0) : f.world(f.position(), -6, 3.2, -8);
+                if (t < 20) to = f.world(f.position(), -2, 3, 0);
+                walk(t > 24 && at.x < 0.1);
+                if (at.x > -1.2) to = face;
+            } else { walk(false); to = face; }
+            if (t == 330) p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, hat());
+            double c = f.clock(1);
+            if (c > 60 && c < 190) to = face.add(0, -0.3, 0);
+            else if (c >= 190 && c < 330) to = new Vec3(cx, 105, cz);
+            else if (c >= 330 && c < 420) to = f.world(f.position(), 9, 1, -9);
+            else if (c >= 420) to = new Vec3(cx, 92, cz);
+            else if (t > 400 && !f.underway() && !f.away()) {
+                if (landed == 0) landed = t;
+                boolean off = t - landed > 44;
+                to = !off ? face : at.x > -4 ? f.world(f.position(), -9, 2.5, 0.4) : new Vec3(cx, 78, cz + 60);
+                walk(off && at.x > -4.6);
+            }
+            if (t < 5) landed = 0;
+            gaze(p, to);
+        }));
+        // from the side: the one who rows, close by, and the boat before the town
+        out.add(new VisualCheck.Shot("kalhn_o2_row", 200, l -> {
+            ready(l, 50);
+            VisualCheck.later(l, 60, () -> { Vec3 v = folk.ferry.position(); VisualCheck.player(l.getServer()).teleportTo(l, v.x + 12, v.y + 8, v.z, 90, 20); });
+            VisualCheck.later(l, 150, () -> { if (!folk.ferry.underway()) folk.ferry.castOff(); });
+        }, Vec3.atBottomCenterOf(new BlockPos(cx, 80, cz)), 0, 0, false, 560, (l, t) -> {
+            var p = VisualCheck.player(l.getServer());
+            var f = folk.ferry;
+            if (p == null) return;
+            if (!f.underway() && t < 5) f.castOff();
+            int d = f.heading();
+            Vec3 at, to;
+            if (t >= 130 && t < 260) { double k = (t - 130) / 130.0; at = new Vec3(-5.2 + 0.8 * k, 3.5, (-0.6 - 0.8 * k) * d); to = new Vec3(-1.4, 2.3, -4.8 * d); }
+            else if (t < 260) { double k = t / 260.0; at = new Vec3(-7.5 + 1.5 * k, 3.4, (-9.5 + 3 * k) * d); to = new Vec3(-0.6, 2.3, -4.4 * d); }
+            else { double k = Math.min(1, (t - 260) / 200.0); at = new Vec3(17 + 4 * k, 5 + 3 * k, (-2 - 10 * k) * d); to = new Vec3(0, 2, 1 * d); }
+            
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> film(mc, f, at, to));
+        }));
+    }
+
+    private static void film(Minecraft mc, com.fimkov.witchsatelier.entity.FerryEntity on, Vec3 at, Vec3 to) {
+        if (!(mc.level.getEntity(on.getId()) instanceof com.fimkov.witchsatelier.entity.FerryEntity f)) return;
+        Vec3 w = f.world(f.position(), at.x, at.y, at.z), d = f.world(f.position(), to.x, to.y, to.z).subtract(w);
+        mc.player.setDeltaMovement(Vec3.ZERO);
+        mc.player.setPos(w.x, w.y - mc.player.getEyeHeight(), w.z);
+        mc.player.setYRot((float) Math.toDegrees(Math.atan2(-d.x, d.z)));
+        mc.player.setXRot((float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))));
+    }
+
     private static TownWitchEntity victim;
 
     private static void brawl(List<VisualCheck.Shot> out) {
@@ -563,7 +670,7 @@ final class KalhnShots {
         }
         town = KalhnSite.build(l, cx, cz);
         // the whole town stays awake: people put into a chunk that goes to sleep come back as others than the ones held here
-        for (int x = -8; x <= 8; x++) for (int z = -8; z <= 8; z++) l.setChunkForced((cx >> 4) + x, (cz >> 4) + z, true);
+        for (int x = -8; x <= 8; x++) for (int z = -8; z <= 18; z++) l.setChunkForced((cx >> 4) + x, (cz >> 4) + z, true);
         folk = KalhnFolk.settle(l, town, cx, cz);
     }
 }

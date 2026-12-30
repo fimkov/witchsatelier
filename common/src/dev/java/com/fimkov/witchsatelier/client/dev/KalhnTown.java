@@ -715,23 +715,8 @@ final class KalhnTown {
             set(x, 1, z, hash(x, z, 90) < 0.7 ? Blocks.SPRUCE_PLANKS : Blocks.OAK_PLANKS);
             if (Math.abs(x - mid) == 2 && (z - z1) % 4 == 0) { for (int y = -10; y <= 2; y++) set(x, y, z, Blocks.SPRUCE_LOG); set(x, 3, z, (z - z1) % 8 == 0 ? Blocks.LANTERN : Blocks.SPRUCE_FENCE); }
         }
-        ferry(mid + 7, Math.min(N - 12, z1 + 17));
-    }
-
-    /** The ferry: a flat broad boat with a raised prow and stern, moored beside the landing. */
-    private void ferry(int cx, int cz) {
-        for (int z = -7; z <= 7; z++) {
-            int half = Math.abs(z) == 7 ? 1 : Math.abs(z) >= 5 ? 2 : 3, lift = Math.abs(z) == 7 ? 2 : Math.abs(z) >= 6 ? 1 : 0;
-            for (int x = -half; x <= half; x++) {
-                set(cx + x, lift, cz + z, Blocks.DARK_OAK_PLANKS);
-                if (Math.abs(x) == half || Math.abs(z) == 7) set(cx + x, lift + 1, cz + z, Blocks.SPRUCE_PLANKS);
-                else set(cx + x, lift + 1, cz + z, AIR);
-            }
-        }
-        for (int x = -1; x <= 1; x += 2) set(cx + x, 1, cz - 2, Blocks.SPRUCE_STAIRS);
-        for (int y = 1; y <= 5; y++) set(cx, y, cz + 4, Blocks.SPRUCE_FENCE);
-        set(cx, 5, cz + 5, Blocks.SPRUCE_FENCE);
-        set(cx, 4, cz + 5, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        // whoever wants the ferry from the other shore rings for it
+        set(mid - 2, 2, z1 + 18, Blocks.BELL);
     }
 
     // ------------------------------------------------------------------------------------------------ market and yards
@@ -854,6 +839,11 @@ final class KalhnTown {
         while (use[at(C, z1)] == WALL) z1++;
         return new int[]{C + (int) Math.round(main(z0 - C)), 2, z1 + 15};
     }
+
+    /** The water under the middle of the ferry at its landing, and the bell there. */
+    int[] ferry() { int[] q = landing(); return new int[]{q[0] + 6, 0, q[2] + 3}; }
+
+    int[] bell() { int[] q = landing(); return new int[]{q[0] - 2, 2, q[2] + 3}; }
 
     int[] lantern() { return new int[]{C, 156, C}; }
 

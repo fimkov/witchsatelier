@@ -188,6 +188,7 @@ public final class ClientSetup {
         BrushbuddyPrints.init();
         Events.on(RegisterGuiLayersEvent.class, PushCharges::registerLayer);
         Events.on(RegisterGuiLayersEvent.class, com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
+        Events.on(ClientTickEvent.Post.class, FerryRide::tick);
         Events.on(ClientTickEvent.Post.class, ClientDrawing::onClientTick);
         Events.on(ClientTickEvent.Post.class, StrangerShow::tick);
         Events.on(EventPriority.LOWEST, RenderGuiEvent.Pre.class, StrangerShow::render);
@@ -346,6 +347,7 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.STRANGER.get(), StrangerRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRUSHBUDDY.get(), BrushbuddyRenderer::new);
                     e.registerEntityRenderer(ModEntities.TOWN_WITCH.get(), TownWitchRenderer::new);
+                    e.registerEntityRenderer(ModEntities.FERRY.get(), FerryRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
                     e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), LabyrinthDragonRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);

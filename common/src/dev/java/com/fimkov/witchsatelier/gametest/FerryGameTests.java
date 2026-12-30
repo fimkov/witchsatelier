@@ -1,0 +1,181 @@
+package com.fimkov.witchsatelier.gametest;
+
+import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.entity.FerryEntity;
+import com.fimkov.witchsatelier.entity.TownAlarm;
+import com.fimkov.witchsatelier.entity.TownWitchEntity;
+import com.fimkov.witchsatelier.registry.ModItems;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BellBlockEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** The ferry of Kalhn: who may come over to the town, and that it gets there with everybody on it. */
+@GameTestHolder(WitchsAtelier.MODID)
+@PrefixGameTestTemplate(false)
+public final class FerryGameTests {
+    private FerryGameTests() {}
+
+    private static final int RUN = 20;
+
+    /** A stretch of water of its own, with a bell at either end. */
+    private static final class Water {
+        final ServerLevel l;
+        final BlockPos home, homeBell, farBell;
+        final ServerPlayer p;
+        final FerryEntity boat;
+
+        Water(GameTestHelper h, int n) {
+            l = h.getLevel();
+            home = new BlockPos(7008 + n * 96, 120, 9000);
+            chunks(true);
+            for (BlockPos q : BlockPos.betweenClosed(home.offset(-8, -1, -10), home.offset(8, 5, RUN + 10))) l.setBlock(q, (q.getY() < home.getY() ? Blocks.STONE : q.getY() == home.getY() ? Blocks.WATER : Blocks.AIR).defaultBlockState(), 2);
+            for (Entity e : l.getEntities((Entity) null, new AABB(home).inflate(40), e -> !(e instanceof ServerPlayer))) e.discard();
+            homeBell = home.offset(-7, 2, 0);
+            farBell = homeBell.offset(0, 0, RUN);
+            for (BlockPos b : new BlockPos[]{homeBell, farBell}) { l.setBlock(b.below(), Blocks.STONE.defaultBlockState(), 2); l.setBlock(b, Blocks.BELL.defaultBlockState(), 2); }
+            p = h.makeMockServerPlayerInLevel();
+            p.setGameMode(GameType.SURVIVAL);
+            p.moveTo(home.getX() - 40, home.getY() + 2, home.getZ());
+            boat = FerryEntity.launch(l, home, Direction.SOUTH, RUN, homeBell, farBell, home.above(60), homeBell);
+        }
+
+        private void chunks(boolean on) { for (int x = -3; x <= 2; x++) for (int z = -2; z <= 3; z++) l.setChunkForced((home.getX() >> 4) + x, (home.getZ() >> 4) + z, on); }
+
+        int passage() { return (int) Math.ceil(boat.passage()) + 3; }
+
+        void wear(Item hat) { p.setItemSlot(EquipmentSlot.HEAD, hat == null ? ItemStack.EMPTY : new ItemStack(hat)); }
+
+        void board() {
+            Vec3 v = boat.world(boat.position(), 0, FerryEntity.DECK, 0);
+            p.moveTo(v.x, v.y, v.z);
+        }
+
+        void ashore() { p.moveTo(home.getX() - 40, home.getY() + 2, home.getZ()); }
+
+        void ring(BlockPos bell) { ((BellBlockEntity) l.getBlockEntity(bell)).onHit(Direction.NORTH); }
+
+        void done(GameTestHelper h) {
+            for (Entity e : l.getEntities((Entity) null, new AABB(home).inflate(48), e -> !(e instanceof ServerPlayer))) e.discard();
+            p.getServer().getPlayerList().remove(p);
+            chunks(false);
+            h.succeed();
+        }
+    }
+
+    @GameTest(template = "empty", batch = "kalhn_ferry_1", timeoutTicks = 900)
+    public static void aPointedHatIsTakenOverAndNoHatIsNot(GameTestHelper h) {
+        Water w = new Water(h, 0);
+        boolean[] shown = {false};
+        h.onEachTick(() -> { TownWitchEntity f = w.boat.ferryman(); shown[0] |= f != null && f.act() == TownWitchEntity.ASK; });
+        // to the shore anyone may come
+        h.runAfterDelay(10, w::board);
+        int over = 10 + 80 + w.passage();
+        h.runAfterDelay(100, () -> { h.assertTrue(w.boat.underway(), "the boat should take anyone away from the town"); w.boat.sit(w.p, 0); });
+        h.runAfterDelay(over, () -> {
+            h.assertTrue(w.boat.away() && !w.boat.underway(), "the boat should lie at the far shore");
+            h.assertTrue(Math.abs(w.p.getZ() - w.home.getZ() - RUN) < 6, "the passenger did not come along: " + w.p.position());
+            h.assertTrue(!shown[0], "nobody asks for a hat on the way out");
+            w.p.stopRiding();
+        });
+        h.runAfterDelay(over + 90, () -> { h.assertTrue(!shown[0] && !w.boat.underway(), "whoever has come over is left in peace until they step off"); w.ashore(); });
+        h.runAfterDelay(over + 105, w::board);
+        h.runAfterDelay(over + 235, () -> {
+            h.assertTrue(!w.boat.underway(), "without a hat the boat should stay where it is");
+            h.assertTrue(shown[0], "they should be shown what they lack");
+            w.wear(ModItems.APPRENTICE_HAT.get());
+        });
+        h.runAfterDelay(over + 320, () -> { h.assertTrue(w.boat.underway(), "with the hat on it should cast off"); w.boat.sit(w.p, 1); });
+        h.runAfterDelay(over + 320 + w.passage(), () -> {
+            h.assertTrue(!w.boat.away() && !w.boat.underway(), "the boat should be back at the town");
+            h.assertTrue(Math.abs(w.p.getZ() - w.home.getZ()) < 6, "the witch did not arrive: " + w.p.position());
+            w.done(h);
+        });
+    }
+
+    /** Neither a brimmed hat nor a pumpkin is a pointed one, and one who has killed there is not taken with any. */
+    @GameTest(template = "empty", batch = "kalhn_ferry_2", timeoutTicks = 900)
+    public static void aBrimmedHatAndAKillerStayOnTheShore(GameTestHelper h) {
+        Water w = new Water(h, 1);
+        h.runAfterDelay(10, w.boat::castOff);
+        int over = 12 + w.passage();
+        boolean[] crossed = {false};
+        h.onEachTick(() -> { TownWitchEntity f = w.boat.ferryman(); crossed[0] |= f != null && f.act() == TownWitchEntity.REFUSE; });
+        h.runAfterDelay(over, () -> { w.board(); w.wear(ModItems.BRIMHAT_HAT.get()); });
+        h.runAfterDelay(over + 100, () -> {
+            h.assertTrue(w.boat.away() && !w.boat.underway(), "a brimmed hat is none of theirs");
+            h.assertTrue(!FerryEntity.welcome(w.p), "a brimmed hat should not do");
+            w.wear(ModItems.WITCH_HAT.get());
+            h.assertTrue(FerryEntity.welcome(w.p), "a witch's hat should do");
+            shun(w.p, w.l);
+            h.assertTrue(TownAlarm.shuns(w.p), "the test did not make the town shun them");
+        });
+        h.runAfterDelay(over + 200, () -> {
+            h.assertTrue(!w.boat.underway(), "who has killed in the town should not be taken over");
+            h.assertTrue(crossed[0], "they should be turned down");
+            w.done(h);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "kalhn_ferry_3", timeoutTicks = 900)
+    public static void theBellCallsItAndABeastOnDeckComesAlong(GameTestHelper h) {
+        Water w = new Water(h, 2);
+        var pig = EntityType.PIG.create(w.l);
+        pig.setNoAi(false);
+        pig.removeAllGoals(any -> true);
+        Vec3 v = w.boat.world(w.boat.position(), 0, FerryEntity.DECK + 0.1, 1);
+        pig.moveTo(v.x, v.y, v.z);
+        w.l.addFreshEntity(pig);
+        h.runAfterDelay(20, () -> { h.assertTrue(!w.boat.underway(), "nobody has called"); w.ring(w.homeBell); });
+        h.runAfterDelay(30, () -> { h.assertTrue(!w.boat.underway(), "it lies there already"); w.ring(w.farBell); });
+        h.runAfterDelay(42, () -> h.assertTrue(w.boat.underway(), "the bell of the other pier should call it"));
+        h.runAfterDelay(42 + w.passage(), () -> {
+            h.assertTrue(w.boat.away() && !w.boat.underway(), "it should have come over");
+            Vec3 at = w.boat.local(pig.position());
+            h.assertTrue(Math.abs(at.z - 1) < 1 && Math.abs(at.y - FerryEntity.DECK) < 0.2, "the pig did not come along: " + at);
+            TownWitchEntity f = w.boat.ferryman();
+            h.assertTrue(f != null && w.boat.local(f.position()).x < -1, "the one who rows should be back at the gangway");
+            w.done(h);
+        });
+    }
+
+    /** A boat that is saved on its way goes on from there, with the same one at the oar. */
+    @GameTest(template = "empty", batch = "kalhn_ferry_4", timeoutTicks = 900)
+    public static void itIsSavedOnItsWay(GameTestHelper h) {
+        Water w = new Water(h, 3);
+        h.runAfterDelay(5, w.boat::castOff);
+        h.runAfterDelay(90, () -> {
+            var t = new net.minecraft.nbt.CompoundTag();
+            h.assertTrue(w.boat.save(t), "the boat is not saved");
+            Vec3 at = w.boat.position();
+            w.boat.getPassengers().forEach(Entity::discard);
+            w.boat.discard();
+            Entity again = EntityType.loadEntityRecursive(t, w.l, e -> e);
+            h.assertTrue(again instanceof FerryEntity, "the boat is not loaded");
+            w.l.tryAddFreshEntityWithPassengers(again);
+            h.runAfterDelay(3, () -> {
+                FerryEntity f = (FerryEntity) again;
+                h.assertTrue(f.underway() && f.position().distanceTo(at) < 2, "it should go on from where it was: " + f.position() + " and " + at);
+                h.assertTrue(f.ferryman() != null, "nobody rows");
+                h.assertTrue(w.l.getEntitiesOfClass(TownWitchEntity.class, f.getBoundingBox().inflate(6)).size() == 1, "there should be one at the oar");
+            });
+            h.runAfterDelay(w.passage(), () -> { h.assertTrue(((FerryEntity) again).away(), "it should arrive"); w.done(h); });
+        });
+    }
+
+    private static void shun(ServerPlayer p, ServerLevel l) { p.getPersistentData().putLong(TownAlarm.GRUDGE, l.getGameTime() + 24000); }
+}

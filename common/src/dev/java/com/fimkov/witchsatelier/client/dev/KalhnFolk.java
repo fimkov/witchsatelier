@@ -55,8 +55,14 @@ public final class KalhnFolk {
         f.people();
         int[] q = town.landing(), t = town.lantern();
         for (TownWitchEntity e : f.all) e.town(f.at(t[0], t[1], t[2]), f.at(q[0], q[1], q[2]));
+        // the ferry, and the other shore it goes to
+        int[] w = town.ferry(), b = town.bell();
+        BlockPos bell = f.at(b[0], b[1], b[2]);
+        f.ferry = com.fimkov.witchsatelier.entity.FerryEntity.launch(l, f.at(w[0], w[1], w[2]), Direction.SOUTH, KalhnShore.RUN, bell, KalhnShore.build(l, bell.offset(2, 0, KalhnShore.RUN)), f.at(t[0], t[1], t[2]), f.at(q[0], q[1], q[2]));
         return f;
     }
+
+    com.fimkov.witchsatelier.entity.FerryEntity ferry;
 
     /** From the grid of the plan to the world. */
     private BlockPos at(int x, int y, int z) { return new BlockPos(cx - KalhnTown.C + x, 62 + y, cz - KalhnTown.C + z); }

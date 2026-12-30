@@ -48,6 +48,8 @@ public class TownWitchEntity extends PathfinderMob {
             CHEER = 17, LAUGH = 18, POINT = 19, SKY = 20, TUG = 21, GIVE = 22, CLAP = 23, BECKON = 24, BOARD = 25, COVER = 26, PEER = 27, HUSH = 28, TOUCH = 29, STOOP = 30, SHRUG = 31;
     /** And while somebody attacks the town, or looks as if they might ({@link TownFright}). */
     public static final int HALT = 32, CAST = 33, COWER = 34, STARTLE = 35, RUN = 36, WARY = 37, REFUSE = 38, SIGNAL = 39, RELIEF = 40, PEEP = 41, LASH = 42;
+    /** Shows whoever would come over to the town what they lack: a picture of a pointed hat. */
+    public static final int ASK = 43;
     /** How they hold themselves. */
     public static final int STAND = 0, SIT = 1, KNEEL = 2, GROUND = 3, DESK = 4;
     /** What they carry on the way. */
@@ -170,6 +172,7 @@ public class TownWitchEntity extends PathfinderMob {
     protected net.minecraft.world.InteractionResult mobInteract(net.minecraft.world.entity.player.Player who, net.minecraft.world.InteractionHand hand) {
         if (hand != net.minecraft.world.InteractionHand.MAIN_HAND || isSleeping()) return super.mobInteract(who, hand);
         if (who instanceof net.minecraft.server.level.ServerPlayer sp) {
+            if (ferry() != null) { ferry().spoken(this, who); return net.minecraft.world.InteractionResult.CONSUME; }
             if (fright.on()) return net.minecraft.world.InteractionResult.CONSUME;
             if (TownAlarm.shuns(who)) refuse(who);
             else if (trades()) TownTrades.open(sp, this);
@@ -302,6 +305,9 @@ public class TownWitchEntity extends PathfinderMob {
         return s;
     }
 
+    /** The boat they are on, or null. */
+    public FerryEntity ferry() { return getVehicle() instanceof FerryEntity f ? f : null; }
+
     private boolean calm() { return act() == IDLE && !isSleeping(); }
 
     TownWitchEntity led() {
@@ -314,6 +320,7 @@ public class TownWitchEntity extends PathfinderMob {
         if (actLeft > 0 && --actLeft == 0) act(IDLE, 0);
         if (greetAgain > 0) greetAgain--;
         if (talkAgain > 0) talkAgain--;
+        if (ferry() != null) return;
         doors();
         if (!calm() || greetAgain > 0 || tickCount % 10 != 0) return;
         Player p = level().getNearestPlayer(this, 5);
@@ -409,7 +416,7 @@ public class TownWitchEntity extends PathfinderMob {
         LifeGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
         @Override
-        public boolean canUse() { return !day.isEmpty() && partner == null; }
+        public boolean canUse() { return !day.isEmpty() && partner == null && !isPassenger(); }
 
         @Override
         public boolean requiresUpdateEveryTick() { return true; }
