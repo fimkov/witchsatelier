@@ -37,6 +37,22 @@ final class KalhnShots {
         view(out, "kalhn_07_back", 6000, 100, 70, -130, 0, 30, 0);
         view(out, "kalhn_08_tower", 6000, 24, 60, 40, 0, 88, 0);
         view(out, "kalhn_09_night", 13100, -90, 60, 130, 0, 36, 0);
+        // its people: all of them in a row before and behind on a plain floor, then each close up
+        for (int k = 0; k < 4; k++) {
+            int half = k;
+            people(out, "kalhn_p" + k + (k < 2 ? "_row" : "_back"), half % 2 * 5, 5, k >= 2);
+        }
+        view(out, "kalhn_r0_row", 6000, 4, 8.5, 86.6, 4, 8.1, 80);
+        view(out, "kalhn_r1_row", 6000, 4, 8.5, 86.6, 4, 8.1, 80);
+        view(out, "kalhn_r2_nolnoa", 6000, 4, 8.4, 83.3, 4, 7.9, 80);
+        view(out, "kalhn_r3_tartah", 6000, 4, 8.1, 82.9, 4, 7.6, 80);
+        view(out, "kalhn_q0_market", 6000, 1, 8.7, 87.5, 1, 9.4, 78);
+        view(out, "kalhn_q1_talk", 6000, 2, 8.6, 85.6, 3.4, 8, 80.6);
+        view(out, "kalhn_q2_street", 6000, KalhnTown.main(60), 16, 62, 0, 21, 40);
+        shop(out, "kalhn_q3_nolnoa", 2.6, 9, 14.4, 5.2, 8.1, 18.2);
+        shop(out, "kalhn_q4_tartah", 17.3, 15.4, 4.5, 20.3, 14.4, 2.2);
+        view(out, "film_kalhn_market", 6000, 1, 8.7, 87, 1.4, 8.6, 78);
+        for (int k = 0; k < 2; k++) people(out, "kalhn_p" + (4 + k) + "_near", k, 1, false);
         // inside the Starry Sword, from its own corner
         shop(out, "kalhn_s0_front", -14, 9.2, 16, 4, 14.5, 9.5);
         shop(out, "kalhn_s1_tree", 1.6, 9, 14.2, 11, 13.6, 9.5);
@@ -49,24 +65,108 @@ final class KalhnShots {
         return out;
     }
 
+    private static void people(List<VisualCheck.Shot> out, String name, int from, int n, boolean back) {
+        BlockPos b = VisualCheck.BASE;
+        double y = b.getY() + 1;
+        out.add(new VisualCheck.Shot(name, 60, l -> {
+            VisualCheck.clear(l, b, 12);
+            VisualCheck.platform(l, b, 12);
+            l.setDayTime(5000);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> { mc.options.hideGui = true; mc.options.fov().set(n == 1 ? 38 : 50); });
+            for (int i = 0; i < n; i++) person(l, from + i, b.getX() + 0.5 + (i - (n - 1) / 2.0) * -1.35, y, b.getZ() + 0.5, back ? 180 : n == 1 ? 25 : 12, false);
+        }, new Vec3(b.getX() + 0.5, y + (n == 1 ? 1.5 : 1.45), b.getZ() + (n == 1 ? 4.4 : 6.4)), 180, n == 1 ? 6 : 4, false));
+    }
+
+    private static com.fimkov.witchsatelier.entity.TownWitchEntity person(ServerLevel l, int look, double x, double y, double z, float yaw, boolean ai) {
+        com.fimkov.witchsatelier.entity.TownWitchEntity e = com.fimkov.witchsatelier.registry.ModEntities.TOWN_WITCH.get().create(l);
+        e.moveTo(x, y, z, yaw, 0);
+        e.setLook(look);
+        e.setYHeadRot(yaw);
+        e.setYBodyRot(yaw);
+        e.setNoAi(!ai);
+        if (ai) e.restrictTo(BlockPos.containing(x, y, z), 9);
+        l.addFreshEntity(e);
+        return e;
+    }
+
     private static void view(List<VisualCheck.Shot> out, String name, int time, double ex, double ey, double ez, double tx, double ty, double tz) {
         double dx = tx - ex, dy = ty - ey, dz = tz - ez;
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz)), pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
         out.add(new VisualCheck.Shot(name, name.contains("00") ? 700 : 260, l -> {
             build(l);
+            for (var e : ROW) e.discard();
+            ROW.clear();
+            if (name.contains("kalhn_r")) row(l, name.charAt(7) - '0'); else folk(l);
             l.setDayTime(time);
             l.setWeatherParameters(100000, 0, false, false);
             Minecraft mc = Minecraft.getInstance();
-            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(24); mc.options.fov().set(name.matches("kalhn_s\\d.*") ? 85 : 70); });
+            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(24); mc.options.fov().set(name.matches("kalhn_(s\\d|q[34]).*") ? 85 : name.contains("kalhn_r") ? 55 : 70); });
             double x = ex, y = ey, z = ez;
-            if (!name.matches("kalhn_s\\d.*") && ey < 20 && Math.hypot(ex, ez) < 86) {
+            if (!name.matches("kalhn_(s\\d|q[34]).*") && ey < 20 && Math.hypot(ex, ez) < 86) {
                 // on foot: the nearest place in a street, at a grown witch's height
                 search:
                 for (int r = 0; r < 12; r++) for (int i = -r; i <= r; i++) for (int j = -r; j <= r; j++) if (roomy(ex + i, ez + j)) { x = ex + i; z = ez + j; break search; }
                 y = town.street(x, z) + 2.65;
             }
             VisualCheck.visitEye = new Vec3(cx + x, 62 + y, cz + z);
-        }, new Vec3(ex, 62 + ey, ez), yaw, pitch, false));
+        }, new Vec3(ex, 62 + ey, ez), yaw, pitch, false, name.startsWith("film_") ? 260 : 0, name.startsWith("film_") ? KalhnShots::market : null));
+    }
+
+    private static final List<com.fimkov.witchsatelier.entity.TownWitchEntity> FOLK = new ArrayList<>();
+
+    /** Puts the people about the town: a few on the market, two talking, Nolnoa at his counter, Tartah at the bench. */
+    private static void folk(ServerLevel l) {
+        if (!FOLK.isEmpty()) return;
+        double[][] on = {{5, 3.3, 80.6, -90}, {4, 4.8, 80.6, 90}, {7, 1.1, 81.6, 0}, {9, 1.6, 72, 0}, {2, -0.8, 76, 90}, {8, -0.6, 82, -40}, {6, 7, 75, 60}, {3, 9, 84.4, 90}};
+        for (double[] p : on) FOLK.add(person(l, (int) p[0], cx + p[1], 62 + town.street(p[1], p[2]) + 1.05, cz + p[2], (float) p[3], true));
+        java.util.Random r = new java.util.Random(3);
+        for (int n = 0; n < 34; ) {
+            double a = r.nextDouble() * 2 * Math.PI, q = 30 + r.nextDouble() * 58, x = Math.cos(a) * q, z = n < 10 ? 32 + r.nextDouble() * 34 : Math.sin(a) * q;
+            if (n < 10) x = KalhnTown.main(z) + r.nextDouble() * 4 - 2;
+            if (!roomy(x, z)) continue;
+            int y = l.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(cx + x), (int) Math.floor(cz + z));
+            if (Math.abs(y - 63 - town.street(x, z)) > 1.6) continue;
+            FOLK.add(person(l, 2 + r.nextInt(8), cx + x, y, cz + z, r.nextInt(360), true));
+            n++;
+        }
+        double sx = cx + KalhnShop.X0, sz = cz + KalhnShop.Z0;
+        person(l, 0, sx + 4.5, 62 + KalhnShop.ONE + 1, sz + 18.4, 175, false).act(2, 100000);
+        person(l, 5, sx + 6.3, 62 + KalhnShop.ONE + 1, sz + 15.5, 40, false);
+        person(l, 7, sx + 7.4, 62 + KalhnShop.ONE + 1, sz + 16.1, 58, false);
+        person(l, 1, sx + 20.6, 62 + KalhnShop.TWO + 1, sz + 2.3, 95, false).act(3, 100000);
+    }
+
+    private static final List<com.fimkov.witchsatelier.entity.TownWitchEntity> ROW = new ArrayList<>();
+
+    /** All of them on the market, five at a time, or Nolnoa or Tartah alone. */
+    private static void row(ServerLevel l, int k) {
+        int n = k < 2 ? 5 : 1;
+        for (int i = 0; i < n; i++) {
+            double x = 4 + (i - (n - 1) / 2.0) * 1.45;
+            var e = person(l, k < 2 ? k * 5 + i : k - 2, cx + x, 62 + town.street(x, 80) + 1.05, cz + 80, n == 1 ? 22 : 8, false);
+            if (k == 2) e.act(2, 9999);
+            ROW.add(e);
+        }
+    }
+
+    /** What they do in the film: cross the market, greet, talk. */
+    private static void market(ServerLevel l, int t) {
+        if (t == 1) for (int i = 0; i < 8; i++) if (i != 3 && i != 6 && i != 7) FOLK.get(i).getNavigation().stop();
+        if (t % 20 == 1 && t < 200) {
+            go(7, -9, 84.4);
+            go(6, -9, 82.5);
+            if (t > 90) go(3, 2, 86);
+        }
+        if (t == 30) FOLK.get(2).act(1, 36);
+        if (t == 25 || t == 150) FOLK.get(0).act(3, 70);
+        if (t == 95 || t == 215) FOLK.get(1).act(3, 60);
+        if (t == 170) FOLK.get(5).act(1, 36);
+    }
+
+    private static void go(int who, double x, double z) {
+        com.fimkov.witchsatelier.entity.TownWitchEntity e = FOLK.get(who);
+        e.getNavigation().moveTo(cx + x, 62 + town.street(x, z) + 1.05, cz + z, 0.85);
     }
 
     private static void shop(List<VisualCheck.Shot> out, String name, double ex, double ey, double ez, double tx, double ty, double tz) {

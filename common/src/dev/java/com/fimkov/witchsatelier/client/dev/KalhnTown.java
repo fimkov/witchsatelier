@@ -593,7 +593,7 @@ final class KalhnTown {
             case 1 -> Blocks.POTTED_BLUE_ORCHID.defaultBlockState();
             case 2 -> Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 3);
             case 3 -> Blocks.BREWING_STAND.defaultBlockState();
-            case 4 -> Blocks.DECORATED_POT.defaultBlockState();
+            case 4 -> Blocks.POTTED_RED_TULIP.defaultBlockState();
             case 5 -> Blocks.PURPLE_CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 2);
             case 6 -> Blocks.FLOWER_POT.defaultBlockState();
             case 7 -> Blocks.SMALL_AMETHYST_BUD.defaultBlockState();

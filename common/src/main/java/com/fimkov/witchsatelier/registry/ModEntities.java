@@ -23,6 +23,10 @@ public final class ModEntities {
             () -> EntityType.Builder.<StrangerEntity>of(StrangerEntity::new, MobCategory.CREATURE).sized(0.5f, 1.65f)
                     .clientTrackingRange(10).build("witchsatelier:stranger"));
 
+    public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.TownWitchEntity>> TOWN_WITCH = ENTITIES.register("town_witch",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.TownWitchEntity>of(com.fimkov.witchsatelier.entity.TownWitchEntity::new, MobCategory.MISC).sized(0.6f, 1.9f)
+                    .clientTrackingRange(10).build("witchsatelier:town_witch"));
+
     public static final Reg<EntityType<?>, EntityType<BrimhatEntity>> BRIMHAT = ENTITIES.register("brimhat",
             () -> EntityType.Builder.<BrimhatEntity>of(BrimhatEntity::new, MobCategory.MONSTER).sized(0.6f, 1.95f)
                     .clientTrackingRange(8).build("witchsatelier:brimhat"));
@@ -60,6 +64,7 @@ public final class ModEntities {
         e.put(LABYRINTH_DRAGON.get(), com.fimkov.witchsatelier.entity.LabyrinthDragonEntity.attributes().build());
         e.put(BRUSHBUDDY.get(), com.fimkov.witchsatelier.entity.BrushbuddyEntity.attributes().build());
         e.put(STRANGER.get(), StrangerEntity.attributes().build());
+        e.put(TOWN_WITCH.get(), com.fimkov.witchsatelier.entity.TownWitchEntity.attributes().build());
         e.put(BRIMHAT.get(), BrimhatEntity.attributes().build());
         e.put(KNIGHT_MORALIS.get(), KnightMoralisEntity.attributes().build());
         e.put(WATER_HORSE.get(), com.fimkov.witchsatelier.entity.WaterHorseEntity.attributes().build());

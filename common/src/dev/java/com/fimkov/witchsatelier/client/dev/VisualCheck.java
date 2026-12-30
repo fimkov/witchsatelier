@@ -1246,7 +1246,7 @@ public final class VisualCheck {
             p.setGameMode(GameType.CREATIVE);
             p.getAbilities().flying = true;
             p.onUpdateAbilities();
-            Vec3 eye = (s.name().startsWith("visit_") || s.name().startsWith("kalhn_")) && visitEye != null ? visitEye : s.eye();
+            Vec3 eye = (s.name().startsWith("visit_") || s.name().contains("kalhn_")) && visitEye != null ? visitEye : s.eye();
             visitEye = null;
             p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, s.yaw(), s.pitch());
             p.setDeltaMovement(Vec3.ZERO);
