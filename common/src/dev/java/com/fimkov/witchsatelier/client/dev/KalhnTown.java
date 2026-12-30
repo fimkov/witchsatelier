@@ -15,10 +15,10 @@ import java.util.Random;
  * watchtower on top. Built whole in memory from a seed; height 0 is the topmost layer of the sea.
  */
 final class KalhnTown {
-    static final int N = 224, C = N / 2, LOW = -14, HIGH = 158;
+    static final int N = 240, C = N / 2, LOW = -14, HIGH = 158;
     private static final byte FREE = 0, STREET = 1, HOUSE = 2, WALL = 3, TOWER = 4, MARKET = 5, SEA = 6, YARD = 7;
     /** How far from the middle the sea wall stands. */
-    private static final double RIM = 87;
+    private static final double RIM = 91;
 
     final BlockState[] blocks = new BlockState[N * N * (HIGH - LOW)];
     private final byte[] use = new byte[N * N];
@@ -29,7 +29,7 @@ final class KalhnTown {
 
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 
-    private static final class H {
+    static final class H {
         int x0, z0, x1, z1, floor, base, top, side, style, roof;
         boolean alongX;
     }
@@ -42,6 +42,10 @@ final class KalhnTown {
         seaWall();
         for (H h : houses) walls(h);
         for (H h : houses) roof(h);
+        H shop = new H();
+        shop.x0 = C + KalhnShop.X0; shop.z0 = C + KalhnShop.Z0; shop.x1 = shop.x0 + KalhnShop.WIDE - 1; shop.z1 = shop.z0 + KalhnShop.DEEP - 1;
+        shop.floor = shop.base = KalhnShop.ONE; shop.top = KalhnShop.EAVES; shop.style = 2;
+        new KalhnShop(this, shop).build();
         for (H h : houses) openings(h);
         yards();
         market();
@@ -58,7 +62,7 @@ final class KalhnTown {
         return x < 0 || z < 0 || x >= N || z >= N || y < LOW || y >= HIGH ? null : blocks[(y - LOW) * N * N + at(x, z)];
     }
 
-    private void set(int x, int y, int z, BlockState s) {
+    void set(int x, int y, int z, BlockState s) {
         if (x >= 0 && z >= 0 && x < N && z < N && y >= LOW && y < HIGH) blocks[(y - LOW) * N * N + at(x, z)] = s;
     }
 
@@ -93,7 +97,7 @@ final class KalhnTown {
 
     /** The hill: level where the streets go round, rising between them. */
     private static double hill(double r) {
-        double[] at = {0, 28, 44, 48, 62, 66, 80, 200}, h = {35, 35, 25, 25, 15, 15, 6, 6};
+        double[] at = {0, 28, 44, 48, 62, 66, 84, 200}, h = {35, 35, 25, 25, 15, 15, 6, 6};
         for (int i = 1; i < at.length; i++) if (r <= at[i]) return h[i - 1] + (h[i] - h[i - 1]) * (r - at[i - 1]) / (at[i] - at[i - 1]);
         return 6;
     }
@@ -103,7 +107,7 @@ final class KalhnTown {
 
     private void lay() {
         // narrow stairs between the ring streets, never one right above the other
-        double[][] bands = {{66, 80, 8}, {48, 62, 6}, {28, 44, 5}};
+        double[][] bands = {{66, 84, 8}, {48, 62, 6}, {28, 44, 5}};
         List<double[]> stairs = new ArrayList<>();
         for (double[] b : bands) for (int i = 0; i < b[2]; i++) {
             double a = Math.PI / 2 + (i + 0.5 + (rnd.nextDouble() - 0.5) * 0.45) * 2 * Math.PI / b[2];
@@ -119,7 +123,7 @@ final class KalhnTown {
             byte u = FREE;
             if (q > RIM + 3.2) u = SEA;
             else if (q > RIM - 0.8) u = WALL;
-            else if (q > 80 && q < RIM || q > 62 && q < 66 || q > 44 && q < 48 || q < 28) u = STREET;
+            else if (q > 84 && q < RIM || q > 62 && q < 66 || q > 44 && q < 48 || q < 28) u = STREET;
             else for (double[] s : stairs) if (q >= s[0] && q <= s[1]) {
                 double way = s[2] + s[3] * (q - s[0]) / (s[1] - s[0]);
                 double off = -dx * Math.sin(way) + dz * Math.cos(way);
@@ -135,6 +139,8 @@ final class KalhnTown {
                 else if (off < 3.6) u = STREET;
             }
             if (r < 13) u = TOWER;
+            int sx = x - C - KalhnShop.X0, sz = z - C - KalhnShop.Z0;
+            if (sx >= 0 && sz >= 0 && sx < KalhnShop.WIDE && sz < KalhnShop.DEEP) { u = HOUSE; ground[i] = KalhnShop.ONE; }
             use[i] = u;
         }
     }
@@ -206,7 +212,7 @@ final class KalhnTown {
     }
 
     /** The plaster of a house: one tone for each, crumbled down to the stone here and there. */
-    private BlockState plaster(H h, int x, int y, int z) {
+    BlockState plaster(H h, int x, int y, int z) {
         double worn = noise((x + z) / 3.0, y / 3.0, 5 + h.x0);
         if (worn > 0.96 - Math.max(0, 0.12 - 0.05 * (y - h.floor))) return (hash(x * 7 + y, z, 3) < 0.5 ? Blocks.ANDESITE : Blocks.STONE_BRICKS).defaultBlockState();
         double tone = noise((x + z) / 4.0, y / 4.0, 9 + h.z0);
@@ -220,7 +226,7 @@ final class KalhnTown {
         return b.defaultBlockState();
     }
 
-    private static BlockState masonry(int x, int y, int z) {
+    static BlockState masonry(int x, int y, int z) {
         double t = hash(x + y * 57, z - y * 13, 21);
         return (t < 0.62 ? Blocks.STONE_BRICKS : t < 0.8 ? Blocks.ANDESITE : t < 0.86 ? Blocks.COBBLESTONE : t < 0.92 ? Blocks.STONE : t < 0.96 ? Blocks.MOSSY_STONE_BRICKS : Blocks.CRACKED_STONE_BRICKS).defaultBlockState();
     }
@@ -538,9 +544,8 @@ final class KalhnTown {
         int mid = C + (int) Math.round(main(z0 - C));
         Block[] cloth = {Blocks.BROWN_WOOL, Blocks.LIGHT_GRAY_WOOL, Blocks.WHITE_WOOL, Blocks.GREEN_WOOL, Blocks.BROWN_TERRACOTTA, Blocks.PACKED_MUD};
         int n = 0;
-        for (int z = z0 - 18; z <= z0 - 6; z += 6) for (int s = -1; s <= 1; s += 2) stall(mid + s * 13, z, s, cloth[n++ % cloth.length]);
+        for (int z = z0 - 18; z <= z0 - 6; z += 6) for (int s = -1; s <= 0; s += 2) stall(mid + s * 13, z, s, cloth[n++ % cloth.length]);
         for (int s = -1; s <= 1; s += 2) stall(mid + s * 5, z0 - 7, s, cloth[n++ % cloth.length]);
-        stall(mid + 6, z0 - 15, 1, cloth[n % cloth.length]);
         pavilion(mid - 7, z0 - 15);
     }
 
