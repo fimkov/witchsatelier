@@ -311,7 +311,6 @@ public class TownWitchEntity extends PathfinderMob {
     }
 
     /** The line they said last, and when they may speak to a passer-by again. */
-    String lastSaid = "";
     private int answered;
     /** Whom they speak to, until when, and whether they turn to them with the whole body for it. */
     private Player heeded;
@@ -372,6 +371,7 @@ public class TownWitchEntity extends PathfinderMob {
         if (ferry() != null) return;
         if (heeds()) getLookControl().setLookAt(heeded, 30, 30);
         doors();
+        if (child()) chatter();
         if (!calm() || greetAgain > 0 || tickCount % 10 != 0) return;
         Player p = level().getNearestPlayer(this, 5);
         if (p == null || p.isSpectator() || TownAlarm.shuns(p) || TownAlarm.armed(p) && TownAlarm.aims(p, this) || !hasLineOfSight(p)) return;
@@ -381,6 +381,38 @@ public class TownWitchEntity extends PathfinderMob {
         greetAgain = 1200 + random.nextInt(1200);
         // not everybody has something to say, and those in a talk only nod
         if (speaks) TownSpeech.say(this, TownSpeech.greeting(this, p));
+    }
+
+    /** With whom a child talks on the way or at play, what about, and how far they have got. */
+    private TownWitchEntity mate;
+    private String about = "";
+    private int said, breath, chatterAgain;
+
+    private boolean romps() { return child() && isAlive() && !isSleeping() && !fright.on() && partner == null && now() != null && (now().what == FOLLOW || now().what == PLAY); }
+
+    /** Children do not stand still for a talk: they have it on the way behind the teacher, and between two throws. */
+    private void chatter() {
+        if (chatterAgain > 0) chatterAgain--;
+        if (mate == null) {
+            if (chatterAgain > 0 || tickCount % 20 != getId() % 20 || !romps()) return;
+            Player near = level().getNearestPlayer(this, 6.5);
+            if (near == null) return;
+            for (TownWitchEntity e : level().getEntitiesOfClass(TownWitchEntity.class, getBoundingBox().inflate(4, 1, 4)))
+                if (e != this && e.romps() && e.mate == null && e.chatterAgain == 0) { mate = e; break; }
+            if (mate == null) return;
+            about = TownSpeech.chat(this, near);
+            said = 0;
+            breath = 10;
+            mate.chatterAgain = 500 + random.nextInt(500);
+            return;
+        }
+        if (!romps() || !mate.romps() || distanceToSqr(mate) > 64) { mate = null; chatterAgain = 200; return; }
+        if (--breath > 0) return;
+        TownWitchEntity who = said % 2 == 0 ? this : mate, to = who == this ? mate : this;
+        TownSpeech.aside(who, about + "." + said, getId());
+        if (who.game() == 0 && who.act() == IDLE) { who.act(TALK, 40); who.getLookControl().setLookAt(to, 30, 30); }
+        breath = 62;
+        if (++said == TownSpeech.TURNS) { mate = null; chatterAgain = 500 + random.nextInt(700); }
     }
 
     private final java.util.Map<BlockPos, Integer> opened = new java.util.HashMap<>();
@@ -960,7 +992,8 @@ public class TownWitchEntity extends PathfinderMob {
     /** Stops by another of them and talks a while, each in turn. */
     private final class TalkGoal extends Goal {
         private TownWitchEntity other;
-        private int left, chat, turn, pause;
+        private int left, turn, pause;
+        private String chat = "";
         private boolean leads;
 
         TalkGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
@@ -989,7 +1022,6 @@ public class TownWitchEntity extends PathfinderMob {
             left = 240 + random.nextInt(260);
             // the other one stops and answers
             leads = partner == null;
-            chat = random.nextInt(child() ? TownSpeech.CHILD_CHATS : TownSpeech.CHATS);
             turn = 0;
             pause = 45;
             if (leads) act(random.nextInt(2) == 0 ? TIP : WAVE, 36);
@@ -1024,12 +1056,12 @@ public class TownWitchEntity extends PathfinderMob {
                 // turn by turn, and only for somebody to hear
                 if (leads && --pause <= 0 && (turn > 0 || level().getNearestPlayer(TownWitchEntity.this, 6.5) != null)) {
                     TownWitchEntity who = turn % 2 == 0 ? TownWitchEntity.this : other;
-                    TownSpeech.aside(who, (child() ? "chat_child." : "chat.") + chat + "." + turn, getId());
+                    if (turn == 0) chat = TownSpeech.chat(TownWitchEntity.this, level().getNearestPlayer(TownWitchEntity.this, 6.5));
+                    TownSpeech.aside(who, chat + "." + turn, getId());
                     who.act(TALK, 46);
                     pause = 62;
                     if (++turn == TownSpeech.TURNS) {
                         turn = 0;
-                        chat = random.nextInt(child() ? TownSpeech.CHILD_CHATS : TownSpeech.CHATS);
                         pause = 150;
                     }
                     left = Math.max(left, 90);

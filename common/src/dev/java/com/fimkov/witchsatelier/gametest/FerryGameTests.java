@@ -185,8 +185,15 @@ public final class FerryGameTests {
     public static void theyHaveWordsForEverything(GameTestHelper h) {
         List<String> keys = new java.util.ArrayList<>();
         TownSpeech.TOPICS.forEach((t, n) -> { for (int i = 0; i < n; i++) keys.add(t + "." + i); });
-        for (int i = 0; i < TownSpeech.CHATS; i++) for (int k = 0; k < TownSpeech.TURNS; k++) keys.add("chat." + i + "." + k);
-        for (int i = 0; i < TownSpeech.CHILD_CHATS; i++) for (int k = 0; k < TownSpeech.TURNS; k++) keys.add("chat_child." + i + "." + k);
+        TownSpeech.CHATS.forEach((c, n) -> { for (int i = 0; i < n; i++) for (int k = 0; k < TownSpeech.TURNS; k++) keys.add(c + "." + i + "." + k); });
+        // and nobody hears the same talk again before all the others
+        TownWitchEntity w = com.fimkov.witchsatelier.registry.ModEntities.TOWN_WITCH.get().create(h.getLevel());
+        w.setLook(3, com.fimkov.witchsatelier.entity.TownLook.GROWN, 0);
+        w.setPos(7008, 200, 9400);
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        java.util.Set<String> heard = new java.util.HashSet<>();
+        for (int i = 0; i < TownSpeech.CHATS.get("chat"); i++) { String c = TownSpeech.chat(w, p); if (!heard.add(c)) h.fail("again: " + c); }
+        p.discard();
         for (String s : new String[]{"ferry", "witch", "child", "teacher", "nolnoa", "tartah", "trader1", "trader2", "trader3", "trader4", "trader5", "trader6"}) keys.add("name." + s);
         try (var in = FerryGameTests.class.getResourceAsStream("/assets/witchsatelier/lang/en_us.json")) {
             var all = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();

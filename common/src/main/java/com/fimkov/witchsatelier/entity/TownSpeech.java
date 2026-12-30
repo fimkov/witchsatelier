@@ -4,8 +4,16 @@ import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.network.TradePayloads;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.stream.IntStream;
 
 /**
  * What the people of Kalhn say. Whoever is near enough to hear it reads it at the foot of the screen, with the name of the
@@ -23,11 +31,11 @@ public final class TownSpeech {
             Map.entry("ferry_row", 5),
             Map.entry("ferry_kalhn", 3),
             Map.entry("ferry_shore", 3),
-            Map.entry("greet", 5),
+            Map.entry("greet", 10),
             Map.entry("greet_bare", 2),
-            Map.entry("night", 3),
-            Map.entry("rain", 2),
-            Map.entry("child", 5),
+            Map.entry("night", 5),
+            Map.entry("rain", 4),
+            Map.entry("child", 10),
             Map.entry("nolnoa", 2),
             Map.entry("tartah", 3),
             Map.entry("trade", 4),
@@ -40,25 +48,55 @@ public final class TownSpeech {
             Map.entry("guard", 2),
             Map.entry("hide", 2),
             Map.entry("shun", 2));
-    /** Whole conversations of four lines each, turn by turn. */
-    public static final int CHATS = 7, CHILD_CHATS = 4, TURNS = 4;
+    /** Whole conversations of four lines each, turn by turn, and how many there are for each place and hour. */
+    public static final Map<String, Integer> CHATS = Map.of("chat", 16, "chat_market", 5, "chat_evening", 5, "chat_rain", 4, "chat_child", 10, "chat_child_school", 3, "chat_child_rain", 2);
+    public static final int TURNS = 4;
     private static final double HEARD = 12, OVERHEARD = 6.5;
 
     private TownSpeech() {}
 
-    /** Says one of the lines on this matter, not the same twice in a row. */
-    public static void say(TownWitchEntity who, String topic) {
-        int n = TOPICS.get(topic), k = who.getRandom().nextInt(n);
-        String key = topic + "." + k;
-        if (n > 1 && key.equals(who.lastSaid)) key = topic + "." + (k + 1) % n;
-        who.lastSaid = key;
-        send(who, key, -1);
+    /** What each player has heard, the latest last. */
+    private static final Map<Player, LinkedHashSet<String>> HEARD_BY = new WeakHashMap<>();
+
+    /** Something this player has not heard yet, or else something they heard long ago. */
+    private static String fresh(@Nullable Player to, List<String> of, RandomSource r) {
+        if (to == null) return of.get(r.nextInt(of.size()));
+        LinkedHashSet<String> heard = HEARD_BY.computeIfAbsent(to, k -> new LinkedHashSet<>());
+        List<String> left = of.stream().filter(k -> !heard.contains(k)).toList();
+        if (left.isEmpty()) left = heard.stream().filter(of::contains).limit(Math.max(1, of.size() / 3)).toList();
+        String k = left.get(r.nextInt(left.size()));
+        heard.remove(k);
+        heard.add(k);
+        return k;
+    }
+
+    private static List<String> all(String topic, int n) { return IntStream.range(0, n).mapToObj(i -> topic + "." + i).toList(); }
+
+    private static String one(TownWitchEntity who, String topic, double far) { return fresh(who.level().getNearestPlayer(who, far), all(topic, TOPICS.get(topic)), who.getRandom()); }
+
+    /** Says one of the lines on this matter. */
+    public static void say(TownWitchEntity who, String topic) { send(who, one(who, topic, HEARD), -1); }
+
+    /** What two of them talk about here and now: more often than not of what is around them. */
+    public static String chat(TownWitchEntity who, @Nullable Player near) {
+        String of = who.child() ? "chat_child" : "chat";
+        long t = TownWitchEntity.clock(who.level());
+        List<String> here = new ArrayList<>();
+        if (who.level().isRainingAt(who.blockPosition().above())) here.add(of + "_rain");
+        if (who.child()) { if (t > 5200 && t < 13000) here.add("chat_child_school"); }
+        else {
+            if (t > 11300) here.add("chat_evening");
+            else if (!who.level().getEntitiesOfClass(TownWitchEntity.class, who.getBoundingBox().inflate(9, 3, 9), TownWitchEntity::trades).isEmpty()) here.add("chat_market");
+        }
+        LinkedHashSet<String> heard = near == null ? new LinkedHashSet<>() : HEARD_BY.getOrDefault(near, new LinkedHashSet<>());
+        List<String> local = here.stream().flatMap(k -> all(k, CHATS.get(k)).stream()).filter(k -> !heard.contains(k)).toList();
+        return fresh(near, !local.isEmpty() && who.getRandom().nextInt(10) < 7 ? local : all(of, CHATS.get(of)), who.getRandom());
     }
 
     /** Says something to nobody in particular; {@code talk} is the conversation it belongs to. */
     static void aside(TownWitchEntity who, String key, int talk) { send(who, key, talk); }
 
-    static void murmur(TownWitchEntity who, String topic) { send(who, topic + "." + who.getRandom().nextInt(TOPICS.get(topic)), who.getId()); }
+    static void murmur(TownWitchEntity who, String topic) { send(who, one(who, topic, OVERHEARD), who.getId()); }
 
     private static void send(TownWitchEntity who, String key, int talk) {
         if (!(who.level() instanceof ServerLevel l) || who.isSleeping()) return;
@@ -81,7 +119,7 @@ public final class TownSpeech {
     }
 
     /** What somebody says who is spoken to in passing. */
-    static String greeting(TownWitchEntity e, net.minecraft.world.entity.player.Player p) {
+    static String greeting(TownWitchEntity e, Player p) {
         if (e.kin() == TownLook.TARTAH) return "tartah";
         if (e.child()) return "child";
         if (!FerryEntity.hatted(p) && e.getRandom().nextInt(2) == 0) return "greet_bare";

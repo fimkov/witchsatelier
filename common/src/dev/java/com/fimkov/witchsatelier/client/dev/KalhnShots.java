@@ -133,6 +133,7 @@ final class KalhnShots {
         life(out, "kalhn_f6_sleep", 17000, 2.2, 2.2, false, e -> e.isSleeping());
         life(out, "kalhn_f7_sweep", 1500, 4.2, 2.0, false, e -> e.stop().what() == TownWitchEntity.DOORSTEP);
         life(out, "kalhn_f8_pupils", 5000, 6.4, 3.2, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && !e.byHand());
+        life(out, "kalhn_v2_pupils", 5000, 5.2, 3.0, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && !e.byHand());
         life(out, "kalhn_f9_desk", 3000, 3.4, 2.1, false, e -> e.kin() == TownLook.TARTAH);
         // inside the Starry Sword, from its own corner
         shop(out, "kalhn_s0_front", -14, 9.2, 16, 4, 14.5, 9.5);
@@ -168,14 +169,17 @@ final class KalhnShots {
                 aimed(l, name, off, high, follow, who);
                 var p = VisualCheck.player(l.getServer());
                 if (p == null || VisualCheck.visitEye == null) return;
-                p.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+                // they only talk where there is somebody to hear it
+                boolean heard = name.contains("_v");
+                p.setGameMode(heard ? net.minecraft.world.level.GameType.CREATIVE : net.minecraft.world.level.GameType.SPECTATOR);
+                if (heard) { p.getAbilities().flying = true; p.onUpdateAbilities(); mc.execute(() -> mc.options.hideGui = false); }
                 p.teleportTo(l, VisualCheck.visitEye.x, VisualCheck.visitEye.y - p.getEyeHeight(), VisualCheck.visitEye.z, VisualCheck.visitLook[0], VisualCheck.visitLook[1]);
                 p.getInventory().clearContent();
                 for (var n : l.getEntities(p, p.getBoundingBox().inflate(2.5))) WitchsAtelier.LOGGER.info("[visualcheck] kalhn: by the lens {} {}", n.getType(), n.position());
                 VisualCheck.visitEye = null;
                 VisualCheck.visitLook = null;
             });
-        }, new Vec3(cx, 80, cz), 0, 0, false, 260, null));
+        }, new Vec3(cx, 80, cz), 0, 0, false, name.contains("_v") ? 620 : 260, null));
     }
 
     /** Before the counter of stall {@code which}: how far, how high and how much aside the eye is; with {@code trade} a customer buys there. */
@@ -461,8 +465,10 @@ final class KalhnShots {
             gaze(p, to);
         }));
         // in the town: two who chat, a third one and a child who are spoken to
-        out.add(new VisualCheck.Shot("kalhn_v1_talk", 260, l -> {
+        for (boolean late : new boolean[]{false, true}) out.add(new VisualCheck.Shot(late ? "kalhn_v3_evening" : "kalhn_v1_talk", 260, l -> {
             ready(l, 66);
+            if (late) l.setDayTime(12100);
+            speakers.forEach(net.minecraft.world.entity.Entity::discard);
             gaze = null;
             speakers.clear();
             BlockPos at = folk.greens.get(0).at();
