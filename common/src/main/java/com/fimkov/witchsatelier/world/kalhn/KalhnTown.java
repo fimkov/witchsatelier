@@ -51,6 +51,9 @@ public final class KalhnTown {
 
     final List<Atelier> ateliers = new ArrayList<>();
 
+    /** The houses that are furnished for who lives there. */
+    final List<KalhnRooms> rooms = new ArrayList<>();
+
     List<H> houses() { return houses; }
 
     KalhnTown(long seed) {
@@ -66,7 +69,11 @@ public final class KalhnTown {
         shop.floor = shop.base = KalhnShop.ONE; shop.top = KalhnShop.EAVES; shop.style = 2;
         new KalhnShop(this, shop).build();
         for (H h : houses) openings(h);
-        for (H h : houses) if (h.side >= 0 && !(ateliers.size() < 5 && atelier(h))) rooms(h);
+        for (H h : houses) if (h.side >= 0 && !(ateliers.size() < 5 && atelier(h))) {
+            KalhnRooms q = new KalhnRooms(this, h);
+            q.lodge();
+            rooms.add(q);
+        }
         yards();
         market();
         tower();
@@ -383,66 +390,6 @@ public final class KalhnTown {
     // ------------------------------------------------------------------------------------------------ rooms
 
     private static final Block[] BEDS = {Blocks.WHITE_BED, Blocks.LIGHT_BLUE_BED, Blocks.CYAN_BED, Blocks.GREEN_BED, Blocks.BROWN_BED, Blocks.PURPLE_BED, Blocks.YELLOW_BED, Blocks.RED_BED};
-    private static final Block[] RUGS = {Blocks.WHITE_CARPET, Blocks.BROWN_CARPET, Blocks.CYAN_CARPET, Blocks.GREEN_CARPET, Blocks.LIGHT_GRAY_CARPET, Blocks.RED_CARPET};
-
-    /** The ground floor of a house: beds against the walls, a stove, a table, shelves; nothing cuts a bed off from the door. */
-    private void rooms(H h) {
-        int w = h.x1 - h.x0 - 1, d = h.z1 - h.z0 - 1, y = h.floor + 1;
-        if (w < 2 || d < 2) return;
-        Direction in = WAYS[h.side].getOpposite();
-        int[] door = {h.doorX + in.getStepX(), h.doorZ + in.getStepZ()};
-        // nothing stands in the first step from the door
-        List<int[]> cells = new ArrayList<>();
-        for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) cells.add(new int[]{x, z});
-        java.util.Collections.shuffle(cells, rnd);
-        int want = w * d <= 6 ? 1 : w * d <= 12 ? 2 : w * d <= 20 ? 3 : 4;
-        Block bed = one(BEDS);
-        for (int pass = 0; pass < 2; pass++) for (int[] c : cells) for (Direction foot : WAYS) {
-            if (h.beds.size() >= want) break;
-            int hx = c[0], hz = c[1], fx = hx + foot.getStepX(), fz = hz + foot.getStepZ();
-            // the head to a wall, the length along one too, if there is room for that
-            boolean head = wall(h, hx - foot.getStepX(), hz - foot.getStepZ()), side = wall(h, hx + foot.getClockWise().getStepX(), hz + foot.getClockWise().getStepZ()) || wall(h, hx - foot.getClockWise().getStepX(), hz - foot.getClockWise().getStepZ());
-            if (!head || pass == 0 && !side || wall(h, fx, fz) || !open(hx, y, hz) || !open(fx, y, fz) || is(door, hx, hz) || is(door, fx, fz)) continue;
-            BlockState b = bed.defaultBlockState().setValue(BedBlock.FACING, foot.getOpposite());
-            set(hx, y, hz, b.setValue(BedBlock.PART, BedPart.HEAD));
-            set(fx, y, fz, b.setValue(BedBlock.PART, BedPart.FOOT));
-            h.beds.add(new int[]{hx, hz, foot.getStepX(), foot.getStepZ()});
-            if (reached(h, door)) { if (chance(0.3)) bed = one(BEDS); continue; }
-            set(hx, y, hz, AIR);
-            set(fx, y, fz, AIR);
-            h.beds.remove(h.beds.size() - 1);
-        }
-        int n = 0, most = Math.max(2, w * d / 4);
-        for (int[] c : cells) {
-            int x = c[0], z = c[1];
-            Direction back = null;
-            for (Direction q : WAYS) if (wall(h, x + q.getStepX(), z + q.getStepZ())) back = q;
-            if (n >= most || back == null || !open(x, y, z) || is(door, x, z)) continue;
-            // a mark first, then what goes there
-            set(x, y, z, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
-            if (!reached(h, door)) { set(x, y, z, AIR); continue; }
-            Direction out = back.getOpposite();
-            boolean glass = get(x + back.getStepX(), y + 1, z + back.getStepZ()).getBlock() instanceof IronBarsBlock;
-            switch (n++) {
-                case 0 -> {
-                    set(x, y, z, Blocks.SMOKER.defaultBlockState().setValue(FurnaceBlock.FACING, out).setValue(FurnaceBlock.LIT, true));
-                    if (!glass) { set(x, y + 1, z, Blocks.BRICKS); set(x, y + 2, z, Blocks.BRICK_WALL); }
-                }
-                case 1 -> { set(x, y, z, Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP)); set(x, y + 1, z, Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 2).setValue(CandleBlock.LIT, true)); }
-                case 2 -> { set(x, y, z, Blocks.BOOKSHELF); if (!glass) set(x, y + 1, z, Blocks.BOOKSHELF); }
-                default -> {
-                    int k = rnd.nextInt(6);
-                    if (k == 0) set(x, y, z, Blocks.LECTERN.defaultBlockState().setValue(LecternBlock.FACING, out));
-                    if (k == 1) set(x, y, z, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, out));
-                    if (k == 2) set(x, y, z, Blocks.LOOM.defaultBlockState().setValue(LoomBlock.FACING, out));
-                    if (k == 3) set(x, y, z, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, back));
-                    if (k >= 4) set(x, y + 1, z, ware());
-                }
-            }
-        }
-        Block rug = one(RUGS);
-        for (int[] c : cells) if (!is(door, c[0], c[1]) && open(c[0], y, c[1]) && c[0] > h.x0 + 1 - (w < 4 ? 1 : 0) && c[0] < h.x1 - 1 + (w < 4 ? 1 : 0)) set(c[0], y, c[1], rug);
-    }
 
     /**
      * A manor of a teacher, if this house will do for one: below a long table with stools on both sides, the slate on the end
@@ -529,30 +476,34 @@ public final class KalhnTown {
         in.put(4, 4, S - 1, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, over.getOpposite()));
         in.put(3, 6, 2, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
         for (int i = 2; i < 5; i++) for (int j = 1; j < 4; j++) in.put(i, 4, j, Blocks.RED_CARPET.defaultBlockState());
+        // and a corner to sit in of an evening: a fire, a chair before it, books and a desk
+        int fire = -1, least = 9;
+        boolean[] glazed = new boolean[L];
+        for (int i = 0; i < L; i++) glazed[i] = get(in.px(i, S), y + 5, in.pz(i, S)).getBlock() instanceof IronBarsBlock;
+        for (int i = 4; i <= L - 4; i++) {
+            int n = (glazed[i - 1] ? 1 : 0) + (glazed[i + 1] ? 1 : 0);
+            if (!glazed[i] && n < least) { least = n; fire = i; }
+        }
+        var desk = com.fimkov.witchsatelier.registry.ModBlocks.HOUSE_TABLE.get().defaultBlockState();
+        if (fire > 0) {
+            for (int q = -1; q < 2; q++) {
+                in.put(fire + q, 4, S - 1, q == 0 ? Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, over.getOpposite()) : Blocks.BRICKS.defaultBlockState());
+                in.put(fire + q, 3, S - 1, Blocks.STONE_BRICKS.defaultBlockState());
+                // low under a window
+                if (glazed[fire + q]) { in.put(fire + q, 5, S - 1, Blocks.POTTED_FERN.defaultBlockState()); continue; }
+                in.put(fire + q, 5, S - 1, Blocks.BRICKS.defaultBlockState());
+                in.put(fire + q, 6, S - 1, q == 0 ? Blocks.BRICKS.defaultBlockState() : q < 0 ? Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 3).setValue(CandleBlock.LIT, true) : Blocks.POTTED_BLUE_ORCHID.defaultBlockState());
+            }
+            in.put(fire, 4, S - 3, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, over.getOpposite()));
+            in.put(fire + 1, 4, S - 3, desk);
+            in.put(fire + 1, 5, S - 3, com.fimkov.witchsatelier.registry.ModBlocks.INKWELL.get().defaultBlockState());
+        }
+        for (int i = 6; i < L - 2; i++) {
+            boolean glass = get(in.px(i, -1), y + 5, in.pz(i, -1)).getBlock() instanceof IronBarsBlock;
+            in.put(i, 4, 0, i % 2 == 0 ? Blocks.BOOKSHELF.defaultBlockState() : Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, over));
+            in.put(i, 5, 0, glass || i % 2 == 1 ? Blocks.POTTED_FERN.defaultBlockState() : Blocks.BOOKSHELF.defaultBlockState());
+        }
         ateliers.add(new Atelier(h, new int[]{in.px(1, mid), in.pz(1, mid)}, on.toYRot(), seats));
-        return true;
-    }
-
-    private static boolean is(int[] c, int x, int z) { return c[0] == x && c[1] == z; }
-
-    private static boolean wall(H h, int x, int z) { return x <= h.x0 || x >= h.x1 || z <= h.z0 || z >= h.z1; }
-
-    /** Whether each bed has a free place beside it that can be walked to from the door. */
-    private boolean reached(H h, int[] door) {
-        List<int[]> q = new ArrayList<>();
-        java.util.Set<Integer> seen = new java.util.HashSet<>();
-        q.add(door);
-        seen.add(at(door[0], door[1]));
-        for (int i = 0; i < q.size(); i++) for (Direction d : WAYS) {
-            int x = q.get(i)[0] + d.getStepX(), z = q.get(i)[1] + d.getStepZ();
-            if (!wall(h, x, z) && open(x, h.floor + 1, z) && seen.add(at(x, z))) q.add(new int[]{x, z});
-        }
-        if (q.size() < 2 && h.beds.size() > 0 && (h.x1 - h.x0 - 1) * (h.z1 - h.z0 - 1) > 6) return false;
-        for (int[] b : h.beds) {
-            boolean ok = false;
-            for (Direction d : WAYS) ok |= seen.contains(at(b[0] + d.getStepX(), b[1] + d.getStepZ())) || seen.contains(at(b[0] + b[2] + d.getStepX(), b[1] + b[3] + d.getStepZ()));
-            if (!ok) return false;
-        }
         return true;
     }
 

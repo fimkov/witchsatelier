@@ -33,6 +33,9 @@ public final class KalhnFolk {
     private static final class Home {
         final List<BlockPos> beds = new ArrayList<>();
         KalhnTown.Atelier atelier;
+        KalhnRooms rooms;
+        KalhnRooms.Kind kind;
+        int shop;
         BlockPos step;
         float out;
         int used;
@@ -191,6 +194,7 @@ public final class KalhnFolk {
         for (KalhnTown.H h : town.houses()) {
             if (h.beds.isEmpty()) continue;
             Home home = new Home();
+            for (KalhnRooms q : town.rooms) if (q.h == h) home.rooms = q;
             for (KalhnTown.Atelier a : town.ateliers) if (a.h() == h) home.atelier = a;
             for (int[] b : h.beds) {
                 BlockPos head = at(b[0], h.floor + 1 + (b.length > 4 ? b[4] : 0), b[1]), foot = head.offset(b[2], 0, b[3]);
@@ -296,7 +300,8 @@ public final class KalhnFolk {
             if (h == null) break;
             int t = 900 + r.nextInt(500);
             Person trader = person(seeds++ * 7 + 3, TownLook.GROWN, 0);
-            trader.shop = kinds.getOrDefault(s.at(), 0);
+            trader.shop = h.shop = kinds.getOrDefault(s.at(), 0);
+            h.kind = KalhnRooms.Kind.TRADER;
             trader.live(List.of(bed(h, 0, 0), from(t, s), bed(h, 0, 12400 + r.nextInt(500))), List.of());
         }
         // families: one parent goes about with the child by the hand, the other has a day of their own
@@ -306,6 +311,7 @@ public final class KalhnFolk {
             Home h = take(homes, size, null);
             if (h == null) h = take(homes, size = 2, null);
             if (h == null) break;
+            h.kind = KalhnRooms.Kind.FAMILY;
             int t = 1000 + r.nextInt(900);
             // the children of three houses play in one place, at one time
             if (n % 3 == 0) meadow = close(greens, h.step, 1);
@@ -331,12 +337,37 @@ public final class KalhnFolk {
                 if (lamps) day.add(new Stop(11600, LAMPS, h.step, 0));
                 day.add(bed(h, k, lamps ? 14200 : 12600 + r.nextInt(900)));
                 if (k > 0) day.remove(1);
+                if (k == 0) h.kind = TownLook.of(seeds * 17 + 6, TownLook.GROWN, 0).old() || h.used > 1 ? KalhnRooms.Kind.ELDER : KalhnRooms.Kind.SCHOLAR;
                 person(seeds++ * 17 + 6, TownLook.GROWN, 0).live(day, lamps ? withLamps(haunts(h.step, 2, 3), h.step) : haunts(h.step, 2, 3));
             }
         }
         shop();
+        furnish(homes);
         long kids = all.stream().filter(p -> p.kin == TownLook.CHILD).count();
         WitchsAtelier.LOGGER.debug("Kalhn: {} people, {} of them children", all.size(), kids);
+    }
+
+    /** Every house for who lives in it; those whose people are out in the world, for somebody one can think of. */
+    private void furnish(List<Home> homes) {
+        java.util.Set<KalhnRooms> done = new java.util.HashSet<>();
+        for (Home h : homes) {
+            if (h.rooms == null || h.kind == null) continue;
+            done.add(h.rooms);
+            // where the walk to a bed turned out too narrow, once more in another way
+            for (int n = 0; ; n++) {
+                h.rooms.furnish(h.kind, h.shop);
+                if (h.beds.stream().noneMatch(b -> TownWays.route(l, h.step, b, 1.6).isEmpty() || TownWays.route(l, b, h.step, 1).isEmpty())) break;
+                h.rooms.strip();
+                if (n < 5) continue;
+                WitchsAtelier.LOGGER.warn("Kalhn: no furniture would fit into the house at {}", h.step.toShortString());
+                break;
+            }
+        }
+        Random q = new Random(23);
+        for (KalhnRooms h : town.rooms) if (done.add(h)) {
+            int n = q.nextInt(100);
+            h.furnish(n < 35 ? KalhnRooms.Kind.FAMILY : n < 55 ? KalhnRooms.Kind.ELDER : n < 72 ? KalhnRooms.Kind.SCHOLAR : KalhnRooms.Kind.TRADER, n < 72 ? 0 : 1 + q.nextInt(6));
+        }
     }
 
     /** A free seat in the nearest atelier, or something else where there is none. */

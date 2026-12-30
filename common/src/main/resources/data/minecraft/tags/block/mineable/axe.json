@@ -10,6 +10,9 @@
     "witchsatelier:atelier_table",
     "witchsatelier:stool",
     "witchsatelier:slate_board",
-    "witchsatelier:stall"
+    "witchsatelier:stall",
+    "witchsatelier:house_table",
+    "witchsatelier:toy_box",
+    "witchsatelier:hat_block"
   ]
 }

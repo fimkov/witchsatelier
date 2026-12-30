@@ -190,7 +190,7 @@ public final class WitchsAtelierFabricClient implements ClientModInitializer {
     private static void models() {
         // NeoForge reads these layers from the model files; here a block has one, for all its parts
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderType.translucent(), ModBlocks.ARCANE_LENS.get(), ModBlocks.PETRIFIED.get(), ModBlocks.PETRIFIED_CLUSTER.get(), ModBlocks.INKWELL.get(), ModBlocks.INK_VIAL.get());
-        BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.SILVERWOOD_SAPLING.get(), RenderType.cutout());
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderType.cutout(), ModBlocks.SILVERWOOD_SAPLING.get(), ModBlocks.HERB_BUNDLE.get());
         Events.on(ModelEvent.ModifyBakingResult.class, GapModel::wrap);
         FabricEvents.told(ModelEvent.RegisterAdditional.class, RegisterColorHandlersEvent.Block.class, RegisterColorHandlersEvent.Item.class);
         ModelLoadingPlugin.register(c -> FabricEvents.tell(ModelEvent.RegisterAdditional.class, (ModelEvent.RegisterAdditional) c::addModels));

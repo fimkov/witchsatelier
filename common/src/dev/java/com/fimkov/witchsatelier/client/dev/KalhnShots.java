@@ -155,6 +155,8 @@ final class KalhnShots {
         life(out, "kalhn_f8_pupils", 5000, 6.4, 3.2, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && !e.byHand());
         life(out, "kalhn_v2_pupils", 5000, 5.2, 3.0, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && !e.byHand());
         life(out, "kalhn_f9_desk", 3000, 3.4, 2.1, false, e -> e.kin() == TownLook.TARTAH);
+        // at home: each kind of household from two corners below, and once upstairs
+        for (int k = 0; k < 10; k++) for (int v = 0; v < (k == 0 ? 4 : k == 9 ? 2 : 3); v++) home(out, k, v);
         // inside the Starry Sword, from its own corner
         shop(out, "kalhn_s0_front", -14, 9.2, 16, 4, 14.5, 9.5);
         shop(out, "kalhn_s1_tree", 1.6, 9, 14.2, 11, 13.6, 9.5);
@@ -283,6 +285,23 @@ final class KalhnShots {
             VisualCheck.visitLook = new float[]{(float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)))};
             VisualCheck.later(l, 238, go);
         }, new Vec3(cx, 80, cz), 0, 0, false, 260, null));
+    }
+
+    private static void home(List<VisualCheck.Shot> out, int kind, int view) {
+        out.add(new VisualCheck.Shot("kalhn_h" + kind + view + "_home", kind == 0 && view == 0 ? 260 : 110, l -> {
+            build(l);
+            followed = -1;
+            lens = null;
+            l.setDayTime(5000);
+            l.setWeatherParameters(100000, 0, false, false);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(6); mc.options.fov().set(88); });
+            double[] q = com.fimkov.witchsatelier.world.kalhn.KalhnHomeLook.at(plan, kind, view);
+            if (q == null) return;
+            Vec3 eye = new Vec3(cx + q[0], q[1], cz + q[2]), d = new Vec3(cx + q[3], q[4], cz + q[5]).subtract(eye);
+            VisualCheck.visitEye = eye;
+            VisualCheck.visitLook = new float[]{(float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)))};
+        }, new Vec3(cx, 80, cz), 0, 0, false));
     }
 
     /** Finds one who is at it in plain sight and a place to see them from. */
