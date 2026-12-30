@@ -93,7 +93,7 @@ public final class StallScreen extends Screen {
     @Override
     public void tick() {
         TownWitchEntity e = who();
-        if (e == null || minecraft.player == null || e.distanceToSqr(minecraft.player) > 64) onClose();
+        if (e == null || !e.trades() || minecraft.player == null || e.distanceToSqr(minecraft.player) > 64) onClose();
     }
 
     // ------------------------------------------------------------------------------------------------ where things are

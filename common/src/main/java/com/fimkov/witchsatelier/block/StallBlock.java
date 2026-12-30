@@ -61,7 +61,7 @@ public class StallBlock extends BaseEntityBlock {
     protected InteractionResult useWithoutItem(BlockState s, Level l, BlockPos p, Player who, BlockHitResult hit) {
         for (TownWitchEntity e : l.getEntitiesOfClass(TownWitchEntity.class, new AABB(p).inflate(2.5, 1, 2.5)))
             if (e.shop() == s.getValue(KIND) && e.trades()) {
-                if (who instanceof ServerPlayer sp) TownTrades.open(sp, e);
+                if (who instanceof ServerPlayer sp) { if (com.fimkov.witchsatelier.entity.TownAlarm.shuns(sp)) e.refuse(sp); else TownTrades.open(sp, e); }
                 return InteractionResult.sidedSuccess(l.isClientSide);
             }
         return InteractionResult.PASS;

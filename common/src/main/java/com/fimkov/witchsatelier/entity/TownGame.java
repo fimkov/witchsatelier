@@ -26,7 +26,7 @@ public final class TownGame {
     /** Ticks from one throw of the ball to the next, and how long it stays in the hands. */
     public static final float THROW = 34, LEAVE = 15;
     /** Ticks for one turn of the rope, how far from the middle its ends stand and how high they are held. */
-    public static final float TURN = 22, SPAN = 2.3f, GRASP = 0.86f;
+    public static final float TURN = 22, SPAN = 2.3f, GRASP = 0.92f;
 
     private static final Map<Level, Map<BlockPos, TownGame>> ALL = new WeakHashMap<>();
 
@@ -136,7 +136,8 @@ public final class TownGame {
             case ROPE -> {
                 if (i < 2) return new Vec3(i == 0 ? -SPAN : SPAN, 0, 0);
                 if (i == 2) return Vec3.ZERO;
-                return new Vec3((i - 3) * 0.8 - (n - 4) * 0.4, 0, 1.9);
+                // to the right and to the left of the one who jumps, who sees them clap
+                return new Vec3((i % 2 == 0 ? -1 : 1) * (1.05 + (i - 3) / 2 * 0.8), 0, 1.75);
             }
             default -> {
                 // they go round one way and then the other, and now and then all run to the middle and out again

@@ -551,6 +551,14 @@ public class KnightMoralisEntity extends PathfinderMob {
     public void aiStep() {
         super.aiStep();
         if (!level().isClientSide && entityData.get(LOOK) < 0) setLook(pickLook(random));
+        // side by side, not one in the other: those hats and staves need room
+        if (!level().isClientSide && onGround()) for (KnightMoralisEntity k : level().getEntitiesOfClass(KnightMoralisEntity.class, getBoundingBox().inflate(1))) {
+            Vec3 off = position().subtract(k.position()).multiply(1, 0, 1);
+            double d = off.length();
+            if (k == this || !k.isAlive() || d > 1.5) continue;
+            Vec3 to = d > 0.05 ? off.scale(1 / d) : new Vec3(getId() > k.getId() ? 1 : -1, 0, 0);
+            setDeltaMovement(getDeltaMovement().add(to.scale(0.05 * (1.5 - d))));
+        }
         if (level().isClientSide && bindPose > 0) bindPose--;
         if (level().isClientSide && castPose > 0) castPose--;
     }

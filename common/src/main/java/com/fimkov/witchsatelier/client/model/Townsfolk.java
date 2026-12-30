@@ -209,6 +209,15 @@ public final class Townsfolk {
         return LayerDefinition.create(mesh, 128, 64).bakeRoot();
     }
 
+    /** Of every storey of someone's hat its height, its width and how it leans on the one below, from the head up. */
+    public static float[][] storeys(TownLook l) {
+        TownsfolkData.Hat hat = TownsfolkData.HATS[0];
+        for (TownsfolkData.Hat h : TownsfolkData.HATS) if (h.name().equals(l.hat())) hat = h;
+        float[][] out = new float[hat.tiers().length][];
+        for (int i = 0; i < out.length; i++) { TownsfolkData.Tier t = hat.tiers()[i]; out[i] = new float[]{t.h(), t.w(), t.rx()}; }
+        return out;
+    }
+
     private static void put(PartDefinition to, TownsfolkData.Part p, String name) {
         to.addOrReplaceChild(name, CubeListBuilder.create().texOffs(p.u(), p.v()).addBox(p.x(), p.y(), p.z(), p.w(), p.h(), p.d()),
                 PartPose.offsetAndRotation(p.px(), p.py(), p.pz(), p.rx(), p.ry(), p.rz()));

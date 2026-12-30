@@ -57,6 +57,28 @@ final class KalhnShots {
                 VisualCheck.later(l, 50 + i * 30, () -> e.act(TownWitchEntity.DRAW, 9999));
             }
         });
+        // under a lintel and a lamp, there and back again
+        close(out, "kalhn_c2_door", 5.2, 2.0, (l, b) -> {
+            for (int x = -4; x <= 5; x++) for (int y = 1; y <= 4; y++) if (x == 0 || x == 3) for (int z = -2; z <= 0; z++) l.setBlock(b.offset(x, y, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            for (int x : new int[]{0, 3}) for (int y = 1; y <= (x == 0 ? 2 : 3); y++) for (int z = -1; z <= 0; z++) l.setBlock(b.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+            for (int i = 0; i < 3; i++) {
+                var e = person(l, new int[]{3, 60, 12}[i], i == 1 ? TownLook.CHILD : TownLook.GROWN, 0, b.getX() - 3.5 - i * 1.6, b.getY() + 1, b.getZ() + (i == 1 ? -0.5 : 0.5), -90);
+                e.setNoAi(false);
+                int[] at = {0};
+                for (int t = 60 + i * 30; t < 520; t++) VisualCheck.later(l, t, () -> {
+                    if (Math.abs(e.getX() - (b.getX() + (at[0] == 0 ? 6.5 : -3.5))) < 0.7) at[0] ^= 1;
+                    e.getMoveControl().setWantedPosition(b.getX() + (at[0] == 0 ? 6.5 : -3.5), b.getY() + 1, e.getZ(), 0.96);
+                });
+            }
+        });
+        close(out, "kalhn_c3_arms", 4.4, 1.9, (l, b) -> {
+            int[] acts = {TownWitchEntity.WAVE, TownWitchEntity.CHEER, TownWitchEntity.RAISE, TownWitchEntity.STRETCH, TownWitchEntity.TIP};
+            for (int i = 0; i < 5; i++) {
+                int act = acts[i];
+                var e = person(l, 60 + i * 7, i % 2 == 1 || act == TownWitchEntity.RAISE ? TownLook.CHILD : TownLook.GROWN, 0, b.getX() + 0.5 + (i - 2) * 1.1, b.getY() + 1, b.getZ() + 0.5, 0);
+                for (int t = 60; t < 500; t += 70) VisualCheck.later(l, t, () -> e.act(act, 9999));
+            }
+        });
         for (int q = 1; q <= 5; q++) { int game = q; close(out, "kalhn_g" + game + "_" + new String[]{"ball", "rope", "ring", "hide", "tag"}[q - 1], q < 4 ? 5.4 : 9, q < 4 ? 2.6 : 4.4, (l, b) -> {
             BlockPos at = b.above();
             if (game == 4) for (int i = 0; i < 5; i++) for (int y = 0; y < 2; y++) l.setBlock(at.offset(new int[]{-4, 3, 5, -3, 0}[i], y, new int[]{-3, -4, 2, 3, -6}[i]), Blocks.HAY_BLOCK.defaultBlockState(), 3);
@@ -66,8 +88,30 @@ final class KalhnShots {
                 e.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.PLAY, at, 0)), List.of());
             }
             com.fimkov.witchsatelier.entity.TownGame.next(l, at, game);
-            VisualCheck.later(l, 40, () -> com.fimkov.witchsatelier.entity.TownGame.next(l, at, game));
+            // the rope starts within the film, to see the hat come off first
+            VisualCheck.later(l, game == 2 ? 190 : 40, () -> com.fimkov.witchsatelier.entity.TownGame.next(l, at, game));
         }); }
+        // an attack, from the side with a stand-in, and through the eyes of the one who does it
+        close(out, "kalhn_e1_attack", 8.5, 3.4, (l, b) -> {
+            var foe = net.minecraft.world.entity.EntityType.VINDICATOR.create(l);
+            foe.moveTo(b.getX() - 3.5, b.getY() + 1, b.getZ() + 0.5, -90, 0);
+            foe.setYHeadRot(-90);
+            foe.setNoAi(false);
+            foe.removeAllGoals(any -> true);
+            foe.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+            l.addFreshEntity(foe);
+            var all = band(l, b.getX() - 1.7, b.getY() + 1, b.getZ() + 0.5);
+            for (int t = 150; t < 520; t++) { int at = t; VisualCheck.later(l, t, () -> {
+                var near = all.stream().filter(TownWitchEntity::isAlive).min(java.util.Comparator.comparingDouble(foe::distanceToSqr)).orElse(null);
+                if (near == null) return;
+                foe.getLookControl().setLookAt(near);
+                if (at > 185 && foe.distanceToSqr(near) > 4) foe.getMoveControl().setWantedPosition(near.getX(), near.getY(), near.getZ(), 0.9);
+                if (at % 45 == 15 && foe.distanceToSqr(near) < 7) { foe.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true); near.hurt(l.damageSources().mobAttack(foe), 2); }
+            }); }
+        });
+        close(out, "kalhn_e2_eyes", 4.4, 1.62, (l, b) -> eyes(l, b, 0, 190, 215));
+        // it was not the first time: the light goes up and the Knights Moralis come
+        close(out, "kalhn_e3_call", 4.4, 1.62, (l, b) -> eyes(l, b, com.fimkov.witchsatelier.entity.Taboo.huntThreshold(), 130));
         // its life, close by: the time of the day, what they are at, how far off, how high above their feet
         // a lesson in a manor: from the stair over the class to the slate, from the slate on the class, and one page close by
         for (int i = 0; i < 6; i++) stall(out, "kalhn_s" + i + "_stall", i, i == 5 ? 1.5 : 1.25, 1.72, i % 2 == 0 ? 0.3 : -0.3, 0.95, false);
@@ -298,6 +342,46 @@ final class KalhnShots {
         mc.player.setPos(lens.x, lens.y - mc.player.getEyeHeight(), lens.z);
         mc.player.setYRot((float) Math.toDegrees(Math.atan2(-d.x, d.z)));
         mc.player.setXRot((float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))));
+    }
+
+    /** The one who films is the one who attacks: sword in hand, blows at the times given, eyes on the one struck. */
+    private static void eyes(ServerLevel l, BlockPos b, int taboo, int... blows) {
+        var all = band(l, b.getX() + 0.2, b.getY() + 1, b.getZ() + 2.4);
+        VisualCheck.later(l, 90, () -> {
+            var p = VisualCheck.player(l.getServer());
+            p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            p.getInventory().clearContent();
+            p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+            p.getPersistentData().remove(com.fimkov.witchsatelier.entity.TownAlarm.GRUDGE);
+            p.getPersistentData().putInt(com.fimkov.witchsatelier.entity.Taboo.KEY, taboo);
+            p.teleportTo(l, b.getX() + 0.5, b.getY() + 1, b.getZ() + 5.4, 180, 4);
+        });
+        for (int t : blows) VisualCheck.later(l, t, () -> {
+            var p = VisualCheck.player(l.getServer());
+            p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+            if (p.distanceToSqr(all.get(0)) < 20) all.get(0).hurt(l.damageSources().playerAttack(p), 3);
+        });
+        for (int t = blows[0] + 12; t < 520; t += 2) VisualCheck.later(l, t, () -> {
+            if (all.get(0).isRemoved()) return;
+            // up after the light when one goes up
+            var up = all.stream().filter(e -> e.act() == TownWitchEntity.SIGNAL).findFirst();
+            VisualCheck.player(l.getServer()).lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, up.map(e -> e.position().add(0, 9, 0)).orElse(all.get(0).position().add(0, 1.6, 0)));
+        });
+    }
+
+    /** Three grown ones and three children about a place, the first of them on it. */
+    private static List<TownWitchEntity> band(ServerLevel l, double x, double y, double z) {
+        List<TownWitchEntity> all = new java.util.ArrayList<>();
+        double[][] at = {{0, 0}, {2.6, -2.4}, {3.6, 1.4}, {1.8, 1}, {1.6, -1.2}, {3, -0.4}};
+        for (int i = 0; i < 6; i++) {
+            int seed = new int[]{3, 60, 12, 74, 67, 41}[i];
+            while (i < 3 && TownLook.of(seed, TownLook.GROWN, 0).old()) seed++;
+            var e = person(l, seed, i < 3 ? TownLook.GROWN : TownLook.CHILD, 0, x + at[i][0], y, z + at[i][1], 90);
+            e.setNoAi(false);
+            e.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.ABOUT, e.blockPosition(), 90)), List.of());
+            all.add(e);
+        }
+        return all;
     }
 
     private static VisualCheck.Shot stage(String name, int fov, double up, double back, float pitch, java.util.function.BiConsumer<ServerLevel, BlockPos> put) {

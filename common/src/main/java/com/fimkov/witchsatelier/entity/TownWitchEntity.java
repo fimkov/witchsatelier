@@ -39,12 +39,15 @@ import java.util.UUID;
  * One of the people of Kalhn, the witches' town: Nolnoa of the Starry Sword, his grandson Tartah, or anyone else. Each has a
  * bed of their own and a day of their own ({@link Stop}): a trader stands at the stall, a teacher holds a lesson and walks
  * the town with the pupils behind, a parent goes about with a child by the hand, children draw glyphs in their round notebooks and play
- * on the greens ({@link TownGame}), and at dusk all of them go home, open the door and sleep.
+ * on the greens ({@link TownGame}), and at dusk all of them go home, open the door and sleep. When someone strikes one of
+ * them, the whole neighbourhood answers ({@link TownAlarm}).
  */
 public class TownWitchEntity extends PathfinderMob {
     /** What they are doing with their hands and face. */
     public static final int IDLE = 0, WAVE = 1, OWN = 2, TALK = 3, DRAW = 4, WRITE = 5, RAISE = 6, TEACH = 7, READ = 8, SWEEP = 9, SHOW = 10, PONDER = 11, DRINK = 12, STRETCH = 13, YAWN = 14, TIP = 15, LIGHT = 16,
             CHEER = 17, LAUGH = 18, POINT = 19, SKY = 20, TUG = 21, GIVE = 22, CLAP = 23, BECKON = 24, BOARD = 25, COVER = 26, PEER = 27, HUSH = 28, TOUCH = 29, STOOP = 30, SHRUG = 31;
+    /** And while somebody attacks the town, or looks as if they might ({@link TownFright}). */
+    public static final int HALT = 32, CAST = 33, COWER = 34, STARTLE = 35, RUN = 36, WARY = 37, REFUSE = 38, SIGNAL = 39, RELIEF = 40, PEEP = 41;
     /** How they hold themselves. */
     public static final int STAND = 0, SIT = 1, KNEEL = 2, GROUND = 3, DESK = 4;
     /** What they carry on the way. */
@@ -92,6 +95,7 @@ public class TownWitchEntity extends PathfinderMob {
     private Stop aim;
     private BlockPos toward;
     private LifeGoal life;
+    private TownFright fright;
     /** One long way is looked for at a time in a tick. */
     private static long lastPlan;
     /** How often somebody had to be set down where they were going, for want of a way. */
@@ -153,7 +157,7 @@ public class TownWitchEntity extends PathfinderMob {
     }
 
     /** Whether they stand behind their counter, ready to sell. */
-    public boolean trades() { return shop() > 0 && isAlive() && !isSleeping() && (level().isClientSide || aim != null && (aim.what == SELL || aim.what == COUNTER) && life.there); }
+    public boolean trades() { return shop() > 0 && isAlive() && !isSleeping() && (level().isClientSide ? act() < HALT || act() == REFUSE : !fright.on() && aim != null && (aim.what == SELL || aim.what == COUNTER) && life.there); }
 
     void serve(net.minecraft.world.entity.player.Player who) { customer = who; }
 
@@ -164,7 +168,9 @@ public class TownWitchEntity extends PathfinderMob {
     protected net.minecraft.world.InteractionResult mobInteract(net.minecraft.world.entity.player.Player who, net.minecraft.world.InteractionHand hand) {
         if (hand != net.minecraft.world.InteractionHand.MAIN_HAND || isSleeping()) return super.mobInteract(who, hand);
         if (who instanceof net.minecraft.server.level.ServerPlayer sp) {
-            if (trades()) TownTrades.open(sp, this);
+            if (fright.on()) return net.minecraft.world.InteractionResult.CONSUME;
+            if (TownAlarm.shuns(who)) refuse(who);
+            else if (trades()) TownTrades.open(sp, this);
             // whoever is not busy greets back
             else if (act() == IDLE && posture() == STAND && game() == 0) { getLookControl().setLookAt(who, 30, 30); act(child() ? WAVE : random.nextBoolean() ? TIP : WAVE, 36); }
         }
@@ -261,6 +267,8 @@ public class TownWitchEntity extends PathfinderMob {
     @Override
     protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(1, fright = new TownFright(this));
+        goalSelector.addGoal(1, new TownFright.Wary(this));
         goalSelector.addGoal(2, new TalkGoal());
         goalSelector.addGoal(3, life = new LifeGoal());
     }
@@ -288,7 +296,7 @@ public class TownWitchEntity extends PathfinderMob {
 
     private boolean calm() { return act() == IDLE && !isSleeping(); }
 
-    private TownWitchEntity led() {
+    TownWitchEntity led() {
         return leader != null && level() instanceof ServerLevel l && l.getEntity(leader) instanceof TownWitchEntity t && t.isAlive() ? t : null;
     }
 
@@ -301,7 +309,7 @@ public class TownWitchEntity extends PathfinderMob {
         doors();
         if (!calm() || greetAgain > 0 || tickCount % 10 != 0) return;
         Player p = level().getNearestPlayer(this, 5);
-        if (p == null || p.isSpectator() || !hasLineOfSight(p)) return;
+        if (p == null || p.isSpectator() || TownAlarm.shuns(p) || TownAlarm.armed(p) && TownAlarm.aims(p, this) || !hasLineOfSight(p)) return;
         getLookControl().setLookAt(p, 30, 30);
         act(child() ? random.nextInt(3) == 0 ? CHEER : WAVE : random.nextInt(2) == 0 ? TIP : WAVE, 38);
         greetAgain = 1200 + random.nextInt(1200);
@@ -440,6 +448,15 @@ public class TownWitchEntity extends PathfinderMob {
                 return;
             }
             perform(aim.what);
+        }
+
+        /** They have been called away from it. */
+        void leave() {
+            there = false;
+            way = List.of();
+            planned = stuck = fails = wait = 0;
+            visit = null;
+            if (aim != null && aim.what == ABOUT) aim = null;
         }
 
         private void stand() {
@@ -737,7 +754,7 @@ public class TownWitchEntity extends PathfinderMob {
     }
 
     /** Out of bed on the side where there is floor. */
-    private void rise() {
+    void rise() {
         BlockPos bed = getSleepingPos().orElse(blockPosition());
         stopSleeping();
         var s = level().getBlockState(bed);
@@ -794,6 +811,72 @@ public class TownWitchEntity extends PathfinderMob {
 
     @Override
     public boolean isPushable() { return !isSleeping() && super.isPushable(); }
+
+    // ------------------------------------------------------------------------------------------------ in danger
+
+    TownFright fright() { return fright; }
+
+    /** Whether they stand up to an attacker, or keep out of the way of one; how many spells they cast. For the tests. */
+    public boolean guarding() { return fright.guards(); }
+
+    public boolean hiding() { return fright.hides(); }
+
+    public int casts() { return fright.casts; }
+
+    /** Whatever they were at is broken off; afterwards they find their way back to it. */
+    void unsettle() {
+        posture(STAND);
+        if (game() != 0) play(0, 0, 0, Vec3.ZERO, -1);
+        if (carried() == BROOM || carried() == POLE) carry(NOTHING);
+        if (entityData.get(HAND) >= 0) entityData.set(HAND, -1);
+        customer = null;
+        life.leave();
+    }
+
+    /** They stand and breathe before they go on. */
+    void rest(int ticks) { life.wait = ticks; }
+
+    /** Their own bed, or null. */
+    BlockPos home() {
+        for (Stop s : day) if (s.what == BED) return s.at;
+        return null;
+    }
+
+    /** One long way at a time, whoever asks. */
+    static boolean mayPlan(Level l) {
+        if (lastPlan == l.getGameTime()) return false;
+        lastPlan = l.getGameTime();
+        return true;
+    }
+
+    /** Whether there is floor to step on, no higher or lower than a step. */
+    boolean footing(Vec3 to) {
+        double f = Double.NaN;
+        for (int dy = 1; dy >= -1 && Double.isNaN(f); dy--) f = TownWays.floor(level(), BlockPos.containing(to.x, getY() + 0.1 + dy, to.z));
+        return Math.abs(f - getY()) < 0.7;
+    }
+
+    /** Arms crossed: not with you. */
+    public void refuse(Player who) {
+        getLookControl().setLookAt(who, 30, 30);
+        if (act() != REFUSE) { act(REFUSE, 54); playSound(SoundEvents.VILLAGER_NO, 0.6f, child() ? 1.4f : 1.05f); }
+    }
+
+    @Override
+    public boolean hurt(net.minecraft.world.damagesource.DamageSource s, float amount) {
+        if (level().isClientSide || !(s.getEntity() instanceof net.minecraft.world.entity.LivingEntity by) || !TownAlarm.foe(by)) return super.hurt(s, amount);
+        // no player takes a child's life in this town
+        boolean spared = child() && by instanceof Player;
+        boolean hit = super.hurt(s, spared ? 0 : amount);
+        if (hit && isAlive()) TownAlarm.struck(this, by, child() ? TownAlarm.AT_CHILD : TownAlarm.BLOW);
+        return hit;
+    }
+
+    @Override
+    public void die(net.minecraft.world.damagesource.DamageSource s) {
+        super.die(s);
+        if (!level().isClientSide && s.getEntity() instanceof net.minecraft.world.entity.LivingEntity by) TownAlarm.struck(this, by, TownAlarm.DEATH);
+    }
 
     /** Stops by another of them and talks a while, each in turn. */
     private final class TalkGoal extends Goal {

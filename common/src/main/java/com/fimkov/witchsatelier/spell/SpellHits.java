@@ -70,6 +70,9 @@ public final class SpellHits {
         if (target instanceof AbstractVillager) return true;
         // knights of the order cast through each other's lines, never at each other
         if (target instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity && caster instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity) return true;
+        // nor at the people of Kalhn, whom they are there to protect, nor these at them or at one another
+        if (target instanceof com.fimkov.witchsatelier.entity.TownWitchEntity && (caster instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity || caster instanceof com.fimkov.witchsatelier.entity.TownWitchEntity)
+                || target instanceof com.fimkov.witchsatelier.entity.KnightMoralisEntity && caster instanceof com.fimkov.witchsatelier.entity.TownWitchEntity) return true;
         if (target instanceof Player && caster instanceof Player && target.level() instanceof ServerLevel sl
                 && !sl.getServer().isPvpAllowed()) return true;
         return false;

@@ -152,7 +152,7 @@ public final class Taboo {
     public static void onClone(PlayerEvent.Clone e) {
         var from = e.getOriginal().getPersistentData();
         var to = e.getEntity().getPersistentData();
-        for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG, MemoryFog.KEY}) {
+        for (String k : new String[]{KEY, HUNT, LOST, Witnesses.SEEN_AT, StrangerEntity.GIFT_TAG, MemoryFog.KEY, TownAlarm.GRUDGE, TownAlarm.BLOWS}) {
             if (from.contains(k)) to.put(k, from.get(k).copy());
         }
     }

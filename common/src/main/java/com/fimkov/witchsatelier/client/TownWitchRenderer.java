@@ -183,6 +183,102 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
 
         float v(int i) { return s[i].v; }
 
+        /** How much room there is over the head, in pixels of the model, and how much of it the hat takes. */
+        private float room = 99;
+        private int looked = -1;
+        private final Spring brim = new Spring();
+        /** The hat is off and stands on the grass, since when, and where. */
+        boolean bare;
+        float bareAt = -100;
+        Vec3 spot = Vec3.ZERO;
+
+        /** Under a lintel, a lamp or a low ceiling the hat folds back, and springs up again behind it. */
+        private void look(TownWitchEntity e) {
+            if (looked == e.tickCount) return;
+            looked = e.tickCount;
+            float[][] hat = Townsfolk.storeys(e.look());
+            float s = e.look().scale() / 16, high = 3;
+            for (float[] t : hat) high += t[0];
+            double top = e.getY() + (24 + 8.2f * (e.child() ? 1.16f : 1) - 12 * (1 - Mth.cos(v(LEAN))) - v(DOWN) + v(HOP)) * s;
+            Vec3 on = Vec3.directionFromRotation(0, e.yBodyRot), go = e.position().subtract(e.xo, e.yo, e.zo).multiply(1, 0, 1), at = e.position().add(on.scale(12 * Mth.sin(v(LEAN)) * s)), side = on.yRot(Mth.HALF_PI).scale(0.17);
+            room = Math.min(over(e, at.add(side), top, high * s), over(e, at.subtract(side), top, high * s));
+            if (go.lengthSqr() > 0.0004) {
+                go = go.normalize();
+                room = Math.min(room, Math.min(over(e, at.add(go.scale(0.4)), top, high * s), over(e, at.add(go.scale(0.75)), top, high * s)));
+                room = Math.min(room, over(e, at.subtract(go.scale(0.45)), top, high * s));
+            } else room = Math.min(room, over(e, at.subtract(on.scale(0.3)), top, high * s));
+            room /= s;
+        }
+
+        private static float over(TownWitchEntity e, Vec3 at, double top, float high) {
+            var p = new net.minecraft.core.BlockPos.MutableBlockPos();
+            Vec3 from = new Vec3(at.x, e.getY() + 1.02, at.z), to = new Vec3(at.x, top + high, at.z);
+            for (int y = Mth.floor(from.y); y <= Mth.floor(to.y); y++) {
+                p.set(Mth.floor(at.x), y, Mth.floor(at.z));
+                var b = e.level().getBlockState(p);
+                if (b.isAir() || b.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) continue;
+                var shape = b.getCollisionShape(e.level(), p);
+                if (shape.isEmpty()) continue;
+                var hit = shape.clip(from, to, p);
+                if (hit == null) continue;
+                // a wall ahead is no ceiling
+                if (hit.isInside()) return high;
+                return (float) Math.min(high, hit.getLocation().y - top);
+            }
+            return high;
+        }
+
+        /** Folds the hat into the room there is: every storey leans back on the one below, as little as will do. */
+        void fold(net.minecraft.client.model.geom.ModelPart head, TownLook l) {
+            float[][] hat = Townsfolk.storeys(l);
+            float k = l.child() ? 1.16f : 1, may = brim.v / k, bend = 0;
+            if (may >= tall(hat, 0)) return;
+            float lo = 0, hi = 0.95f;
+            for (int i = 0; i < 9; i++) { bend = (lo + hi) / 2; if (tall(hat, bend) > may) lo = bend; else hi = bend; }
+            var part = head.getChild("hat_root");
+            float least = tall(hat, hi);
+            if (least > may) part.yScale *= Mth.clamp(may / least, 0.3f, 1);
+            float turned = 0;
+            for (int i = 0; i < hat.length; i++) {
+                part = part.getChild("crown_" + i);
+                float more = i == 0 ? 0 : Math.min(hi, Math.max(0, FLAT - turned));
+                turned += more;
+                part.xRot -= more;
+            }
+        }
+
+        private static final float FLAT = 1.85f;
+
+        private static float tall(float[][] hat, float bend) {
+            float y = 0, top = 0, turned = 0, rest = 0;
+            for (int i = 0; i < hat.length; i++) {
+                if (i > 0) turned = Math.min(FLAT, turned + bend);
+                rest -= hat[i][2];
+                float a = turned + rest;
+                top = Math.max(top, y + hat[i][1] / 2 * Math.abs(Mth.sin(a)));
+                y += hat[i][0] * Mth.cos(a);
+                top = Math.max(top, y + hat[i][1] / 2 * Math.abs(Mth.sin(a)));
+            }
+            return top;
+        }
+
+        /** Whoever is to jump the rope throws the hat on the grass first, or the rope would take it along. */
+        private void doff(TownWitchEntity e, float now) {
+            boolean off = e.game() == TownGame.ROPE && e.gameIndex() == 2 && !e.isSleeping() && (e.gameStart() >= 0 || e.position().distanceTo(e.gameAt()) < 0.5);
+            if (off == bare) return;
+            bare = off;
+            bareAt = now;
+            if (off) spot = e.gameAt().add(0.62, 0, -1.62);
+        }
+
+        static final float TOSS = 13;
+
+        /** 0 on the head, 1 on the grass. */
+        float off(float now) {
+            float f = Mth.clamp((now - bareAt) / TOSS, 0, 1);
+            return bare ? f : 1 - f;
+        }
+
         void step(TownWitchEntity e, float partial) {
             float now = e.tickCount + partial;
             dt = Double.isNaN(last) ? 0 : (float) Mth.clamp(now - last, 0, 4) / 20f;
@@ -195,6 +291,10 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 if (act == DRAW || act == BOARD) begin(e, now);
             }
             if (glyph != null && !Float.isNaN(glyphDone) && now - glyphDone > (board ? 700 : 90)) glyph = null;
+            look(e);
+            doff(e, now);
+            float want = Math.min(room, 40);
+            if (first) brim.v = want; else brim.step(want, want < brim.v ? 2.6f : 1.5f, want < brim.v ? 0.9f : 0.5f, dt);
             int wants = TownGrip.of(e);
             if (wants != TownGrip.NONE && wants != grip) { grip = wants; gripAt = now; }
             float t = now - since, own = e.getId() * 1.7f;
@@ -212,6 +312,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             if (e.posture() == KNEEL) { g[DOWN] = 6.6f; g[LEG] = 1.25f; g[LEAN] = 0.42f; g[LX] = -0.95f; g[LZ] = -0.1f; g[RX] = -0.8f; g[SWAY] = 0; }
             prop = carried(e, g, swing);
             pose(e, g, t, own, now, child, l.old());
+            if (now - bareAt < 10) { float p = ease(now - bareAt, 0, 4); g[RX] = Mth.lerp(p, g[RX], -2.75f); g[RY] = -0.15f; g[RZ] = 0; }
             g[HOLD] = wants == TownGrip.NONE ? 0 : 1;
             if (e.hand() instanceof TownWitchEntity up) {
                 if (act == TUG) { float p = pulse(t, 0.55f); g[LEAN] -= 0.1f * p; g[NOD] = -0.3f; }
@@ -273,7 +374,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             switch (act) {
                 case WAVE -> {
                     // up goes the arm, and the hand waves twice, unhurried
-                    g[RX] = -2.6f; g[RY] = 0.1f; g[RZ] = 0.35f + 0.26f * Mth.sin(t * 0.42f); g[TILT] = 0.12f; g[NOD] = -0.08f; g[SWAY] = 0.5f;
+                    g[RX] = -2.6f; g[RY] = 0.1f; g[RZ] = -0.46f + 0.26f * Mth.sin(t * 0.42f); g[TILT] = 0.12f; g[NOD] = -0.08f; g[SWAY] = 0.5f;
                     if (child) { g[HOP] = 1.4f * Math.max(0, Mth.sin(t * 0.42f)); g[LZ] = -0.35f; }
                 }
                 case OWN -> {
@@ -286,7 +387,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 }
                 case DRAW -> { g[LEAN] = e.posture() == DESK ? 0.3f : 0.14f; g[TILT] = 0.08f * b; }
                 case BOARD -> { g[LX] = -0.35f; g[LY] = 0.5f; g[LEAN] = 0.03f; g[SWAY] = 0.7f * tipX; }
-                case RAISE -> { float p = 0.1f * Mth.sin(t * 0.5f); g[RX] = -3.0f; g[RY] = 0; g[RZ] = 0.05f + p; g[TILT] = -0.12f; g[NOD] = -0.12f; g[HOP] = 0.6f * Math.abs(Mth.sin(t * 0.25f)); g[LX] = -0.95f; g[LY] = 0.3f; }
+                case RAISE -> { float p = 0.1f * Mth.sin(t * 0.5f); g[RX] = -2.9f; g[RY] = 0; g[RZ] = -0.3f + p; g[TILT] = 0.1f; g[NOD] = -0.12f; g[HOP] = 0.6f * Math.abs(Mth.sin(t * 0.25f)); g[LX] = -0.95f; g[LY] = 0.3f; }
                 case PEER -> { g[RX] = -2.32f; g[RY] = -0.38f; g[RZ] = 0; g[LEAN] = 0.12f; g[TURN] = 0.6f * Mth.sin(t * 0.13f); g[TILT] = 0.08f; }
                 case HUSH -> { g[RX] = -1.75f; g[RY] = -0.5f; g[NOD] = 0.05f; g[TURN] = 0.35f * Mth.sin(t * 0.1f); g[HOP] = 0.35f * Math.max(0, Mth.sin(t * 0.4f)); }
                 case TOUCH -> { float p = bump(t, 0, 14); g[RX] = -1.65f * p; g[RY] = -0.1f; g[LEAN] = 0.34f * p; g[LX] = 0.7f * p; }
@@ -315,16 +416,37 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 }
                 case PONDER -> { g[RX] = -2.05f + 0.05f * b; g[RY] = -0.42f; g[RZ] = 0; g[LX] = -0.9f; g[LY] = 0.75f; g[NOD] = 0.16f; g[TILT] = 0.13f; g[LEAN] += 0.1f; g[SWAY] = -0.7f; }
                 case DRINK -> { float p = bump(t % 70, 14, 46); g[RX] = -1.2f - 0.75f * p; g[RY] = -0.35f - 0.1f * p; g[RZ] = 0; g[NOD] = 0.08f - 0.36f * p; prop = "mug"; }
-                case STRETCH -> { float p = ease(t, 2, 18) - ease(t, 40, 56); g[RX] = Mth.lerp(p, g[RX], -2.95f); g[LX] = Mth.lerp(p, g[LX], -2.95f); g[RZ] = 0.1f + 0.42f * p; g[LZ] = -0.1f - 0.42f * p; g[LEAN] = -0.16f * p; g[NOD] = -0.3f * p; g[HOP] = 0.7f * p; }
+                case STRETCH -> { float p = ease(t, 2, 18) - ease(t, 40, 56); g[RX] = Mth.lerp(p, g[RX], -2.95f); g[LX] = Mth.lerp(p, g[LX], -2.95f); g[RZ] = 0.1f - 0.55f * p; g[LZ] = -0.1f + 0.55f * p; g[LEAN] = -0.16f * p; g[NOD] = -0.3f * p; g[HOP] = 0.7f * p; }
                 case YAWN -> { float p = ease(t, 4, 14) - ease(t, 36, 46); g[RX] = Mth.lerp(p, g[RX], -2.0f); g[RY] = -0.4f * p; g[NOD] = -0.24f * p; g[TILT] = 0.08f * p; g[LEAN] -= 0.05f * p; }
                 case TIP -> { float p = ease(t, 8, 16) - ease(t, 26, 34); g[RX] = -2.7f; g[RY] = -0.15f; g[RZ] = 0; g[LEAN] += 0.2f * p; g[NOD] = 0.26f * p; g[LX] = -0.35f * p; g[LY] = 0.6f * p; }
                 case LIGHT -> { float p = ease(t, 0, 16) - ease(t, 46, 58); g[RX] = -1.1f - 1.35f * p; g[RZ] = 0.05f; g[LX] = -0.9f - 1.0f * p; g[LY] = 0.45f; g[NOD] = -0.62f * p; g[LEAN] -= 0.08f * p; prop = "pole"; }
-                case CHEER -> { float h = Math.max(0, Mth.sin(t * 0.42f)); g[HOP] = 3.4f * h; g[RX] = -2.5f; g[LX] = -2.5f; g[RZ] = 0.45f - 0.2f * h; g[LZ] = -0.45f + 0.2f * h; g[NOD] = -0.12f; if (sit) g[HOP] = 0; }
+                case CHEER -> { float h = Math.max(0, Mth.sin(t * 0.42f)); g[HOP] = 3.4f * h; g[RX] = -2.5f; g[LX] = -2.5f; g[RZ] = -0.55f + 0.2f * h; g[LZ] = 0.55f - 0.2f * h; g[NOD] = -0.12f; if (sit) g[HOP] = 0; }
                 case LAUGH -> { float p = Mth.sin(t * 0.34f); g[RX] = -1.15f; g[RY] = -0.6f; g[LX] = -1.0f; g[LY] = 0.62f; g[LEAN] += 0.12f + 0.05f * p; g[NOD] = -0.1f + 0.07f * p; g[HOP] = 0.35f * Math.max(0, p); g[TILT] = 0.08f; }
                 case POINT -> { g[RX] = -1.5f - 0.08f * Mth.sin(t * 0.2f); g[RY] = 0.05f; g[RZ] = 0; g[LEAN] += 0.06f; g[TILT] = -0.05f; if (child) g[HOP] = 0.6f * Math.max(0, Mth.sin(t * 0.36f)); }
                 case SKY -> { g[RX] = -2.32f; g[RY] = -0.38f; g[RZ] = 0; g[NOD] = -0.46f; g[LEAN] -= 0.08f; g[TURN] = 0.35f * Mth.sin(t * 0.06f); }
                 case GIVE -> { float p = ease(t, 2, 14) - ease(t, 26, 38); g[RX] = -0.7f - 0.72f * p; g[RY] = -0.12f; g[LEAN] += 0.14f * p; g[NOD] = 0.12f * p; if (e.carried() == NOTHING) prop = "jar"; }
                 case SHRUG -> { float p = ease(t, 2, 12) - ease(t, 26, 38); g[RX] = -0.75f * p; g[LX] = -0.75f * p; g[RZ] = 0.1f + 0.75f * p; g[LZ] = -0.1f - 0.75f * p; g[HOP] = 0.5f * p; g[TILT] = 0.2f * p; g[NOD] = 0.06f * p; }
+                case STARTLE -> { float p = ease(t, 0, 4); g[HOP] = 2.6f * bump(t, 0, 8); g[RX] = g[LX] = -1.95f * p; g[RZ] = 0.2f * p; g[LZ] = -0.2f * p; g[LEAN] = -0.2f * p; g[NOD] = -0.12f * p; }
+                case RUN -> {
+                    g[HOP] = 0.9f * Math.abs(Mth.sin(now * 0.45f + own));
+                    if (child) { g[LEAN] = 0.2f; g[RX] = -2.55f + 0.3f * Mth.sin(now * 0.45f); g[LX] = -2.55f - 0.3f * Mth.sin(now * 0.45f); g[RZ] = -0.45f; g[LZ] = 0.45f; }
+                    // one hand to the hat, the other gathers up the cloak
+                    else { g[LEAN] = 0.27f; g[RX] = -2.7f; g[RY] = -0.15f; g[RZ] = 0; g[LX] = -0.35f + 0.25f * Mth.sin(now * 0.4f); g[LY] = 0.4f; g[NOD] = -0.1f; }
+                }
+                case COWER -> { g[LEAN] = 0.62f; g[NOD] = 0.42f; g[RX] = g[LX] = -1.9f; g[RY] = -0.52f; g[LY] = 0.52f; g[RZ] = g[LZ] = 0; g[DOWN] += 0.35f * Mth.sin(now * 0.22f + own); }
+                case PEEP -> { float r = (e.getId() & 1) == 0 ? 1 : -1, p = ease(t, 0, 12); g[LEAN] = 0.16f; g[TILT] = 0.24f * r * p; g[SWAY] = 2.6f * r * p; g[RX] = g[LX] = -1.3f; g[RY] = -0.2f; g[LY] = 0.2f; g[NOD] = 0.04f * a; }
+                case WARY -> { g[LEAN] = -0.13f; g[RX] = -1.3f - 0.05f * a; g[LX] = -1.3f + 0.05f * a; g[RY] = 0.12f; g[LY] = -0.12f; g[RZ] = 0.16f; g[LZ] = -0.16f; g[NOD] = 0.08f; }
+                // one hand forbids, the other keeps back whoever is behind
+                case HALT -> { float p = ease(t, 0, 6); g[RX] = -1.52f * p + 0.04f * a; g[RY] = 0.05f; g[RZ] = 0; g[LX] = 0.12f; g[LZ] = -1.05f * p + 0.05f * b; g[LEAN] = 0.1f; g[TWIST] = 0.22f * p; g[TURN] = 0; g[SWAY] = 0.4f * b; }
+                case CAST -> {
+                    // a few strokes close the ring in the open quire, and the page is held out at the attacker
+                    float p = ease(t, 8, 11), out = p - ease(t, 20, 26), w = 1 - p;
+                    g[LX] = -1.05f - 0.55f * p; g[LY] = 0.32f * w; g[LZ] = 0; g[RX] = -1.05f * w + 0.6f * out + 0.24f * w * Mth.sin(t * 1.25f); g[RY] = (-0.5f + 0.22f * Mth.cos(t * 1.25f)) * w; g[RZ] = 0.1f + 0.3f * out;
+                    g[NOD] = 0.36f * w; g[LEAN] = 0.05f + 0.22f * out; g[TWIST] = 0.4f * out; prop = "book";
+                }
+                case SIGNAL -> { float p = ease(t, 2, 14); g[RX] = -2.95f * p; g[RZ] = -0.12f * p; g[NOD] = -0.4f * p; g[LEAN] = -0.08f * p; g[LX] = -0.9f; g[LY] = 0.3f; g[HOP] = 1.2f * bump(t, 14, 26); prop = "book"; }
+                case REFUSE -> { g[RX] = -1.02f; g[RY] = -0.78f; g[RZ] = 0; g[LX] = -1.12f; g[LY] = 0.7f; g[LZ] = 0; g[LEAN] = -0.06f; g[NOD] = 0.06f; g[TURN] = 0.38f * Mth.sin(t * 0.36f) * (1 - ease(t, 34, 48)); }
+                case RELIEF -> { float p = ease(t, 6, 16) - ease(t, 40, 52), up = bump(t, 0, 18); g[HOP] = 0.7f * up; g[RX] = -2.25f * p; g[RY] = -0.4f; g[RZ] = 0; g[LEAN] += 0.1f * p; g[NOD] = 0.2f * p; }
                 case CLAP -> { float c = Mth.sin(t * 0.62f); g[RX] = g[LX] = -1.25f; g[RY] = -0.42f - 0.2f * c; g[LY] = 0.42f + 0.2f * c; g[HOP] = 1.2f * Math.max(0, Mth.sin(t * 0.31f)); g[TILT] = 0.08f * c; }
                 case BECKON -> { g[RX] = -2.1f - 0.4f * Mth.sin(t * 0.32f); g[RZ] = 0.3f; g[LX] = -2.0f; g[LY] = 0.5f; g[LEAN] += 0.08f; g[NOD] = -0.08f; }
                 default -> {}
@@ -484,6 +606,8 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
 
     // ------------------------------------------------------------------------------------------------ the body
 
+    private static final float TIPS = 2.2f;
+
     public static class Model extends HumanoidModel<TownWitchEntity> {
         private final ModelPart front, back;
         private final ModelPart[] hang;
@@ -537,6 +661,14 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 float j = 4.6f * TownGame.jump(e.level().getGameTime() - e.gameStart() + age - e.tickCount);
                 for (ModelPart p : new ModelPart[]{head, body, rightArm, leftArm, rightLeg, leftLeg}) p.y -= j;
                 rightLeg.xRot -= 0.1f * j; leftLeg.xRot += 0.06f * j;
+            }
+            if (m.act == TIP) {
+                // the hand is at the cuff and goes up with the hat
+                float t = age - m.since, up = Motion.ease(t, 10, 17) - Motion.ease(t, 26, 34);
+                org.joml.Vector3f cuff = new org.joml.Quaternionf().rotationZYX(head.zRot, head.yRot, head.xRot).transform(new org.joml.Vector3f(-5.0f, -6.4f * head.yScale, -2.2f));
+                // the shoulder goes up with it, the arm alone would not be long enough
+                rightArm.y -= TIPS * up;
+                TownGrip.reach(rightArm, true, true, cuff.add(head.x, head.y - TIPS * up, head.z), Motion.ease(t, 3, 10) - Motion.ease(t, 34, 42));
             }
             TownGrip.apply(e, this, m, age - e.tickCount);
             float air = 0.05f * Mth.sin(age * 0.09f);
@@ -612,11 +744,26 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             cloak.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(d.cloak())), light, over);
             // the hat is lifted in a greeting
             Motion m = Motion.of(e);
-            HatSway.apply(hat, e, partialTick, ageInTicks, 0, 0.3f);
+            float off = m.off(ageInTicks);
+            HatSway.apply(hat, e, partialTick, ageInTicks, 0, off > 0 ? 0.05f : 0.3f);
+            if (off > 0) {
+                // over it goes, turns once in the air, comes down on its brim and gives
+                org.joml.Vector3f to = TownGrip.local(e, partialTick, m.spot);
+                float k = hat.head.yScale, t = ageInTicks - m.bareAt - Motion.TOSS, give = m.bare && t > 0 ? 0.3f * (float) Math.exp(-t / 5) * Mth.cos(t * 0.75f) : 0;
+                hat.head.x = Mth.lerp(off, hat.head.x, to.x);
+                hat.head.z = Mth.lerp(off, hat.head.z, to.z);
+                hat.head.y = Mth.lerp(off * off, hat.head.y, to.y + 6.1f * k) - 26 * off * (1 - off);
+                hat.head.xRot = hat.head.xRot * (1 - off) - Mth.TWO_PI * Motion.ease(off, 0, 1);
+                hat.head.yRot = Mth.lerp(off, hat.head.yRot, 0.7f);
+                hat.head.zRot *= 1 - off;
+                hat.head.getChild("hat_root").yScale *= 1 - give;
+                hat.head.getChild("hat_root").xScale *= 1 + give * 0.5f;
+                hat.head.getChild("hat_root").zScale *= 1 + give * 0.5f;
+            } else m.fold(hat.head, l);
             if (m.act == TIP) {
                 float t = ageInTicks - m.since, up = Motion.ease(t, 10, 17) - Motion.ease(t, 26, 34);
-                hat.head.y -= 3.2f * up;
-                hat.head.zRot += 0.22f * up;
+                hat.head.y -= TIPS * up;
+                hat.head.zRot += 0.1f * up;
             }
             hat.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(d.hat())), light, over);
             var things = buffers.getBuffer(RenderType.entityCutoutNoCull(d.props()));

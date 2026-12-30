@@ -92,7 +92,7 @@ public final class TownTrades {
 
     /** A player buys offer {@code index} of the trader they stand before, once. */
     public static void buy(ServerPlayer p, int entity, int index) {
-        if (!(p.level().getEntity(entity) instanceof TownWitchEntity e) || !e.trades() || e.distanceToSqr(p) > 64 || p.isSpectator()) return;
+        if (!(p.level().getEntity(entity) instanceof TownWitchEntity e) || !e.trades() || TownAlarm.shuns(p) || e.distanceToSqr(p) > 64 || p.isSpectator()) return;
         MerchantOffers all = e.offers();
         if (index < 0 || index >= all.size()) return;
         MerchantOffer o = all.get(index);

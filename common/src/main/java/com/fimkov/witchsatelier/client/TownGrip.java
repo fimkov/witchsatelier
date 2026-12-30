@@ -281,11 +281,14 @@ final class TownGrip {
         return a.lerp(z, f).add(0, high * 4 * f * (1 - f), 0);
     }
 
+    /** How far round the hands go that turn the rope. */
+    private static final float WHEEL = 0.24f;
+
     /** The hand of one who turns the rope goes round a little ahead of it. */
     static Vec3 end(TownWitchEntity e, int index, float clock) {
         float a = (clock / TownGame.TURN) * Mth.TWO_PI + 0.35f;
         double s = index == 0 ? -1 : 1;
-        return e.gameAt().add(s * (TownGame.SPAN - 0.5), TownGame.GRASP - 0.1 * Math.cos(a), -0.1 * Math.sin(a));
+        return e.gameAt().add(s * (TownGame.SPAN - 0.5), TownGame.GRASP - WHEEL * Math.cos(a), -WHEEL * Math.sin(a));
     }
 
     /** The rope in so many places from one hand to the other: it hangs out from the line between them as it goes round. */
@@ -294,7 +297,9 @@ final class TownGrip {
         Vec3 a = end(e, 0, clock), b = end(e, 1, clock);
         float turn = clock / TownGame.TURN * Mth.TWO_PI;
         for (int i = 0; i <= 18; i++) {
-            float s = i / 18f, w = 2 * s - 1, r = (float) (TownGame.GRASP - 0.035) * (1 - w * w * w * w), lag = turn - 0.28f * (1 - w * w);
+            float s = i / 18f, w = 2 * s - 1, lag = turn - 0.28f * (1 - w * w),
+                    // just over the grass below, well over the head above
+                    r = Mth.lerp(0.5f + 0.5f * Mth.cos(lag), 0.92f, TownGame.GRASP - WHEEL - 0.03f) * (1 - w * w * w * w);
             out.add(a.lerp(b, s).add(0, -r * Mth.cos(lag), -r * Mth.sin(lag)));
         }
         return out;
