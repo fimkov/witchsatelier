@@ -43,9 +43,40 @@ final class KalhnShots {
         // its people on a plain floor: many looks before and behind, then every act
         for (int k = 0; k < 4; k++) grid(out, "kalhn_p" + k + (k < 3 ? "_looks" : "_back"), k % 3, k == 3);
         for (int k = 0; k < 4; k++) acts(out, "kalhn_a" + k + "_acts", k);
+        // close up, on a plain floor: what the hands touch
+        close(out, "kalhn_c0_sweep", 3.0, 1.5, (l, b) -> {
+            var e = person(l, 1, TownLook.GROWN, 0, b.getX() + 0.5, b.getY() + 1, b.getZ() + 0.5, 0);
+            e.carry(TownWitchEntity.BROOM);
+            VisualCheck.later(l, 60, () -> e.act(TownWitchEntity.SWEEP, 9999));
+            VisualCheck.later(l, 300, () -> e.act(TownWitchEntity.IDLE, 9999));
+        });
+        close(out, "kalhn_c1_sketch", 2.6, 1.5, (l, b) -> {
+            for (int i = 0; i < 2; i++) {
+                var e = person(l, 41 + i, TownLook.CHILD, i, b.getX() + (i == 0 ? -0.2 : 1.2), b.getY() + 1, b.getZ() + 0.5, i == 0 ? -25 : 25);
+                e.posture(TownWitchEntity.GROUND);
+                VisualCheck.later(l, 50 + i * 30, () -> e.act(TownWitchEntity.DRAW, 9999));
+            }
+        });
+        for (int q = 1; q <= 5; q++) { int game = q; close(out, "kalhn_g" + game + "_" + new String[]{"ball", "rope", "ring", "hide", "tag"}[q - 1], q < 4 ? 5.4 : 9, q < 4 ? 2.6 : 4.4, (l, b) -> {
+            BlockPos at = b.above();
+            if (game == 4) for (int i = 0; i < 5; i++) for (int y = 0; y < 2; y++) l.setBlock(at.offset(new int[]{-4, 3, 5, -3, 0}[i], y, new int[]{-3, -4, 2, 3, -6}[i]), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            for (int i = 0; i < 4; i++) {
+                var e = person(l, 60 + i * 7, TownLook.CHILD, i % 3, at.getX() + 0.5 + (i - 1.5), at.getY(), at.getZ() + 1.5, 180);
+                e.setNoAi(false);
+                e.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.PLAY, at, 0)), List.of());
+            }
+            com.fimkov.witchsatelier.entity.TownGame.next(l, at, game);
+            VisualCheck.later(l, 40, () -> com.fimkov.witchsatelier.entity.TownGame.next(l, at, game));
+        }); }
         // its life, close by: the time of the day, what they are at, how far off, how high above their feet
-        life(out, "kalhn_f0_lesson", 1500, 6.2, 2.6, false, e -> e.stop().what() == TownWitchEntity.LESSON);
-        life(out, "kalhn_f1_draw", 10700, 3.4, 2.0, false, e -> e.stop().what() == TownWitchEntity.PAVE && e.child());
+        // a lesson in a manor: from the stair over the class to the slate, from the slate on the class, and one page close by
+        for (int i = 0; i < 6; i++) stall(out, "kalhn_s" + i + "_stall", i, i == 5 ? 1.5 : 1.25, 1.72, i % 2 == 0 ? 0.3 : -0.3, 0.95, false);
+        stall(out, "kalhn_t0_trade", 0, 1.6, 1.62, 0, 1.2, true);
+        room(out, "kalhn_r0_class", 2000, 0, 6.2, 2.45, 1.5, 1.2, 1.0, 0);
+        room(out, "kalhn_r1_faces", 2400, 0, 0.6, 2.3, 1.4, 4.2, 0.7, 0);
+        room(out, "kalhn_r2_page", 2400, 1, 3.1, 1.95, -0.15, 3.2, 0.95, -1.6);
+        room(out, "kalhn_r3_board", 1800, 0, 2.9, 1.9, -1.3, -0.6, 1.4, 0.2);
+        life(out, "kalhn_f1_draw", 10700, 3.4, 2.0, false, e -> e.stop().what() == TownWitchEntity.SKETCH && e.child());
         life(out, "kalhn_f2_hand", 3000, 4.6, 2.2, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && e.byHand());
         life(out, "kalhn_f3_stall", 3000, 3.4, 2.1, false, e -> e.stop().what() == TownWitchEntity.SELL);
         life(out, "kalhn_f4_tag", 6500, 8, 3.8, false, e -> e.stop().what() == TownWitchEntity.PLAY);
@@ -95,6 +126,89 @@ final class KalhnShots {
                 VisualCheck.visitEye = null;
                 VisualCheck.visitLook = null;
             });
+        }, new Vec3(cx, 80, cz), 0, 0, false, 260, null));
+    }
+
+    /** Before the counter of stall {@code which}: how far, how high and how much aside the eye is; with {@code trade} a customer buys there. */
+    private static void stall(List<VisualCheck.Shot> out, String name, int which, double off, double up, double aside, double low, boolean trade) {
+        out.add(new VisualCheck.Shot(name, 200, l -> {
+            build(l);
+            followed = -1;
+            lens = null;
+            l.setDayTime(3000);
+            l.setWeatherParameters(100000, 0, false, false);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(8); mc.options.fov().set(68); });
+            for (TownWitchEntity e : folk.all) { e.settle(); e.setInvisible(false); }
+            var s = folk.sellers.get(Math.min(which, folk.sellers.size() - 1));
+            Vec3 on = Vec3.directionFromRotation(0, s.yaw()), at = Vec3.atBottomCenterOf(s.at());
+            Vec3 eye = at.add(on.scale(1 + off)).add(on.yRot((float) -Math.PI / 2).scale(aside)).add(0, up, 0), d = at.add(on).add(0, low, 0).subtract(eye);
+            float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitch = (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)));
+            VisualCheck.visitEye = eye;
+            VisualCheck.visitLook = new float[]{yaw, pitch};
+            VisualCheck.later(l, 238, () -> {
+                var p = VisualCheck.player(l.getServer());
+                if (p == null) return;
+                // nobody between the lens and the goods
+                for (TownWitchEntity e : folk.all) if (e.shop() == 0 && e.distanceToSqr(eye.x, s.at().getY(), eye.z) < 7) e.teleportTo(e.getX(), e.getY() - 40, e.getZ());
+                p.getInventory().clearContent();
+                p.setGameMode(trade ? net.minecraft.world.level.GameType.SURVIVAL : net.minecraft.world.level.GameType.SPECTATOR);
+                if (trade) p.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 17));
+                p.teleportTo(l, eye.x, trade ? s.at().getY() : eye.y - p.getEyeHeight(), eye.z, yaw, pitch);
+                VisualCheck.visitEye = null;
+                VisualCheck.visitLook = null;
+            });
+        }, new Vec3(cx, 80, cz), 0, 0, false, trade ? 420 : 200, !trade ? null : (l, t) -> {
+            var s = folk.sellers.get(which);
+            if (t == 20) {
+                var p = VisualCheck.player(l.getServer());
+                for (TownWitchEntity e : folk.all) if (e.shop() > 0 && e.distanceToSqr(Vec3.atBottomCenterOf(s.at())) < 2 && p != null) com.fimkov.witchsatelier.entity.TownTrades.open(p, e);
+            }
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (!(mc.screen instanceof com.fimkov.witchsatelier.client.StallScreen q)) return;
+                // where the hand goes, when, and whether it buys there
+                int[][] way = {{50, 0, 0}, {80, 1, 1}, {130, 2, 1}, {155, 2, 1}, {200, 4, 0}, {240, 5, 1}, {290, 3, 1}, {325, 3, 1}, {370, 6, 0}};
+                float[] from = {mc.getWindow().getGuiScaledWidth() / 2f, mc.getWindow().getGuiScaledHeight() - 10}, to = from;
+                float k = 0;
+                for (int i = 0; i < way.length; i++) {
+                    if (t < way[i][0] - 16) break;
+                    if (i > 0) from = q.spot(way[i - 1][1]);
+                    to = q.spot(way[i][1]);
+                    k = Math.min(1, (t - way[i][0] + 16) / 16f);
+                    if (way[i][2] == 1 && t == way[i][0] + 12) q.press(way[i][1]);
+                }
+                k = k * k * (3 - 2 * k);
+                q.handX = from[0] + (to[0] - from[0]) * k + 3;
+                q.handY = from[1] + (to[1] - from[1]) * k + 4;
+            });
+        }));
+    }
+
+    /** In the room of a teacher: ahead of the slate, up, and to the side, for the eye and for what it looks at. */
+    private static void room(List<VisualCheck.Shot> out, String name, int time, int which, double ea, double eu, double es, double ta, double tu, double ts) {
+        out.add(new VisualCheck.Shot(name, 200, l -> {
+            build(l);
+            followed = -1;
+            lens = null;
+            l.setDayTime(time);
+            l.setWeatherParameters(100000, 0, false, false);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(8); mc.options.fov().set(70); });
+            for (TownWitchEntity e : folk.all) e.settle();
+            var s = folk.lessons.get(Math.min(which, folk.lessons.size() - 1));
+            Vec3 on = Vec3.directionFromRotation(0, s.yaw()), side = on.yRot((float) -Math.PI / 2), at = Vec3.atBottomCenterOf(s.at());
+            Vec3 eye = at.add(on.scale(ea)).add(side.scale(es)).add(0, eu, 0), d = at.add(on.scale(ta)).add(side.scale(ts)).add(0, tu, 0).subtract(eye);
+            Runnable go = () -> {
+                var p = VisualCheck.player(l.getServer());
+                if (p == null) return;
+                p.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+                p.getInventory().clearContent();
+                p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, (float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))));
+            };
+            VisualCheck.visitEye = eye;
+            VisualCheck.visitLook = new float[]{(float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)))};
+            VisualCheck.later(l, 238, go);
         }, new Vec3(cx, 80, cz), 0, 0, false, 260, null));
     }
 
@@ -196,6 +310,19 @@ final class KalhnShots {
             mc.execute(() -> { mc.options.hideGui = true; mc.options.fov().set(fov); });
             put.accept(l, b);
         }, new Vec3(b.getX() + 0.5, b.getY() + 1 + up, b.getZ() + back), 180, pitch, false);
+    }
+
+    private static void close(List<VisualCheck.Shot> out, String name, double back, double up, java.util.function.BiConsumer<ServerLevel, BlockPos> put) {
+        BlockPos b = VisualCheck.BASE;
+        float pitch = (float) Math.toDegrees(Math.atan2(up - 0.7, back));
+        out.add(new VisualCheck.Shot(name, 100, l -> {
+            VisualCheck.clear(l, b, 12);
+            VisualCheck.platform(l, b, 12);
+            l.setDayTime(4000);
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> { mc.options.hideGui = true; mc.options.fov().set(50); });
+            put.accept(l, b);
+        }, name.contains("rope") ? new Vec3(b.getX() + 0.5, b.getY() + 1 + up, b.getZ() + 0.5 - back) : new Vec3(b.getX() + 0.5 + back * 0.35, b.getY() + 1 + up, b.getZ() + 0.5 + back * 0.94), name.contains("rope") ? 0 : 160, pitch, false, name.contains("hide") ? 480 : 260, null));
     }
 
     /** Sixteen at a time: two rows of grown ones, a row of children before them. */

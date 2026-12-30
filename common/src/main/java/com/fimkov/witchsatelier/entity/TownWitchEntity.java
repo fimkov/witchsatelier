@@ -38,19 +38,19 @@ import java.util.UUID;
 /**
  * One of the people of Kalhn, the witches' town: Nolnoa of the Starry Sword, his grandson Tartah, or anyone else. Each has a
  * bed of their own and a day of their own ({@link Stop}): a trader stands at the stall, a teacher holds a lesson and walks
- * the town with the pupils behind, a parent goes about with a child by the hand, children draw glyphs on the paving and play
- * tag, and at dusk all of them go home, open the door and sleep.
+ * the town with the pupils behind, a parent goes about with a child by the hand, children draw glyphs in their round notebooks and play
+ * on the greens ({@link TownGame}), and at dusk all of them go home, open the door and sleep.
  */
 public class TownWitchEntity extends PathfinderMob {
     /** What they are doing with their hands and face. */
     public static final int IDLE = 0, WAVE = 1, OWN = 2, TALK = 3, DRAW = 4, WRITE = 5, RAISE = 6, TEACH = 7, READ = 8, SWEEP = 9, SHOW = 10, PONDER = 11, DRINK = 12, STRETCH = 13, YAWN = 14, TIP = 15, LIGHT = 16,
-            CHEER = 17, LAUGH = 18, POINT = 19, SKY = 20, TUG = 21, GIVE = 22, CLAP = 23, BECKON = 24;
+            CHEER = 17, LAUGH = 18, POINT = 19, SKY = 20, TUG = 21, GIVE = 22, CLAP = 23, BECKON = 24, BOARD = 25, COVER = 26, PEER = 27, HUSH = 28, TOUCH = 29, STOOP = 30, SHRUG = 31;
     /** How they hold themselves. */
-    public static final int STAND = 0, SIT = 1, KNEEL = 2;
+    public static final int STAND = 0, SIT = 1, KNEEL = 2, GROUND = 3, DESK = 4;
     /** What they carry on the way. */
     public static final int NOTHING = 0, BASKET = 1, BOOK = 2, CRATE = 3, LOAF = 4, POLE = 5, DOLL = 6, BROOM = 7, JAR = 8;
     /** What there is to do at a place. */
-    public static final int BED = 0, SELL = 1, BROWSE = 2, LESSON = 3, STUDY = 4, PAVE = 5, DOORSTEP = 6, BENCH = 7, ABOUT = 8, PLAY = 9, LAMPS = 10, FOLLOW = 11, COUNTER = 12, WORKBENCH = 13, LOOKOUT = 14;
+    public static final int BED = 0, SELL = 1, BROWSE = 2, LESSON = 3, STUDY = 4, SKETCH = 5, DOORSTEP = 6, BENCH = 7, ABOUT = 8, PLAY = 9, LAMPS = 10, FOLLOW = 11, COUNTER = 12, WORKBENCH = 13, LOOKOUT = 14;
 
     /** From when (on their clock, see {@link #clock}), what, where, and which way they face there. */
     public record Stop(int from, int what, BlockPos at, float yaw) {
@@ -73,6 +73,11 @@ public class TownWitchEntity extends PathfinderMob {
     /** The one whose hand they hold, by id. */
     private static final EntityDataAccessor<Integer> HAND = SynchedEntityData.defineId(TownWitchEntity.class, EntityDataSerializers.INT);
 
+    /** What they play, their number in it and how many there are; where, and since when (-1 while they take their places). */
+    private static final EntityDataAccessor<Integer> GAME = SynchedEntityData.defineId(TownWitchEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<BlockPos> GAME_AT = SynchedEntityData.defineId(TownWitchEntity.class, EntityDataSerializers.BLOCK_POS);
+    private static final EntityDataAccessor<Integer> GAME_START = SynchedEntityData.defineId(TownWitchEntity.class, EntityDataSerializers.INT);
+
     private final List<Stop> day = new ArrayList<>(), haunts = new ArrayList<>();
     private UUID leader;
     private boolean byHand;
@@ -82,7 +87,6 @@ public class TownWitchEntity extends PathfinderMob {
     private TownWitchEntity partner;
     private int actLeft, greetAgain, talkAgain, lagAt = -1000;
     private double lag;
-    private boolean tagged;
     private TownLook look;
     private int lookKey = Integer.MIN_VALUE;
     private Stop aim;
@@ -115,6 +119,9 @@ public class TownWitchEntity extends PathfinderMob {
         b.define(SELF, 0);
         b.define(ACT, 0);
         b.define(HAND, -1);
+        b.define(GAME, 0);
+        b.define(GAME_AT, BlockPos.ZERO);
+        b.define(GAME_START, -1);
     }
 
     // ------------------------------------------------------------------------------------------------ who they are
@@ -128,6 +135,41 @@ public class TownWitchEntity extends PathfinderMob {
     public int posture() { return entityData.get(SELF) >> 8 & 15; }
 
     public int carried() { return entityData.get(SELF) >> 12 & 15; }
+
+    /** What they trade in ({@link TownTrades}), 0 for those who do not. */
+    public int shop() { return entityData.get(SELF) >> 16 & 15; }
+
+    public void shop(int kind) { self(16, kind); offers = null; }
+
+    private net.minecraft.world.item.trading.MerchantOffers offers;
+    private long offersDay = -1;
+    private net.minecraft.world.entity.player.Player customer;
+
+    /** Today's offers: every morning the counter is full again. */
+    public net.minecraft.world.item.trading.MerchantOffers offers() {
+        long day = level().getDayTime() / 24000;
+        if (offers == null || day != offersDay) { offers = TownTrades.offers(shop()); offersDay = day; }
+        return offers;
+    }
+
+    /** Whether they stand behind their counter, ready to sell. */
+    public boolean trades() { return shop() > 0 && isAlive() && !isSleeping() && (level().isClientSide || aim != null && (aim.what == SELL || aim.what == COUNTER) && life.there); }
+
+    void serve(net.minecraft.world.entity.player.Player who) { customer = who; }
+
+    /** The customer goes. */
+    public void leave(net.minecraft.world.entity.player.Player who) { if (customer == who) customer = null; }
+
+    @Override
+    protected net.minecraft.world.InteractionResult mobInteract(net.minecraft.world.entity.player.Player who, net.minecraft.world.InteractionHand hand) {
+        if (hand != net.minecraft.world.InteractionHand.MAIN_HAND || isSleeping()) return super.mobInteract(who, hand);
+        if (who instanceof net.minecraft.server.level.ServerPlayer sp) {
+            if (trades()) TownTrades.open(sp, this);
+            // whoever is not busy greets back
+            else if (act() == IDLE && posture() == STAND && game() == 0) { getLookControl().setLookAt(who, 30, 30); act(child() ? WAVE : random.nextBoolean() ? TIP : WAVE, 36); }
+        }
+        return net.minecraft.world.InteractionResult.sidedSuccess(level().isClientSide);
+    }
 
     private void self(int shift, int v) {
         int s = entityData.get(SELF);
@@ -165,6 +207,28 @@ public class TownWitchEntity extends PathfinderMob {
         entityData.set(ACT, act | (actCount() + 1 & 0xFFFF) << 8);
         actLeft = ticks;
     }
+
+    public int game() { return entityData.get(GAME) & 15; }
+
+    public int gameIndex() { return entityData.get(GAME) >> 4 & 15; }
+
+    public int gameCount() { return Math.max(1, entityData.get(GAME) >> 8 & 15); }
+
+    public Vec3 gameAt() { return Vec3.atBottomCenterOf(entityData.get(GAME_AT)); }
+
+    public int gameStart() { return entityData.get(GAME_START); }
+
+    void play(int game, int index, int count, Vec3 at, int start) {
+        entityData.set(GAME, game | index << 4 | count << 8);
+        entityData.set(GAME_AT, BlockPos.containing(at));
+        entityData.set(GAME_START, start);
+    }
+
+    /** Whether they are on this green to play. */
+    boolean playsAt(BlockPos green) { return isAlive() && !isRemoved() && aim != null && aim.what == PLAY && aim.at.equals(green) && life.there && now() != null && now().what == PLAY; }
+
+    @Override
+    public net.minecraft.world.phys.AABB getBoundingBoxForCulling() { return game() == 0 ? super.getBoundingBoxForCulling() : super.getBoundingBoxForCulling().inflate(4, 2, 4); }
 
     public Entity hand() {
         int id = entityData.get(HAND);
@@ -277,6 +341,7 @@ public class TownWitchEntity extends PathfinderMob {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putInt("Shop", shop());
         tag.putInt("Seed", seed());
         tag.putInt("Kin", kin());
         tag.putInt("Atelier", atelier());
@@ -303,6 +368,7 @@ public class TownWitchEntity extends PathfinderMob {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        self(16, tag.getInt("Shop"));
         setLook(tag.getInt("Seed"), tag.getInt("Kin"), tag.getInt("Atelier"));
         live(load(tag, "Day"), load(tag, "Haunts"));
         if (tag.hasUUID("Leader")) {
@@ -363,6 +429,8 @@ public class TownWitchEntity extends PathfinderMob {
             if (aim == null) aim = roams ? pick() : s;
             if (!there) { travel(); return; }
             if (s.what == BED) { lie(s.at); return; }
+            if (aim.what == PLAY) { TownGame.join(TownWitchEntity.this, aim.at); return; }
+            if (visit != null) { visit(); return; }
             hold(aim);
             if (roams && --stay <= 0 && act() == IDLE) {
                 aim = pick();
@@ -377,6 +445,41 @@ public class TownWitchEntity extends PathfinderMob {
         private void stand() {
             posture(STAND);
             if (act() != IDLE) act(IDLE, 0);
+            if (game() != 0) play(0, 0, 0, Vec3.ZERO, -1);
+            visit = null;
+            if (carried() == BROOM) carry(NOTHING);
+        }
+
+        private TownWitchEntity visit;
+        private int visitLeft, lesson;
+
+        /** The teacher goes round to one of the pupils and bends over the page. */
+        private void visit() {
+            if (--visitLeft <= 0 || !visit.isAlive()) { visit = null; there = false; way = List.of(); planned = 0; stand(); return; }
+            Vec3 on = Vec3.directionFromRotation(0, visit.yBodyRot), side = on.yRot(Mth.HALF_PI);
+            Vec3 to = null;
+            for (Vec3 o : new Vec3[]{on.scale(-0.95), side.scale(0.95), side.scale(-0.95)}) {
+                Vec3 q = visit.position().add(o);
+                BlockPos c = BlockPos.containing(q.x, aim.at.getY() + 0.1, q.z);
+                if (to == null && TownWays.floor(level(), c) == c.getY()) to = Vec3.atBottomCenterOf(c);
+            }
+            if (to == null) { visitLeft = 0; return; }
+            if (Math.hypot(to.x - getX(), to.z - getZ()) > 0.45) {
+                if (act() != IDLE) act(IDLE, 0);
+                BlockPos end = BlockPos.containing(to.x, to.y + 0.1, to.z);
+                if (way.isEmpty() || !way.get(way.size() - 1).equals(end)) { way = TownWays.route(level(), TownWays.under(level(), getX(), getY(), getZ()), end, 0.3); at = 0; }
+                if (way.isEmpty()) { visitLeft = 0; return; }
+                BlockPos p = way.get(at);
+                if (Math.hypot(p.getX() + 0.5 - getX(), p.getZ() + 0.5 - getZ()) < 0.35 && at < way.size() - 1) p = way.get(++at);
+                getMoveControl().setWantedPosition(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, 0.8);
+                return;
+            }
+            getNavigation().stop();
+            float yaw = (float) Math.toDegrees(Math.atan2(getX() - visit.getX(), visit.getZ() - getZ()));
+            setYRot(Mth.approachDegrees(getYRot(), yaw, 10));
+            yBodyRot = getYRot();
+            getLookControl().setLookAt(visit.position().add(on.scale(0.4)).add(0, 0.6, 0));
+            if (act() == IDLE) act(visitLeft > 60 ? STOOP : random.nextBoolean() ? CLAP : TALK, visitLeft > 60 ? 90 : visitLeft);
         }
 
         /** Another place they like, which no one has taken. */
@@ -462,7 +565,7 @@ public class TownWitchEntity extends PathfinderMob {
             BlockPos p = aim.at;
             if (aim.what == BED) { carry(NOTHING); there = true; stay = 0; lie(p); return; }
             p = TownWays.settle(level(), p);
-            if (p != null) moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, aim.yaw, 0);
+            if (p != null) moveTo(p.getX() + 0.5, high(p), p.getZ() + 0.5, aim.yaw, 0);
             there = true;
             begin();
         }
@@ -470,20 +573,22 @@ public class TownWitchEntity extends PathfinderMob {
         private void begin() {
             getNavigation().stop();
             wait = 6;
-            stay = switch (aim.what) { case BENCH -> 900; case PAVE, PLAY -> 1200; case LAMPS -> 70; case BROWSE -> 320; case LOOKOUT -> 500; default -> 200; } + random.nextInt(240);
+            stay = switch (aim.what) { case BENCH -> 900; case SKETCH, PLAY -> 1200; case LAMPS -> 70; case BROWSE -> 320; case LOOKOUT -> 500; default -> 200; } + random.nextInt(240);
         }
 
         /** Stands on the spot and faces the way of the place. */
         private void hold(Stop s) {
-            if (s.what == PLAY || s.what == ABOUT) return;
+            if (s.what == ABOUT) return;
             double x = s.at.getX() + 0.5 - getX(), z = s.at.getZ() + 0.5 - getZ();
             if (x * x + z * z > 0.02) {
                 if (x * x + z * z > 4) { there = false; way = List.of(); return; }
                 getMoveControl().setWantedPosition(s.at.getX() + 0.5, getY(), s.at.getZ() + 0.5, 0.35);
             }
-            setYRot(Mth.approachDegrees(getYRot(), s.yaw, 12));
+            // at the board the class sees the teacher's back
+            float yaw = act() == BOARD ? s.yaw + 180 : s.yaw;
+            setYRot(Mth.approachDegrees(getYRot(), yaw, 14));
             yBodyRot = getYRot();
-            if (act() == IDLE || act() != POINT && act() != SKY) glance(s.yaw);
+            if (act() == IDLE || act() != POINT && act() != SKY) glance(yaw);
         }
 
         private void glance(float yaw) {
@@ -511,11 +616,16 @@ public class TownWitchEntity extends PathfinderMob {
             if (tickCount % 20 == 0) watch = null;
             switch (what) {
                 case SELL, COUNTER -> {
+                    if (tickCount % 100 == 0 && shop() > 0) TownTrades.show(TownWitchEntity.this);
+                    if (customer != null) {
+                        if (!customer.isAlive() || customer.isRemoved() || distanceToSqr(customer) > 64) customer = null;
+                        else { watch = customer; if (may(110)) act(one(TALK, SHOW, OWN), 50); return; }
+                    }
                     TownWitchEntity c = tickCount % 10 == 0 || watch != null ? near(3.4, e -> e.aim != null && e.aim.what == BROWSE && e.getNavigation().isDone()) : null;
                     if (c != null) watch = c;
                     if (watch != null ? may(26) : may(90)) {
                         if (watch != null) act(one(SHOW, TALK, TALK, GIVE, LAUGH), 60);
-                        else if (kin() == TownLook.NOLNOA) act(one(OWN, WRITE, SHOW, DRINK), 80);
+                        else if (kin() == TownLook.NOLNOA) act(one(OWN, SHOW, SHOW, DRINK), 80);
                         else act(one(DRINK, BECKON, OWN, SKY, PONDER, YAWN), 60);
                     }
                 }
@@ -525,54 +635,41 @@ public class TownWitchEntity extends PathfinderMob {
                     if (stay == 60 && !child() && c != null) { act(GIVE, 40); carry(one(BASKET, BASKET, LOAF, JAR, BOOK)); }
                     else if (may(24)) act(child() ? one(POINT, PONDER, TUG, CHEER) : one(PONDER, PONDER, TALK, POINT), 55);
                 }
-                case LESSON -> { if (may(12)) act(one(TEACH, TEACH, TEACH, POINT, READ, TALK), 90); }
+                case LESSON -> {
+                    if (act() != IDLE) return;
+                    // at the board, a word to the class, then round to the one who asks or to any of them
+                    switch (lesson++ % 5) {
+                        case 0 -> act(BOARD, 250);
+                        case 1, 3 -> act(TEACH, 100);
+                        default -> {
+                            visit = near(9, e -> e.aim != null && e.aim.what == STUDY && e.act() == RAISE);
+                            if (visit == null) {
+                                List<TownWitchEntity> all = level().getEntitiesOfClass(TownWitchEntity.class, getBoundingBox().inflate(9, 1.5, 9), e -> e.aim != null && e.aim.what == STUDY && e.posture() == DESK);
+                                if (!all.isEmpty()) visit = all.get(random.nextInt(all.size()));
+                            }
+                            visitLeft = 230;
+                            way = List.of();
+                        }
+                    }
+                }
                 case STUDY -> {
-                    posture(SIT);
-                    TownWitchEntity t = near(7, e -> e.aim != null && e.aim.what == LESSON);
-                    watch = act() == WRITE ? null : t;
-                    if (may(14)) act(one(WRITE, WRITE, WRITE, RAISE, YAWN, READ, LAUGH), 80);
+                    posture(DESK);
+                    TownWitchEntity t = near(9, e -> e.aim != null && e.aim.what == LESSON);
+                    watch = act() == DRAW ? null : t;
+                    if (may(16)) { int a = one(DRAW, DRAW, DRAW, RAISE, YAWN, PONDER); act(a, a == DRAW ? 260 : 60); }
                 }
-                case PAVE -> {
-                    if (act() == IDLE && posture() == STAND) { posture(KNEEL); wait = 16; }
-                    else if (act() == IDLE) act(DRAW, 220);
-                    else if (act() == DRAW && actLeft == 58) posture(STAND);
-                    else if (act() == DRAW && actLeft <= 45) act(random.nextBoolean() ? CLAP : CHEER, 44);
+                case SKETCH -> {
+                    posture(GROUND);
+                    TownWitchEntity by = near(3, e -> e.aim != null && e.aim.what == SKETCH);
+                    watch = act() == DRAW ? null : by;
+                    if (act() == IDLE && random.nextInt(18) == 0) { int a = by != null && by.act() == DRAW && random.nextInt(3) == 0 ? POINT : one(DRAW, DRAW, DRAW, CLAP, SKY); act(a, a == DRAW ? 270 : 50); }
                 }
-                case DOORSTEP -> { if (act() == IDLE) act(random.nextInt(4) == 0 ? OWN : SWEEP, 120); }
+                case DOORSTEP -> { carry(BROOM); if (act() == IDLE && random.nextInt(14) == 0) { if (random.nextInt(4) == 0) act(one(YAWN, SKY), 50); else act(SWEEP, 38 * (3 + random.nextInt(3))); } }
                 case BENCH -> { posture(SIT); if (may(30)) act(one(DRINK, READ, READ, SKY, OWN, YAWN), 110); }
-                case PLAY -> play();
                 case LAMPS -> { carry(POLE); if (act() == IDLE && stay > 45) act(LIGHT, 60); }
-                case WORKBENCH -> { if (may(20)) act(one(WRITE, WRITE, SHOW, YAWN, PONDER), 100); }
+                case WORKBENCH -> { if (may(20)) act(one(DRAW, DRAW, DRAW, YAWN, PONDER), 260); }
                 case LOOKOUT -> { if (may(40)) act(one(SKY, POINT, OWN, SKY), 70); }
                 default -> { if (may(60)) act(child() ? one(CHEER, SKY, POINT) : one(SKY, OWN, YAWN, PONDER), 50); }
-            }
-        }
-
-        /** Tag: one of them is it, runs after the nearest and touches; then it is the other's turn. */
-        /** One of those they play with, on the same green. */
-        private boolean mate(TownWitchEntity e) { return e.child() && e.aim != null && e.aim.what == PLAY && e.aim.at.distSqr(aim.at) < 40; }
-
-        private void play() {
-            TownWitchEntity n = near(18, this::mate);
-            if (n == null) { if (may(40)) act(one(CHEER, SKY, BECKON), 40); tagged = false; return; }
-            if (!tagged && !n.tagged && getId() < n.getId() && near(18, e -> e.tagged && mate(e)) == null) tagged = true;
-            if (act() == LAUGH || act() == CHEER) { getNavigation().stop(); getLookControl().setLookAt(n, 30, 30); return; }
-            if (tagged) {
-                getLookControl().setLookAt(n, 30, 30);
-                if (tickCount % 6 == 0) getNavigation().moveTo(n, 1.45);
-                if (distanceToSqr(n) < 1.7) {
-                    tagged = false;
-                    n.tagged = true;
-                    act(CHEER, 30);
-                    n.act(LAUGH, 46);
-                }
-            } else if (getNavigation().isDone() || tickCount % 40 == 0) {
-                Vec3 away = position().subtract(n.position());
-                // two on the very same spot have no way that leads off one another
-                if (away.horizontalDistanceSqr() < 0.04) away = new Vec3(random.nextFloat() - 0.5, 0, random.nextFloat() - 0.5);
-                Vec3 off = away.normalize().yRot((random.nextFloat() - 0.5f) * 2.4f).scale(4);
-                BlockPos p = TownWays.settle(level(), BlockPos.containing(Mth.clamp(getX() + off.x, aim.at.getX() - 6, aim.at.getX() + 6), getY(), Mth.clamp(getZ() + off.z, aim.at.getZ() - 6, aim.at.getZ() + 6)));
-                if (p != null && Math.abs(p.getY() - aim.at.getY()) <= 1) getNavigation().moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, 1.35);
             }
         }
 
@@ -654,6 +751,9 @@ public class TownWitchEntity extends PathfinderMob {
         }
     }
 
+    /** On top of the stool or the step, not in it. */
+    private double high(BlockPos p) { double f = TownWays.floor(level(), p); return Double.isNaN(f) ? p.getY() : f; }
+
     /** Puts them at once where the hour wants them: in bed at night, at their work by day. */
     public void settle() {
         Stop s = now();
@@ -669,7 +769,7 @@ public class TownWitchEntity extends PathfinderMob {
         }
         BlockPos p = TownWays.settle(level(), l != null ? l.blockPosition() : to == null ? s.at : to.at);
         if (p == null) p = s.at;
-        moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, s.yaw, 0);
+        moveTo(p.getX() + 0.5, high(p), p.getZ() + 0.5, s.yaw, 0);
         setYHeadRot(s.yaw);
         setYBodyRot(s.yaw);
     }

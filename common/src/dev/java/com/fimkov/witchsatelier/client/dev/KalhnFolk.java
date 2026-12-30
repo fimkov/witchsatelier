@@ -30,6 +30,7 @@ import static com.fimkov.witchsatelier.entity.TownWitchEntity.*;
 public final class KalhnFolk {
     private static final class Home {
         final List<BlockPos> beds = new ArrayList<>();
+        KalhnTown.Atelier atelier;
         BlockPos step;
         float out;
         int used;
@@ -43,6 +44,8 @@ public final class KalhnFolk {
     private final Random r = new Random(11);
     private LongOpenHashSet reach;
     private int seeds = 1;
+    private final java.util.Map<BlockPos, Integer> kinds = new java.util.HashMap<>();
+    private final List<Stop> free = new ArrayList<>();
 
     private KalhnFolk(ServerLevel l, KalhnTown town, int cx, int cz) { this.l = l; this.town = town; this.cx = cx; this.cz = cz; }
 
@@ -88,12 +91,16 @@ public final class KalhnFolk {
             if (!in(p)) continue;
             float face = s.s() > 0 ? 90 : -90;
             sellers.add(new Stop(0, SELL, p, face));
+            kinds.put(p, s.kind());
             for (int dz = -1; dz <= 1; dz++) if (in(p.offset(-2 * s.s(), 0, dz))) browse.add(new Stop(0, BROWSE, p.offset(-2 * s.s(), 0, dz), -face));
         }
         BlockPos pav = at(town.pavilion[0], 7, town.pavilion[1]);
         if (in(pav)) {
+            pav = in(pav.south()) ? pav.south() : pav;
             sellers.add(new Stop(0, SELL, pav, 0));
-            for (int i = -1; i <= 1; i++) if (in(pav.offset(i, 0, 3))) browse.add(new Stop(0, BROWSE, pav.offset(i, 0, 3), 180));
+            kinds.put(pav, com.fimkov.witchsatelier.entity.TownTrades.CONTRAPTIONS);
+            BlockPos front = at(town.pavilion[0], 7, town.pavilion[1] + 3);
+            for (int i = -1; i <= 1; i++) if (in(front.offset(i, 0, 0))) browse.add(new Stop(0, BROWSE, front.offset(i, 0, 0), 180));
         }
         List<BlockPos> cells = new ArrayList<>();
         for (long k : reach.toLongArray()) {
@@ -102,13 +109,9 @@ public final class KalhnFolk {
         }
         cells.sort(Comparator.comparingLong(BlockPos::asLong));
         Collections.shuffle(cells, r);
-        for (int size = 3; size >= 2; size--) for (BlockPos p : cells) {
-            if (lessons.size() >= 4 || p.getZ() - cz > 66 || room(p, size) < size || !apart(p, lessons, 42)) continue;
-            lessons.add(new Stop(0, LESSON, p, 90 * r.nextInt(4)));
-        }
         for (BlockPos p : cells) {
-            if (greens.size() < 5 && room(p, 3) >= (p.getZ() - cz > 66 ? 3 : 2) && apart(p, lessons, 9) && apart(p, greens, 22)) { greens.add(new Stop(0, PLAY, p, 0)); continue; }
-            if (paving.size() < 14 && room(p, 1) >= 1 && l.canSeeSky(p) && apart(p, lessons, 6) && apart(p, greens, 7) && apart(p, paving, 10)) { paving.add(new Stop(0, PAVE, p, 90 * r.nextInt(4))); continue; }
+            if (greens.size() < 5 && room(p, 3) >= (p.getZ() - cz > 66 ? 3 : 2) && apart(p, greens, 22)) { greens.add(new Stop(0, PLAY, p, 0)); continue; }
+            if (paving.size() < 14 && room(p, 1) >= 1 && l.canSeeSky(p) && apart(p, greens, 7) && apart(p, paving, 10)) { paving.add(new Stop(0, SKETCH, p, 90 * r.nextInt(4))); continue; }
             Direction wall = null;
             for (Direction d : Direction.Plane.HORIZONTAL) if (TownWays.solid(l, p.relative(d)) && TownWays.solid(l, p.relative(d).above()) && in(p.relative(d.getOpposite())) && in(p.relative(d.getOpposite(), 2))) wall = d;
             if (benches.size() < 20 && wall != null && apart(p, benches, 9) && p.getY() == TownWays.floor(l, p) && BlockPos.betweenClosedStream(p.offset(-2, 0, -2), p.offset(2, 1, 2)).noneMatch(b -> l.getBlockState(b).getBlock() instanceof net.minecraft.world.level.block.DoorBlock)) {
@@ -139,8 +142,9 @@ public final class KalhnFolk {
         for (KalhnTown.H h : town.houses()) {
             if (h.beds.isEmpty()) continue;
             Home home = new Home();
+            for (KalhnTown.Atelier a : town.ateliers) if (a.h() == h) home.atelier = a;
             for (int[] b : h.beds) {
-                BlockPos head = at(b[0], h.floor + 1, b[1]), foot = head.offset(b[2], 0, b[3]);
+                BlockPos head = at(b[0], h.floor + 1 + (b.length > 4 ? b[4] : 0), b[1]), foot = head.offset(b[2], 0, b[3]);
                 boolean ok = false;
                 for (BlockPos p : new BlockPos[]{head, foot}) for (Direction d : Direction.Plane.HORIZONTAL) ok |= in(p.relative(d));
                 if (ok && l.getBlockState(head).getBlock() instanceof BedBlock) home.beds.add(head);
@@ -174,7 +178,7 @@ public final class KalhnFolk {
         Home best = null;
         double least = Double.MAX_VALUE;
         for (Home h : of) {
-            if (h.used > 0 || h.beds.size() < beds) continue;
+            if (h.used > 0 || h.atelier != null || h.beds.size() < beds) continue;
             double d = (h.beds.size() - beds) * 40 + (by == null ? 0 : Math.sqrt(h.step.distSqr(by)) + 3 * Math.abs(h.step.getY() - by.getY()));
             if (d < least) { least = d; best = h; }
         }
@@ -214,29 +218,39 @@ public final class KalhnFolk {
     private void people() {
         List<Home> homes = homes();
         // the ateliers: a teacher and three pupils in one house, two lessons a day and a walk through the town between them
-        for (int a = 0; a < Math.min(3, lessons.size()); a++) {
-            Home h = take(homes, 4, lessons.get(a).at());
-            if (h == null) break;
-            Stop one = lessons.get(a);
+        int a = 0;
+        for (Home h : homes) {
+            if (h.atelier == null) continue;
+            BlockPos desk = at(h.atelier.stand()[0], h.atelier.h().floor + 1, h.atelier.stand()[1]);
+            List<Stop> seats = new ArrayList<>();
+            for (int[] s : h.atelier.seats()) { BlockPos p = at(s[0], h.atelier.h().floor + 1, s[1]); if (in(p)) seats.add(new Stop(0, STUDY, p, s[2])); }
+            if (!in(desk) || h.beds.size() < 2 || seats.size() < 3) { WitchsAtelier.LOGGER.info("[visualcheck] kalhn: an atelier will not do: {} beds, {} seats, desk {}", h.beds.size(), seats.size(), in(desk)); continue; }
+            h.used = h.beds.size();
+            Stop one = new Stop(0, LESSON, desk, h.atelier.yaw());
+            lessons.add(one);
             TownWitchEntity teacher = person(seeds++ * 13 + 5, TownLook.GROWN, 0);
-            teacher.live(List.of(bed(h, 0, 0), new Stop(900 + a * 90, DOORSTEP, h.step, h.out), from(1700, one), new Stop(5200, ABOUT, h.step, 0), from(8200, one), new Stop(11000, ABOUT, h.step, 0), bed(h, 0, 12700)), haunts(h.step, 2, 0));
+            teacher.live(List.of(bed(h, 0, 0), new Stop(700 + a * 90, DOORSTEP, h.step, h.out), from(1500, one), new Stop(5200, ABOUT, h.step, 0), from(8200, one), new Stop(11000, ABOUT, h.step, 0), bed(h, 0, 12700)), haunts(h.step, 2, 0));
             TownWitchEntity before = teacher;
-            Direction face = Direction.fromYRot(one.yaw()), side = face.getClockWise();
-            for (int k = 0; k < 3; k++) {
-                TownWitchEntity p = person(seeds++, TownLook.CHILD, a + 1);
-                BlockPos seat = one.at().relative(face, 2).relative(side, k - 1);
-                Stop study = new Stop(0, STUDY, seat, one.yaw() + 180), later = k > 0 ? close(greens, h.step, 1) : close(paving, h.step, 4);
-                p.live(List.of(bed(h, k + 1, 0), from(1300 + k * 60, study), new Stop(5200, FOLLOW, seat, 0), from(8100 + k * 40, study), from(10900, later), bed(h, k + 1, 12100 + k * 120)), List.of());
+            for (int k = 0; k < h.beds.size() - 1; k++) {
+                TownWitchEntity p = person(seeds++, TownLook.CHILD, a % 4 + 1);
+                // the far seats first, so that no one climbs over another
+                Stop study = seats.remove(seats.size() - 1), later = k > 0 ? close(greens, h.step, 1) : close(paving, h.step, 4);
+                p.live(List.of(bed(h, k + 1, 0), from(1200 + k * 60, study), new Stop(5200, FOLLOW, study.at(), 0), from(8100 + k * 40, study), from(10900, later), bed(h, k + 1, 12100 + k * 120)), List.of());
                 p.follow(before, false);
                 before = p;
             }
+            // the other seats are for children of the town who come in the morning
+            free.addAll(seats);
+            a++;
         }
         // the traders
         for (Stop s : sellers) {
             Home h = take(homes, 1, s.at());
             if (h == null) break;
             int t = 900 + r.nextInt(500);
-            person(seeds++ * 7 + 3, TownLook.GROWN, 0).live(List.of(bed(h, 0, 0), from(t, s), bed(h, 0, 12400 + r.nextInt(500))), List.of());
+            TownWitchEntity trader = person(seeds++ * 7 + 3, TownLook.GROWN, 0);
+            trader.shop(kinds.getOrDefault(s.at(), 0));
+            trader.live(List.of(bed(h, 0, 0), from(t, s), bed(h, 0, 12400 + r.nextInt(500))), List.of());
         }
         // families: one parent goes about with the child by the hand, the other has a day of their own
         Stop meadow = null;
@@ -254,7 +268,7 @@ public final class KalhnFolk {
                 Stop play = close(paving, h.step, 4), later = meadow;
                 TownWitchEntity c = person(seeds++ * 3 + 2, TownLook.CHILD, 0);
                 if (k == 0) c.live(List.of(bed(h, 1, 0), new Stop(t + 100, ABOUT, h.step, h.out), new Stop(t + 500, FOLLOW, h.step, 0), from(6600 + r.nextInt(300), later), from(8900 + r.nextInt(300), play), new Stop(10300, FOLLOW, h.step, 0), bed(h, 1, 12000 + r.nextInt(400))), List.of(new Stop(0, ABOUT, h.step, h.out)));
-                else c.live(List.of(bed(h, 2, 0), from(t + 500, play), from(6600, later), from(9200, play), from(10900, later), bed(h, 2, 12000 + r.nextInt(400))), List.of());
+                else c.live(List.of(bed(h, 2, 0), from(t + 200, school(h.step, play)), from(5300, play), from(6600, later), from(9200, play), from(10900, later), bed(h, 2, 12000 + r.nextInt(400))), List.of());
                 c.follow(parent, true);
             }
             if (size > 2) person(seeds++ * 5 + 4, TownLook.GROWN, 0).live(List.of(bed(h, size - 1, 0), new Stop(t + 200, ABOUT, h.step, 0), bed(h, size - 1, 12700 + r.nextInt(700))), haunts(h.step, 2, 2));
@@ -280,6 +294,13 @@ public final class KalhnFolk {
         WitchsAtelier.LOGGER.info("[visualcheck] kalhn: {} people, {} of them children, {} different looks", all.size(), kids, all.stream().map(e -> e.look().face() + e.look().hair() + e.look().outfit() + e.look().hat() + e.look().cloak() + e.look().colours()[TownLook.CLOAK]).distinct().count());
     }
 
+    /** A free seat in the nearest atelier, or something else where there is none. */
+    private Stop school(BlockPos home, Stop or) {
+        if (free.isEmpty()) return or;
+        free.sort(Comparator.comparingDouble(q -> q.at().distSqr(home)));
+        return free.remove(0);
+    }
+
     /** Nolnoa and Tartah live over their shop. */
     private void shop() {
         int sx = cx + KalhnShop.X0, sz = cz + KalhnShop.Z0;
@@ -295,7 +316,9 @@ public final class KalhnFolk {
         BlockPos counter = foot(new BlockPos(sx + 4, 62 + KalhnShop.ONE + 1, sz + 18), 0), bench = foot(new BlockPos(sx + 20, 62 + KalhnShop.TWO + 1, sz + 2), 0);
         WitchsAtelier.LOGGER.info("[visualcheck] kalhn: beds in the shop {}, counter {}, bench {}", beds, counter, bench);
         if (beds.size() < 2 || counter == null || bench == null) return;
-        person(0, TownLook.NOLNOA, 0).live(List.of(new Stop(0, BED, beds.get(0), 0), new Stop(900, COUNTER, counter, 175), new Stop(13000, BED, beds.get(0), 0)), List.of());
-        person(0, TownLook.TARTAH, 0).live(List.of(new Stop(0, BED, beds.get(1), 0), new Stop(1100, WORKBENCH, bench, -90), new Stop(6500, PAVE, paving.get(0).at(), paving.get(0).yaw()), new Stop(9000, WORKBENCH, bench, -90), new Stop(12600, BED, beds.get(1), 0)), List.of());
+        TownWitchEntity nolnoa = person(0, TownLook.NOLNOA, 0);
+        nolnoa.shop(com.fimkov.witchsatelier.entity.TownTrades.NOLNOA);
+        nolnoa.live(List.of(new Stop(0, BED, beds.get(0), 0), new Stop(900, COUNTER, counter, 175), new Stop(13000, BED, beds.get(0), 0)), List.of());
+        person(0, TownLook.TARTAH, 0).live(List.of(new Stop(0, BED, beds.get(1), 0), new Stop(1100, WORKBENCH, bench, -90), new Stop(6500, SKETCH, paving.get(0).at(), paving.get(0).yaw()), new Stop(9000, WORKBENCH, bench, -90), new Stop(12600, BED, beds.get(1), 0)), List.of());
     }
 }

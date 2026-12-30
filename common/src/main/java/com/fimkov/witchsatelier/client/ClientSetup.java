@@ -171,6 +171,8 @@ public final class ClientSetup {
 
     public static void init() {
         ModNetwork.client = ClientGlyphs.INSTANCE;
+        com.fimkov.witchsatelier.network.TradePayloads.opened = StallScreen::open;
+        com.fimkov.witchsatelier.network.TradePayloads.sold = StallScreen::sold;
         com.fimkov.witchsatelier.network.RecruitPayloads.client = com.fimkov.witchsatelier.client.fx.RecruitScene::accept;
 
         PalmQuireItem.clientOpener = hand -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(hand)); };
@@ -348,6 +350,7 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), LabyrinthDragonRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
+                    e.registerBlockEntityRenderer(ModBlocks.STALL_BE.get(), StallRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PEN_BENCH_BE.get(), PenBenchRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.WASHING_BARREL_BE.get(), WashingBarrelRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PLANTED_RAINCLEAVER_BE.get(), PlantedRaincleaverRenderer::new);

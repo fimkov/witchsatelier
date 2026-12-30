@@ -147,6 +147,7 @@ public final class Townsfolk {
     /** The things one may hold, all of them on empty limbs; {@link #hold} shows one. */
     public static ModelPart props() {
         MeshDefinition mesh = bare();
+        mesh.getRoot().addOrReplaceChild("free", CubeListBuilder.create(), PartPose.ZERO);
         int i = 0;
         for (TownsfolkData.Part p : TownsfolkData.PROPS) put(mesh.getRoot().getChild(p.parent()), p, p.name() + "_" + i++);
         return LayerDefinition.create(mesh, 128, 64).bakeRoot();
@@ -154,7 +155,19 @@ public final class Townsfolk {
 
     public static void hold(ModelPart root, String what) {
         int i = 0;
-        for (TownsfolkData.Part p : TownsfolkData.PROPS) root.getChild(p.parent()).getChild(p.name() + "_" + i++).visible = (" " + what + " ").contains(" " + p.name() + " ");
+        for (TownsfolkData.Part p : TownsfolkData.PROPS) root.getChild(p.parent()).getChild(p.name() + "_" + i++).visible = !p.parent().equals("free") && (" " + what + " ").contains(" " + p.name() + " ");
+    }
+
+    /** One of the things that are not fastened to a hand, drawn where the pose is, in pixels of the model. */
+    public static void free(ModelPart root, String what, com.mojang.blaze3d.vertex.PoseStack pose, com.mojang.blaze3d.vertex.VertexConsumer to, int light, int overlay) {
+        int i = 0;
+        for (TownsfolkData.Part p : TownsfolkData.PROPS) {
+            String name = p.name() + "_" + i++;
+            if (!p.parent().equals("free") || !p.name().equals(what)) continue;
+            ModelPart part = root.getChild("free").getChild(name);
+            part.visible = true;
+            part.render(pose, to, light, overlay);
+        }
     }
 
     private static final Map<String, Shape> CLOAKS = new HashMap<>();

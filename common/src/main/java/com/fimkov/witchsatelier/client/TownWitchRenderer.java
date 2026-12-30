@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.client.BrimhatRenderer.Spring;
 import com.fimkov.witchsatelier.client.model.HatSway;
 import com.fimkov.witchsatelier.client.model.MantleCloth;
 import com.fimkov.witchsatelier.client.model.Townsfolk;
+import com.fimkov.witchsatelier.entity.TownGame;
 import com.fimkov.witchsatelier.entity.TownLook;
 import com.fimkov.witchsatelier.entity.TownWitchEntity;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
@@ -74,7 +75,37 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
         model.back.visible &= up;
         super.render(e, yaw, partialTick, pose, buffers, light);
         if (e.isSleeping()) quilt(e, m, pose, buffers, light);
-        if (m.glyph != null) m.drawGlyph(e, partialTick, pose, buffers, light);
+        if (m.glyph != null && m.board) m.drawBoard(e, partialTick, pose, buffers, light);
+        if (e.gameStart() >= 0 && e.gameIndex() == 0) games(e, partialTick, pose, buffers, light);
+    }
+
+    private static final ModelPart THINGS = Townsfolk.props();
+
+    /** The ball and the rope belong to all who play; the first of them brings them. */
+    private static void games(TownWitchEntity e, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        float clock = e.level().getGameTime() - e.gameStart() + partial;
+        Vec3 o = e.getPosition(partial);
+        if (e.game() == TownGame.BALL) {
+            Vec3 p = TownGrip.ball(e, partial, clock).subtract(o);
+            pose.pushPose();
+            pose.translate(p.x, p.y, p.z);
+            float s = 0.95f * e.look().scale() + 0.2f;
+            pose.scale(s, -s, -s);
+            pose.mulPose(Axis.XP.rotationDegrees(clock * 9));
+            pose.mulPose(Axis.ZP.rotationDegrees(clock * 4));
+            Townsfolk.free(THINGS, "ball", pose, buffers.getBuffer(RenderType.entityCutoutNoCull(Townsfolk.dress(e.look()).props())), light, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+        }
+        if (e.game() == TownGame.ROPE) {
+            List<Vec3> r = TownGrip.rope(e, clock);
+            // a round strand would be out of place: two crossed bands, light and dark by turns like a twisted cord
+            for (int side = 0; side < 2; side++) { VertexConsumer vc = buffers.getBuffer(RenderType.leash()); for (int i = 0; i < r.size(); i++) {
+                Vec3 p = r.get(i).subtract(o);
+                float w = 0.03f, y = side == 0 ? w : 0, z = side == 0 ? 0 : w, c = i % 2 == 0 ? 1 : 0.78f;
+                vc.addVertex(pose.last().pose(), (float) p.x, (float) p.y - y, (float) p.z - z).setColor(0.72f * c, 0.56f * c, 0.36f * c, 1).setLight(light);
+                vc.addVertex(pose.last().pose(), (float) p.x, (float) p.y + y, (float) p.z + z).setColor(0.72f * c, 0.56f * c, 0.36f * c, 1).setLight(light);
+            } }
+        }
     }
 
     /** A quilt in the colour of the bed over the one asleep, up to the shoulders, that rises and falls as they breathe. */
@@ -105,6 +136,8 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
     @Override
     protected void setupRotations(TownWitchEntity e, PoseStack pose, float bob, float yaw, float partialTick, float scale) {
         super.setupRotations(e, pose, bob, yaw, partialTick, scale);
+        // on the front edge of the stool, close up to the table
+        if (e.posture() == DESK) pose.translate(0, 0, -0.24f);
         float side = Motion.side(e);
         if (e.isSleeping() && side != 0) {
             // on one side, a shoulder in the mattress
@@ -116,10 +149,10 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
     // ------------------------------------------------------------------------------------------------ how they move
 
     /** Where every part of them is drawn to, stepped once a frame. */
-    private static final class Motion {
+    static final class Motion {
         private static final Map<TownWitchEntity, Motion> ALL = new WeakHashMap<>();
-        private static final int RX = 0, RY = 1, RZ = 2, LX = 3, LY = 4, LZ = 5, NOD = 6, TURN = 7, TILT = 8, LEAN = 9, TWIST = 10, DOWN = 11, LEG = 12, HOP = 13, SWAY = 14, N = 15;
-        private static final float[] HZ = {1.9f, 1.9f, 2.1f, 1.9f, 1.9f, 2.1f, 1.6f, 1.4f, 1.3f, 1.3f, 1.4f, 1.5f, 1.6f, 3.4f, 1.2f}, ZETA = {0.55f, 0.6f, 0.5f, 0.55f, 0.6f, 0.5f, 0.55f, 0.6f, 0.6f, 0.65f, 0.6f, 0.72f, 0.7f, 0.6f, 0.65f};
+        static final int RX = 0, RY = 1, RZ = 2, LX = 3, LY = 4, LZ = 5, NOD = 6, TURN = 7, TILT = 8, LEAN = 9, TWIST = 10, DOWN = 11, LEG = 12, HOP = 13, SWAY = 14, HOLD = 15, N = 16;
+        private static final float[] HZ = {1.9f, 1.9f, 2.1f, 1.9f, 1.9f, 2.1f, 1.6f, 1.4f, 1.3f, 1.3f, 1.4f, 1.5f, 1.6f, 3.4f, 1.2f, 1.7f}, ZETA = {0.55f, 0.6f, 0.5f, 0.55f, 0.6f, 0.5f, 0.55f, 0.6f, 0.6f, 0.65f, 0.6f, 0.72f, 0.7f, 0.6f, 0.65f, 0.95f};
 
         static Motion of(TownWitchEntity e) { return ALL.computeIfAbsent(e, k -> new Motion()); }
 
@@ -132,6 +165,15 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
         float since, blinkAt, dt;
         boolean shut, first = true;
         String prop = "";
+        /** What the hands are at, since when, and the things on their own they have to do with. */
+        int grip, swept;
+        float gripAt, tipX, tipY, handK, eased;
+        org.joml.Vector3f broomTip, broomTop;
+        final List<TownGrip.Free> free = new java.util.ArrayList<>();
+        TownWitchEntity ledBy;
+        /** The glyph is on the board on the wall, and which way that faces. */
+        boolean board;
+        float boardYaw;
         List<float[]> glyph;
         float glyphAt, glyphDone = Float.NaN, glyphLength;
         double gx, gy, gz;
@@ -146,13 +188,15 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             dt = Double.isNaN(last) ? 0 : (float) Mth.clamp(now - last, 0, 4) / 20f;
             last = now;
             if (e.actCount() != count) {
-                if (act == DRAW && e.act() != DRAW && glyph != null && Float.isNaN(glyphDone)) glyphDone = now;
+                if ((act == DRAW || act == BOARD) && glyph != null && Float.isNaN(glyphDone)) glyphDone = now;
                 count = e.actCount();
                 act = e.act();
                 since = now;
-                if (act == DRAW) begin(e, now);
+                if (act == DRAW || act == BOARD) begin(e, now);
             }
-            if (glyph != null && !Float.isNaN(glyphDone) && now - glyphDone > 90) glyph = null;
+            if (glyph != null && !Float.isNaN(glyphDone) && now - glyphDone > (board ? 700 : 90)) glyph = null;
+            int wants = TownGrip.of(e);
+            if (wants != TownGrip.NONE && wants != grip) { grip = wants; gripAt = now; }
             float t = now - since, own = e.getId() * 1.7f;
             TownLook l = e.look();
             boolean child = l.child(), walking = e.walkAnimation.speed(partial) > 0.12f;
@@ -164,20 +208,18 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             g[TILT] = 0.03f * slow; g[LEAN] = l.old() ? 0.12f : walking ? 0.05f : 0; g[SWAY] = walking ? 0 : 0.35f * Mth.sin(now * 0.017f + own * 3);
             g[HOP] = child && walking ? 0.5f * Math.abs(Mth.sin(at)) * amount : 0;
             if (e.posture() == SIT) { g[DOWN] = 9.6f; g[LEG] = -1.42f; g[RX] = g[LX] = -0.55f; g[RZ] = 0.05f; g[LZ] = -0.05f; g[SWAY] = 0; }
+            if (e.posture() == GROUND || e.posture() == DESK) { g[DOWN] = 9.6f; g[LEG] = -1.42f; g[RX] = g[LX] = -0.62f; g[RY] = -0.3f; g[LY] = 0.3f; g[LEAN] = 0.1f; g[SWAY] = 0; }
             if (e.posture() == KNEEL) { g[DOWN] = 6.6f; g[LEG] = 1.25f; g[LEAN] = 0.42f; g[LX] = -0.95f; g[LZ] = -0.1f; g[RX] = -0.8f; g[SWAY] = 0; }
             prop = carried(e, g, swing);
             pose(e, g, t, own, now, child, l.old());
-            Entity hand = e.hand();
-            if (hand instanceof TownWitchEntity up) {
-                // the child's right hand reaches up into the grown one's left
-                float high = 1.05f + 0.35f * (up.look().scale() - l.scale());
-                g[RX] = -0.25f + 0.12f * swing; g[RY] = 0; g[RZ] = 1.55f + 0.5f * (high - 1); g[TILT] += -0.05f;
-                if (act == TUG) { float p = pulse(t, 0.55f); g[RZ] += 0.35f * p; g[LEAN] -= 0.1f * p; g[NOD] = -0.3f; }
-                Motion m = of(up);
-                m.led = now;
-                m.ledAt = up.tickCount;
+            g[HOLD] = wants == TownGrip.NONE ? 0 : 1;
+            if (e.hand() instanceof TownWitchEntity up) {
+                if (act == TUG) { float p = pulse(t, 0.55f); g[LEAN] -= 0.1f * p; g[NOD] = -0.3f; }
+                of(up).ledBy = e;
             }
-            if (e.tickCount - ledAt < 3 && ledAt > 0) { g[LX] = 0.05f; g[LY] = 0; g[LZ] = -0.52f; if (prop.contains("book") || prop.contains("basket")) prop = ""; }
+            if (ledBy != null && (ledBy.hand() != e || ledBy.isRemoved())) ledBy = null;
+            if (ledBy != null && (prop.contains("book") || prop.contains("basket"))) prop = "";
+            if (e.gameStart() >= 0) game(e, g, e.level().getGameTime() - e.gameStart() + partial);
             for (int i = 0; i < N; i++) {
                 if (first) s[i].v = g[i]; else s[i].step(g[i], HZ[i] * (child ? 1.12f : 1), ZETA[i], dt);
             }
@@ -187,8 +229,25 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             shut = e.isSleeping() || now >= blinkAt || act == LAUGH && t % 30 < 22 || act == YAWN && t > 10 && t < 38 || act == STRETCH && t > 12 && t < 40;
         }
 
-        int ledAt = -100;
-        float led;
+        /** The body in a game goes by the clock of the game. */
+        private void game(TownWitchEntity e, float[] g, float c) {
+            switch (e.game()) {
+                case TownGame.BALL -> {
+                    int k = (int) Math.floor(c / TownGame.THROW);
+                    float q = c - k * TownGame.THROW;
+                    if (TownGame.holder(k, e.gameCount()) == e.gameIndex()) { float down = bump(q, 3, 14), up = bump(q, 13, 24); g[DOWN] += 1.5f * down; g[LEAN] += 0.16f * down - 0.12f * up; g[HOP] += 1.8f * up; }
+                    else g[SWAY] = 0.8f * Mth.sin(c * 0.18f + e.gameIndex());
+                }
+                case TownGame.ROPE -> {
+                    if (e.gameIndex() < 2) { g[SWAY] = 0.5f * Mth.sin(c / TownGame.TURN * Mth.TWO_PI); g[LEAN] = 0.06f; }
+                    else if (e.gameIndex() == 2) { float j = TownGame.jump(c); g[RX] = g[LX] = -0.35f - 0.5f * j; g[RZ] = 0.5f + 0.5f * j; g[LZ] = -g[RZ]; g[NOD] = 0.12f; }
+                    else g[HOP] = 0.7f * TownGame.jump(c);
+                }
+                case TownGame.RING -> { g[LEAN] = -0.09f + 0.2f * TownGame.lift(c); g[NOD] = -0.1f; g[HOP] = 1.1f * Math.abs(Mth.sin(c * 0.26f)); }
+                case TownGame.TAG -> { if (e.walkAnimation.speed() > 0.5f) g[LEAN] = 0.2f; }
+                default -> {}
+            }
+        }
 
         private static float pulse(float t, float speed) { float p = Mth.sin(t * speed * 0.6f); return p * p; }
 
@@ -225,19 +284,13 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 case TALK -> {
                     g[RX] = -0.8f - 0.32f * a; g[RY] = -0.2f; g[RZ] = 0.14f + 0.14f * b; g[LX] = -0.5f + 0.3f * b; g[LZ] = -0.14f - 0.05f * a; g[NOD] = 0.08f * a; g[TILT] = 0.07f * b; g[SWAY] = 0.6f * b; g[TWIST] = 0.06f * a;
                 }
-                case DRAW -> {
-                    // the pen goes round with the line; the tongue would be out if there were one
-                    float p = Mth.clamp((t - 14) / 130f, 0, 1);
-                    float[] at = tip(p);
-                    boolean done = p >= 1;
-                    g[RX] = -0.95f + 0.16f * at[1]; g[RY] = -0.12f - 0.34f * at[0]; g[RZ] = 0.05f; g[TWIST] = -0.08f * at[0]; g[NOD] = 0.28f; g[TILT] = 0.1f * at[0];
-                    if (done) { g[RX] = -0.5f; g[LEAN] = 0.1f; g[NOD] = 0.35f; g[LX] = -0.5f; }
-                    prop = done ? "" : "pen";
-                }
-                case WRITE -> {
-                    g[LX] = -0.95f; g[LY] = 0.3f; g[LZ] = 0.05f; g[RX] = -1.05f + 0.06f * Mth.sin(t * 0.7f); g[RY] = -0.42f + 0.12f * Mth.sin(t * 0.23f); g[NOD] = 0.42f - 0.35f * bump(t, 44, 64); g[TILT] = 0.08f; prop = "pad pen";
-                }
-                case RAISE -> { float p = 0.1f * Mth.sin(t * 0.5f); g[RX] = -3.0f; g[RY] = 0; g[RZ] = 0.05f + p; g[TILT] = -0.12f; g[NOD] = -0.12f; g[HOP] = sit ? 0.5f * Math.abs(Mth.sin(t * 0.25f)) : 0; g[LX] = -0.7f; prop = "pad"; }
+                case DRAW -> { g[LEAN] = e.posture() == DESK ? 0.3f : 0.14f; g[TILT] = 0.08f * b; }
+                case BOARD -> { g[LX] = -0.35f; g[LY] = 0.5f; g[LEAN] = 0.03f; g[SWAY] = 0.7f * tipX; }
+                case RAISE -> { float p = 0.1f * Mth.sin(t * 0.5f); g[RX] = -3.0f; g[RY] = 0; g[RZ] = 0.05f + p; g[TILT] = -0.12f; g[NOD] = -0.12f; g[HOP] = 0.6f * Math.abs(Mth.sin(t * 0.25f)); g[LX] = -0.95f; g[LY] = 0.3f; }
+                case PEER -> { g[RX] = -2.32f; g[RY] = -0.38f; g[RZ] = 0; g[LEAN] = 0.12f; g[TURN] = 0.6f * Mth.sin(t * 0.13f); g[TILT] = 0.08f; }
+                case HUSH -> { g[RX] = -1.75f; g[RY] = -0.5f; g[NOD] = 0.05f; g[TURN] = 0.35f * Mth.sin(t * 0.1f); g[HOP] = 0.35f * Math.max(0, Mth.sin(t * 0.4f)); }
+                case TOUCH -> { float p = bump(t, 0, 14); g[RX] = -1.65f * p; g[RY] = -0.1f; g[LEAN] = 0.34f * p; g[LX] = 0.7f * p; }
+                case STOOP -> { g[LEAN] = 0.42f; g[NOD] = 0.28f; g[RX] = -0.95f - 0.14f * Math.max(0, Mth.sin(t * 0.16f)); g[RY] = -0.12f + 0.14f * b; g[LX] = 0.45f; g[LY] = 0.5f; g[LZ] = 0.2f; g[TILT] = 0.08f * a; }
                 case TEACH -> {
                     // a circle in the air, a line down, and a look at the class
                     float w = t * 0.14f; boolean round = t < 56;
@@ -249,10 +302,9 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                     g[LX] = -1.05f; g[LY] = 0.32f; g[RX] = -0.9f - 0.12f * turn; g[RY] = -0.3f - 0.4f * turn; g[RZ] = 0.1f; g[NOD] = 0.4f; g[TURN] = 0.1f * Mth.sin(t * 0.11f); prop = "book";
                 }
                 case SWEEP -> {
-                    // both hands on the shaft, the whole body swings with it; now and then a breath, leaning on it
-                    float w = Mth.sin(t * 0.17f), rest = ease(t, 92, 104);
-                    g[RX] = Mth.lerp(rest, -0.62f + 0.16f * w, -0.9f); g[RY] = Mth.lerp(rest, -0.35f + 0.38f * w, -0.3f); g[RZ] = 0.1f; g[LX] = Mth.lerp(rest, -0.95f + 0.1f * w, -1.05f); g[LY] = Mth.lerp(rest, 0.4f + 0.38f * w, 0.4f); g[LZ] = 0;
-                    g[TWIST] = (1 - rest) * 0.3f * w; g[LEAN] = Mth.lerp(rest, 0.24f, 0.1f); g[NOD] = Mth.lerp(rest, 0.25f, -0.1f); g[SWAY] = (1 - rest) * w; prop = "broom";
+                    // the body goes with the stroke
+                    float w = (t % 38) / 38, u = -1 + 2 * (ease(w, 0.04f, 0.56f) - ease(w, 0.6f, 1));
+                    g[LEAN] = 0.3f; g[TWIST] = -0.24f * u; g[SWAY] = -1.4f * u; g[DOWN] = 0.4f;
                 }
                 case SHOW -> {
                     // brings it out from below, turns it in the light
@@ -272,6 +324,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 case POINT -> { g[RX] = -1.5f - 0.08f * Mth.sin(t * 0.2f); g[RY] = 0.05f; g[RZ] = 0; g[LEAN] += 0.06f; g[TILT] = -0.05f; if (child) g[HOP] = 0.6f * Math.max(0, Mth.sin(t * 0.36f)); }
                 case SKY -> { g[RX] = -2.32f; g[RY] = -0.38f; g[RZ] = 0; g[NOD] = -0.46f; g[LEAN] -= 0.08f; g[TURN] = 0.35f * Mth.sin(t * 0.06f); }
                 case GIVE -> { float p = ease(t, 2, 14) - ease(t, 26, 38); g[RX] = -0.7f - 0.72f * p; g[RY] = -0.12f; g[LEAN] += 0.14f * p; g[NOD] = 0.12f * p; if (e.carried() == NOTHING) prop = "jar"; }
+                case SHRUG -> { float p = ease(t, 2, 12) - ease(t, 26, 38); g[RX] = -0.75f * p; g[LX] = -0.75f * p; g[RZ] = 0.1f + 0.75f * p; g[LZ] = -0.1f - 0.75f * p; g[HOP] = 0.5f * p; g[TILT] = 0.2f * p; g[NOD] = 0.06f * p; }
                 case CLAP -> { float c = Mth.sin(t * 0.62f); g[RX] = g[LX] = -1.25f; g[RY] = -0.42f - 0.2f * c; g[LY] = 0.42f + 0.2f * c; g[HOP] = 1.2f * Math.max(0, Mth.sin(t * 0.31f)); g[TILT] = 0.08f * c; }
                 case BECKON -> { g[RX] = -2.1f - 0.4f * Mth.sin(t * 0.32f); g[RZ] = 0.3f; g[LX] = -2.0f; g[LY] = 0.5f; g[LEAN] += 0.08f; g[NOD] = -0.08f; }
                 default -> {}
@@ -301,10 +354,31 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             glyphDone = Float.NaN;
             sparked = 0;
             glyphColour = LIGHTS[Math.floorMod(e.seed() + count, LIGHTS.length)];
-            float yaw = e.yBodyRot * Mth.DEG_TO_RAD;
-            gx = e.getX() - Mth.sin(yaw) * 0.86;
-            gy = e.getY();
-            gz = e.getZ() + Mth.cos(yaw) * 0.86;
+            board = act == BOARD;
+            tipX = tipY = 0;
+            if (!board) return;
+            // the wall behind them, square to the room; the glyph is on the side of the hand that draws
+            glyphColour = 0xFFF1C8;
+            boardYaw = Math.round((e.yBodyRot + 180) / 90) * 90;
+            Vec3 on = e.position().add(0, 1.85, 0);
+            for (int i = 0; i < 4; i++) {
+                float a = (boardYaw + 90 * i) * Mth.DEG_TO_RAD;
+                Vec3 from = new Vec3(e.getX() - Mth.cos(a) * 0.56, e.getY() + 1.85, e.getZ() - Mth.sin(a) * 0.56);
+                var hit = e.level().clip(new net.minecraft.world.level.ClipContext(from, from.add(-Mth.sin(a) * 2, 0, Mth.cos(a) * 2), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, e));
+                if (!(e.level().getBlockState(hit.getBlockPos()).getBlock() instanceof com.fimkov.witchsatelier.block.SlateBoardBlock)) continue;
+                boardYaw += 90 * i;
+                on = hit.getLocation().add(Mth.sin(a) * 0.012, 0, -Mth.cos(a) * 0.012);
+                break;
+            }
+            gx = on.x; gy = on.y; gz = on.z;
+        }
+
+        static final float CHALK = 0.36f;
+
+        /** A place of the glyph on the board. */
+        Vec3 onBoard(float x, float y) {
+            float a = boardYaw * Mth.DEG_TO_RAD;
+            return new Vec3(gx - Mth.cos(a) * x * CHALK, gy + y * CHALK, gz - Mth.sin(a) * x * CHALK);
         }
 
         private static float length(float[] f) {
@@ -314,7 +388,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
         }
 
         /** Where the pen is when so much of the glyph is drawn, each way from -1 to 1. */
-        private float[] tip(float part) {
+        float[] tip(float part) {
             if (glyph == null) return new float[]{0, 0};
             float left = part * glyphLength;
             for (float[] f : glyph) for (int i = 2; i + 1 < f.length; i += 2) {
@@ -324,36 +398,69 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             return new float[]{0, 0};
         }
 
-        void drawGlyph(TownWitchEntity e, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
-            float now = e.tickCount + partial, t = now - glyphAt, drawn = Mth.clamp((t - 14) / 130f, 0, 1) * glyphLength;
-            // it takes when the last line closes: a flash, then a steady light that fades when the child gets up
-            float lit = t < 146 ? 0 : Mth.clamp((t - 146) / 8f, 0, 1), fade = Float.isNaN(glyphDone) ? 1 : Mth.clamp(1 - (now - glyphDone - 40) / 50f, 0, 1), flash = lit * (float) Math.exp(-Math.max(0, t - 154) / 9f);
-            if (fade <= 0) return;
+        /** On the wall: it stays there a good while after the teacher has turned away. */
+        void drawBoard(TownWitchEntity e, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
             pose.pushPose();
-            pose.translate(gx - Mth.lerp(partial, e.xo, e.getX()), gy - Mth.lerp(partial, e.yo, e.getY()) + 0.012, gz - Mth.lerp(partial, e.zo, e.getZ()));
-            pose.mulPose(Axis.YP.rotationDegrees(180 - e.yBodyRot));
-            Matrix4f m = pose.last().pose();
+            pose.translate(gx - Mth.lerp(partial, e.xo, e.getX()), gy - Mth.lerp(partial, e.yo, e.getY()), gz - Mth.lerp(partial, e.zo, e.getZ()));
+            pose.mulPose(Axis.YP.rotationDegrees(-boardYaw));
+            pose.mulPose(Axis.XP.rotationDegrees(90));
+            strokes(e.tickCount + partial, pose.last().pose(), buffers.getBuffer(RenderType.debugQuads()), CHALK, 0.022f, -1, light, 0xEFE9DA, 700);
+            pose.popPose();
+        }
+
+        /** On the page, in pixels of the model; from it rises what the spell brings. */
+        void drawPage(TownWitchEntity e, float partial, PoseStack pose, MultiBufferSource buffers, int light, org.joml.Vector3f c, org.joml.Quaternionf q) {
+            float now = e.tickCount + partial;
+            pose.pushPose();
+            pose.translate(c.x / 16, c.y / 16, c.z / 16);
+            pose.mulPose(q);
+            pose.scale(1 / 16f, 1 / 16f, 1 / 16f);
             VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
-            float size = 0.46f, b = Math.max(light >> 4 & 15, (light >> 20 & 15) * 0.9f) / 15f;
-            int ink = Mth.color(0.16f * b, 0.13f * b, 0.2f * b) & 0xFFFFFF;
-            for (float[] f : glyph) {
-                for (int i = 2; i + 1 < f.length && drawn > 0; i += 2) {
-                    float x0 = f[i - 2] * size, z0 = -f[i - 1] * size, x1 = f[i] * size, z1 = -f[i + 1] * size, n = Mth.sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / size;
-                    if (n > drawn) { x1 = x0 + (x1 - x0) * drawn / n; z1 = z0 + (z1 - z0) * drawn / n; }
-                    drawn -= n;
-                    if (lit > 0) {
-                        quad(vc, m, x0, z0, x1, z1, 0.09f + 0.08f * flash, 0, (int) (fade * lit * (46 + 90 * flash)) << 24 | glyphColour);
-                        quad(vc, m, x0, z0, x1, z1, 0.026f, 0.003f, (int) (fade * 245) << 24 | mix(ink, mix(glyphColour, 0xFFFFFF, 0.55f), lit));
-                    } else quad(vc, m, x0, z0, x1, z1, 0.026f, 0.003f, (int) (fade * 235) << 24 | ink);
-                }
+            strokes(now, pose.last().pose(), vc, TownGrip.PAGE, 0.3f, -0.06f, light, 0x2A2136, 90);
+            float up = now - glyphAt - TownGrip.DRAWN - 16, gone = Float.isNaN(glyphDone) ? 1 : Mth.clamp(1 - (now - glyphDone) / 26f, 0, 1);
+            if (up > 0 && gone > 0) {
+                // a little light comes up out of the page and hangs there, turning
+                float in = 1 - (float) Math.exp(-up / 7) * Mth.cos(up * 0.24f), high = 5.6f * in + 0.5f * Mth.sin(now * 0.12f) + 9 * (1 - gone), s = (0.4f + 0.6f * in) * gone;
+                pose.translate(0, -high, -2.2f);
+                pose.mulPose(Axis.YP.rotationDegrees(now * 5));
+                pose.mulPose(Axis.XP.rotationDegrees(35 + now * 3));
+                cube(vc, pose.last().pose(), 0.75f * s, 0xFF000000 | mix(glyphColour, 0xFFFFFF, 0.75f));
+                cube(vc, pose.last().pose(), 1.25f * s, (int) (130 * gone) << 24 | glyphColour);
+                cube(vc, pose.last().pose(), 2.1f * s, (int) (46 * gone) << 24 | glyphColour);
+                if (e.tickCount != sparked && e.getRandom().nextInt(3) == 0) TownGrip.mote(e, TownGrip.world(e, partial, new org.joml.Vector3f((float) e.getRandom().nextGaussian() * 1.6f, -high * 0.6f, (float) e.getRandom().nextGaussian() * 1.6f).add(c)), glyphColour, 0.02);
+                sparked = e.tickCount;
             }
             pose.popPose();
-            if (lit > 0 && fade > 0.3f && e.tickCount != sparked) {
-                sparked = e.tickCount;
-                var rnd = e.getRandom();
-                for (int i = 0; i < (flash > 0.4f ? 4 : rnd.nextInt(3) == 0 ? 1 : 0); i++) {
-                    double a = rnd.nextDouble() * Math.PI * 2, q = 0.42 * Math.sqrt(rnd.nextDouble());
-                    e.level().addParticle(ColorParticleOption.create(ModParticles.MOTE.get(), 0xFF000000 | glyphColour), gx + Math.cos(a) * q, gy + 0.06, gz + Math.sin(a) * q, 0, 0.018 + 0.03 * rnd.nextDouble(), 0);
+        }
+
+        private static void cube(VertexConsumer vc, Matrix4f m, float r, int argb) {
+            for (int f = 0; f < 6; f++) {
+                int a = f / 2, b = (a + 1) % 3, c = (a + 2) % 3;
+                for (int i = 0; i < 4; i++) {
+                    float[] p = new float[3];
+                    p[a] = (f & 1) == 0 ? -r : r;
+                    p[b] = i == 0 || i == 3 ? -r : r;
+                    p[c] = i < 2 ? -r : r;
+                    vc.addVertex(m, p[0], p[1], p[2]).setColor(argb);
+                }
+            }
+        }
+
+        /** The lines as far as they are drawn. When the last one closes it takes: a flash, then a steady light. */
+        private void strokes(float now, Matrix4f m, VertexConsumer vc, float size, float wide, float off, int light, int ink, float stays) {
+            float t = now - glyphAt - 14, drawn = Mth.clamp(t / TownGrip.DRAWN, 0, 1) * glyphLength, done = t - TownGrip.DRAWN;
+            float lit = Mth.clamp(done / 8f, 0, 1), fade = Float.isNaN(glyphDone) ? 1 : Mth.clamp((stays - (now - glyphDone)) / 40f, 0, 1), flash = lit * (float) Math.exp(-Math.max(0, done - 8) / 9f);
+            if (stays > 300) lit *= Mth.clamp(1.6f - done / 90f, 0, 1);
+            if (fade <= 0) return;
+            float b = Math.max(light >> 4 & 15, (light >> 20 & 15) * 0.9f) / 15f, up = off < -0.5f ? 0 : off;
+            ink = Mth.color((ink >> 16 & 255) / 255f * b, (ink >> 8 & 255) / 255f * b, (ink & 255) / 255f * b) & 0xFFFFFF;
+            for (float[] f : glyph) {
+                for (int i = 2; i + 1 < f.length && drawn > 0; i += 2) {
+                    float x0 = -f[i - 2] * size, z0 = -f[i - 1] * size, x1 = -f[i] * size, z1 = -f[i + 1] * size, n = Mth.sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / size;
+                    if (n > drawn) { x1 = x0 + (x1 - x0) * drawn / n; z1 = z0 + (z1 - z0) * drawn / n; }
+                    drawn -= n;
+                    if (lit > 0) quad(vc, m, x0, z0, x1, z1, wide * (2.2f + 2 * flash), up, (int) (fade * lit * (26 + 90 * flash)) << 24 | glyphColour);
+                    quad(vc, m, x0, z0, x1, z1, wide, up * 1.6f, (int) (fade * 240) << 24 | (lit > 0 ? mix(ink, stays > 300 ? 0xFFFFFF : mix(glyphColour, 0x5A3A20, 0.55f), lit) : ink));
                 }
             }
         }
@@ -400,8 +507,9 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             float still = Mth.clamp(Math.abs(leg), 0, 1);
             rightLeg.xRot = rightLeg.xRot * 0.75f * (1 - still) + leg;
             leftLeg.xRot = leftLeg.xRot * 0.75f * (1 - still) + leg;
-            rightLeg.yRot = still * (leg < 0 ? 0.16f : -0.1f);
-            leftLeg.yRot = -rightLeg.yRot;
+            // cross-legged on the ground, the feet together under the lap
+            rightLeg.yRot = still * (e.posture() == GROUND ? -0.62f : leg < 0 ? 0.16f : -0.1f);
+            leftLeg.yRot = -rightLeg.yRot * (e.posture() == GROUND ? 0.86f : 1);
             rightLeg.zRot = 0.03f + sway * 0.03f;
             leftLeg.zRot = -0.03f + sway * 0.03f;
             body.xRot = lean;
@@ -424,6 +532,13 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             float fore = Math.min(rightLeg.xRot, leftLeg.xRot), aft = Math.max(rightLeg.xRot, leftLeg.xRot);
             front.xRot = (leg < -0.3f ? fore * 0.94f : Math.min(0, fore) * 0.8f) - lean;
             back.xRot = Math.max(0, aft) * 0.8f - lean;
+            if (e.gameStart() >= 0 && e.game() == TownGame.ROPE && e.gameIndex() == 2) {
+                // by the clock and not by a spring, or the rope would catch the feet
+                float j = 4.6f * TownGame.jump(e.level().getGameTime() - e.gameStart() + age - e.tickCount);
+                for (ModelPart p : new ModelPart[]{head, body, rightArm, leftArm, rightLeg, leftLeg}) p.y -= j;
+                rightLeg.xRot -= 0.1f * j; leftLeg.xRot += 0.06f * j;
+            }
+            TownGrip.apply(e, this, m, age - e.tickCount);
             float air = 0.05f * Mth.sin(age * 0.09f);
             for (int i = 0; i < hang.length; i++) {
                 hang[i].xRot = Mth.clamp(-head.xRot, -0.5f, 0.4f) + air + 0.1f * m.v(Motion.HOP) + (i == 1 ? 0.18f : 0);
@@ -504,9 +619,22 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 hat.head.zRot += 0.22f * up;
             }
             hat.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(d.hat())), light, over);
+            var things = buffers.getBuffer(RenderType.entityCutoutNoCull(d.props()));
+            TownGrip.Free quire = null;
+            for (TownGrip.Free f : m.free) {
+                pose.pushPose();
+                pose.translate(f.at().x / 16, f.at().y / 16, f.at().z / 16);
+                pose.mulPose(f.turn());
+                pose.scale(f.size(), f.size(), f.size());
+                Townsfolk.free(propRoot, f.part(), pose, things, light, over);
+                pose.popPose();
+                if (f.part().equals("quire")) quire = f;
+            }
+            if (quire != null && m.glyph != null && !m.board && quire.size() > 0.9f) m.drawPage(e, partialTick, pose, buffers, light, quire.at(), quire.turn());
             if (m.prop.isEmpty()) return;
             getParentModel().copyPropertiesTo(props);
             props.setAllVisible(true);
+            propRoot.getChild("free").visible = false;
             props.head.visible = props.hat.visible = false;
             Townsfolk.hold(propRoot, m.prop);
             props.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(d.props())), light, over);

@@ -1,5 +1,7 @@
 package com.fimkov.witchsatelier.client.dev;
 
+import com.fimkov.witchsatelier.block.StallBlock;
+import com.fimkov.witchsatelier.entity.TownTrades;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.*;
@@ -38,11 +40,16 @@ final class KalhnTown {
     }
 
     /** A stall: where the seller stands and which way it looks, from which side the customers come. */
-    record Stall(int x, int z, int s) {}
+    record Stall(int x, int z, int s, int kind) {}
 
     final List<Stall> stalls = new ArrayList<>();
 
     int[] pavilion;
+
+    /** The room where a teacher lives and teaches: where the teacher stands, the way to the class (in degrees), and each seat with the way it faces. */
+    record Atelier(H h, int[] stand, float yaw, List<int[]> seats) {}
+
+    final List<Atelier> ateliers = new ArrayList<>();
 
     List<H> houses() { return houses; }
 
@@ -59,7 +66,7 @@ final class KalhnTown {
         shop.floor = shop.base = KalhnShop.ONE; shop.top = KalhnShop.EAVES; shop.style = 2;
         new KalhnShop(this, shop).build();
         for (H h : houses) openings(h);
-        for (H h : houses) if (h.side >= 0) rooms(h);
+        for (H h : houses) if (h.side >= 0 && !(ateliers.size() < 5 && atelier(h))) rooms(h);
         yards();
         market();
         tower();
@@ -437,6 +444,95 @@ final class KalhnTown {
         for (int[] c : cells) if (!is(door, c[0], c[1]) && open(c[0], y, c[1]) && c[0] > h.x0 + 1 - (w < 4 ? 1 : 0) && c[0] < h.x1 - 1 + (w < 4 ? 1 : 0)) set(c[0], y, c[1], rug);
     }
 
+    /**
+     * A manor of a teacher, if this house will do for one: below a long table with stools on both sides, the slate on the end
+     * wall, a hearth and books; a stair along the other end, and the beds upstairs.
+     */
+    private boolean atelier(H h) {
+        int w = h.x1 - h.x0 - 1, d = h.z1 - h.z0 - 1, y = h.floor + 1;
+        boolean x = w > d;
+        int L = Math.max(w, d), S = Math.min(w, d), at = x ? h.doorX - h.x0 - 1 : h.doorZ - h.z0 - 1;
+        // the door is in a long wall, clear of the stair
+        if (L < 9 || S < 6 || h.top - h.floor < 8 || (h.side < 2) == x) return false;
+        for (Atelier o : ateliers) if (Math.hypot(o.h.x0 - h.x0, o.h.z0 - h.z0) < 14) return false;
+        boolean turn = at < L / 2;
+        class In {
+            int px(int i, int j) { return x ? h.x0 + 1 + (turn ? L - 1 - i : i) : h.x0 + 1 + j; }
+            int pz(int i, int j) { return x ? h.z0 + 1 + j : h.z0 + 1 + (turn ? L - 1 - i : i); }
+            void put(int i, int up, int j, BlockState s) { set(px(i, j), y + up, pz(i, j), s); }
+            boolean free(int i, int up, int j) { return open(px(i, j), y + up, pz(i, j)); }
+        }
+        In in = new In();
+        int door = turn ? L - 1 - at : at;
+        // door is now in the half away from the slate, 1 or more off the stair
+        if (door >= L - 1) return false;
+        Direction on = x ? (turn ? Direction.WEST : Direction.EAST) : turn ? Direction.NORTH : Direction.SOUTH, over = x ? Direction.SOUTH : Direction.EAST;
+        boolean near = h.side == (x ? 3 : 1);
+        for (int i = 0; i < L; i++) for (int j = 0; j < S; j++) for (int up = 0; up < 7; up++) if (up != 3) in.put(i, up, j, AIR);
+        for (int i = 0; i < L; i++) for (int j = 0; j < S; j++) in.put(i, -1, j, Blocks.DARK_OAK_PLANKS.defaultBlockState());
+        // the slate, three wide and two high
+        var slate = com.fimkov.witchsatelier.registry.ModBlocks.SLATE_BOARD.get();
+        for (int k = 0; k < 3; k++) for (int up = 1; up < 3; up++) {
+            var s = slate.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, on);
+            // left as one looks at it from the class
+            boolean low = k == 0, high = k == 2, flip = on.getClockWise() == over;
+            s = s.setValue(com.fimkov.witchsatelier.block.SlateBoardBlock.LEFT, flip ? !high : !low).setValue(com.fimkov.witchsatelier.block.SlateBoardBlock.RIGHT, flip ? !low : !high)
+                    .setValue(com.fimkov.witchsatelier.block.SlateBoardBlock.UP, up == 1).setValue(com.fimkov.witchsatelier.block.SlateBoardBlock.DOWN, up == 2);
+            in.put(0, up, 1 + k + (S > 6 ? 1 : 0), s);
+        }
+        int mid = 2 + (S > 6 ? 1 : 0);
+        List<int[]> seats = new ArrayList<>();
+        var table = com.fimkov.witchsatelier.registry.ModBlocks.ATELIER_TABLE.get().defaultBlockState();
+        for (int i = 3; i < 6; i++) for (int j = 0; j < 2; j++) {
+            BlockState t = table;
+            for (Direction q : WAYS) {
+                int a = i + (q == on ? 1 : q == on.getOpposite() ? -1 : 0), c = j + (q == over ? 1 : q == over.getOpposite() ? -1 : 0);
+                t = t.setValue(net.minecraft.world.level.block.PipeBlock.PROPERTY_BY_DIRECTION.get(q), a >= 3 && a < 6 && c >= 0 && c < 2);
+            }
+            in.put(i, 0, mid + j, t);
+            int s = j == 0 ? mid - 1 : mid + 2;
+            in.put(i, 0, s, com.fimkov.witchsatelier.registry.ModBlocks.STOOL.get().defaultBlockState());
+            seats.add(new int[]{in.px(i, s), in.pz(i, s), (int) (j == 0 ? over : over.getOpposite()).toYRot()});
+        }
+        // the lamp over the table, its light kept clear of the heads
+        for (int k = 0; k < 2; k++) in.put(3 + 2 * k, 2, mid, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        // books, hearth and wares along both walls, where neither the door nor a window is
+        for (int side = 0; side < 2; side++) for (int i = 0; i < L - 1; i++) {
+            int j = side == 0 ? 0 : S - 1;
+            Direction out = side == 0 ? over : over.getOpposite();
+            if ((side == 0) == near && Math.abs(i - door) < 2 || j == mid - 1 || j == mid + 2 || (side == 0 ? mid - 1 : S - mid - 3) < 1) continue;
+            // behind the stools there must be a way
+            if (i > 1 && i < 7) continue;
+            in.put(i, 0, j, i % 2 == 0 ? Blocks.BOOKSHELF.defaultBlockState() : Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
+            in.put(i, 1, j, i % 2 == 0 ? Blocks.BOOKSHELF.defaultBlockState() : ware());
+        }
+        // the stair up along the far end, and a rail round the opening
+        for (int n = 0; n < 4; n++) {
+            in.put(L - 1, n, 1 + n, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, over));
+            for (int up = 0; up < n; up++) in.put(L - 1, up, 1 + n, up == n - 1 ? Blocks.SPRUCE_PLANKS.defaultBlockState() : Blocks.BOOKSHELF.defaultBlockState());
+            if (n < 3) in.put(L - 1, 3, 1 + n, AIR);
+            in.put(L - 2, 4, 1 + n, n == 3 ? AIR : Blocks.SPRUCE_FENCE.defaultBlockState());
+        }
+        for (int n = 0; n < 3; n++) {
+            boolean more = n < 2;
+            in.put(L - 2, 4, 1 + n, Blocks.SPRUCE_FENCE.defaultBlockState().setValue(net.minecraft.world.level.block.PipeBlock.PROPERTY_BY_DIRECTION.get(over), more).setValue(net.minecraft.world.level.block.PipeBlock.PROPERTY_BY_DIRECTION.get(over.getOpposite()), n > 0));
+        }
+        // upstairs a bed for the teacher and one for each pupil who lives here
+        int[][] beds = {{0, 0}, {0, 2}, {0, 4}, {4, 0}};
+        for (int[] b : beds) {
+            BlockState s = one(BEDS).defaultBlockState().setValue(BedBlock.FACING, on.getOpposite());
+            in.put(b[0], 4, b[1], s.setValue(BedBlock.PART, BedPart.HEAD));
+            in.put(b[0] + 1, 4, b[1], s.setValue(BedBlock.PART, BedPart.FOOT));
+            h.beds.add(new int[]{in.px(b[0], b[1]), in.pz(b[0], b[1]), on.getStepX(), on.getStepZ(), 4});
+        }
+        for (int j : new int[]{1, 3}) { in.put(0, 4, j, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP)); in.put(0, 5, j, j == 1 ? Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 2).setValue(CandleBlock.LIT, true) : ware()); }
+        in.put(4, 4, S - 1, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, over.getOpposite()));
+        in.put(3, 6, 2, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        for (int i = 2; i < 5; i++) for (int j = 1; j < 4; j++) in.put(i, 4, j, Blocks.RED_CARPET.defaultBlockState());
+        ateliers.add(new Atelier(h, new int[]{in.px(1, mid), in.pz(1, mid)}, on.toYRot(), seats));
+        return true;
+    }
+
     private static boolean is(int[] c, int x, int z) { return c[0] == x && c[1] == z; }
 
     private static boolean wall(H h, int x, int z) { return x <= h.x0 || x >= h.x1 || z <= h.z0 || z >= h.z1; }
@@ -644,10 +740,11 @@ final class KalhnTown {
         int z0 = C;
         while (use[at(C, z0)] != WALL) z0++;
         int mid = C + (int) Math.round(main(z0 - C));
-        Block[] cloth = {Blocks.BROWN_WOOL, Blocks.LIGHT_GRAY_WOOL, Blocks.WHITE_WOOL, Blocks.GREEN_WOOL, Blocks.BROWN_TERRACOTTA, Blocks.PACKED_MUD};
+        Block[] cloth = {Blocks.LIGHT_GRAY_WOOL, Blocks.WHITE_WOOL, Blocks.BROWN_WOOL, Blocks.BROWN_TERRACOTTA, Blocks.GREEN_WOOL};
+        int[] kind = {TownTrades.INKS, TownTrades.STATIONER, TownTrades.HATTER, TownTrades.BAKER, TownTrades.HERBS};
         int n = 0;
-        for (int z = z0 - 18; z <= z0 - 6; z += 6) for (int s = -1; s <= 0; s += 2) stall(mid + s * 13, z, s, cloth[n++ % cloth.length]);
-        for (int s = -1; s <= 1; s += 2) stall(mid + s * 5, z0 - 7, s, cloth[n++ % cloth.length]);
+        for (int z = z0 - 18; z <= z0 - 6; z += 6) for (int s = -1; s <= 0; s += 2) stall(mid + s * 13, z, s, cloth[n % cloth.length], kind[n++ % kind.length]);
+        for (int s = -1; s <= 1; s += 2) stall(mid + s * 5, z0 - 7, s, cloth[n % cloth.length], kind[n++ % kind.length]);
         pavilion(mid - 7, z0 - 15);
     }
 
@@ -660,15 +757,20 @@ final class KalhnTown {
             if (d == 3) set(cx + x, 10, cz + z, Blocks.BROWN_CARPET);
             else set(cx + x, 10 + (2 - d), cz + z, d == 0 ? Blocks.BROWN_TERRACOTTA : Blocks.BROWN_WOOL);
             if (d == 2 && Math.abs(x) == Math.abs(z)) for (int y = 7; y <= 9; y++) set(cx + x, y, cz + z, Blocks.SPRUCE_FENCE);
+            else if (d == 2 && z == 2) set(cx + x, 7, cz + z, counter(Direction.SOUTH, TownTrades.CONTRAPTIONS, x + 1));
             else if (d == 2 && z != -2) { set(cx + x, 7, cz + z, Blocks.SPRUCE_PLANKS); set(cx + x, 8, cz + z, ware()); }
             if (d == 0) set(cx, 11, cz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
         }
     }
 
     /** A stall five long: posts, a sloping cloth, a counter toward the passage and wares behind. {@code s}: the side it backs onto. */
-    private void stall(int x, int z, int s, Block cloth) {
+    private static BlockState counter(Direction to, int kind, int part) {
+        return com.fimkov.witchsatelier.registry.ModBlocks.STALL.get().defaultBlockState().setValue(StallBlock.FACING, to).setValue(StallBlock.KIND, kind).setValue(StallBlock.PART, part);
+    }
+
+    private void stall(int x, int z, int s, Block cloth, int kind) {
         int g = 6;
-        stalls.add(new Stall(x + s, z + 2, s));
+        stalls.add(new Stall(x + s, z + 2, s, kind));
         for (int dz = 0; dz < 5; dz++) for (int k = -1; k < 4; k++) {
             int px = x + s * k, pz = z + dz;
             byte u = use[at(px, pz)];
@@ -678,8 +780,9 @@ final class KalhnTown {
             set(px, k < 1 ? g + 3 : g + 4, pz, k == -1 ? carpet(cloth) : roof);
             if ((dz == 0 || dz == 4) && (k == 0 || k == 3)) for (int y = 1; y <= (k == 0 ? 2 : 3); y++) set(px, g + y, pz, Blocks.SPRUCE_FENCE);
             else if (k == 0) {
-                set(px, g + 1, pz, dz == 2 ? Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP) : Blocks.SPRUCE_PLANKS.defaultBlockState());
-                set(px, g + 2, pz, ware());
+                // from the customer's left to the right
+                set(px, g + 1, pz, counter(s > 0 ? Direction.WEST : Direction.EAST, kind, s > 0 ? dz - 1 : 3 - dz));
+                set(px, g + 2, pz, AIR);
             } else if (k == 2 && chance(0.6)) set(px, g + 1, pz, one(Blocks.BARREL, Blocks.HAY_BLOCK, Blocks.COMPOSTER, Blocks.BARREL, Blocks.BOOKSHELF, Blocks.CHEST));
             if (k == 1 && dz == 2) set(px, g + 3, pz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
         }

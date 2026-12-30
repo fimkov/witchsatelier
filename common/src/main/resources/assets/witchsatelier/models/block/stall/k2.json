@@ -1,0 +1,6 @@
+{
+  "parent": "witchsatelier:block/stall/counter",
+  "textures": {
+    "cloth": "minecraft:block/blue_terracotta"
+  }
+}
