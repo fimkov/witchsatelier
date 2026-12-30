@@ -16,12 +16,13 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Keeps {@link Settings} in {@code config/<name>.json}: every setting with what it is for, its default and its range beside it. */
 final class SettingsFile {
     private final Path file;
     private final Settings settings;
-    private final Map<Settings.Value<?>, Object> values = new HashMap<>();
+    private final Map<Settings.Value<?>, Object> values = new ConcurrentHashMap<>();
     /** What the server this client is on goes by instead; null where the game is its own server. */
     private volatile @Nullable Map<Settings.Value<?>, Object> told;
 
@@ -60,6 +61,9 @@ final class SettingsFile {
         }
         told = to;
     }
+
+    /** Whether the server this client is on decides them now. */
+    boolean toldByServer() { return told != null; }
 
     private void read() {
         JsonObject root = new JsonObject();

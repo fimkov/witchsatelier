@@ -465,6 +465,8 @@
   "witchsatelier.configuration.section.witchsatelier.client.toml.title": "Client Settings",
   "witchsatelier.configuration.section.witchsatelier.server.toml": "World Settings",
   "witchsatelier.configuration.section.witchsatelier.server.toml.title": "World Settings",
+  "witchsatelier.configuration.undo": "Undo",
+  "witchsatelier.configuration.server_decides": "The server you are on decides these.",
   "witchsatelier.configuration.handOpacity": "Hand Opacity",
   "witchsatelier.configuration.keyHints": "Key Hints",
   "witchsatelier.configuration.drawnEffects": "Hand-Drawn Spell Effects",

@@ -28,7 +28,7 @@ Everything in detail, with every glyph, is on the [wiki](https://fimkov.github.i
 
 On NeoForge: Create (plates on contraptions, the Glyph Press), Create Aeronautics (Sable), Iris and shader packs, Sodium and Embeddium, dynamic lights, WATUT, EMI and JEI.
 
-On Fabric: JEI. Fabric API is needed. Settings are in `config/witchsatelier-client.json` and `config/witchsatelier-server.json`.
+On Fabric: JEI, and Mod Menu, whose button opens the settings (they are kept in `config/witchsatelier-client.json` and `config/witchsatelier-server.json`). Claims of FTB Chunks, Open Parties and Claims, and mods that use the Common Protection API are heeded. Fabric API is needed.
 
 ## Build
 

@@ -78,9 +78,9 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public final class VisualCheck {
-    record Shot(String name, int delay, Consumer<ServerLevel> setup, Vec3 eye, float yaw, float pitch, boolean firstPerson,
+    public record Shot(String name, int delay, Consumer<ServerLevel> setup, Vec3 eye, float yaw, float pitch, boolean firstPerson,
                 int film, BiConsumer<ServerLevel, Integer> during) {
-        Shot(String name, int delay, Consumer<ServerLevel> setup, Vec3 eye, float yaw, float pitch, boolean firstPerson) {
+        public Shot(String name, int delay, Consumer<ServerLevel> setup, Vec3 eye, float yaw, float pitch, boolean firstPerson) {
             this(name, delay, setup, eye, yaw, pitch, firstPerson, 0, null);
         }
     }

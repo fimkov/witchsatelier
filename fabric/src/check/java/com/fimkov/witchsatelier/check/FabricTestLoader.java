@@ -41,7 +41,12 @@ public final class FabricTestLoader implements TestLoader {
     }
 
     @Override
-    public boolean claimsPlacing() { return false; }
+    public boolean claimsPlacing() { return true; }
+
+    /** Every third block of a claim is kept by another of the claim mods that are asked: one that is not heard leaves holes. */
+    public static boolean claimed(int mod, BlockPos pos) {
+        return Math.floorMod(pos.getX() + pos.getY() + pos.getZ(), 3) == mod && CLAIMS.stream().anyMatch(b -> b.contains(Vec3.atCenterOf(pos)));
+    }
 
     @Override
     public void cloned(Player fresh, Player old, boolean death) {

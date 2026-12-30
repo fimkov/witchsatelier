@@ -1022,9 +1022,7 @@ public final class WindowwayNetworkTests {
      * across the room, the same requests are out of her reach.
      */
     @SuppressWarnings("removal")
-    // Not required for now: on the dev test server the far Nether room sometimes never reports its entities loaded
-    // ("the Nether room should be loaded"), failing about half the runs since the far-dimension change. To be fixed.
-    @GameTest(template = "empty", timeoutTicks = 1200, batch = "ww_far_hands", required = false)
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "ww_far_hands")
     public static void breaksAndPlacesThroughAWindowIntoTheNether(GameTestHelper h) {
         room(h);
         fresh(h, "LEVITATION*2");
@@ -1034,11 +1032,11 @@ public final class WindowwayNetworkTests {
         ServerPlayer owner = witch(h), witch = witch(h);
         BlockPos o = new BlockPos(h.absolutePos(BlockPos.ZERO).getX() / 8 + 24, 64, h.absolutePos(BlockPos.ZERO).getZ() / 8);
         int cx = (o.getX() + 9) >> 4, cz = (o.getZ() + 5) >> 4;
-        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-            nether.setChunkForced(cx + dx, cz + dz, true);
-            // generate the far Nether chunks now: with every worldgen mod they can take longer than the wait below
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) nether.setChunkForced(cx + dx, cz + dz, true);
+        // a chunk's creatures move only once all chunks two around it are whole: made now, for a test server's ticks fly by
+        // faster than other threads make the outer ones
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
             nether.getChunk(cx + dx, cz + dz, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, true);
-        }
         for (int x = 2; x <= 11; x++) for (int y = -1; y <= 6; y++) for (int z = 0; z <= 10; z++) nether.setBlockAndUpdate(o.offset(x, y, z), Blocks.STONE.defaultBlockState());
         for (int x = 3; x <= 10; x++) for (int y = 0; y <= 5; y++) for (int z = 1; z <= 9; z++) {
             boolean wall = x == 9 && y >= 1 && y <= 4 && z >= 2 && z <= 8;

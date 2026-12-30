@@ -29,6 +29,10 @@ repositories {
         content { includeGroup 'org.parchmentmc.data' }
     }
     maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven {
         url = 'https://maven.blamejared.com'
         content { includeGroup 'mezz.jei' }
     }
@@ -50,6 +54,8 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     // only its API, which is in Mojang's names already
     compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${fabric_jei_version}"
+    // its button opens the settings
+    modCompileOnly("maven.modrinth:modmenu:${fabric_modmenu_version}") { transitive = false }
 }
 
 loom {
@@ -131,4 +137,12 @@ tasks.register('runCheckJar', net.fabricmc.loom.task.prod.ClientProductionRunTas
     mods.from tasks.named('remapCheckJar')
     runDir = file('run-fabric')
     programArgs.addAll '--width', '1920', '--height', '1080'
+}
+// the visual check with the jar as players get it, in run-fabric-shaders, where Sodium, Iris and a shader pack sit in mods/ and
+// shaderpacks/: Iris does not start in a game with the names of the source
+tasks.register('runShaderCheck', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    mods.from tasks.named('remapCheckJar')
+    runDir = file('run-fabric-shaders')
+    jvmArgs.addAll "-Dwitchsatelier.visualcheck=${project.findProperty('shots') ?: 'all'}", "-Dwitchsatelier.fxoff=${project.findProperty('fxoff') ?: ''}"
+    programArgs.addAll '--quickPlaySingleplayer', 'WitchcraftVisualTest', '--width', '1920', '--height', '1200'
 }

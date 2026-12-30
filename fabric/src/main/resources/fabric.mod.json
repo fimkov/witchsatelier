@@ -16,6 +16,7 @@
   "entrypoints": {
     "main": ["com.fimkov.witchsatelier.fabric.WitchsAtelierFabric"],
     "client": ["com.fimkov.witchsatelier.fabric.WitchsAtelierFabricClient"],
+    "modmenu": ["com.fimkov.witchsatelier.fabric.ModMenuButton"],
     "jei_mod_plugin": ["com.fimkov.witchsatelier.compat.WitchsAtelierJeiPlugin"]
   },
   "mixins": ["witchsatelier.mixins.json", "witchsatelier.fabric.mixins.json"],
@@ -25,6 +26,9 @@
     "minecraft": "~${minecraft}",
     "java": ">=21",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
   },
   "custom": {
     "loom:injected_interfaces": {

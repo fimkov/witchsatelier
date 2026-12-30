@@ -61,10 +61,10 @@ public final class FabricPlatform implements Platform {
         return PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, pos, state, level.getBlockEntity(pos));
     }
 
-    /** Fabric has no event for a block placed: protection mods are asked as the game itself asks, whether she may build there. */
     @Override
     public boolean mayPlace(ServerLevel level, BlockPos pos, BlockState against, Entity by) {
-        return !(by instanceof Player p) || level.mayInteract(p, pos);
+        if (!(by instanceof Player p)) return true;
+        return level.mayInteract(p, pos) && (!(p instanceof ServerPlayer sp) || ClaimMods.mayPlace(level, pos, against, sp));
     }
 
     @Override

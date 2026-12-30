@@ -88,3 +88,4 @@ jobs:
           dependencies: |
             fabric-api(required){modrinth:fabric-api}{curseforge:fabric-api}
             jei(optional){modrinth:jei}{curseforge:jei}
+            modmenu(optional){modrinth:modmenu}{curseforge:modmenu}

@@ -44,6 +44,7 @@ run-shaders/
 run-fabric/
 run-fabric-server/
 run-fabric-shots/
+run-fabric-shaders/
 run-fabric-duo/
 !**/src/**/run/
 **/src/generated/**/.cache/
