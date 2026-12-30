@@ -645,7 +645,7 @@ public final class VisualCheck {
         }, new Vec3(0.5, 223.2, 4.5), 180, 45, true));
     }
 
-    private static Vec3 visitEye;
+    static Vec3 visitEye;
 
     private static void visitShots() {
         for (String k : new String[]{"library_ruin"}) {
@@ -873,6 +873,7 @@ public final class VisualCheck {
         SHOTS.addAll(FlyShots.shots());
         SHOTS.addAll(WingShots.shots());
         SHOTS.addAll(BreakShots.shots());
+        SHOTS.addAll(KalhnShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1245,7 +1246,7 @@ public final class VisualCheck {
             p.setGameMode(GameType.CREATIVE);
             p.getAbilities().flying = true;
             p.onUpdateAbilities();
-            Vec3 eye = s.name().startsWith("visit_") && visitEye != null ? visitEye : s.eye();
+            Vec3 eye = (s.name().startsWith("visit_") || s.name().startsWith("kalhn_")) && visitEye != null ? visitEye : s.eye();
             visitEye = null;
             p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, s.yaw(), s.pitch());
             p.setDeltaMovement(Vec3.ZERO);
