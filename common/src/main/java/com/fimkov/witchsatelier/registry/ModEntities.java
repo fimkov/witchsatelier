@@ -24,7 +24,7 @@ public final class ModEntities {
                     .clientTrackingRange(10).build("witchsatelier:stranger"));
 
     public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.TownWitchEntity>> TOWN_WITCH = ENTITIES.register("town_witch",
-            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.TownWitchEntity>of(com.fimkov.witchsatelier.entity.TownWitchEntity::new, MobCategory.MISC).sized(0.6f, 1.9f)
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.TownWitchEntity>of(com.fimkov.witchsatelier.entity.TownWitchEntity::new, MobCategory.MISC).sized(0.5f, 1.9f)
                     .clientTrackingRange(10).build("witchsatelier:town_witch"));
 
     public static final Reg<EntityType<?>, EntityType<BrimhatEntity>> BRIMHAT = ENTITIES.register("brimhat",

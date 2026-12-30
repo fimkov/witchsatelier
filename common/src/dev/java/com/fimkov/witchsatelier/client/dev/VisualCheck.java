@@ -646,6 +646,8 @@ public final class VisualCheck {
     }
 
     static Vec3 visitEye;
+    /** The yaw and pitch that go with {@link #visitEye}, or null for the shot's own. */
+    static float[] visitLook;
 
     private static void visitShots() {
         for (String k : new String[]{"library_ruin"}) {
@@ -1120,6 +1122,7 @@ public final class VisualCheck {
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
         LoaderShots.INSTANCE.clientTick(mc, now, timer);
         if (BookAnimShots.owns(now)) BookAnimShots.clientTick(mc, now, timer);
+        if (now.name().contains("kalhn_f")) KalhnShots.clientTick(mc);
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
         if (VaporShots.owns(now)) VaporShots.clientTick(mc, now, timer);
         if (DragonMindShots.owns(now)) DragonMindShots.clientTick(mc, now, recorder != null ? filmTick : -1);
@@ -1248,7 +1251,8 @@ public final class VisualCheck {
             p.onUpdateAbilities();
             Vec3 eye = (s.name().startsWith("visit_") || s.name().contains("kalhn_")) && visitEye != null ? visitEye : s.eye();
             visitEye = null;
-            p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, s.yaw(), s.pitch());
+            p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, visitLook != null ? visitLook[0] : s.yaw(), visitLook != null ? visitLook[1] : s.pitch());
+            visitLook = null;
             p.setDeltaMovement(Vec3.ZERO);
             sceneReady = true;
         });
