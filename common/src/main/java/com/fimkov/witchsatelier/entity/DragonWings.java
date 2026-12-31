@@ -262,7 +262,7 @@ final class DragonWings {
 
     private void fly(Vec3 p) {
         DragonSenses.Quarry q = dragon.mind.prey();
-        if (!dragon.mind.sprung() || aloft > BREATH || !strong()) { comeDown(); return; }
+        if (!dragon.mind.sprung() || aloft > BREATH || !strong()) { comeDown(); down(p); return; }
         Vec3 to = q.at.subtract(p).multiply(1, 0, 1);
         double flat = to.length(), off = flat < 0.1 ? 0 : Math.acos(Mth.clamp(to.scale(1 / flat).dot(ahead()), -1, 1)) * Mth.RAD_TO_DEG;
         if (out > 0 && (--out == 0 || flat > 24)) out = 0;
@@ -531,9 +531,23 @@ final class DragonWings {
             int t = (int) Mth.clamp(far / 0.56, 18, 90);
             if (Math.abs(to.y) / t > 0.75) return null;
             Curve c = new Curve(p, v, over, dir.scale(high < 4 ? 0.2 : 0.06).add(0, -0.34, 0), t);
-            if (clear(c, t)) return c;
+            if (onward(c) && clear(c, t)) return c;
         }
         return null;
+    }
+
+    /**
+     * Whether it gets on all along that way, from the flight it comes out of until it sinks at the end of it. To a place behind
+     * it, or one right under it that it would first rise over, it would have to stop in the air and fly tail first.
+     */
+    private boolean onward(Curve c) {
+        Vec3 on = ahead();
+        for (int k = -14; k <= c.ticks; k += 2) {
+            Vec3 at = k < 0 ? c.a.add(c.va.scale(k)) : c.at(k);
+            if (k >= 0 && k < c.ticks && c.at(k + 2).subtract(at).dot(on) < -0.1) return false;
+            if (c.at(k + 15).distanceToSqr(at) < 6) return false;
+        }
+        return true;
     }
 
     private void descend(Vec3 p) {
@@ -547,7 +561,8 @@ final class DragonWings {
             turn = Mth.lerp(0.3f, turn, Mth.clamp(Mth.wrapDegrees(yaw - dragon.getYRot()) * 0.35f, -TURN - 1, TURN + 1));
             head(dragon.getYRot() + turn);
         }
-        boolean over = c.t > 6 && footing(by);
+        // it goes on from the first tick on, only what it brushes against at once is no landing yet
+        boolean over = footing(by) && c.t > 6;
         speed = by.horizontalDistance();
         climb = by.y;
         if (over) { touch(); return; }
