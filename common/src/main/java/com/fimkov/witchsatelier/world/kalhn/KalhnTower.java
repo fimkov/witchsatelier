@@ -51,7 +51,7 @@ final class KalhnTower extends KalhnPart {
     }
 
     void bastion(double cx, double cz, double rad, int top, boolean capped) {
-        bastions.add(new double[]{cx, cz, rad});
+        bastions.add(new double[]{cx, cz, rad, top});
         for (int x = (int) (cx - rad - 2); x <= cx + rad + 2; x++) for (int z = (int) (cz - rad - 2); z <= cz + rad + 2; z++) {
             double d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
             for (int y = LOW; y <= top; y++) if (d < rad + Math.max(0, 1.5 - y * 0.25) * 0.8) set(x, y, z, rampart(x, y, z));
@@ -168,34 +168,85 @@ final class KalhnTower extends KalhnPart {
 
     // ------------------------------------------------------------------------------------------------ the rooms of the watch
 
-    /** One side of a floor of the tower: {@code a} goes along the wall from its middle (-3 to 2), {@code b} from the wall inward. */
+    /**
+     * One side of a floor of the tower: {@code a} goes along the wall from its middle (-3 to 2), {@code b} from the wall inward; or,
+     * for what stands out in the room, {@code n} from the post outward: 2 is right beside the stair, and that and 3 are to walk on.
+     */
     private final class Bay {
         final int f;
         final Direction to, right;
+        /** Where a panel stands before the curve of the wall: how far from it, for each place along it. */
+        private final int[] before = new int[12];
 
         Bay(int f, Direction to) { this.f = f; this.to = to; right = to.getClockWise(); }
 
         private static int step(int s, int n) { return s > 0 ? n : -1 - n; }
 
-        int[] cell(int a, int b) {
-            for (int n = 11; n > 2; n--) {
-                int i = step(to.getStepX() + to.getStepZ(), n), j = step(right.getStepX() + right.getStepZ(), a), x = C + (to.getStepX() != 0 ? i : j), z = C + (to.getStepX() != 0 ? j : i);
-                if (inTower(x, f, z)) return new int[]{x - b * to.getStepX(), z - b * to.getStepZ()};
-            }
-            return null;
+        /** The place {@code n} out from the post. */
+        int[] out(int a, int n) {
+            int i = step(to.getStepX() + to.getStepZ(), n), j = step(right.getStepX() + right.getStepZ(), a);
+            return to.getStepX() != 0 ? new int[]{C + i, C + j} : new int[]{C + j, C + i};
         }
 
+        private int deep(int a) {
+            for (int n = 11; n > 2; n--) { int[] c = out(a, n); if (inTower(c[0], f, c[1])) return n; }
+            return -1;
+        }
+
+        int[] cell(int a, int b) {
+            int n = deep(a);
+            return n < 0 ? null : out(a, n - before[a + 6] - b);
+        }
+
+        /** Makes the wall flat here, with boards as high as {@code high} before its curve: what hangs there or stands along it is in one line. */
+        void flush(int a, int len, int high, Block boards) {
+            int least = 99;
+            for (int i = a; i < a + len; i++) least = Math.min(least, deep(i));
+            for (int i = a; i < a + len; i++) for (int n = least + 1; n <= deep(i); n++) {
+                int[] c = out(i, n);
+                for (int y = 1; y <= high; y++) set(c[0], f + y, c[1], y == high ? Blocks.DARK_OAK_PLANKS : boards);
+                before[i + 6] = deep(i) - least;
+            }
+        }
+
+        boolean put(int a, int y, int b, BlockState s) { return place(cell(a, b), y, s); }
+
         /** Puts it there if nothing is, and if one can still walk all round. */
-        boolean put(int a, int y, int b, BlockState s) {
-            int[] c = cell(a, b);
+        private boolean place(int[] c, int y, BlockState s) {
             if (c == null || s == null || !inTower(c[0], f, c[1]) || Math.max(Math.abs(c[0] + 0.5 - C), Math.abs(c[1] + 0.5 - C)) < 3 || !open(c[0], f + y, c[1])) return false;
             // the way in stays free
-            if (f == 35 && to == Direction.SOUTH && Math.abs(c[0] + 0.5 - C) < 3) return false;
+            if (f == 35 && c[1] > C && Math.abs(c[0] + 0.5 - C) < 3) return false;
             int before = y < 3 ? cut(f) : 0;
             set(c[0], f + y, c[1], s);
             if (y > 2 || cut(f) <= before) return true;
             set(c[0], f + y, c[1], AIR);
             return false;
+        }
+
+        /** Things side by side out in the room, {@code n} from the post. */
+        void mid(int a, int y, int n, BlockState... of) { for (int i = 0; i < of.length; i++) if (y == 1 || y > 2 || !open(out(a + i, n)[0], f + 1, out(a + i, n)[1])) place(out(a + i, n), y, of[i]); }
+
+        /** A lamp on a chain, as low over a table as at {@code y}. */
+        void low(int a, int n, int y) {
+            int[] c = out(a, n);
+            int up = over(f) - 1;
+            if (!open(c[0], up, c[1])) up--;
+            for (int h = f + y; h <= up; h++) if (!open(c[0], h, c[1])) return;
+            for (int h = f + y + 1; h <= up; h++) set(c[0], h, c[1], Blocks.CHAIN);
+            set(c[0], f + y, c[1], KalhnRooms.lamp());
+        }
+
+        /** A rug from {@code a} to {@code a2} and from {@code n} to {@code n2}, with a border; laid when all else stands. */
+        void rug(int a, int a2, int n, int n2, Block cloth, Block rim) {
+            for (int i = a; i <= a2; i++) for (int m = n; m <= n2; m++) { int[] c = out(i, m); carpet(c[0], f, c[1], i == a || i == a2 || n2 - n > 1 && (m == n || m == n2) ? rim : cloth); }
+        }
+
+        /** Cloth high on the wall, where there is wall behind it. */
+        void hang(int a, int y, Block... of) {
+            for (int i = 0; i < of.length; i++) {
+                int[] c = of[i] == null ? null : cell(a + i, 0);
+                if (c != null && !open(c[0] + to.getStepX(), f + y, c[1] + to.getStepZ()) && open(c[0], f + y - 1, c[1])) place(c, y, hung(of[i]));
+            }
         }
 
         /** Things side by side, the first at {@code a}; null leaves a gap. */
@@ -210,6 +261,9 @@ final class KalhnTower extends KalhnPart {
         void shelf(int a, BlockState... of) { for (int n = 0; n < of.length; n++) if (put(a + n, 3, 0, KalhnRooms.board())) put(a + n, 4, 0, of[n]); }
 
         void table(int a, int b, int len) { for (int n = 0; n < len; n++) put(a + n, 1, b, of(ModBlocks.HOUSE_TABLE.get())); }
+
+        /** A table out in the room, two wide if {@code n2} is the next. */
+        void board(int a, int len, int n, int n2) { for (int m = n; m <= n2; m++) for (int i = 0; i < len; i++) mid(a + i, 1, m, of(ModBlocks.HOUSE_TABLE.get())); }
 
         void bed(int a, Block of) {
             int[] h = cell(a, 0), t = cell(a, 1);
@@ -242,190 +296,419 @@ final class KalhnTower extends KalhnPart {
     /** How high the boards over this floor of the tower are. */
     private static int over(int f) { return f + 8 > 35 + 92 ? 35 + 93 : f + 8; }
 
+    private void carpet(int x, int f, int z, Block cloth) { if (open(x, f + 1, z) && !open(x, f, z)) set(x, f + 1, z, cloth); }
+
     /** One floor of the tower: its walls panelled, beams under the boards, and in it a room for one thing the watch does. */
     void storey(int f, int k) {
         from(k, f, 199);
         line(f, k);
         Bay n = new Bay(f, Direction.NORTH), e = new Bay(f, Direction.EAST), s = new Bay(f, Direction.SOUTH), w = new Bay(f, Direction.WEST);
-        BlockState lit = KalhnRooms.candles(3), stool = KalhnRooms.stool(), fern = of(Blocks.POTTED_FERN), pot = of(Blocks.DECORATED_POT), ink = KalhnRooms.inkwell();
-        Block rug = null;
+        BlockState lit = KalhnRooms.candles(3), stool = KalhnRooms.stool(), fern = of(Blocks.POTTED_FERN), pot = of(Blocks.DECORATED_POT), ink = KalhnRooms.inkwell(), lantern = of(Blocks.LANTERN), table = of(ModBlocks.HOUSE_TABLE.get());
+        BlockState west = KalhnRooms.chair(Direction.WEST), east = KalhnRooms.chair(Direction.EAST);
         switch (k) {
-            // the hall: a fire, a desk where one asks, seats for those who wait
+            // the hall: a carpet from the door to the stair, a fire with settles, the spring of the hill in its basin, a desk where one asks
             case 0 -> {
                 hearth(n);
-                n.row(-3, 1, 3, KalhnRooms.chair(Direction.WEST), null, null, null, null, KalhnRooms.chair(Direction.EAST));
-                for (Bay q : new Bay[]{e, w}) q.row(-3, 4, 0, q.hung(Blocks.CYAN_WALL_BANNER), null, null, null, null, q.hung(Blocks.CYAN_WALL_BANNER));
+                n.put(-1, 6, 1, n.hung(Blocks.CYAN_WALL_BANNER));
+                n.put(0, 6, 1, n.hung(Blocks.CYAN_WALL_BANNER));
+                for (int m = 5; m < 7; m++) { n.mid(-3, 1, m, west); n.mid(2, 1, m, east); }
+                n.mid(-3, 1, 4, UP); n.mid(2, 1, 4, UP);
+                n.mid(-3, 2, 4, lantern); n.mid(2, 2, 4, lantern);
+                n.mid(-1, 1, 5, table, table);
+                n.mid(-1, 2, 5, of(Blocks.CAKE), lit);
+                basin(e);
                 e.row(-3, 1, 0, pot, e.seat(), e.seat(), e.seat(), e.seat(), pot);
-                w.table(-2, 2, 4);
-                w.on(-2, 2, 2, lit, ink, of(Blocks.POTTED_AZALEA), vial());
-                w.row(-1, 1, 1, stool, stool);
+                e.shelf(-2, fern, hat(), hat(), of(Blocks.POTTED_AZALEA));
+                w.board(-2, 4, 6, 6);
+                w.mid(-2, 2, 6, lantern, ink, of(Blocks.POTTED_AZALEA), lantern);
+                w.mid(-1, 1, 7, stool, stool);
                 w.row(-2, 1, 0, w.books(), w.in(Blocks.CHEST), w.books(), w.books());
-                w.on(-2, 2, 0, w.books(), null, w.books(), fern);
+                w.on(-2, 2, 0, w.books(), null, w.books(), w.books());
                 w.shelf(-2, vial(), fern, pot, lit);
-                for (int z = 3; z < 9; z++) for (int x = -1; x <= 0; x++) if (open(C + x, f + 1, C + z)) set(C + x, f + 1, C + z, Blocks.RED_CARPET);
+                for (Bay q : new Bay[]{e, w}) q.hang(-3, 6, Blocks.CYAN_WALL_BANNER, null, null, null, null, Blocks.CYAN_WALL_BANNER);
+                // where cloaks and hats are left, beside the door
+                s.row(3, 1, 0, s.seat(), s.seat());
+                s.row(3, 3, 0, KalhnRooms.board(), KalhnRooms.board());
+                s.row(3, 4, 0, hat(), hat());
+                silver(C + 5, f, C + 5);
+                post(C - 6, f, C - 6);
+                post(C + 5, f, C - 6);
+                // the first thing one sees: cloth on the post, books under it
+                for (int x = C - 1; x <= C; x++) { set(x, f + 3, C + 1, KalhnRooms.hanging(Blocks.CYAN_WALL_BANNER, Direction.SOUTH)); set(x, f + 1, C + 1, KalhnRooms.books(Direction.SOUTH, () -> chance(0.8))); }
+                for (int z = 2; z < 12; z++) for (int x = -1; x <= 0; x++) carpet(C + x, f, C + z, Blocks.RED_CARPET);
+                for (int x = -4; x < -1; x++) for (int z = 2; z < 4; z++) carpet(C + x, f, C + z, Blocks.RED_CARPET);
+                for (int x = -4; x < -2; x++) for (int z = -3; z < 2; z++) carpet(C + x, f, C + z, Blocks.RED_CARPET);
+                carpet(C - 2, f, C - 3, Blocks.RED_CARPET);
+                carpet(C - 2, f, C - 2, Blocks.RED_CARPET);
+                n.rug(-2, 1, 4, 6, Blocks.RED_CARPET, Blocks.BROWN_CARPET);
             }
             // the kitchen, and the long table where they eat
             case 1 -> {
                 hearth(n);
+                n.put(-1, 2, 0, KalhnRooms.water(2));
                 n.row(-4, 1, 0, KalhnRooms.water(3), n.cask());
                 n.row(2, 1, 0, KalhnRooms.lit(Blocks.SMOKER, n.to.getOpposite()), UP);
                 n.on(-3, 2, 0, fern);
-                n.on(3, 2, 0, of(Blocks.CAKE));
-                e.table(-3, 1, 6);
-                e.on(-3, 2, 1, lit, of(Blocks.CAKE), null, fern, null, lit);
+                n.on(3, 2, 0, pot);
+                // where they cut and knead
+                n.mid(-2, 1, 4, UP, table, table, UP);
+                n.mid(-2, 2, 4, of(Blocks.MELON), null, of(Blocks.POTTED_AZALEA), lantern);
+                e.board(-3, 6, 5, 6);
                 e.row(-3, 1, 0, e.seat(), e.seat(), e.seat(), e.seat(), e.seat(), e.seat());
-                e.row(-2, 1, 2, stool, stool, stool, stool);
+                e.mid(-3, 1, 4, stool, stool, stool, stool, stool, stool);
+                e.mid(-3, 2, 5, null, of(Blocks.CAKE), lit, null, null, fern);
+                e.mid(-3, 2, 6, lit, null, null, pot, null, null);
+                e.low(-2, 5, 4); e.low(1, 5, 4);
+                e.shelf(-2, pot, fern, of(Blocks.FLOWER_POT), pot);
+                e.hang(-3, 6, Blocks.BROWN_WALL_BANNER, null, null, null, null, Blocks.BROWN_WALL_BANNER);
                 w.row(-3, 1, 0, UP, w.cask(), of(Blocks.CRAFTING_TABLE), UP, w.cask(), w.in(Blocks.CHEST));
-                w.on(-3, 2, 0, pot, null, lit, of(Blocks.MELON));
+                w.on(-3, 2, 0, pot, null, lit, of(Blocks.MELON), w.cask());
                 w.shelf(-3, fern, pot, of(Blocks.FLOWER_POT), lit, pot, fern);
+                w.board(-2, 4, 5, 5);
+                w.mid(-2, 2, 5, of(Blocks.PUMPKIN), lit, null, fern);
                 s.row(-3, 1, 0, ModBlocks.WASHING_BARREL.get().defaultBlockState(), KalhnRooms.water(3), of(Blocks.COMPOSTER), KalhnRooms.lying(Blocks.HAY_BLOCK, s.to), s.cask(), s.cask());
-                s.on(0, 2, 0, null, s.cask(), s.cask());
+                s.on(0, 2, 0, lantern, s.cask(), s.cask());
+                s.shelf(-3, pot, fern, pot);
+                s.row(3, 1, 0, UP, UP);
+                s.on(3, 2, 0, UP, pot);
                 dry(f);
+                n.rug(-2, 1, 5, 6, Blocks.BROWN_CARPET, Blocks.BROWN_CARPET);
             }
-            // the store: casks in their rack, sacks, wood for the winter
+            // the store: casks in their rack, sacks, wood for the winter, and a hoist over what came last
             case 2 -> {
+                n.flush(-3, 6, 3, Blocks.SPRUCE_PLANKS);
                 for (int y = 1; y < 4; y++) n.row(-3, y, 0, n.cask(), n.cask(), of(Blocks.STRIPPED_SPRUCE_LOG), n.cask(), n.cask(), of(Blocks.STRIPPED_SPRUCE_LOG));
+                n.on(-3, 4, 0, pot, null, UP, UP, null, pot);
+                n.mid(-2, 1, 4, UP, n.cask(), null, pot);
+                n.mid(-2, 2, 4, fern, lantern);
                 BlockState bale = of(Blocks.HAY_BLOCK), wood = KalhnRooms.lying(Blocks.SPRUCE_LOG, Direction.WEST);
                 e.row(-3, 1, 0, bale, bale, bale, UP, UP, pot);
                 e.on(-3, 2, 0, bale, bale, null, UP, fern);
-                e.row(-2, 1, 1, bale, null, null, UP);
-                e.shelf(-3, pot, fern, of(Blocks.LANTERN), pot, UP, pot);
-                w.row(-2, 1, 1, of(Blocks.COMPOSTER), null, null, UP);
-                w.row(-1, 4, 0, w.hung(Blocks.BROWN_WALL_BANNER), null, null, w.hung(Blocks.BROWN_WALL_BANNER));
-                n.on(-3, 4, 0, pot, null, UP, UP, null, pot);
+                e.shelf(-1, fern, lantern, pot, UP);
+                e.mid(-2, 1, 4, UP, e.cask(), UP, bale);
+                e.mid(-2, 1, 5, UP, UP, bale, bale);
+                e.mid(-2, 2, 5, UP, UP, bale, lantern);
+                e.mid(-2, 2, 4, lantern, UP);
+                int[] c = e.out(-1, 4);
+                for (int y = f + 5; y < f + 8; y++) if (open(c[0], y, c[1])) set(c[0], y, c[1], Blocks.CHAIN);
+                set(c[0], f + 4, c[1], UP);
+                // shelves with an aisle behind them
+                for (int y = 1; y < 4; y++) { w.mid(-3, y, 5, of(Blocks.STRIPPED_SPRUCE_LOG)); w.mid(2, y, 5, of(Blocks.STRIPPED_SPRUCE_LOG)); }
+                w.mid(-2, 1, 5, UP, pot, UP, w.cask());
+                w.mid(-2, 2, 5, KalhnRooms.board(), KalhnRooms.board(), KalhnRooms.board(), KalhnRooms.board());
+                w.mid(-2, 3, 5, pot, fern, lantern, pot);
                 w.row(-3, 1, 0, wood, wood, wood, wood, w.in(Blocks.CHEST), w.cask());
                 w.on(-3, 2, 0, wood, wood, wood);
                 w.on(-3, 3, 0, wood, wood);
+                w.hang(0, 5, Blocks.BROWN_WALL_BANNER, null, Blocks.BROWN_WALL_BANNER);
                 s.row(-3, 1, 0, s.cask(), s.cask(), of(Blocks.CRAFTING_TABLE), of(Blocks.SMITHING_TABLE), UP, s.in(Blocks.CHEST));
                 s.on(-3, 2, 0, s.cask(), null, lit, null, of(Blocks.COMPOSTER));
-                s.shelf(-1, of(Blocks.LANTERN), of(Blocks.LANTERN), pot);
+                s.shelf(-1, lantern, pot, fern);
                 // where all that comes in is written down
-                s.table(-2, 3, 4);
-                s.on(-2, 2, 3, lit, ink, of(Blocks.POTTED_FERN), UP);
-                s.row(-1, 1, 2, stool, stool);
+                s.board(-2, 4, 5, 5);
+                s.mid(-2, 2, 5, lit, ink, fern, UP);
+                s.mid(-1, 1, 6, stool, stool);
             }
             // where those sleep who watch by night
             case 3 -> {
                 Block[] beds = {Blocks.CYAN_BED, Blocks.LIGHT_BLUE_BED, Blocks.WHITE_BED, Blocks.BROWN_BED, Blocks.CYAN_BED, Blocks.GREEN_BED};
                 for (Bay q : new Bay[]{n, s}) {
+                    q.flush(-3, 6, 4, Blocks.SPRUCE_PLANKS);
                     for (int a = -3; a < 3; a += 2) q.bed(a, beds[(a + 3) / 2 + (q == s ? 3 : 0)]);
                     q.row(-2, 1, 0, UP, null, q.in(Blocks.CHEST), null, UP);
-                    q.on(-2, 2, 0, lit, null, null, null, fern);
-                    q.shelf(-3, fern, pot, of(Blocks.LANTERN), pot, null, lit);
+                    q.on(-2, 2, 0, lit, null, null, null, lantern);
+                    q.shelf(-3, fern, pot, hat(), pot, hat(), fern);
+                    q.hang(-3, 6, Blocks.BROWN_WALL_BANNER, null, null, null, null, Blocks.BROWN_WALL_BANNER);
                 }
-                w.table(-1, 1, 2);
-                w.on(-1, 2, 1, lit, of(Blocks.CAKE));
-                w.row(-1, 1, 0, w.seat(), w.seat());
-                w.row(-1, 1, 2, stool, stool);
-                w.row(-3, 4, 0, w.hung(Blocks.BROWN_WALL_BANNER), w.hung(Blocks.LIGHT_GRAY_WALL_BANNER), null, null, w.hung(Blocks.CYAN_WALL_BANNER), w.hung(Blocks.BROWN_WALL_BANNER));
-                e.row(-3, 1, 0, UP, KalhnRooms.water(3), ModBlocks.WASHING_BARREL.get().defaultBlockState(), e.seat(), e.seat(), UP);
-                e.row(-2, 4, 0, null, e.hung(Blocks.WHITE_WALL_BANNER), null, e.hung(Blocks.WHITE_WALL_BANNER));
-                e.on(2, 2, 0, hat());
+                w.board(-2, 4, 5, 5);
+                w.mid(-2, 2, 5, fern, lit, of(Blocks.CAKE), null);
+                w.row(-2, 1, 0, w.seat(), w.seat(), w.seat(), w.seat());
+                w.mid(-1, 1, 4, stool, stool);
+                w.low(0, 5, 4);
+                w.hang(-1, 5, Blocks.CYAN_WALL_BANNER, Blocks.CYAN_WALL_BANNER);
+                // a stove, water, and blankets that dry before it
+                e.flush(-3, 6, 3, Blocks.STONE_BRICKS);
+                e.row(-3, 1, 0, UP, KalhnRooms.water(3), KalhnRooms.lit(Blocks.FURNACE, e.to.getOpposite()), KalhnRooms.lit(Blocks.FURNACE, e.to.getOpposite()), ModBlocks.WASHING_BARREL.get().defaultBlockState(), UP);
+                e.row(-1, 2, 0, of(Blocks.STONE_BRICKS), of(Blocks.STONE_BRICKS));
+                for (int y = 3; y < 8; y++) e.put(0, y, 0, of(Blocks.STONE_BRICK_WALL));
+                e.on(-1, 3, 0, lit);
                 e.on(-3, 2, 0, hat());
-                rug = Blocks.BROWN_CARPET;
+                e.on(2, 2, 0, fern);
+                BlockState rail = of(Blocks.SPRUCE_FENCE);
+                e.mid(-2, 1, 4, rail, rail, rail, rail);
+                e.mid(-2, 2, 4, of(Blocks.WHITE_CARPET), of(Blocks.WHITE_CARPET), of(Blocks.BROWN_CARPET), of(Blocks.CYAN_CARPET));
+                for (Bay q : new Bay[]{n, s}) q.rug(-3, 2, 3, 4, Blocks.CYAN_CARPET, Blocks.BROWN_CARPET);
             }
-            // the library; its books are in the walls
+            // the library: books in the walls up to the beams, cases that make a nook of each side, ladders
             case 4 -> {
                 for (Bay q : new Bay[]{e, w}) {
-                    q.table(-2, 1, 4);
-                    q.on(-2, 2, 1, lit, ink, null, vial());
-                    q.row(-2, 1, 0, q.seat(), null, q.seat(), stool);
+                    for (int a = -3; a < 3; a += 5) for (int b = 0; b < 2; b++) {
+                        for (int y = 1; y < 4; y++) q.put(a, y, b, of(Blocks.BOOKSHELF));
+                        q.on(a, 4, b, b == 0 ? pot : lit);
+                    }
+                    q.board(-2, 4, 5, 5);
+                    q.mid(-2, 2, 5, lit, ink, null, vial());
+                    q.row(-2, 1, 0, null, q.seat(), q.seat());
+                    q.mid(-1, 1, 4, stool, stool);
+                    q.low(-1, 5, 4);
                 }
-                n.row(-1, 1, 1, n.in(Blocks.LECTERN), n.in(Blocks.LECTERN));
-                n.row(-3, 1, 0, UP, null, null, null, null, n.in(Blocks.CHEST));
-                n.on(-3, 2, 0, lit);
-                s.row(-2, 1, 0, s.seat(), pot, pot, s.seat());
-                rug = Blocks.GREEN_CARPET;
+                for (int a = -2; a < 2; a += 3) for (int y = 1; y < 8; y++) n.put(a, y, 0, n.in(Blocks.LADDER));
+                n.mid(-1, 1, 5, n.in(Blocks.LECTERN), n.in(Blocks.LECTERN));
+                n.row(-3, 1, 0, UP);
+                n.row(2, 1, 0, n.in(Blocks.CHEST));
+                n.on(-3, 2, 0, lantern);
+                n.on(2, 2, 0, null, null);
+                s.mid(-2, 1, 5, KalhnRooms.chair(s.right.getOpposite()), table, table, KalhnRooms.chair(s.right));
+                s.mid(-1, 2, 5, fern, lantern);
+                s.row(-3, 1, 0, pot, null, null, null, null, pot);
+                n.rug(-2, 1, 3, 5, Blocks.GREEN_CARPET, Blocks.BROWN_CARPET);
+                s.rug(-3, 2, 4, 6, Blocks.GREEN_CARPET, Blocks.BROWN_CARPET);
+                for (Bay q : new Bay[]{e, w}) q.rug(-2, 1, 3, 6, Blocks.GREEN_CARPET, Blocks.GREEN_CARPET);
             }
             // hats and cloaks for every weather
             case 5 -> {
                 Block[] cloaks = {Blocks.BLUE_WALL_BANNER, Blocks.BROWN_WALL_BANNER, Blocks.CYAN_WALL_BANNER, Blocks.GRAY_WALL_BANNER, Blocks.GREEN_WALL_BANNER, Blocks.WHITE_WALL_BANNER};
-                for (int a = -3; a < 3; a++) { n.put(a, 4, 0, n.hung(cloaks[a + 3])); s.put(a, 4, 0, s.hung(cloaks[(a + 5) % 6])); }
+                for (int a = -3; a < 3; a++) { n.hang(a, 4, cloaks[a + 3]); s.hang(a, 4, cloaks[(a + 5) % 6]); }
                 n.row(-3, 1, 0, pot, n.seat(), n.seat(), n.seat(), n.seat(), pot);
-                s.row(-3, 1, 0, UP, null, null, null, null, s.in(Blocks.CHEST));
+                s.row(-3, 1, 0, UP, s.seat(), s.seat(), s.seat(), s.seat(), s.in(Blocks.CHEST));
+                s.on(-3, 2, 0, lantern);
+                // cloaks on their stands, a hat over each
+                dummy(n, -3, 4, Blocks.CYAN_BANNER);
+                dummy(n, 2, 4, Blocks.BROWN_BANNER);
+                dummy(s, -3, 4, Blocks.GREEN_BANNER);
+                dummy(s, 2, 4, Blocks.BLUE_BANNER);
+                e.flush(-3, 6, 4, Blocks.SPRUCE_PLANKS);
                 e.row(-3, 1, 0, UP, UP, UP, UP, UP, UP);
-                e.on(-3, 2, 0, hat(), hat(), hat(), hat(), hat(), hat());
-                w.row(-3, 1, 0, w.in(Blocks.LOOM), of(Blocks.CYAN_WOOL), of(Blocks.CRAFTING_TABLE), UP, of(Blocks.WHITE_WOOL), w.in(Blocks.LOOM));
-                w.on(-2, 2, 0, of(Blocks.BROWN_WOOL), hat(), lit);
-                w.shelf(-1, hat(), hat());
-                rug = Blocks.LIGHT_GRAY_CARPET;
+                e.on(-3, 2, 0, hat(), hat(), lantern, hat(), hat(), hat());
+                e.shelf(-3, hat(), hat(), hat(), hat(), hat(), hat());
+                // the tailor's table, cloth lying cut on it
+                w.row(-3, 1, 0, w.in(Blocks.LOOM), UP, w.in(Blocks.LOOM), UP, w.in(Blocks.CHEST), w.in(Blocks.LOOM));
+                w.on(-2, 2, 0, lit, null, hat());
+                w.shelf(-2, of(Blocks.CYAN_WOOL), of(Blocks.WHITE_WOOL), of(Blocks.BROWN_WOOL), of(Blocks.GREEN_WOOL));
+                w.board(-2, 4, 4, 4);
+                w.mid(-2, 2, 4, of(Blocks.CYAN_CARPET), of(Blocks.CYAN_CARPET), lit, of(Blocks.WHITE_CARPET));
+                w.low(0, 4, 4);
+                for (Bay q : new Bay[]{n, s}) q.rug(-2, 1, 3, 5, Blocks.LIGHT_GRAY_CARPET, Blocks.BROWN_CARPET);
+                e.rug(-3, 2, 3, 4, Blocks.LIGHT_GRAY_CARPET, Blocks.BROWN_CARPET);
             }
-            // ink and signs
+            // ink and signs: a slate for all to see, stools before it, the inks in their racks
             case 6 -> {
-                for (int y = 3; y < 5; y++) for (int a = -2; a < 2; a++) n.put(a, y, 0, n.in(ModBlocks.SLATE_BOARD.get()).setValue(SlateBoardBlock.LEFT, a > -2).setValue(SlateBoardBlock.RIGHT, a < 1).setValue(SlateBoardBlock.UP, y == 3).setValue(SlateBoardBlock.DOWN, y == 4));
-                for (Bay q : new Bay[]{n, e}) {
-                    q.table(-2, 0, 4);
-                    q.on(-2, 2, 0, vial(), ink, lit, vial());
-                    q.row(-2, 1, 1, stool, null, null, stool);
-                }
-                e.shelf(-2, vial(), vial(), vial(), ink);
+                n.flush(-2, 4, 4, Blocks.SPRUCE_PLANKS);
+                for (int y = 2; y < 5; y++) for (int a = -2; a < 2; a++) n.put(a, y, 0, n.in(ModBlocks.SLATE_BOARD.get()).setValue(SlateBoardBlock.LEFT, a > -2).setValue(SlateBoardBlock.RIGHT, a < 1).setValue(SlateBoardBlock.UP, y < 4).setValue(SlateBoardBlock.DOWN, y > 2));
+                n.row(-3, 1, 0, UP, null, null, null, null, UP);
+                n.on(-3, 2, 0, lantern, null, null, null, null, lantern);
+                n.mid(-2, 1, 3, stool, stool, stool, stool);
+                e.flush(-3, 6, 4, Blocks.SPRUCE_PLANKS);
+                e.board(-2, 4, 4, 5);
+                e.mid(-2, 2, 5, vial(), lit, vial(), ink);
+                e.mid(-2, 2, 4, of(Blocks.WHITE_CARPET), ink, of(Blocks.WHITE_CARPET), vial());
+                e.mid(-2, 1, 3, stool, null, stool);
+                e.shelf(-2, vial(), vial(), vial(), vial());
+                e.row(-3, 1, 0, UP);
+                e.row(2, 1, 0, UP);
+                e.on(2, 2, 0, fern);
+                e.low(0, 4, 4);
+                w.flush(-3, 6, 4, Blocks.SPRUCE_PLANKS);
                 w.row(-3, 1, 0, UP, w.cask(), w.cask(), UP, w.cask(), UP);
-                w.on(-3, 2, 0, ink, null, vial(), ink, null, vial());
-                w.shelf(-2, vial(), ink, vial(), vial());
+                w.on(-3, 2, 0, ink, vial(), vial(), lit, vial(), vial());
+                w.shelf(-3, vial(), vial(), ink, vial(), vial(), lit);
                 s.row(-2, 1, 0, s.books(), s.in(Blocks.CHEST), s.in(Blocks.LECTERN), s.books());
-                s.on(-2, 2, 0, s.books(), null, null, lit);
-                rug = Blocks.CYAN_CARPET;
+                s.on(-2, 2, 0, s.books(), null, null, s.books());
+                s.on(-2, 3, 0, fern, null, null, lantern);
+                n.rug(-3, 2, 3, 4, Blocks.CYAN_CARPET, Blocks.CYAN_CARPET);
+                s.rug(-3, 2, 3, 4, Blocks.CYAN_CARPET, Blocks.BROWN_CARPET);
             }
             // herbs for the sick and the kitchen grow here all winter
             case 7 -> {
-                BlockState[] plants = {of(Blocks.AZALEA), of(Blocks.FERN), of(Blocks.FLOWERING_AZALEA), of(Blocks.ALLIUM), of(Blocks.AZALEA), of(Blocks.LILY_OF_THE_VALLEY)};
-                BlockState moss = of(Blocks.MOSS_BLOCK);
-                for (Bay q : new Bay[]{e, w}) { q.row(-3, 1, 0, moss, moss, moss, moss, moss, moss); q.on(-3, 2, 0, plants); q.shelf(-2, fern, of(Blocks.POTTED_ALLIUM), of(Blocks.POTTED_BLUE_ORCHID), fern); }
+                BlockState edge = KalhnRooms.lying(Blocks.STRIPPED_SPRUCE_LOG, Direction.NORTH), soil = of(Blocks.PODZOL);
+                BlockState[] tall = {of(Blocks.AZALEA), of(Blocks.FERN), of(Blocks.OAK_LOG), of(Blocks.FLOWERING_AZALEA), of(Blocks.ALLIUM), of(Blocks.LILY_OF_THE_VALLEY)}, small = {fern, of(Blocks.POTTED_ALLIUM), null, lit, of(Blocks.POTTED_BLUE_ORCHID), of(Blocks.POTTED_CORNFLOWER)};
+                for (Bay q : new Bay[]{e, w}) {
+                    q.flush(-3, 6, 1, Blocks.SPRUCE_PLANKS);
+                    q.row(-3, 1, 0, soil, soil, soil, soil, soil, soil);
+                    q.row(-3, 1, 1, edge, edge, edge, edge, edge, edge);
+                    q.on(-3, 2, 0, tall);
+                    q.on(-3, 2, 1, small);
+                    q.put(-1, 3, 0, of(Blocks.OAK_LOG));
+                    for (int a = -3; a < 2; a++) for (int b = 0; b < 3; b++) for (int y = 4; y < 7; y++) if (Math.abs(a + 1) + b + Math.abs(y - 5) < 3 && hash(a + b * 7, y, k + q.to.ordinal()) < 0.9) q.put(a, y, b, KalhnRooms.leaves(hash(a, y + b * 9, 5) < 0.4 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.AZALEA_LEAVES));
+                    for (int a = -5; a < 5; a++) for (int y = 6; y > 2 + (int) (hash(a, q.to.ordinal(), 77) * 4); y--) creeper(q, a, y);
+                }
                 n.row(-3, 1, 0, KalhnRooms.water(3), of(Blocks.COMPOSTER), UP, UP, n.in(Blocks.CHEST), pot);
                 n.on(-1, 2, 0, of(Blocks.BREWING_STAND), lit);
-                n.shelf(-2, of(Blocks.POTTED_CORNFLOWER), vial(), vial(), of(Blocks.POTTED_FERN));
-                s.row(-2, 1, 0, pot, s.seat(), s.seat(), pot);
+                n.shelf(-2, of(Blocks.POTTED_CORNFLOWER), vial(), vial(), fern);
+                n.mid(-2, 1, 3, table, table, table);
+                n.mid(-2, 2, 3, of(Blocks.POTTED_AZALEA), lit, of(Blocks.FLOWER_POT));
+                s.row(-3, 1, 0, pot, s.seat(), s.seat(), s.seat(), s.seat(), pot);
+                s.hang(-2, 5, Blocks.GREEN_WALL_BANNER, null, null, Blocks.GREEN_WALL_BANNER);
+                n.low(-1, 3, 4);
+                s.low(0, 4, 4);
                 dry(f);
+                for (Bay q : new Bay[]{n, s}) q.rug(-3, 2, 3, 4, Blocks.MOSS_CARPET, Blocks.MOSS_CARPET);
             }
             // charts of the sea and of the sky's ways over it
             case 8 -> {
-                n.table(-2, 0, 4);
-                n.on(-2, 2, 0, lit, null, ink, of(Blocks.LANTERN));
-                for (Bay q : new Bay[]{n, s}) q.row(-2, 5, 0, q.hung(Blocks.LIGHT_GRAY_WALL_BANNER), q.hung(Blocks.WHITE_WALL_BANNER), q.hung(Blocks.WHITE_WALL_BANNER), q.hung(Blocks.LIGHT_GRAY_WALL_BANNER));
-                n.row(-1, 1, 1, stool);
+                n.board(-2, 4, 4, 5);
+                n.mid(-2, 2, 4, of(Blocks.WHITE_CARPET), of(Blocks.LIGHT_BLUE_CARPET), of(Blocks.WHITE_CARPET), ink);
+                n.mid(-2, 2, 5, lit, of(Blocks.WHITE_CARPET), of(Blocks.LIGHT_BLUE_CARPET), lantern);
+                n.mid(-2, 1, 3, stool, null, null, stool);
+                n.low(0, 4, 4);
+                n.hang(-2, 5, Blocks.LIGHT_GRAY_WALL_BANNER, Blocks.WHITE_WALL_BANNER, Blocks.WHITE_WALL_BANNER, Blocks.LIGHT_GRAY_WALL_BANNER);
                 e.row(-2, 1, 0, of(Blocks.CARTOGRAPHY_TABLE), e.books(), e.books(), of(Blocks.CARTOGRAPHY_TABLE));
-                e.on(-2, 2, 0, null, e.books(), e.books(), lit);
+                e.on(-2, 2, 0, lantern, e.books(), e.books(), fern);
+                e.shelf(-1, pot, lit);
+                e.mid(-1, 1, 4, stool, null);
                 w.row(-2, 1, 0, w.cask(), w.in(Blocks.CHEST), w.cask(), w.cask());
-                w.on(-2, 2, 0, w.cask(), null, w.cask(), of(Blocks.LANTERN));
-                s.row(-2, 1, 0, s.seat(), null, null, s.seat());
-                rug = Blocks.BROWN_CARPET;
+                w.on(-2, 2, 0, w.cask(), null, w.cask(), w.cask());
+                w.on(-2, 3, 0, lantern, null, fern, pot);
+                w.hang(-2, 6, Blocks.BLUE_WALL_BANNER, null, null, Blocks.BLUE_WALL_BANNER);
+                // the glass through which they look out
+                s.row(-2, 1, 0, s.seat(), UP, UP, s.seat());
+                s.on(-1, 2, 0, s.in(ModBlocks.ARCANE_LENS.get()), lit);
+                s.hang(-2, 5, Blocks.WHITE_WALL_BANNER, null, null, Blocks.WHITE_WALL_BANNER);
+                e.rug(-3, 2, 3, 4, Blocks.LIGHT_BLUE_CARPET, Blocks.BROWN_CARPET);
+                s.rug(-3, 2, 3, 4, Blocks.LIGHT_BLUE_CARPET, Blocks.BROWN_CARPET);
             }
             // what was seen from up here in all the years, written down
             case 9 -> {
-                n.row(-2, 1, 0, n.in(Blocks.LECTERN), stool, null, n.in(Blocks.LECTERN));
-                e.row(-1, 1, 0, UP, e.in(Blocks.CHEST));
-                e.on(-1, 2, 0, lit);
-                w.table(-1, 0, 2);
-                w.on(-1, 2, 0, ink, lit);
-                w.row(-1, 1, 1, stool);
-                s.row(-1, 1, 0, s.seat(), pot);
-                rug = Blocks.RED_CARPET;
+                for (int y = 1; y < 8; y++) n.put(0, y, 0, n.in(Blocks.LADDER));
+                n.mid(-2, 1, 4, n.in(Blocks.LECTERN), null, null, n.in(Blocks.LECTERN));
+                for (Bay q : new Bay[]{e, w}) {
+                    q.board(-2, 4, 4, 4);
+                    q.mid(-2, 2, 4, q == e ? lit : fern, ink, of(Blocks.WHITE_CARPET), q == e ? lantern : lit);
+                    q.low(0, 4, 4);
+                }
+                e.mid(-1, 1, 3, stool, stool);
+                w.row(-1, 1, 0, w.seat(), w.seat());
+                s.row(-2, 1, 0, s.seat(), s.in(Blocks.CHEST), UP, s.seat());
+                s.on(-1, 2, 0, null, lantern);
+                for (Bay q : new Bay[]{n, s}) q.rug(-3, 2, 3, 4, Blocks.RED_CARPET, Blocks.BROWN_CARPET);
             }
-            // the room of the stars
+            // the room of the stars: lights at many heights, as they hang over the sea at night
             case 10 -> {
-                e.row(-1, 1, 0, of(Blocks.WAXED_CUT_COPPER), of(Blocks.CARTOGRAPHY_TABLE));
-                e.on(-1, 2, 0, of(Blocks.LIGHTNING_ROD), lit);
-                w.row(-1, 1, 0, w.in(Blocks.LECTERN), w.in(Blocks.CHEST));
-                n.row(-1, 1, 0, n.seat(), n.seat());
-                s.row(-1, 1, 0, UP, UP);
-                s.on(-1, 2, 0, KalhnRooms.candles(4), of(Blocks.AMETHYST_CLUSTER));
-                for (Bay q : new Bay[]{n, e, s, w}) q.row(-1, 5, 0, q.hung(Blocks.BLUE_WALL_BANNER), q.hung(Blocks.BLUE_WALL_BANNER));
-                rug = Blocks.BLUE_CARPET;
+                e.board(-2, 4, 4, 4);
+                e.mid(-2, 2, 4, lit, e.in(ModBlocks.ARCANE_LENS.get()), of(Blocks.LIGHT_BLUE_CARPET), ink);
+                e.mid(-1, 1, 3, stool, stool);
+                w.row(-2, 1, 0, w.books(), w.in(Blocks.LECTERN), w.in(Blocks.CHEST), w.books());
+                w.on(-2, 2, 0, of(Blocks.AMETHYST_CLUSTER), null, null, fern);
+                n.row(-2, 1, 0, n.seat(), n.seat(), n.seat(), n.seat());
+                s.row(-2, 1, 0, UP, of(Blocks.WAXED_CUT_COPPER), of(Blocks.CARTOGRAPHY_TABLE), UP);
+                s.on(-2, 2, 0, KalhnRooms.candles(4), of(Blocks.LIGHTNING_ROD), null, of(Blocks.AMETHYST_CLUSTER));
+                for (Bay q : new Bay[]{n, e, s, w}) { q.hang(-2, 5, Blocks.BLUE_WALL_BANNER, null, null, Blocks.BLUE_WALL_BANNER); q.low(-1, 4, 5); q.low(1, 4, 6); q.low(0, 3, 6); q.low(2, 3, 5); }
+                for (Bay q : new Bay[]{n, e, s, w}) q.rug(-3, 2, 3, 4, Blocks.BLUE_CARPET, Blocks.LIGHT_BLUE_CARPET);
             }
-            // whoever minds the light sits right under it
+            // whoever minds the light sleeps right under it, among the oil
             default -> {
+                n.bed(-2, Blocks.CYAN_BED);
                 n.row(-1, 1, 0, UP, UP);
-                n.on(-1, 2, 0, of(Blocks.LANTERN), of(Blocks.LANTERN));
-                e.row(-1, 1, 0, e.cask(), e.cask());
+                n.on(-1, 2, 0, lantern, hat());
+                e.row(-2, 1, 0, e.cask(), e.cask(), UP, e.cask());
+                e.on(-2, 2, 0, e.cask(), lantern, lantern, e.cask());
                 w.row(-1, 1, 0, w.seat(), UP);
                 w.on(0, 2, 0, lit);
-                s.row(-1, 1, 0, s.in(Blocks.CHEST), UP);
+                s.row(-2, 1, 0, s.in(Blocks.CHEST), table, table, s.seat());
+                s.on(-1, 2, 0, fern, lit);
+                for (Bay q : new Bay[]{n, e, s, w}) q.low(q == n ? 1 : -2, 3, 4);
+                e.rug(-3, 2, 3, 3, Blocks.CYAN_CARPET, Blocks.CYAN_CARPET);
             }
         }
-        // a rug where there is room for one between the stair and the walls
-        for (int x = C - 11; x < C + 11; x++) for (int z = C - 11; z < C + 11; z++)
-            if (rug != null && Math.hypot(x + 0.5 - C, z + 0.5 - C) < 5.4 && Math.max(Math.abs(x + 0.5 - C), Math.abs(z + 0.5 - C)) > 3 && inTower(x, f, z) && open(x, f + 1, z) && !open(x, f, z)) set(x, f + 1, z, rug);
+        corners(f, k);
+        sconces(f);
         lamps(f);
+    }
+
+    /** What stands in the round of the wall between two sides, by floor: three low things and what is on them; and the cloth over it. */
+    private void corners(int f, int k) {
+        BlockState pot = of(Blocks.DECORATED_POT), fern = of(Blocks.POTTED_FERN), lantern = of(Blocks.LANTERN), lit = KalhnRooms.candles(3), bale = of(Blocks.HAY_BLOCK);
+        for (int c = 0; c < 4; c++) {
+            boolean one = c == 0 || c == 3;
+            switch (k) {
+                case 1 -> nook(f, c, Blocks.GREEN_WALL_BANNER, one ? new BlockState[]{UP, UP, pot, fern, UP, null} : new BlockState[]{UP, bale, UP, lantern, of(Blocks.MELON), pot});
+                case 2 -> nook(f, c, null, one ? new BlockState[]{UP, UP, bale, UP, lantern, null} : new BlockState[]{bale, bale, UP, bale, null, pot});
+                case 3 -> nook(f, c, Blocks.CYAN_WALL_BANNER, one ? new BlockState[]{UP, UP, pot, hat(), lantern, null} : new BlockState[]{pot, UP, UP, null, fern, hat()});
+                case 5 -> nook(f, c, Blocks.LIGHT_GRAY_WALL_BANNER, one ? new BlockState[]{UP, pot, UP, hat(), null, lantern} : new BlockState[]{UP, UP, UP, fern, hat(), hat()});
+                case 6 -> nook(f, c, Blocks.CYAN_WALL_BANNER, one ? new BlockState[]{UP, UP, pot, lit, vial(), null} : new BlockState[]{pot, UP, UP, null, lantern, vial()});
+                case 7 -> nook(f, c, null, new BlockState[]{UP, UP, UP, of(Blocks.POTTED_AZALEA), one ? lantern : fern, of(Blocks.POTTED_FLOWERING_AZALEA)});
+                case 8 -> nook(f, c, Blocks.LIGHT_BLUE_WALL_BANNER, one ? new BlockState[]{pot, UP, pot, null, lantern, null} : new BlockState[]{UP, pot, UP, fern, null, lit});
+                case 10 -> nook(f, c, null, new BlockState[]{UP, UP, UP, KalhnRooms.candles(1), one ? of(Blocks.AMETHYST_CLUSTER) : KalhnRooms.candles(4), KalhnRooms.candles(2)});
+                default -> { }
+            }
+        }
+    }
+
+    /** Fills one of these four places along the wall, from its middle to both sides. */
+    private void nook(int f, int c, Block cloth, BlockState[] of) {
+        int sx = (c & 1) == 0 ? 1 : -1, sz = (c & 2) == 0 ? 1 : -1;
+        Bay q = new Bay(f, sz > 0 ? Direction.SOUTH : Direction.NORTH);
+        List<int[]> all = new ArrayList<>();
+        for (int i = 3; i < 9; i++) for (int j = 3; j < 9; j++) {
+            int x = C + (sx > 0 ? i : -1 - i), z = C + (sz > 0 ? j : -1 - j);
+            boolean wall = !inTower(x + sx, f, z) || !inTower(x, f, z + sz);
+            if (inTower(x, f, z) && wall && (Math.max(i, j) > 3 || !inTower(C + 4, f, C + 3))) all.add(new int[]{x, z, Math.abs(i - j), i});
+        }
+        all.sort(java.util.Comparator.<int[]>comparingInt(p -> p[2]).thenComparingInt(p -> p[3]));
+        for (int n = 0; n < Math.min(3, all.size()); n++) {
+            int[] p = all.get(n);
+            if (q.place(p, 1, of[n]) && of[n + 3] != null) q.place(p, 2, of[n + 3]);
+            for (Direction d : WAYS) if (cloth != null && n == 0 && open(p[0], f + 6, p[1]) && open(p[0], f + 5, p[1]) && !inTower(p[0] + d.getStepX(), f, p[1] + d.getStepZ()) && !open(p[0] + d.getStepX(), f + 6, p[1] + d.getStepZ()))
+                q.place(p, 6, KalhnRooms.hanging(cloth, d.getOpposite()));
+        }
+    }
+
+    /** A basin of stone in the hall where the spring of the hill comes up, lit from below. */
+    private void basin(Bay q) {
+        for (int a = -2; a < 2; a++) for (int n = 4; n < 7; n++) {
+            boolean end = a == -2 || a == 1;
+            int[] c = q.out(a, n);
+            if (!end && n == 5) { set(c[0], q.f, c[1], Blocks.SHROOMLIGHT); set(c[0], q.f + 1, c[1], Blocks.WATER); continue; }
+            Direction in = n == 4 ? q.to : n == 6 ? q.to.getOpposite() : a < 0 ? q.right : q.right.getOpposite();
+            if (end && n != 5) { q.mid(a, 1, n, of(Blocks.CHISELED_STONE_BRICKS)); q.mid(a, 2, n, of(n == 4 ? Blocks.LANTERN : Blocks.POTTED_FERN)); }
+            else q.mid(a, 1, n, KalhnRooms.facing(Blocks.STONE_BRICK_STAIRS, in));
+        }
+    }
+
+    /** A silverwood that grows in the hall, moss at its foot. */
+    private void silver(int x, int f, int z) {
+        for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) if (inTower(x + i, f, z + j) && Math.abs(i) + Math.abs(j) < 2) set(x + i, f, z + j, Blocks.MOSS_BLOCK);
+        for (int y = 1; y < 6; y++) set(x, f + y, z, ModBlocks.SILVERWOOD_LOG.get());
+        for (int i = -2; i < 3; i++) for (int j = -2; j < 3; j++) for (int y = 4; y < 8; y++)
+            if (inTower(x + i, f, z + j) && open(x + i, f + y, z + j) && Math.hypot(Math.hypot(i, j), (y - 5.5) * 1.2) < 2.3 + hash(x + i + y, z + j, 88) * 0.4) set(x + i, f + y, z + j, KalhnRooms.leaves(ModBlocks.SILVERWOOD_LEAVES.get()));
+    }
+
+    /** A lamp on a post. */
+    private void post(int x, int f, int z) {
+        if (!inTower(x, f, z) || !open(x, f + 1, z)) return;
+        set(x, f + 1, z, Blocks.SPRUCE_FENCE);
+        set(x, f + 2, z, Blocks.SPRUCE_FENCE);
+        set(x, f + 3, z, Blocks.LANTERN);
+    }
+
+    /** A cloak on its stand, looking at the stair, and a hat over it. */
+    private void dummy(Bay q, int a, int n, Block cloak) {
+        int[] c = q.out(a, n);
+        if (q.place(c, 1, cloak.defaultBlockState().setValue(BannerBlock.ROTATION, RotationSegment.convertToSegment(q.to.getOpposite())))) q.place(c, 3, hat());
+    }
+
+    /** Green that climbs the wall. */
+    private void creeper(Bay q, int a, int y) {
+        int[] c = q.cell(a, 0);
+        if (c == null || open(c[0] + q.to.getStepX(), q.f + y, c[1] + q.to.getStepZ())) return;
+        q.put(a, y, 0, Blocks.VINE.defaultBlockState().setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(q.to), true));
+    }
+
+    /** Lamps on brackets at every other post of the wall, so that there is light at the height of the eyes. */
+    private void sconces(int f) {
+        for (int k = 0; k < 12; k += 2) {
+            double a = (k + 0.5) * Math.PI / 6;
+            for (double r = 11; r > 3; r -= 0.2) {
+                int x = (int) Math.floor(C + Math.cos(a) * r), z = (int) Math.floor(C + Math.sin(a) * r);
+                if (!inTower(x, f, z)) continue;
+                boolean free = over(f) - f > 6;
+                for (int y = 3; y < 6; y++) free &= open(x, f + y, z);
+                boolean by = false;
+                for (Direction d : WAYS) by |= !inTower(x + d.getStepX(), f, z + d.getStepZ()) && get(x + d.getStepX(), f + 5, z + d.getStepZ()).isSolid();
+                if (free && by) { set(x, f + 5, z, Blocks.SPRUCE_FENCE); set(x, f + 4, z, KalhnRooms.lamp()); }
+                break;
+            }
+        }
     }
 
     /** An open fire between pillars of stone, its flue in the wall. */
@@ -436,7 +719,7 @@ final class KalhnTower extends KalhnPart {
             int[] c = q.cell(a, 0), d = q.cell(a, 1);
             set(c[0], q.f, c[1], brick);
             set(d[0], q.f, d[1], brick);
-            for (int y = 1; y < 7; y++) q.put(a, y, 0, y < 3 ? side ? brick : y == 1 ? Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, q.to.getOpposite()) : null : y > 3 && side ? null : brick);
+            for (int y = 1; y < 8; y++) q.put(a, y, 0, y < 3 ? side ? brick : y == 1 ? Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, q.to.getOpposite()) : null : y > 3 && side ? null : brick);
             if (side) q.put(a, 4, 0, a < 0 ? KalhnRooms.candles(3) : of(Blocks.POTTED_FERN));
         }
     }
@@ -460,8 +743,9 @@ final class KalhnTower extends KalhnPart {
             boolean in = inTower(x, f, z), edge = false;
             for (Direction d : WAYS) edge |= inTower(x + d.getStepX(), f, z + d.getStepZ()) != in;
             if (in) {
-                for (int y = f + 1; y < up; y++) if (get(x, y, z).is(Blocks.BROWN_STAINED_GLASS)) set(x, y, z, AIR);
-                if (get(x, f, z).is(Blocks.SPRUCE_PLANKS) && Math.max(Math.abs(x + 0.5 - C), Math.abs(z + 0.5 - C)) > 2) set(x, f, z, k == 0 ? edge ? Blocks.STONE_BRICKS : (x + z & 1) == 0 ? Blocks.POLISHED_ANDESITE : Blocks.ANDESITE : edge ? Blocks.DARK_OAK_PLANKS : Blocks.SPRUCE_PLANKS);
+                // the shaft narrows, but the room goes straight up; so no stone of the shaft shows in it either
+                for (int y = f + 1; y < up; y++) if (!open(x, y, z) && Math.max(Math.abs(x + 0.5 - C), Math.abs(z + 0.5 - C)) > 3) set(x, y, z, AIR);
+                if (get(x, f, z).is(Blocks.SPRUCE_PLANKS) && (k == 0 || Math.max(Math.abs(x + 0.5 - C), Math.abs(z + 0.5 - C)) > 2)) set(x, f, z, k == 0 ? edge ? Blocks.STONE_BRICKS : (x + z & 1) == 0 ? Blocks.POLISHED_ANDESITE : Blocks.ANDESITE : edge ? Blocks.DARK_OAK_PLANKS : k == 1 || k == 5 || k == 8 ? Blocks.OAK_PLANKS : Blocks.SPRUCE_PLANKS);
                 if (beam(x, z) && up - f > 6 && open(x, up - 1, z)) set(x, up - 1, z, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, x == C - 4 || x == C + 3 ? Direction.Axis.Z : Direction.Axis.X));
                 continue;
             }
@@ -472,7 +756,7 @@ final class KalhnTower extends KalhnPart {
             for (int y = f + 1; y < up; y++) {
                 int h = y - f;
                 if (h > 3 && open(x, y, z) || get(x, y, z).is(Blocks.BROWN_STAINED_GLASS)) continue;
-                set(x, y, z, post ? Blocks.STRIPPED_DARK_OAK_LOG : books && h < 5 ? h == 4 ? Blocks.DARK_OAK_PLANKS : Blocks.BOOKSHELF : h < 3 ? PANELS[k] : h == 3 || y == up - 1 ? Blocks.DARK_OAK_PLANKS : Blocks.CALCITE);
+                set(x, y, z, post ? Blocks.STRIPPED_DARK_OAK_LOG : books && h < 7 ? h == 4 ? Blocks.DARK_OAK_PLANKS : Blocks.BOOKSHELF : h < 3 ? PANELS[k] : h == 3 || y == up - 1 ? Blocks.DARK_OAK_PLANKS : Blocks.CALCITE);
             }
         }
     }
@@ -565,6 +849,7 @@ final class KalhnTower extends KalhnPart {
             set(mid + s * 3, 9, z0 - 3, KalhnRooms.lamp());
         }
         wallWalk();
+        for (int s = -1; s <= 1; s += 2) turret(mid, s, z0, z1);
     }
 
     // ------------------------------------------------------------------------------------------------ up on the wall
@@ -572,8 +857,8 @@ final class KalhnTower extends KalhnPart {
     /** The way along the top of the sea wall: through the bastions, a rail toward the town, lights, and stairs up to it from the street. */
     private void wallWalk() {
         int top = 11;
-        for (double[] b : bastions) guardroom(b[0], b[1], b[2]);
-        for (int x = 1; x < N - 1; x++) for (int z = 1; z < N - 1; z++) if (use[at(x, z)] == KalhnTown.WALL) {
+        for (int i = 0; i < bastions.size(); i++) { double[] b = bastions.get(i); guardroom(b[0], b[1], b[2], (int) b[3], i); }
+        for (int x = 1; x < N - 1; x++) for (int z = 1; z < N - 1; z++) if (use[at(x, z)] == KalhnTown.WALL && !rooms.contains(at(x, z))) {
             double q = rr[at(x, z)] - KalhnTown.RIM;
             boolean brink = false;
             for (Direction d : WAYS) brink |= paved(x + d.getStepX(), z + d.getStepZ()) || use[at(x + d.getStepX(), z + d.getStepZ())] == KalhnTown.YARD;
@@ -630,29 +915,173 @@ final class KalhnTower extends KalhnPart {
 
     private boolean is(int x, int y, int z, Block of) { BlockState s = get(x, y, z); return s != null && s.is(of); }
 
+    /** Where the floors of the round rooms are. */
+    private final java.util.Set<Integer> rooms = new java.util.HashSet<>();
+
     private final List<double[]> bastions = new ArrayList<>();
 
-    /** Inside a bastion, on the way along the wall: a round room with slits to the sea, a table, casks and a lamp. */
-    private void guardroom(double cx, double cz, double rad) {
-        double way = Math.atan2(cz - C, cx - C);
-        int f = 11;
+    /**
+     * Inside a bastion, on the way along the wall: a round room with slits to the sea. The way leads through its inner half; in the
+     * outer half the watch has its table, its rest, or its look-out, straight along one side, whatever way the wall runs there.
+     */
+    private void guardroom(double cx, double cz, double rad, int top, int k) {
+        double ox = (cx - C) / Math.hypot(cx - C, cz - C), oz = (cz - C) / Math.hypot(cx - C, cz - C), way = Math.atan2(oz, ox);
+        int f = 11, up = top > 15 ? 5 : 4;
+        List<int[]> room = new ArrayList<>();
         for (int x = (int) (cx - rad); x <= cx + rad; x++) for (int z = (int) (cz - rad); z <= cz + rad; z++) {
             double d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz), a = Math.atan2(z + 0.5 - cz, x + 0.5 - cx) - way;
             a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-            boolean slit = d < rad && (a * d < 0.55 || Math.abs(a - 1) * d < 0.55);
             if (gated(x, z)) continue;
             if (d < rad - 1.2) {
                 set(x, f, z, Blocks.SPRUCE_PLANKS);
-                for (int y = f + 1; y < f + 4; y++) set(x, y, z, AIR);
-                if (d < rad - 2.4 || a > 1.3) continue;
-                // along its outer half
-                int n = (int) (hash(x, z, 131) * 6);
-                if (a > 0.75 && a < 1.25) { set(x, f + 1, z, KalhnRooms.stool()); continue; }
-                set(x, f + 1, z, a < 0.75 ? ModBlocks.HOUSE_TABLE.get().defaultBlockState() : KalhnRooms.barrel(Direction.UP));
-                if (a < 0.75) set(x, f + 2, z, n < 2 ? KalhnRooms.candles(2) : n < 3 ? KalhnRooms.inkwell() : AIR);
-            } else if (slit) set(x, f + 2, z, AIR);
+                for (int y = f + 1; y < f + up; y++) set(x, y, z, AIR);
+                set(x, f + up, z, Blocks.SPRUCE_PLANKS);
+                room.add(new int[]{x, z});
+            } else if (d < rad && (a * d < 0.55 || Math.abs(a - 1) * d < 0.55)) set(x, f + 2, z, AIR);
         }
-        int x = (int) Math.floor(cx), z = (int) Math.floor(cz);
-        if (!gated(x, z)) set(x, f + 3, z, KalhnRooms.lamp());
+        if (room.isEmpty()) return;
+        for (int[] c : room) rooms.add(at(c[0], c[1]));
+        // plaster, and posts of wood where the wall is thick enough to hide them from the sea
+        List<int[]> posts = new ArrayList<>();
+        for (int[] c : room) for (Direction d : WAYS) {
+            int x = c[0] + d.getStepX(), z = c[1] + d.getStepZ();
+            if (open(x, f + 1, z) || rooms.contains(at(x, z))) continue;
+            boolean thick = true;
+            for (Direction o : WAYS) for (int y = 1; y < up; y++) thick &= rooms.contains(at(x + o.getStepX(), z + o.getStepZ())) || !open(x + o.getStepX(), f + y, z + o.getStepZ());
+            for (int[] o : posts) thick &= Math.max(Math.abs(o[0] - x), Math.abs(o[1] - z)) > 1;
+            if (thick) posts.add(new int[]{x, z});
+            for (int y = 1; y < up; y++) if (!open(x, f + y, z) && (thick || !get(x, f + y, z).is(Blocks.STRIPPED_DARK_OAK_LOG))) set(x, f + y, z, thick ? Blocks.STRIPPED_DARK_OAK_LOG : Blocks.CALCITE);
+        }
+        Direction out = Direction.getNearest(ox, 0, oz), right = out.getClockWise();
+        if (right.getStepX() * ox + right.getStepZ() * oz < 0) right = right.getOpposite();
+        Guard g = new Guard((int) Math.floor(cx), (int) Math.floor(cz), f, out, right, ox, oz, room);
+        BlockState table = of(ModBlocks.HOUSE_TABLE.get()), stool = KalhnRooms.stool(), lit = KalhnRooms.candles(3), lantern = of(Blocks.LANTERN);
+        int far = g.deep(out);
+        // along the outer side
+        for (int u = -1; u < 2; u++) switch (k % 3) {
+            case 0 -> {
+                g.put(u, far, 1, KalhnRooms.chair(out));
+                g.put(u, far - 1, 1, table);
+                g.put(u, far - 1, 2, u == 0 ? lit : u > 0 ? KalhnRooms.inkwell() : of(Blocks.CAKE));
+                g.put(u, far - 2, 1, stool);
+            }
+            case 1 -> {
+                if (u == 0) continue;
+                BlockState bed = (u < 0 ? Blocks.CYAN_BED : Blocks.BROWN_BED).defaultBlockState().setValue(BedBlock.FACING, out);
+                if (!g.free(u, far, 1) || !g.free(u, far - 1, 1)) continue;
+                g.put(u, far, 1, bed.setValue(BedBlock.PART, BedPart.HEAD));
+                g.put(u, far - 1, 1, bed);
+            }
+            default -> {
+                g.put(u, far, 1, u == 0 ? KalhnRooms.barrel(Direction.UP) : KalhnRooms.chair(out));
+                g.put(u, far, 2, u == 0 ? KalhnRooms.facing(ModBlocks.ARCANE_LENS.get(), out.getOpposite()) : null);
+                g.put(u, far - 2, 1, u == 0 ? null : stool);
+            }
+        }
+        if (k % 3 == 1) { g.put(0, far, 1, KalhnRooms.barrel(Direction.UP)); g.put(0, far, 2, lantern); }
+        // a stove at one end, casks and a chest at the other
+        int side = g.deep(right);
+        BlockState cask = KalhnRooms.barrel(right.getOpposite());
+        g.put(0, side, right, 1, KalhnRooms.lit(Blocks.FURNACE, right.getOpposite()));
+        for (int y = 2; y < up; y++) g.put(0, side, right, y, of(y == 2 ? Blocks.STONE_BRICKS : Blocks.STONE_BRICK_WALL));
+        g.put(1, side, right, 1, k % 2 == 0 ? cask : KalhnRooms.facing(Blocks.CHEST, right.getOpposite()));
+        g.put(1, side, right, 2, k % 2 == 0 ? cask : null);
+        g.put(-1, side, right, 1, KalhnRooms.barrel(Direction.UP));
+        g.put(-1, side, right, 2, k % 2 == 0 ? of(Blocks.POTTED_FERN) : hat());
+        // a bench along the side toward the town, a hat or two over it
+        int back = g.deep(out.getOpposite());
+        for (int u = -2; u < 3; u++) {
+            int[] c = g.at(u, -back), b = g.at(u, -back - 1);
+            if (!g.in(c) || g.in(b) || open(b[0], f + 1, b[1]) || open(b[0], f + 3, b[1]) || (c[0] - g.x) * ox + (c[1] - g.z) * oz > -1.3) continue;
+            if (Math.abs(u) < 2) { set(c[0], f + 1, c[1], KalhnRooms.chair(out.getOpposite())); continue; }
+            set(c[0], f + 1, c[1], KalhnRooms.barrel(Direction.UP));
+            set(c[0], f + 2, c[1], u < 0 ? hat() : of(Blocks.POTTED_FERN));
+        }
+        for (int u = -1; u < 2; u++) for (int v = -1; v < 1; v++) { int[] c = g.at(u, v); if (g.in(c)) carpet(c[0], f, c[1], k % 2 == 0 ? Blocks.CYAN_CARPET : Blocks.BROWN_CARPET); }
+        // two lamps, cloth on the wall
+        for (int n = -1; n < 2; n += 2) { int[] c = g.at(n, 1); if (open(c[0], f + up - 1, c[1]) && !open(c[0], f + up, c[1])) set(c[0], f + up - 1, c[1], KalhnRooms.lamp()); }
+        for (int[] c : room) for (Direction d : WAYS) {
+            int x = c[0] + d.getStepX(), z = c[1] + d.getStepZ();
+            double a = Math.atan2(c[1] + 0.5 - cz, c[0] + 0.5 - cx) - way;
+            a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+            if (Math.abs(a - 0.5) < 0.22 && Math.hypot(x + 0.5 - cx, z + 0.5 - cz) >= rad - 1.2 && !open(x, f + 3, z) && open(c[0], f + 3, c[1]) && open(c[0], f + 2, c[1]))
+                set(c[0], f + 3, c[1], KalhnRooms.hanging(k % 2 == 0 ? Blocks.CYAN_WALL_BANNER : Blocks.BROWN_WALL_BANNER, d.getOpposite()));
+        }
+    }
+
+    /** The places of a round room by its own two ways: {@code u} along its outer side, {@code v} toward the sea. */
+    private final class Guard {
+        final int x, z, f;
+        final Direction out, right;
+        final double ox, oz;
+        final List<int[]> room;
+
+        Guard(int x, int z, int f, Direction out, Direction right, double ox, double oz, List<int[]> room) { this.x = x; this.z = z; this.f = f; this.out = out; this.right = right; this.ox = ox; this.oz = oz; this.room = room; }
+
+        int[] at(int u, int v) { return new int[]{x + u * right.getStepX() + v * out.getStepX(), z + u * right.getStepZ() + v * out.getStepZ()}; }
+
+        boolean in(int[] c) { for (int[] r : room) if (r[0] == c[0] && r[1] == c[1]) return true; return false; }
+
+        /** How far one can go from the middle, three abreast. */
+        int deep(Direction d) {
+            int n = 0;
+            for (Direction s = d.getClockWise(); in(new int[]{x + (n + 1) * d.getStepX() + s.getStepX(), z + (n + 1) * d.getStepZ() + s.getStepZ()}) && in(new int[]{x + (n + 1) * d.getStepX() - s.getStepX(), z + (n + 1) * d.getStepZ() - s.getStepZ()}); ) n++;
+            return n;
+        }
+
+        /** Free, and off the way along the wall. */
+        boolean free(int u, int v, int y) { int[] c = at(u, v); return in(c) && (c[0] - x) * ox + (c[1] - z) * oz > 0.9 && open(c[0], f + y, c[1]); }
+
+        void put(int u, int v, int y, BlockState s) { int[] c = at(u, v); if (s != null && free(u, v, y) && (y == 1 || !open(c[0], f + y - 1, c[1]))) set(c[0], f + y, c[1], s); }
+
+        /** The same along the side {@code d}, one step further out than its middle. */
+        void put(int t, int n, Direction d, int y, BlockState s) { put(d == right ? n : t, d == right ? t + 2 : n, y, s); }
+    }
+
+    /** The room in a turret of the gate: in from the way along the wall, up a stair, and out over the arch to the other one. */
+    private void turret(int mid, int s, int z0, int z1) {
+        int f = 11, deck = 15, a = z0 - 1, b = z1;
+        for (int d = 6; d < 9; d++) for (int z = a; z <= b; z++) {
+            int x = mid + s * d;
+            set(x, f, z, Blocks.SPRUCE_PLANKS);
+            for (int y = f + 1; y < 19; y++) set(x, y, z, AIR);
+            set(x, 19, z, Blocks.SPRUCE_PLANKS);
+        }
+        for (int d = 5; d < 10; d++) for (int z = a - 1; z <= b + 1; z++) {
+            // boards on the inner side of its walls; they are one stone thick, so only where the stair and the arch are behind
+            if (d == 5 && z >= a && z <= b) for (int y = f + 1; y < deck; y++) set(mid + s * d, y, z, y == f + 3 ? Blocks.DARK_OAK_PLANKS : Blocks.SPRUCE_PLANKS);
+        }
+        // the door to the wall
+        int door = 0;
+        for (int z = a; z <= b; z++) {
+            int x = mid + s * 10;
+            if (door > 1 || !open(x, f + 1, z) || !open(x, f + 2, z) || open(x, f, z)) continue;
+            door++;
+            for (int y = f + 1; y < f + 4; y++) set(mid + s * 9, y, z, AIR);
+            set(mid + s * 9, f, z, Blocks.STONE_BRICKS);
+        }
+        // the stair goes up along the inner side toward the sea, and through the wall onto the deck
+        for (int n = 0; n < 5; n++) {
+            int x = mid + s * 6, z = b - 4 + n, y = Math.min(deck, f + 1 + n);
+            for (int u = f + 1; u < y; u++) set(x, u, z, u == y - 1 && n < 4 ? KalhnRooms.under(Blocks.SPRUCE_STAIRS, Direction.NORTH) : AIR);
+            set(x, y, z, n < 4 ? KalhnRooms.chair(Direction.SOUTH) : of(Blocks.SPRUCE_PLANKS));
+        }
+        for (int y = deck + 1; y < deck + 4; y++) set(mid + s * 5, y, b, AIR);
+        set(mid + s * 6, f + 1, b, KalhnRooms.barrel(Direction.UP));
+        set(mid + s * 6, f + 1, b - 1, KalhnRooms.barrel(Direction.NORTH));
+        // slits to the sea and to the town
+        for (int y : new int[]{f + 2, f + 6}) { set(mid + s * 7, y, b + 1, AIR); set(mid + s * 7, y, a - 1, AIR); }
+        // who keeps the gate sits here
+        Direction in = s > 0 ? Direction.WEST : Direction.EAST;
+        BlockState[] low = {KalhnRooms.chair(Direction.SOUTH), of(ModBlocks.HOUSE_TABLE.get()), KalhnRooms.chair(Direction.NORTH), KalhnRooms.facing(Blocks.CHEST, in)}, on = {null, KalhnRooms.candles(3), null, null};
+        for (int n = 0; n < low.length; n++) {
+            int x = mid + s * 8, z = b - n;
+            boolean way = open(mid + s * 9, f + 1, z) || open(mid + s * 9, f + 1, z - 1) && n < 3 && open(mid + s * 9, f + 1, z);
+            if (way) break;
+            set(x, f + 1, z, low[n]);
+            if (on[n] != null) set(x, f + 2, z, on[n]);
+        }
+        for (int y = f + 5; y < 19; y++) set(mid + s * 7, y, (a + b) / 2, y == f + 5 ? KalhnRooms.lamp() : of(Blocks.CHAIN));
+        set(mid + s * 8, 14, a, KalhnRooms.hanging(Blocks.CYAN_WALL_BANNER, Direction.SOUTH));
     }
 }
