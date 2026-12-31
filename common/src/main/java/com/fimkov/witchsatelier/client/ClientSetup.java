@@ -214,6 +214,7 @@ public final class ClientSetup {
         Events.on(RenderLevelStageEvent.class, GlyphRenderer::onRenderLevel);
         Events.on(RenderLevelStageEvent.class, PlateMeshes::onRenderLevel);
         Events.on(RenderFrameEvent.Post.class, e -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });
+        Events.on(RenderFrameEvent.Post.class, e -> com.fimkov.witchsatelier.client.fx.NothingFar.frame());
         Events.on(RenderLevelStageEvent.class, PennantRibbons::onRenderLevel);
         Events.on(RenderLevelStageEvent.class, SpellFxClient::render);
         Events.on(RenderLevelStageEvent.class, com.fimkov.witchsatelier.client.fx.FlightTrail::render);

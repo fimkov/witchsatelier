@@ -44,6 +44,7 @@
     "client.ItemRendererToolInkMixin",
     "client.ItemRendererGlyphMixin",
     "client.IrisDimensionMixin",
+    "client.IrisFarDepthMixin",
     "client.IrisPipelineMixin",
     "client.IrisSettingsMixin",
     "client.IrisUniformsMixin",

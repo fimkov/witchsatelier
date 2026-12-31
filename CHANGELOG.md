@@ -16,6 +16,9 @@ Clients and servers both need 2.4.0.
 ### Changed
 - The way into the Stranger's labyrinth now begins in Kalhn. If you have his book, he may stand at the corner of an alley there, look at you and run. The mist already lies between the houses, and whoever goes in after him comes out in his labyrinth. He no longer turns up near your own home or runs in villages. He still sits in villages in the evening and gives his book.
 
+### Fixes
+- With Distant Horizons and a shader pack, the far end of the labyrinth no longer shows as a bright band in which the dragon leaves a trail.
+
 ## 2.3.2
 
 2.3.x clients and servers play together.

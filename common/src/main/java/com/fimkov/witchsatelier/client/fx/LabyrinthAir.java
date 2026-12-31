@@ -62,7 +62,7 @@ public final class LabyrinthAir {
         Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> shafts = List.of());
     }
 
-    private static boolean here() {
+    static boolean here() {
         ClientLevel level = Minecraft.getInstance().level;
         return level != null && level.dimension() == LabyrinthDragonEntity.LABYRINTH;
     }

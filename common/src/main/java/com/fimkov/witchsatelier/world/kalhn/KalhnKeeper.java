@@ -42,14 +42,21 @@ public final class KalhnKeeper {
         Events.on(PlayerEvent.PlayerLoggedInEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) ashore(p); });
     }
 
-    /** Whoever left the game on the ferry while it was on its way is back on the pier, not in the sea where it was then. */
+    /** Whoever left the game on the ferry while it was on its way is back on the nearer pier, not in the sea where it was then. */
     private static void ashore(ServerPlayer p) {
-        KalhnPlace.Site s = p.level().dimension() == Level.OVERWORLD ? KalhnPlace.of(p.serverLevel().getSeed()) : null;
+        ServerLevel l = p.serverLevel();
+        KalhnPlace.Site s = l.dimension() == Level.OVERWORLD ? KalhnPlace.of(l.getSeed()) : null;
         if (s == null || p.isSpectator() || Math.abs(p.getX() - s.pier().getX() - 6) > 5 || p.getY() > KalhnPlan.SEA + 5 || p.getY() < KalhnPlan.SEA - 6
-                || p.getZ() < s.pier().getZ() - s.run() + 9 || p.getZ() > s.pier().getZ() - 9) return;
-        if (!p.serverLevel().getEntitiesOfClass(FerryEntity.class, p.getBoundingBox().inflate(12), f -> f.aboard(p)).isEmpty()) return;
+                || p.getZ() < s.pier().getZ() - s.run() - 5 || p.getZ() > s.pier().getZ() + 5) return;
+        // on something that stands there, or on the ferry itself
+        if (!l.noBlockCollision(p, p.getBoundingBox().deflate(0.1, 0, 0.1).expandTowards(0, -2, 0))) return;
+        if (!l.getEntitiesOfClass(FerryEntity.class, p.getBoundingBox().inflate(12), f -> f.aboard(p)).isEmpty()) return;
         p.stopRiding();
-        p.teleportTo(s.pier().getX() - 0.5, s.pier().getY(), s.pier().getZ() + 2.5);
+        BlockPos to = s.pier().offset(-1, 0, 2);
+        // it had only just left the town, or was nearly there
+        if (p.getZ() < s.pier().getZ() - s.run() + 12)
+            to = l.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(s.cx() + KalhnPlace.LANDING_X, 0, s.cz() + KalhnPlace.LANDING_Z));
+        p.teleportTo(to.getX() + 0.5, to.getY(), to.getZ() + 0.5);
     }
 
     private static void onLevelTick(LevelTickEvent.Post e) {

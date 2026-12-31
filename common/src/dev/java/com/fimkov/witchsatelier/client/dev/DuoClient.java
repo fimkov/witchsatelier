@@ -63,7 +63,17 @@ final class DuoClient {
             p.setYRot(p.getYRot() + Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-d.x, d.z)) - p.getYRot()) * 0.35f);
             p.setXRot(p.getXRot() + ((float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())) - p.getXRot()) * 0.35f);
         }
-        boolean goes = doing.equals("chase") && !inside && t % 1200 > 1 || doing.equals("find") && to != null && p.distanceTo(to) > 1.9 || doing.equals("watch") && to != null && p.distanceTo(to) > 4;
+        // through an alley: to its mouth first, then along it
+        boolean along = doing.startsWith("along:") && !inside;
+        if (along) {
+            String[] n = doing.substring(6).split(",");
+            Vec3 mouth = new Vec3(Double.parseDouble(n[0]), p.getY(), Double.parseDouble(n[1])), end = new Vec3(Double.parseDouble(n[2]), p.getY(), Double.parseDouble(n[3]));
+            if (p.position().distanceTo(mouth) < 1.6) entered = true;
+            Vec3 d = (entered ? end : mouth).subtract(p.position());
+            p.setYRot(p.getYRot() + Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-d.x, d.z)) - p.getYRot()) * 0.5f);
+            p.setXRot(0);
+        } else entered = false;
+        boolean goes = along || doing.equals("chase") && !inside && t % 1200 > 1 || doing.equals("find") && to != null && p.distanceTo(to) > 1.9 || doing.equals("watch") && to != null && p.distanceTo(to) > 4;
         o.keyUp.setDown(goes);
         o.keySprint.setDown(goes);
         o.keyJump.setDown(goes && p.horizontalCollision);
@@ -85,6 +95,8 @@ final class DuoClient {
                     mc.screen == null ? "none" : mc.screen.getClass().getSimpleName(), seen.isEmpty() ? "nobody; " : seen, LabyrinthFall.debugState(), DropScene.directing());
         }
     }
+
+    private static boolean entered;
 
     private static void orders(Minecraft mc) {
         String name = mc.getUser().getName(), s;

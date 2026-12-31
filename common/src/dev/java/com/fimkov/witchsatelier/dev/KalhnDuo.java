@@ -77,6 +77,7 @@ final class KalhnDuo {
             boat = all.get(0);
             return true;
         });
+        if (!java.nio.file.Files.exists(DuoServer.DIR.resolve("ferry"))) {
         step("it comes when Coco rings", 1600, () -> { }, () -> {
             if (boat.away() && !boat.underway()) return true;
             if (!boat.underway() && age % 60 == 1) for (var q : net.minecraft.core.BlockPos.betweenClosed(at.pier().offset(-12, -4, -12), at.pier().offset(12, 6, 12)))
@@ -154,7 +155,14 @@ final class KalhnDuo {
             say("he stands at %s", alley[0].mouth());
             return true;
         });
-        step("both run after him into the mist and are in one city", 20 * 120, () -> orderBoth("chase"), () -> lab(coco()) && lab(agott()));
+        step("both run after him into the mist and are in one city", 20 * 60, () -> { }, () -> {
+            Vec3 m = alley[0].mouth(), e = alley[0].at(1);
+            // she who sees him looks at him first, and he runs
+            if (age == 1) orderBoth("chase");
+            if (age == 25) orderBoth(String.format(java.util.Locale.ROOT, "along:%.2f,%.2f,%.2f,%.2f", m.x, m.z, e.x, e.z));
+            if (age % 60 == 0) for (var p : java.util.List.of(coco(), agott())) say("%s %.2f in the alley, mist %.2f", p.getGameProfile().getName(), alley[0].in(p.position()), com.fimkov.witchsatelier.world.labyrinth.Mists.thick(p));
+            return lab(coco()) && lab(agott());
+        });
         check("they are near each other", () -> { say("%.1f apart", coco().distanceTo(agott())); return coco().distanceTo(agott()) < 60; });
         DuoServer.wait(80);
         step("shot", 40, () -> both("k5_city"), () -> age > 20);
@@ -167,15 +175,31 @@ final class KalhnDuo {
             say("Coco %.1f, Agott %.1f from the alley", coco().position().distanceTo(alley[0].at(0.5)), agott().position().distanceTo(alley[0].at(0.5)));
             return coco().position().distanceTo(alley[0].at(0.5)) < 25 && agott().position().distanceTo(alley[0].at(0.5)) < 25;
         });
-        step("Coco leaves in the middle of a crossing and is back", 1600, () -> {
-            Vec3 a = deck(-1, 1), b = deck(-1, -1);
-            coco().teleportTo(a.x, a.y, a.z); agott().teleportTo(b.x, b.y, b.z);
-        }, boat()::underwayNow);
-        DuoServer.wait(60);
-        step("gone", 200, () -> order("Coco", "leave:3000"), () -> coco() == null);
-        step("back", 1200, () -> {}, () -> coco() != null && coco().tickCount > 40);
-        step("the ferry got there with Agott", 1600, () -> {}, () -> !boat.isRemoved() && !boat.underway() && boat.away() && on(agott()));
-        check("Coco is alive", () -> coco().isAlive());
+        }
+        // while both were away the town was put down, and the ferry is another object now
+        step("the ferry is found again", 600, () -> { agott().setItemSlot(EquipmentSlot.HEAD, new ItemStack(ModItems.WITCH_HAT.get())); Vec3 q = at.pier().getCenter(); coco().teleportTo(q.x - 1, q.y - 0.4, q.z + 2); agott().teleportTo(q.x - 2, q.y - 0.4, q.z + 2); }, () -> {
+            var all = world().getEntitiesOfClass(FerryEntity.class, new AABB(at.pier()).inflate(30, 12, at.run() + 40), f -> !f.isRemoved() && f.ferryman() != null);
+            if (age < 60 || all.isEmpty()) return false;
+            boat = all.get(0);
+            return !boat.underway();
+        });
+        for (int k = 0; k < 2; k++) {
+            boolean far = k == 1;
+            String how = far ? "far out" : "just off the town";
+            // it lies at the town, or comes back there first
+            if (far) step("the ferry is at the town again", 1400, () -> agott().teleportTo(at.pier().getX() - 1.5, at.pier().getY() + 0.1, at.pier().getZ() + 2.5), () -> {
+                if (age % 100 == 50 && !boat.underway() && boat.away()) { Vec3 b = deck(-1, -1); agott().teleportTo(b.x, b.y, b.z); }
+                return !boat.underway() && !boat.away();
+            });
+            step("Coco is on the ferry, " + how, 1600, () -> {
+                Vec3 a = deck(-1, 1), b = deck(-1, -1);
+                coco().teleportTo(a.x, a.y, a.z); agott().teleportTo(b.x, b.y, b.z);
+            }, () -> boat.underway() && (!far || boat.getZ() > at.pier().getZ() - at.run() / 2.0));
+            step("she leaves the game", 200, () -> order("Coco", "leave:" + (far ? 3001 : 3000)), () -> coco() == null);
+            step("and is back", 1200, () -> {}, () -> coco() != null && coco().tickCount > 40);
+            check("she stands on a pier, " + how, () -> { say("Coco at %s, on ground %s", coco().position(), coco().onGround()); return coco().isAlive() && coco().onGround() && !coco().isInWater(); });
+            step("the ferry got there with Agott", 1600, () -> {}, () -> !boat.isRemoved() && !boat.underway() && boat.away() && on(agott()));
+        }
         step("end", 60, () -> { say("DONE, %d failed", failed); orderBoth("quit"); }, () -> age > 40);
         step("stop", 5, () -> server.halt(false), () -> true);
     }
