@@ -44,6 +44,10 @@ final class KalhnShots {
         view(out, "kalhn_07_back", 6000, 100, 70, -130, 0, 30, 0);
         view(out, "kalhn_08_tower", 6000, 24, 60, 40, 0, 88, 0);
         view(out, "kalhn_y00_shop", 5000, -6, 21, 80, 18, 15, 70);
+        view(out, "kalhn_y01_square", 5000, 30, 50, 34, 0, 37, 8);
+        view(out, "kalhn_y02_square", 5000, 2.5, 37.8, 27, -6, 38, 12);
+        view(out, "kalhn_y03_square", 5000, -26, 38, -8, -10, 38, 14);
+        view(out, "kalhn_y04_top", 5000, 34, 142, 30, 0, 131, 0);
         view(out, "kalhn_y1_shop", 5000, 9, 9, 71.5, 17, 11, 71);
         view(out, "kalhn_y2_houses", 5000, -20, 30, 66, -36, 16, 34);
         view(out, "kalhn_y3_houses", 5000, 20, 36, 66, 34, 18, 38);
@@ -195,7 +199,7 @@ final class KalhnShots {
             l.setDayTime(time);
             l.setWeatherParameters(100000, 0, false, false);
             Minecraft mc = Minecraft.getInstance();
-            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(12); mc.options.fov().set(58); });
+            mc.execute(() -> { if (mc.player != null && mc.screen != null) mc.player.closeContainer(); mc.setScreen(null); mc.options.hideGui = true; mc.options.renderDistance().set(12); mc.options.fov().set(58); });
             for (TownWitchEntity e : folk.all()) e.settle();
             aimed(l, name, off, high, follow, who);
             // they do not stand still for the painter: a second look right before the film
@@ -780,6 +784,8 @@ final class KalhnShots {
             for (int a = -280; a <= 280 && all; a += 70) for (int b = -280; b <= 280; b += 70) if (!sea(l, i * 128 + a, j * 128 + b)) { all = false; break; }
             if (all) { cx = i * 128; cz = j * 128; break search; }
         }
+        // what an earlier town had up there and this one has not
+        for (var p : net.minecraft.core.BlockPos.betweenClosed(cx - 18, 150, cz - 18, cx + 18, 230, cz + 18)) if (!l.getBlockState(p).isAir()) l.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
         plan = KalhnSite.build(l, cx, cz);
         town = plan.town;
         // the whole town stays awake: people put into a chunk that goes to sleep come back as others than the ones held here

@@ -31,6 +31,10 @@ public final class ModEntities {
             () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.FerryEntity>of(com.fimkov.witchsatelier.entity.FerryEntity::new, MobCategory.MISC).sized(7, 1.5f)
                     .fireImmune().clientTrackingRange(12).updateInterval(10).build("witchsatelier:ferry"));
 
+    public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.SeatEntity>> SEAT = ENTITIES.register("seat",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.SeatEntity>of(com.fimkov.witchsatelier.entity.SeatEntity::new, MobCategory.MISC).sized(0.1f, 0.05f)
+                    .passengerAttachments(0).noSave().noSummon().fireImmune().clientTrackingRange(8).build("witchsatelier:seat"));
+
     public static final Reg<EntityType<?>, EntityType<BrimhatEntity>> BRIMHAT = ENTITIES.register("brimhat",
             () -> EntityType.Builder.<BrimhatEntity>of(BrimhatEntity::new, MobCategory.MONSTER).sized(0.6f, 1.95f)
                     .clientTrackingRange(8).build("witchsatelier:brimhat"));

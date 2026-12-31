@@ -56,6 +56,15 @@ public class StallBlock extends BaseEntityBlock {
     @Override
     protected VoxelShape getShape(BlockState s, BlockGetter l, BlockPos p, CollisionContext c) { return SHAPE; }
 
+    /** One bought or made is an empty counter; three beside each other share one board. */
+    @Override
+    public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext c) {
+        Direction to = c.getHorizontalDirection().getOpposite();
+        BlockState left = c.getLevel().getBlockState(c.getClickedPos().relative(to.getClockWise())), right = c.getLevel().getBlockState(c.getClickedPos().relative(to.getCounterClockWise()));
+        int part = left.is(this) && left.getValue(FACING) == to ? (left.getValue(PART) + 1) % 3 : right.is(this) && right.getValue(FACING) == to ? (right.getValue(PART) + 2) % 3 : 0;
+        return defaultBlockState().setValue(FACING, to).setValue(PART, part);
+    }
+
     /** Using the counter is asking whoever stands behind it. */
     @Override
     protected InteractionResult useWithoutItem(BlockState s, Level l, BlockPos p, Player who, BlockHitResult hit) {

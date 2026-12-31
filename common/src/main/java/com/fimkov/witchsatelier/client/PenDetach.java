@@ -43,6 +43,14 @@ public final class PenDetach {
         Events.on(SetupEvent.Client.class, e -> e.enqueueWork(() -> ItemProperties.register(ModItems.INK_PEN.get(),
                 ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "custom"),
                 (stack, level, entity, seed) -> stack.has(com.fimkov.witchsatelier.registry.ModComponents.PEN_LOOK.get()) ? 1 : 0)));
+        // which hat is on a hat block, which herbs are in a bundle
+        Events.on(SetupEvent.Client.class, e -> e.enqueueWork(() -> {
+            for (var b : java.util.List.of(ModItems.HAT_BLOCK, ModItems.HERB_BUNDLE)) ItemProperties.register(b.get(), ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "kind"), (stack, level, entity, seed) -> {
+                var on = stack.getOrDefault(net.minecraft.core.component.DataComponents.BLOCK_STATE, net.minecraft.world.item.component.BlockItemStateProperties.EMPTY);
+                Integer k = on.get(b == ModItems.HAT_BLOCK ? com.fimkov.witchsatelier.block.HatBlock.KIND : com.fimkov.witchsatelier.block.HerbBundleBlock.KIND);
+                return k == null ? 0 : k / 8f;
+            });
+        }));
     }
 
     /** Ticks into pulling the vial off (with the frame's fraction), or -1 when not pulling. */

@@ -62,7 +62,7 @@ public final class KalhnFolk {
     public record Settled(List<TownWitchEntity> all, List<Stop> lessons, List<Stop> greens, List<Stop> sellers) {}
 
     final List<Person> all = new ArrayList<>();
-    final List<Stop> lessons = new ArrayList<>(), paving = new ArrayList<>(), greens = new ArrayList<>(), benches = new ArrayList<>(), browse = new ArrayList<>(), sellers = new ArrayList<>(), corners = new ArrayList<>(), lamps = new ArrayList<>(), views = new ArrayList<>();
+    final List<Stop> lessons = new ArrayList<>(), paving = new ArrayList<>(), greens = new ArrayList<>(), benches = new ArrayList<>(), browse = new ArrayList<>(), sellers = new ArrayList<>(), corners = new ArrayList<>(), lamps = new ArrayList<>(), views = new ArrayList<>(), busy = new ArrayList<>(), rounds = new ArrayList<>();
     private final KalhnPlan l;
     private final KalhnTown town;
     private final Random r = new Random(11);
@@ -139,7 +139,7 @@ public final class KalhnFolk {
         BlockPos start = TownWays.settle(l, new BlockPos(1, 69, 84));
         reach = TownWays.flood(l, start, 100);
         for (KalhnTown.Stall s : town.stalls) {
-            BlockPos p = at(s.x(), 7, s.z());
+            BlockPos p = at(s.x(), s.g() + 1, s.z());
             if (!in(p)) continue;
             float face = s.s() > 0 ? 90 : -90;
             sellers.add(new Stop(0, SELL, p, face));
@@ -161,6 +161,8 @@ public final class KalhnFolk {
         }
         cells.sort(Comparator.comparingLong(BlockPos::asLong));
         Collections.shuffle(cells, r);
+        // one of the places to play is on the square
+        for (BlockPos p : cells) if (greens.isEmpty() && middle(p) > 17 && middle(p) < 24 && room(p, 3) >= 3) greens.add(new Stop(0, PLAY, p, 0));
         for (BlockPos p : cells) {
             if (greens.size() < 5 && room(p, 3) >= (p.getZ() > 66 ? 3 : 2) && apart(p, greens, 22)) { greens.add(new Stop(0, PLAY, p, 0)); continue; }
             if (paving.size() < 14 && room(p, 1) >= 1 && l.open(p) && apart(p, greens, 7) && apart(p, paving, 10)) { paving.add(new Stop(0, SKETCH, p, 90 * r.nextInt(4))); continue; }
@@ -184,11 +186,24 @@ public final class KalhnFolk {
             if (corners.size() < 40 && apart(p, corners, 9)) corners.add(new Stop(0, ABOUT, p, r.nextInt(360)));
             if (views.size() < 8 && middle(p) < 34 && apart(p, views, 10)) views.add(new Stop(0, LOOKOUT, p, (float) Math.toDegrees(Math.atan2(-p.getX(), p.getZ()))));
         }
+        // where the town meets: the square round the tower and the main street down to the market, and the benches under the trees up there
+        for (BlockPos p : cells) {
+            double m = middle(p);
+            if (!(m > 14 && m < 27 || p.getZ() > 26 && p.getZ() < 72 && Math.abs(p.getX() - KalhnTown.main(p.getZ())) < 3.2)) continue;
+            if (l.getBlockState(p).is(Blocks.SPRUCE_SLAB) && m < 27) { if (apart(p, rounds, 1.9)) rounds.add(new Stop(0, BENCH, p, fromTree(p))); continue; }
+            if (busy.size() < 44 && room(p, 1) >= 1 && apart(p, busy, 5)) busy.add(new Stop(0, ABOUT, p, r.nextInt(360)));
+        }
         // a bench may have cut off a corner nobody had thought of
         reach = TownWays.flood(l, start, 100);
-        for (List<Stop> all : List.of(corners, views, lamps, paving, greens, benches)) all.removeIf(q -> !in(q.at()));
+        for (List<Stop> all : List.of(corners, views, lamps, paving, greens, benches, busy, rounds)) all.removeIf(q -> !in(q.at()));
         WitchsAtelier.LOGGER.debug("Kalhn: {} cells on foot, {} sellers, {} at the stalls, {} lessons, {} greens, {} to draw at, {} benches, {} corners, {} lamps, {} views",
                 reach.size(), sellers.size(), browse.size(), lessons.size(), greens.size(), paving.size(), benches.size(), corners.size(), lamps.size(), views.size());
+    }
+
+    /** With the back to the tree the bench goes round. */
+    private static float fromTree(BlockPos p) {
+        int[] t = p.getX() > 0 ? KalhnTown.TREES[0] : KalhnTown.TREES[1];
+        return yaw(Direction.getNearest(p.getX() - t[0], 0, p.getZ() - t[1]));
     }
 
     private List<Home> homes() {
@@ -249,7 +264,10 @@ public final class KalhnFolk {
         List<Stop> out = new ArrayList<>();
         for (int i = 0; i < stalls; i++) out.add(browse.get(r.nextInt(browse.size())));
         for (int i = 0; i < seats; i++) out.add(close(benches, home, 6));
-        for (int i = 0; i < 4; i++) out.add(close(corners, home, 10));
+        for (int i = 0; i < 2; i++) out.add(close(corners, home, 10));
+        // and always some way through the town, where the others are
+        for (int i = 0; i < 4 && !busy.isEmpty(); i++) out.add(busy.get(r.nextInt(busy.size())));
+        if (!rounds.isEmpty()) out.add(rounds.get(r.nextInt(rounds.size())));
         if (home.getY() > 80) out.add(close(views, home, 4));
         return out;
     }
@@ -309,7 +327,7 @@ public final class KalhnFolk {
         }
         // families: one parent goes about with the child by the hand, the other has a day of their own
         Stop meadow = null;
-        for (int n = 0; n < 9; n++) {
+        for (int n = 0; n < 15; n++) {
             int size = n % 3 == 0 ? 4 : 3;
             Home h = take(homes, size, null);
             if (h == null) h = take(homes, size = 2, null);
@@ -330,7 +348,7 @@ public final class KalhnFolk {
             if (size > 2) person(seeds++ * 5 + 4, TownLook.GROWN, 0).live(List.of(bed(h, size - 1, 0), new Stop(t + 200, ABOUT, h.step, 0), bed(h, size - 1, 12700 + r.nextInt(700))), haunts(h.step, 2, 2));
         }
         // two who light the lamps, and those who live alone or by twos
-        for (int n = 0; n < 16; n++) {
+        for (int n = 0; n < 30; n++) {
             Home h = take(homes, n % 3 == 0 ? 2 : 1, null);
             if (h == null) break;
             for (int k = 0; k < h.used; k++) {

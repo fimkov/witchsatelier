@@ -1,7 +1,12 @@
 package com.fimkov.witchsatelier.block;
 
+import com.fimkov.witchsatelier.registry.ModItems;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -24,4 +29,14 @@ public class HerbBundleBlock extends Block {
 
     @Override
     protected VoxelShape getShape(BlockState s, BlockGetter l, BlockPos p, CollisionContext c) { return SHAPE; }
+
+    /** One of this kind, as an item. */
+    public static ItemStack of(int kind) {
+        ItemStack st = new ItemStack(ModItems.HERB_BUNDLE.get());
+        if (kind > 0) st.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(KIND, kind));
+        return st;
+    }
+
+    @Override
+    public ItemStack getCloneItemStack(LevelReader l, BlockPos p, BlockState s) { return of(s.getValue(KIND)); }
 }

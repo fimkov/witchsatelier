@@ -190,51 +190,152 @@ public final class KalhnShop {
     private void log(double x, double y, double z, double r, Direction.Axis axis) {
         for (int i = (int) Math.floor(x - r); i <= x + r; i++) for (int j = (int) Math.floor(y - r); j <= y + r; j++) for (int k = (int) Math.floor(z - r); k <= z + r; k++) {
             double dx = i + 0.5 - x, dy = j + 0.5 - y, dz = k + 0.5 - z;
-            if (dx * dx + dy * dy + dz * dz > r * r || j < ONE || !inside(i, k) || j >= roofAt(k) - 1) continue;
-            set(i, j, k, ModBlocks.SILVERWOOD_LOG.get().defaultBlockState().setValue(RotatedPillarBlock.AXIS, axis));
+            if (dx * dx + dy * dy + dz * dz > r * r || j < ONE || !inside(i, k) || j >= roofAt(k) - 1 || onStairs(i, j, k)) continue;
+            set(i, j, k, trunk(axis));
         }
     }
 
-    private void leaf(double x, double y, double z) {
-        int i = (int) Math.floor(x), j = (int) Math.floor(y), k = (int) Math.floor(z);
-        if (inside(i, k) && j < roofAt(k) - 1 && j > ONE + 3 && !(deck(i, k) && (j > TWO && j < TWO + 4 || j > THREE && j < THREE + 4)) && open(i, j, k)) set(i, j, k, ModBlocks.SILVERWOOD_LEAVES.get().defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+    private static BlockState trunk(Direction.Axis axis) { return ModBlocks.SILVERWOOD_LOG.get().defaultBlockState().setValue(RotatedPillarBlock.AXIS, axis); }
+
+    /** The step of the lower or the upper flight at this place, or -1: the tree grows round the stairs, they do not cut it. */
+    private static int stepAt(int x, int z, boolean upper) {
+        double r = far(x, z), a = Math.atan2(z + 0.5 - TZ, x + 0.5 - TX);
+        if (a < 0) a += 2 * Math.PI;
+        if (r < 3.0 || r > WELL || !upper && a < START) return -1;
+        int from = upper ? TWO : ONE, steps = (upper ? THREE - TWO : TWO - ONE) * 2;
+        return from + 1 + Math.min(steps - 1, (int) Math.floor((upper ? a / (2 * Math.PI) : (a - START) / FIRST) * steps)) / 2;
+    }
+
+    /** On the stairs, or where the head of someone on them goes. */
+    private static boolean onStairs(int x, int y, int z) {
+        int one = stepAt(x, z, false), two = stepAt(x, z, true);
+        return one >= 0 && y >= one && y <= one + 3 || two >= 0 && y >= two && y <= two + 3;
+    }
+
+    /** Whether the tree may be here: in no one's way on the stairs or the floors. */
+    private boolean roomy(int x, int y, int z) {
+        if (!inside(x, z) || y >= roofAt(z) - 1 || onStairs(x, y, z)) return false;
+        if (deck(x, z) && (y >= TWO && y < TWO + 4 || y >= THREE && y < THREE + 4)) return false;
+        return open(x, y, z) || wood(get(x, y, z));
+    }
+
+    private void leaf(int x, int y, int z) {
+        if (y > ONE + 4 && roomy(x, y, z) && open(x, y, z)) set(x, y, z, ModBlocks.SILVERWOOD_LEAVES.get().defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+    }
+
+    /** A cushion of leaves, whole within and ragged only at its rim. */
+    private void cushion(double x, double y, double z, double wide, double high) {
+        for (int i = (int) Math.floor(x - wide); i <= x + wide; i++) for (int j = (int) Math.floor(y - high); j <= y + high; j++) for (int k = (int) Math.floor(z - wide); k <= z + wide; k++) {
+            double dx = (i + 0.5 - x) / wide, dy = (j + 0.5 - y) / high, dz = (k + 0.5 - z) / wide, d = dx * dx + dy * dy + dz * dz;
+            if (d < 0.7 || d < 1 && grow.nextInt(3) > 0) leaf(i, j, k);
+        }
+    }
+
+    private final Random grow = new Random(5);
+
+    /** A bough from the trunk outward, block joined to block, as far as there is room; leaves on its outer half and round its end. */
+    private void bough(double a, double y, double rise, double len) {
+        java.util.List<double[]> way = new java.util.ArrayList<>();
+        for (double s = 1.2; s <= len; s += 0.2) {
+            double turn = a + Math.sin(s * 0.55) * 0.2 - 0.1;
+            double[] p = {TX + Math.cos(turn) * s, y + rise * s, TZ + Math.sin(turn) * s, turn};
+            if (!roomy((int) Math.floor(p[0]), (int) Math.floor(p[1]), (int) Math.floor(p[2]))) break;
+            way.add(p);
+        }
+        double reach = 1.2 + way.size() * 0.2;
+        if (reach < 5) return;
+        branch(way);
+        for (double[] p : way) if (Math.hypot(p[0] - TX, p[2] - TZ) < Math.min(4.6, reach - 2)) log(p[0], p[1], p[2], 0.95, Math.abs(Math.cos(p[3])) > 0.7 ? Direction.Axis.X : Direction.Axis.Z);
+        double[] end = way.get(way.size() - 1);
+        // it forks before its end
+        double[] fork = way.get(Math.max(0, way.size() - 13));
+        for (int side = -1; side <= 1; side += 2) {
+            java.util.List<double[]> twig = new java.util.ArrayList<>();
+            for (double s = 0; s <= 2.6; s += 0.2) {
+                double turn = fork[3] + side * 0.95;
+                double[] p = {fork[0] + Math.cos(turn) * s, fork[1] + 0.3 * s, fork[2] + Math.sin(turn) * s, turn};
+                if (!roomy((int) Math.floor(p[0]), (int) Math.floor(p[1]), (int) Math.floor(p[2]))) break;
+                twig.add(p);
+            }
+            if (twig.size() < 6) continue;
+            branch(twig);
+            double[] tip = twig.get(twig.size() - 1);
+            cushion(tip[0], tip[1] + 0.4, tip[2], 2.3, 1.6);
+        }
+        cushion(end[0], end[1] + 0.4, end[2], 2.7, 1.8);
+    }
+
+    /** One log after the other along this way, never only corner to corner. */
+    private void branch(java.util.List<double[]> way) {
+        int[] at = null;
+        for (double[] p : way) {
+            int[] to = {(int) Math.floor(p[0]), (int) Math.floor(p[1]), (int) Math.floor(p[2])};
+            if (at == null) at = to.clone();
+            for (int c = 0; c < 3; c++) {
+                int i = c == 0 ? 0 : c == 1 ? 2 : 1;
+                while (at[i] != to[i]) {
+                    at[i] += Integer.signum(to[i] - at[i]);
+                    if (roomy(at[0], at[1], at[2])) set(at[0], at[1], at[2], trunk(i == 0 ? Direction.Axis.X : i == 1 ? Direction.Axis.Y : Direction.Axis.Z));
+                }
+            }
+            if (roomy(at[0], at[1], at[2]) && !wood(get(at[0], at[1], at[2]))) set(at[0], at[1], at[2], trunk(Direction.Axis.X));
+        }
     }
 
     private void tree() {
-        // roots over the grass
+        // roots over the grass, none of them under the foot of the stairs
         for (int n = 0; n < 8; n++) {
-            double a = n * Math.PI / 4 + rnd.nextDouble() * 0.5, len = 4.2 + rnd.nextDouble() * 1.8;
+            double a = n * Math.PI / 4 + grow.nextDouble() * 0.5, len = a > START - 0.35 && a < START + 2.1 ? 2.9 : 4.2 + grow.nextDouble() * 1.8;
             for (double s = 1; s < len; s += 0.3) {
                 double way = a + Math.sin(s * 0.9) * 0.25;
                 log(TX + Math.cos(way) * s, ONE + 0.7 + 3.6 * Math.pow(Math.max(0, 1 - s / (len * 0.95)), 1.4), TZ + Math.sin(way) * s, 1.25 - 0.6 * s / len, Math.abs(Math.cos(way)) > 0.7 ? Direction.Axis.X : Direction.Axis.Z);
             }
         }
-        // three stems wound about each other, which part high up
-        for (int n = 0; n < 3; n++) {
-            double px = 0, pz = 0;
-            for (double y = ONE; y < EAVES + 7; y += 0.3) {
-                double t = (y - ONE) / 22, a = n * 2 * Math.PI / 3 + (y - ONE) * 0.2;
-                double off = 1.35 + Math.max(0, y - THREE) * 0.4, thick = 1.6 - 0.7 * t;
-                px = TX + Math.cos(a) * off;
-                pz = TZ + Math.sin(a) * off;
-                log(px, y, pz, Math.max(0.75, thick), Direction.Axis.Y);
-            }
-            crown(px, EAVES + 7, pz);
+        // three stems wound about each other, which part once they are over the stairs
+        for (int n = 0; n < 3; n++) for (double y = ONE; y < EAVES + 8; y += 0.2) {
+            double t = (y - ONE) / 22, a = n * 2 * Math.PI / 3 + (y - ONE) * 0.2, off = 1.35 + Math.max(0, y - THREE - 4) * 0.45;
+            double px = TX + Math.cos(a) * off, pz = TZ + Math.sin(a) * off;
+            log(px, y, pz, Math.max(0.8, 1.6 - 0.7 * t), Direction.Axis.Y);
+            if (y > EAVES + 7.7) cushion(px, y + 0.6, pz, 3.2, 2);
         }
-        // boughs reaching out over the floors
-        double[][] boughs = {{12, 2.5, 8.5}, {14, 3.7, 8.5}, {16.5, 3.1, 7.5}, {17, 2.0, 7}, {18, 4.3, 7}, {23, 0.4, 7}, {24, 1.5, 6.5}, {24, 5.2, 7}, {21, 2.9, 9}, {24, 2.3, 8.5}, {23, 3.8, 8.5}};
-        for (double[] b : boughs) {
-            double y = b[0];
-            for (double s = 1.5; s < b[2]; s += 0.35) {
-                double a = b[1] + Math.sin(s * 0.8) * 0.22;
-                y += 0.13;
-                double x = TX + Math.cos(a) * s, z = TZ + Math.sin(a) * s;
-                log(x, y, z, 0.62, Math.abs(Math.cos(a)) > 0.7 ? Direction.Axis.X : Direction.Axis.Z);
-                if (s > 3.5) for (int n = 0; n < 2; n++) if (rnd.nextDouble() < 0.4) leaf(x + rnd.nextGaussian(), y + rnd.nextGaussian() * 0.8 + 0.3, z + rnd.nextGaussian());
+        // the boughs: over the hall, over the counter, and the crown beneath the skylights
+        double[][] boughs = {{2.5, 11.6, 0.12, 9}, {3.25, 12.6, 0.14, 9.5}, {3.95, 14.2, 0.1, 9}, {0.6, 11.2, 0, 8}, {2.75, 20.2, 0.16, 8.5}, {3.7, 21.2, 0.14, 8.5},
+                {0.1, 24.2, 0.12, 8.5}, {0.75, 24.4, 0.1, 7.5}, {1.5, 24.4, 0.02, 7}, {2.2, 24, 0.1, 8}, {3.2, 24.8, 0.14, 8.5}, {4.2, 24.2, 0.08, 8}, {5.0, 24.4, 0.02, 7}, {5.7, 24.4, 0.1, 8}};
+        for (double[] b : boughs) bough(b[0], b[1], b[2], b[3]);
+        // a notch between three logs would look like a hole in the trunk
+        for (int n = 0; n < 2; n++) for (int x = 2; x < WIDE - 2; x++) for (int z = 2; z < DEEP - 2; z++) for (int y = ONE + 1; y < EAVES + 12; y++) {
+            if (wood(get(x, y, z)) || !inside(x, z) || y >= roofAt(z) - 1 || !open(x, y, z)) continue;
+            int by = 0;
+            for (Direction d : Direction.Plane.HORIZONTAL) if (wood(get(x + d.getStepX(), y, z + d.getStepZ()))) by++;
+            if (by > 2 || by > 1 && roomy(x, y, z) && wood(get(x, y + 1, z)) && wood(get(x, y - 1, z))) set(x, y, z, trunk(Direction.Axis.Y));
+        }
+        joined();
+    }
+
+    /** Nothing hangs in the air: what has no wood between it and the trunk goes, and leaves that are far from any. */
+    private void joined() {
+        java.util.Set<Integer> held = new java.util.HashSet<>();
+        java.util.ArrayDeque<int[]> next = new java.util.ArrayDeque<>();
+        next.add(new int[]{(int) TX, ONE + 2, (int) TZ, 0});
+        held.add(key((int) TX, ONE + 2, (int) TZ));
+        while (!next.isEmpty()) {
+            int[] c = next.poll();
+            for (Direction d : Direction.values()) {
+                int x = c[0] + d.getStepX(), y = c[1] + d.getStepY(), z = c[2] + d.getStepZ();
+                if (!inside(x, z) || y < ONE || y > EAVES + 13) continue;
+                BlockState s = get(x, y, z);
+                boolean log = wood(s), leaf = s != null && s.getBlock() instanceof LeavesBlock;
+                if (!(log && c[3] == 0 || leaf && c[3] < 5) || !held.add(key(x, y, z))) continue;
+                if (log) next.addFirst(new int[]{x, y, z, 0}); else next.addLast(new int[]{x, y, z, c[3] + 1});
             }
-            crown(TX + Math.cos(b[1]) * b[2], y, TZ + Math.sin(b[1]) * b[2]);
+        }
+        for (int x = 1; x < WIDE - 1; x++) for (int z = 1; z < DEEP - 1; z++) for (int y = ONE + 1; y < EAVES + 13; y++) {
+            BlockState s = get(x, y, z);
+            if ((wood(s) || s != null && s.getBlock() instanceof LeavesBlock) && !held.contains(key(x, y, z))) set(x, y, z, Blocks.AIR);
         }
     }
+
+    private static int key(int x, int y, int z) { return (y * 64 + x) * 64 + z; }
 
     /** Turns every log so that its bark is seen and its rings are not, wherever that can be done. */
     private void bark() {
@@ -255,19 +356,26 @@ public final class KalhnShop {
         return (wood(get(x + i, y + j, z + k)) ? 0 : 1) + (wood(get(x - i, y - j, z - k)) || y - j < ONE ? 0 : 1);
     }
 
-    private void crown(double x, double y, double z) {
-        for (int n = 0; n < 11; n++) leaf(x + rnd.nextGaussian() * 1.3, y + rnd.nextGaussian() * 0.9, z + rnd.nextGaussian() * 1.3);
-    }
-
     private void stairs() {
         for (int x = 1; x < WIDE - 1; x++) for (int z = 1; z < DEEP - 1; z++) {
             double r = far(x, z);
-            if (r < 3.0 || r > WELL) continue;
+            if (r > WELL) continue;
             double a = Math.atan2(z + 0.5 - TZ, x + 0.5 - TX);
             if (a < 0) a += 2 * Math.PI;
+            // the steps go up to the bark, into every hollow between the stems
+            if (r < 3.0) {
+                if (a >= START) hollow(x, z, (a - START) / FIRST, ONE, (TWO - ONE) * 2);
+                hollow(x, z, a / (2 * Math.PI), TWO, (THREE - TWO) * 2);
+                continue;
+            }
             if (a >= START) step(x, z, r, (a - START) / FIRST, ONE, (TWO - ONE) * 2);
             step(x, z, r, a / (2 * Math.PI), TWO, (THREE - TWO) * 2);
         }
+    }
+
+    private void hollow(int x, int z, double along, int from, int steps) {
+        int k = Math.min(steps, (int) Math.floor(along * steps) + 1), y = from + 1 + (k - 1) / 2;
+        if (open(x, y, z)) set(x, y, z, slab(k % 2 == 0));
     }
 
     /** One place on a flight, this far along it. */

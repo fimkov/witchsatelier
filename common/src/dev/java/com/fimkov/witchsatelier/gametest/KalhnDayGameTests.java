@@ -167,7 +167,10 @@ public final class KalhnDayGameTests {
             panes++;
             boolean[] on = new boolean[4];
             for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) { var q = plan.getBlockState(p.relative(d)); on[d.get2DDataValue()] = pane.attachsTo(q, q.isFaceSturdy(plan, p.relative(d), d.getOpposite())); }
-            if (!(on[0] && on[2] || on[1] && on[3])) { loose++; WitchsAtelier.LOGGER.info("[kalhn day] PANE loose at {}: {} {} {} {}", p.toShortString(), plan.getBlockState(p.north()), plan.getBlockState(p.east()), plan.getBlockState(p.south()), plan.getBlockState(p.west())); }
+            // a rail goes round corners
+            int sides = 0;
+            for (boolean o : on) if (o) sides++;
+            if (!(on[0] && on[2] || on[1] && on[3] || s.is(net.minecraft.world.level.block.Blocks.IRON_BARS) && sides > 1)) { loose++; WitchsAtelier.LOGGER.info("[kalhn day] PANE loose at {}: {} {} {} {}", p.toShortString(), plan.getBlockState(p.north()), plan.getBlockState(p.east()), plan.getBlockState(p.south()), plan.getBlockState(p.west())); }
         }
         WitchsAtelier.LOGGER.info("[kalhn day] {} panes, {} loose, {} lamps in the air, {} chests, {} barrels, tower {}", panes, loose, hung, chests, barrels, tower);
         WitchsAtelier.LOGGER.info("[kalhn day] {} doors, {} lead nowhere, {} cells on foot", doors, bad, reach.size());

@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "minecraft:string"
+    },
+    {
+      "item": "minecraft:allium"
+    },
+    {
+      "item": "minecraft:allium"
+    },
+    {
+      "item": "minecraft:allium"
+    }
+  ],
+  "result": {
+    "id": "witchsatelier:herb_bundle",
+    "count": 1
+  }
+}

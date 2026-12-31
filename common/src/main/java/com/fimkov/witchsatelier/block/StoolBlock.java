@@ -1,6 +1,11 @@
 package com.fimkov.witchsatelier.block;
 
+import com.fimkov.witchsatelier.entity.SeatEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,4 +21,11 @@ public class StoolBlock extends Block {
 
     @Override
     protected VoxelShape getShape(BlockState s, BlockGetter l, BlockPos p, CollisionContext c) { return SHAPE; }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState s, Level l, BlockPos p, Player who, BlockHitResult hit) {
+        if (who.isShiftKeyDown() || who.isPassenger()) return InteractionResult.PASS;
+        if (l.isClientSide) return InteractionResult.SUCCESS;
+        return SeatEntity.sit(l, p, who) ? InteractionResult.CONSUME : InteractionResult.PASS;
+    }
 }

@@ -351,6 +351,7 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.BRUSHBUDDY.get(), BrushbuddyRenderer::new);
                     e.registerEntityRenderer(ModEntities.TOWN_WITCH.get(), TownWitchRenderer::new);
                     e.registerEntityRenderer(ModEntities.FERRY.get(), FerryRenderer::new);
+                    e.registerEntityRenderer(ModEntities.SEAT.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
                     e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), LabyrinthDragonRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);

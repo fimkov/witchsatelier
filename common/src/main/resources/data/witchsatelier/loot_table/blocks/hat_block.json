@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "witchsatelier:hat_block",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "witchsatelier:hat_block",
+              "properties": [
+                "kind"
+              ]
+            }
+          ]
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "witchsatelier:blocks/hat_block"
+}

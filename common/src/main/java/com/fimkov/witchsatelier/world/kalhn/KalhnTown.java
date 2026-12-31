@@ -42,7 +42,7 @@ public final class KalhnTown {
     }
 
     /** A stall: where the seller stands and which way it looks, from which side the customers come. */
-    record Stall(int x, int z, int s, int kind) {}
+    record Stall(int x, int g, int z, int s, int kind) {}
 
     final List<Stall> stalls = new ArrayList<>();
 
@@ -87,6 +87,7 @@ public final class KalhnTown {
         tower();
         gate();
         lamps();
+        square();
         // the crown of a tree by the wall may have grown in where a stair goes up
         for (H h : houses) for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) for (int y = h.floor + 1; y < h.top; y++) if (get(x, y, z).getBlock() instanceof LeavesBlock) set(x, y, z, AIR);
     }
@@ -728,47 +729,56 @@ public final class KalhnTown {
 
     // ------------------------------------------------------------------------------------------------ the tower
 
+    /** How far its walls stand from the middle at this height over its foot: it narrows evenly all the way up. */
+    private static double girth(double up) { return 11 - 4 * Math.min(1, Math.max(0, up / 92)); }
+
+    /** The great watchtower: a smooth pale shaft with few small windows and a domed lantern on top, as a lighthouse has. */
     private void tower() {
         int y0 = 35, high = 92;
         for (int y = y0 - 3; y <= y0 + high; y++) {
-            double t = (y - y0) / (double) high, r = 7.0 + 4.0 * Math.pow(1 - Math.max(0, t), 1.25) + Math.max(0, 5 - (y - y0)) * 0.3;
-            boolean band = (y - y0) % 23 == 22;
-            if (band) r += 0.7;
+            double r = girth(y - y0) + Math.max(0, 5 - (y - y0)) * 0.3;
             for (int x = C - 15; x < C + 15; x++) for (int z = C - 15; z < C + 15; z++) {
                 double dx = x + 0.5 - C, dz = z + 0.5 - C, d = Math.hypot(dx, dz);
                 if (d > r) continue;
                 if (d < r - 2.2) { set(x, y, z, (y - y0) % 8 == 0 ? Blocks.SPRUCE_PLANKS.defaultBlockState() : AIR); continue; }
                 double g = hash(x + y * 11, z - y * 5, 80), stain = noise(Math.atan2(dz, dx) * 4, y / 14.0, 81);
-                Block b = band ? Blocks.STONE_BRICKS : stain > 0.8 && g < 0.6 ? Blocks.STONE_BRICKS : stain < 0.2 ? g < 0.5 ? Blocks.SMOOTH_SANDSTONE : Blocks.CALCITE : g < 0.93 ? Blocks.CALCITE : Blocks.POLISHED_DIORITE;
-                set(x, y, z, b);
+                set(x, y, z, stain > 0.86 && g < 0.4 ? Blocks.POLISHED_DIORITE : stain < 0.2 && g < 0.4 ? Blocks.SMOOTH_SANDSTONE : g < 0.95 ? Blocks.CALCITE : Blocks.POLISHED_DIORITE);
             }
-            // rows of narrow windows, one row turned against the next
+            // small windows, few of them, which climb round the shaft with the stair within
             int row = Math.floorDiv(y - y0 - 5, 8), in = Math.floorMod(y - y0 - 5, 8);
-            if (y > y0 + 4 && y < y0 + high - 4 && in < 3 && !band) for (int k = 0; k < 8; k++) {
-                double a = (k + (row & 1) * 0.5) * Math.PI / 4 + 0.02;
-                for (double s = r - 2.8; s <= r + 0.6; s += 0.35) for (double p = -0.7; p <= 0.7; p += 0.7) {
-                    int x = (int) Math.floor(C + Math.cos(a) * s - Math.sin(a) * p), z = (int) Math.floor(C + Math.sin(a) * s + Math.cos(a) * p);
-                    if (Math.hypot(x + 0.5 - C, z + 0.5 - C) <= r) set(x, y, z, s < r - 1.6 ? Blocks.BROWN_STAINED_GLASS.defaultBlockState() : AIR);
+            if (y > y0 + 4 && y < y0 + high - 4 && in < 2) for (int k = 0; k < 3; k++) {
+                double a = row * 0.55 + k * Math.PI * 2 / 3 + 0.4;
+                for (double s = r - 2.8; s <= r + 0.6; s += 0.25) {
+                    int x = (int) Math.floor(C + Math.cos(a) * s), z = (int) Math.floor(C + Math.sin(a) * s);
+                    if (Math.hypot(x + 0.5 - C, z + 0.5 - C) <= r) set(x, y, z, s < r - 1.4 ? Blocks.BROWN_STAINED_GLASS.defaultBlockState() : AIR);
                 }
             }
         }
-        // the watch's gallery, on a corbelled ring
+        // a narrow walk round the lantern, with a rail
         int g = y0 + high;
+        BlockState copper = Blocks.WAXED_EXPOSED_CUT_COPPER.defaultBlockState(), rib = Blocks.WAXED_EXPOSED_COPPER.defaultBlockState();
         for (int x = C - 16; x < C + 16; x++) for (int z = C - 16; z < C + 16; z++) {
             double d = Math.hypot(x + 0.5 - C, z + 0.5 - C), a = Math.atan2(z + 0.5 - C, x + 0.5 - C);
-            for (int k = 0; k < 4; k++) if (d < 7.3 + k * 0.8 && d > 5) set(x, g - 3 + k, z, k == 3 || Math.floorMod((int) Math.floor(a * 16 / Math.PI), 2) == 0 || d < 7.3 ? rampart(x, g + k, z) : AIR);
-            if (d < 9.7) set(x, g + 1, z, Blocks.STONE_BRICKS);
-            if (d < 9.7 && d > 8.6) { set(x, g + 2, z, rampart(x, g, z)); if (Math.floorMod((int) Math.floor(a * 9), 3) != 0) set(x, g + 3, z, rampart(x, g, z)); }
-            // the lantern room: pillars, a light, a pointed cap
-            if (d < 5.6 && d > 4.5) for (int y = g + 2; y <= g + 8; y++) if (y > g + 7 || y == g + 2 || Math.floorMod((int) Math.floor((a + 0.2) * 8 / Math.PI), 2) == 0) set(x, y, z, Blocks.CALCITE); else set(x, y, z, Blocks.GLASS);
+            double off = Math.abs(a / (Math.PI / 4) - Math.round(a / (Math.PI / 4))) * Math.PI / 4 * d;
+            boolean bar = off < 0.75;
+            if (d < 7.9 && d > 5) set(x, g, z, Blocks.CALCITE);
+            if (d < 8.7) set(x, g + 1, z, Blocks.SMOOTH_STONE);
+            // the rail runs from side to side, without a gap at the corners
+            if (d < 8.7 && Math.hypot(Math.abs(x + 0.5 - C) + 1, Math.abs(z + 0.5 - C) + 1) >= 8.7) set(x, g + 2, z, Blocks.IRON_BARS);
+            // the lantern: glass between ribs, and a ribbed dome over it
+            if (d < 5.6 && d > 4.5) for (int y = g + 2; y <= g + 7; y++) set(x, y, z, y == g + 2 ? copper : bar ? rib : Blocks.GLASS.defaultBlockState());
+            if (d < 6.4 && d > 4.5) set(x, g + 8, z, rib);
+            for (int y = g + 9; y <= g + 15; y++) {
+                double e = Math.hypot(d, y - g - 8.5);
+                if (e < 6.1 && e > 4.7) set(x, y, z, bar && d > 1.2 ? rib : copper);
+            }
             // the light is over the heads of those who come up to it
             if (d < 1.8) for (int y = g + 5; y <= g + 7; y++) set(x, y, z, Blocks.SHROOMLIGHT);
             if (d < 1) for (int y = g + 2; y <= g + 4; y++) set(x, y, z, Blocks.CHISELED_STONE_BRICKS);
-            cone(x, z, d, 6.8, g + 9, 1.35);
         }
-        for (int y = 0; y < 5; y++) set(C, g + 18 + y, C, Blocks.LIGHTNING_ROD);
-        // out onto the gallery
-        for (int x = C - 1; x <= C; x++) for (int z = C + 3; z < C + 7; z++) for (int y = g + 2; y <= g + 4; y++) set(x, y, z, AIR);
+        for (int y = g + 14; y < g + 19; y++) if (open(C, y, C) && !open(C, y - 1, C)) set(C, y, C, y < g + 16 ? rib : Blocks.LIGHTNING_ROD.defaultBlockState());
+        // out onto the walk
+        for (int x = C - 1; x <= C; x++) for (int z = C + 3; z < C + 6; z++) for (int y = g + 2; y <= g + 4; y++) set(x, y, z, AIR);
         // its door, down the main street
         for (int x = C - 2; x <= C + 1; x++) for (int z = C + 6; z < C + 15; z++) for (int y = y0 + 1; y <= y0 + 5; y++) if (y < y0 + 5 || x == C - 1 || x == C) if (!open(x, y, z)) set(x, y, z, AIR);
         for (int x = C - 3; x <= C + 2; x++) for (int y = y0 + 1; y <= y0 + 6; y++) for (int z = C + 12; z < C + 13; z++) if (x == C - 3 || x == C + 2 || y == y0 + 6 || y == y0 + 5 && (x == C - 2 || x == C + 1)) set(x, y, z, Blocks.STONE_BRICKS);
@@ -867,7 +877,7 @@ public final class KalhnTown {
 
     /** Whether this place is within the walls of the tower, on the floor at that height. */
     private static boolean inTower(int x, int f, int z) {
-        double r = 7.0 + 4.0 * Math.pow(1 - Math.max(0, (f - 35 + 3) / 92.0), 1.25) - 2.2;
+        double r = girth(f - 35 + 3) - 2.2;
         return Math.hypot(x + 0.5 - C, z + 0.5 - C) < r;
     }
 
@@ -961,13 +971,14 @@ public final class KalhnTown {
         return com.fimkov.witchsatelier.registry.ModBlocks.STALL.get().defaultBlockState().setValue(StallBlock.FACING, to).setValue(StallBlock.KIND, kind).setValue(StallBlock.PART, part);
     }
 
-    private void stall(int x, int z, int s, Block cloth, int kind) {
-        int g = 6;
-        stalls.add(new Stall(x + s, z + 2, s, kind));
+    private void stall(int x, int z, int s, Block cloth, int kind) { stall(x, 6, z, s, cloth, kind); }
+
+    private void stall(int x, int g, int z, int s, Block cloth, int kind) {
+        stalls.add(new Stall(x + s, g, z + 2, s, kind));
         for (int dz = 0; dz < 5; dz++) for (int k = -1; k < 4; k++) {
             int px = x + s * k, pz = z + dz;
             byte u = use[at(px, pz)];
-            if (u != MARKET || !open(px, g + 3, pz) || ground[at(px, pz)] > 6.2) continue;
+            if (u != MARKET && (g == 6 || u != STREET) || !open(px, g + 3, pz) || Math.abs(ground[at(px, pz)] - g) > 0.2) continue;
             if (k >= 0) set(px, g + 1, pz, AIR);
             BlockState roof = cloth.defaultBlockState();
             set(px, k < 1 ? g + 3 : g + 4, pz, k == -1 ? carpet(cloth) : roof);
@@ -976,7 +987,7 @@ public final class KalhnTown {
                 // from the customer's left to the right
                 set(px, g + 1, pz, counter(s > 0 ? Direction.WEST : Direction.EAST, kind, s > 0 ? dz - 1 : 3 - dz));
                 set(px, g + 2, pz, AIR);
-            } else if (k == 2 && chance(0.6)) set(px, g + 1, pz, one(Blocks.BARREL, Blocks.HAY_BLOCK, Blocks.COMPOSTER, Blocks.BARREL, Blocks.BOOKSHELF, Blocks.CHEST));
+            } else if (k == 2 && (g == 6 ? chance(0.6) : hash(px, pz, 150) < 0.6)) set(px, g + 1, pz, g > 6 ? Blocks.BARREL : one(Blocks.BARREL, Blocks.HAY_BLOCK, Blocks.COMPOSTER, Blocks.BARREL, Blocks.BOOKSHELF, Blocks.CHEST));
             if (k == 1 && dz == 2) set(px, g + 3, pz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
         }
     }
@@ -1021,6 +1032,52 @@ public final class KalhnTown {
         for (int k = 0; k < h; k++) set(x, y + k, z, Blocks.OAK_LOG);
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -1; dy <= 2; dy++)
             if (dx * dx + dz * dz + dy * dy * 1.4 < 5.2 + rnd.nextDouble() && open(x + dx, y + h + dy, z + dz)) set(x + dx, y + h + dy, z + dz, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+    }
+
+    /** The trees of the square, from the middle of the town. */
+    static final int[][] TREES = {{17, 9}, {-12, -17}};
+
+    /** The round square at the foot of the tower: stalls on the way to its door, a well, a tree with a bench round it, tubs of flowers and lamps. */
+    private void square() {
+        int g = 35;
+        stall(C + 8, g, C + 17, 1, Blocks.WHITE_WOOL, TownTrades.BAKER);
+        stall(C - 9, g, C + 17, -1, Blocks.GREEN_WOOL, TownTrades.HERBS);
+        stall(C + 19, g, C - 9, 1, Blocks.LIGHT_GRAY_WOOL, TownTrades.STATIONER);
+        // the well
+        int wx = C - 20, wz = C + 2;
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+            int d = Math.max(Math.abs(x), Math.abs(z));
+            if (d == 2) { if (Math.abs(x) + Math.abs(z) < 4) set(wx + x, g, wz + z, Blocks.STONE_BRICKS); continue; }
+            set(wx + x, g, wz + z, d == 0 ? Blocks.WATER : Blocks.STONE_BRICKS);
+            set(wx + x, g - 1, wz + z, Blocks.STONE_BRICKS);
+            if (d == 1) set(wx + x, g + 1, wz + z, x != 0 && z != 0 ? Blocks.STONE_BRICKS : Blocks.STONE_BRICK_SLAB);
+            if (d == 1 && x != 0 && z != 0) { set(wx + x, g + 2, wz + z, Blocks.SPRUCE_FENCE); set(wx + x, g + 3, wz + z, Blocks.SPRUCE_FENCE); }
+            set(wx + x, g + 4, wz + z, d == 0 ? Blocks.SPRUCE_PLANKS : Blocks.SPRUCE_SLAB);
+        }
+        set(wx, g + 3, wz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        // two trees in the paving, a bench round each
+        for (int[] q : TREES) {
+            int[] t = {C + q[0], C + q[1]};
+            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+                int d = Math.max(Math.abs(x), Math.abs(z));
+                if (d == 0) { set(t[0], g, t[1], Blocks.GRASS_BLOCK); continue; }
+                if (d == 1) { set(t[0] + x, g, t[1] + z, Blocks.GRASS_BLOCK); set(t[0] + x, g + 1, t[1] + z, (x + z & 1) == 0 ? Blocks.FLOWERING_AZALEA : Blocks.FERN); }
+                else if (x == 0 || z == 0) set(t[0] + x, g + 1, t[1] + z, Blocks.SPRUCE_SLAB);
+                else if (Math.abs(x) == 2 && Math.abs(z) == 2) set(t[0] + x, g + 1, t[1] + z, Blocks.STONE_BRICKS);
+                else set(t[0] + x, g + 1, t[1] + z, Blocks.SPRUCE_SLAB);
+            }
+            tree(t[0], g + 1, t[1]);
+        }
+        // tubs of flowers by the wall of the tower, and lamps on posts round the square
+        for (int k = 0; k < 16; k++) {
+            double a = (k + 0.5) * Math.PI / 8;
+            boolean lamp = k % 4 == 1;
+            double r = lamp ? 25 : 14.2;
+            int x = (int) Math.floor(C + Math.cos(a) * r), z = (int) Math.floor(C + Math.sin(a) * r);
+            if (use[at(x, z)] != STREET || !open(x, g + 1, z) || Math.abs(ground[at(x, z)] - g) > 0.2 || z > C && Math.abs(x - C) < 4) continue;
+            if (lamp) { set(x, g + 1, z, Blocks.STONE_BRICKS); set(x, g + 2, z, Blocks.SPRUCE_FENCE); set(x, g + 3, z, Blocks.SPRUCE_FENCE); set(x, g + 4, z, Blocks.LANTERN); }
+            else if (k % 2 == 0) set(x, g + 1, z, Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        }
     }
 
     private void lamps() {

@@ -54,7 +54,7 @@ public final class TownSpeech {
     /** Whole conversations of four lines each, turn by turn, and how many there are for each place and hour. */
     public static final Map<String, Integer> CHATS = Map.of("chat", 16, "chat_market", 5, "chat_evening", 5, "chat_rain", 4, "chat_child", 10, "chat_child_school", 3, "chat_child_rain", 2);
     public static final int TURNS = 4;
-    private static final double HEARD = 12, OVERHEARD = 6.5;
+    private static final double HEARD = 12, OVERHEARD = 8;
 
     private TownSpeech() {}
 
@@ -108,10 +108,27 @@ public final class TownSpeech {
         return fresh(near, !local.isEmpty() && who.getRandom().nextInt(10) < 7 ? local : all(of, CHATS.get(of)), who.getRandom());
     }
 
-    /** Says something to nobody in particular; {@code talk} is the conversation it belongs to. */
-    static void aside(TownWitchEntity who, String key, int talk) { send(who, key, talk); }
+    /** The conversation each player is listening to, and when its last line was said. */
+    private static final Map<Player, long[]> LISTENS = new WeakHashMap<>();
 
-    static void murmur(TownWitchEntity who, String topic) { send(who, one(who, topic, OVERHEARD), who.getId()); }
+    /**
+     * Says something to nobody in particular; {@code talk} is the conversation it belongs to. A player can only follow one
+     * at a time: while somebody near listens to others these hold their tongue, and it returns false.
+     */
+    static boolean aside(TownWitchEntity who, String key, int talk) {
+        long now = who.level().getGameTime();
+        List<Player> near = new ArrayList<>();
+        for (Player p : who.level().players()) if (p.distanceToSqr(who) <= OVERHEARD * OVERHEARD && who.hasLineOfSight(p)) near.add(p);
+        for (Player p : near) {
+            long[] l = LISTENS.get(p);
+            if (l != null && l[0] != talk && now >= l[1] && now - l[1] < 110) return false;
+        }
+        for (Player p : near) LISTENS.put(p, new long[]{talk, now});
+        send(who, key, talk);
+        return true;
+    }
+
+    static void murmur(TownWitchEntity who, String topic) { aside(who, one(who, topic, OVERHEARD), who.getId()); }
 
     private static void send(TownWitchEntity who, String key, int talk) {
         if (!(who.level() instanceof ServerLevel l) || who.isSleeping()) return;

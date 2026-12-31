@@ -430,7 +430,7 @@ public class TownWitchEntity extends PathfinderMob {
         if (!romps() || !mate.romps() || distanceToSqr(mate) > 64) { mate = null; chatterAgain = 200; return; }
         if (--breath > 0) return;
         TownWitchEntity who = said % 2 == 0 ? this : mate, to = who == this ? mate : this;
-        TownSpeech.aside(who, about + "." + said, getId());
+        if (!TownSpeech.aside(who, about + "." + said, getId())) { breath = 40; return; }
         if (who.game() == 0 && who.act() == IDLE) { who.act(TALK, 40); who.getLookControl().setLookAt(to, 30, 30); }
         breath = 62;
         if (++said == TownSpeech.TURNS) { mate = null; chatterAgain = 500 + random.nextInt(700); }
@@ -649,7 +649,7 @@ public class TownWitchEntity extends PathfinderMob {
             setYRot(Mth.approachDegrees(getYRot(), yaw, 10));
             yBodyRot = getYRot();
             getLookControl().setLookAt(visit.position().add(on.scale(0.4)).add(0, 0.6, 0));
-            if (act() == IDLE) act(visitLeft > 60 ? STOOP : random.nextBoolean() ? CLAP : TALK, visitLeft > 60 ? 90 : visitLeft);
+            if (act() == IDLE) act(visitLeft > 60 ? STOOP : random.nextBoolean() ? CLAP : POINT, visitLeft > 60 ? 90 : visitLeft);
         }
 
         /** Another place they like, which no one has taken. */
@@ -795,21 +795,21 @@ public class TownWitchEntity extends PathfinderMob {
                     if (tickCount % 100 == 0 && shop() > 0) TownTrades.show(TownWitchEntity.this);
                     if (customer != null) {
                         if (!customer.isAlive() || customer.isRemoved() || distanceToSqr(customer) > 64) customer = null;
-                        else { watch = customer; if (may(110)) act(one(TALK, SHOW, OWN), 50); return; }
+                        else { watch = customer; if (may(110)) act(one(SHOW, OWN), 50); return; }
                     }
                     TownWitchEntity c = tickCount % 10 == 0 || watch != null ? near(3.4, e -> e.aim != null && e.aim.what == BROWSE && e.getNavigation().isDone()) : null;
                     if (c != null) watch = c;
                     if (watch != null ? may(26) : may(90)) {
-                        if (watch != null) act(one(SHOW, TALK, TALK, GIVE, LAUGH), 60);
+                        if (watch != null) act(one(SHOW, SHOW, GIVE, LAUGH), 60);
                         else if (kin() == TownLook.NOLNOA) act(one(OWN, SHOW, SHOW, DRINK), 80);
                         else { act(one(DRINK, BECKON, OWN, SKY, PONDER, YAWN), 60); if (act() == BECKON) { TownSpeech.murmur(TownWitchEntity.this, "seller"); Player near = level().getNearestPlayer(TownWitchEntity.this, 3); if (near != null && random.nextInt(3) == 0) heed(near, 40, false); } }
                     }
                 }
                 case BROWSE -> {
                     TownWitchEntity c = near(3.6, e -> e.aim != null && e.aim.what == SELL);
-                    watch = c != null && act() == TALK ? c : null;
+                    watch = c != null && act() == POINT ? c : null;
                     if (stay == 60 && !child() && c != null) { act(GIVE, 40); carry(one(BASKET, BASKET, LOAF, JAR, BOOK)); }
-                    else if (may(24)) act(child() ? one(POINT, PONDER, TUG, CHEER) : one(PONDER, PONDER, TALK, POINT), 55);
+                    else if (may(24)) act(child() ? one(POINT, PONDER, TUG, CHEER) : one(PONDER, PONDER, POINT), 55);
                 }
                 case LESSON -> {
                     if (act() != IDLE) return;
@@ -1118,8 +1118,8 @@ public class TownWitchEntity extends PathfinderMob {
                 // turn by turn, whether or not somebody is there to hear: who comes by hears what is just being said
                 if (leads && --pause <= 0) {
                     TownWitchEntity who = turn % 2 == 0 ? TownWitchEntity.this : other;
-                    if (turn == 0) chat = TownSpeech.chat(TownWitchEntity.this, level().getNearestPlayer(TownWitchEntity.this, 6.5));
-                    TownSpeech.aside(who, chat + "." + turn, getId());
+                    if (turn == 0) chat = TownSpeech.chat(TownWitchEntity.this, level().getNearestPlayer(TownWitchEntity.this, 8));
+                    if (!TownSpeech.aside(who, chat + "." + turn, getId())) { pause = 40; return; }
                     who.act(TALK, 46);
                     pause = 62;
                     if (++turn == TownSpeech.TURNS) {

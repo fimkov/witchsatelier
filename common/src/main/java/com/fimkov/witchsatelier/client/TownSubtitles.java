@@ -57,8 +57,8 @@ public final class TownSubtitles {
         if (s.talk() >= 0) {
             // one conversation at a time, and none over what is said to the player
             for (Said q : LINES) if (q.talk != s.talk()) return;
-            // from its first line on, or not at all
-            if (s.talk() != heard && (now - heardAt < 5000 || s.key().startsWith("chat") && !s.key().endsWith(".0"))) return;
+            // whoever comes up hears the rest of it; from one pair to the next there is a breath
+            if (s.talk() != heard && now - heardAt < 2500) return;
             heard = s.talk();
         } else {
             LINES.removeIf(q -> q.talk >= 0);

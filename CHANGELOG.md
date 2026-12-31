@@ -7,8 +7,9 @@ Clients and servers both need 2.4.0.
 ### Added
 - Kalhn, the island town of the witches. It stands in the sea of the overworld behind its own wall, one to a world, and turns up in worlds you already have as long as there is sea nobody has been to yet. Climb its lanes to the great watchtower, look into the houses, and visit the Starry Sword.
 - The ferry. It leaves from a pier on the shore and takes nobody across without a pointed witch hat. Ring the bell if it is on the other side. Some cartographers sell a map to the pier.
-- The people of Kalhn: over seventy witches, grown-ups and children, each with a face, a home and a bed. They trade, sweep, light the lamps, take their children by the hand and go home at night. Pupils learn at their teacher's table, draw in round notebooks, and play ball, skipping rope, ring, tag and hide and seek.
+- The people of Kalhn: over a hundred witches, grown-ups and children, each with a face, a home and a bed. They trade, sweep, light the lamps, take their children by the hand and go home at night. Pupils learn at their teacher's table, draw in round notebooks, and play ball, skipping rope, ring, tag and hide and seek.
 - They talk to you and to each other, in subtitles. There is a setting to turn these off.
+- The furniture of Kalhn can be taken home or made: tables, stools you can sit on, slate boards, toy boxes, hat blocks, bundles of herbs and empty market counters.
 - Market stalls with paper and pens, inks, hats, bread and cakes, herbs, and contraptions. What lies on the counter is what is left for today. Nolnoa sells at the Starry Sword.
 - Kalhn stands up for its own. If you hit somebody by accident they only start. If you kill, the witches answer with water, wind, stone and crystal, and the town will not deal with you for a while. In time, somebody new comes over on the ferry in place of the one who is gone.
 - A server setting that keeps Kalhn out of worlds that do not have it yet.

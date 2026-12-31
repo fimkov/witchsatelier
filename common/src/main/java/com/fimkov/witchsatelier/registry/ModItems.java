@@ -62,6 +62,15 @@ public final class ModItems {
     /** The round vial off the Stranger's pen, a tiny inkwell. */
     public static final Reg<Item, InkwellItem> INK_VIAL = ITEMS.registerItem("ink_vial",
             p -> new InkwellItem(ModBlocks.INK_VIAL.get(), p));
+    /** The furniture of Kalhn, to be taken home or made. */
+    public static final Reg<Item, BlockItem> HOUSE_TABLE = ITEMS.registerSimpleBlockItem(ModBlocks.HOUSE_TABLE),
+            ATELIER_TABLE = ITEMS.registerSimpleBlockItem(ModBlocks.ATELIER_TABLE),
+            STOOL = ITEMS.registerSimpleBlockItem(ModBlocks.STOOL),
+            SLATE_BOARD = ITEMS.registerSimpleBlockItem(ModBlocks.SLATE_BOARD),
+            TOY_BOX = ITEMS.registerSimpleBlockItem(ModBlocks.TOY_BOX),
+            HAT_BLOCK = ITEMS.registerSimpleBlockItem(ModBlocks.HAT_BLOCK),
+            HERB_BUNDLE = ITEMS.registerSimpleBlockItem(ModBlocks.HERB_BUNDLE),
+            STALL = ITEMS.registerSimpleBlockItem(ModBlocks.STALL);
     public static final Reg<Item, BlockItem> SILVERWOOD_LOG = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_LOG);
     public static final Reg<Item, BlockItem> SILVERWOOD_LEAVES = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_LEAVES);
     public static final Reg<Item, BlockItem> SILVERWOOD_SAPLING = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_SAPLING);
@@ -142,6 +151,9 @@ public final class ModItems {
             .displayItems((params, out) -> {
                 out.accept(INK_PEN.get());
                 out.accept(PEN_BENCH.get());
+                for (var b : java.util.List.of(HOUSE_TABLE, ATELIER_TABLE, STOOL, STALL, SLATE_BOARD, TOY_BOX)) out.accept(b.get());
+                for (int k = 0; k < 3; k++) out.accept(com.fimkov.witchsatelier.block.HatBlock.of(k));
+                for (int k = 0; k < 4; k++) out.accept(com.fimkov.witchsatelier.block.HerbBundleBlock.of(k));
                 out.accept(WOODCRUOR_WAND.get());
                 out.accept(SEARNEEDLE.get());
                 out.accept(PALM_QUIRE.get());
