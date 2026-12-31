@@ -56,6 +56,15 @@ final class KalhnShots {
         view(out, "kalhn_y6_tower", 5000, 4, 38, 4, -3, 36.5, -3);
         view(out, "kalhn_y7_tower", 5000, -4, 54, 4, 3, 52, -3);
         view(out, "kalhn_y8_tower", 5000, 4, 78, -4, -3, 76, 3);
+        view(out, "kalhn_w0_gate", 5000, 2, 9, 86, 2, 8.4, 100);
+        view(out, "kalhn_w1_wall", 5000, -91, 14, -8, -88, 12.5, -30);
+        view(out, "kalhn_w2_guards", 5000, 47, 14.2, -89.5, 51, 12.6, -92);
+        view(out, "kalhn_w3_circle", 5000, -64, 19, 0, -60, 17.5, 6);
+        view(out, "kalhn_w4_garden", 5000, -56, 23.6, 5, -56, 20.6, -6);
+        view(out, "kalhn_t2_kitchen", 5000, 6, 46, 1, -2, 44.3, -6);
+        view(out, "kalhn_t5_library", 5000, 6, 70, 1, -2, 68.3, -6);
+        view(out, "kalhn_t7_inks", 5000, 5.5, 86, 1, -2, 84.3, -6);
+        view(out, "kalhn_t8_garden", 5000, 5.5, 94, 1, -2, 92.3, -6);
         view(out, "kalhn_y9_lantern", 5000, 9, 133, 13, 0, 131, 0);
         view(out, "kalhn_ya_door", 5000, -56.5, 18.6, 7.5, -61, 17.4, 7.5);
         view(out, "kalhn_09_night", 13100, -90, 60, 130, 0, 36, 0);
