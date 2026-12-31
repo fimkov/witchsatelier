@@ -156,6 +156,7 @@ final class KalhnShots {
         // a lesson in a manor: from the stair over the class to the slate, from the slate on the class, and one page close by
         for (int i = 0; i < 6; i++) stall(out, "kalhn_s" + i + "_stall", i, i == 5 ? 1.5 : 1.25, 1.72, i % 2 == 0 ? 0.3 : -0.3, 0.95, false);
         stall(out, "kalhn_t0_trade", 0, 1.6, 1.62, 0, 1.2, true);
+        stall(out, "kalhn_t1_books", 1, 1.6, 1.62, 0, 1.2, true);
         room(out, "kalhn_r0_class", 2000, 0, 6.2, 2.45, 1.5, 1.2, 1.0, 0);
         room(out, "kalhn_r1_faces", 2400, 0, 0.6, 2.3, 1.4, 4.2, 0.7, 0);
         room(out, "kalhn_r2_page", 2400, 1, 3.1, 1.95, -0.15, 3.2, 0.95, -1.6);

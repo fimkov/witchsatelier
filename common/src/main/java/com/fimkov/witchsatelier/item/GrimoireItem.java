@@ -37,7 +37,12 @@ public class GrimoireItem extends Item {
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
     }
 
-        @Override
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, net.minecraft.world.entity.Entity who, int slot, boolean held) {
+        if (!level.isClientSide) GlyphLibrary.restore(stack, level.random);
+    }
+
+    @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("item.witchsatelier.grimoire.desc").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
         lines.add(Component.translatable("item.witchsatelier.grimoire.hint").withStyle(ChatFormatting.DARK_GRAY));

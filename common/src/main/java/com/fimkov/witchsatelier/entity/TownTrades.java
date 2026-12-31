@@ -11,6 +11,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
+import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.ItemCost;
@@ -40,7 +42,7 @@ public final class TownTrades {
     public static List<Ware> wares(int kind) {
         return switch (kind) {
             case STATIONER -> List.of(w(ModItems.INK_PEN.get(), 1, 3, 4), w(ModItems.PALM_QUIRE.get(), 1, 4, 4), w(ModItems.DRAWING_SHEET.get(), 4, 1, 8),
-                    w(ModItems.GLYPH_PLATE.get(), 1, 2, 6), w(ModItems.WITCH_GRIMOIRE.get(), 1, 9, 2), w(ModItems.RAG.get(), 1, 1, 6));
+                    w(ModItems.WITCH_GRIMOIRE.get(), 1, 9, 2), new Ware(GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, RandomSource.create(1)), 6, 3), new Ware(volume(0), 14, 2));
             case INKS -> List.of(w(ModItems.CONJURING_INK.get(), 1, 2, 8), w(ModItems.WATERPROOF_INK.get(), 1, 4, 5), w(ModItems.LASTING_INK.get(), 1, 5, 4),
                     w(ModItems.INVISIBLE_INK.get(), 1, 6, 3), w(ModItems.INKWELL.get(), 1, 3, 4), w(ModItems.INK_VIAL.get(), 1, 2, 6));
             case HATTER -> List.of(w(ModItems.APPRENTICE_HAT.get(), 1, 8, 3), w(ModItems.WITCH_HAT.get(), 1, 14, 2), w(Items.BLUE_WOOL, 2, 1, 8),
@@ -57,6 +59,12 @@ public final class TownTrades {
         };
     }
 
+    /** The stationer's book of the day: a volume a day, all of them in turn, and the book of contraptions among them. */
+    static ItemStack volume(long day) {
+        int n = GlyphLibrary.VOLUMES.size() + 1, i = (int) Math.floorMod(day * 3, (long) n);
+        return i == n - 1 ? GlyphLibrary.contraptionsBook() : GlyphLibrary.volumeBook(GlyphLibrary.VOLUMES.get(i), RandomSource.create(i));
+    }
+
     private static ItemCost wanted(int kind) {
         return switch (kind) {
             case STATIONER -> new ItemCost(Items.PAPER, 24);
@@ -68,10 +76,11 @@ public final class TownTrades {
         };
     }
 
-    /** A day's offers: the goods, then what the stall takes. */
-    public static MerchantOffers offers(int kind) {
+    /** A day's offers: the goods, then what the stall takes. Two stationers are given different days, so that they have different books. */
+    public static MerchantOffers offers(int kind, long day) {
         MerchantOffers all = new MerchantOffers();
         for (Ware w : wares(kind)) all.add(new MerchantOffer(new ItemCost(Items.EMERALD, w.price), w.what.copy(), w.stock, 0, 0));
+        if (kind == STATIONER) all.set(GOODS - 1, new MerchantOffer(all.get(GOODS - 1).getItemCostA(), volume(day), all.get(GOODS - 1).getMaxUses(), 0, 0));
         if (kind != NONE) all.add(new MerchantOffer(wanted(kind), new ItemStack(Items.EMERALD), 12, 0, 0));
         return all;
     }

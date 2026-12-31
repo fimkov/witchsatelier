@@ -25,7 +25,7 @@ import java.util.Map;
 
 /** What NeoForge is told in data files: the creatures and trees of the biomes, the spells in old chests, what burns. */
 public final class WorldAdditions {
-    private static final SpellLoot RUINS = new SpellLoot(0.06f, 0.22f, 0.08f), LIBRARY = new SpellLoot(0.35f, 0.5f, 0.04f), KALHN = new SpellLoot(0.12f, 0.35f, 0);
+    private static final SpellLoot RUINS = new SpellLoot(0.06f, 0.024f, 0.22f, 0.08f), LIBRARY = new SpellLoot(0.35f, 0.14f, 0.5f, 0.04f), KALHN = new SpellLoot(0.3f, 0.048f, 0.35f, 0);
     private static final Map<ResourceLocation, SpellLoot> CHESTS = Map.ofEntries(
             Map.entry(vanilla("chests/stronghold_library"), LIBRARY),
             Map.entry(ours("chests/library"), LIBRARY),

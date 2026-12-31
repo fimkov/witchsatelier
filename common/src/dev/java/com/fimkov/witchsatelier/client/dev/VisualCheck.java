@@ -751,11 +751,12 @@ public final class VisualCheck {
      * long for one line on a small page: each is opened and read through every spread.
      */
     static final String[] LONG_PAGES = {"basics", "waymark_window", "page_held_up", "seal_of_obliviation", "petrification",
-            "snare_of_flame", "imagined_ring", "forbidden_magic", "wind_underfoot", "swift_soles", "rising_water"};
+            "snare_of_flame", "imagined_ring", "forbidden_magic", "wind_underfoot", "swift_soles", "rising_water", "pen_bench", "snugstone", "guidance_orb", "glyph_arrow", "void_basin", "kalhn"};
 
     static GlyphLibrary.Volume volumeWith(String entry) {
         List<GlyphLibrary.Volume> all = new ArrayList<>(List.of(GlyphLibrary.PRIMER, GlyphLibrary.RING_NOTES, GlyphLibrary.FORBIDDEN_BOOK));
         all.addAll(GlyphLibrary.VOLUMES);
+        all.add(new GlyphLibrary.Volume("contraptions", GlyphLibrary.CONTRAPTIONS));
         return all.stream().filter(v -> v.entries().contains(entry)).findFirst().orElseThrow();
     }
 
@@ -763,7 +764,7 @@ public final class VisualCheck {
         for (String entry : LONG_PAGES) {
             SHOTS.add(new Shot("longpage_" + entry, 30, l -> {
                 ServerPlayer p = player(l.getServer());
-                if (p != null) p.setItemSlot(EquipmentSlot.MAINHAND, GlyphLibrary.volumeBook(volumeWith(entry), RandomSource.create(3)));
+                if (p != null) p.setItemSlot(EquipmentSlot.MAINHAND, GlyphLibrary.CONTRAPTIONS.contains(entry) && !entry.equals("forbidden_magic") ? GlyphLibrary.contraptionsBook() : GlyphLibrary.volumeBook(volumeWith(entry), RandomSource.create(3)));
             }, new Vec3(0.5, 222.6, 0.5), 180, 10, true));
         }
         for (int at : new int[]{0, GlyphLibrary.CONTRAPTIONS.size() - 1}) {
@@ -809,6 +810,8 @@ public final class VisualCheck {
             return false;
         }
         if (timer != 1) return false;
+        var held = mc.player.getMainHandItem().get(com.fimkov.witchsatelier.registry.ModComponents.GLYPH_PAGES.get());
+        WitchsAtelier.LOGGER.info("[visualcheck] {} page {} strokes {}", name, ps.debugPage(), held == null ? -1 : held.pages().stream().map(q -> q.strokes().size()).toList() + " " + mc.player.getMainHandItem().get(com.fimkov.witchsatelier.registry.ModComponents.GRIMOIRE_ENTRIES.get()));
         var win = mc.getWindow();
         String file = name + "_" + (ps.debugPart() + 1) + "of" + ps.debugParts() + "_s" + (int) win.getGuiScale() + "_"
                 + mc.options.languageCode + "_" + win.getWidth() + "x" + win.getHeight();

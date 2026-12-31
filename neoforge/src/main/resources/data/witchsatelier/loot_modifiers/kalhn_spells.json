@@ -6,7 +6,8 @@
       "loot_table_id": "witchsatelier:chests/kalhn_study"
     }
   ],
-  "grimoire_chance": 0.12,
+  "grimoire_chance": 0.3,
+  "ring_chance": 0.048,
   "page_chance": 0.35,
   "forbidden_chance": 0.0
 }

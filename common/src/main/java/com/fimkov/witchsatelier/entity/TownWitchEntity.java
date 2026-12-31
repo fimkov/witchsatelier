@@ -157,7 +157,7 @@ public class TownWitchEntity extends PathfinderMob {
     /** Today's offers: every morning the counter is full again. */
     public net.minecraft.world.item.trading.MerchantOffers offers() {
         long day = level().getDayTime() / 24000;
-        if (offers == null || day != offersDay) { offers = TownTrades.offers(shop()); offersDay = day; }
+        if (offers == null || day != offersDay) { offers = TownTrades.offers(shop(), day + Math.floorMod(getUUID().hashCode(), 11)); offersDay = day; }
         return offers;
     }
 

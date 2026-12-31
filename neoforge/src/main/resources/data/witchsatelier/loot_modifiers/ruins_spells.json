@@ -40,6 +40,7 @@
     }
   ],
   "grimoire_chance": 0.06,
+  "ring_chance": 0.024,
   "page_chance": 0.22,
   "forbidden_chance": 0.08
 }

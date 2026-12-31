@@ -52,6 +52,12 @@ public final class Awakening {
         return !stack.isEmpty() && Boolean.TRUE.equals(stack.get(ModComponents.DORMANT.get()));
     }
 
+    /** The glyph that wakes the contraption of this name; null when there is none. */
+    public static Recipe named(String name) {
+        for (Entry e : ALL) if (e.glyph().name().equals(name)) return e.glyph();
+        return null;
+    }
+
     public static Recipe glyphOf(ItemStack stack) {
         Item item = stack.getItem();
         for (Entry e : ALL) if (e.artifact().get().asItem() == item) return e.glyph();
