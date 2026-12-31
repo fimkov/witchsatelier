@@ -244,7 +244,7 @@ final class KalhnCourts extends KalhnPart {
 
     /** One of the pieces left over: strips are paved; the rest is a garden with a kerb, and in it a few things to find. */
     private void plot(Plot p) {
-        for (int[] c : p.all) set(c[0], top(c[0], c[1]), c[1], paving(c[0], c[1]));
+        for (int[] c : p.all) set(c[0], top(c[0], c[1]), c[1], sett(c[0], c[1]));
         List<int[]> beds = new ArrayList<>(), kerbs = new ArrayList<>();
         for (int[] c : p.green) {
             int x = c[0], z = c[1], g = top(x, z), low = g;
@@ -730,7 +730,7 @@ final class KalhnCourts extends KalhnPart {
             }
             if (!bare) continue;
             boolean gate = x == c.gx && z == c.gz;
-            if (gate) { set(x, g, z, paving(x, z)); continue; }
+            if (gate) { set(x, g, z, sett(x, z)); continue; }
             int top = Math.max(g, out) + 2;
             if (top > g + 6) top = Math.max(g + 2, out);
             boolean post = Math.abs(x - c.gx) + Math.abs(z - c.gz) == 1 || (x == c.x0 || x == c.x1) && (z == c.z0 || z == c.z1);
@@ -888,16 +888,19 @@ final class KalhnCourts extends KalhnPart {
 
     /** Lamps on brackets along the streets, none further than a few steps from the next, and what people keep beside their houses. */
     void lamps() {
-        List<int[]> lit = new ArrayList<>();
+        List<int[]> lit = new ArrayList<>(), doors = new ArrayList<>();
+        // every door gets a lantern of its own
+        for (KalhnTown.H h : town.houses) if (h.side >= 0) doors.add(new int[]{h.doorX + WAYS[h.side].getStepX(), h.doorZ + WAYS[h.side].getStepZ(), h.floor});
         for (int n = 0; n < N * N; n++) {
             int c = (int) (n * 7919L % (N * N)), x = c % N, z = c / N, g = top(x, z);
             if (x < 2 || z < 2 || x > N - 3 || z > N - 3 || !paved(x, z) || !open(x, g + 5, z) || !open(x, g + 4, z) || !open(x, g + 3, z)) continue;
             boolean far = true;
             for (int[] o : lit) far &= Math.hypot(o[0] - x, o[1] - z) > 8.5 || Math.abs(o[2] - g) > 6;
+            for (int[] o : doors) far &= Math.hypot(o[0] - x, o[1] - z) > 6.5 || Math.abs(o[2] - g) > 6;
             if (far) for (Direction d : WAYS) {
                 int wx = x + d.getStepX(), wz = z + d.getStepZ();
-                if (use[at(wx, wz)] != KalhnTown.HOUSE && use[at(wx, wz)] != KalhnTown.WALL || !whole(get(wx, g + 5, wz)) || !whole(get(wx, g + 4, wz))) continue;
-                set(x, g + 5, z, Blocks.SPRUCE_FENCE.defaultBlockState().setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(d), true));
+                if (use[at(wx, wz)] != KalhnTown.HOUSE && use[at(wx, wz)] != KalhnTown.WALL || !whole(get(wx, g + 5, wz)) || !whole(get(wx, g + 4, wz)) || get(wx, g + 3, wz) != null && get(wx, g + 3, wz).getBlock() instanceof IronBarsBlock) continue;
+                set(x, g + 5, z, KalhnFront.bracket(d.getOpposite()));
                 set(x, g + 4, z, KalhnRooms.lamp());
                 lit.add(new int[]{x, z, g});
                 break;
