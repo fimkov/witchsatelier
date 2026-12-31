@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 import java.util.function.ToDoubleFunction;
@@ -48,6 +49,7 @@ final class KalhnRooms {
     /** Chance; every storey has its own, so that a change in one changes nothing in the others. */
     Random r;
     private int tries;
+    private boolean dressed;
     /** From the door into the house, and along the wall with the door (the way i grows). */
     final Direction in, along;
     /** How wide and how deep the room is, where the door is, the column of the stair and its lowest step. */
@@ -282,14 +284,16 @@ final class KalhnRooms {
         while (h.beds.size() < want) {
             int[] best = null;
             double most = -99;
-            // the head to a wall, in a corner before all, and side by side with room for a stand between
+            // the head to a wall, in a corner before all, and two by two with room for a stand between
             for (int[] c : cells()) for (int[] f : STEPS) {
                 int i = c[0], j = c[1], a = i + f[0], b = j + f[1];
                 if (room(i - f[0], j - f[1]) || !room(a, b)) continue;
                 double v = r.nextDouble() + 0.2 * Math.abs(i - stair);
                 if (!room(i + f[1], j + f[0]) || !room(i - f[1], j - f[0])) v += 3;
                 if (glass(i, j)) v -= 1;
-                for (int[] q : h.beds) for (int d = -2; d <= 2; d++) if (q[0] == x(i + d * f[1], j + d * f[0]) && q[1] == z(i + d * f[1], j + d * f[0])) v += Math.abs(d) == 2 ? 2 : -3;
+                for (int[] q : h.beds) for (int d = -2; d <= 2; d++) if (q[0] == x(i + d * f[1], j + d * f[0]) && q[1] == z(i + d * f[1], j + d * f[0])) v += Math.abs(d) < 2 ? -3 : paired(q) ? 0 : 4;
+                // nor one right up against another round a corner
+                for (int[] p : new int[][]{c, {a, b}}) for (int[] s : STEPS) if (room(p[0] + s[0], p[1] + s[1]) && get(p[0] + s[0], 0, p[1] + s[1]).getBlock() instanceof BedBlock) v -= 4;
                 if (v <= most || !fits(c, new int[]{a, b})) continue;
                 bed(bed, i, j, f);
                 boolean ok = lost() < 100;
@@ -305,6 +309,12 @@ final class KalhnRooms {
             if (chance(0.3)) bed = one(BEDS);
         }
         storey = 0;
+    }
+
+    /** Whether this bed has another beside it already, a stand's breadth away. */
+    private boolean paired(int[] bed) {
+        for (int[] q : h.beds) if (q != bed && q[4] == bed[4] && q[2] == bed[2] && q[3] == bed[3] && Math.abs(q[0] - bed[0]) + Math.abs(q[1] - bed[1]) == 2 && (q[0] - bed[0]) * bed[2] + (q[1] - bed[1]) * bed[3] == 0) return true;
+        return false;
     }
 
     /** A bed with its head here and its foot the way {@code f}. */
@@ -326,9 +336,10 @@ final class KalhnRooms {
             for (int n = 0; n < STOREY; n++) {
                 put(s, n, first + n, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, in));
                 if (n > 0 && n < HEAD) put(s, HEAD, first + n, AIR);
+                // closed from below, just over the hats of those who come up under it
+                if (n > 0) put(s, n - 1, first + n, under(Blocks.SPRUCE_STAIRS, in.getOpposite()));
                 if (k > 0) continue;
-                // below, a cupboard as high as the stair leaves room for
-                if (n > 0) put(s, n - 1, first + n, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, in.getOpposite()));
+                // below the lowest, a cupboard as high as the stair leaves room for
                 for (int y = 0; y < n - 1; y++) put(s, y, first + n, n == HEAD && y == 1 ? candles(2) : n == HEAD && y == 2 ? AIR : n == 2 ? Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState() : barrel(to));
             }
             storey = k + 1;
@@ -537,6 +548,10 @@ final class KalhnRooms {
             }
         }
         chest();
+        // the halls of the teachers were furnished before the last windows were cut: only now it is known where their walls are whole
+        if (kind == Kind.TEACHER) return;
+        for (KalhnRooms q : town.rooms) if (q.kind == Kind.TEACHER && !q.dressed) q.dress();
+        dress();
     }
 
     /** Everybody has a chest somewhere for what they own: where none stands yet one is put in, for a barrel if need be. */
@@ -554,14 +569,160 @@ final class KalhnRooms {
         storey = 0;
     }
 
-    /** Takes everything out again but the beds, and builds the stairs anew. */
+    /** Takes everything out again but the beds, lays the plain boards and ceilings, builds the stairs anew and hangs up the lamp every storey had. */
     void strip() {
         // the boards by the door never change
         Block boards = get(door, -1, 0).getBlock();
-        floor(boards);
-        for (storey = 0; storey <= flights; storey++) for (int[] c : cells()) for (int y = 0; y < HEAD; y++) if (!(get(c[0], y, c[1]).getBlock() instanceof BedBlock)) put(c[0], y, c[1], AIR);
+        for (storey = 0; storey <= flights; storey++) for (int[] c : cells()) {
+            put(c[0], -1, c[1], storey == 0 ? boards : Blocks.SPRUCE_PLANKS);
+            for (int y = 0; y < HEAD; y++) if (!(get(c[0], y, c[1]).getBlock() instanceof BedBlock)) put(c[0], y, c[1], AIR);
+            if (top()) put(c[0], HEAD, c[1], Blocks.SPRUCE_PLANKS);
+        }
+        for (int k = 0; k <= flights; k++) town.set((h.x0 + h.x1) / 2, h.floor + (k + 1) * STOREY - 1, (h.z0 + h.z1) / 2, lamp());
         storey = 0;
         keep.clear();
         stairs();
+    }
+
+    // ------------------------------------------------------------------------------------------------ the walls from inside
+
+    /** What the outside of a house may be made of but no living room. */
+    private static final Set<Block> RAW = Set.of(Blocks.CALCITE, Blocks.STONE_BRICKS, Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS, Blocks.TUFF_BRICKS, Blocks.POLISHED_ANDESITE, Blocks.ANDESITE, Blocks.STONE, Blocks.COBBLESTONE);
+
+    /** The calm plaster of this storey, of the tone the rest of its walls have. */
+    private Block lime() {
+        boolean fields = KalhnHouse.timbered(h) && storey > 0;
+        return h.style < 2 || h.style == 9 || fields && h.style != 3 && h.style != 7 ? Blocks.SMOOTH_SANDSTONE : h.style < 7 ? Blocks.SMOOTH_QUARTZ : Blocks.MUSHROOM_STEM;
+    }
+
+    /** One wall of a storey as one looks at it from the room. */
+    private final class Side {
+        final int di, dj, long0;
+
+        /** {@code di}, {@code dj} is the way from the wall into the room. */
+        Side(int[] out) { di = out[0]; dj = out[1]; long0 = di == 0 ? wide : deep; }
+
+        int i(int t) { return di > 0 ? 0 : di < 0 ? wide - 1 : t; }
+
+        int j(int t) { return dj > 0 ? 0 : dj < 0 ? deep - 1 : t; }
+
+        Direction into() { return way(di, dj); }
+
+        BlockState wall(int t, int y) { return get(i(t) - di, y, j(t) - dj); }
+
+        void wall(int t, int y, BlockState s) { put(i(t) - di, y, j(t) - dj, s); }
+
+        /** Whether nobody sees this piece of the wall from outside: a neighbour or the earth is right behind it. */
+        boolean hidden(int t, int y) {
+            return whole(get(i(t) - 2 * di, y, j(t) - 2 * dj)) && whole(wall(t, y));
+        }
+
+        boolean stairs() { return dj == 0 && i(0) == stair; }
+
+        /** By the door the stone of its frame is seen. */
+        boolean door(int t) { return storey == 0 && dj > 0 && Math.abs(t - door) < 2; }
+    }
+
+    private static boolean whole(BlockState s) { return s != null && s.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO); }
+
+    /** Last of all the walls: plaster for raw stone, timber where no one sees it outside, wainscot and a cornice where nothing stands before them. */
+    private void dress() {
+        dressed = true;
+        for (int k = 0; k <= flights; k++) {
+            storey = k;
+            for (int[] o : STEPS) {
+                Side s = new Side(o);
+                plaster(s);
+                timber(s);
+                if (s.stairs() && k < flights) string(s);
+                board(s);
+            }
+            if (kind != Kind.TEACHER) wainscot();
+            cornice();
+        }
+        storey = 0;
+    }
+
+    /** No raw stone over the foot of the wall; where it is seen outside only the calcite gives way, to a plaster as white as it is. */
+    private void plaster(Side s) {
+        for (int t = 0; t < s.long0; t++) for (int y = 0; y <= HEAD; y++) {
+            BlockState w = s.wall(t, y);
+            // a house of stone keeps its front and its ground floor; above, its other walls are plastered between the corner stones
+            boolean over = s.dj <= 0 && storey > 0 && h.style == 9;
+            if (w.is(Blocks.CALCITE) || over && RAW.contains(w.getBlock()) || (y > 0 || storey > 0) && y < HEAD && RAW.contains(w.getBlock()) && !s.door(t) && s.hidden(t, y) && (y == 0 || s.hidden(t, 1) && s.hidden(t, 2) && s.hidden(t, 3))) s.wall(t, y, lime().defaultBlockState());
+        }
+    }
+
+    /** A wall no one sees from outside gets a frame of its own: a foot of boards, posts at its ends and between, a plate under the ceiling. */
+    private void timber(Side s) {
+        if (KalhnHouse.timbered(h) && storey > 0) return;
+        for (int t = 0; t < s.long0; t++) for (int y = 0; y < HEAD; y++) if (!s.hidden(t, y) || s.door(t)) return;
+        BlockState log = Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState();
+        // none between over a flight, where the boards go up with the steps
+        int parts = s.stairs() && storey < flights ? 1 : Math.max(1, Math.round((s.long0 - 1) / 3.5f));
+        for (int t = 0; t < s.long0; t++) {
+            s.wall(t, 0, Blocks.SPRUCE_PLANKS.defaultBlockState());
+            s.wall(t, HEAD - 1, lying(Blocks.STRIPPED_DARK_OAK_LOG, way(s.dj, s.di)));
+        }
+        for (int n = 0; n <= parts; n++) for (int y = 0; y < HEAD; y++) s.wall(Math.round(n * (s.long0 - 1) / (float) parts), y, log);
+    }
+
+    /** Boards on the wall over a flight, and the edge of the floor it goes up through, where they do not show in the street. */
+    private void string(Side s) {
+        for (int n = 0; n < STOREY; n++) for (int y = Math.max(0, n - 1); y < HEAD; y++) if (s.hidden(first + n, y)) s.wall(first + n, y, Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState());
+        for (int n = 1; n < STOREY; n++) if (s.hidden(first + n, HEAD)) s.wall(first + n, HEAD, Blocks.SPRUCE_PLANKS.defaultBlockState());
+    }
+
+    /** Stone that has to stay for the street's sake is boarded over inside, over the heads everywhere and lower down where nobody needs the room. */
+    private void board(Side s) {
+        boolean[] low = new boolean[s.long0 + 2];
+        for (int pass = 0; pass < 2; pass++) for (int t = 0; t < s.long0; t++) {
+            int i = s.i(t), j = s.j(t);
+            // on the last floor nobody climbs on, and over the opening there is room above the hats
+            boolean over = top() && storey > 0 && i == stair && j < first + HEAD;
+            if (s.door(t) || !over && (steps(i, j) || well(i, j)) || !RAW.contains(s.wall(t, 1).getBlock()) && !RAW.contains(s.wall(t, HEAD - 1).getBlock())) continue;
+            boolean may = !over && free(i, 1, j) && (!free(i, 0, j) || kind != Kind.TEACHER && fits(new int[]{i, j}));
+            if (pass == 0) { low[t + 1] = may; continue; }
+            // not a single board here and there
+            for (int y = may && (low[t] || low[t + 2]) ? 0 : 2; y < HEAD; y++) if (free(i, y, j) && RAW.contains(s.wall(t, y).getBlock())) put(i, y, j, panel(Blocks.SPRUCE_TRAPDOOR, s.into()));
+        }
+    }
+
+    /** Boards at the foot of the walls, in whole pieces of two and more between what stands there, one or two high; in some houses none. */
+    private void wainscot() {
+        double q = KalhnTown.hash(h.x0, h.z1 + 7 * storey, 211);
+        if (q > 0.85) return;
+        Block of = q < 0.45 ? Blocks.SPRUCE_TRAPDOOR : Blocks.DARK_OAK_TRAPDOOR;
+        for (int[] o : STEPS) {
+            Side s = new Side(o);
+            int from = 0;
+            for (int t = 0; t <= s.long0; t++) {
+                if (t < s.long0 && free(s.i(t), 0, s.j(t)) && free(s.i(t), 1, s.j(t)) && !s.door(t) && !steps(s.i(t), s.j(t)) && fits(new int[]{s.i(t), s.j(t)})) continue;
+                boolean high = q < 0.6;
+                for (int a = from; a < t && t - from > 1; a++) if (fits(new int[]{s.i(a), s.j(a)})) {
+                    put(s.i(a), 0, s.j(a), panel(of, s.into()));
+                    if (high && !(s.wall(a, 1).getBlock() instanceof IronBarsBlock)) put(s.i(a), 1, s.j(a), panel(of, s.into()));
+                }
+                from = t + 1;
+            }
+        }
+    }
+
+    /** A timber runs round under the ceiling where there are three places and more in a row for it. */
+    private void cornice() {
+        for (int[] o : STEPS) {
+            Side s = new Side(o);
+            int from = 0;
+            for (int t = 0; t <= s.long0; t++) {
+                boolean ok = t < s.long0;
+                if (ok) {
+                    int i = s.i(t), j = s.j(t);
+                    ok = (free(i, HEAD - 1, j) || get(i, HEAD - 1, j).is(Blocks.DARK_OAK_SLAB)) && get(i, HEAD, j).isSolid() && (i != stair || top() || j > first + STOREY) && !(i == side() && j == first);
+                }
+                if (ok) continue;
+                for (int a = from; a < t && t - from > 2; a++) put(s.i(a), HEAD - 1, s.j(a), slab(Blocks.DARK_OAK_SLAB, SlabType.TOP));
+                from = t + 1;
+            }
+        }
     }
 }
