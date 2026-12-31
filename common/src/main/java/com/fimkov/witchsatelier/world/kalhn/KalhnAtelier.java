@@ -41,6 +41,8 @@ final class KalhnAtelier {
     static KalhnRooms settle(KalhnTown town, H h) {
         KalhnRooms r = new KalhnRooms(town, h, true);
         r.stairs();
+        // its windows first, or one could still open behind a hanging or a shelf
+        new KalhnHouse(town).light(h);
         r.furnish(Kind.TEACHER, 0);
         return r;
     }
@@ -107,21 +109,23 @@ final class KalhnAtelier {
 
     private static void bench(KalhnScholar s, String[]... of) { s.scene(1.5, KalhnScholar.away(), of); }
 
-    /** The slate, four wide and two high, books under it and a beam over it, and on either hand a press that reaches to the ceiling. */
+    /** The slate, four wide, or less where a window is in its way, and two high, books under it and a beam over it, and on either hand a press that reaches to the ceiling. */
     private void slate(KalhnScholar s, int mid) {
         boolean flip = on.getClockWise() == r.in;
+        int from = mid - 1, to = mid + 2;
+        if (r.glass(i(0), from)) from++;
+        if (r.glass(i(0), to)) to--;
         for (int j = 0; j < r.deep; j++) {
-            int k = j - mid + 1;
-            if (k >= 0 && k < 4) {
+            if (j >= from && j <= to) {
                 put(0, 0, j, s.shelf(on, 0.8));
                 // left as one looks at it from the class
                 for (int y = 1; y < 3; y++) put(0, y, j, ModBlocks.SLATE_BOARD.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, on)
-                        .setValue(SlateBoardBlock.LEFT, flip ? k < 3 : k > 0).setValue(SlateBoardBlock.RIGHT, flip ? k > 0 : k < 3).setValue(SlateBoardBlock.UP, y == 1).setValue(SlateBoardBlock.DOWN, y == 2));
+                        .setValue(SlateBoardBlock.LEFT, flip ? j < to : j > from).setValue(SlateBoardBlock.RIGHT, flip ? j > from : j < to).setValue(SlateBoardBlock.UP, y == 1).setValue(SlateBoardBlock.DOWN, y == 2));
                 put(0, 3, j, s.sign('=', on));
                 continue;
             }
             if (!r.fits(new int[]{i(0), j})) continue;
-            boolean next = k == -1 || k == 4, glass = r.glass(i(0), j);
+            boolean next = j == from - 1 || j == to + 1, glass = r.glass(i(0), j);
             String up = glass ? "bf " : next ? "bBCB" : j == 0 ? "bjsf" : "bhsv";
             for (int y = 0; y < up.length(); y++) if (up.charAt(y) != ' ') put(0, y, j, s.sign(up.charAt(y), on));
         }

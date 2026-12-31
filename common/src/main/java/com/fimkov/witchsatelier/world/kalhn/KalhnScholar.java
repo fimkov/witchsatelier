@@ -99,7 +99,7 @@ final class KalhnScholar {
     /** Crystals, old pots and stranger things in a cabinet, each on a place of its own. */
     private void collector() {
         fire(new String[]{"jc#fj", " ### ", "a#.#t", "b#F#b"}, new String[]{"c#f", "###", "#.#", "#F#"});
-        scene(1.5, away(), new String[]{"BtcjvtB", "BsssssB", "BajtjcB", "bbbbbbb"}, new String[]{"tcjvt", "sssss", "ajtca", "bbbbb"}, new String[]{"tcj", "sss", "aja", "bbb"});
+        scene(1.5, away(), new String[]{"BtcjvtB", "BsssssB", "BajtfcB", "bbbbbbb"}, new String[]{"tcjvt", "sssss", "ajfta", "bbbbb"}, new String[]{"tcj", "sss", "aja", "bbb"});
         desk(new String[]{"BhfB", "BssB", "iz B", "TTTb"}, new String[]{"hvc", "sss", "iz ", "TTT"}, new String[]{"  ", "  ", "iz", "TT"});
         books();
         divide();
@@ -339,7 +339,7 @@ final class KalhnScholar {
         for (int a = 0; a < most; a++) {
             int i = best[0] + a * Math.abs(out[1]), j = best[1] + a * Math.abs(out[0]);
             r.put(i, 2, j, sign('s', to));
-            if (r.free(i, 3, j)) r.put(i, 3, j, sign("BfvcjBo".charAt(r.r.nextInt(7)), to));
+            if (r.free(i, 3, j)) r.put(i, 3, j, sign("BfvcvBo".charAt(r.r.nextInt(7)), to));
         }
     }
 
@@ -410,9 +410,7 @@ final class KalhnScholar {
             case 'A' -> ModBlocks.ATELIER_TABLE.get().defaultBlockState();
             case 'G' -> facing(ModBlocks.PEN_BENCH.get(), to);
             case 'm' -> Blocks.CARTOGRAPHY_TABLE.defaultBlockState();
-            case 'k' -> facing(Blocks.LECTERN, to);
             case 'W' -> chair(to.getOpposite());
-            case 'S' -> stool();
             case 's' -> Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, to);
             case 'p' -> Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, to);
             case 'n' -> cloth.defaultBlockState().setValue(WallBannerBlock.FACING, to);
@@ -450,8 +448,31 @@ final class KalhnScholar {
         for (int[] c : r.cells()) if (r.wall(c[0], c[1]) != null && !r.get(c[0], -1, c[1]).is(Blocks.SPRUCE_STAIRS)) r.put(c[0], -1, c[1], light ? Blocks.DARK_OAK_PLANKS : Blocks.STRIPPED_SPRUCE_LOG);
     }
 
+    /** Lamps between the beams until there is none too far from one: who draws and reads all evening wants light in every corner. */
+    private void lamps() {
+        List<int[]> lit = new ArrayList<>();
+        for (int[] c : r.cells()) if (r.get(c[0], HEAD - 1, c[1]).is(Blocks.LANTERN) || r.get(c[0], 2, c[1]).is(Blocks.LANTERN) || r.get(c[0], 0, c[1]).is(Blocks.CAMPFIRE)) lit.add(c);
+        for (int n = 0; n < 5; n++) {
+            int[] best = null;
+            int most = 0;
+            for (int[] c : r.cells()) {
+                if (c[0] == r.stair || !r.free(c[0], HEAD - 1, c[1]) || !r.free(c[0], 2, c[1]) || !r.get(c[0], HEAD, c[1]).isSolid()) continue;
+                // how many dark places it would light
+                int v = 0;
+                for (int[] d : r.cells()) if (far(d, c) <= 3 && lit.stream().noneMatch(q -> far(d, q) <= 3)) v++;
+                if (v > most) { most = v; best = c; }
+            }
+            if (best == null || most < 5) return;
+            r.put(best[0], HEAD - 1, best[1], lamp());
+            lit.add(best);
+        }
+    }
+
+    private static int far(int[] a, int[] b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); }
+
     /** Wainscot along what is still free of the walls of a large room, and the tables, which know their neighbours only now that all of them stand. */
     void finish() {
+        lamps();
         if (r.wide * r.deep >= 60) for (int[] o : STEPS) {
             Direction to = r.way(o[0], o[1]);
             List<int[]> run = new ArrayList<>();
