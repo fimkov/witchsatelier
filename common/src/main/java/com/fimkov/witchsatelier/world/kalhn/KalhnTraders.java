@@ -1,82 +1,585 @@
 package com.fimkov.witchsatelier.world.kalhn;
 
+import com.fimkov.witchsatelier.block.HatBlock;
+import com.fimkov.witchsatelier.block.StallBlock;
 import com.fimkov.witchsatelier.entity.TownTrades;
 import com.fimkov.witchsatelier.registry.ModBlocks;
-import com.fimkov.witchsatelier.world.kalhn.KalhnRooms.Piece;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.block.AnvilBlock;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static com.fimkov.witchsatelier.world.kalhn.KalhnRooms.*;
 
-/** The six shops of the traders, on the ground floor, and their workrooms over the bedroom. */
+/**
+ * The six shops of the traders, on the ground floor, and their workrooms over the bedroom. A shop has a side for the customers and a
+ * counter with the goods on it, and behind that the trader's side with shelves up to the ceiling; where the house is large enough the
+ * trade is worked at beside or behind it. How the room is laid out hangs on its shape, and on how many of this trade there are already.
+ * <p>
+ * Places are counted here from the wall across from the stair: a from there to the stair, j from the door inward as in {@link KalhnRooms}.
+ */
 final class KalhnTraders {
-    private KalhnTraders() {}
+    private final KalhnRooms r;
+    /** How many columns there are beside the stair, how deep the room is, and the column of the door. */
+    private final int across, deep, door;
+    /** Which of the traders of this kind it is. */
+    private final int nth;
+
+    private KalhnTraders(KalhnRooms r) {
+        this.r = r;
+        across = r.wide - 1;
+        deep = r.deep;
+        door = r.stair == 0 ? r.wide - 1 - r.door : r.door;
+        int n = 0;
+        for (KalhnRooms q : r.town.rooms) if (q != r && q.kind == Kind.TRADER && q.shop == r.shop) n++;
+        nth = n;
+    }
 
     static void furnish(KalhnRooms r) {
-        boolean shop = r.storey() == 0;
-        if (shop) r.floor(Blocks.SPRUCE_PLANKS);
+        KalhnTraders t = new KalhnTraders(r);
+        if (r.storey() == 0) t.shop(); else { t.workroom(); t.open(); }
+        t.light();
         r.beams();
-        if (shop) r.hearth(false);
-        r.table(3, 3, false, n -> goods(r, n));
-        r.walls(0.55, r.wide + r.deep - 3, (n, to) -> piece(r, n, to));
-        if (r.shop == TownTrades.HERBS || r.shop == TownTrades.INKS) r.dry(0.5);
-        r.rug();
     }
 
-    private static BlockState goods(KalhnRooms r, int n) {
+    // ------------------------------------------------------------------------------------------------ the grid
+
+    private int i(int a) { return r.stair == 0 ? r.wide - 1 - a : a; }
+
+    private Direction way(int a, int j) { return r.way(r.stair == 0 ? -a : a, j); }
+
+    private boolean fits(int a, int j) { return r.fits(new int[]{i(a), j}); }
+
+    /** Puts it on the floor if there is room and nobody's way is shut by it. */
+    private boolean low(int a, int j, BlockState s) {
+        if (!fits(a, j)) return false;
+        r.put(i(a), 0, j, s);
+        return true;
+    }
+
+    /** Puts it over something; before a window only what is small. */
+    private void up(int a, int y, int j, BlockState s) {
+        if (s == null || !r.room(i(a), j) || !r.free(i(a), y, j) || r.glass(i(a), j) && (y > 1 || s.isSolid())) return;
+        r.put(i(a), y, j, s);
+    }
+
+    /** A lantern on a chain, where nobody walks under it. */
+    private void lantern(int a, int j) {
+        if (!r.room(i(a), j) || r.free(i(a), 0, j) || !r.free(i(a), 2, j) || !r.free(i(a), 3, j) || r.get(i(a), HEAD, j).isAir()) return;
+        r.put(i(a), 3, j, Blocks.CHAIN);
+        r.put(i(a), 2, j, lamp());
+    }
+
+    private void floor(int a0, int j0, int a1, int j1, Block b) {
+        for (int a = a0; a <= a1; a++) for (int j = j0; j <= j1; j++) if (r.room(i(a), j) && !r.get(i(a), -1, j).is(Blocks.SPRUCE_STAIRS)) r.put(i(a), -1, j, b);
+    }
+
+    /** A rug, for each trade of another colour; it goes round what stands there already. */
+    private void rug(int a0, int j0, int a1, int j1) {
+        Block of = switch (r.shop) {
+            case TownTrades.STATIONER -> Blocks.LIGHT_GRAY_CARPET;
+            case TownTrades.INKS -> Blocks.GRAY_CARPET;
+            case TownTrades.HATTER -> Blocks.RED_CARPET;
+            case TownTrades.BAKER -> Blocks.BROWN_CARPET;
+            case TownTrades.HERBS -> Blocks.MOSS_CARPET;
+            default -> Blocks.CYAN_CARPET;
+        };
+        for (int a = a0; a <= Math.min(a1, across - 1); a++) for (int j = j0; j <= j1; j++) if (r.room(i(a), j) && r.free(i(a), 0, j) && r.free(i(a), 1, j) && !r.get(i(a), -1, j).isAir()) r.put(i(a), 0, j, of);
+    }
+
+    /** A line along a wall or a counter: k along it from its first place, b away from it into the room. */
+    private final class Line {
+        final int a, j, da, dj, oa, oj;
+
+        Line(int a, int j, int da, int dj, int oa, int oj) { this.a = a; this.j = j; this.da = da; this.dj = dj; this.oa = oa; this.oj = oj; }
+
+        int a(int k, int b) { return a + k * da + b * oa; }
+
+        int j(int k, int b) { return j + k * dj + b * oj; }
+
+        Direction into() { return way(oa, oj); }
+
+        Direction along() { return way(da, dj); }
+
+        boolean low(int k, int b, BlockState s) { return KalhnTraders.this.low(a(k, b), j(k, b), s); }
+
+        void up(int k, int y, int b, BlockState s) { KalhnTraders.this.up(a(k, b), y, j(k, b), s); }
+
+        boolean glass(int k) { return r.glass(i(a(k, 0)), j(k, 0)); }
+
+        /** Whether a group so long and so deep fits here, away from the windows, with a free place before its middle. */
+        boolean takes(int len, int depth) {
+            int[][] all = new int[len * depth][];
+            for (int k = 0; k < len; k++) {
+                if (!r.room(i(a(k, 0)), j(k, 0)) || glass(k)) return false;
+                for (int b = 0; b < depth; b++) all[k * depth + b] = new int[]{i(a(k, b)), j(k, b)};
+            }
+            int[] ahead = {i(a(len / 2, depth)), j(len / 2, depth)};
+            return r.room(ahead[0], ahead[1]) && r.clear(ahead[0], ahead[1]) && r.fits(all);
+        }
+
+        Line from(int k) { return new Line(a(k, 0), j(k, 0), da, dj, oa, oj); }
+    }
+
+    /** The wall across from the door, the one across from the stair and the one with the door. */
+    private Line back(int a) { return new Line(a, deep - 1, 1, 0, 0, -1); }
+
+    private Line side(int j) { return new Line(0, j, 0, 1, 1, 0); }
+
+    private Line front(int a) { return new Line(a, 0, 1, 0, 0, 1); }
+
+    // ------------------------------------------------------------------------------------------------ things
+
+    /** A thin shelf on the wall, its upper side level with that of a block. */
+    private static BlockState shelf(Direction to) { return Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING, to).setValue(TrapDoorBlock.HALF, Half.TOP); }
+
+    private static BlockState flap(Direction to) { return Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING, to).setValue(TrapDoorBlock.OPEN, true); }
+
+    /** A piece of a counter; its board stands out toward the customer. */
+    private static BlockState desk(Direction to) { return Blocks.DARK_OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, to.getOpposite()).setValue(StairBlock.HALF, Half.TOP); }
+
+    private static BlockState step(Block stairs, Direction back, Half half) { return stairs.defaultBlockState().setValue(StairBlock.FACING, back).setValue(StairBlock.HALF, half); }
+
+    private static BlockState cornice() { return Blocks.DARK_OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP); }
+
+    private static BlockState post() { return Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState(); }
+
+    private BlockState books(Direction to) {
+        BlockState s = facing(Blocks.CHISELED_BOOKSHELF, to);
+        for (var slot : ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES) s = s.setValue(slot, r.chance(0.8));
+        return s;
+    }
+
+    private static BlockState jar(Direction to) { return Blocks.DECORATED_POT.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, to); }
+
+    private BlockState hat(int n) { return ModBlocks.HAT_BLOCK.get().defaultBlockState().setValue(HatBlock.KIND, Math.floorMod(n + nth, 3)); }
+
+    private static final Block[] CLOTH = {Blocks.CYAN_WOOL, Blocks.WHITE_WOOL, Blocks.PURPLE_WOOL, Blocks.BROWN_WOOL, Blocks.GREEN_WOOL};
+    private static final Block[] LENGTHS = {Blocks.PURPLE_WALL_BANNER, Blocks.CYAN_WALL_BANNER, Blocks.WHITE_WALL_BANNER, Blocks.GREEN_WALL_BANNER, Blocks.BLUE_WALL_BANNER};
+
+    private BlockState cloth(int n) { return CLOTH[Math.floorMod(n + nth, CLOTH.length)].defaultBlockState(); }
+
+    /** A length of cloth, or a sheet of paper, hung on the wall; it is two blocks long. */
+    private void hang(Line w, int k, Block banner) {
+        if (!w.glass(k) && r.free(i(w.a(k, 0)), 1, w.j(k, 0))) w.up(k, 2, 0, banner.defaultBlockState().setValue(WallBannerBlock.FACING, w.into()));
+    }
+
+    /** Something small of the trade, to stand on a shelf or a counter. */
+    private BlockState ware(int n, Direction to) {
+        int k = Math.floorMod(n, 4);
         return switch (r.shop) {
-            case TownTrades.HATTER -> n % 2 == 0 ? r.hat() : Blocks.WHITE_CARPET.defaultBlockState();
-            case TownTrades.BAKER -> n % 2 == 0 ? Blocks.CAKE.defaultBlockState() : Blocks.WHITE_CARPET.defaultBlockState();
-            case TownTrades.HERBS -> n % 2 == 0 ? r.plant() : Blocks.FLOWER_POT.defaultBlockState();
-            case TownTrades.INKS, TownTrades.STATIONER -> n % 2 == 0 ? r.vial() : inkwell();
-            default -> n % 2 == 0 ? Blocks.MEDIUM_AMETHYST_BUD.defaultBlockState() : candles(2);
+            case TownTrades.STATIONER -> k == 0 ? inkwell() : k == 2 ? candles(3) : r.vial();
+            case TownTrades.INKS -> k == 3 ? inkwell() : k == 2 ? candles(3) : r.vial();
+            case TownTrades.HATTER -> hat(n);
+            case TownTrades.BAKER -> k % 2 == 0 ? Blocks.CAKE.defaultBlockState() : Blocks.TURTLE_EGG.defaultBlockState().setValue(TurtleEggBlock.EGGS, 4);
+            case TownTrades.HERBS -> k == 3 ? Blocks.POTTED_RED_MUSHROOM.defaultBlockState() : r.plant();
+            default -> k == 0 ? facing(ModBlocks.ARCANE_LENS.get(), to) : k == 1 ? Blocks.LIGHTNING_ROD.defaultBlockState() : k == 2 ? Blocks.AMETHYST_CLUSTER.defaultBlockState() : Blocks.LANTERN.defaultBlockState();
         };
     }
 
-    private static Piece piece(KalhnRooms r, int n, Direction to) {
-        BlockState books = Blocks.BOOKSHELF.defaultBlockState(), wood = lying(ModBlocks.SILVERWOOD_LOG.get(), to), hay = lying(Blocks.HAY_BLOCK, to);
+    /** One part of the shelves behind a counter, from the floor to the ceiling. */
+    private BlockState[] rack(int n, Direction to) {
+        BlockState w = ware(n, to), v = ware(n + 1, to), s = shelf(to), top = cornice(), books = Blocks.BOOKSHELF.defaultBlockState();
+        int k = Math.floorMod(n, 3);
         return switch (r.shop) {
-            case TownTrades.STATIONER -> switch (n % 5) {
-                case 0, 3 -> new Piece(books, books);
-                case 1 -> new Piece(Blocks.CARTOGRAPHY_TABLE.defaultBlockState(), inkwell());
-                case 2 -> new Piece(wood, wood);
-                default -> new Piece(barrel(to), r.vial(), board());
-            };
-            case TownTrades.INKS -> switch (n % 5) {
-                case 0 -> new Piece(water(3), null, board());
-                case 1, 4 -> new Piece(barrel(to), r.vial(), board());
-                case 2 -> new Piece(barrel(to), Blocks.POTTED_BLUE_ORCHID.defaultBlockState(), board());
-                default -> new Piece(lit(Blocks.SMOKER, to), Blocks.BREWING_STAND.defaultBlockState());
-            };
-            case TownTrades.HATTER -> switch (n % 5) {
-                case 0, 2 -> new Piece(barrel(to), r.hat());
-                case 1 -> new Piece(barrel(to), r.wool(), r.wool());
-                case 3 -> new Piece(facing(Blocks.LOOM, to));
-                default -> new Piece(barrel(to), r.wool());
-            };
-            case TownTrades.BAKER -> switch (n % 5) {
-                case 0, 3 -> new Piece(lit(Blocks.SMOKER, to), Blocks.BRICKS.defaultBlockState(), Blocks.BRICK_WALL.defaultBlockState());
-                case 1 -> new Piece(hay, hay);
-                case 2 -> new Piece(barrel(to), Blocks.CAKE.defaultBlockState(), board());
-                default -> new Piece(barrel(to), barrel(to));
-            };
-            case TownTrades.HERBS -> switch (n % 5) {
-                case 0 -> new Piece(Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 5));
-                case 1, 3 -> new Piece(barrel(to), r.plant(), board());
-                case 2 -> new Piece(Blocks.MOSS_BLOCK.defaultBlockState(), r.one(Blocks.RED_MUSHROOM, Blocks.BROWN_MUSHROOM, Blocks.FERN).defaultBlockState());
-                default -> new Piece(barrel(to), Blocks.BREWING_STAND.defaultBlockState());
-            };
-            default -> switch (n % 6) {
-                case 0 -> new Piece(Blocks.SMITHING_TABLE.defaultBlockState(), Blocks.SMALL_AMETHYST_BUD.defaultBlockState(), board());
-                case 1 -> new Piece(lit(Blocks.BLAST_FURNACE, to), Blocks.LANTERN.defaultBlockState());
-                case 2 -> new Piece(Blocks.CUT_COPPER.defaultBlockState(), Blocks.LIGHTNING_ROD.defaultBlockState());
-                case 3 -> new Piece(ModBlocks.WASHING_BARREL.get().defaultBlockState());
-                case 4 -> new Piece(barrel(to), r.vial(), board());
-                default -> new Piece(Blocks.ANVIL.defaultBlockState().setValue(AnvilBlock.FACING, to.getClockWise()));
-            };
+            case TownTrades.STATIONER -> k == 0 ? new BlockState[]{barrel(to), w, s, v} : k == 1 ? new BlockState[]{books, books(to), books, top} : new BlockState[]{lying(ModBlocks.SILVERWOOD_LOG.get(), to), lying(ModBlocks.SILVERWOOD_LOG.get(), to), s, v};
+            case TownTrades.INKS -> k == 1 ? new BlockState[]{barrel(to), barrel(to), s, w} : new BlockState[]{barrel(to), w, s, v};
+            case TownTrades.HATTER -> k == 1 ? new BlockState[]{barrel(to), cloth(n), cloth(n + 1), top} : new BlockState[]{barrel(to), w, s, v};
+            case TownTrades.BAKER -> k == 1 ? new BlockState[]{barrel(to), barrel(to), s, w} : new BlockState[]{k == 0 ? barrel(to) : lying(Blocks.HAY_BLOCK, to), w, s, k == 0 ? jar(to) : v};
+            case TownTrades.HERBS -> k == 1 ? new BlockState[]{barrel(to), w, null, r.herbs()} : new BlockState[]{barrel(to), w, s, v};
+            default -> new BlockState[]{barrel(to), w, s, v};
         };
+    }
+
+    /** Shelves along a wall, the same to the left and to the right of their middle; before a window they are low. */
+    private void racks(Line w, int len) {
+        for (int k = 0; k < len; k++) {
+            BlockState[] s = rack(Math.abs(2 * k - len + 1) / 2 + nth, w.into());
+            if (!w.low(k, 0, w.glass(k) ? barrel(w.into()) : s[0])) continue;
+            if (w.glass(k)) { w.up(k, 1, 0, r.pot()); continue; }
+            for (int y = 1; y < 4; y++) w.up(k, y, 0, s[y]);
+        }
+    }
+
+    /** A counter: in its middle the goods, three or six long, and beside them a board with what the trader needs at hand. */
+    private void counter(Line w, int len, boolean lamps) {
+        int goods = len >= 7 ? 6 : len >= 3 ? 3 : 0, from = (len - goods) / 2;
+        boolean turn = w.along() == w.into().getClockWise();
+        for (int k = 0; k < len; k++) {
+            int part = k - from;
+            boolean stall = part >= 0 && part < goods;
+            BlockState s = stall ? ModBlocks.STALL.get().defaultBlockState().setValue(StallBlock.FACING, w.into()).setValue(StallBlock.KIND, r.shop).setValue(StallBlock.PART, turn ? 2 - part % 3 : part % 3) : desk(w.into());
+            if (!w.low(k, 0, s) || stall) continue;
+            w.up(k, 1, 0, k == 0 ? ware(nth, w.into()) : candles(3));
+        }
+        if (lamps && goods > 0) { lantern(w.a(from, 0), w.j(from, 0)); lantern(w.a(from + goods - 1, 0), w.j(from + goods - 1, 0)); }
+    }
+
+    /** A table of these parts, a thing on each, joined to one board. */
+    private void table(int a0, int j0, int a1, int j1) {
+        List<int[]> all = new ArrayList<>();
+        Block t = ModBlocks.HOUSE_TABLE.get();
+        for (int a = a0; a <= a1; a++) for (int j = j0; j <= j1; j++) if (low(a, j, t.defaultBlockState())) all.add(new int[]{a, j});
+        int n = 0;
+        for (int[] c : all) {
+            BlockState s = t.defaultBlockState();
+            for (int[] d : STEPS) if (r.room(i(c[0] + d[0]), c[1] + d[1])) s = s.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(way(d[0], d[1])), r.get(i(c[0] + d[0]), 0, c[1] + d[1]).is(t));
+            r.put(i(c[0]), 0, c[1], s);
+            up(c[0], 1, c[1], task(n++));
+        }
+    }
+
+    /** What lies on a table somebody works at; null is a free place for the hands. */
+    private BlockState task(int n) {
+        int k = Math.floorMod(n, 3);
+        return switch (r.shop) {
+            case TownTrades.STATIONER -> k == 0 ? inkwell() : k == 1 ? null : candles(2);
+            case TownTrades.INKS -> k == 0 ? Blocks.BREWING_STAND.defaultBlockState() : k == 1 ? r.vial() : Blocks.POTTED_BLUE_ORCHID.defaultBlockState();
+            case TownTrades.HATTER -> k == 0 ? hat(n) : k == 1 ? Blocks.PURPLE_CARPET.defaultBlockState() : candles(2);
+            case TownTrades.BAKER -> k == 0 ? Blocks.WHITE_CARPET.defaultBlockState() : k == 1 ? Blocks.CAKE.defaultBlockState() : Blocks.TURTLE_EGG.defaultBlockState().setValue(TurtleEggBlock.EGGS, 3);
+            case TownTrades.HERBS -> k == 0 ? Blocks.BREWING_STAND.defaultBlockState() : k == 1 ? Blocks.MOSS_CARPET.defaultBlockState() : r.plant();
+            default -> k == 0 ? Blocks.AMETHYST_CLUSTER.defaultBlockState() : k == 1 ? facing(ModBlocks.ARCANE_LENS.get(), way(1, 0)) : candles(2);
+        };
+    }
+
+    // ------------------------------------------------------------------------------------------------ where the trade is worked at
+
+    /** The piece by which one knows the trade, three wide at a wall; an oven and a bed of herbs are two deep where there is room. */
+    private boolean works(Line w, boolean large) {
+        large &= w.takes(3, 2);
+        if (!large && !w.takes(3, 1)) return false;
+        Direction to = w.into(), al = w.along();
+        switch (r.shop) {
+            case TownTrades.STATIONER -> {
+                column(w, 0, Blocks.BOOKSHELF.defaultBlockState(), inkwell(), shelf(to), candles(3));
+                column(w, 1, facing(ModBlocks.PEN_BENCH.get(), to), null, shelf(to), r.vial());
+                column(w, 2, Blocks.BOOKSHELF.defaultBlockState(), r.vial(), shelf(to), inkwell());
+                w.low(1, 1, stool());
+            }
+            case TownTrades.INKS -> {
+                Block b = Blocks.DEEPSLATE_BRICKS;
+                for (int k = 0; k < 3; k += 2) column(w, k, b.defaultBlockState(), b.defaultBlockState(), step(Blocks.DEEPSLATE_BRICK_STAIRS, k == 0 ? al.getOpposite() : al, Half.TOP), b.defaultBlockState());
+                // the kettle hangs over the fire
+                column(w, 1, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, to), water(3), Blocks.CHAIN.defaultBlockState(), b.defaultBlockState());
+            }
+            case TownTrades.HATTER -> {
+                for (int k = 0; k < 3; k += 2) { w.low(k, 0, facing(Blocks.LOOM, to)); hang(w, k, LENGTHS[(k + nth) % LENGTHS.length]); }
+                column(w, 1, barrel(to), hat(1), shelf(to), hat(2));
+            }
+            case TownTrades.BAKER -> {
+                if (r.storey() == 0) { oven(w, large); break; }
+                // over the shop only what does not need the great oven
+                column(w, 0, barrel(Direction.UP), Blocks.WHITE_CARPET.defaultBlockState(), shelf(to), jar(to));
+                column(w, 1, lit(Blocks.SMOKER, to), Blocks.BRICKS.defaultBlockState(), Blocks.BRICK_WALL.defaultBlockState(), Blocks.BRICK_WALL.defaultBlockState());
+                column(w, 2, lying(Blocks.HAY_BLOCK, to), Blocks.CAKE.defaultBlockState(), shelf(to), jar(to));
+            }
+            case TownTrades.HERBS -> {
+                Block[] grows = {Blocks.FLOWERING_AZALEA, Blocks.FERN, Blocks.AZALEA, Blocks.ALLIUM, Blocks.CORNFLOWER, Blocks.OXEYE_DAISY};
+                for (int k = 0; k < 3; k++) {
+                    if (!w.low(k, 0, Blocks.MOSS_BLOCK.defaultBlockState())) continue;
+                    w.up(k, 1, 0, grows[(k + (nth & 1) * 3) % 6].defaultBlockState());
+                    w.up(k, 3, 0, k == 1 ? r.herbs() : berries());
+                    if (large) w.low(k, 1, flap(to));
+                }
+            }
+            default -> {
+                column(w, 0, Blocks.SMITHING_TABLE.defaultBlockState(), facing(ModBlocks.ARCANE_LENS.get(), to), shelf(to), Blocks.AMETHYST_CLUSTER.defaultBlockState());
+                column(w, 1, lit(Blocks.BLAST_FURNACE, to), step(Blocks.STONE_BRICK_STAIRS, to.getOpposite(), Half.BOTTOM), Blocks.STONE_BRICKS.defaultBlockState(), Blocks.STONE_BRICKS.defaultBlockState());
+                column(w, 2, water(3), null, shelf(to), Blocks.LIGHTNING_ROD.defaultBlockState());
+            }
+        }
+        return true;
+    }
+
+    private void column(Line w, int k, BlockState... of) {
+        if (!w.low(k, 0, of[0])) return;
+        for (int y = 1; y < of.length; y++) w.up(k, y, 0, of[y]);
+    }
+
+    /** Berries that give light, on a vine that grows no longer. */
+    private static BlockState berries() { return Blocks.CAVE_VINES.defaultBlockState().setValue(CaveVines.BERRIES, true).setValue(GrowingPlantHeadBlock.AGE, 25); }
+
+    /** The baker's oven: wood under it, the fire in its mouth at the height of the hands, and a hood up to the ceiling. */
+    private void oven(Line w, boolean large) {
+        Direction to = w.into(), al = w.along();
+        BlockState b = Blocks.BRICKS.defaultBlockState(), fire = Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, to);
+        for (int k = 0; k < 3; k++) column(w, k, k == 1 && !large ? lying(Blocks.SPRUCE_LOG, to) : b, k == 1 ? fire : b, b, b);
+        if (!large) return;
+        for (int k = 0; k < 3; k++) {
+            if (!w.low(k, 1, k == 1 ? lying(Blocks.SPRUCE_LOG, to) : b)) continue;
+            w.up(k, 1, 1, k == 1 ? null : b);
+            w.up(k, 2, 1, k == 1 ? step(Blocks.BRICK_STAIRS, to.getOpposite(), Half.BOTTOM) : step(Blocks.BRICK_STAIRS, k == 0 ? al : al.getOpposite(), Half.BOTTOM));
+        }
+    }
+
+    /** What stands beside the works: what is used up at them, two wide. */
+    private void stores(Line w) {
+        Direction to = w.into();
+        for (int k = 0; k < 2; k++) {
+            if (w.glass(k)) { if (w.low(k, 0, barrel(to))) w.up(k, 1, 0, r.pot()); continue; }
+            switch (r.shop) {
+                case TownTrades.STATIONER -> { column(w, k, k == 0 ? Blocks.CARTOGRAPHY_TABLE.defaultBlockState() : lying(ModBlocks.SILVERWOOD_LOG.get(), to)); hang(w, k, Blocks.WHITE_WALL_BANNER); }
+                case TownTrades.INKS -> column(w, k, water(3), null, shelf(to), r.vial());
+                case TownTrades.HATTER -> column(w, k, barrel(to), cloth(k), cloth(k + 2), cornice());
+                case TownTrades.BAKER -> { if (k == 0) column(w, k, barrel(Direction.UP), Blocks.WHITE_CARPET.defaultBlockState(), shelf(to), jar(to)); else column(w, k, lying(Blocks.HAY_BLOCK, to), lying(Blocks.HAY_BLOCK, to)); }
+                case TownTrades.HERBS -> { if (k == 0) column(w, k, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 6), null, null, r.herbs()); else column(w, k, barrel(to), Blocks.BREWING_STAND.defaultBlockState(), null, r.herbs()); }
+                default -> { if (k == 0) column(w, k, Blocks.ANVIL.defaultBlockState().setValue(AnvilBlock.FACING, w.along())); else column(w, k, facing(Blocks.GRINDSTONE, to).setValue(GrindstoneBlock.FACE, AttachFace.FLOOR), null, shelf(to), ware(3, to)); }
+            }
+        }
+    }
+
+    /** Lanterns under the ceiling until there is no dark corner to stand in, each where it helps most. */
+    private void light() {
+        for (int n = 0; n < 5; n++) {
+            List<int[]> lamps = new ArrayList<>(), dim = new ArrayList<>();
+            for (int[] c : r.cells()) for (int y = 0; y < HEAD; y++) if (r.get(c[0], y, c[1]).getLightEmission() > 6) lamps.add(new int[]{c[0], y, c[1], r.get(c[0], y, c[1]).getLightEmission()});
+            for (int[] c : r.cells()) if (r.clear(c[0], c[1]) && lamps.stream().noneMatch(l -> l[3] - Math.abs(l[0] - c[0]) - l[1] - Math.abs(l[2] - c[1]) >= 10)) dim.add(c);
+            int[] best = null;
+            double most = 1.5;
+            for (int[] c : r.cells()) {
+                if (c[0] == r.stair || !r.free(c[0], 3, c[1]) || !r.free(c[0], 2, c[1]) || r.get(c[0], HEAD, c[1]).isAir()) continue;
+                double v = r.wall(c[0], c[1]) == null ? 0.5 : 0;
+                for (int[] d : dim) if (Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) <= 2) v++;
+                if (v > most) { most = v; best = c; }
+            }
+            if (best == null) return;
+            r.put(best[0], 3, best[1], lamp());
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the shop
+
+    private void shop() {
+        Block here = switch (r.shop) { case TownTrades.BAKER, TownTrades.HERBS -> Blocks.MUD_BRICKS; case TownTrades.INKS, TownTrades.CONTRAPTIONS -> Blocks.POLISHED_ANDESITE; default -> Blocks.SPRUCE_PLANKS; };
+        Block there = switch (r.shop) { case TownTrades.BAKER -> Blocks.BRICKS; case TownTrades.HERBS -> Blocks.PACKED_MUD; case TownTrades.INKS, TownTrades.CONTRAPTIONS -> Blocks.STONE_BRICKS; default -> Blocks.DARK_OAK_PLANKS; };
+        floor(0, 0, across, deep - 1, here);
+        // the corner behind the stair is for barrels
+        for (int j = deep - 1; j > r.first + STOREY - 1 && deep < 8; j--) low(across, j, barrel(way(-1, 0)));
+        if (deep >= 9) deep(there);
+        else if (across >= 8) wide(there);
+        else if (deep >= 8) half(there);
+        else if (across >= 6 && door > 0 && nth % 2 == 0) island(there);
+        else if (door > 1 && nth % 2 == 1) along(there);
+        else across(across, there);
+        window();
+    }
+
+    /** The counter across the room before a wall of shelves; one goes behind it at its end, beside the stair. */
+    private void across(int wide, Block there) {
+        floor(0, deep - 2, wide - 1, deep - 1, there);
+        int from = 0;
+        if ((r.shop == TownTrades.BAKER || nth % 3 == 0) && works(back(0), false)) from = 3;
+        racks(back(from), wide - from);
+        counter(new Line(0, deep - 3, 1, 0, 0, -1), wide - 1, true);
+        guests(deep - 4);
+        rug(Math.max(1, door - 1), 1, Math.max(1, door - 1) + 2, deep - 4);
+    }
+
+    /** The counter along the room, the shelves on the side wall behind it; the trade itself is at the back. */
+    private void along(Block there) {
+        floor(0, 0, 1, deep - 1, there);
+        racks(side(0), deep);
+        counter(new Line(2, 2, 0, 1, 1, 0), deep - 3, true);
+        if (!works(back(across - 3), false)) racks(back(2), across - 2);
+        rug(3, 1, across - 1, deep - 2);
+    }
+
+    /** Two counters back to back in the middle, to go round and look; the trader has the walls. */
+    private void island(Block there) {
+        int a = 2, j = 2;
+        counter(new Line(a, j, 1, 0, 0, -1), 3, true);
+        counter(new Line(a, j + 1, 1, 0, 0, 1), 3, false);
+        floor(0, deep - 1, across - 1, deep - 1, there);
+        boolean at = works(back(across - 4), false);
+        racks(back(0), across);
+        if (!at) stores(side(2));
+        racks(side(2), deep - 3);
+        // a seat by the door
+        int seat = door > 2 ? 1 : across - 2;
+        if (low(seat, 0, chair(way(0, -1)))) hang(front(0), seat, colour());
+        rug(1, 1, across - 1, deep - 2);
+    }
+
+    /** Behind the counter a rack parts off the workroom. */
+    private void deep(Block there) {
+        int c = deep >= 11 ? 4 : 3, p = c + 2;
+        floor(0, c + 1, across, deep - 1, there);
+        counter(new Line(0, c, 1, 0, 0, -1), across - 1, true);
+        racks(new Line(0, p, 1, 0, 0, -1), across - 2);
+        if (low(across - 2, p, post())) for (int y = 1; y < 4; y++) up(across - 2, y, p, post());
+        guests(c - 1);
+        show(across - 2, 1);
+        rug(Math.max(1, door - 1), 1, Math.max(1, door - 1) + 2, c - 1);
+        bench(p + 1, deep - 1);
+    }
+
+    /** No room for a wall between them: the counter in front and the works at the back, in plain sight. */
+    private void half(Block there) {
+        floor(0, 4, across, deep - 1, there);
+        counter(new Line(0, 3, 1, 0, 0, -1), across - 1, true);
+        guests(2);
+        rug(Math.max(1, door - 1), 1, Math.max(1, door - 1) + 2, 2);
+        bench(4, deep - 1);
+    }
+
+    /** The shop on the side of the door, and beside it, toward the stair, the workroom behind a rack with a post at its end. */
+    private void wide(Block there) {
+        int p = across >= 10 ? 6 : 5;
+        across(p, there);
+        floor(p, 2, across - 1, deep - 1, there);
+        if (across >= 10) for (int j = deep - 1; j > 1; j--) {
+            BlockState s = j == 2 ? post() : rack(j, way(1, 0))[0];
+            if (!low(p, j, s)) continue;
+            for (int y = 1; y < 4; y++) up(p, y, j, j == 2 ? post() : y == 1 ? rack(j, way(1, 0))[1] : null);
+        }
+        int a = across >= 10 ? p + 1 : p;
+        works(back(a), true);
+        stores(front(across - 3));
+        if (across >= 10) { table(a + 1, 2, a + 1, 2); low(a + 2, 2, stool()); lantern(a + 1, 2); }
+    }
+
+    /** A workroom between these rows: the works at the back wall, a table before them, and what is used up at the side. */
+    private void bench(int j0, int j1) {
+        int a = across - 3;
+        if (!works(back(a), j1 - j0 > 2)) works(back(a - 1), false);
+        stores(side(j1 - 1));
+        if (a > 2) stores(back(0));
+        if (j1 - j0 > 2) { table(1, j0 + 1, 1, j0 + 1); low(2, j0 + 1, stool()); lantern(1, j0 + 1); }
+    }
+
+    /** Where the customers wait: a seat at the side wall under a cloth in the colour of the trade, and something to look at beside it. */
+    private void guests(int to) {
+        Line w = side(0);
+        for (int j = 0; j <= to; j++) {
+            if (j == 1 && !w.glass(j)) {
+                if (w.low(j, 0, chair(w.into().getOpposite()))) hang(w, j, colour());
+                continue;
+            }
+            if (!w.low(j, 0, desk(w.into()))) continue;
+            w.up(j, 1, 0, j == 0 ? r.plant() : small(j, w.into()));
+            w.up(j, 2, 0, shelf(w.into()));
+            w.up(j, 3, 0, ware(j + 1, w.into()));
+        }
+    }
+
+    private Block colour() {
+        return switch (r.shop) {
+            case TownTrades.STATIONER -> Blocks.BLUE_WALL_BANNER;
+            case TownTrades.INKS -> Blocks.PURPLE_WALL_BANNER;
+            case TownTrades.HATTER -> Blocks.RED_WALL_BANNER;
+            case TownTrades.BAKER -> Blocks.YELLOW_WALL_BANNER;
+            case TownTrades.HERBS -> Blocks.GREEN_WALL_BANNER;
+            default -> Blocks.CYAN_WALL_BANNER;
+        };
+    }
+
+    /** A ware that takes no light from a window. */
+    private BlockState small(int n, Direction to) {
+        BlockState s = ware(n, to);
+        return s.isSolid() ? r.shop == TownTrades.HATTER ? candles(3) : r.plant() : s;
+    }
+
+    /** What stands in the windows to the street. */
+    private void window() {
+        Line w = front(0);
+        for (int a = 0; a < across; a++) if (w.glass(a) && a != door && w.low(a, 0, desk(w.into()))) w.up(a, 1, 0, small(a, w.into()));
+    }
+
+    // ------------------------------------------------------------------------------------------------ the workroom upstairs
+
+    private void workroom() {
+        int plans = deep >= 8 ? 3 : 2;
+        switch (nth % plans) {
+            case 0 -> great();
+            case 1 -> longBench();
+            default -> bays();
+        }
+    }
+
+    /** A rug where the floor is still free, and cloth on the high wall over the stair, where nobody's hat comes near it. */
+    private void open() {
+        int[] best = null;
+        double most = 2;
+        for (int a = 0; a < across - 1; a++) for (int j = 0; j < deep; j++) for (int w = 1; w < 5; w++) for (int d = 2; d < 6; d++) {
+            boolean ok = a + w <= across - 1;
+            for (int n = 0; n < w * d && ok; n++) ok = r.room(i(a + n % w), j + n / w) && r.clear(i(a + n % w), j + n / w);
+            double v = w * d - 0.6 * Math.hypot(a + (w - across) / 2.0, j + (d - deep) / 2.0);
+            if (ok && v > most) { most = v; best = new int[]{a, j, a + w - 1, j + d - 1}; }
+        }
+        if (best != null) rug(best[0], best[1], best[2], best[3]);
+        if (!r.top()) return;
+        Line w = new Line(across, r.first + 1, 0, 1, -1, 0);
+        for (int k = 0; k < 3; k += 2) if (!w.glass(k)) w.up(k, 3, 0, colour().defaultBlockState().setValue(WallBannerBlock.FACING, w.into()));
+    }
+
+    /** Something to look at in the middle of a large floor: a small table with the best of the wares, a lamp over it. */
+    private void show(int a, int j) {
+        if (across < 6 || a == door || !fits(a, j)) return;
+        table(a, j, a, j);
+        r.put(i(a), 1, j, small(nth, way(0, -1)));
+        lantern(a, j);
+    }
+
+    /** Finds the works a place: at the back, at the side or in front; where there are too many windows for them, only what is used up at them. */
+    private void workplace() {
+        for (int k = 0; k <= across - 3; k++) if (works(back(k), true)) { if (k > 1) stores(back(k - 2)); else stores(back(k + 3)); return; }
+        for (int k = deep - 3; k >= 0; k--) if (works(side(k), false)) return;
+        for (int k = 0; k <= across - 3; k++) if (works(front(k), false)) return;
+        stores(back(0));
+        stores(back(2));
+    }
+
+    /** Where one rests by the window, and what is packed to be carried down. */
+    private void rest(Line w, int len) {
+        for (int k = 0; k < len; k++) {
+            if (w.glass(k)) { if (w.low(k, 0, desk(w.into()))) w.up(k, 1, 0, r.plant()); continue; }
+            switch (Math.floorMod(k + nth, 3)) {
+                case 0 -> { if (w.low(k, 0, chair(w.into().getOpposite()))) hang(w, k, colour()); }
+                case 1 -> column(w, k, barrel(w.into()), candles(3), shelf(w.into()), ware(k, w.into()));
+                default -> column(w, k, barrel(w.into()), barrel(w.into()), ware(k + 1, w.into()));
+            }
+        }
+    }
+
+    /** One large table in the middle under the lamps. */
+    private void great() {
+        int j0 = 2, j1 = Math.max(3, deep - 4), a1 = across >= 7 ? 3 : 2;
+        table(2, j0, a1, j1);
+        for (int j = j0; j <= j1; j++) if (j != j0 + 1) low(1, j, stool());
+        lantern(2, j0);
+        if (j1 - j0 > 2) lantern(2, j1);
+        workplace();
+        stores(side(0));
+        racks(side(0), deep);
+        rest(front(1), across - 2);
+    }
+
+    /** A bench as long as the side wall, with shelves over it. */
+    private void longBench() {
+        table(0, 1, 0, deep - 2);
+        for (int j = 1; j < deep - 1; j++) { up(0, 2, j, shelf(way(1, 0))); up(0, 3, j, ware(j, way(1, 0))); if (j % 2 == 0) low(1, j, stool()); }
+        workplace();
+        rest(front(0), across - 1);
+        if (across > 6) { table(4, 2, 4, 3); lantern(4, 2); low(3, 3, stool()); }
+    }
+
+    /** A rack parts the room into a store and a place to work. */
+    private void bays() {
+        int m = deep / 2;
+        racks(new Line(0, m, 1, 0, 0, -1), across - 3);
+        if (low(across - 3, m, post())) for (int y = 1; y < 4; y++) up(across - 3, y, m, post());
+        workplace();
+        table(1, 1, 2, 1);
+        low(1, 2, stool());
+        lantern(1, 1);
+        stores(side(m + 1));
+        racks(side(0), deep);
+        rest(front(0), across - 1);
     }
 }
