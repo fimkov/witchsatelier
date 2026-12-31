@@ -141,8 +141,8 @@ final class KalhnHome {
      * fire at the wall under a hood that comes out over the hearth stones, so that the smoke goes up behind it and is not seen in the room.
      */
     Spot fire(boolean pot, ToDoubleFunction<Spot> worse) {
-        // the hood is no good over the foot of the stair
-        ToDoubleFunction<Spot> to = pot ? worse : s -> (hooded(s, 0) ? 0 : 99) + worse.applyAsDouble(s);
+        // the hood is no good over the foot of the stair, and it had better not stand in the light of a window beside it
+        ToDoubleFunction<Spot> to = pot ? worse : s -> (hooded(s, 0) ? 0 : 99) + shaded(s) + worse.applyAsDouble(s);
         Spot s = r.spot(3, 1, 2, Wall.BLANK, to);
         if (s == null) s = r.spot(3, 1, 1, Wall.BLANK, to);
         if (s == null) return null;
@@ -152,6 +152,8 @@ final class KalhnHome {
         if (r.room(s.i(1, 2), s.j(1, 2))) r.keep(s.i(1, 2), s.j(1, 2));
         return s;
     }
+
+    private double shaded(Spot s) { return r.glass(s.i(0, 1), s.j(0, 1)) || r.glass(s.i(2, 1), s.j(2, 1)) ? 6 : 0; }
 
     private boolean hooded(Spot s, int a0) { return hooded(r, s, a0); }
 

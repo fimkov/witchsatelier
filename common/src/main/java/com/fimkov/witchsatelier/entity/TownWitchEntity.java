@@ -694,7 +694,7 @@ public class TownWitchEntity extends PathfinderMob {
             boolean end = at == way.size() - 1;
             // on the level a corner is cut a little; through a door and up a stair they go straight
             boolean level = !end && way.get(at + 1).getY() == p.getY() && blockPosition().getY() == p.getY() && !doorBy(p) && !doorBy(way.get(at + 1));
-            if (d < (end ? 0.2 : level ? 0.72 : 0.3) && Math.abs(getY() - p.getY()) < 1.1) {
+            if (d < (end ? 0.2 : level && (d < 0.3 || flat(p, way.get(at + 1))) ? 0.72 : 0.3) && Math.abs(getY() - p.getY()) < 1.1) {
                 if (end) {
                     // someone sat down there first
                     if (stop.what == ABOUT && near(0.7, e -> e.life.there) != null) { aim = pick(); way = List.of(); planned = 0; return; }
@@ -733,6 +733,12 @@ public class TownWitchEntity extends PathfinderMob {
         private void lift() {
             lifted++;
             WitchsAtelier.LOGGER.debug("Kalhn: no way on for one of its people: {}", state());
+        }
+
+        /** Whether nothing low stands in the corner that is cut on the way over this cell to the next: one would step on it. */
+        private boolean flat(BlockPos p, BlockPos next) {
+            BlockPos a = new BlockPos(next.getX(), p.getY(), getBlockZ()), b = new BlockPos(getBlockX(), p.getY(), next.getZ());
+            return !(TownWays.floor(level(), a) > p.getY() + 0.12) && !(TownWays.floor(level(), b) > p.getY() + 0.12);
         }
 
         private boolean doorBy(BlockPos p) { return level().getBlockState(p).getBlock() instanceof DoorBlock; }

@@ -67,8 +67,8 @@ final class KalhnShots {
         view(out, "kalhn_t8_garden", 5000, -3.9, 94.1, 3.9, 2.2, 92.6, -4.5);
         // the other floors of the tower
         for (int[] f : new int[][]{{3, 60}, {8, 100}, {9, 108}, {10, 116}, {11, 124}}) {
-            view(out, "kalhn_t" + f[0] + "a_floor", 5000, -3.6, f[1] + 2.1, 3.6, 2.2, f[1] + 0.6, -4.5);
-            view(out, "kalhn_t" + f[0] + "b_floor", 5000, 3.6, f[1] + 2.1, -3.6, -2.2, f[1] + 0.6, 4.5);
+            view(out, "kalhn_t" + f[0] + "a_floor", 5000, -3.6, f[1] + 2.1, 3.6, f[0] > 9 ? -3 : 2.2, f[1] + 0.6, -4.5);
+            view(out, "kalhn_t" + f[0] + "b_floor", 5000, 3.6, f[1] + 2.1, -3.6, f[0] > 9 ? 3 : -2.2, f[1] + 0.6, 4.5);
         }
         view(out, "kalhn_w5_deck", 5000, -1.5, 17.8, 93, 8, 16.8, 95);
         view(out, "kalhn_w6_turret", 5000, 9.8, 13.8, 95, 8.3, 12.4, 90);
@@ -351,6 +351,8 @@ final class KalhnShots {
             double[] q = from.get();
             if (q == null) return;
             Vec3 eye = new Vec3(cx + q[0], q[1], cz + q[2]), d = new Vec3(cx + q[3], q[4], cz + q[5]).subtract(eye);
+            // whoever stands right before the lens would hide the whole room
+            if (name.contains("audit")) for (TownWitchEntity e : folk.all()) e.setInvisible(e.getEyePosition().distanceTo(eye) < 2.2);
             VisualCheck.visitEye = eye;
             VisualCheck.visitLook = new float[]{(float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)))};
         }, new Vec3(cx, 80, cz), 0, 0, false));

@@ -494,10 +494,17 @@ final class KalhnTraders {
         for (int a = 0, k = 0; a < across - 1; a++) {
             if (Math.abs(a - door) < 2 || w.glass(a) || !fits(a, 0)) { k = 0; continue; }
             BlockState[] s = rack(nth + 2 * k, w.into());
-            if (k++ % 3 == 1) { if (w.low(a, 0, chair(w.into().getOpposite()))) hang(w, a, colour()); }
+            if (k++ % 3 == 1) { if (w.low(a, 0, chair(w.into().getOpposite()))) over(w, a); }
             else if (r.shop == TownTrades.HATTER && k == 1) column(w, a, barrel(w.into()), glass(w.into()), ledge(w.into()), hat(a));
             else column(w, a, s);
         }
+    }
+
+    /** On the wall over a chair: a cloth, or right beside a window, where it would look like half a curtain, a shelf. */
+    private void over(Line w, int k) {
+        if (!w.glass(k - 1) && !w.glass(k + 1)) { hang(w, k, colour()); return; }
+        w.up(k, 2, 0, ledge(w.into()));
+        w.up(k, 3, 0, ware(k, w.into()));
     }
 
     /** What stands in the windows to the street. */
@@ -553,7 +560,7 @@ final class KalhnTraders {
         for (int k = 0; k < len; k++) {
             if (w.glass(k)) { if (w.low(k, 0, desk(w.into()))) w.up(k, 1, 0, r.plant()); continue; }
             switch (Math.floorMod(k + nth, 3)) {
-                case 0 -> { if (w.low(k, 0, chair(w.into().getOpposite()))) hang(w, k, colour()); }
+                case 0 -> { if (w.low(k, 0, chair(w.into().getOpposite()))) over(w, k); }
                 case 1 -> column(w, k, barrel(w.into()), candles(3), ledge(w.into()), ware(k, w.into()));
                 default -> column(w, k, barrel(w.into()), barrel(w.into()), ware(k + 1, w.into()));
             }

@@ -528,7 +528,7 @@ final class KalhnRooms {
     /** A table or a seat that a rug may go on under: downstairs only, for upstairs the wool would show in the ceiling below. */
     private boolean seat(int i, int j) {
         BlockState s = get(i, 0, j);
-        return storey == 0 && i != stair && !get(i, -1, j).is(Blocks.STONE_BRICKS) && (s.is(ModBlocks.HOUSE_TABLE.get()) || s.is(ModBlocks.STOOL.get()) || s.is(Blocks.SPRUCE_STAIRS) || s.is(Blocks.OAK_STAIRS) || s.is(Blocks.DARK_OAK_STAIRS));
+        return storey == 0 && i != stair && !get(i, -1, j).is(Blocks.STONE_BRICKS) && (s.is(ModBlocks.HOUSE_TABLE.get()) || s.is(ModBlocks.ATELIER_TABLE.get()) || s.is(ModBlocks.STOOL.get()) || s.is(Blocks.SPRUCE_STAIRS) || s.is(Blocks.OAK_STAIRS) || s.is(Blocks.DARK_OAK_STAIRS));
     }
 
     // ------------------------------------------------------------------------------------------------ who furnishes what

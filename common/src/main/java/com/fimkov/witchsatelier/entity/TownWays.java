@@ -97,8 +97,13 @@ public final class TownWays {
                 if (i < 4) straight[i] = q;
                 if (q == null || i > 3 && Math.abs(floor(l, q) - h) > 0.6 || done.contains(q.asLong())) continue;
                 // cutting a corner on a stair, one brushes past the cells beside
-                double top = Math.max(floor(l, q), h);
-                if (i > 3 && Math.abs(floor(l, q) - h) > 0.12 && (!head(l, straight[i & 3], top) || !head(l, straight[(i + 1) & 3], top))) continue;
+                if (i > 3) {
+                    BlockPos c = straight[i & 3], d = straight[(i + 1) & 3];
+                    double top = Math.max(floor(l, q), h), over = Math.max(top, Math.max(floor(l, c), floor(l, d)));
+                    if (Math.abs(floor(l, q) - h) > 0.12 && (!head(l, c, top) || !head(l, d, top))) continue;
+                    // and past a stool one steps on its edge, which goes only where the head has room for it
+                    if (over - top > 0.12 && (!head(l, p, over) || !head(l, q, over))) continue;
+                }
                 double up = Math.abs(floor(l, q) - h), n = g + (i > 3 ? 1.42 : 1) + (up > 0.6 ? 2 : 0) + (l.getBlockState(q.below()).is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) ? 1.5 : 0)
                         // over a stool only to sit on it
                         + (l.getBlockState(q).getBlock() instanceof com.fimkov.witchsatelier.block.StoolBlock ? 9 : 0)
