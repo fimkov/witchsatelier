@@ -188,6 +188,15 @@ public final class KalhnDayGameTests {
         h.assertTrue(tables.values().stream().allMatch(n -> n >= 20), "a chest of the town has nothing in it: " + tables);
         int blind = com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get().town.blind();
         for (String q : com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get().town.sizes()) WitchsAtelier.LOGGER.info("[kalhn day] HOUSE {}", q);
+        // rooms one can live in, and people enough to live in them
+        var town = com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get();
+        var cramped = town.town.cramped();
+        for (String q : cramped) WitchsAtelier.LOGGER.info("[kalhn day] CRAMPED {}", q);
+        h.assertTrue(cramped.isEmpty(), cramped.size() + " houses are too small, shut or low");
+        var shut = com.fimkov.witchsatelier.world.kalhn.KalhnHomeLook.shut(town);
+        for (String q : shut) WitchsAtelier.LOGGER.info("[kalhn day] SHUT {}", q);
+        h.assertTrue(shut.isEmpty(), shut.size() + " upper floors cannot be walked to");
+        h.assertTrue(town.folk.size() >= 110, "only " + town.folk.size() + " people");
         h.assertTrue(blind == 0, blind + " windows look at a wall");
         h.assertTrue(loose == 0, loose + " panes stand loose");
         h.assertTrue(hung == 0, hung + " lamps hang in the air");

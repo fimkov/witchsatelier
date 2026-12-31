@@ -109,7 +109,7 @@ public final class KalhnPlan implements BlockGetter {
     /** The storeys with next to nothing in them, for the tests. */
     public java.util.List<String> bare() {
         java.util.List<String> out = new java.util.ArrayList<>();
-        for (KalhnTown.H h : town.houses()) for (int f = h.base; f + 4 <= h.top; f += 4) {
+        for (KalhnTown.H h : town.houses()) for (int f = h.base; f + KalhnTown.STOREY <= h.top; f += KalhnTown.STOREY) {
             int things = 0, room = (h.x1 - h.x0 - 1) * (h.z1 - h.z0 - 1);
             for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) { BlockState s = town.get(x, f + 1, z); if (s != null && !s.isAir()) things++; }
             if (things < Math.min(4, room / 4 + 1)) out.add((h.x0 - KalhnTown.C) + ".." + (h.x1 - KalhnTown.C) + " " + (62 + f) + " " + (h.z0 - KalhnTown.C) + ".." + (h.z1 - KalhnTown.C) + ": " + things + " things, door " + h.side + ", ground floor " + (62 + h.floor));

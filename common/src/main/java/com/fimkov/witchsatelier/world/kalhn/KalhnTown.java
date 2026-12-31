@@ -19,7 +19,7 @@ import java.util.Random;
 public final class KalhnTown {
     public static final int N = 240, C = N / 2, LOW = -14, HIGH = 158;
     /** From floor to floor of an ordinary house: four blocks to stand in, and the boards. */
-    static final int STOREY = 4;
+    static final int STOREY = 5;
     static final byte FREE = 0, STREET = 1, HOUSE = 2, WALL = 3, TOWER = 4, MARKET = 5, SEA = 6, YARD = 7;
     /** How far from the middle the sea wall stands. */
     static final double RIM = 91;
@@ -28,7 +28,7 @@ public final class KalhnTown {
     final byte[] use = new byte[N * N];
     final double[] rr = new double[N * N];
     final float[] ground = new float[N * N];
-    private final List<H> houses = new ArrayList<>();
+    final List<H> houses = new ArrayList<>();
     final Random rnd;
 
     static final BlockState AIR = Blocks.AIR.defaultBlockState();
@@ -37,8 +37,8 @@ public final class KalhnTown {
         int x0, z0, x1, z1, floor, base, top, side, style, roof;
         boolean alongX;
         int doorX, doorZ;
-        /** Where along its wall the door is, and the side it had when the houses were laid out. */
-        int door, first;
+        /** Where along its wall the door is. */
+        int door;
         /** The heads of its beds. */
         final List<int[]> beds = new ArrayList<>();
     }
@@ -55,21 +55,20 @@ public final class KalhnTown {
 
     final List<Atelier> ateliers = new ArrayList<>();
 
-    /** The houses that are furnished for who lives there. */
+    /** The inside of every house. */
     final List<KalhnRooms> rooms = new ArrayList<>();
-    /** The upper floors of the teachers' manors. */
-    final List<KalhnRooms> manors = new ArrayList<>();
 
     List<H> houses() { return houses; }
 
     KalhnTown(long seed) {
         rnd = new Random(seed);
         lay();
-        pack();
+        new KalhnLots(this).build();
+        KalhnCourts courts = new KalhnCourts(this);
+        courts.lay();
         earth();
         KalhnHouse house = new KalhnHouse(this);
         KalhnTower tower = new KalhnTower(this);
-        KalhnCourts courts = new KalhnCourts(this);
         tower.seaWall();
         for (H h : houses) house.walls(h);
         for (H h : houses) house.roof(h);
@@ -77,6 +76,8 @@ public final class KalhnTown {
         shop.x0 = C + KalhnShop.X0; shop.z0 = C + KalhnShop.Z0; shop.x1 = shop.x0 + KalhnShop.WIDE - 1; shop.z1 = shop.z0 + KalhnShop.DEEP - 1;
         shop.floor = shop.base = KalhnShop.ONE; shop.top = KalhnShop.EAVES; shop.style = 2;
         new KalhnShop(this, shop).build();
+        // before the windows, which then keep clear of them
+        courts.passages();
         for (H h : houses) house.openings(h);
         for (H h : houses) house.relief(h);
         // a neighbour's roof may have cut through a window: a pane that holds on to nothing gives way to the wall
@@ -86,8 +87,17 @@ public final class KalhnTown {
         all.add(shop);
         for (H h : all) house.blind(h, true);
         this.shop = shop;
-        for (H h : houses) if (h.side >= 0 && !(ateliers.size() < 5 && new KalhnAtelier(this).atelier(h))) {
-            KalhnRooms q = new KalhnRooms(this, h);
+        // the manors of the teachers, well apart from each other, and rooms for all the others
+        List<H> manors = new ArrayList<>();
+        for (int apart = 60; apart > 0 && manors.size() < 5; apart -= 5) for (H h : houses) {
+            if (manors.size() == 5 || !KalhnAtelier.will(h)) continue;
+            boolean far = true;
+            for (H o : manors) far &= Math.hypot(o.x0 - h.x0, o.z0 - h.z0) >= apart;
+            if (far) manors.add(h);
+        }
+        for (H h : manors) rooms.add(KalhnAtelier.settle(this, h));
+        for (H h : houses) if (!manors.contains(h)) {
+            KalhnRooms q = new KalhnRooms(this, h, false);
             q.lodge();
             rooms.add(q);
         }
@@ -219,92 +229,6 @@ public final class KalhnTown {
         return u == STREET || u == MARKET;
     }
 
-    private void pack() {
-        int[][] sizes = {{11, 8, 22}, {9, 9, 22}, {9, 7, 60}, {7, 8, 80}, {7, 6, 999}, {6, 6, 999}, {5, 6, 999}, {5, 5, 999}, {4, 6, 999}, {4, 5, 999}, {3, 6, 999}, {4, 4, 999}, {3, 4, 999}};
-        List<Integer> free = new ArrayList<>();
-        for (int[] s : sizes) for (int n = 0; n < s[2]; n++) {
-            H best = null;
-            double most = -1;
-            if (n % 8 == 0) { free.clear(); for (int i = 0; i < N * N; i++) if (use[i] == FREE) free.add(i); }
-            for (int t = 0; t < 900 && !free.isEmpty(); t++) {
-                boolean turn = rnd.nextBoolean();
-                int w = turn ? s[1] : s[0], d = turn ? s[0] : s[1];
-                int i = free.get(rnd.nextInt(free.size())), x0 = i % N, z0 = i / N;
-                if (use[at(x0, z0)] != FREE || use[at(x0 + w - 1, z0 + d - 1)] != FREE || use[at(x0 + w - 1, z0)] != FREE || use[at(x0, z0 + d - 1)] != FREE) continue;
-                boolean ok = true;
-                for (int x = x0; x < x0 + w && ok; x++) for (int z = z0; z < z0 + d; z++) if (use[at(x, z)] != FREE) { ok = false; break; }
-                if (!ok) continue;
-                double touch = 0;
-                int[] sides = new int[4];
-                for (int x = x0; x < x0 + w; x++) { if (paved(x, z0 - 1)) sides[3]++; if (paved(x, z0 + d)) sides[2]++; if (use[at(x, z0 - 1)] == HOUSE) touch++; if (use[at(x, z0 + d)] == HOUSE) touch++; }
-                for (int z = z0; z < z0 + d; z++) { if (paved(x0 - 1, z)) sides[1]++; if (paved(x0 + w, z)) sides[0]++; if (use[at(x0 - 1, z)] == HOUSE) touch++; if (use[at(x0 + w, z)] == HOUSE) touch++; }
-                int side = 0;
-                for (int k = 1; k < 4; k++) if (sides[k] > sides[side]) side = k;
-                double score = touch + sides[side] * 2.0 + rnd.nextDouble();
-                if (score > most) {
-                    most = score;
-                    best = new H();
-                    best.x0 = x0; best.z0 = z0; best.x1 = x0 + w - 1; best.z1 = z0 + d - 1;
-                    best.side = sides[side] >= 2 ? side : -1;
-                }
-            }
-            if (best == null) break;
-            settle(best);
-        }
-    }
-
-    private void settle(H h) {
-        float low = 99, high = -99, sum = 0;
-        int n = 0;
-        for (int x = h.x0 - 1; x <= h.x1 + 1; x++) for (int z = h.z0 - 1; z <= h.z1 + 1; z++) {
-            boolean in = x >= h.x0 && x <= h.x1 && z >= h.z0 && z <= h.z1;
-            float g = ground[at(x, z)];
-            low = Math.min(low, g);
-            high = Math.max(high, g);
-            if (!in && h.side >= 0 && paved(x, z) && (h.side == 0 && x > h.x1 || h.side == 1 && x < h.x0 || h.side == 2 && z > h.z1 || h.side == 3 && z < h.z0)) { sum += g; n++; }
-        }
-        h.floor = n > 0 ? Math.round(sum / n) : Math.round((low + high) / 2) + 1;
-        h.first = h.side;
-        entrance(h);
-        h.base = h.floor;
-        while (h.base - low >= 3.5) h.base -= 4;
-        int small = Math.min(h.x1 - h.x0, h.z1 - h.z0) + 1, big = Math.max(h.x1 - h.x0, h.z1 - h.z0) + 1;
-        int storeys = small == 3 ? 1 : small <= 5 && chance(0.14) ? 4 : chance(0.3) ? 3 : 2;
-        while (h.floor + storeys * 4 < high + 4) storeys++;
-        h.top = h.floor + storeys * 4;
-        h.alongX = h.x1 - h.x0 > h.z1 - h.z0 || h.x1 - h.x0 == h.z1 - h.z0 && rnd.nextBoolean();
-        if (big - small <= 1 && chance(0.4)) h.alongX = !h.alongX;
-        h.style = chance(0.07) ? 9 : rnd.nextInt(9);
-        h.roof = rnd.nextInt(5);
-        for (int x = h.x0; x <= h.x1; x++) for (int z = h.z0; z <= h.z1; z++) use[at(x, z)] = HOUSE;
-        houses.add(h);
-    }
-
-    /** Finds the place for the door: a street before it to walk up on, and a room behind it. The floor lies as high as the street there; a house without such a place has no door. */
-    private void entrance(H h) {
-        int best = 999, side = -1;
-        for (int k = 0; k < 4; k++) {
-            Direction out = WAYS[k], r = out.getClockWise();
-            boolean onX = k < 2;
-            if ((onX ? h.x1 - h.x0 : h.z1 - h.z0) < 3 || (onX ? h.z1 - h.z0 : h.x1 - h.x0) < 3) continue;
-            int fix = k == 0 ? h.x1 : k == 1 ? h.x0 : k == 2 ? h.z1 : h.z0, from = onX ? h.z0 : h.x0, to = onX ? h.z1 : h.x1;
-            for (int t = from + 1; t < to; t++) {
-                int x = (onX ? fix : t) + out.getStepX(), z = (onX ? t : fix) + out.getStepZ();
-                if (!paved(x, z) || !paved(x + out.getStepX(), z + out.getStepZ())) continue;
-                int here = top(x, z), beside = 0;
-                if (Math.abs(top(x + out.getStepX(), z + out.getStepZ()) - here) > 1) continue;
-                for (int s = -1; s <= 1; s += 2) if (paved(x + s * r.getStepX(), z + s * r.getStepZ()) && Math.abs(top(x + s * r.getStepX(), z + s * r.getStepZ()) - here) <= 1) beside++;
-                // on the side it was laid out for if that can be, on level ground, and near the middle of the wall
-                int bad = (k == h.side ? 0 : 40) + (2 - beside) * 12 + Math.abs(here - h.floor) * 6 + (int) (4 * hash(x, z, 150)) + (Math.min(t - from, to - t) == 1 ? 3 : 0);
-                if (bad < best) { best = bad; side = k; h.door = t; }
-            }
-        }
-        h.side = side;
-        if (side < 0) return;
-        Direction out = WAYS[side];
-        h.floor = top((side == 0 ? h.x1 : side == 1 ? h.x0 : h.door) + out.getStepX(), (side == 2 ? h.z1 : side == 3 ? h.z0 : h.door) + out.getStepZ());
-    }
-
     /** The topmost whole block of the ground here. */
     int top(int x, int z) { return (int) Math.floor(ground[at(x, z)] + 0.25); }
 
@@ -318,6 +242,28 @@ public final class KalhnTown {
     private H shop;
 
     /** How many windows of the town have nothing but a wall before them. */
+    /** What is wrong with the houses as rooms to live in: too small, without a door, or with a ceiling too low (beams may take the topmost block). */
+    public List<String> cramped() {
+        List<String> out = new ArrayList<>();
+        for (H h : houses) {
+            int wide = h.x1 - h.x0 - 1, deep = h.z1 - h.z0 - 1;
+            String at = " house " + houses.indexOf(h) + " at " + (h.x0 - C) + " " + (h.z0 - C);
+            if (Math.min(wide, deep) < 6) out.add("small:" + at + ", " + wide + " by " + deep);
+            if (h.side < 0 || !(get(h.doorX, h.floor + 1, h.doorZ).getBlock() instanceof DoorBlock)) out.add("shut:" + at);
+            for (int f = h.floor; f + STOREY <= h.top; f += STOREY) {
+                int low = 0;
+                for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) {
+                    int y = f + 1;
+                    while (get(x, y, z).isAir()) y++;
+                    // under a beam or a lamp there are three blocks of air; what stands on the floor is no ceiling
+                    if (y > f + 1 && y < f + STOREY - 1) low++;
+                }
+                if (low > (h.x1 - h.x0 - 1) * (h.z1 - h.z0 - 1) / 5) out.add("low:" + at + ", " + low + " places over " + f);
+            }
+        }
+        return out;
+    }
+
     public int blind() {
         KalhnHouse house = new KalhnHouse(this);
         int n = house.blind(shop, false);
@@ -402,7 +348,10 @@ public final class KalhnTown {
     /** Every house for the log: how large it is inside, its floors, and whether one can go in. */
     public List<String> sizes() {
         List<String> out = new ArrayList<>();
-        for (H h : houses) out.add((h.x1 - h.x0 - 1) + " by " + (h.z1 - h.z0 - 1) + " inside, " + (h.top - h.floor) / 4 + " floors, " + (h.side < 0 ? "shut" : "door") + ", beds " + h.beds.size() + " at " + (h.x0 - C) + " " + h.floor + " " + (h.z0 - C));
+        for (KalhnRooms r : rooms) {
+            H h = r.h;
+            out.add(houses.indexOf(h) + " " + r.kind + (r.shop > 0 ? " " + r.shop : "") + ", " + (h.x1 - h.x0 - 1) + " by " + (h.z1 - h.z0 - 1) + " inside, " + (h.top - h.floor) / STOREY + " floors, " + (h.side < 0 ? "shut" : "door") + ", beds " + h.beds.size() + " at " + (h.x0 - C) + " " + h.floor + " " + (h.z0 - C));
+        }
         return out;
     }
 

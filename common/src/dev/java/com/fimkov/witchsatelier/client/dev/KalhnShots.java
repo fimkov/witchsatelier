@@ -174,6 +174,7 @@ final class KalhnShots {
         // at home: each kind of household from two corners below, and once upstairs
         for (int k = 0; k < 10; k++) for (int v = 0; v < (k == 0 ? 4 : k == 9 ? 2 : 3); v++) home(out, k, v);
         for (int k = 0; k < 10; k++) for (int v = 4; v < 6; v++) home(out, k, v);
+        audit(out);
         // inside the Starry Sword, from its own corner
         shop(out, "kalhn_s0_front", -14, 9.2, 16, 4, 14.5, 9.5);
         shop(out, "kalhn_s1_tree", 1.6, 9, 14.2, 11, 13.6, 9.5);
@@ -305,15 +306,31 @@ final class KalhnShots {
     }
 
     private static void home(List<VisualCheck.Shot> out, int kind, int view) {
-        out.add(new VisualCheck.Shot("kalhn_h" + kind + view + "_home", kind == 0 && view == 0 ? 260 : 110, l -> {
+        inside(out, "kalhn_h" + kind + view + "_home", kind == 0 && view == 0 ? 260 : 110, 88, () -> KalhnHomeLook.at(plan, kind, view));
+    }
+
+    /** The whole town, house by house: kalhn_audit_012_0 is the front of house 12 from the street, _1 its ground floor, _2 the floor over that. */
+    private static void audit(List<VisualCheck.Shot> out) {
+        // the plan is worked out only when somebody asks for these
+        if (!System.getProperty("witchsatelier.visualcheck", "all").contains("kalhn_audit")) return;
+        KalhnPlan p = KalhnPlan.get();
+        // short waits: some longer picture has to come first, for which the town is built
+        for (int n = 0; n < KalhnHomeLook.houses(p); n++) for (int k = 0; k < KalhnHomeLook.views(p, n); k++) {
+            int house = n, view = k;
+            inside(out, String.format("kalhn_audit_%03d_%d", n, k), k == 0 ? 0 : -25, k == 0 ? 72 : 80, () -> KalhnHomeLook.audit(plan, house, view));
+        }
+    }
+
+    private static void inside(List<VisualCheck.Shot> out, String name, int delay, int fov, java.util.function.Supplier<double[]> from) {
+        out.add(new VisualCheck.Shot(name, delay, l -> {
             build(l);
             followed = -1;
             lens = null;
-            l.setDayTime(5000);
+            l.setDayTime(name.contains("audit") ? 6000 : 5000);
             l.setWeatherParameters(100000, 0, false, false);
             Minecraft mc = Minecraft.getInstance();
-            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(6); mc.options.fov().set(88); });
-            double[] q = com.fimkov.witchsatelier.world.kalhn.KalhnHomeLook.at(plan, kind, view);
+            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(6); mc.options.fov().set(fov); });
+            double[] q = from.get();
             if (q == null) return;
             Vec3 eye = new Vec3(cx + q[0], q[1], cz + q[2]), d = new Vec3(cx + q[3], q[4], cz + q[5]).subtract(eye);
             VisualCheck.visitEye = eye;

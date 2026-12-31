@@ -62,6 +62,10 @@ public final class KalhnFolk {
     public record Settled(List<TownWitchEntity> all, List<Stop> lessons, List<Stop> greens, List<Stop> sellers) {}
 
     final List<Person> all = new ArrayList<>();
+
+    /** How many people live in the town. */
+    public int size() { return all.size(); }
+
     final List<Stop> lessons = new ArrayList<>(), paving = new ArrayList<>(), greens = new ArrayList<>(), benches = new ArrayList<>(), browse = new ArrayList<>(), sellers = new ArrayList<>(), corners = new ArrayList<>(), lamps = new ArrayList<>(), views = new ArrayList<>(), busy = new ArrayList<>(), rounds = new ArrayList<>();
     private final KalhnPlan l;
     private final KalhnTown town;
@@ -370,10 +374,8 @@ public final class KalhnFolk {
 
     /** Every house for who lives in it; those whose people are out in the world, for somebody one can think of. */
     private void furnish(List<Home> homes) {
-        java.util.Set<KalhnRooms> done = new java.util.HashSet<>();
         for (Home h : homes) {
-            if (h.rooms == null || h.kind == null) continue;
-            done.add(h.rooms);
+            if (h.kind == null) continue;
             // where the walk to a bed turned out too narrow, once more in another way
             for (int n = 0; ; n++) {
                 h.rooms.furnish(h.kind, h.shop);
@@ -385,7 +387,7 @@ public final class KalhnFolk {
             }
         }
         Random q = new Random(23);
-        for (KalhnRooms h : town.rooms) if (done.add(h)) {
+        for (KalhnRooms h : town.rooms) if (h.kind == null) {
             int n = q.nextInt(100);
             h.furnish(n < 35 ? KalhnRooms.Kind.FAMILY : n < 55 ? KalhnRooms.Kind.ELDER : n < 72 ? KalhnRooms.Kind.SCHOLAR : KalhnRooms.Kind.TRADER, n < 72 ? 0 : 1 + q.nextInt(6));
         }
