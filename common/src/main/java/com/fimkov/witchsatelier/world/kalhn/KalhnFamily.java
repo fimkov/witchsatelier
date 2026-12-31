@@ -40,8 +40,10 @@ final class KalhnFamily {
             default -> gardeners(r, h);
         }
         if (h.large()) h.screen();
+        // the wide open floor first, then what else goes along the walls
+        for (int k = 0; k < (r.wide * r.deep >= 80 ? 2 : 1); k++) h.gather((old ? 1 : 0) + k);
         more(h, old);
-        h.mat();
+        h.rugs();
         h.curtains();
         h.panels(Blocks.SPRUCE_TRAPDOOR, old && n % 2 == 0 ? 2 : 1);
         h.hang();
@@ -97,7 +99,7 @@ final class KalhnFamily {
         h.children(fire == null ? s -> s.off() : near(fire));
         h.table(h.large() ? 3 : 2, 1, Seats.CHAIRS, h.ti, h.tj, h.large(), laid(cup(), candles(4), r.plant()));
         h.kitchen(3, s -> s.off());
-        h.slate(s -> s.off());
+        h.dresser(3, s -> s.off());
         if (h.large()) h.fireside(fire, 1);
         if (fire != null) h.wood(fire);
         h.windowseat(s -> s.off());
