@@ -1176,6 +1176,13 @@ public final class KalhnTown {
 
     int gateZ() { int z = C; while (use[at(C, z)] != WALL) z++; return z - C; }
 
+    /** Every house for the log: how large it is inside, its floors, and whether one can go in. */
+    public List<String> sizes() {
+        List<String> out = new ArrayList<>();
+        for (H h : houses) out.add((h.x1 - h.x0 - 1) + " by " + (h.z1 - h.z0 - 1) + " inside, " + (h.top - h.floor) / 4 + " floors, " + (h.side < 0 ? "shut" : "door") + ", beds " + h.beds.size() + " at " + (h.x0 - C) + " " + h.floor + " " + (h.z0 - C));
+        return out;
+    }
+
     String count() {
         int h = 0, y = 0;
         for (byte u : use) { if (u == HOUSE) h++; if (u == YARD) y++; }
