@@ -186,6 +186,8 @@ public final class KalhnDayGameTests {
         }
         WitchsAtelier.LOGGER.info("[kalhn day] stacks in 40 chests: {}", tables);
         h.assertTrue(tables.values().stream().allMatch(n -> n >= 20), "a chest of the town has nothing in it: " + tables);
+        int blind = com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get().town.blind();
+        h.assertTrue(blind == 0, blind + " windows look at a wall");
         h.assertTrue(loose == 0, loose + " panes stand loose");
         h.assertTrue(hung == 0, hung + " lamps hang in the air");
         h.assertTrue(chests > 80, "only " + chests + " chests");

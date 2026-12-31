@@ -303,11 +303,11 @@ public final class KalhnShop {
                 {0.1, 24.2, 0.12, 8.5}, {0.75, 24.4, 0.1, 7.5}, {1.5, 24.4, 0.02, 7}, {2.2, 24, 0.1, 8}, {3.2, 24.8, 0.14, 8.5}, {4.2, 24.2, 0.08, 8}, {5.0, 24.4, 0.02, 7}, {5.7, 24.4, 0.1, 8}};
         for (double[] b : boughs) bough(b[0], b[1], b[2], b[3]);
         // a notch between three logs would look like a hole in the trunk
-        for (int n = 0; n < 2; n++) for (int x = 2; x < WIDE - 2; x++) for (int z = 2; z < DEEP - 2; z++) for (int y = ONE + 1; y < EAVES + 12; y++) {
+        for (int n = 0; n < 4; n++) for (int x = 2; x < WIDE - 2; x++) for (int z = 2; z < DEEP - 2; z++) for (int y = ONE + 1; y < EAVES + 12; y++) {
             if (wood(get(x, y, z)) || !inside(x, z) || y >= roofAt(z) - 1 || !open(x, y, z)) continue;
             int by = 0;
             for (Direction d : Direction.Plane.HORIZONTAL) if (wood(get(x + d.getStepX(), y, z + d.getStepZ()))) by++;
-            if (by > 2 || by > 1 && roomy(x, y, z) && wood(get(x, y + 1, z)) && wood(get(x, y - 1, z))) set(x, y, z, trunk(Direction.Axis.Y));
+            if (by > 2 || by > 1 && roomy(x, y, z) && wood(get(x, y + 1, z)) && (far(x, z) < 3 || wood(get(x, y - 1, z)))) set(x, y, z, trunk(Direction.Axis.Y));
         }
         joined();
     }
@@ -485,7 +485,7 @@ public final class KalhnShop {
     private void chair(int x, int z) {
         set(x, ONE + 1, z, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST));
         for (int s = -1; s <= 1; s += 2) set(x, ONE + 1, z + s, Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, s < 0 ? Direction.NORTH : Direction.SOUTH));
-        set(x - 1, ONE + 1, z + 1, Blocks.RED_WOOL);
+        set(x - 1, ONE + 1, z + 1, ModBlocks.STOOL.get());
     }
 
     /** The second floor: where the pens are carved and the ink is boiled. */

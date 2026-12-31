@@ -13,7 +13,25 @@ final class TailorShots {
     static void add(List<VisualCheck.Shot> out) {
         shot(out, "kalhn_tailor_hat", new TailorMock[1], () -> new TailorMock(false, "bent", "stars", "star", "craft", "band", 28, 11, 9, 4, 4));
         shot(out, "kalhn_tailor_cloak", new TailorMock[1], () -> new TailorMock(true, "bent", "stars", "star", "robe", "stars", 205, 14, 12, 0, 0));
+        out.add(new VisualCheck.Shot("kalhn_tab_0", 60, l -> tab(0), new Vec3(0.5, 222, 0.5), 0, 0, false));
+        out.add(new VisualCheck.Shot("kalhn_tab_1", 60, l -> tab(1), new Vec3(0.5, 222, 0.5), 0, 0, false));
         out.add(new VisualCheck.Shot("kalhn_tailor_sit", 90, TailorShots::sits, new Vec3(0.5, 222, 0.5), 0, 0, false));
+    }
+
+    /** The mod's page in the creative menu, scrolled so far. */
+    private static void tab(float scroll) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            var screen = new net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen(mc.player, mc.player.connection.enabledFeatures(), false);
+            mc.gameMode.setLocalMode(net.minecraft.world.level.GameType.CREATIVE);
+            mc.setScreen(screen);
+            try {
+                var to = net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen.class.getDeclaredMethod("selectTab", net.minecraft.world.item.CreativeModeTab.class);
+                to.setAccessible(true);
+                to.invoke(screen, com.fimkov.witchsatelier.registry.ModItems.TAB.get());
+                screen.getMenu().scrollTo(scroll);
+            } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+        });
     }
 
     /** One sits on a stool at a table of the town, seen from the side; and all the furniture in the hand's row. */

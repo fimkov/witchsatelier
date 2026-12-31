@@ -76,6 +76,11 @@ public final class KalhnTown {
         for (H h : houses) relief(h);
         // a neighbour's roof may have cut through a window: a pane that holds on to nothing gives way to the wall
         for (int x = 1; x < N - 1; x++) for (int z = 1; z < N - 1; z++) for (int y = 1; y < 140; y++) if (get(x, y, z) != null && get(x, y, z).getBlock() instanceof IronBarsBlock && !(holds(x - 1, y, z) && holds(x + 1, y, z)) && !(holds(x, y, z - 1) && holds(x, y, z + 1))) set(x, y, z, Blocks.STONE_BRICKS);
+        // and one that looks at a wall right before it is walled up
+        List<H> all = new ArrayList<>(houses);
+        all.add(shop);
+        for (H h : all) blind(h, true);
+        this.shop = shop;
         for (H h : houses) if (h.side >= 0 && !(ateliers.size() < 5 && atelier(h))) {
             KalhnRooms q = new KalhnRooms(this, h);
             q.lodge();
@@ -88,6 +93,7 @@ public final class KalhnTown {
         gate();
         lamps();
         square();
+        for (H h : all) blind(h, true);
         // the crown of a tree by the wall may have grown in where a stair goes up
         for (H h : houses) for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) for (int y = h.floor + 1; y < h.top; y++) if (get(x, y, z).getBlock() instanceof LeavesBlock) set(x, y, z, AIR);
     }
@@ -453,6 +459,51 @@ public final class KalhnTown {
                 if (!glass && open(x, f + 2, z)) set(x, f + 2, z, p < 0.2 ? barrel : p < 0.4 ? kind == 1 ? Blocks.BOOKSHELF.defaultBlockState() : low : p < 0.5 ? Blocks.POTTED_FERN.defaultBlockState() : AIR);
             }
         }
+    }
+
+    private H shop;
+
+    /** How many windows of the town have nothing but a wall before them. */
+    public int blind() {
+        int n = blind(shop, false);
+        for (H h : houses) n += blind(h, false);
+        return n;
+    }
+
+    private boolean wall(int x, int y, int z) {
+        BlockState s = get(x, y, z);
+        return s != null && !(s.getBlock() instanceof LeavesBlock) && s.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO);
+    }
+
+    /** The windows of a house, each a column of panes, with a wall within two blocks before all of it; {@code close} makes them wall. */
+    private int blind(H h, boolean close) {
+        int n = 0;
+        for (Direction out : WAYS) {
+            boolean onX = out.getStepX() != 0;
+            int fix = onX ? out.getStepX() > 0 ? h.x1 : h.x0 : out.getStepZ() > 0 ? h.z1 : h.z0;
+            for (int t = onX ? h.z0 : h.x0; t <= (onX ? h.z1 : h.x1); t++) for (int y = h.base; y < HIGH - 1; y++) {
+                int x = onX ? fix : t, z = onX ? t : fix, foot = y;
+                boolean open = false;
+                for (; y < HIGH - 1 && get(x, y, z) != null && get(x, y, z).getBlock() instanceof IronBarsBlock; y++)
+                    open |= !wall(x + out.getStepX(), y, z + out.getStepZ()) && !wall(x + 2 * out.getStepX(), y, z + 2 * out.getStepZ());
+                if (y == foot || open) continue;
+                n++;
+                if (!close) continue;
+                Direction r = out.getClockWise();
+                for (int q = foot; q < y; q++) {
+                    set(x, q, z, plaster(h, x, q, z));
+                    // its shutters go too
+                    for (int s = -1; s <= 1; s += 2) {
+                        int sx = x + out.getStepX() + s * r.getStepX(), sz = z + out.getStepZ() + s * r.getStepZ();
+                        BlockState b = get(sx, q, sz);
+                        if (b != null && b.getBlock() instanceof TrapDoorBlock) set(sx, q, sz, AIR);
+                    }
+                }
+                BlockState sill = get(x + out.getStepX(), foot - 1, z + out.getStepZ());
+                if (sill != null && (sill.getBlock() instanceof TrapDoorBlock || sill.getBlock() instanceof LeavesBlock)) set(x + out.getStepX(), foot - 1, z + out.getStepZ(), AIR);
+            }
+        }
+        return n;
     }
 
     private boolean holds(int x, int y, int z) {

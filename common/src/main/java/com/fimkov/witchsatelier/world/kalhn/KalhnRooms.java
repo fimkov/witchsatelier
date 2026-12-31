@@ -251,9 +251,8 @@ final class KalhnRooms {
         BlockState barrel = barrel(to), books = Blocks.BOOKSHELF.defaultBlockState();
         if (loft != null && loft != Room.SHOP) return switch (loft) {
             case PLAY -> switch (n % 6) {
-                case 0, 3 -> new Piece(facing(ModBlocks.TOY_BOX.get(), to), null, null);
+                case 0, 2, 3 -> new Piece(facing(ModBlocks.TOY_BOX.get(), to), null, null);
                 case 1 -> new Piece(facing(Blocks.LOOM, to), null, null);
-                case 2 -> new Piece(wool(), chance(0.5) ? wool() : null, null);
                 case 4 -> new Piece(books, plant(), null);
                 default -> new Piece(facing(Blocks.CHEST, to), null, null);
             };
@@ -353,7 +352,7 @@ final class KalhnRooms {
 
     /** What is on a table. */
     private BlockState served(int n) {
-        if (loft == Room.PLAY) return n % 2 == 0 ? wool() : candles(2);
+        if (loft == Room.PLAY) return n % 2 == 0 ? plant() : candles(2);
         if (loft == Room.GARDEN) return n % 2 == 0 ? plant() : Blocks.FLOWER_POT.defaultBlockState();
         if (loft == Room.STARS) return n % 2 == 0 ? Blocks.LARGE_AMETHYST_BUD.defaultBlockState() : candles(3);
         if (kind == Kind.TRADER) return switch (shop) {
