@@ -202,7 +202,7 @@ public final class KalhnFolk {
 
     /** With the back to the tree the bench goes round. */
     private static float fromTree(BlockPos p) {
-        int[] t = p.getX() > 0 ? KalhnTown.TREES[0] : KalhnTown.TREES[1];
+        int[] t = p.getX() > 0 ? KalhnCourts.TREES[0] : KalhnCourts.TREES[1];
         return yaw(Direction.getNearest(p.getX() - t[0], 0, p.getZ() - t[1]));
     }
 

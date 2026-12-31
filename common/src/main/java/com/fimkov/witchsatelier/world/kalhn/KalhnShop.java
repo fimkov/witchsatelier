@@ -78,7 +78,7 @@ public final class KalhnShop {
                 } else if (y <= EAVES || ex && y < roofAt(z)) {
                     int wx = KalhnTown.C + X0 + x, wz = KalhnTown.C + Z0 + z;
                     boolean corner = ex && ez || (y & 1) == 0 && (ex && (z == 1 || z == DEEP - 2) || ez && (x == 1 || x == WIDE - 2));
-                    set(x, y, z, corner || y == ONE + 1 ? KalhnTown.masonry(wx, y, wz) : town.plaster(house, wx, y, wz));
+                    set(x, y, z, corner || y == ONE + 1 ? KalhnTown.masonry(wx, y, wz) : KalhnHouse.plaster(house, wx, y, wz));
                 }
             }
         }
