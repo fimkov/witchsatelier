@@ -178,7 +178,7 @@ final class KalhnFront extends KalhnPart {
             if (put > 2 || t <= f.from || t >= f.to || f.street(t) < 4 || f.ground(t, 1) != h.floor || !f.free(t, h.floor + 1, 1) || !f.free(t, h.floor + 2, 1) && !f.pane(t, h.floor + 2)) continue;
             double p = f.hash(t, 0, 302);
             boolean next = t + s > f.from && t + s < f.to && f.street(t + s) > 3 && f.ground(t + s, 1) == h.floor && f.free(t + s, h.floor + 1, 1);
-            if (p < 0.2 && next) { for (int k = 0; k < 2; k++) f.put(t + k * s, h.floor + 1, 1, stair(Blocks.SPRUCE_STAIRS, f.in, Half.BOTTOM)); put += 2; }
+            if (p < 0.2 && next && f.street(t) > 5) { for (int k = 0; k < 2; k++) f.put(t + k * s, h.floor + 1, 1, stair(Blocks.SPRUCE_STAIRS, f.in, Half.BOTTOM)); put += 2; }
             else if (p < 0.38) { f.put(t, h.floor + 1, 1, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP)); if (!f.pane(t, h.floor + 2)) f.put(t, h.floor + 2, 1, pot(h, t)); put++; }
             else if (p < 0.5) { f.put(t, h.floor + 1, 1, Blocks.DECORATED_POT); put++; }
             else if (p < 0.62) { f.put(t, h.floor + 1, 1, KalhnRooms.leaves(Blocks.FLOWERING_AZALEA_LEAVES)); put++; }
@@ -432,12 +432,12 @@ final class KalhnFront extends KalhnPart {
     // ------------------------------------------------------------------------------------------------ the traders
 
     /** When it is known who lives where: over the window of a trader a striped cloth, beside the door their colour, and on a beam the thing they deal in. */
-    static void signs(KalhnTown town) {
+    static void signs(KalhnTown town, KalhnFolk folk) {
         KalhnFront k = new KalhnFront(town, new KalhnHouse(town));
-        for (KalhnRooms r : town.rooms) if (r.kind == KalhnRooms.Kind.TRADER && r.shop > 0) k.sign(k.new Face(r.h, r.h.side), r.shop);
+        for (KalhnRooms r : town.rooms) if (r.kind == KalhnRooms.Kind.TRADER && r.shop > 0) k.sign(k.new Face(r.h, r.h.side), r.shop, folk);
     }
 
-    private void sign(Face f, int trade) {
+    private void sign(Face f, int trade, KalhnFolk folk) {
         H h = f.h;
         int y = h.floor + 4;
         Block[] cloth = switch (trade) {
@@ -486,7 +486,7 @@ final class KalhnFront extends KalhnPart {
         }
         if (sign) for (int far : new int[]{2, -2, 3, -3, 4, -4}) {
             int t = d + far;
-            if (t <= f.from || t >= f.to || f.ground(t, 1) != h.floor || !f.roomy(t) || !f.free(t, h.floor + 1, 1) || !f.free(t, h.floor + 2, 1) || f.pane(t, h.floor + 2)) continue;
+            if (t <= f.from || t >= f.to || f.ground(t, 1) != h.floor || !f.roomy(t) || !f.free(t, h.floor + 1, 1) || !f.free(t, h.floor + 2, 1) || f.pane(t, h.floor + 2) || folk.goes(f.x(t, 1), h.floor + 1, f.z(t, 1))) continue;
             f.put(t, h.floor + 1, 1, KalhnRooms.ledge(f.out));
             f.put(t, h.floor + 2, 1, trade == TownTrades.BAKER ? Blocks.CAKE.defaultBlockState() : trade == TownTrades.INKS ? ModBlocks.INK_VIAL.get().defaultBlockState() : KalhnRooms.inkwell());
             break;

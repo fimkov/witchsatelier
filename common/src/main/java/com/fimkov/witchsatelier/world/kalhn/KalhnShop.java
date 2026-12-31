@@ -412,9 +412,45 @@ public final class KalhnShop {
 
     // ------------------------------------------------------------------------------------------------ what stands in it
 
-    /** Drawers one over the other, their knobs toward the room. */
-    private void drawers(int x, int z, int f, int high, Direction to) {
-        for (int y = 1; y <= high; y++) set(x, f + y, z, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, to));
+    /**
+     * What stands along a wall, as it is seen from the room: a line for every height, the lowest last, a letter for every place from
+     * {@code from} on. Things lie in twos and threes with bare wood between them, and there is bare wall between the cases.
+     */
+    private void along(Direction into, int wall, int from, int f, String... lines) {
+        for (int n = 0; n < lines.length; n++) for (int i = 0; i < lines[n].length(); i++) {
+            char c = lines[n].charAt(i);
+            int y = f + lines.length - n, x = into.getAxis() == Direction.Axis.X ? wall : from + i, z = into.getAxis() == Direction.Axis.X ? from + i : wall;
+            if (c == ' ' || y >= roofAt(z) - 1) continue;
+            set(x, y, z, piece(c, into));
+        }
+    }
+
+    private BlockState piece(char c, Direction into) {
+        Direction back = into.getOpposite();
+        return switch (c) {
+            case 'B' -> Blocks.BOOKSHELF.defaultBlockState();
+            case 'C' -> KalhnRooms.books(into, () -> rnd.nextInt(3) > 0);
+            case 'D' -> KalhnRooms.barrel(into);
+            case 'U' -> KalhnRooms.barrel(Direction.UP);
+            case 'K' -> KalhnRooms.facing(Blocks.CHEST, into);
+            case 'P' -> Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState();
+            // a table one sees under, a seat, a board
+            case 'T' -> KalhnRooms.under(Blocks.SPRUCE_STAIRS, back);
+            case 'S' -> KalhnRooms.chair(back);
+            case '=' -> KalhnRooms.board();
+            case '_' -> slab(false);
+            case 'M' -> Blocks.CARTOGRAPHY_TABLE.defaultBlockState();
+            case 'L' -> KalhnRooms.facing(Blocks.LECTERN, into);
+            case 'O' -> KalhnRooms.jug(into);
+            case 'b' -> Blocks.BREWING_STAND.defaultBlockState();
+            case 'i' -> KalhnRooms.inkwell();
+            case 'c' -> KalhnRooms.candles(3);
+            case 'f' -> Blocks.POTTED_FERN.defaultBlockState();
+            case 'o' -> Blocks.POTTED_BLUE_ORCHID.defaultBlockState();
+            case 'a' -> Blocks.AMETHYST_CLUSTER.defaultBlockState();
+            case 'v' -> vial();
+            default -> throw new IllegalArgumentException("no piece " + c);
+        };
     }
 
     private BlockState vial() {
@@ -422,25 +458,6 @@ public final class KalhnShop {
         BlockState s = ModBlocks.INK_VIAL.get().defaultBlockState().setValue(InkVialBlock.FILL, 1 + rnd.nextInt(3));
         return s.setValue(InkVialBlock.INK, (com.fimkov.witchsatelier.glyph.ink.InkType) inks[rnd.nextInt(inks.length)]);
     }
-
-    private BlockState jar() {
-        return switch (rnd.nextInt(8)) {
-            case 0 -> Blocks.BREWING_STAND.defaultBlockState();
-            case 1 -> Blocks.POTTED_FERN.defaultBlockState();
-            case 2 -> ModBlocks.INKWELL.get().defaultBlockState();
-            case 3 -> Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 3);
-            case 4 -> Blocks.FLOWER_POT.defaultBlockState();
-            default -> vial();
-        };
-    }
-
-    /** A shelf on the wall behind: a board with jars on it. */
-    private void shelf(int x, int y, int z) {
-        set(x, y, z, Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
-        set(x, y + 1, z, jar());
-    }
-
-    private void books(int x, int z, int f, int high) { for (int y = 1; y <= high; y++) set(x, f + y, z, Blocks.BOOKSHELF); }
 
     private void lamp(int x, int y, int z, int chain) {
         for (int k = 0; k < chain; k++) set(x, y - k, z, Blocks.CHAIN);
@@ -456,18 +473,34 @@ public final class KalhnShop {
             set(WIDE - 2, f + 2, z0, Blocks.AIR);
             set(WIDE - 2, f + 3, z0, Blocks.CHISELED_STONE_BRICKS);
         }
-        for (int z = 8; z <= 12; z++) { drawers(WIDE - 2, z, f, 2, Direction.WEST); set(WIDE - 2, f + 3, z, jar()); if (z != 10) shelf(WIDE - 2, f + 4, z); }
-        // the long walls: books and drawers on one, wares and spices on the other
-        for (int x = 1; x < WIDE - 2; x++) {
-            boolean window = Math.abs(x - 4) == 0 || Math.abs(x - 11) == 0 || Math.abs(x - 18) == 0;
-            if (x >= 6 && x <= 9) books(x, 1, f, 4);
-            else { drawers(x, 1, f, 1, Direction.SOUTH); set(x, f + 2, 1, jar()); if (!window) shelf(x, f + 4, 1); }
-            if (x >= 13 && x <= 16) { drawers(x, DEEP - 2, f, 3, Direction.NORTH); set(x, f + 4, DEEP - 2, jar()); }
-            else { drawers(x, DEEP - 2, f, 1, Direction.NORTH); set(x, f + 2, DEEP - 2, jar()); if (!window) shelf(x, f + 4, DEEP - 2); }
-        }
+        along(Direction.WEST, WIDE - 2, 8, f,
+                " v f ",
+                "B===B",
+                "C   B",
+                "B i C",
+                "DTTTB");
+        // the long walls, with seats under the windows: the books on one, on the other the bench of inks and the case of herbs
+        along(Direction.SOUTH, 1, 1, f,
+                "       f    v        ",
+                "BB   BCBB   ===      ",
+                "BC   BBCB          __",
+                "CB   CBBB   v b    BC",
+                "BBOS BBDBL STTTT SODB");
+        along(Direction.NORTH, DEEP - 2, 1, f,
+                "      vv      f      ",
+                "__    ===   ====   ==",
+                "BC          BDDB     ",
+                "CB   b  i   CDDB   v ",
+                "DBOS TTTT USBDDC SOTT");
         // Nolnoa's counter to the right of the door, and a rocking chair before the tree
-        for (int x = 3; x <= 7; x++) { set(x, f + 1, 17, x % 2 == 1 ? Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.NORTH) : Blocks.SPRUCE_PLANKS.defaultBlockState()); if (x != 5) set(x, f + 2, 17, x == 4 ? ModBlocks.INKWELL.get().defaultBlockState() : vial()); }
-        for (int z = 2; z <= 6; z++) if (z != 4) books(1, z, f, 4); else { drawers(1, z, f, 1, Direction.EAST); set(1, f + 2, z, Blocks.POTTED_BLUE_ORCHID); }
+        along(Direction.NORTH, 17, 3, f,
+                "v  i ",
+                "PDDDP");
+        along(Direction.EAST, 1, 2, f,
+                "BC  B",
+                "CB  C",
+                "BBo B",
+                "BBT B");
         chair(6, 6);
         // lamps on long chains in the open hall, short ones under the floor above
         lamp(4, roofAt(4) - 2, 4, 8);
@@ -497,14 +530,27 @@ public final class KalhnShop {
         set(19, f + 1, 1, ModBlocks.PEN_BENCH.get());
         set(17, f + 1, 1, Blocks.CRAFTING_TABLE);
         set(21, f + 1, 2, Blocks.GRINDSTONE.defaultBlockState().setValue(GrindstoneBlock.FACE, AttachFace.FLOOR));
-        for (int x = 9; x <= 16; x++) if (x != 11) books(x, 1, f, 3); else { drawers(x, 1, f, 1, Direction.SOUTH); set(x, f + 2, 1, jar()); }
-        for (int x = 9; x <= 16; x++) { drawers(x, s, f, 1, Direction.NORTH); set(x, f + 2, s, jar()); if (x != 11) shelf(x, f + 4, s); }
+        along(Direction.SOUTH, 1, 9, f,
+                "CB  BBC",
+                "BB  CBB",
+                "BDS BBDO");
+        along(Direction.NORTH, s, 9, f,
+                "    v   ",
+                "__  === ",
+                "BC     f",
+                "CB  b  D",
+                "BDS TTTD");
         set(18, f + 1, s, Blocks.SMOKER.defaultBlockState().setValue(AbstractFurnaceBlock.FACING, Direction.NORTH));
         set(19, f + 1, s, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3));
         set(20, f + 1, s, ModBlocks.WASHING_BARREL.get());
         // silverwood waiting to be carved
         for (int z = 16; z <= 18; z++) for (int y = 1; y <= (z == 16 ? 1 : 2); y++) set(e, f + y, z, ModBlocks.SILVERWOOD_LOG.get().defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X));
-        for (int z = 7; z <= 13; z++) { set(e, f + 1, z, z == 10 ? Blocks.CARTOGRAPHY_TABLE.defaultBlockState() : Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.WEST)); set(e, f + 2, z, jar()); shelf(e, f + 4, z); }
+        along(Direction.WEST, e, 7, f,
+                "  v f  ",
+                "_ === _",
+                "B     C",
+                "C v   B",
+                "BOTMT B");
         lamp(20, THREE - 1, 4, 1);
         lamp(20, THREE - 1, 16, 1);
         lamp(12, THREE - 1, 2, 1);
@@ -514,12 +560,16 @@ public final class KalhnShop {
     /** The third floor, under the roof: the store of dyes and inks. */
     private void store() {
         int f = THREE, e = WIDE - 2;
-        for (int z : new int[]{2, DEEP - 3}) for (int x = 10; x <= 21; x++) set(x, f + 1, z, x % 3 == 0 ? Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, z == 2 ? Direction.SOUTH : Direction.NORTH) : Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, z == 2 ? Direction.SOUTH : Direction.NORTH));
-        for (int z = 4; z <= 16; z++) {
-            if (z >= 9 && z <= 11) { set(e, f + 1, z, z == 10 ? Blocks.LECTERN.defaultBlockState().setValue(LecternBlock.FACING, Direction.WEST) : Blocks.SPRUCE_PLANKS.defaultBlockState()); if (z != 10) set(e, f + 2, z, Blocks.AMETHYST_CLUSTER); continue; }
-            set(e, f + 1, z, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.WEST));
-            for (int y = 2; y <= 4; y += 2) if (roofAt(z) - 2 > f + y) { if (y > 2) set(e, f + y - 1, z, slab(true)); set(e, f + y, z, vial()); }
-        }
+        along(Direction.SOUTH, 2, 10, f,
+                " D         v",
+                "DD KU ODDK U");
+        along(Direction.NORTH, DEEP - 3, 10, f,
+                "  v    D   ",
+                "KDD OU DDK O");
+        along(Direction.WEST, e, 4, f,
+                "   _     _   ",
+                " v B a a C   ",
+                "TT DOPLPOB TT");
         // two open presses of jars standing out into the room
         for (int z : new int[]{4, 16}) for (int x = 18; x <= 19; x++) for (int y = 1; y <= 1; y++) { set(x, f + y, z, slab(true)); set(x, f + y + 1, z, vial()); }
         lamp(20, roofAt(8) - 2, 8, 3);

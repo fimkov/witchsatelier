@@ -325,7 +325,10 @@ final class KalhnCourts extends KalhnPart {
     private static boolean whole(BlockState s) { return s != null && s.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO); }
 
     /** The best place for something so wide, deep and high, or null; with {@code wall} only before one without windows, and else rather by a wall too. */
-    private Nook nook(List<int[]> cells, int wide, int deep, int high, boolean wall) {
+    private Nook nook(List<int[]> cells, int wide, int deep, int high, boolean wall) { return nook(cells, wide, deep, high, wall, 0); }
+
+    /** The same, for a seat too: whoever sits there looks {@code view} places out into the open and not at a wall. */
+    private Nook nook(List<int[]> cells, int wide, int deep, int high, boolean wall, int view) {
         Nook best = null;
         double most = -1;
         for (int[] c : cells) for (Direction d : WAYS) {
@@ -345,10 +348,22 @@ final class KalhnCourts extends KalhnPart {
                 ok &= behind || !wall;
                 if (behind) v += 2;
             }
+            if (ok && view > 0) ok = looks(q, 0, wide, deep, view);
             if (ok && v > most) { most = v; best = q; }
         }
         if (best != null) for (int a = 0; a < wide; a++) for (int b = 0; b < deep; b++) free[at(best.x(a, b), best.z(a, b))] = 0;
+        // nothing else is built right before a seat
+        if (best != null && view > 0) for (int a = 0; a < wide; a++) for (int b = deep; b < deep + 3; b++) free[at(best.x(a, b), best.z(a, b))] = 0;
         return best;
+    }
+
+    /** Whether nothing is in the sight of who sits in one of these places, from the row {@code from} on. */
+    private boolean looks(Nook q, int a0, int a1, int from, int view) {
+        for (int a = a0; a < a1; a++) for (int b = from; b < from + view; b++) {
+            BlockState low = get(q.x(a, b), q.g + 1, q.z(a, b));
+            if (!open(q.x(a, b), q.g + 2, q.z(a, b)) || !open(q.x(a, b), q.g + 3, q.z(a, b)) || whole(low)) return false;
+        }
+        return true;
     }
 
     /** Puts up to {@code most} things into a garden, the ones that were not seen for the longest first. */
@@ -445,7 +460,7 @@ final class KalhnCourts extends KalhnPart {
 
     /** A bench under a roof of blossom on four posts. */
     private boolean arbour(List<int[]> cells) {
-        Nook q = nook(cells, 4, 3, 5, false);
+        Nook q = nook(cells, 4, 3, 5, false, 5);
         if (q == null) return false;
         q.ground(0, 3, 0, 2, this::flags);
         for (int a = 0; a < 4; a += 3) for (int b = 0; b < 3; b += 2) q.post(a, b, 3);
@@ -486,7 +501,7 @@ final class KalhnCourts extends KalhnPart {
 
     /** A tree with a bench round two sides of it. */
     private boolean seat(List<int[]> cells) {
-        Nook q = nook(cells, 3, 3, 6, false);
+        Nook q = nook(cells, 3, 3, 6, false, 5);
         if (q == null) return false;
         q.put(1, 0, 1, Blocks.GRASS_BLOCK);
         tree(q.x(1, 1), q.g + 1, q.z(1, 1));
@@ -931,7 +946,8 @@ final class KalhnCourts extends KalhnPart {
                 Nook q = new Nook(x, z, top(x, z), d);
                 if (!stands(q)) continue;
                 from(x, z, 189);
-                store(q, done.size() % 6);
+                int kind = done.size() % 6;
+                store(q, kind == 1 && !looks(q, 1, 2, 1, 7) ? 4 : kind);
                 done.add(new int[]{x, z});
                 break;
             }

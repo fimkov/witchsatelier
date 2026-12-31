@@ -104,6 +104,12 @@ public final class KalhnFolk {
 
     private static List<Stop> moved(List<Stop> of, int cx, int cz) { return of.stream().map(s -> new Stop(s.from(), s.what(), s.at().offset(cx, 0, cz), s.yaw())).toList(); }
 
+    /** Whether somebody is to go to this place in the grid of the plan. */
+    boolean goes(int x, int y, int z) {
+        BlockPos p = at(x, y, z);
+        return all.stream().anyMatch(q -> q.day.stream().anyMatch(s -> s.at().equals(p)) || q.haunts.stream().anyMatch(s -> s.at().equals(p)));
+    }
+
     /** Whoever cannot walk from their bed to one of their places, or not back again; for the checks. */
     public List<String> astray() {
         List<String> out = new ArrayList<>();

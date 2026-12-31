@@ -205,6 +205,16 @@ final class KalhnShots {
         shop(out, "kalhn_s5_well", 1.8, 18.6, 17.8, 13, 13.5, 8);
         shop(out, "kalhn_s6_dyes", 17, 21.6, 10.5, 21.5, 21, 14);
         shop(out, "kalhn_s7_stairs", 2, 12.4, 3.4, 13, 13.2, 12);
+        shop(out, "kalhn_s8_herbs", 14.5, 8.65, 12.6, 14, 9, 19);
+        shop(out, "kalhn_s8_inks", 6.5, 8.65, 12.8, 7, 9, 19);
+        shop(out, "kalhn_s8_books", 8, 8.65, 7, 7, 9, 1);
+        shop(out, "kalhn_s8_table", 15, 8.65, 7, 15, 9, 1);
+        shop(out, "kalhn_s8_far", 15, 8.65, 10.5, 21, 9, 10.5);
+        shop(out, "kalhn_s9_worksouth", 13.5, 15.65, 13.5, 13.5, 16, 19);
+        shop(out, "kalhn_s9_worknorth", 13.5, 15.65, 6.5, 13.5, 16, 1);
+        shop(out, "kalhn_s9_workeast", 17.5, 15.65, 10.5, 21, 16, 10.5);
+        shop(out, "kalhn_s9_loftnorth", 15.5, 21.65, 7.5, 15.5, 21, 2);
+        shop(out, "kalhn_s9_lofteast", 17, 21.65, 10.5, 21, 21, 10.5);
         return out;
     }
 

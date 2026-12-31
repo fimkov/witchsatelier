@@ -6,6 +6,7 @@ import com.fimkov.witchsatelier.block.InkVialBlock;
 import com.fimkov.witchsatelier.glyph.ink.InkType;
 import com.fimkov.witchsatelier.registry.ModBlocks;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
@@ -75,7 +76,8 @@ final class KalhnRooms {
         deep = x ? w : d;
         door = x ? along.getStepZ() > 0 ? h.doorZ - h.z0 - 1 : h.z1 - 1 - h.doorZ : along.getStepX() > 0 ? h.doorX - h.x0 - 1 : h.x1 - 1 - h.doorX;
         stair = door < wide / 2 == manor ? 0 : wide - 1;
-        first = deep > STOREY + 1 ? 1 : 0;
+        // two places before the lowest step if the room is as deep as that
+        first = Mth.clamp(deep - STOREY - 1, 0, 2);
         flights = (h.top - h.floor) / STOREY - 1;
     }
 
@@ -92,6 +94,9 @@ final class KalhnRooms {
 
     /** The uppermost storey, right under the roof. */
     boolean top() { return storey == flights; }
+
+    /** Whether there is no room to walk up to the stair along its wall: then its lowest step is turned to the room. */
+    boolean turned() { return first < 2; }
 
     void put(int i, int y, int j, BlockState s) { town.set(x(i, j), h.floor + 1 + storey * STOREY + y, z(i, j), s); }
 
@@ -340,7 +345,7 @@ final class KalhnRooms {
             Direction to = way(g - s, 0);
             storey = k;
             for (int n = 0; n < STOREY; n++) {
-                put(s, n, first + n, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, in));
+                put(s, n, first + n, chair(n == 0 && turned() ? to.getOpposite() : in));
                 if (n > 0 && n < HEAD) put(s, HEAD, first + n, AIR);
                 // closed from below, just over the hats of those who come up under it
                 if (n > 0) put(s, n - 1, first + n, under(Blocks.SPRUCE_STAIRS, in.getOpposite()));
@@ -348,6 +353,12 @@ final class KalhnRooms {
                 // below the lowest, a cupboard as high as the stair leaves room for
                 for (int y = 0; y < n - 1; y++) put(s, y, first + n, n == HEAD && y == 1 ? candles(2) : n == HEAD && y == 2 ? AIR : n == 2 ? Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState() : barrel(to));
             }
+            // nothing in the way of whoever goes up
+            for (int j = 0; j <= first + (k > 0 ? 0 : 1); j++) {
+                keep(g, j);
+                if (j < first && !turned()) keep(s, j);
+            }
+            if (turned()) keep(2 * g - s, first);
             storey = k + 1;
             for (int n = 1; n < HEAD; n++) put(g, 0, first + n, Blocks.SPRUCE_FENCE);
             for (int n = 0; n <= STOREY; n++) keep(s, first + n);
@@ -566,6 +577,8 @@ final class KalhnRooms {
             }
         }
         chest();
+        // on a rug right inside the door the tall ones knock their heads against the pane over it: it begins a step farther in
+        if (get(door, 0, 0).getBlock() instanceof CarpetBlock) for (int i = 0; i < wide; i++) if (get(i, 0, 0).getBlock() instanceof CarpetBlock) put(i, 0, 0, AIR);
         // the halls of the teachers were furnished before the last windows were cut: only now it is known where their walls are whole
         if (kind == Kind.TEACHER) return;
         for (KalhnRooms q : town.rooms) if (q.kind == Kind.TEACHER && !q.dressed) q.dress();

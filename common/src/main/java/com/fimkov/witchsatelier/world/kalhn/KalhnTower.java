@@ -338,7 +338,7 @@ final class KalhnTower extends KalhnPart {
                 s.row(3, 1, 0, s.seat(), s.seat());
                 s.row(3, 3, 0, KalhnRooms.board(), KalhnRooms.board());
                 s.row(3, 4, 0, hat(), hat());
-                silver(C + 5, f, C + 5);
+                post(C + 5, f, C + 5);
                 post(C - 6, f, C - 6);
                 post(C + 5, f, C - 6);
                 // the first thing one sees: cloth on the post, books under it
@@ -677,14 +677,6 @@ final class KalhnTower extends KalhnPart {
             if (end && n != 5) { q.mid(a, 1, n, of(Blocks.CHISELED_STONE_BRICKS)); q.mid(a, 2, n, of(n == 4 ? Blocks.LANTERN : Blocks.POTTED_FERN)); }
             else q.mid(a, 1, n, KalhnRooms.facing(Blocks.STONE_BRICK_STAIRS, in));
         }
-    }
-
-    /** A silverwood that grows in the hall, moss at its foot. */
-    private void silver(int x, int f, int z) {
-        for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) if (inTower(x + i, f, z + j) && Math.abs(i) + Math.abs(j) < 2) set(x + i, f, z + j, Blocks.MOSS_BLOCK);
-        for (int y = 1; y < 6; y++) set(x, f + y, z, ModBlocks.SILVERWOOD_LOG.get());
-        for (int i = -2; i < 3; i++) for (int j = -2; j < 3; j++) for (int y = 4; y < 8; y++)
-            if (inTower(x + i, f, z + j) && open(x + i, f + y, z + j) && Math.hypot(Math.hypot(i, j), (y - 5.5) * 1.2) < 2.3 + hash(x + i + y, z + j, 88) * 0.4) set(x + i, f + y, z + j, KalhnRooms.leaves(ModBlocks.SILVERWOOD_LEAVES.get()));
     }
 
     /** A lamp on a post. */
