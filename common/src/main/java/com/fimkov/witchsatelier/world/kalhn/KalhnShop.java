@@ -152,6 +152,9 @@ public final class KalhnShop {
                     if (beam) set(x, y, z, gable ? along : across);
                     else if (stud) set(x, y, z, post);
                 }
+                // below as well, between the windows and the door, but only in the plaster
+                if (t > 0 && t < len - 1) for (int y = ONE + 2; y < TWO; y++)
+                    if ((stud || y == TWO - 1) && get(x, y, z).is(KalhnHouse.plaster(house, 0, 0, 0).getBlock())) set(x, y, z, y == TWO - 1 ? gable ? along : across : post);
                 // the ends of the beams that carry the upper floor and the loft
                 if (gable && t % 2 == 0 && t > 0 && t < len - 1 && open(ox, THREE, oz)) set(ox, THREE, oz, across);
                 for (int f : new int[]{ONE, TWO}) if (get(x, f + 2, z).getBlock() instanceof IronBarsBlock && open(ox, f + 1, oz)) {
