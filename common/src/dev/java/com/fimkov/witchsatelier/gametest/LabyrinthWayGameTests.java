@@ -287,6 +287,8 @@ public final class LabyrinthWayGameTests {
         Vec3 way = Vec3.ZERO, at;
         private Vec3 was;
         private StrangerRun.Phase phase;
+        /** Where no barriers are left. */
+        private final java.util.Set<net.minecraft.world.level.ChunkPos> opened = new java.util.HashSet<>();
 
         Chase(GameTestHelper h, ServerPlayer p, StrangerEntity s, double pace) {
             this.h = h;
@@ -300,7 +302,10 @@ public final class LabyrinthWayGameTests {
         }
 
         void tick(boolean on) {
-            if (now(h, p) == p && !inside(p) && h.getTick() % 5 == 0) around(h, p);
+            if (now(h, p) == p && !inside(p) && h.getTick() % 5 == 0) {
+                around(h, p);
+                open();
+            }
             if (inside(now(h, p)) || !(ready |= s.run().leadsTo().debugNever || ready(s))) return;
             thickest = Math.max(thickest, Mists.thick(p));
             if (s.isAlive()) {
@@ -323,6 +328,25 @@ public final class LabyrinthWayGameTests {
                 // in the thick of it she only runs on
                 if (Mists.thick(p) > 0.6f && way.lengthSqr() > 0) by = way;
                 step(by.normalize().scale(pace));
+            }
+        }
+
+        /**
+         * Takes away the barriers other tests left standing round theirs, wherever the chase may lead: they would pen him in, and she, who
+         * is set on top of whatever is in her way, would walk forty blocks over his head and come down upon him as she steps off.
+         */
+        private void open() {
+            ServerLevel level = h.getLevel();
+            net.minecraft.world.level.ChunkPos mid = p.chunkPosition();
+            for (int x = mid.x - 8; x <= mid.x + 8; x++) for (int z = mid.z - 8; z <= mid.z + 8; z++) {
+                var chunk = level.getChunkSource().getChunkNow(x, z);
+                if (chunk == null || !opened.add(chunk.getPos())) continue;
+                for (int i = 0; i < chunk.getSectionsCount(); i++) {
+                    if (!chunk.getSection(i).maybeHas(b -> b.is(Blocks.BARRIER))) continue;
+                    BlockPos from = chunk.getPos().getBlockAt(0, net.minecraft.core.SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(i)), 0);
+                    for (BlockPos at : BlockPos.betweenClosed(from, from.offset(15, 15, 15)))
+                        if (chunk.getBlockState(at).is(Blocks.BARRIER)) level.setBlock(at, Blocks.AIR.defaultBlockState(), 2);
+                }
             }
         }
 
