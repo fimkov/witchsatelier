@@ -228,7 +228,11 @@ final class DragonWings {
             return;
         }
         Vec3 dir = dragon.act() == Act.NONE && dragon.mind.sprung() && dragon.onGround() ? lift(site) : null;
-        if (dir == null) { stage = Stage.NONE; return; }
+        if (dir == null) {
+            stage = Stage.NONE;
+            dragon.mind.staysDown();
+            return;
+        }
         stage = Stage.LIFT;
         since = aloft = bumps = out = seeking = 0;
         turn = 0;
