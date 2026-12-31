@@ -43,6 +43,7 @@ public final class TownSpeech {
             Map.entry("trade", 4),
             Map.entry("thanks", 3),
             Map.entry("poor", 2),
+            Map.entry("sold_out", 3),
             Map.entry("seller", 3),
             Map.entry("teach", 6),
             Map.entry("struck", 3),

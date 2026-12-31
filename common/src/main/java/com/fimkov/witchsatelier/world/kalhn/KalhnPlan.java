@@ -36,7 +36,7 @@ public final class KalhnPlan implements BlockGetter {
         long t = System.nanoTime();
         town = new KalhnTown(7);
         folk = new KalhnFolk(this);
-        WitchsAtelier.LOGGER.debug("Kalhn: planned in {} ms, {}", (System.nanoTime() - t) / 1_000_000, town.count());
+        WitchsAtelier.LOGGER.info("Kalhn: planned in {} ms, {}", (System.nanoTime() - t) / 1_000_000, town.count());
     }
 
     public static synchronized KalhnPlan get() {
@@ -45,9 +45,21 @@ public final class KalhnPlan implements BlockGetter {
         return p;
     }
 
+    private static volatile KalhnPlan ready;
+
+    /** The plan if it has been worked out; otherwise that is begun beside the game, and one asks again later. */
+    static KalhnPlan ifReady() {
+        KalhnPlan p = ready;
+        if (p == null) prepare(); else ready = null;
+        return p;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean AT_IT = new java.util.concurrent.atomic.AtomicBoolean();
+
     /** Works it out ahead of need, so that no chunk has to wait for it. */
     public static void prepare() {
-        Thread t = new Thread(KalhnPlan::get, "Kalhn plan");
+        if (!AT_IT.compareAndSet(false, true)) return;
+        Thread t = new Thread(() -> { try { ready = get(); } finally { AT_IT.set(false); } }, "Kalhn plan");
         t.setDaemon(true);
         t.start();
     }

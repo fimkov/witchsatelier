@@ -11,6 +11,10 @@ Clients and servers both need 2.4.0.
 - They talk to you and to each other, in subtitles. There is a setting to turn these off.
 - Market stalls with paper and pens, inks, hats, bread and cakes, herbs, and contraptions. What lies on the counter is what is left for today. Nolnoa sells at the Starry Sword.
 - Kalhn stands up for its own. If you hit somebody by accident they only start. If you kill, the witches answer with water, wind, stone and crystal, and the town will not deal with you for a while. In time, somebody new comes over on the ferry in place of the one who is gone.
+- A server setting that keeps Kalhn out of worlds that do not have it yet.
+
+### Changed
+- The way into the Stranger's labyrinth now begins in Kalhn. If you have his book, he may stand at the corner of an alley there, look at you and run. The mist already lies between the houses, and whoever goes in after him comes out in his labyrinth. He no longer turns up near your own home or runs in villages. He still sits in villages in the evening and gives his book.
 
 ## 2.3.2
 

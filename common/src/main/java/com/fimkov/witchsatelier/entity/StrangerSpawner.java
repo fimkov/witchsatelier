@@ -33,7 +33,7 @@ public final class StrangerSpawner {
         double chance = ServerConfig.get(ServerConfig.STRANGER_CHANCE);
         if (chance > 0 && level.getGameTime() % EVENING_PERIOD == 0 && dusk(level) && ServerConfig.get(ServerConfig.STRANGER_EVENINGS)
                 && level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING)) evenings(level);
-        if (level.getGameTime() % EVENING_PERIOD == 50 && level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING)) StrangerRun.evening(level);
+        if (level.getGameTime() % EVENING_PERIOD == 50 && level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING)) StrangerRun.inTown(level);
         int period = ServerConfig.get(ServerConfig.STRANGER_CHECK_SECONDS) * 20;
         if (chance <= 0 || level.getGameTime() % period != 0 || !level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING)) return;
         boolean nearVillages = ServerConfig.get(ServerConfig.STRANGER_NEAR_VILLAGES);

@@ -61,6 +61,30 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
         return Motion.of(e).shut ? d.shut() : d.open();
     }
 
+    /** When it was last looked whether somebody is behind walls, and since when they are out of sight. */
+    private static final class Sight { int at = -100; boolean seen = true; }
+    private static final Map<TownWitchEntity, Sight> SIGHT = new WeakHashMap<>();
+
+    /** Most of a town's people are behind its walls: those further off are only drawn if some part of them can be seen. */
+    @Override
+    public boolean shouldRender(TownWitchEntity e, net.minecraft.client.renderer.culling.Frustum f, double x, double y, double z) {
+        if (!super.shouldRender(e, f, x, y, z)) return false;
+        if (e.distanceToSqr(x, y, z) < 16 * 16) return true;
+        Sight s = SIGHT.computeIfAbsent(e, k -> new Sight());
+        if (Math.abs(e.tickCount - s.at) >= 3) {
+            s.at = e.tickCount;
+            Vec3 eye = new Vec3(x, y, z), across = new Vec3(z - e.getZ(), 0, e.getX() - x).normalize().scale(0.7);
+            s.seen = false;
+            for (double h = 0.3; h < 2.6 && !s.seen; h += 0.75) for (int k = -1; k <= 1 && !s.seen; k++) s.seen = open(e.level(), eye, e.position().add(across.scale(k)).add(0, h, 0));
+        }
+        return s.seen;
+    }
+
+    /** Whether no whole block lies between the two; what can be looked through or past does not count. */
+    private static boolean open(net.minecraft.world.level.Level l, Vec3 from, Vec3 to) {
+        return net.minecraft.world.level.BlockGetter.traverseBlocks(from, to, l, (g, p) -> g.getBlockState(p).isSolidRender(g, p) ? Boolean.FALSE : null, g -> Boolean.TRUE);
+    }
+
     @Override
     public void render(TownWitchEntity e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         model = Townsfolk.slim(e.look()) ? slim : wide;

@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.world.kalhn;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.platform.Events;
 import com.fimkov.witchsatelier.platform.event.LevelEvent;
 import com.fimkov.witchsatelier.platform.event.ServerStoppedEvent;
@@ -36,7 +37,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Where Kalhn lies in a world. There is one, in a mild sea, with open water all round it and a real shore to the south that a
+ * Where Kalhn lies in a world. There is one, in a sea without ice, a mild one if there is any, with open water all round it and a real shore to the south that a
  * ferry can go to. The place is looked for beside the game when the overworld is first loaded, only where nothing has been generated yet,
  * so that worlds from before the town get theirs too, and it is remembered.
  */
@@ -54,6 +55,8 @@ public final class KalhnPlace {
     static final int LANDING_X = 2, LANDING_Z = 116;
     /** How near to the spawn it may be, and how far off at most. */
     private static final int NEAR = 900, FAR = 16000;
+    /** Within this much a lesser sea is better than a good one beyond it. */
+    private static final int EASY = 5000;
     /** The shortest and the longest way of the ferry: one is to see the town from the shore. */
     private static final int RUN_LEAST = 64, RUN_MOST = 130;
     private static final String NAME = "witchsatelier_kalhn";
@@ -63,15 +66,33 @@ public final class KalhnPlace {
 
     public static BlockPos landing(int cx, int cz) { return new BlockPos(cx + LANDING_X, KalhnPlan.SEA + 2, cz + LANDING_Z); }
 
-    /** The place in the world that is loaded, or null. */
+    /** Whether people live there already: then it is there, whatever the settings say. */
+    static volatile boolean lived;
+
+    /** The place in the world that is loaded, or null, also if there is to be none. */
     public static Site of(long seed) {
         Site s = here;
-        return s != null && s.seed == seed ? s : null;
+        return s != null && s.seed == seed && (lived || wanted()) ? s : null;
+    }
+
+    /** For the tests. */
+    public static Site debugSite(Site s, boolean people) {
+        Site was = here;
+        here = s;
+        lived = people;
+        return was;
+    }
+
+    private static boolean wanted() { return ServerConfig.get(ServerConfig.KALHN); }
+
+    /** Looks for it if that has not been done, as when it is turned on in a world that went without. */
+    static void seek(ServerLevel l) {
+        if (search == null && !data(l).sought && wanted()) open(l);
     }
 
     public static void register() {
         Events.on(LevelEvent.Load.class, e -> { if (e.getLevel() instanceof ServerLevel l && l.dimension() == Level.OVERWORLD) open(l); });
-        Events.on(ServerStoppedEvent.class, e -> { here = null; search = null; });
+        Events.on(ServerStoppedEvent.class, e -> { here = null; search = null; lived = false; });
         KalhnKeeper.register();
     }
 
@@ -134,8 +155,9 @@ public final class KalhnPlace {
     private static void open(ServerLevel l) {
         Data d = data(l);
         here = d.site;
+        lived = d.peopled;
         search = null;
-        if (d.sought || !l.getServer().getWorldData().worldGenOptions().generateStructures()) return;
+        if (d.sought || !wanted() || !l.getServer().getWorldData().worldGenOptions().generateStructures()) return;
         search = new CompletableFuture<>();
         Search s = new Search(l);
         var to = search;
@@ -179,6 +201,9 @@ public final class KalhnPlace {
         private final BlockPos spawn;
         private final Long2ByteOpenHashMap seas = new Long2ByteOpenHashMap();
         private final Path regions;
+        /** Whether a cold sea will do, and how many steps the sea must reach to every side of the middle. */
+        private boolean cold;
+        private int wide = 3;
 
         Search(ServerLevel l) {
             this(l.getChunkSource().getGenerator(), l.getChunkSource().randomState(), l.getChunkSource().getGeneratorState(), l.registryAccess(), l, l.getSharedSpawnPos(),
@@ -197,13 +222,26 @@ public final class KalhnPlace {
 
         Site run() {
             if (gen.getSeaLevel() != KalhnPlan.SEA + 1 || gen.getBiomeSource().possibleBiomes().stream().noneMatch(b -> b.is(BiomeTags.IS_OCEAN))) return null;
+            // a wide mild sea is best; where there is none, a cold one does, and then one that is hardly wider than the town
+            for (int band = 0; band < 2; band++) for (int less = 0; less < 3; less++) {
+                cold = less > 0;
+                wide = less > 1 ? 2 : 3;
+                seas.clear();
+                Site s = band == 0 ? look(NEAR, EASY) : look(EASY, FAR);
+                if (s != null) return s;
+            }
+            return null;
+        }
+
+        private Site look(int near, int far) {
             int sx = spawn.getX() >> 6, sz = spawn.getZ() >> 6;
             // a sea wide enough for the town covers some place of a wide mesh, so only those are looked at closely
-            for (int r = NEAR / STEP / WIDE; r < FAR / STEP / WIDE; r++) for (int i = -r; i <= r; i++) for (int j = -r; j <= r; j += Math.abs(i) == r || r == 0 ? 1 : 2 * r) {
+            for (int r = near / STEP / WIDE; r < far / STEP / WIDE; r++) for (int i = -r; i <= r; i++) for (int j = -r; j <= r; j += Math.abs(i) == r || r == 0 ? 1 : 2 * r) {
                 int x = (sx + i * WIDE) * STEP + 8, z = (sz + j * WIDE) * STEP + 8;
                 if (!sea(x, z)) continue;
-                for (int a = 0; a < WIDE; a++) for (int b = 0; b < WIDE; b++) {
-                    Site s = at(x + (a - 1) * STEP, z + (b - 1) * STEP);
+                int fine = wide > 2 ? 1 : 2;
+                for (int a = 0; a < WIDE * fine; a++) for (int b = 0; b < WIDE * fine; b++) {
+                    Site s = at(x + (a - fine) * STEP / fine, z + (b - fine) * STEP / fine);
                     if (s != null) return s;
                 }
             }
@@ -212,13 +250,13 @@ public final class KalhnPlace {
 
         private Holder<Biome> biome(int x, int z) { return gen.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(60), QuartPos.fromBlock(z), random.sampler()); }
 
-        /** An ocean without ice. */
+        /** An ocean without ice, and a mild one if that is asked for. */
         private boolean sea(int x, int z) {
             long k = ChunkPos.asLong(x, z);
             byte b = seas.get(k);
             if (b == 0) {
                 Holder<Biome> h = biome(x, z);
-                b = (byte) (h.is(BiomeTags.IS_OCEAN) && !h.unwrapKey().map(q -> q.location().getPath()).orElse("").matches(".*(cold|frozen).*") ? 1 : 2);
+                b = (byte) (h.is(BiomeTags.IS_OCEAN) && !h.unwrapKey().map(q -> q.location().getPath()).orElse("").matches(cold ? ".*frozen.*" : ".*(cold|frozen).*") ? 1 : 2);
                 seas.put(k, b);
             }
             return b == 1;
@@ -229,15 +267,18 @@ public final class KalhnPlace {
 
         private Site at(int cx, int cz) {
             if (!sea(cx, cz)) return null;
-            for (int q = 3; q > 0; q--) for (int a = -q; a <= q; a++) for (int b = -q; b <= q; b += Math.abs(a) == q ? 1 : 2 * q) if (!sea(cx + a * STEP, cz + b * STEP)) return null;
+            for (int q = wide; q > 0; q--) for (int a = -q; a <= q; a++) for (int b = -q; b <= q; b += Math.abs(a) == q ? 1 : 2 * q)
+                // the town is round, so where there is little sea its corners may be land
+                if ((wide > 2 || a * a + b * b < 6) && !sea(cx + a * STEP, cz + b * STEP)) return null;
             // a shore over against the gate, not too far off
             int px = cx + LANDING_X, from = cz + LANDING_Z, z = from + RUN_LEAST;
             while (z < from + RUN_MOST + 24 && biome(px, z).is(BiomeTags.IS_OCEAN)) z += 8;
             if (z >= from + RUN_MOST + 24) return null;
             int land = z - 24;
-            while (land < z + 40 && ground(px, land) <= KalhnPlan.SEA) land += 4;
+            int beyond = Math.max(z + 40, from + RUN_MOST + 14);
+            while (land < beyond && ground(px, land) <= KalhnPlan.SEA) land += 4;
             while (land > z - 28 && ground(px, land - 1) > KalhnPlan.SEA) land--;
-            if (land >= z + 40 || land <= z - 28) return null;
+            if (land >= beyond || land <= z - 28) return null;
             // it stays land, and one can walk up it
             int was = ground(px, land);
             for (int d = 3; d <= 21; d += 3) {
@@ -254,7 +295,7 @@ public final class KalhnPlace {
             int run = pier - from;
             if (run < RUN_LEAST || run > RUN_MOST) return null;
             for (int s = 6; s < run; s += 12) if (ground(px + 3, from + s) > 60 || ground(px + 9, from + s) > 60) return null;
-            for (int a = -112; a <= 112; a += 56) for (int b = -112; b <= 112; b += 56) if (ground(cx + a, cz + b) > 60) return null;
+            for (int a = -112; a <= 112; a += 56) for (int b = -112; b <= 112; b += 56) if ((wide > 2 || a * a + b * b < 130 * 130) && ground(cx + a, cz + b) > 60) return null;
             // no elder guardians in the cellar, no village on the pier
             ChunkPos c = new ChunkPos(cx >> 4, cz >> 4);
             if (near(BuiltinStructureSets.OCEAN_MONUMENTS, c, 10) || near(BuiltinStructureSets.VILLAGES, new ChunkPos(px >> 4, land >> 4), 4) || !fresh(cx, cz, land)) return null;

@@ -72,6 +72,12 @@ final class DuoClient {
             if (use == 26) o.keyUse.setDown(false);
             if (use == 20) KeyMapping.click(o.keyAttack.getKey());
         }
+        // on the ferry: how this client sees both of them stand on it
+        if (t % 40 == 20) for (Entity e : mc.level.entitiesForRendering()) if (e instanceof com.fimkov.witchsatelier.entity.FerryEntity f && e.distanceTo(p) < 40) {
+            StringBuilder on = new StringBuilder();
+            for (var one : mc.level.players()) { Vec3 at = f.local(one.position()); on.append(String.format("%s %.1f %.2f %.1f%s; ", one.getGameProfile().getName(), at.x, at.y, at.z, one.getVehicle() == f ? " sits" : "")); }
+            say("ferry %s %.0f: %s", f.underway() ? "goes" : "lies", f.getZ(), on);
+        }
         if (t % 40 == 0) {
             StringBuilder seen = new StringBuilder();
             for (var one : mc.level.players()) if (one != p) seen.append(String.format("%s at %.0f; ", one.getGameProfile().getName(), one.distanceTo(p)));
@@ -98,7 +104,15 @@ final class DuoClient {
             back = System.currentTimeMillis() + Long.parseLong(what.substring(6));
             if (mc.level != null) mc.level.disconnect();
             mc.disconnect(new TitleScreen());
-        } else if (what.equals("use")) use = 31;
+        } else if (what.startsWith("tap:")) {
+            Entity e = mc.level == null ? null : mc.level.getEntity(Integer.parseInt(what.substring(4)));
+            say("taps %s", e);
+            if (e != null) mc.gameMode.interact(mc.player, e, net.minecraft.world.InteractionHand.MAIN_HAND);
+        } else if (what.startsWith("buy:")) {
+            if (mc.screen instanceof com.fimkov.witchsatelier.client.StallScreen q) q.press(Integer.parseInt(what.substring(4)));
+            else say("FAIL no counter is open but %s", mc.screen);
+        } else if (what.equals("close")) mc.setScreen(null);
+        else if (what.equals("use")) use = 31;
         else if (what.equals("quit")) mc.stop();
         else doing = what;
     }

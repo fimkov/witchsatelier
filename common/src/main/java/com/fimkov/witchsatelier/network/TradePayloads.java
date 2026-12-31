@@ -45,15 +45,16 @@ public final class TradePayloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** Whether it was sold, and how often it has been today. */
-    public record Sold(int trader, int index, int uses, boolean ok) implements CustomPacketPayload {
+    /** Whether it was sold, and how often it has been today; {@code yours} is false for those who only stand by while another buys. */
+    public record Sold(int trader, int index, int uses, boolean ok, boolean yours) implements CustomPacketPayload {
         public static final Type<Sold> TYPE = Payloads.typeOf("trade_sold");
         public static final StreamCodec<RegistryFriendlyByteBuf, Sold> CODEC = StreamCodec.of((buf, f) -> {
             buf.writeVarInt(f.trader);
             buf.writeByte(f.index);
             buf.writeVarInt(f.uses);
             buf.writeBoolean(f.ok);
-        }, buf -> new Sold(buf.readVarInt(), buf.readByte(), buf.readVarInt(), buf.readBoolean()));
+            buf.writeBoolean(f.yours);
+        }, buf -> new Sold(buf.readVarInt(), buf.readByte(), buf.readVarInt(), buf.readBoolean(), buf.readBoolean()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

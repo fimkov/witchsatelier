@@ -7,6 +7,7 @@ import com.fimkov.witchsatelier.entity.TownWays;
 import com.fimkov.witchsatelier.entity.TownWitchEntity;
 import com.fimkov.witchsatelier.platform.Events;
 import com.fimkov.witchsatelier.platform.event.LevelTickEvent;
+import com.fimkov.witchsatelier.platform.event.PlayerEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,10 +37,24 @@ public final class KalhnKeeper {
     private static boolean settle;
     private static int prepared = -1;
 
-    static void register() { Events.on(LevelTickEvent.Post.class, KalhnKeeper::onLevelTick); }
+    static void register() {
+        Events.on(LevelTickEvent.Post.class, KalhnKeeper::onLevelTick);
+        Events.on(PlayerEvent.PlayerLoggedInEvent.class, e -> { if (e.getEntity() instanceof ServerPlayer p) ashore(p); });
+    }
+
+    /** Whoever left the game on the ferry while it was on its way is back on the pier, not in the sea where it was then. */
+    private static void ashore(ServerPlayer p) {
+        KalhnPlace.Site s = p.level().dimension() == Level.OVERWORLD ? KalhnPlace.of(p.serverLevel().getSeed()) : null;
+        if (s == null || p.isSpectator() || Math.abs(p.getX() - s.pier().getX() - 6) > 5 || p.getY() > KalhnPlan.SEA + 5 || p.getY() < KalhnPlan.SEA - 6
+                || p.getZ() < s.pier().getZ() - s.run() + 9 || p.getZ() > s.pier().getZ() - 9) return;
+        if (!p.serverLevel().getEntitiesOfClass(FerryEntity.class, p.getBoundingBox().inflate(12), f -> f.aboard(p)).isEmpty()) return;
+        p.stopRiding();
+        p.teleportTo(s.pier().getX() - 0.5, s.pier().getY(), s.pier().getZ() + 2.5);
+    }
 
     private static void onLevelTick(LevelTickEvent.Post e) {
         if (!(e.getLevel() instanceof ServerLevel l) || l.dimension() != Level.OVERWORLD || l.getGameTime() % 20 != 7) return;
+        KalhnPlace.seek(l);
         KalhnPlace.found(l);
         KalhnPlace.Site s = KalhnPlace.of(l.getSeed());
         if (s == null) return;
@@ -160,13 +175,15 @@ public final class KalhnKeeper {
     private static boolean there(ServerLevel l, int x, int z) { return l.getChunkSource().getChunkNow(x, z) != null && l.areEntitiesLoaded(ChunkPos.asLong(x, z)); }
 
     private static void people(ServerLevel l, KalhnPlace.Site s, KalhnPlace.Data d) {
-        d.peopled = true;
-        KalhnPlan plan = KalhnPlan.get();
+        KalhnPlan plan = KalhnPlan.ifReady();
+        if (plan == null) return;
+        d.peopled = KalhnPlace.lived = true;
+        long t = System.nanoTime();
         // somebody may have made the world without it
         BlockPos bell = plan.pier(s.cx(), s.cz(), 0).offset(-2, 0, 0);
         if (!l.getBlockState(bell).is(Blocks.BELL)) { WitchsAtelier.LOGGER.warn("Kalhn: the town was not built at {} {}", s.cx(), s.cz()); return; }
         int n = plan.folk.settle(l, s.cx(), s.cz()).all().size();
         plan.folk.launch(l, s.cx(), s.cz(), s.run(), KalhnPier.bell(s.pier()));
-        WitchsAtelier.LOGGER.info("Kalhn: {} people live there now", n);
+        WitchsAtelier.LOGGER.info("Kalhn: {} people live there now, settled in {} ms", n, (System.nanoTime() - t) / 1_000_000);
     }
 }

@@ -136,10 +136,28 @@ public final class KalhnTown {
     /** The middle of the main street at this distance south of the tower. */
     public static double main(double z) { return 2.5 * Math.sin(z / 12); }
 
+    /** The narrow stairs between the ring streets: from which to which, the direction from the middle, and how it leans. */
+    private final List<double[]> stairs = new ArrayList<>();
+
+    /** Those stairs as lines from street to street, half a block a step, from the middle of the town. */
+    List<List<double[]>> alleys() {
+        List<List<double[]>> out = new ArrayList<>();
+        for (double[] s : stairs) {
+            List<double[]> line = new ArrayList<>();
+            double q = s[0];
+            for (double r = 20; r < RIM + 4; r += 0.5) {
+                double way = s[2] + s[3] * Math.min(1, Math.max(0, (q - s[0]) / (s[1] - s[0]))), x = r * Math.cos(way), z = r * Math.sin(way);
+                q = rr[at((int) Math.floor(C + x), (int) Math.floor(C + z))];
+                if (q >= s[0] - 1 && q <= s[1] + 1) line.add(new double[]{x, z});
+            }
+            if (line.size() > 16) out.add(line);
+        }
+        return out;
+    }
+
     private void lay() {
         // narrow stairs between the ring streets, never one right above the other
         double[][] bands = {{66, 84, 8}, {48, 62, 6}, {28, 44, 5}};
-        List<double[]> stairs = new ArrayList<>();
         for (double[] b : bands) for (int i = 0; i < b[2]; i++) {
             double a = Math.PI / 2 + (i + 0.5 + (rnd.nextDouble() - 0.5) * 0.45) * 2 * Math.PI / b[2];
             stairs.add(new double[]{b[0] - 1, b[1] + 1, a, (rnd.nextDouble() - 0.5) * 0.25});

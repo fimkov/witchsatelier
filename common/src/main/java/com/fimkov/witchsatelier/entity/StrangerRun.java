@@ -6,6 +6,7 @@ import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.registry.ModEntities;
 import com.fimkov.witchsatelier.registry.ModSounds;
+import com.fimkov.witchsatelier.world.kalhn.KalhnAlley;
 import com.fimkov.witchsatelier.world.labyrinth.LabyrinthLives;
 import com.fimkov.witchsatelier.world.labyrinth.Mists;
 import net.minecraft.core.BlockPos;
@@ -29,7 +30,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The Stranger as in the fifth episode: he stands at a corner, looks at somebody who has his book, and when he is noticed he turns
+ * The Stranger as in the fifth episode: in Kalhn he stands at the mouth of an alley, looks at somebody who has his book, and when he is
+ * noticed he turns and runs into it, where the mist lies already ({@link Mists.Alley}); whoever goes in after him goes on in his labyrinth.
+ * Called by command he may turn up anywhere: then he stands at a corner, looks at somebody who has his book, and when he is noticed he turns
  * and runs, round the corners and between the houses, always ahead at the edge of sight. As the chase goes on a mist comes up
  * ({@link Mists}), he is a shadow in it and then not even that, and whoever runs on is in his labyrinth. He is never caught: he runs
  * as fast as she does, and if that is faster than legs go there is a wisp of mist where he was, and his back again further on.
@@ -55,8 +58,6 @@ public final class StrangerRun {
     public static final int HIDDEN = 5, OUT = 14;
     /** Nobody is troubled again for so long after a labyrinth. */
     private static final long REST = 24000 * 8;
-    /** Ticks somebody has spent about their bed before the place is a settlement of theirs. */
-    private static final long LIVED = 24000;
 
     private final StrangerEntity he;
     private final UUID quarry;
@@ -76,6 +77,11 @@ public final class StrangerRun {
     /** Ticks she may stop before he turns to another who still runs after him. */
     private static final int LETS_GO = 40;
     private LabyrinthLives.Ready ready;
+    /** The alley he leads into, with its mist, or null where he runs wherever there is a way. */
+    private KalhnAlley alley;
+    private Mists.Alley mist;
+    /** How far in he is not seen any more. */
+    private static final double SWALLOWED = 0.56;
     private int age, phaseAge, seen, still, struck = -100;
     /** The tick she last saw him run, where he was then, and until when he looks back over his shoulder. */
     private int inSight, lookTill, looked = -100;
@@ -114,17 +120,63 @@ public final class StrangerRun {
 
     // ------------------------------------------------------------------------------------------------ whether he comes
 
-    /** Looks once in a while whether tonight he turns up for one of them. */
-    static void evening(ServerLevel level) {
-        if (!LabyrinthLives.allowed() || !StrangerSpawner.dusk(level)) return;
-        long night = StrangerSpawner.night(level), time = level.getDayTime() % 24000;
+    /** Since when each of them has been in the town without a break, in ticks looked at. */
+    private static final Map<UUID, Integer> STAYED = new HashMap<>();
+    /** How long somebody is there before he turns up, at least, and how much longer it may be; and how often it is looked. */
+    private static final int SOON = 1000, LATER = 3000, PERIOD = 100;
+
+    /** Looks once in a while whether today he turns up for one of those who are in Kalhn. */
+    static void inTown(ServerLevel level) {
+        if (!LabyrinthLives.allowed()) return;
+        long day = StrangerSpawner.night(level);
         LabyrinthLives lives = LabyrinthLives.of(level.getServer());
+        STAYED.keySet().removeIf(id -> level.getServer().getPlayerList().getPlayer(id) == null);
         for (ServerPlayer p : level.players()) {
-            if (level.getGameTime() < lives.next(p.getUUID()) || time < hour(level, p, night) || time > 22000 || !wanted(level, p, night) || lives.ranOn(p.getUUID(), night)) continue;
-            if (!athome(level, p) && !level.isCloseToVillage(p.blockPosition(), 2)) continue;
-            // a search for a corner and a way costs something, so not at once again; and a night he was not even noticed in is not used up
-            lives.next(p.getUUID(), level.getGameTime() + (appear(p) != null ? PATIENCE + 700 : 600));
+            if (!KalhnAlley.town(level, p.position())) { STAYED.remove(p.getUUID()); continue; }
+            int stayed = STAYED.merge(p.getUUID(), PERIOD, Integer::sum);
+            if (stayed < SOON + lot(level, p, day, 1) * LATER || level.getGameTime() < lives.next(p.getUUID()) || !wanted(level, p, day) || lives.ranOn(p.getUUID(), day)) continue;
+            // a day on which she did not even notice him is not used up
+            lives.next(p.getUUID(), level.getGameTime() + (inAlley(p) != null ? PATIENCE + 700 : 200));
         }
+    }
+
+    /** Has him stand at the mouth of an alley of Kalhn that she can see from where she is but is not looking at. Null if there is none. */
+    public static StrangerEntity inAlley(ServerPlayer p) {
+        ServerLevel level = p.serverLevel();
+        List<KalhnAlley> all = level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? KalhnAlley.of(level) : null;
+        if (all == null || LabyrinthLives.labyrinth(p.server) == null || !level.getEntitiesOfClass(StrangerEntity.class, p.getBoundingBox().inflate(96), StrangerEntity::running).isEmpty()) return null;
+        List<KalhnAlley> near = new ArrayList<>(all);
+        near.removeIf(a -> !fits(level, p, a));
+        near.sort(Comparator.comparingDouble(a -> Math.abs(a.mouth().distanceTo(p.position()) - 16)));
+        return near.isEmpty() ? null : at(p, near.get(0));
+    }
+
+    /** Whether he can stand there: not under her nose, in clear sight, unseen as he comes, and with the way in before him and not her. */
+    private static boolean fits(ServerLevel level, ServerPlayer p, KalhnAlley a) {
+        double off = a.mouth().distanceTo(p.position());
+        if (off < 10 || off > 34 || !level.isPositionEntityTicking(BlockPos.containing(a.mouth()))) return false;
+        Vec3 in = a.at(0.6);
+        return in.distanceTo(p.position()) > off + 4 && clear(level, p, p.getEyePosition(), a.mouth().add(0, 1.5, 0)) && StrangerSpawner.unseen(level, a.mouth(), level.players());
+    }
+
+    /** He stands at the mouth of that alley for her, and the mist lies in it. */
+    public static StrangerEntity at(ServerPlayer p, KalhnAlley a) {
+        ServerLevel level = p.serverLevel();
+        StrangerEntity s = ModEntities.STRANGER.get().create(level);
+        Vec3 feet = a.mouth();
+        float yaw = (float) (Mth.atan2(p.getZ() - feet.z, p.getX() - feet.x) * Mth.RAD_TO_DEG) - 90;
+        s.moveTo(feet.x, feet.y, feet.z, yaw, 0);
+        s.setYHeadRot(yaw);
+        s.setYBodyRot(yaw);
+        s.setOnGround(true);
+        s.finalizeSpawn(level, level.getCurrentDifficultyAt(BlockPos.containing(feet)), MobSpawnType.EVENT, null);
+        s.debugSeat(StrangerEntity.STANDING, true);
+        begin(s, p);
+        s.run().alley = a;
+        s.run().mist = Mists.alley(level, a, s.run().ready);
+        level.addFreshEntity(s);
+        WitchsAtelier.LOGGER.debug("The Stranger stands at the alley at {} for {}", BlockPos.containing(feet), p.getGameProfile().getName());
+        return s;
     }
 
     private static double lot(ServerLevel level, ServerPlayer p, long night, int salt) {
@@ -134,30 +186,20 @@ public final class StrangerRun {
         return ((h ^ h >>> 31) >>> 11) * 0x1.0p-53;
     }
 
-    /** The time of that evening he would turn up at. */
-    private static double hour(ServerLevel level, ServerPlayer p, long night) {
-        return 12200 + lot(level, p, night, 1) * 6000;
-    }
-
-    /** Whether this is one of her nights: she has had his book, has not been in a labyrinth lately, and the lot falls on her. It falls once a night. */
-    public static boolean wanted(ServerLevel level, ServerPlayer p, long night) {
+    /** Whether this is one of her days: she has had his book, has not been in a labyrinth lately, and the lot falls on her. It falls once a day. */
+    public static boolean wanted(ServerLevel level, ServerPlayer p, long day) {
         return !p.isSpectator() && p.isAlive() && p.getPersistentData().getBoolean(StrangerEntity.GIFT_TAG)
-                && lot(level, p, night, 0) < ServerConfig.get(ServerConfig.LABYRINTH_CHANCE) && !LabyrinthLives.of(level.getServer()).lately(p.getUUID(), REST);
-    }
-
-    /** Whether she is about her own bed, and has been for a good while in all. */
-    public static boolean athome(ServerLevel level, ServerPlayer p) {
-        BlockPos bed = p.getRespawnPosition();
-        return bed != null && p.getRespawnDimension() == level.dimension() && bed.closerThan(p.blockPosition(), 72) && level.hasChunkAt(bed)
-                && level.getChunkAt(bed).getInhabitedTime() >= LIVED;
+                && lot(level, p, day, 0) < ServerConfig.get(ServerConfig.LABYRINTH_CHANCE) && !LabyrinthLives.of(level.getServer()).lately(p.getUUID(), REST);
     }
 
     /**
-     * Has him turn up near her: one who sits in the village already takes to his heels, else he stands at a corner in sight that she
+     * Has him turn up near her, wherever she is, as the command does: in Kalhn at an alley; one who sits in a village takes to his heels, else he stands at a corner in sight that she
      * is not looking at. Null if there is no such place, or no way he could run.
      */
     public static StrangerEntity appear(ServerPlayer p) {
         ServerLevel level = p.serverLevel();
+        StrangerEntity there = inAlley(p);
+        if (there != null) return there;
         if (LabyrinthLives.labyrinth(p.server) == null || !level.getEntitiesOfClass(StrangerEntity.class, p.getBoundingBox().inflate(96), StrangerEntity::running).isEmpty()) return null;
         for (StrangerEntity s : level.getEntitiesOfClass(StrangerEntity.class, p.getBoundingBox().inflate(36), s -> s.isAlive() && s.getDespawnDelay() > 0 && s.seat() == StrangerEntity.SEATED && !s.isTrading() && s.showTarget() == null)) {
             if (flee(level, s, p, List.of(), away(s, p), false) != null) return begin(s, p);
@@ -354,7 +396,9 @@ public final class StrangerRun {
 
     /** Whatever takes him away: the labyrinth he had ready is there for the next time, unless somebody is in it. */
     void over() {
-        LabyrinthLives.of(he.getServer()).release(ready);
+        // the mist in the alley is still there for whoever comes after him, unless nobody saw him go in
+        if (mist != null) mist.lasts(ran ? Mists.Alley.STAYS : 0);
+        else LabyrinthLives.of(he.getServer()).release(ready);
     }
 
     /** Whom he leads: her he came for, or, once she is over there, gone, or has let him go, the nearest who still follows him. */
@@ -406,7 +450,7 @@ public final class StrangerRun {
         if (age % LOOKS == 0 && he.runPhase() != Phase.SLIP) watched(level);
         ServerPlayer p = leads(level);
         if (ran && !leaves && LabyrinthLives.allowed()) for (ServerPlayer one : level.players()) if (there(level, one) && follows(one)) {
-            Mists.follows(one, ready);
+            if (alley == null) Mists.follows(one, ready);
             followed = of(one).followed = age;
         }
         if (he.runPhase() == Phase.SLIP) {
@@ -423,7 +467,8 @@ public final class StrangerRun {
             return;
         }
         double off = he.distanceTo(p);
-        if (age % 20 == 0 && Mists.thick(p) == 0 && ready.planned()) ready.prepare(away(he, p), p);
+        if (alley != null) for (ServerPlayer one : level.players()) if (one == p || of(one).seen >= KNOWN) Mists.awaits(one, ready, alley.axis());
+        if (alley == null && age % 20 == 0 && Mists.thick(p) == 0 && ready.planned()) ready.prepare(away(he, p), p);
         switch (he.runPhase()) {
             case LOOK, MEET -> look(level, p, off);
             case RUN -> run(level, p, off);
@@ -464,6 +509,8 @@ public final class StrangerRun {
             vanish(level);
             return;
         }
+        // the way in has to lead somewhere before he goes
+        if (alley != null && !ready.planned() && phaseAge < PATIENCE) return;
         boolean clear = off < 48 && clear(level, p, p.getEyePosition(), he.getEyePosition());
         if (clear && off < (sat ? 4 : 8)) {
             startle();
@@ -485,7 +532,7 @@ public final class StrangerRun {
                 he.playSound(he.getBlockStateOn().getSoundType().getStepSound(), 1.2f, 0.8f);
                 he.playSound(ModSounds.CLOTH_RUSTLE.get(), 1.6f, 0.8f);
             }
-            if (phaseAge > 300 && phaseAge % 50 == 30 && phaseAge > 270 * (1 + tried)) nearer(level, p);
+            if (alley == null && phaseAge > 300 && phaseAge % 50 == 30 && phaseAge > 270 * (1 + tried)) nearer(level, p);
         }
     }
 
@@ -506,12 +553,18 @@ public final class StrangerRun {
             return;
         }
         if (phaseAge <= CROUCH) return;
+        if (alley != null && alley.in(he.position()) > SWALLOWED) {
+            // gone in the mist: nobody sees where
+            WitchsAtelier.LOGGER.debug("The Stranger is gone into the mist of the alley after {} ticks", phaseAge);
+            he.discard();
+            return;
+        }
         boolean thick = mist.thick() > 0.45f;
         if (to == null || nav.isDone() || nav.getPath() == null || he.position().distanceTo(to) < 4 && age % 4 == 0) {
             Vec3 on = thick && hers > Mists.WALKS ? mist.way().normalize() : he.getDeltaMovement().horizontalDistance() > 0.05 ? he.getDeltaMovement().multiply(1, 0, 1).normalize() : away(he, p);
-            Path path = next != null ? next : flee(level, he, p, others, on, thick);
+            Path path = alley != null ? nav.createPath(BlockPos.containing(alley.at(SWALLOWED + 0.12)), 0) : next != null ? next : flee(level, he, p, others, on, thick);
             next = null;
-            if (path == null) path = flee(level, he, p, others, away(he, p), false);
+            if (path == null && alley == null) path = flee(level, he, p, others, away(he, p), false);
             if (path != null) {
                 to = Vec3.atBottomCenterOf(path.getTarget());
                 nav.moveTo(path, 1);
@@ -567,7 +620,7 @@ public final class StrangerRun {
     /** A wisp of mist closes about him. {@code goes} for good, or he is seen again further on. */
     private void slip(boolean goes) {
         WitchsAtelier.LOGGER.debug("The Stranger slips from {} after {} ticks, at {}, still for {}", he.runPhase(), phaseAge, he.position(), still);
-        leaves = goes;
+        leaves = goes || alley != null;
         slipped = true;
         next = null;
         to = null;

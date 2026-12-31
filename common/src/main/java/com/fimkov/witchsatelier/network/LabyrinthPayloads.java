@@ -45,15 +45,16 @@ public final class LabyrinthPayloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** A bank of mist that leads home, told again and again while it is there. */
-    public record Bank(long id, Vec3 at) implements CustomPacketPayload {
+    /** A bank of mist so many blocks wide each way, that leads home or lies in an alley, told again and again while it is there. */
+    public record Bank(long id, Vec3 at, float wide) implements CustomPacketPayload {
         public static final Type<Bank> TYPE = Payloads.typeOf("labyrinth_bank");
         public static final StreamCodec<ByteBuf, Bank> CODEC = StreamCodec.of((buf, f) -> {
             buf.writeLong(f.id);
             buf.writeDouble(f.at.x);
             buf.writeDouble(f.at.y);
             buf.writeDouble(f.at.z);
-        }, buf -> new Bank(buf.readLong(), new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble())));
+            buf.writeFloat(f.wide);
+        }, buf -> new Bank(buf.readLong(), new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()), buf.readFloat()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

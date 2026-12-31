@@ -148,6 +148,7 @@ public final class StallScreen extends Screen {
             return;
         }
         while (o.getUses() < s.uses()) o.increaseUses();
+        if (!s.yours()) return;
         swingV[i] -= 2f;
         boolean sells = i < TownTrades.GOODS;
         fly(o.getResult(), goodX(i), goodY(i) - 8, sells ? basketX() : purseX(), sells ? basketY() - 8 : basketY() - 8, 0, 30, 52, true);

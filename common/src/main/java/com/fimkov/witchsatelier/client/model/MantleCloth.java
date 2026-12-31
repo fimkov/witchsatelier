@@ -97,6 +97,9 @@ public final class MantleCloth {
     public static void apply(HumanoidModel<?> m, Shape shape, LivingEntity e, float limbSwing, float amount, float partialTick, float age,
                              boolean wind) {
         if (e == null) return;
+        // from far off nobody sees how closely a panel lies on an arm
+        double off = wind ? net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(e.position()) : 0;
+        care = off < 20 * 20 ? 9 : off < 36 * 36 ? 4 : 0;
         ModelPart[][][] parts = parts(m, shape);
         State s = STATES.computeIfAbsent(e, k -> new State());
         s.windOn = wind;
@@ -258,6 +261,8 @@ public final class MantleCloth {
 
     private static final double[] R = new double[9], T = new double[9];
     private static final double[] PT = new double[3];
+    /** How often the angle that clears a limb is halved; 0: limbs do not push the cloth. */
+    private static int care = 9;
 
     private static final float[] SHARED = new float[ROWS];
 
@@ -268,7 +273,7 @@ public final class MantleCloth {
      */
     private static void pose(ModelPart[][] parts, Group gr, State s, int g, Colliders col, float age) {
         java.util.Arrays.fill(SHARED, 0);
-        if (gr.collide()) for (int c = 0; c < gr.cols().length; c++)
+        if (gr.collide() && care > 0) for (int c = 0; c < gr.cols().length; c++)
             if (gr.cols()[c].kind() == Col.BACK) column(parts, gr, s, g, col, c, false);
         for (int c = 0; c < gr.cols().length; c++) column(parts, gr, s, g, col, c, true);
     }
@@ -329,7 +334,7 @@ public final class MantleCloth {
                 flare += adrift[0] * (0.10 + 0.70 * depth) + 0.13 * depth * Math.sin(adrift[2] * 1.05 - depth * 2.2 + c * 1.3);
             }
             float w = cl.widths()[r] * wide, len = gr.lengths()[r] * tall;
-            float need = gr.collide() ? clearance(col, px, py, pz, roll, stream, theta, flare, w, len, most) : 0;
+            float need = gr.collide() && care > 0 ? clearance(col, px, py, pz, roll, stream, theta, flare, w, len, most) : 0;
             // a pushed row keeps some of the push below it so the cloth curves out rather than folding back in
             push = Math.max(need, push * 0.6f);
             if (!write) SHARED[ri] = Math.max(SHARED[ri], push);
@@ -351,7 +356,7 @@ public final class MantleCloth {
         if (!hits(col, px, py, pz, roll, stream, theta, flare, w, len)) return 0;
         float lo = 0, hi = most;
         if (hits(col, px, py, pz, roll, stream, theta, flare + hi, w, len)) return hi;
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < care; i++) {
             float mid = (lo + hi) / 2;
             if (hits(col, px, py, pz, roll, stream, theta, flare + mid, w, len)) lo = mid; else hi = mid;
         }

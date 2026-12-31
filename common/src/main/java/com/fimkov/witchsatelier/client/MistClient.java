@@ -109,11 +109,14 @@ public final class MistClient {
 
     private static final class Bank {
         final Vec3 at;
+        /** Beside one that leads home. */
+        final float size;
         long told;
         float full;
 
-        Bank(Vec3 at) {
+        Bank(Vec3 at, float wide) {
             this.at = at;
+            size = wide / 6.5f;
         }
     }
 
@@ -127,7 +130,7 @@ public final class MistClient {
 
     public static void register() {
         LabyrinthPayloads.mist = p -> want = p.thick();
-        LabyrinthPayloads.bank = p -> BANKS.computeIfAbsent(p.id(), k -> new Bank(p.at())).told = clock;
+        LabyrinthPayloads.bank = p -> BANKS.computeIfAbsent(p.id(), k -> new Bank(p.at(), p.wide())).told = clock;
         LabyrinthPayloads.gates = p -> gates = p.all();
         LabyrinthPayloads.cross = MistClient::cross;
         LabyrinthPayloads.astray = way -> {
@@ -396,7 +399,7 @@ public final class MistClient {
         }
         for (Bank b : BANKS.values()) {
             double d = b.at.distanceTo(eye.add(0, -1.6, 0));
-            if (d < 7) out = Math.min(out, (float) Math.exp(Mth.lerp(b.full * StrangerRenderer.smooth((float) (7 - d) / 4.8f), Math.log(400), Math.log(1.4))));
+            if (d < 7 * b.size) out = Math.min(out, (float) Math.exp(Mth.lerp(b.full * StrangerRenderer.smooth((float) (7 - d / b.size) / 4.8f), Math.log(400), Math.log(b.size < 1 ? 3 : 1.4))));
         }
         for (PortalFrame f : windows) {
             double side = f.side(eye), d = Math.hypot(Math.max(side, 0), Math.max(0, f.inPlane(eye) - f.discRadius() * 0.7));
@@ -444,7 +447,7 @@ public final class MistClient {
             float age = clock - w.born + partial, full = StrangerRenderer.smooth(age / 4.5f) * (1 - StrangerRenderer.smooth((age - 12) / 44));
             if (full > 0.01f) balls.add(new MistPass.Ball(w.at.add(0, 0.95 + age * 0.006, 0).subtract(eye), 1.5f + 1.3f * StrangerRenderer.smooth((age - 5) / 45), (w.leaves ? 3.6f : 2.4f) * full, 1.15f));
         }
-        for (Bank b : BANKS.values()) if (b.at.distanceToSqr(eye) < 80 * 80) balls.add(new MistPass.Ball(b.at.add(0, 0.8, 0).subtract(eye), 6.5f, 1.1f * b.full, 0.62f));
+        for (Bank b : BANKS.values()) if (b.at.distanceToSqr(eye) < 80 * 80) balls.add(new MistPass.Ball(b.at.add(0, 0.8, 0).subtract(eye), 6.5f * b.size, 1.1f * b.full / b.size, 0.62f));
         for (PortalFrame f : windows) if (f.side(eye) > -0.5) {
             float r = (float) f.discRadius(), slow = 0.5f + 0.5f * Mth.sin(time * 0.7f + f.id() % 7);
             // it wells out over the rim and sinks a little

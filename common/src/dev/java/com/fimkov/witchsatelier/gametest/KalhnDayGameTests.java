@@ -91,4 +91,39 @@ public final class KalhnDayGameTests {
         h.assertTrue(none == 0, none + " worlds have none");
         h.succeed();
     }
+
+    /** The alleys the Stranger runs into: enough of them, all round the town, each narrow and long enough for the mist. */
+    @GameTest(template = "empty", batch = "kalhnalleys", timeoutTicks = 4000)
+    public static void theTownHasAlleys(GameTestHelper h) {
+        com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get();
+        h.succeedWhen(() -> {
+            var all = com.fimkov.witchsatelier.world.kalhn.KalhnAlley.known();
+            h.assertTrue(all != null, "the town is not worked out yet");
+            for (var a : all) {
+                WitchsAtelier.LOGGER.info("[kalhn day] ALLEY from {} to {}, {} long", a.mouth(), a.at(1), String.format("%.1f", a.length()));
+                h.assertTrue(a.length() > 11 && a.length() < 45, "an alley is " + a.length() + " long");
+                h.assertTrue(a.in(a.mouth()) < 0.1 && Math.abs(a.in(a.at(0.6)) - 0.6) < 0.1, "how far in one is is known wrongly");
+            }
+            h.assertTrue(all.size() >= 12, "only " + all.size() + " alleys");
+        });
+    }
+
+    /** Turned off there is no town, except where its people live already. */
+    @GameTest(template = "empty", batch = "kalhnoff", timeoutTicks = 100)
+    public static void turnedOffThereIsNoTown(GameTestHelper h) {
+        var site = new com.fimkov.witchsatelier.world.kalhn.KalhnPlace.Site(77, 0, 0, net.minecraft.core.BlockPos.ZERO, 0, 0, 0);
+        var on = com.fimkov.witchsatelier.config.ServerConfig.KALHN;
+        var was = com.fimkov.witchsatelier.world.kalhn.KalhnPlace.debugSite(site, false);
+        boolean there = com.fimkov.witchsatelier.world.kalhn.KalhnPlace.of(77) != null;
+        on.set(false);
+        boolean off = com.fimkov.witchsatelier.world.kalhn.KalhnPlace.of(77) != null;
+        com.fimkov.witchsatelier.world.kalhn.KalhnPlace.debugSite(site, true);
+        boolean lived = com.fimkov.witchsatelier.world.kalhn.KalhnPlace.of(77) != null;
+        on.set(true);
+        com.fimkov.witchsatelier.world.kalhn.KalhnPlace.debugSite(was, false);
+        h.assertTrue(there, "turned on it is not there");
+        h.assertTrue(!off, "turned off it is there");
+        h.assertTrue(lived, "turned off its people have no town any more");
+        h.succeed();
+    }
 }

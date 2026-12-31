@@ -193,19 +193,9 @@ public final class LabyrinthWayGameTests {
         p.getPersistentData().putBoolean(StrangerEntity.GIFT_TAG, true);
         for (int n = 0; n < nights; n++) if (StrangerRun.wanted(h.getLevel(), p, n)) with++;
         double chance = ServerConfig.get(ServerConfig.LABYRINTH_CHANCE), rate = with / (double) nights;
-        boolean nobed = StrangerRun.athome(h.getLevel(), p);
-        p.setRespawnPosition(h.getLevel().dimension(), h.absolutePos(new BlockPos(9, 1, 9)), 0, true, false);
-        var chunk = h.getLevel().getChunkAt(h.absolutePos(new BlockPos(9, 1, 9)));
-        long lived = chunk.getInhabitedTime();
-        chunk.setInhabitedTime(100);
-        boolean fresh = StrangerRun.athome(h.getLevel(), p);
-        chunk.setInhabitedTime(30000);
-        boolean home = StrangerRun.athome(h.getLevel(), p);
-        chunk.setInhabitedTime(lived);
         out(h, p);
         if (without > 0) h.fail("he turned up for somebody who never had his book");
-        if (Math.abs(rate - chance) > 0.03) h.fail("he turns up on " + rate + " of the nights, not on " + chance);
-        if (nobed || fresh || !home) h.fail("her settlement is known wrongly: " + nobed + " " + fresh + " " + home);
+        if (Math.abs(rate - chance) > 0.03) h.fail("he turns up on " + rate + " of the days, not on " + chance);
         h.succeed();
     }
 

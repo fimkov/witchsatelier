@@ -1131,6 +1131,7 @@ public final class VisualCheck {
         if (WingShots.owns(now)) WingShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (BreakShots.owns(now)) BreakShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (FlyShots.owns(now)) FlyShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (KalhnAlleyShots.owns(now)) KalhnAlleyShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (WayShots.owns(now)) WayShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (EndShots.owns(now)) EndShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (CloudShots.owns(now)) CloudShots.clientTick(mc, now, recorder != null ? filmTick : -1);

@@ -27,8 +27,13 @@ final class KalhnWorldShots {
         shot(out, "kalhn_x2_air", 6000, 26, 60, s -> new Vec3[]{new Vec3(s.cx() - 135, 172, s.cz() + 160), new Vec3(s.cx(), 92, s.cz() + 10)});
         shot(out, "kalhn_x3_market", 3000, 12, 200, s -> new Vec3[]{new Vec3(s.cx() + 2, 76, s.cz() + 64), new Vec3(s.cx() + 2, 69, s.cz() + 84)});
         map(out);
+        KalhnBench.add(out);
+        KalhnAlleyShots.add(out);
+        KalhnPictures.add(out);
         shot(out, "kalhn_x4_landing", 3000, 26, 60, s -> new Vec3[]{new Vec3(s.cx() + 26, 69, s.cz() + 134), new Vec3(s.cx() + 2, 68, s.cz() + 100)});
         shot(out, "kalhn_x5_high", 6000, 32, 60, s -> new Vec3[]{new Vec3(s.cx() + 190, 230, s.cz() + s.run() + 250), new Vec3(s.cx(), 70, s.cz() + 60)});
+        // from far beyond what is loaded: with Distant Horizons the town stands on the horizon
+        shot(out, "kalhn_x7_far", 6000, 24, 60, s -> new Vec3[]{new Vec3(s.cx() + 420, 190, s.cz() + 760), new Vec3(s.cx(), 80, s.cz())});
         // three are killed, among them a trader and Nolnoa; those who come after them ring, cross and get off
         coming(out, "kalhn_z0_pier", 760, s -> new Vec3[]{new Vec3(s.pier().getX() - 8, 69, s.pier().getZ() + 9), new Vec3(s.pier().getX() + 1.5, 64.5, s.pier().getZ() - 2)});
         coming(out, "kalhn_z1_landing", 900, s -> new Vec3[]{new Vec3(s.cx() - 3.5, 68.5, s.cz() + 122.5), new Vec3(s.cx() + 7, 63.5, s.cz() + 115)});
@@ -140,7 +145,7 @@ final class KalhnWorldShots {
         }));
     }
 
-    private static void aim(ServerLevel l, Vec3[] look) {
+    static void aim(ServerLevel l, Vec3[] look) {
         var p = VisualCheck.player(l.getServer());
         Vec3 d = look[1].subtract(look[0]);
         p.getInventory().clearContent();

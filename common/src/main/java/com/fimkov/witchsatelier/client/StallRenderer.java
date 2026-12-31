@@ -43,6 +43,7 @@ public final class StallRenderer implements BlockEntityRenderer<StallBlock.Entit
         List<TownTrades.Ware> wares = WARES.computeIfAbsent(kind, TownTrades::wares);
         if (wares.isEmpty() || be.getLevel() == null) return;
         if (standsOf != be.getLevel()) { stands.clear(); standsOf = be.getLevel(); }
+        double off = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(be.getBlockPos().getCenter());
         ps.pushPose();
         ps.translate(0.5, 0, 0.5);
         // so that the front is toward -z, and x runs to the customer's right
@@ -54,7 +55,7 @@ public final class StallRenderer implements BlockEntityRenderer<StallBlock.Entit
             // seen by the customer from left to right: from +x down
             float x = k == 0 ? 0.75f : 0.25f;
             if (be.left(i) > 0) goods(w.what(), Math.min(be.left(i), 6), x, i, ps, buf, light);
-            tag(w.price(), x, ps, buf, light);
+            if (off < 24 * 24) tag(w.price(), x, ps, buf, light);
         }
         ps.popPose();
     }

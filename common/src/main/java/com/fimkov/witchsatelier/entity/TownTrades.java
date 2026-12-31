@@ -114,8 +114,10 @@ public final class TownTrades {
             if (index < GOODS) show(e);
         }
         e.act(ok ? index < GOODS ? TownWitchEntity.GIVE : TownWitchEntity.LAUGH : TownWitchEntity.SHRUG, 40);
-        TownSpeech.say(e, ok ? "thanks" : "poor");
-        Net.toPlayer(p, new TradePayloads.Sold(entity, index, o.getUses(), ok));
+        TownSpeech.say(e, ok ? "thanks" : o.isOutOfStock() ? "sold_out" : "poor");
+        Net.toPlayer(p, new TradePayloads.Sold(entity, index, o.getUses(), ok, true));
+        // others at the same counter see it go
+        if (ok) for (Player q : e.level().players()) if (q != p && q instanceof ServerPlayer sp && e.distanceToSqr(q) < 100) Net.toPlayer(sp, new TradePayloads.Sold(entity, index, o.getUses(), true, false));
     }
 
     /** The counters by this trader show what is left. */
