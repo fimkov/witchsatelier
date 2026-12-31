@@ -17,7 +17,8 @@ final class KalhnPictures {
 
     static void add(List<VisualCheck.Shot> out) {
         // which way from the town, how far, how high, what height is looked at, the hour, how wide the view
-        int[][] town = {{205, 225, 68, 88, 11750, 60}, {200, 235, 70, 85, 11700, 62}, {160, 225, 62, 88, 11800, 62}, {340, 230, 62, 88, 900, 62}};
+        int[][] town = {{205, 225, 68, 88, 11750, 60}, {200, 235, 70, 85, 11700, 62}, {160, 225, 62, 88, 11800, 62}, {340, 230, 62, 88, 900, 62},
+                {120, 185, 45, 112, 900, 62}, {60, 185, 45, 112, 11750, 62}, {150, 190, 30, 112, 12100, 62}, {35, 190, 60, 112, 600, 62}, {92, 215, 12, 108, 11900, 60}, {115, 175, 80, 105, 12700, 62}, {205, 175, 60, 112, 11750, 62}, {250, 180, 50, 112, 11600, 62}};
         for (int i = 0; i < town.length; i++) {
             int[] q = town[i];
             out.add(new VisualCheck.Shot("kalhn_ptown_" + i, i == 0 ? 5000 : 420, l -> {
@@ -38,7 +39,10 @@ final class KalhnPictures {
         // which labyrinth, where the eye is in it, what it looks at; where before her the dragon is when the picture is taken
         // (how far, how much aside, how high), which way it flies there, how fast it climbs, how hard it turns, and how long it has flown
         double[][] city = {{0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 5}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 7}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 9},
-                {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 11}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 13}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 15}};
+                {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 11}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 13}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 15},
+                // the city alone, then with the dragon farther off
+                {0, 250, 100, 40, 110, 66, 170, 0}, {0, 34, 92, 34, 160, 62, 160, 0}, {0, 260, 88, 250, 120, 60, 120, 0}, {0, 40, 84, 250, 170, 62, 110, 0},
+                {0, 250, 100, 40, 110, 66, 170, 48, 12, 4, 50, 0.10, -1.8, 5}, {0, 34, 92, 34, 160, 62, 160, 48, -12, 4, -50, 0.10, 1.8, 5}, {0, 260, 88, 250, 120, 60, 120, 48, 10, 4, 130, 0.10, -1.8, 5}, {0, 40, 84, 250, 170, 62, 110, 48, -10, 6, 60, 0.10, -1.8, 5}};
         for (int i = 0; i < city.length; i++) {
             double[] q = city[i];
             out.add(new VisualCheck.Shot("kalhn_pcity_" + i, 460, l -> {
@@ -52,6 +56,7 @@ final class KalhnPictures {
                 LabyrinthShots.place(l, lab, eye, at);
                 VisualCheck.later(l, 20, () -> mc.execute(() -> mc.options.renderDistance().set(24)));
                 LabyrinthShots.clear(lab);
+                if (q[7] == 0) return;
                 int from = 395 - (int) q[13], till = 470;
                 float yaw = (float) (Math.toDegrees(Math.atan2(on.x, -on.z)) + q[10]);
                 Vec3 mid = eye.add(on.scale(q[7])).add(side.scale(q[8])).add(0, q[9], 0);
