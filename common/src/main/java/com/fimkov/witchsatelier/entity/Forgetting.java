@@ -112,6 +112,11 @@ public final class Forgetting {
         // absorption is taken after this event, so only what gets past it reaches the health
         float dealt = Math.max(0, e.getNewDamage() - p.getAbsorptionAmount());
         if (dealt <= 0) return;
+        // nor do the people of Kalhn kill: they see an attacker off (TownWind)
+        if (source.getEntity() instanceof TownWitchEntity) {
+            if (p.getHealth() - dealt < KEEP_HEALTH) e.setNewDamage(p.getAbsorptionAmount() + Math.max(0, p.getHealth() - KEEP_HEALTH));
+            return;
+        }
         if (captures(p, source, p.getHealth() - dealt)) {
             e.setNewDamage(0);
             RiteSession.begin(p, source.getEntity() instanceof KnightMoralisEntity k ? k : null);

@@ -55,6 +55,7 @@ import com.fimkov.witchsatelier.platform.event.ServerStoppedEvent;
 import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
 import com.fimkov.witchsatelier.platform.event.SetupEvent;
 import com.fimkov.witchsatelier.platform.event.VanillaGameEvent;
+import com.fimkov.witchsatelier.platform.event.VillagerTradesEvent;
 import com.fimkov.witchsatelier.platform.event.WandererTradesEvent;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
@@ -75,6 +76,8 @@ public final class WitchsAtelier {
         com.fimkov.witchsatelier.world.labyrinth.Labyrinths.register();
         ModStructures.TYPES.register();
         ModStructures.PIECES.register();
+        ModStructures.PLACEMENTS.register();
+        com.fimkov.witchsatelier.trade.FerryMap.MARKS.register();
         MagicTrigger.TRIGGERS.register();
         ModSounds.SOUNDS.register();
         Events.on(EntityAttributeCreationEvent.class, ModEntities::attributes);
@@ -86,6 +89,7 @@ public final class WitchsAtelier {
         Events.on(PlayLevelSoundEvent.AtEntity.class, com.fimkov.witchsatelier.windowway.SoundThrough::onSoundAtEntity);
         Events.on(LivingChangeTargetEvent.class, com.fimkov.witchsatelier.spell.SpellHits::onChangeTarget);
         Events.on(LevelTickEvent.Post.class, com.fimkov.witchsatelier.spell.SpellHits::onLevelTick);
+        Events.on(LevelTickEvent.Post.class, com.fimkov.witchsatelier.entity.TownWind::onLevelTick);
         Events.on(LevelTickEvent.Post.class, com.fimkov.witchsatelier.spell.Curses::onLevelTick);
         Events.on(LivingHealEvent.class, com.fimkov.witchsatelier.spell.Curses::onHeal);
         Events.on(LivingEntityUseItemEvent.Finish.class, com.fimkov.witchsatelier.spell.Curses::onUseFinish);
@@ -122,11 +126,13 @@ public final class WitchsAtelier {
         ServerEvents.register();
         com.fimkov.witchsatelier.item.artifact.ArtifactEvents.register();
         com.fimkov.witchsatelier.spell.Mining.register();
+        Events.on(VillagerTradesEvent.class, com.fimkov.witchsatelier.trade.FerryMap::onTrades);
         Events.on(WandererTradesEvent.class, com.fimkov.witchsatelier.trade.WandererInkTrades::onTrades);
         Events.on(LevelTickEvent.Post.class, StrangerSpawner::onLevelTick);
         com.fimkov.witchsatelier.entity.BrushbuddyPerch.register();
         Events.on(ServerAboutToStartEvent.class, com.fimkov.witchsatelier.worldgen.StrangerPassage::addToPools);
         com.fimkov.witchsatelier.world.PassageStars.register();
+        com.fimkov.witchsatelier.world.kalhn.KalhnPlace.register();
         com.fimkov.witchsatelier.windowway.WindowwayService.register();
         com.fimkov.witchsatelier.advancement.Feats.register();
         Events.on(PlayerInteractEvent.RightClickItem.class, DormantEvents::onUseItem);

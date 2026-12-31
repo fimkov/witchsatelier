@@ -171,6 +171,9 @@ public final class ClientSetup {
 
     public static void init() {
         ModNetwork.client = ClientGlyphs.INSTANCE;
+        com.fimkov.witchsatelier.network.TradePayloads.opened = StallScreen::open;
+        com.fimkov.witchsatelier.network.TradePayloads.sold = StallScreen::sold;
+        com.fimkov.witchsatelier.network.TradePayloads.said = TownSubtitles::hear;
         com.fimkov.witchsatelier.network.RecruitPayloads.client = com.fimkov.witchsatelier.client.fx.RecruitScene::accept;
 
         PalmQuireItem.clientOpener = hand -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(hand)); };
@@ -185,7 +188,9 @@ public final class ClientSetup {
         BrushbuddyRider.init();
         BrushbuddyPrints.init();
         Events.on(RegisterGuiLayersEvent.class, PushCharges::registerLayer);
+        Events.on(RegisterGuiLayersEvent.class, TownSubtitles::registerLayer);
         Events.on(RegisterGuiLayersEvent.class, com.fimkov.witchsatelier.client.fx.ForgettingFade::registerLayer);
+        Events.on(ClientTickEvent.Post.class, FerryRide::tick);
         Events.on(ClientTickEvent.Post.class, ClientDrawing::onClientTick);
         Events.on(ClientTickEvent.Post.class, StrangerShow::tick);
         Events.on(EventPriority.LOWEST, RenderGuiEvent.Pre.class, StrangerShow::render);
@@ -209,6 +214,7 @@ public final class ClientSetup {
         Events.on(RenderLevelStageEvent.class, GlyphRenderer::onRenderLevel);
         Events.on(RenderLevelStageEvent.class, PlateMeshes::onRenderLevel);
         Events.on(RenderFrameEvent.Post.class, e -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });
+        Events.on(RenderFrameEvent.Post.class, e -> com.fimkov.witchsatelier.client.fx.NothingFar.frame());
         Events.on(RenderLevelStageEvent.class, PennantRibbons::onRenderLevel);
         Events.on(RenderLevelStageEvent.class, SpellFxClient::render);
         Events.on(RenderLevelStageEvent.class, com.fimkov.witchsatelier.client.fx.FlightTrail::render);
@@ -343,10 +349,14 @@ public final class ClientSetup {
                 {
                     e.registerEntityRenderer(ModEntities.STRANGER.get(), StrangerRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRUSHBUDDY.get(), BrushbuddyRenderer::new);
+                    e.registerEntityRenderer(ModEntities.TOWN_WITCH.get(), TownWitchRenderer::new);
+                    e.registerEntityRenderer(ModEntities.FERRY.get(), FerryRenderer::new);
+                    e.registerEntityRenderer(ModEntities.SEAT.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
                     e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), LabyrinthDragonRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
+                    e.registerBlockEntityRenderer(ModBlocks.STALL_BE.get(), StallRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PEN_BENCH_BE.get(), PenBenchRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.WASHING_BARREL_BE.get(), WashingBarrelRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PLANTED_RAINCLEAVER_BE.get(), PlantedRaincleaverRenderer::new);

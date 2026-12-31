@@ -155,6 +155,8 @@ final class DragonSearch {
             // what is higher than it can leap is a roof over it, or shuts the way
             int over = DragonGround.fall(all, Math.min(n.y + LEAP_UP, DragonGround.HIGH - 1));
             over = Math.max(over, n.y);
+            // something juts out over it where it stands: it cannot rise there
+            if ((here >>> n.y & (1L << over - n.y) - 1) != 0) return;
             int room = DragonGround.TALL + 4;
             if (over + room >= DragonGround.HIGH || (all >>> over & (1L << room) - 1) != 0) return;
             int y = DragonGround.fall(there, over);

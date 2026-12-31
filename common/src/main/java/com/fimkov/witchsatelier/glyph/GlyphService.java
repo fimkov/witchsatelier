@@ -1026,7 +1026,7 @@ public final class GlyphService {
             if (quiet) GlyphCarry.resumed(level, spell);
             setStates(level, ids, StrokeState.ACTIVE, litColor(program), program.has(SpellProgram.TREAD) ? 0 : spell.ticksLeft);
             if (spell.cooling()) cooling(level, spell, spell.restLeft());
-            if (player != null && Taboo.forbidden(program) && !quiet) Taboo.add(player, Taboo.weight(program));
+            if (player != null && Taboo.forbidden(program) && !quiet) Taboo.cast(player, program);
             if (player != null && !quiet) MagicTrigger.cast(player, program, "surface");
             if (player != null && !quiet) com.fimkov.witchsatelier.advancement.Feats.surfaceCast(player, program, r, copy.reading() != null, f.strokes(), inked);
             wakeLinked(level, plane, spell, r, player);

@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "kind=0": {
+      "model": "witchsatelier:block/hat_block_0"
+    },
+    "kind=1": {
+      "model": "witchsatelier:block/hat_block_1"
+    },
+    "kind=2": {
+      "model": "witchsatelier:block/hat_block_2"
+    }
+  }
+}

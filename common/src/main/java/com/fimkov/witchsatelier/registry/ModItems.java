@@ -62,6 +62,15 @@ public final class ModItems {
     /** The round vial off the Stranger's pen, a tiny inkwell. */
     public static final Reg<Item, InkwellItem> INK_VIAL = ITEMS.registerItem("ink_vial",
             p -> new InkwellItem(ModBlocks.INK_VIAL.get(), p));
+    /** The furniture of Kalhn, to be taken home or made. */
+    public static final Reg<Item, BlockItem> HOUSE_TABLE = ITEMS.registerSimpleBlockItem(ModBlocks.HOUSE_TABLE),
+            ATELIER_TABLE = ITEMS.registerSimpleBlockItem(ModBlocks.ATELIER_TABLE),
+            STOOL = ITEMS.registerSimpleBlockItem(ModBlocks.STOOL),
+            SLATE_BOARD = ITEMS.registerSimpleBlockItem(ModBlocks.SLATE_BOARD),
+            TOY_BOX = ITEMS.registerSimpleBlockItem(ModBlocks.TOY_BOX),
+            HAT_BLOCK = ITEMS.registerSimpleBlockItem(ModBlocks.HAT_BLOCK),
+            HERB_BUNDLE = ITEMS.registerSimpleBlockItem(ModBlocks.HERB_BUNDLE),
+            STALL = ITEMS.registerSimpleBlockItem(ModBlocks.STALL);
     public static final Reg<Item, BlockItem> SILVERWOOD_LOG = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_LOG);
     public static final Reg<Item, BlockItem> SILVERWOOD_LEAVES = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_LEAVES);
     public static final Reg<Item, BlockItem> SILVERWOOD_SAPLING = ITEMS.registerSimpleBlockItem(ModBlocks.SILVERWOOD_SAPLING);
@@ -140,57 +149,69 @@ public final class ModItems {
             .title(Component.translatable("itemGroup.witchsatelier"))
             .icon(() -> new ItemStack(INK_PEN.get()))
             .displayItems((params, out) -> {
+                // to draw with
                 out.accept(INK_PEN.get());
                 out.accept(PEN_BENCH.get());
                 out.accept(WOODCRUOR_WAND.get());
                 out.accept(SEARNEEDLE.get());
-                out.accept(PALM_QUIRE.get());
-                var rnd = RandomSource.create(7);
-                out.accept(GLYPH_PLATE.get());
-                out.accept(GlyphPlateItem.drawn(new ItemStack(GLYPH_PLATE.get()), GlyphLibrary.byName("lantern"), rnd));
-                out.accept(DRAWING_SHEET.get());
-                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, rnd));
-                for (var v : GlyphLibrary.VOLUMES) out.accept(GlyphLibrary.volumeBook(v, rnd));
-                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.RING_NOTES, rnd));
-                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.FORBIDDEN_BOOK, rnd));
-                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.BRIMHAT_NOTEBOOK, rnd));
-                out.accept(WITCH_GRIMOIRE.get());
-                out.accept(GLYPH_ARROW.get());
-                out.accept(RAG.get());
-                out.accept(GlyphLibrary.contraptionsBook());
-                out.accept(STRANGER_SPAWN_EGG.get());
-                out.accept(BRIMHAT_SPAWN_EGG.get());
-                out.accept(KNIGHT_MORALIS_SPAWN_EGG.get());
-                out.accept(BRUSHBUDDY_SPAWN_EGG.get());
-                out.accept(BRIMHAT_HAT.get());
-                out.accept(IGUIN_HAT.get());
-                out.accept(IGUIN_CLOAK.get());
-                out.accept(SNUGSTONE.get());
-                out.accept(VAPOR_BUBBLE.get());
-                out.accept(LIGHT_TRACER_BANGLE.get());
-                out.accept(GUIDANCE_ORB.get());
-                out.accept(RAINCLEAVER.get());
-                out.accept(MIRROR_MANTLE.get());
-                out.accept(CAPTURE_PENNANT.get());
-                out.accept(TENT_STAFF.get());
-                out.accept(WASHING_BARREL.get());
-                out.accept(ARCANE_LENS.get());
-                out.accept(VOID_BASIN.get());
-                out.accept(GLOWSTONE_PATH.get());
-                out.accept(INKWELL.get());
-                out.accept(INK_VIAL.get().full(InkType.CONJURING));
-                out.accept(APPRENTICE_HAT.get());
-                out.accept(WITCH_HAT.get());
-                out.accept(SILVERWOOD_SAPLING.get());
-                out.accept(SILVERWOOD_LOG.get());
-                out.accept(SILVERWOOD_LEAVES.get());
-                out.accept(BLACKENED_TWIG.get());
-                out.accept(WOODCRUOR.get());
+                // ink
                 out.accept(CONJURING_INK.get());
                 out.accept(WATERPROOF_INK.get());
                 out.accept(INVISIBLE_INK.get());
                 out.accept(LASTING_INK.get());
                 out.accept(BLOOD_INK.get());
+                out.accept(INK_VIAL.get().full(InkType.CONJURING));
+                out.accept(INKWELL.get());
+                out.accept(RAG.get());
+                // to draw on
+                out.accept(DRAWING_SHEET.get());
+                out.accept(PALM_QUIRE.get());
+                out.accept(GLYPH_PLATE.get());
+                var rnd = RandomSource.create(7);
+                out.accept(GlyphPlateItem.drawn(new ItemStack(GLYPH_PLATE.get()), GlyphLibrary.byName("lantern"), rnd));
+                out.accept(GLYPH_ARROW.get());
+                // books
+                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, rnd));
+                for (var v : GlyphLibrary.VOLUMES) out.accept(GlyphLibrary.volumeBook(v, rnd));
+                out.accept(GlyphLibrary.contraptionsBook());
+                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.RING_NOTES, rnd));
+                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.FORBIDDEN_BOOK, rnd));
+                out.accept(GlyphLibrary.volumeBook(GlyphLibrary.BRIMHAT_NOTEBOOK, rnd));
+                out.accept(WITCH_GRIMOIRE.get());
+                // to wear
+                out.accept(APPRENTICE_HAT.get());
+                out.accept(WITCH_HAT.get());
+                out.accept(MIRROR_MANTLE.get());
+                out.accept(LIGHT_TRACER_BANGLE.get());
+                out.accept(BRIMHAT_HAT.get());
+                out.accept(IGUIN_HAT.get());
+                out.accept(IGUIN_CLOAK.get());
+                // contraptions: to carry, then to set up
+                out.accept(SNUGSTONE.get());
+                out.accept(VAPOR_BUBBLE.get());
+                out.accept(GUIDANCE_ORB.get());
+                out.accept(RAINCLEAVER.get());
+                out.accept(CAPTURE_PENNANT.get());
+                out.accept(ARCANE_LENS.get());
+                out.accept(TENT_STAFF.get());
+                out.accept(WASHING_BARREL.get());
+                out.accept(VOID_BASIN.get());
+                out.accept(GLOWSTONE_PATH.get());
+                // from the woods
+                out.accept(SILVERWOOD_SAPLING.get());
+                out.accept(SILVERWOOD_LOG.get());
+                out.accept(SILVERWOOD_LEAVES.get());
+                out.accept(WOODCRUOR.get());
+                out.accept(BLACKENED_TWIG.get());
+                // spawn eggs
+                out.accept(BRUSHBUDDY_SPAWN_EGG.get());
+                out.accept(STRANGER_SPAWN_EGG.get());
+                out.accept(BRIMHAT_SPAWN_EGG.get());
+                out.accept(KNIGHT_MORALIS_SPAWN_EGG.get());
+                // furniture
+                for (var b : java.util.List.of(HOUSE_TABLE, ATELIER_TABLE, STOOL, STALL, SLATE_BOARD, TOY_BOX)) out.accept(b.get());
+                for (int k = 0; k < 3; k++) out.accept(com.fimkov.witchsatelier.block.HatBlock.of(k));
+                for (int k = 0; k < 4; k++) out.accept(com.fimkov.witchsatelier.block.HerbBundleBlock.of(k));
             })
             .build());
 

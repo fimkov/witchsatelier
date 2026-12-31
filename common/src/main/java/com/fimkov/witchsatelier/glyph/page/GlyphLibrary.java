@@ -503,13 +503,25 @@ public final class GlyphLibrary {
                     "boulder_stretch_rope", "stone_breaker")),
             new Volume("odd_signs", List.of("windowway", "waymark_window", "page_held_up", "night_eye", "veil_of_unseeing", "puppet_dance", "tetias_cloud")));
 
+    /** What is drawn beside an entry: its glyph, the glyph that wakes a contraption, or a sketch. */
+    private static Page pageOf(String entry, RandomSource rnd) {
+        Recipe r = byName(entry);
+        if (r == null) r = com.fimkov.witchsatelier.item.artifact.Awakening.named(entry);
+        if (r != null) return draw(r, rnd, false, FORBIDDEN.contains(r) ? InkType.BLOOD : InkType.LASTING);
+        Page picture = Illustrations.of(entry, rnd);
+        return picture != null ? picture : Page.EMPTY;
+    }
+
+    /** Before 2.4.0 a book of more than sixteen entries lost its drawings when a leaf was turned: they are drawn anew. */
+    public static void restore(ItemStack book, RandomSource rnd) {
+        List<String> names = book.get(ModComponents.GRIMOIRE_ENTRIES.get());
+        GlyphPages gp = book.get(ModComponents.GLYPH_PAGES.get());
+        if (names == null || gp == null || names.size() <= gp.pages().size() || !gp.pages().stream().allMatch(Page::isEmpty)) return;
+        book.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(names.stream().map(e -> pageOf(e, rnd)).toList(), gp.current()));
+    }
+
     public static ItemStack volumeBook(Volume v, RandomSource rnd) {
-        List<Page> pages = new ArrayList<>();
-        for (String e : v.entries()) {
-            Recipe r = byName(e);
-            Page picture = r == null ? Illustrations.of(e, rnd) : null;
-            pages.add(r != null ? draw(r, rnd, false, FORBIDDEN.contains(r) ? InkType.BLOOD : InkType.LASTING) : picture != null ? picture : Page.EMPTY);
-        }
+        List<Page> pages = v.entries().stream().map(e -> pageOf(e, rnd)).toList();
         ItemStack book = new ItemStack(ModItems.GRIMOIRE.get());
         book.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.copyOf(pages), 0));
         book.set(ModComponents.GRIMOIRE_ENTRIES.get(), List.copyOf(v.entries()));
@@ -521,12 +533,12 @@ public final class GlyphLibrary {
         return volumeBook(VOLUMES.get(rnd.nextInt(VOLUMES.size())), rnd);
     }
 
-    public static final List<String> CONTRAPTIONS = List.of("contraptions", "washing_barrel", "light_tracer_bangle",
-            "raincleaver", "mirror_mantle", "arcane_lens", "drawing_tools", "glowstone_path", "tent_staff", "capture_pennant", "linked_glyphs", "forbidden_magic");
+    public static final List<String> CONTRAPTIONS = List.of("contraptions", "pen_bench", "drawing_tools", "washing_barrel", "snugstone", "vapor_bubble", "light_tracer_bangle",
+            "guidance_orb", "raincleaver", "glyph_arrow", "mirror_mantle", "arcane_lens", "void_basin", "glowstone_path", "tent_staff", "capture_pennant", "linked_glyphs", "kalhn", "forbidden_magic");
 
     public static ItemStack contraptionsBook() {
-        List<Page> pages = new ArrayList<>();
-        for (int i = 0; i < CONTRAPTIONS.size(); i++) pages.add(Page.EMPTY);
+        RandomSource rnd = RandomSource.create(9);
+        List<Page> pages = CONTRAPTIONS.stream().map(e -> pageOf(e, rnd)).toList();
         ItemStack book = new ItemStack(ModItems.GRIMOIRE.get());
         book.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.copyOf(pages), 0));
         book.set(ModComponents.GRIMOIRE_ENTRIES.get(), CONTRAPTIONS);

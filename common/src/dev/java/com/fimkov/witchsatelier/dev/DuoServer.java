@@ -45,9 +45,10 @@ public final class DuoServer {
 
     static final Path DIR = Path.of(System.getProperty("witchsatelier.duo", "."));
     private static final ArrayDeque<Step> STEPS = new ArrayDeque<>();
-    private static MinecraftServer server;
+    static MinecraftServer server;
     private static Step now;
-    private static int age, orders, failed;
+    static int age, failed;
+    private static int orders;
     private static Life life;
     private static UUID chosen;
     private static LabyrinthLives.Ready ready;
@@ -57,24 +58,25 @@ public final class DuoServer {
         Events.on(ServerTickEvent.Post.class, e -> { server = e.getServer(); tick(); });
         Events.on(PlayerEvent.PlayerLoggedInEvent.class, e -> say("%s joined in %s", e.getEntity().getGameProfile().getName(), e.getEntity().level().dimension().location()));
         Events.on(PlayerEvent.PlayerLoggedOutEvent.class, e -> say("%s left", e.getEntity().getGameProfile().getName()));
-        if (Files.exists(DIR.resolve("wake"))) wake();
+        if (Files.exists(DIR.resolve("kalhn"))) KalhnDuo.steps();
+        else if (Files.exists(DIR.resolve("wake"))) wake();
         else if (Files.exists(DIR.resolve("second"))) second();
         else first();
     }
 
-    private static void say(String s, Object... a) {
+    static void say(String s, Object... a) {
         WitchsAtelier.LOGGER.info("[duo] " + String.format(s, a));
     }
 
-    private static void step(String name, int limit, Runnable first, BooleanSupplier until) {
+    static void step(String name, int limit, Runnable first, BooleanSupplier until) {
         STEPS.add(new Step(name, limit, first, until));
     }
 
-    private static void check(String name, BooleanSupplier ok) {
+    static void check(String name, BooleanSupplier ok) {
         step(name, 1, () -> {}, ok);
     }
 
-    private static void wait(int ticks) {
+    static void wait(int ticks) {
         step("wait", ticks + 5, () -> {}, () -> age >= ticks);
     }
 
@@ -109,9 +111,9 @@ public final class DuoServer {
         return server.getPlayerList().getPlayerByName(name);
     }
 
-    private static ServerPlayer coco() { return who("Coco"); }
+    static ServerPlayer coco() { return who("Coco"); }
 
-    private static ServerPlayer agott() { return who("Agott"); }
+    static ServerPlayer agott() { return who("Agott"); }
 
     private static ServerPlayer one() { return chosen == null ? null : server.getPlayerList().getPlayer(chosen); }
 
@@ -137,7 +139,7 @@ public final class DuoServer {
 
     private static boolean clean(ServerPlayer p) { return !has(p, ModItems.BLOOD_INK.get()) && has(p, ModItems.CONJURING_INK.get()); }
 
-    private static void order(String name, String what) {
+    static void order(String name, String what) {
         try {
             Path to = DIR.resolve("orders-" + name), tmp = DIR.resolve("orders-" + name + ".tmp");
             Files.writeString(tmp, ++orders + " " + what);
@@ -147,7 +149,7 @@ public final class DuoServer {
         }
     }
 
-    private static void orderBoth(String what) {
+    static void orderBoth(String what) {
         order("Coco", what);
         order("Agott", what);
     }
@@ -170,7 +172,7 @@ public final class DuoServer {
 
     // ------------------------------------------------------------------------------------------------ the scenes
 
-    private static void joined() {
+    static void joined() {
         step("both are in the game", 20 * 240, () -> {}, () -> coco() != null && agott() != null && coco().tickCount > 60 && agott().tickCount > 60);
     }
 
@@ -210,7 +212,7 @@ public final class DuoServer {
         });
     }
 
-    private static void both(String tag) {
+    static void both(String tag) {
         orderBoth("shot:" + tag);
     }
 

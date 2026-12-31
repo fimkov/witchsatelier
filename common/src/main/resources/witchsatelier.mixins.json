@@ -20,7 +20,8 @@
     "LabyrinthWeatherMixin",
     "LabyrinthWakeMixin",
     "PlayerAloftMixin",
-    "TemplatePoolAccess"
+    "TemplatePoolAccess",
+    "LongBoatMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -44,6 +45,7 @@
     "client.ItemRendererToolInkMixin",
     "client.ItemRendererGlyphMixin",
     "client.IrisDimensionMixin",
+    "client.IrisFarDepthMixin",
     "client.IrisPipelineMixin",
     "client.IrisSettingsMixin",
     "client.IrisUniformsMixin",

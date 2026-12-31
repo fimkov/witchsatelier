@@ -645,7 +645,9 @@ public final class VisualCheck {
         }, new Vec3(0.5, 223.2, 4.5), 180, 45, true));
     }
 
-    private static Vec3 visitEye;
+    static Vec3 visitEye;
+    /** The yaw and pitch that go with {@link #visitEye}, or null for the shot's own. */
+    static float[] visitLook;
 
     private static void visitShots() {
         for (String k : new String[]{"library_ruin"}) {
@@ -749,11 +751,12 @@ public final class VisualCheck {
      * long for one line on a small page: each is opened and read through every spread.
      */
     static final String[] LONG_PAGES = {"basics", "waymark_window", "page_held_up", "seal_of_obliviation", "petrification",
-            "snare_of_flame", "imagined_ring", "forbidden_magic", "wind_underfoot", "swift_soles", "rising_water"};
+            "snare_of_flame", "imagined_ring", "forbidden_magic", "wind_underfoot", "swift_soles", "rising_water", "pen_bench", "snugstone", "guidance_orb", "glyph_arrow", "void_basin", "kalhn"};
 
     static GlyphLibrary.Volume volumeWith(String entry) {
         List<GlyphLibrary.Volume> all = new ArrayList<>(List.of(GlyphLibrary.PRIMER, GlyphLibrary.RING_NOTES, GlyphLibrary.FORBIDDEN_BOOK));
         all.addAll(GlyphLibrary.VOLUMES);
+        all.add(new GlyphLibrary.Volume("contraptions", GlyphLibrary.CONTRAPTIONS));
         return all.stream().filter(v -> v.entries().contains(entry)).findFirst().orElseThrow();
     }
 
@@ -761,7 +764,7 @@ public final class VisualCheck {
         for (String entry : LONG_PAGES) {
             SHOTS.add(new Shot("longpage_" + entry, 30, l -> {
                 ServerPlayer p = player(l.getServer());
-                if (p != null) p.setItemSlot(EquipmentSlot.MAINHAND, GlyphLibrary.volumeBook(volumeWith(entry), RandomSource.create(3)));
+                if (p != null) p.setItemSlot(EquipmentSlot.MAINHAND, GlyphLibrary.CONTRAPTIONS.contains(entry) && !entry.equals("forbidden_magic") ? GlyphLibrary.contraptionsBook() : GlyphLibrary.volumeBook(volumeWith(entry), RandomSource.create(3)));
             }, new Vec3(0.5, 222.6, 0.5), 180, 10, true));
         }
         for (int at : new int[]{0, GlyphLibrary.CONTRAPTIONS.size() - 1}) {
@@ -807,6 +810,8 @@ public final class VisualCheck {
             return false;
         }
         if (timer != 1) return false;
+        var held = mc.player.getMainHandItem().get(com.fimkov.witchsatelier.registry.ModComponents.GLYPH_PAGES.get());
+        WitchsAtelier.LOGGER.info("[visualcheck] {} page {} strokes {}", name, ps.debugPage(), held == null ? -1 : held.pages().stream().map(q -> q.strokes().size()).toList() + " " + mc.player.getMainHandItem().get(com.fimkov.witchsatelier.registry.ModComponents.GRIMOIRE_ENTRIES.get()));
         var win = mc.getWindow();
         String file = name + "_" + (ps.debugPart() + 1) + "of" + ps.debugParts() + "_s" + (int) win.getGuiScale() + "_"
                 + mc.options.languageCode + "_" + win.getWidth() + "x" + win.getHeight();
@@ -873,6 +878,7 @@ public final class VisualCheck {
         SHOTS.addAll(FlyShots.shots());
         SHOTS.addAll(WingShots.shots());
         SHOTS.addAll(BreakShots.shots());
+        SHOTS.addAll(KalhnShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1119,6 +1125,7 @@ public final class VisualCheck {
         if (BookShots.owns(now)) BookShots.clientTick(mc, now, timer);
         LoaderShots.INSTANCE.clientTick(mc, now, timer);
         if (BookAnimShots.owns(now)) BookAnimShots.clientTick(mc, now, timer);
+        if (now.name().contains("kalhn_f")) KalhnShots.clientTick(mc);
         if (MantleShots.owns(now)) MantleShots.clientTick(mc, now, timer);
         if (VaporShots.owns(now)) VaporShots.clientTick(mc, now, timer);
         if (DragonMindShots.owns(now)) DragonMindShots.clientTick(mc, now, recorder != null ? filmTick : -1);
@@ -1127,6 +1134,7 @@ public final class VisualCheck {
         if (WingShots.owns(now)) WingShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (BreakShots.owns(now)) BreakShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (FlyShots.owns(now)) FlyShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (KalhnAlleyShots.owns(now)) KalhnAlleyShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (WayShots.owns(now)) WayShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (EndShots.owns(now)) EndShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (CloudShots.owns(now)) CloudShots.clientTick(mc, now, recorder != null ? filmTick : -1);
@@ -1245,9 +1253,10 @@ public final class VisualCheck {
             p.setGameMode(GameType.CREATIVE);
             p.getAbilities().flying = true;
             p.onUpdateAbilities();
-            Vec3 eye = s.name().startsWith("visit_") && visitEye != null ? visitEye : s.eye();
+            Vec3 eye = (s.name().startsWith("visit_") || s.name().contains("kalhn_")) && visitEye != null ? visitEye : s.eye();
             visitEye = null;
-            p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, s.yaw(), s.pitch());
+            p.teleportTo(l, eye.x, eye.y - p.getEyeHeight(), eye.z, visitLook != null ? visitLook[0] : s.yaw(), visitLook != null ? visitLook[1] : s.pitch());
+            visitLook = null;
             p.setDeltaMovement(Vec3.ZERO);
             sceneReady = true;
         });

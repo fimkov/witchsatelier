@@ -1,0 +1,17 @@
+{
+  "parent": "witchsatelier:block/hat_block_0",
+  "overrides": [
+    {
+      "predicate": {
+        "witchsatelier:kind": 0.125
+      },
+      "model": "witchsatelier:item/hat_block_1"
+    },
+    {
+      "predicate": {
+        "witchsatelier:kind": 0.25
+      },
+      "model": "witchsatelier:item/hat_block_2"
+    }
+  ]
+}

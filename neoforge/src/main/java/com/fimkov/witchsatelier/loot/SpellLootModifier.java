@@ -21,6 +21,7 @@ public class SpellLootModifier extends LootModifier {
 
     public static final MapCodec<SpellLootModifier> CODEC = RecordCodecBuilder.mapCodec(inst -> codecStart(inst).and(inst.group(
             Codec.FLOAT.fieldOf("grimoire_chance").forGetter(m -> m.chances.grimoireChance()),
+            Codec.FLOAT.fieldOf("ring_chance").forGetter(m -> m.chances.ringChance()),
             Codec.FLOAT.fieldOf("page_chance").forGetter(m -> m.chances.pageChance()),
             Codec.FLOAT.optionalFieldOf("forbidden_chance", 0f).forGetter(m -> m.chances.forbiddenChance()))).apply(inst, SpellLootModifier::new));
 
@@ -28,9 +29,9 @@ public class SpellLootModifier extends LootModifier {
 
     private final SpellLoot chances;
 
-    public SpellLootModifier(LootItemCondition[] conditions, float grimoireChance, float pageChance, float forbiddenChance) {
+    public SpellLootModifier(LootItemCondition[] conditions, float grimoireChance, float ringChance, float pageChance, float forbiddenChance) {
         super(conditions);
-        chances = new SpellLoot(grimoireChance, pageChance, forbiddenChance);
+        chances = new SpellLoot(grimoireChance, ringChance, pageChance, forbiddenChance);
     }
 
     @Override

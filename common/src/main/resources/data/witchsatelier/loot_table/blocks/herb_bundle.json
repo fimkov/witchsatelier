@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "witchsatelier:herb_bundle",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "witchsatelier:herb_bundle",
+              "properties": [
+                "kind"
+              ]
+            }
+          ]
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "witchsatelier:blocks/herb_bundle"
+}

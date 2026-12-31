@@ -1,0 +1,23 @@
+{
+  "parent": "witchsatelier:block/herb_bundle_0",
+  "overrides": [
+    {
+      "predicate": {
+        "witchsatelier:kind": 0.125
+      },
+      "model": "witchsatelier:item/herb_bundle_1"
+    },
+    {
+      "predicate": {
+        "witchsatelier:kind": 0.25
+      },
+      "model": "witchsatelier:item/herb_bundle_2"
+    },
+    {
+      "predicate": {
+        "witchsatelier:kind": 0.375
+      },
+      "model": "witchsatelier:item/herb_bundle_3"
+    }
+  ]
+}

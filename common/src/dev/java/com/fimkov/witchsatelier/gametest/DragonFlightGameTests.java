@@ -38,6 +38,9 @@ public final class DragonFlightGameTests {
         double high;
 
         Watch(GameTestHelper h, LabyrinthDragonEntity d) {
+            // it flies a little over the border of the template, and where nothing ticks it would stand still in the air
+            net.minecraft.world.level.ChunkPos a = new net.minecraft.world.level.ChunkPos(h.absolutePos(new BlockPos(-16, 0, -16))), b = new net.minecraft.world.level.ChunkPos(h.absolutePos(new BlockPos(63, 0, 63)));
+            net.minecraft.world.level.ChunkPos.rangeClosed(a, b).forEach(c -> h.getLevel().setChunkForced(c.x, c.z, true));
             this.h = h;
             this.d = d;
         }

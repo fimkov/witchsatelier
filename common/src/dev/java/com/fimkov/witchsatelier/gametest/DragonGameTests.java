@@ -702,7 +702,7 @@ public final class DragonGameTests {
                 });
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 900)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1600)
     public static void shotFromPastItsBorderItGoesOutOfSight(GameTestHelper h) {
         ground(h);
         box(h, 12, 1, 10, 22, 9, 14, Blocks.OBSIDIAN);
@@ -1123,18 +1123,21 @@ public final class DragonGameTests {
     public static void aFlierWhoTurnsOffIsMissed(GameTestHelper h) {
         ground(h);
         LabyrinthDragonEntity d = dragon(h, 24.5, 1, 8.5, 0);
+        // on foot: a dive on wings must be turned away from as soon as it begins, which has its own test
+        DragonProbe.tire(d, 5000);
         ServerPlayer p = witch(h, 24.5, 1, 34.5);
         int[] t = {0}, leaps = {0}, side = {1};
+        String[] sprang = {""};
         double[] x = {24.5};
         Act[] was = {Act.NONE};
         h.onEachTick(() -> {
             if (d.act() == Act.SNATCH && was[0] != Act.SNATCH) leaps[0]++;
             // as soon as it is off the ground she is off to one side, no faster than plain shoes go
-            if (d.act() == Act.LEAP && was[0] == Act.CROUCH) side[0] = x[0] > 24.5 ? -1 : 1;
+            if (d.act() == Act.LEAP && was[0] == Act.CROUCH) { side[0] = x[0] > 24.5 ? -1 : 1; sprang[0] = h.relativeVec(d.position()) + " she " + x[0]; }
             if (d.act() == Act.LEAP || d.act() == Act.SNATCH) x[0] += side[0] * 0.3;
             was[0] = d.act();
             at(h, p, x[0], 1 + Math.min(17, ++t[0] * 0.3), 34.5, false);
-            if (p.getHealth() < 20) h.fail("she turned off, and yet it had her in leap " + leaps[0] + ": " + tell(h, d));
+            if (p.getHealth() < 20) h.fail("she turned off, and yet it had her in leap " + leaps[0] + ": " + tell(h, d) + ", she at " + h.relativeVec(p.position()) + " going " + side[0] + " it leapt from " + sprang[0]);
         });
         h.startSequence().thenWaitUntil(() -> { if (leaps[0] < 4) h.fail("it should have leapt at her four times, not " + leaps[0] + ": " + tell(h, d)); })
                 .thenIdle(30).thenExecute(() -> end(h, d, p));

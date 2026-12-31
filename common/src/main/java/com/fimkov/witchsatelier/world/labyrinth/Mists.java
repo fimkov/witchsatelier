@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.world.labyrinth;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.network.Net;
+import com.fimkov.witchsatelier.world.kalhn.KalhnAlley;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -66,6 +67,10 @@ public final class Mists {
             return thick;
         }
 
+        /** Which way she will go through an alley, and how thick the mist is where she is in it, 0 outside. */
+        private Vec3 axis;
+        private float into;
+
         /** The way she goes, in blocks a tick, evened out over some ticks. */
         public Vec3 way() {
             return way;
@@ -96,19 +101,24 @@ public final class Mists {
             float most = 1;
             if (!onFoot(p)) most = ALOFT;
             else if (ready == null || !ready.planned()) most = 0.5f;
-            else if (thick > 0.02f && !settled(p)) most = HELD;
+            else if ((thick > 0.02f || axis != null) && !settled(p)) most = HELD;
+            if (into > 0) follows = true;
             lost = follows ? 0 : lost + 1;
-            if (follows && !spent) heat++;
+            // in an alley it is as thick as the place she is at, and out of it again it thins
+            if (into > 0 && !spent) heat = Math.max(heat, CLEAR + RISE * Math.min(into, thick + 0.05));
+            else if (axis != null) heat = Math.max(0, heat - 3);
+            else if (follows && !spent) heat++;
             else if (spent || lost > GRACE) heat = Math.max(0, heat - 1.6);
             follows = false;
             heat = Math.min(heat, Math.max(CLEAR + RISE * most, CLEAR + RISE * (thick - 0.012)));
             float want = (float) Mth.clamp((heat - CLEAR) / RISE, 0, 1);
-            thick = want > thick ? Math.min(want, thick + 1f / RISE * 1.5f) : Math.max(want, thick - 0.012f);
+            thick = want > thick ? Math.min(want, thick + (axis != null ? 0.05f : 1f / RISE * 1.5f)) : Math.max(want, thick - 0.012f);
             if (most < 1 && thick >= most - 0.02f && ++waited > PATIENCE && !spent) {
                 spent = true;
                 WitchsAtelier.LOGGER.debug("Nothing was ready for {} in time: at most {}, {}, goes {}, free there {}, missing: {}", p.getGameProfile().getName(), most, place, way,
                         place == null || pace() < WALKS ? -1 : ready.free(place.at(), way.normalize(), 40), place == null ? "" : ready.missing(place));
             }
+            into = 0;
             deep = thick >= 0.999f ? deep + 1 : 0;
             if (told < 0 && thick > 0 || Math.abs(thick - told) > 0.004f && (p.tickCount % 2 == 0 || thick == 0 || thick == 1)) {
                 told = thick;
@@ -123,8 +133,9 @@ public final class Mists {
 
         /** Whether the place she would come to now, going as she does, is there and free: looked for again when her way turns. */
         private boolean settled(ServerPlayer p) {
-            if (pace() < WALKS) return place != null && ready.holds(place);
-            Vec3 on = way.normalize();
+            if (pace() < WALKS && axis == null) return place != null && ready.holds(place);
+            // the street over there runs as the alley does
+            Vec3 on = axis != null ? axis : way.normalize();
             // so far that she sees what comes before she is there; but one that is always changed for a better one is never loaded
             double need = Math.max(14, Mth.clamp(pace() * 100, 20, 40) - waited * 0.1);
             // chosen before anybody was in, it may be at the other end of the city from the one who is there by now
@@ -156,6 +167,13 @@ public final class Mists {
         m.ready = to;
         if (!m.soon) Net.toPlayer(p, new LabyrinthPayloads.Soon());
         m.soon = true;
+    }
+
+    /** For somebody he will lead into an alley that runs {@code axis}: a street is made ready over there that goes on the same way. */
+    public static void awaits(ServerPlayer p, LabyrinthLives.Ready to, Vec3 axis) {
+        Mist m = of(p);
+        m.ready = to;
+        m.axis = axis;
     }
 
     /** Those whose clients have mist before their eyes by the last word they were sent, and how much. */
@@ -237,13 +255,64 @@ public final class Mists {
         return BANKS.stream().filter(b -> b.level == level).toList();
     }
 
+    /** The mist in an alley, the same for all who come: whoever goes into it goes on in his labyrinth. */
+    public static final class Alley {
+        /** From where to where on the way through it thickens, how wide it lies, and how long it stays once he is gone into it. */
+        private static final double FROM = 0.22, FULL = 0.5;
+        private static final float WIDE = 3.4f;
+        private static final double[] LIES = {0.45, 0.62, 0.79};
+        public static final int STAYS = 500;
+        public final ServerLevel level;
+        public final KalhnAlley way;
+        private final LabyrinthLives.Ready ready;
+        private final long[] ids = new long[LIES.length];
+        private long until = Long.MAX_VALUE;
+
+        private Alley(ServerLevel level, KalhnAlley way, LabyrinthLives.Ready ready) {
+            this.level = level;
+            this.way = way;
+            this.ready = ready;
+            for (int i = 0; i < ids.length; i++) ids[i] = ++Mists.ids;
+        }
+
+        public void lasts(int ticks) { until = level.getGameTime() + ticks; }
+
+        private boolean tick() {
+            if (level.getGameTime() >= until || !LabyrinthLives.allowed()) {
+                LabyrinthLives.of(level.getServer()).release(ready);
+                return false;
+            }
+            if (level.getGameTime() % 10 == 0) for (int i = 0; i < ids.length; i++) Net.toNear(level, way.mouth(), NEAR, new LabyrinthPayloads.Bank(ids[i], way.at(LIES[i]), WIDE));
+            for (ServerPlayer p : level.players()) {
+                double in = p.isAlive() && !p.isSpectator() ? way.in(p.position()) : -1;
+                // who is through it before the city is there still goes in it for some steps
+                if (in < 0 && thick(p) > 0.9f && p.position().distanceTo(way.at(1)) < 9) in = 1;
+                if (in < 0) continue;
+                awaits(p, ready, way.axis());
+                of(p).into = (float) Mth.clamp((in - FROM) / (FULL - FROM), 0, 1);
+            }
+            return true;
+        }
+    }
+
+    private static final List<Alley> ALLEYS = new ArrayList<>();
+
+    /** Mist gathers in that alley, until {@link Alley#lasts} says for how long yet. */
+    public static Alley alley(ServerLevel level, KalhnAlley way, LabyrinthLives.Ready ready) {
+        Alley a = new Alley(level, way, ready);
+        ALLEYS.add(a);
+        return a;
+    }
+
     static void clear() {
+        ALLEYS.clear();
         ALL.clear();
         TOLD.clear();
         BANKS.clear();
     }
 
     static void tick(MinecraftServer server) {
+        ALLEYS.removeIf(a -> !a.tick());
         ALL.values().removeIf(m -> {
             ServerPlayer p = server.getPlayerList().getPlayer(m.who);
             if (p == null || !p.isAlive() || p.isSpectator() || p.level() == LabyrinthLives.labyrinth(server) || !LabyrinthLives.allowed()) {
@@ -256,7 +325,7 @@ public final class Mists {
         BANKS.removeIf(b -> b.level.getGameTime() >= b.until);
         for (Bank b : List.copyOf(BANKS)) {
             // told again and again while it is there; whoever is not told any more sees it thin out
-            if (b.level.getGameTime() % 10 == 0) Net.toNear(b.level, b.at, NEAR, new LabyrinthPayloads.Bank(b.id, b.at));
+            if (b.level.getGameTime() % 10 == 0) Net.toNear(b.level, b.at, NEAR, new LabyrinthPayloads.Bank(b.id, b.at, 6.5f));
             for (ServerPlayer p : List.copyOf(b.level.players())) {
                 Vec3 off = p.position().subtract(b.at);
                 if (!p.isAlive() || p.isSpectator() || off.horizontalDistance() > MIDDLE || Math.abs(off.y) > 2.5) b.in.remove(p.getUUID());

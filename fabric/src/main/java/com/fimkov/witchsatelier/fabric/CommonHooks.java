@@ -38,6 +38,7 @@ import com.fimkov.witchsatelier.platform.event.ServerStoppingEvent;
 import com.fimkov.witchsatelier.platform.event.ServerTickEvent;
 import com.fimkov.witchsatelier.platform.event.SetupEvent;
 import com.fimkov.witchsatelier.platform.event.VanillaGameEvent;
+import com.fimkov.witchsatelier.platform.event.VillagerTradesEvent;
 import com.fimkov.witchsatelier.platform.event.WandererTradesEvent;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents;
@@ -62,11 +63,15 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.SpawnPlacementType;
 import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.npc.VillagerTrades;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.List;
 
 /** Tells the mod of what happens on either side, as far as Fabric's own events say it; the mixins say the rest. */
@@ -89,7 +94,7 @@ final class CommonHooks {
     }
 
     private static void once() {
-        FabricEvents.told(EntityAttributeCreationEvent.class, RegisterSpawnPlacementsEvent.class, RegisterBrewingRecipesEvent.class, SetupEvent.Common.class, RegisterCommandsEvent.class, WandererTradesEvent.class);
+        FabricEvents.told(EntityAttributeCreationEvent.class, RegisterSpawnPlacementsEvent.class, RegisterBrewingRecipesEvent.class, SetupEvent.Common.class, RegisterCommandsEvent.class, VillagerTradesEvent.class, WandererTradesEvent.class);
         FabricEvents.tell(EntityAttributeCreationEvent.class, (EntityAttributeCreationEvent) FabricDefaultAttributeRegistry::register);
         FabricEvents.tell(RegisterSpawnPlacementsEvent.class, new RegisterSpawnPlacementsEvent() {
             @Override
@@ -104,6 +109,11 @@ final class CommonHooks {
         FabricEvents.tell(new WandererTradesEvent(generic, rare));
         TradeOfferHelper.registerWanderingTraderOffers(1, all -> all.addAll(generic));
         TradeOfferHelper.registerWanderingTraderOffers(2, all -> all.addAll(rare));
+        for (VillagerProfession who : BuiltInRegistries.VILLAGER_PROFESSION) {
+            Map<Integer, List<VillagerTrades.ItemListing>> at = new HashMap<>();
+            FabricEvents.tell(new VillagerTradesEvent(who, level -> at.computeIfAbsent(level, k -> new ArrayList<>())));
+            at.forEach((level, more) -> TradeOfferHelper.registerVillagerOffers(who, level, all -> all.addAll(more)));
+        }
     }
 
     private static void server() {

@@ -38,6 +38,25 @@ public final class MantleCloth {
         /** Whether the wind blows this cloth, and whether the next step should take up the wearer's place afresh. */
         boolean windOn, resync;
         final float[] wind = new float[2];
+        /** What the raised arms do to the shoulders of a town cloak, the right one and the left one. */
+        final Drape[] drape = {new Drape(), new Drape()};
+        /** How far each panel is turned out of a limb's way, how fast that changes, and what it was last asked to be. */
+        float[][][] push, pushV, asked;
+        final float[][] shared = new float[GROUPS][ROWS], sharedV = new float[GROUPS][ROWS];
+        Shape worn;
+        /** The seconds since the cloth was last drawn, and whether it is taken up afresh, with nothing to ease from. */
+        float dt;
+        boolean fresh;
+    }
+
+    /** What an eased value came to, and its speed; see {@link #ease}. */
+    private static float speed;
+
+    /** A value drawn to its goal without a jerk and without going past it, in about a fifth of a second. */
+    private static float ease(float at, float v, float goal, float dt) {
+        float w = 15, d = at - goal, k = (float) Math.exp(-w * dt), c = (v + w * d) * dt;
+        speed = (v - w * c) * k;
+        return goal + (d + c) * k;
     }
 
     /**
@@ -50,6 +69,54 @@ public final class MantleCloth {
     private static final Map<ModelPart, ModelPart[][][]> PARTS = new WeakHashMap<>();
     private static final Map<ModelPart, Shape> SHAPE_OF = new WeakHashMap<>();
 
+    /**
+     * The shoulder of a cloak with an arm under it. An arm that comes forward parts the long front like a curtain; one that
+     * goes up over the shoulder pushes the cloth of that shoulder back and gathers it behind itself.
+     */
+    private static final class Drape {
+        static final float FRONT = -3.9f, BACK = 4.6f;
+        /** The front edge of what lies on the shoulder, how far the arm lifts it, and how far the long front is open. */
+        float edge = FRONT, lift, open;
+        private float edgeV, liftV, openV;
+
+        /** As {@link #find}, but the cloth takes its time to follow the arm. */
+        void follow(Colliders col, int arm, float sign, float dt, boolean fresh) {
+            float e = edge, l = lift, o = open;
+            find(col, arm, sign);
+            if (fresh) { edgeV = liftV = openV = 0; return; }
+            edge = ease(e, edgeV, edge, dt); edgeV = speed;
+            lift = ease(l, liftV, lift, dt); liftV = speed;
+            open = ease(o, openV, open, dt); openV = speed;
+        }
+
+        /** How much of the shoulder is bare, 0 to 1. */
+        float bare() { return Mth.clamp((edge - FRONT) / 6.2f, 0, 1); }
+
+        void find(Colliders col, int arm, float sign) {
+            float top = FRONT;
+            for (float z = 3; z > FRONT; z -= 0.2f) if (across(col, arm, sign, z, -1.3)) { top = z + 0.35f; break; }
+            edge = top;
+            lift = 0;
+            for (float up = 0; up <= 1.01f; up += 0.1f) {
+                lift = up;
+                boolean hit = false;
+                for (float z = edge + 0.2f; z < 3 && !hit; z += 0.5f) hit = across(col, arm, sign, z, -0.3 - up);
+                if (!hit) break;
+            }
+            double[] r = col.rot[arm], o = col.pos[arm];
+            // where the hand is before the chest
+            float before = (float) -(o[2] + r[7] * 10) - 2.4f;
+            float k = Mth.clamp(before / 3.2f, 0, 1);
+            // and it stays open while the arm is up
+            open = Math.max(k * k * (3 - 2 * k), Math.min(1, bare() * 1.6f));
+        }
+
+        private static boolean across(Colliders col, int arm, float sign, double z, double y) {
+            for (double x = 4.6; x < 10.6; x += 0.8) { PT[0] = sign * x; PT[1] = y; PT[2] = z; if (col.inside(PT, arm, 0.05)) return true; }
+            return false;
+        }
+    }
+
     public static void apply(HumanoidModel<?> m, Shape shape, LivingEntity e, float limbSwing, float amount, float partialTick, float age) {
         apply(m, shape, e, limbSwing, amount, partialTick, age, false);
     }
@@ -58,9 +125,22 @@ public final class MantleCloth {
     public static void apply(HumanoidModel<?> m, Shape shape, LivingEntity e, float limbSwing, float amount, float partialTick, float age,
                              boolean wind) {
         if (e == null) return;
+        // from far off nobody sees how closely a panel lies on an arm
+        double off = wind ? net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(e.position()) : 0;
+        care = off < 20 * 20 ? 9 : off < 36 * 36 ? 4 : 0;
         ModelPart[][][] parts = parts(m, shape);
         State s = STATES.computeIfAbsent(e, k -> new State());
         s.windOn = wind;
+        s.dt = 0;
+        s.fresh = s.worn != shape;
+        if (s.fresh) {
+            s.worn = shape;
+            Group[] of = shape.groups();
+            s.push = new float[of.length][][]; s.pushV = new float[of.length][][]; s.asked = new float[of.length][][];
+            for (int g = 0; g < of.length; g++) {
+                s.push[g] = new float[of[g].cols().length][ROWS]; s.pushV[g] = new float[of[g].cols().length][ROWS]; s.asked[g] = new float[of[g].cols().length][ROWS];
+            }
+        }
         step(s, m, shape, e, limbSwing, amount, partialTick, age);
 
         boolean cowl = shape.hasCowl() && e.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
@@ -74,6 +154,16 @@ public final class MantleCloth {
 
         Colliders col = Colliders.of(m);
         s.wrap = Mth.clamp(com.fimkov.witchsatelier.client.BorrowshadeClient.wrap(e, partialTick), -0.3f, 1.15f);
+        if (wind) for (int i = 0; i < 2; i++) {
+            Drape d = s.drape[i];
+            d.follow(col, i + 1, i == 0 ? -1 : 1, s.dt, s.fresh);
+            String name = i == 0 ? "roof_r" : "roof_l";
+            if (!m.body.hasChild(name)) continue;
+            ModelPart roof = m.body.getChild(name);
+            roof.zScale = (Drape.BACK - d.edge) / (Drape.BACK - Drape.FRONT);
+            roof.z = Drape.BACK * (1 - roof.zScale);
+            roof.y = -d.lift;
+        }
         for (int g = 0; g < shape.groups().length; g++) pose(parts[g], shape.groups()[g], s, g, col, age);
     }
 
@@ -113,6 +203,7 @@ public final class MantleCloth {
         double x = Mth.lerp(partialTick, e.xo, e.getX()), y = Mth.lerp(partialTick, e.yo, e.getY()), z = Mth.lerp(partialTick, e.zo, e.getZ());
         float yaw = Mth.rotLerp(partialTick, e.yBodyRotO, e.yBodyRot);
         if (Double.isNaN(s.lastT) || t - s.lastT > 10 || t < s.lastT) {
+            s.fresh = true;
             s.lastT = t; s.lx = x; s.ly = y; s.lz = z; s.lastYaw = yaw;
             for (int g = 0; g < shape.groups().length; g++)
                 for (int i = 0; i < shape.groups()[g].lengths().length; i++) s.ang[g][i] = rest(i);
@@ -126,6 +217,7 @@ public final class MantleCloth {
         double dtTicks = t - s.lastT;
         if (dtTicks <= 1e-4) return;
         float dt = (float) Math.min(dtTicks, 4) / 20f;
+        s.dt = dt;
         // speeds in blocks a second, smoothed so a tick's step does not jerk the cloth
         float k = 1 - (float) Math.exp(-dt / 0.09f);
         s.vx += ((float) ((x - s.lx) / dtTicks * 20) - s.vx) * k;
@@ -209,6 +301,8 @@ public final class MantleCloth {
 
     private static final double[] R = new double[9], T = new double[9];
     private static final double[] PT = new double[3];
+    /** How often the angle that clears a limb is halved; 0: limbs do not push the cloth. */
+    private static int care = 9;
 
     private static final float[] SHARED = new float[ROWS];
 
@@ -219,8 +313,13 @@ public final class MantleCloth {
      */
     private static void pose(ModelPart[][] parts, Group gr, State s, int g, Colliders col, float age) {
         java.util.Arrays.fill(SHARED, 0);
-        if (gr.collide()) for (int c = 0; c < gr.cols().length; c++)
+        if (gr.collide() && care > 0) for (int c = 0; c < gr.cols().length; c++)
             if (gr.cols()[c].kind() == Col.BACK) column(parts, gr, s, g, col, c, false);
+        for (int i = 0; i < ROWS; i++) {
+            s.shared[g][i] = s.fresh ? SHARED[i] : ease(s.shared[g][i], s.sharedV[g][i], SHARED[i], s.dt);
+            s.sharedV[g][i] = s.fresh ? 0 : speed;
+            SHARED[i] = s.shared[g][i];
+        }
         for (int c = 0; c < gr.cols().length; c++) column(parts, gr, s, g, col, c, true);
     }
 
@@ -241,6 +340,30 @@ public final class MantleCloth {
             px = Mth.lerp(wc, px, Math.signum(cl.x()) * 3.6);
             pz = Mth.lerp(wc, pz, -2.7);
         }
+        // a town cloak gives way to the arms
+        Drape d = !s.windOn || Math.abs(cl.x()) < 1 || cl.kind() == Col.BACK ? null : s.drape[cl.x() < 0 ? 0 : 1];
+        boolean cape = gr.resp() < 1 && py < 0, curtain = d != null && cl.kind() == Col.FRONT && n > 2;
+        float wide = 1, tall = 1, most = 0.6f;
+        if (d != null) {
+            float bare = d.bare(), sign = Math.signum(cl.x());
+            // under an arm that is up nothing holds the side any more, and it hangs
+            most = cl.kind() == Col.FRONT ? 2.6f : Math.max(0.3f, 1.7f - 3.4f * bare);
+            if (curtain) {
+                px = Mth.lerp(d.open, px, sign * 9.6);
+                pz = Mth.lerp(d.open, pz, -2.4);
+                theta -= sign * d.open * Mth.HALF_PI;
+                most = 0.6f;
+            } else if (cl.kind() == Col.FRONT) {
+                py -= d.lift;
+                pz = Math.max(pz, d.edge + 0.4);
+                tall = 1 - 0.85f * bare;
+            } else {
+                if (cape) py -= d.lift;
+                float k = cape ? bare : 0.6f * bare;
+                wide = 1 - 0.75f * k;
+                pz += 3.2f * k;
+            }
+        }
         double fan = spreads ? -cl.fan() * open : 0;
         float push = 0;
         for (int r = 0; r < parts[c].length; r++) {
@@ -255,15 +378,24 @@ public final class MantleCloth {
                 stream += adrift[1] * (0.25 + 0.55 * depth) + 0.16 * depth * Math.sin(adrift[2] * 0.9 - depth * 2.0 + c * 0.35);
                 flare += adrift[0] * (0.10 + 0.70 * depth) + 0.13 * depth * Math.sin(adrift[2] * 1.05 - depth * 2.2 + c * 1.3);
             }
-            float w = cl.widths()[r], len = gr.lengths()[r];
-            float need = gr.collide() ? clearance(col, px, py, pz, roll, stream, theta, flare, w, len) : 0;
+            float w = cl.widths()[r] * wide, len = gr.lengths()[r] * tall;
+            float need = gr.collide() && care > 0 ? clearance(col, px, py, pz, roll, stream, theta, flare, w, len, most) : 0;
+            // a limb it cannot get out of the way of does not throw it about: it stays as it was
+            if (need < 0) need = s.fresh ? 0 : s.asked[g][c][ri];
+            if (write) s.asked[g][c][ri] = need;
             // a pushed row keeps some of the push below it so the cloth curves out rather than folding back in
             push = Math.max(need, push * 0.6f);
             if (!write) SHARED[ri] = Math.max(SHARED[ri], push);
             else if (cl.kind() == Col.BACK) push = Math.max(push, 0.8f * SHARED[ri]);
+            if (write) {
+                s.push[g][c][ri] = s.fresh ? push : ease(s.push[g][c][ri], s.pushV[g][c][ri], push, s.dt);
+                s.pushV[g][c][ri] = s.fresh ? 0 : speed;
+                push = s.push[g][c][ri];
+            }
             rotation(R, roll, stream, theta, flare + push);
             if (write) {
                 ModelPart p = parts[c][r];
+                if (s.windOn) { p.xScale = wide; p.yScale = tall; }
                 p.x = (float) px; p.y = (float) py; p.z = (float) pz;
                 euler(R, p);
             }
@@ -271,13 +403,13 @@ public final class MantleCloth {
         }
     }
 
-    /** How far a panel must turn out about its top edge to clear the limbs, 0 when it is clear already. */
+    /** How far a panel must turn out about its top edge to clear the limbs, 0 when it is clear already, less than 0 when no angle will do. */
     private static float clearance(Colliders col, double px, double py, double pz, double roll, double stream, double theta,
-                                   double flare, float w, float len) {
+                                   double flare, float w, float len, float most) {
         if (!hits(col, px, py, pz, roll, stream, theta, flare, w, len)) return 0;
-        float lo = 0, hi = 0.6f;
-        if (hits(col, px, py, pz, roll, stream, theta, flare + hi, w, len)) return hi;
-        for (int i = 0; i < 9; i++) {
+        float lo = 0, hi = most;
+        if (hits(col, px, py, pz, roll, stream, theta, flare + hi, w, len)) return -1;
+        for (int i = 0; i < care; i++) {
             float mid = (lo + hi) / 2;
             if (hits(col, px, py, pz, roll, stream, theta, flare + mid, w, len)) lo = mid; else hi = mid;
         }
@@ -369,15 +501,17 @@ public final class MantleCloth {
         }
 
         boolean inside(double[] p) {
-            for (int i = 0; i < 5; i++) {
-                double[] r = rot[i], o = pos[i], b = box[i];
-                double dx = p[0] - o[0], dy = p[1] - o[1], dz = p[2] - o[2];
-                double lx = r[0] * dx + r[3] * dy + r[6] * dz;
-                double ly = r[1] * dx + r[4] * dy + r[7] * dz;
-                double lz = r[2] * dx + r[5] * dy + r[8] * dz;
-                if (lx > b[0] - M && lx < b[3] + M && ly > b[1] - M && ly < b[4] + M && lz > b[2] - M && lz < b[5] + M) return true;
-            }
+            for (int i = 0; i < 5; i++) if (inside(p, i, M)) return true;
             return false;
+        }
+
+        boolean inside(double[] p, int i, double more) {
+            double[] r = rot[i], o = pos[i], b = box[i];
+            double dx = p[0] - o[0], dy = p[1] - o[1], dz = p[2] - o[2];
+            double lx = r[0] * dx + r[3] * dy + r[6] * dz;
+            double ly = r[1] * dx + r[4] * dy + r[7] * dz;
+            double lz = r[2] * dx + r[5] * dy + r[8] * dz;
+            return lx > b[0] - more && lx < b[3] + more && ly > b[1] - more && ly < b[4] + more && lz > b[2] - more && lz < b[5] + more;
         }
 
         private static void identity(double[] m) {

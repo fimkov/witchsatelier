@@ -41,6 +41,10 @@ public final class SmokeServer {
             DuoServer.init();
             return;
         }
+        if (System.getProperty("witchsatelier.smoke").equals("places")) {
+            Events.on(ServerTickEvent.Post.class, e -> { if (e.getServer().getTickCount() == 20) places(e.getServer().overworld()); });
+            return;
+        }
         Events.on(PlayerEvent.PlayerLoggedInEvent.class, e -> {
             if (e.getEntity() instanceof ServerPlayer p) {
                 guest = p;
@@ -51,6 +55,29 @@ public final class SmokeServer {
         Events.on(PlayerEvent.PlayerLoggedOutEvent.class, e ->
                 WitchsAtelier.LOGGER.info("[smoke] server: {} left after {} ticks", e.getEntity().getGameProfile().getName(), t));
         Events.on(ServerTickEvent.Post.class, e -> tick());
+    }
+
+    /** Whether Kalhn finds a place in a dozen worlds as the mods that are there make them ({@code -Dwitchsatelier.smoke=places}). */
+    private static void places(ServerLevel l) {
+        // what the seas are like: which biomes, and how high their bottom lies
+        var gen = l.getChunkSource().getGenerator();
+        var random = l.getChunkSource().randomState();
+        var seen = new java.util.TreeMap<String, java.util.TreeMap<Integer, Integer>>();
+        for (int x = -16000; x < 16000; x += 256) for (int z = -16000; z < 16000; z += 256) {
+            var b = gen.getBiomeSource().getNoiseBiome(x >> 2, 15, z >> 2, random.sampler());
+            if (!b.is(net.minecraft.tags.BiomeTags.IS_OCEAN)) continue;
+            int y = gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, l, random);
+            seen.computeIfAbsent(b.unwrapKey().get().location().toString(), k -> new java.util.TreeMap<>()).merge(y / 5 * 5, 1, Integer::sum);
+        }
+        WitchsAtelier.LOGGER.info("[places] sea level {}, of 15625 spots: {}", gen.getSeaLevel(), seen);
+        long none = java.util.stream.LongStream.range(0, 12).parallel().filter(i -> {
+            long from = System.nanoTime();
+            var s = com.fimkov.witchsatelier.world.kalhn.KalhnPlace.tried(l, i * 7919 + 1, java.nio.file.Path.of("nowhere"));
+            WitchsAtelier.LOGGER.info("[places] {}: {} m off, {} ({} ms)", i, s == null ? -1 : (int) Math.hypot(s.cx(), s.cz()), s, (System.nanoTime() - from) / 1_000_000);
+            return s == null;
+        }).count();
+        WitchsAtelier.LOGGER.info("[places] {} of 12 have none", none);
+        l.getServer().halt(false);
     }
 
     private static void tick() {

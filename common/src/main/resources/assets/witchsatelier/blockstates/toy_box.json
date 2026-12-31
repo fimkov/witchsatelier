@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "witchsatelier:block/toy_box",
+      "y": 180
+    },
+    "facing=south": {
+      "model": "witchsatelier:block/toy_box",
+      "y": 0
+    },
+    "facing=west": {
+      "model": "witchsatelier:block/toy_box",
+      "y": 90
+    },
+    "facing=east": {
+      "model": "witchsatelier:block/toy_box",
+      "y": 270
+    }
+  }
+}

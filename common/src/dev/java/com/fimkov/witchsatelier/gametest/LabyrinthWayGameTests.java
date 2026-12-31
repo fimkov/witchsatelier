@@ -193,19 +193,9 @@ public final class LabyrinthWayGameTests {
         p.getPersistentData().putBoolean(StrangerEntity.GIFT_TAG, true);
         for (int n = 0; n < nights; n++) if (StrangerRun.wanted(h.getLevel(), p, n)) with++;
         double chance = ServerConfig.get(ServerConfig.LABYRINTH_CHANCE), rate = with / (double) nights;
-        boolean nobed = StrangerRun.athome(h.getLevel(), p);
-        p.setRespawnPosition(h.getLevel().dimension(), h.absolutePos(new BlockPos(9, 1, 9)), 0, true, false);
-        var chunk = h.getLevel().getChunkAt(h.absolutePos(new BlockPos(9, 1, 9)));
-        long lived = chunk.getInhabitedTime();
-        chunk.setInhabitedTime(100);
-        boolean fresh = StrangerRun.athome(h.getLevel(), p);
-        chunk.setInhabitedTime(30000);
-        boolean home = StrangerRun.athome(h.getLevel(), p);
-        chunk.setInhabitedTime(lived);
         out(h, p);
         if (without > 0) h.fail("he turned up for somebody who never had his book");
-        if (Math.abs(rate - chance) > 0.03) h.fail("he turns up on " + rate + " of the nights, not on " + chance);
-        if (nobed || fresh || !home) h.fail("her settlement is known wrongly: " + nobed + " " + fresh + " " + home);
+        if (Math.abs(rate - chance) > 0.03) h.fail("he turns up on " + rate + " of the days, not on " + chance);
         h.succeed();
     }
 
@@ -297,6 +287,8 @@ public final class LabyrinthWayGameTests {
         Vec3 way = Vec3.ZERO, at;
         private Vec3 was;
         private StrangerRun.Phase phase;
+        /** Where no barriers are left. */
+        private final java.util.Set<net.minecraft.world.level.ChunkPos> opened = new java.util.HashSet<>();
 
         Chase(GameTestHelper h, ServerPlayer p, StrangerEntity s, double pace) {
             this.h = h;
@@ -310,7 +302,10 @@ public final class LabyrinthWayGameTests {
         }
 
         void tick(boolean on) {
-            if (now(h, p) == p && !inside(p) && h.getTick() % 5 == 0) around(h, p);
+            if (now(h, p) == p && !inside(p) && h.getTick() % 5 == 0) {
+                around(h, p);
+                open();
+            }
             if (inside(now(h, p)) || !(ready |= s.run().leadsTo().debugNever || ready(s))) return;
             thickest = Math.max(thickest, Mists.thick(p));
             if (s.isAlive()) {
@@ -333,6 +328,25 @@ public final class LabyrinthWayGameTests {
                 // in the thick of it she only runs on
                 if (Mists.thick(p) > 0.6f && way.lengthSqr() > 0) by = way;
                 step(by.normalize().scale(pace));
+            }
+        }
+
+        /**
+         * Takes away the barriers other tests left standing round theirs, wherever the chase may lead: they would pen him in, and she, who
+         * is set on top of whatever is in her way, would walk forty blocks over his head and come down upon him as she steps off.
+         */
+        private void open() {
+            ServerLevel level = h.getLevel();
+            net.minecraft.world.level.ChunkPos mid = p.chunkPosition();
+            for (int x = mid.x - 8; x <= mid.x + 8; x++) for (int z = mid.z - 8; z <= mid.z + 8; z++) {
+                var chunk = level.getChunkSource().getChunkNow(x, z);
+                if (chunk == null || !opened.add(chunk.getPos())) continue;
+                for (int i = 0; i < chunk.getSectionsCount(); i++) {
+                    if (!chunk.getSection(i).maybeHas(b -> b.is(Blocks.BARRIER))) continue;
+                    BlockPos from = chunk.getPos().getBlockAt(0, net.minecraft.core.SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(i)), 0);
+                    for (BlockPos at : BlockPos.betweenClosed(from, from.offset(15, 15, 15)))
+                        if (chunk.getBlockState(at).is(Blocks.BARRIER)) level.setBlock(at, Blocks.AIR.defaultBlockState(), 2);
+                }
             }
         }
 
@@ -819,16 +833,29 @@ public final class LabyrinthWayGameTests {
         }).thenWaitUntil(() -> { if (!v.life().drawn()) h.fail("the spell is not drawn"); }).thenExecute(() -> oneDrawing(h, v)).thenExecute(v::done).thenSucceed();
     }
 
-    /** High up in the most open air of a column of the city, whose edges go up into the rock. */
-    private static double over(LabyrinthPlan plan, double x, double z) {
+    /**
+     * High up in the open air over the city, in the column nearest to that place that has enough of it: a corner may lie in the
+     * rock, or under a roof so low that whoever hangs there is taken to stand.
+     */
+    private static Vec3 over(LabyrinthPlan plan, double x, double z) {
+        for (int r = 0; r <= 40; r += 2) for (int a = -r; a <= r; a += 2) for (int b = -r; b <= r; b += 2) {
+            if (Math.max(Math.abs(a), Math.abs(b)) != r) continue;
+            double y = air(plan, (int) x + a, (int) z + b);
+            if (y > 0) return new Vec3(x + a, y, z + b);
+        }
+        throw new IllegalStateException("no open air about " + x + " " + z);
+    }
+
+    /** Near the top of the most open air of a column, or -1 if that is no more than a room. */
+    private static double air(LabyrinthPlan plan, int x, int z) {
         int best = 0, top = 0, run = 0;
         for (int y = 40; y < 125; y++) {
             boolean free = true;
-            for (int a = -3; a <= 3; a++) for (int b = -1; b <= 1; b++) free &= plan.at((int) x + a, y, (int) z + b) == com.fimkov.witchsatelier.world.labyrinth.CityBlocks.AIR;
+            for (int a = -3; a <= 3; a++) for (int b = -1; b <= 1; b++) free &= plan.at(x + a, y, z + b) == com.fimkov.witchsatelier.world.labyrinth.CityBlocks.AIR;
             run = free ? run + 1 : 0;
             if (run > best) { best = run; top = y; }
         }
-        return top - 3;
+        return best < 24 ? -1 : top - 3;
     }
 
     /** Its city is larger than what is awake about one witch: it wakes, and comes under her wherever over it she hangs. */
@@ -837,14 +864,14 @@ public final class LabyrinthWayGameTests {
         Visit v = new Visit(h, 1);
         ServerPlayer p = v.people.get(0);
         int[] t = {0}, leg = {0}, still = {0}, worst = {0};
-        Vec3[] was = {Vec3.ZERO};
+        Vec3[] was = {Vec3.ZERO}, over = {null};
         double[][] at = {{40, 40}, {245, 60}, {235, 240}, {50, 235}, {144, 90}};
         StringBuilder out = new StringBuilder();
         h.startSequence().thenWaitUntil(v::opens).thenWaitUntil(() -> { v.walk(p); if (!inside(p)) h.fail("not in yet"); })
                 .thenWaitUntil(() -> { if (v.life().dragon() == null || !(lab(h).getEntity(v.life().dragon()) instanceof LabyrinthDragonEntity)) h.fail("no dragon yet"); })
                 .thenWaitUntil(() -> {
-                    Vec3 up = Vec3.atLowerCornerOf(v.ready.cell.corner()).add(at[leg[0]][0], over(Labyrinths.plan(lab(h), v.ready.cell), at[leg[0]][0], at[leg[0]][1]), at[leg[0]][1]);
-                    p.setPos(up.add(Math.sin(t[0] * 0.05) * 2, 0, 0));
+                    if (over[0] == null) over[0] = over(Labyrinths.plan(lab(h), v.ready.cell), at[leg[0]][0], at[leg[0]][1]);
+                    p.setPos(Vec3.atLowerCornerOf(v.ready.cell.corner()).add(over[0]).add(Math.sin(t[0] * 0.05) * 2, 0, 0));
                     lab(h).getChunkSource().move(p);
                     p.setOnGround(false);
                     t[0]++;
@@ -864,6 +891,7 @@ public final class LabyrinthWayGameTests {
                     if (off > 22) h.fail("leg " + leg[0] + ", " + t[0] + " ticks: " + Math.round(off) + " off, " + DragonProbe.plan(d) + " " + d.act() + " at " + d.position().subtract(Vec3.atLowerCornerOf(v.ready.cell.corner())) + ", still for " + still[0]);
                     out.append(t[0]).append(' ');
                     t[0] = 0;
+                    over[0] = null;
                     if (++leg[0] < at.length) h.fail("on to the next");
                 }).thenExecute(() -> {
                     WitchsAtelier.LOGGER.info("[dragon] under her over five corners of the city after {}ticks; it never stood longer than {}", out, worst[0]);

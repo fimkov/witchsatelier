@@ -304,7 +304,7 @@ final class DragonMind {
     }
 
     private void carryOn() {
-        if ((plan == Plan.HUNT || plan == Plan.PERCH || plan == Plan.SEARCH) && breaksOut()) return;
+        if ((plan == Plan.HUNT || plan == Plan.PERCH || plan == Plan.SEARCH || plan == Plan.SKY) && breaksOut()) return;
         switch (plan) {
             case REST -> resting();
             case PATROL -> patrol();
@@ -322,8 +322,8 @@ final class DragonMind {
         }
         // what will not let it by it breaks, where it may
         if (way.stuck() >= 2 && !blows.striking() && !way.leaping() && !dragon.busy() && way.going() && DragonBreak.allowed(level(), dragon)) {
-            // nobody up there comes down for a broken house
-            if (way.blocked() && plan != Plan.SKY) blows.begin(Act.SMASH, false, null, dragon.position().add(DragonBody.turned(new Vec3(0, 2, 4), dragon.getYRot())));
+            // nobody up there comes down for a broken house; only where it is wedged in itself it makes itself room
+            if (way.blocked() && (plan != Plan.SKY || way.wedged())) blows.begin(Act.SMASH, false, null, dragon.position().add(DragonBody.turned(new Vec3(0, 2, 4), dragon.getYRot())));
             way.freed();
         }
     }
@@ -815,6 +815,11 @@ final class DragonMind {
         return prey != null && prey.aloft;
     }
 
+    /** Gathered to fly, and nothing came of it: it goes on foot for a while, or it would only ever gather after someone who is now up, now down. */
+    void staysDown() {
+        soarAt = now() + 140;
+    }
+
     private void sky() {
         Quarry q = prey;
         long now = now();
@@ -843,9 +848,13 @@ final class DragonMind {
         ahead = dragon.inside(ahead);
         double far = flat(ahead, pos);
         boolean leg = far > LEG;
-        if (scan == null && (to == null || now > keepUntil || way.spent() || !leg && flat(ahead, to) > 13)) {
+        // nothing leads there, and it cannot even take the few steps that way
+        boolean penned = scan == null && way.penned(), vainly = penned || way.spent() || way.hopeless() && way.wedged();
+        // no use in trying that again: off it at once
+        if (penned) { from = pos; lost = Math.max(lost, 1); }
+        if (scan == null && (to == null || now > keepUntil || vainly || !leg && flat(ahead, to) > 13)) {
             // a leg that came to nothing is tried again to one side, then farther round, until it gets on
-            if (flat(pos, from) > 8 || !leg && !way.spent()) { lost = 0; from = pos; }
+            if (!penned && (flat(pos, from) > 8 || !leg && !vainly)) { lost = 0; from = pos; }
             else lost = lost >= 9 ? 0 : lost + 1;
             Vec3 way = ahead.subtract(pos).multiply(1, 0, 1);
             if (leg) way = way.normalize().scale(lost > 5 ? LEG / 2 : LEG - 8).yRot(lost == 0 ? 0 : (lost % 2 == 0 ? 1 : -1) * 0.45f * ((lost + 1) / 2));
@@ -859,11 +868,16 @@ final class DragonMind {
                 Vec3 round = scan;
                 scan = null;
                 keepUntil = now + (leg ? lost > 0 ? 70 : 130 : 60 + random().nextInt(40));
-                spots.removeIf(s -> !dragon.within(s) || s.y > q.at.y - 1);
+                spots.removeIf(s -> !dragon.within(s));
+                // under them rather than over them; on the way across the city either will do, and so it will where all is higher
+                if (!leg && spots.stream().anyMatch(s -> s.y <= q.at.y - 1)) spots.removeIf(s -> s.y > q.at.y - 1);
                 // on a height or in a yard that no way leads out of: it has wings
                 if (lost > 1 && dragon.onGround()) {
                     spots.sort(Comparator.comparingDouble(s -> flat(s, round)));
                     for (Vec3 s : spots) if ((lost > 3 || s.y < pos.y - 6) && flat(s, pos) > 9 && way.soar(s)) { to = s; lost = 0; return; }
+                    // what bars the way to them may be the very tower it is on: then off it by another side
+                    Vec3 off = aside(lost > 3);
+                    if (off != null) { to = off; lost = 0; return; }
                 }
                 // high enough to have them in one leap, and near where they will be
                 Vec3 best = leg ? spots.stream().min(Comparator.comparingDouble(s -> flat(s, round) + 0.5 * Math.abs(s.y - pos.y))).orElse(null)
@@ -878,6 +892,18 @@ final class DragonMind {
             way.hold(q.at);
             if (leg) keepUntil = 0;
         }
+    }
+
+    /** Off to some place round it from which it may get on, whichever side that is: down, or if {@code any} wherever there is room. Where to, or null if none turns up. */
+    private Vec3 aside(boolean any) {
+        Vec3 pos = dragon.position();
+        for (int i = 0; i < 8; i++) {
+            double a = random().nextDouble() * Math.PI * 2, d = 9 + random().nextDouble() * 15;
+            Vec3 at = new Vec3(pos.x + Math.cos(a) * d, pos.y + (any ? 24 : 1), pos.z + Math.sin(a) * d);
+            Vec3 s = way.standing(new Vec3(at.x, ground(at), at.z), 3, 3);
+            if (s != null && dragon.within(s) && (any || s.y < pos.y - 6) && way.soar(s)) return s;
+        }
+        return null;
     }
 
     /** The height of what lies under a place. */

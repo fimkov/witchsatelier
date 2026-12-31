@@ -132,6 +132,30 @@ public final class ModBlocks {
     public static final Reg<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.PenBenchBlockEntity>> PEN_BENCH_BE =
             BLOCK_ENTITIES.register("pen_bench", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.PenBenchBlockEntity::new, PEN_BENCH.get()).build(null));
 
+    /** The furniture of the ateliers of Kalhn. */
+    public static final Reg<Block, com.fimkov.witchsatelier.block.AtelierTableBlock> ATELIER_TABLE = BLOCKS.registerBlock("atelier_table",
+            com.fimkov.witchsatelier.block.AtelierTableBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.SPRUCE_PLANKS).noOcclusion());
+    public static final Reg<Block, com.fimkov.witchsatelier.block.StoolBlock> STOOL = BLOCKS.registerBlock("stool",
+            com.fimkov.witchsatelier.block.StoolBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.SPRUCE_PLANKS).noOcclusion());
+
+    public static final Reg<Block, com.fimkov.witchsatelier.block.SlateBoardBlock> SLATE_BOARD = BLOCKS.registerBlock("slate_board",
+            com.fimkov.witchsatelier.block.SlateBoardBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.SPRUCE_PLANKS).noOcclusion());
+
+    /** What stands in the houses of Kalhn. */
+    public static final Reg<Block, com.fimkov.witchsatelier.block.HouseTableBlock> HOUSE_TABLE = BLOCKS.registerBlock("house_table",
+            com.fimkov.witchsatelier.block.HouseTableBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.SPRUCE_PLANKS).noOcclusion());
+    public static final Reg<Block, com.fimkov.witchsatelier.block.ToyBoxBlock> TOY_BOX = BLOCKS.registerBlock("toy_box",
+            com.fimkov.witchsatelier.block.ToyBoxBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.SPRUCE_PLANKS).noOcclusion());
+    public static final Reg<Block, com.fimkov.witchsatelier.block.HatBlock> HAT_BLOCK = BLOCKS.registerBlock("hat_block",
+            com.fimkov.witchsatelier.block.HatBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.SPRUCE_PLANKS).noOcclusion().strength(0.6f));
+    public static final Reg<Block, com.fimkov.witchsatelier.block.HerbBundleBlock> HERB_BUNDLE = BLOCKS.registerBlock("herb_bundle",
+            com.fimkov.witchsatelier.block.HerbBundleBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.HANGING_ROOTS).noOcclusion().noCollission().offsetType(BlockBehaviour.OffsetType.NONE));
+
+    public static final Reg<Block, com.fimkov.witchsatelier.block.StallBlock> STALL = BLOCKS.registerBlock("stall",
+            com.fimkov.witchsatelier.block.StallBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.SPRUCE_PLANKS).noOcclusion());
+    public static final Reg<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.StallBlock.Entity>> STALL_BE =
+            BLOCK_ENTITIES.register("stall", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.StallBlock.Entity::new, STALL.get()).build(null));
+
     /** Tetia's Cloud (see CloudBed): only ever conjured, so it has no item and drops nothing. */
     public static final Reg<Block, com.fimkov.witchsatelier.block.CloudBlock> CLOUD = BLOCKS.registerBlock("cloud",
             com.fimkov.witchsatelier.block.CloudBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).strength(-1f, 0f).noLootTable()

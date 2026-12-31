@@ -41,6 +41,9 @@ public final class ServerConfig {
     public static final Settings.DoubleValue LABYRINTH_CHANCE;
     public static final Settings.IntValue LABYRINTH_MERCY;
 
+    // the island town of the witches
+    public static final Settings.BooleanValue KALHN;
+
     static {
         Settings.Builder builder = new Settings.Builder();
 
@@ -142,12 +145,17 @@ public final class ServerConfig {
         builder.pop();
 
         builder.push("labyrinth");
-        LABYRINTH_OPEN = builder.comment("Whether the Stranger may turn up in the evening for those who have his book, run from them and lead whoever follows into his labyrinth through the mist. Turned off, everybody in a labyrinth comes home.")
+        LABYRINTH_OPEN = builder.comment("Whether the Stranger may turn up in Kalhn for those who have his book, run from them into an alley and lead whoever follows into his labyrinth through the mist. Turned off, everybody in a labyrinth comes home.")
                 .define("strangerLeadsIntoLabyrinth", true);
-        LABYRINTH_CHANCE = builder.comment("How likely he is to turn up on any one night for each player who has his book, from zero to one. He runs only from those near their own home or a village, and leaves those alone for eight days who have been in a labyrinth.")
-                .defineInRange("strangerRunsChance", 0.12, 0, 1);
+        LABYRINTH_CHANCE = builder.comment("How likely he is to turn up on any one day for each player in Kalhn who has his book, from zero to one. He leaves those alone for eight days who have been in a labyrinth.")
+                .defineInRange("strangerInKalhnChance", 0.5, 0, 1);
         LABYRINTH_MERCY = builder.comment("After how many deaths in one labyrinth a bank of mist that leads home gathers near the place somebody comes to again.")
                 .defineInRange("deathsUntilWayHome", 3, 1, 100);
+        builder.pop();
+
+        builder.push("kalhn");
+        KALHN = builder.comment("Whether a place in the sea is looked for Kalhn, the town of the witches, and the town and the pier of its ferry are built there when somebody first comes near. Turned off, worlds that do not have the town yet stay without it. A town that people live in already stays as it is.")
+                .define("kalhnAppears", true);
         builder.pop();
 
         SPEC = builder.build();

@@ -61,6 +61,7 @@ final class DragonWay {
     private Vec3 mark = Vec3.ZERO;
     private float markYaw;
     private int still, stuck, stuckFor;
+    private boolean penned;
     /** Ticks it has been told to go and has not moved, whatever the reason; and where. */
     private int idle;
     private Vec3 idleAt = Vec3.ZERO;
@@ -115,7 +116,9 @@ final class DragonWay {
         }
 
         Vec3 at(double t) {
-            double y = Math.max(from.y + vy * t - GRAVITY * t * t / 2, to.y - 1);
+            double y = from.y + vy * t - GRAVITY * t * t / 2;
+            // coming down it goes no deeper than that; on its way up to a higher place it passes everything below
+            if (t > vy / GRAVITY) y = Math.max(y, to.y - 1);
             if (top != null) {
                 // at a steady pace to under the top, then at the pace that is left, the one going over into the other
                 double p = peak(), s = Mth.clamp(t, 0, whole), k = s < p ? s / p : 1 + (s - p) / (whole - p);
@@ -246,6 +249,18 @@ final class DragonWay {
         return stuck;
     }
 
+    /** Whether it has been told to go for a while and has not got off the spot. */
+    boolean wedged() {
+        return idle > 40;
+    }
+
+    /** Whether there has been no room for the leap its way needed, nor for any other near by. Told once. */
+    boolean penned() {
+        boolean was = penned;
+        penned = false;
+        return was;
+    }
+
     /** Whether anything solid is right before it, higher than it steps. */
     boolean blocked() {
         Vec3 on = DragonBody.turned(new Vec3(0, DragonBody.STEP, 2.5), dragon.getYRot());
@@ -326,7 +341,10 @@ final class DragonWay {
                 nowhere = reaches ? null : pathGoal;
                 nowhereAt = dragon.tickCount;
                 length = search.length();
-                next = steps.isEmpty() ? 0 : 1;
+                // from the place the search began at, which may be a step aside of where it is; or it has walked on meanwhile
+                next = 0;
+                while (next + 1 < steps.size() && !steps.get(next + 1).leap()
+                        && steps.get(next + 1).at().distanceToSqr(dragon.position()) < steps.get(next).at().distanceToSqr(dragon.position())) next++;
                 search = null;
             }
         }
@@ -346,23 +364,25 @@ final class DragonWay {
         // so large a body needs its time to turn on the spot: that is no obstacle
         boolean turned = Math.abs(Mth.wrapDegrees(dragon.getYRot() - markYaw)) > 25;
         markYaw = dragon.getYRot();
-        if (!turned && p.distanceToSqr(mark) < 0.8) {
-            stuck++;
-            stuckFor = 300;
-            shut.add(steps.get(next).at());
-            pathGoal = null;
-            sinceSearch = 100;
-            look();
-            // the search shuns the place; and should that not do, it leaps to wherever it can
-            if (stuck == 2 || stuck == 4) {
-                if (scout == null) scout = new DragonGround();
-                scout.open((ServerLevel) dragon.level(), p.x, p.y, p.z);
-                Spots round = new Spots(p, 5, 13, 12);
-                look(scout, round, Long.MAX_VALUE);
-                for (Vec3 s : round.found) if (pounce(s, null)) { stuck = 1; break; }
-            }
-        }
+        if (!turned && p.distanceToSqr(mark) < 0.8) balked(steps.get(next).at());
         mark = p;
+    }
+
+    /** It does not get to there: it looks for another way. */
+    private void balked(Vec3 at) {
+        stuck++;
+        stuckFor = 300;
+        shut.add(at);
+        // a search still on its way began here too: begun anew each time it would never come to its end
+        if (search == null) look();
+        // the search shuns the place; and should that not do, it leaps to wherever it can
+        if (stuck != 2 && stuck != 4) return;
+        Vec3 p = dragon.position();
+        if (scout == null) scout = new DragonGround();
+        scout.open((ServerLevel) dragon.level(), p.x, p.y, p.z);
+        Spots round = new Spots(p, 5, 13, 12);
+        look(scout, round, Long.MAX_VALUE);
+        for (Vec3 s : round.found) if (pounce(s, null)) { stuck = 1; break; }
     }
 
     private boolean clearLeap(Vec3 from, Vec3 to) {
@@ -513,7 +533,24 @@ final class DragonWay {
             }
             if (next < steps.size()) {
                 if (s.leap()) {
-                    if (dragon.onGround()) gather(s);
+                    if (dragon.onGround()) {
+                        // from the very place the way leaps from there is room, beside it perhaps not
+                        Vec3 from = steps.get(Math.max(0, next - 1)).at();
+                        dir = new Vec3(from.x - p.x, 0, from.z - p.z);
+                        double left = dir.length();
+                        if (clear(new Leap(p, s.at(), s.over()))) gather(s);
+                        else if (left > 0.06) {
+                            dir = dir.scale(1 / left);
+                            want = Math.min(0.12, left);
+                        } else {
+                            steps = List.of();
+                            next = 0;
+                            // the next leap planned from here would hardly fare better: off to wherever there is room
+                            stuck = 1;
+                            balked(s.at());
+                            penned = gathering == null;
+                        }
+                    }
                 } else {
                     Vec3 ahead = steps.get(Math.min(next + 2, steps.size() - 1)).at();
                     if (steps.get(Math.min(next + 1, steps.size() - 1)).leap()) ahead = s.at();
@@ -575,11 +612,27 @@ final class DragonWay {
         if (sinking && !dragon.onGround() && draught() > DRAUGHT - 0.8) dragon.setOnGround(true);
         if (sinking && dragon.onGround() || l.t > l.whole + 6 || off) {
             leap = null;
+            penned = false;
             fall = Math.min(0, by.y);
             fellFrom = dragon.getY();
-            pathGoal = off ? null : pathGoal;
+            if (off) {
+                pathGoal = null;
+                // thrown back to where it leapt from: not the same leap over and over
+                if (l.top == null && l.from.distanceToSqr(dragon.position()) < 9) {
+                    shut.add(l.to);
+                    stuckFor = 300;
+                }
+            }
+            // what was looked for meanwhile began on the other side
+            if (search != null) { search = null; sinceSearch = 1000; }
             if (next < steps.size() && steps.get(next).at().distanceToSqr(dragon.position()) < 4) next++;
-            else sinceSearch = 1000;
+            else {
+                // the way it had does not go on from here
+                steps = List.of();
+                next = 0;
+                pathGoal = null;
+                sinceSearch = 1000;
+            }
             if (dragon.onGround()) {
                 Act was = dragon.act();
                 // sprung back from someone it is on its feet at once, to bite as they come after it

@@ -45,6 +45,8 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+sourceSets { bare }
+
 neoForge {
     version = project.neo_version
 
@@ -62,7 +64,7 @@ neoForge {
 
         visualCheck {
             client()
-            gameDirectory = rootProject.file('run')
+            gameDirectory = rootProject.file(project.findProperty('shotDir') ?: 'run')
             systemProperty 'witchsatelier.visualcheck', project.findProperty('shots') ?: 'all'
             systemProperty 'witchsatelier.fxoff', project.findProperty('fxoff') ?: ''
             systemProperty 'witchsatelier.filmskin', project.findProperty('skin') ?: ''
@@ -73,18 +75,34 @@ neoForge {
         // The visual check again, in run-shaders, where Sodium, Iris and a shader pack sit in mods/ and shaderpacks/.
         shaderCheck {
             client()
-            gameDirectory = rootProject.file('run-shaders')
+            gameDirectory = rootProject.file(project.findProperty('shotDir') ?: 'run-shaders')
             systemProperty 'witchsatelier.visualcheck', project.findProperty('shots') ?: 'all'
             systemProperty 'witchsatelier.fxoff', project.findProperty('fxoff') ?: ''
             programArguments.addAll '--quickPlaySingleplayer', project.findProperty('world') ?: 'WitchcraftVisualTest'
             programArguments.addAll '--width', '1920', '--height', '1200'
         }
 
+        // The jar as players get it, from the mods folder of run-jar and run-jar-client: nothing of the source is in these games.
+        jarServer {
+            server()
+            gameDirectory = rootProject.file('run-jar')
+            programArgument '--nogui'
+            sourceSet = sourceSets.bare
+            loadedMods = []
+        }
+        jarClient {
+            client()
+            gameDirectory = rootProject.file(project.findProperty('jarDir') ?: 'run-jar-client')
+            sourceSet = sourceSets.bare
+            loadedMods = []
+            programArguments.addAll '--quickPlaySingleplayer', project.findProperty('world') ?: 'WitchcraftVisualTest', '--width', '1280', '--height', '800'
+        }
+
         smokeServer {
             server()
-            gameDirectory = rootProject.file('run-smoke')
+            gameDirectory = rootProject.file(project.findProperty('smokeDir') ?: 'run-smoke')
             programArgument '--nogui'
-            systemProperty 'witchsatelier.smoke', '1'
+            systemProperty 'witchsatelier.smoke', project.findProperty('smoke') ?: '1'
         }
         smokeClient {
             client()
@@ -129,6 +147,8 @@ neoForge {
             logLevel = org.slf4j.event.Level.DEBUG
         }
     }
+
+    addModdingDependenciesTo(sourceSets.bare)
 
     mods {
         "${mod_id}" {
@@ -225,6 +245,7 @@ tasks.named('test', Test).configure {
 tasks.named('jar', Jar) {
     exclude 'com/fimkov/witchsatelier/client/dev/**'
     exclude 'com/fimkov/witchsatelier/dev/**'
+    exclude 'com/fimkov/witchsatelier/world/kalhn/KalhnHomeLook*'
     exclude 'com/fimkov/witchsatelier/compat/SableFilm*'
     exclude 'META-INF/services/com.fimkov.witchsatelier.client.dev.*'
 }

@@ -24,7 +24,7 @@ public final class ModNetwork {
     public static ClientHandlers client;
 
     /** Clients of another number are turned away. */
-    public static final String VERSION = "12";
+    public static final String VERSION = "13";
 
     public interface ClientHandlers {
         void strokesAdded(Payloads.StrokesAdded p);
@@ -164,6 +164,7 @@ public final class ModNetwork {
         r.playToClient(Payloads.KnightBound.TYPE, Payloads.KnightBound.CODEC, (p, ctx) -> { if (client != null) client.knightBound(p); });
         r.playToClient(Payloads.RiteScene.TYPE, Payloads.RiteScene.CODEC, (p, ctx) -> { if (client != null) client.riteScene(p); });
         RecruitPayloads.register(r);
+        TradePayloads.register(r);
         LabyrinthPayloads.register(r);
         r.playToClient(Payloads.RiteFade.TYPE, Payloads.RiteFade.CODEC, (p, ctx) -> { if (client != null) client.riteFade(p); });
         r.playToClient(Payloads.BadApple.TYPE, Payloads.BadApple.CODEC, (p, ctx) -> { if (client != null) client.badApple(p); });

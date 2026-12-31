@@ -22,7 +22,7 @@ public enum PageKind {
 
     ARTIFACT(1, 1, 0.7, false, true),
 
-    GRIMOIRE(10, 16, 1.0, false, false),
+    GRIMOIRE(10, 32, 1.0, false, false),
 
     WITCH_GRIMOIRE(16, 16, 1.0, false, true),
 
