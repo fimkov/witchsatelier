@@ -351,8 +351,6 @@ final class KalhnShots {
             double[] q = from.get();
             if (q == null) return;
             Vec3 eye = new Vec3(cx + q[0], q[1], cz + q[2]), d = new Vec3(cx + q[3], q[4], cz + q[5]).subtract(eye);
-            // whoever stands right before the lens would hide the whole room
-            if (name.contains("audit")) for (TownWitchEntity e : folk.all()) e.setInvisible(e.getEyePosition().distanceTo(eye) < 2.2);
             VisualCheck.visitEye = eye;
             VisualCheck.visitLook = new float[]{(float) Math.toDegrees(Math.atan2(-d.x, d.z)), (float) -Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)))};
         }, new Vec3(cx, 80, cz), 0, 0, false));
