@@ -715,7 +715,8 @@ public class TownWitchEntity extends PathfinderMob {
             // over an edge and down: back to where the way went
             if (getY() < p.getY() - 6 && unseen()) { lift(); moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5); }
             if (tickCount % 60 == 0) {
-                stuck = position().distanceTo(last) < 0.8 ? stuck + 1 : 0;
+                // one who hops on the spot has not got on either
+                stuck = Math.hypot(getX() - last.x, getZ() - last.z) < 0.8 ? stuck + 1 : 0;
                 last = position();
                 if (stuck == 2 || stuck == 5) { way = List.of(); planned = 0; return; }
                 if (stuck > 6) {

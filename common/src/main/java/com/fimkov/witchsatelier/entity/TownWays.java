@@ -177,6 +177,13 @@ public final class TownWays {
             least = dx + dz;
             best = q.immutable();
         }
+        // on the top of a wall or a post there is no such cell: then the nearest one to step down to, not one across the wall
+        if (least == 9) for (BlockPos q : BlockPos.betweenClosed(at.offset(-1, -2, -1), at.offset(1, 1, 1))) {
+            double f = floor(l, q), far = Math.hypot(x - q.getX() - 0.5, z - q.getZ() - 0.5) + 0.3 * Math.abs(f - y);
+            if (Double.isNaN(f) || f > y + 1.05 || far >= least) continue;
+            least = far;
+            best = q.immutable();
+        }
         return best;
     }
 

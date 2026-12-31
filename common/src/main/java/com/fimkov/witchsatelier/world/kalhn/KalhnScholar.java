@@ -97,7 +97,7 @@ final class KalhnScholar {
 
     /** Crystals, old pots and stranger things in a cabinet, each on a place of its own. */
     private void collector() {
-        fire(new String[]{"jc#fj", " ### ", "a#.#t", "b#F#b"}, new String[]{"c#f", "###", "#.#", "#F#"});
+        fire(new String[]{"jc#fj", "s###s", "a#.#t", "b#F#b"}, new String[]{"c#f", "###", "#.#", "#F#"});
         scene(1.5, away(), new String[]{"BtcjvtB", "BsssssB", "BajtfcB", "bbbbbbb"}, new String[]{"tcjvt", "sssss", "ajfta", "bbbbb"}, new String[]{"tcj", "sss", "aja", "bbb"});
         desk(new String[]{"BhfB", "BssB", "iz B", "TTTb"}, new String[]{"hvc", "sss", "iz ", "TTT"}, new String[]{"  ", "  ", "iz", "TT"});
         books();
