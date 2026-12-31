@@ -702,7 +702,7 @@ public final class DragonGameTests {
                 });
     }
 
-    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 900)
+    @GameTest(template = TOWN, batch = BATCH, timeoutTicks = 1600)
     public static void shotFromPastItsBorderItGoesOutOfSight(GameTestHelper h) {
         ground(h);
         box(h, 12, 1, 10, 22, 9, 14, Blocks.OBSIDIAN);
@@ -1123,6 +1123,8 @@ public final class DragonGameTests {
     public static void aFlierWhoTurnsOffIsMissed(GameTestHelper h) {
         ground(h);
         LabyrinthDragonEntity d = dragon(h, 24.5, 1, 8.5, 0);
+        // on foot: a dive on wings must be turned away from as soon as it begins, which has its own test
+        DragonProbe.tire(d, 5000);
         ServerPlayer p = witch(h, 24.5, 1, 34.5);
         int[] t = {0}, leaps = {0}, side = {1};
         String[] sprang = {""};

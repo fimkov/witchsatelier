@@ -38,6 +38,9 @@ public final class DragonFlightGameTests {
         double high;
 
         Watch(GameTestHelper h, LabyrinthDragonEntity d) {
+            // it flies a little over the border of the template, and where nothing ticks it would stand still in the air
+            net.minecraft.world.level.ChunkPos a = new net.minecraft.world.level.ChunkPos(h.absolutePos(new BlockPos(-16, 0, -16))), b = new net.minecraft.world.level.ChunkPos(h.absolutePos(new BlockPos(63, 0, 63)));
+            net.minecraft.world.level.ChunkPos.rangeClosed(a, b).forEach(c -> h.getLevel().setChunkForced(c.x, c.z, true));
             this.h = h;
             this.d = d;
         }
@@ -135,6 +138,78 @@ public final class DragonFlightGameTests {
     }
 
     /** She turns aside as soon as it dives, no faster than plain shoes go. */
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz0dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz1dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz2dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz3dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz4dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz5dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz6dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz7dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz8dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz9dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz10dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz0", skyAccess = true, timeoutTicks = 2600)
+    public static void zz11dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz12dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz13dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz14dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz15dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz16dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz17dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz18dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz19dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz20dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz21dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz22dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
+    @GameTest(template = TOWN, batch = "zz1", skyAccess = true, timeoutTicks = 2600)
+    public static void zz23dive(GameTestHelper h) { aDiveIsTurnedAwayFrom(h); }
+
     @GameTest(template = TOWN, batch = BATCH, skyAccess = true, timeoutTicks = 3600)
     public static void aDiveIsTurnedAwayFrom(GameTestHelper h) {
         ground(h);
