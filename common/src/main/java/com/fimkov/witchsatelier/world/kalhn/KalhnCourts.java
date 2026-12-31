@@ -78,7 +78,7 @@ final class KalhnCourts extends KalhnPart {
         switch (kind) {
             case TownTrades.INKS -> { low = n == 2 ? up : crate; on = n == 2 ? KalhnRooms.inkwell() : n == 1 ? crate : null; }
             case TownTrades.STATIONER -> { low = n == 2 ? up : Blocks.BOOKSHELF.defaultBlockState(); on = n == 2 ? KalhnRooms.inkwell() : n == 1 ? low : null; }
-            case TownTrades.HATTER -> { low = n == 3 ? Blocks.CYAN_WOOL.defaultBlockState() : up; on = n == 3 ? Blocks.WHITE_WOOL.defaultBlockState() : com.fimkov.witchsatelier.registry.ModBlocks.HAT_BLOCK.get().defaultBlockState().setValue(com.fimkov.witchsatelier.block.HatBlock.KIND, n % 3); }
+            case TownTrades.HATTER -> { low = up; on = n == 3 ? Blocks.CYAN_CARPET.defaultBlockState() : com.fimkov.witchsatelier.registry.ModBlocks.HAT_BLOCK.get().defaultBlockState().setValue(com.fimkov.witchsatelier.block.HatBlock.KIND, n % 3); }
             case TownTrades.BAKER -> { low = n == 1 ? Blocks.HAY_BLOCK.defaultBlockState() : up; on = n == 2 ? Blocks.CAKE.defaultBlockState() : n == 3 ? crate : null; }
             default -> { low = n == 1 ? Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 6) : up; on = n == 2 ? Blocks.POTTED_FERN.defaultBlockState() : n == 3 ? Blocks.POTTED_ALLIUM.defaultBlockState() : null; }
         }
@@ -550,19 +550,28 @@ final class KalhnCourts extends KalhnPart {
         return true;
     }
 
-    /** Pumpkins and greens for the kitchen, with a heap for the peelings. */
+    /** Greens for the kitchen, one kind of bed here and another there: roots in rows, herbs and beans on their frame, bushes, or a pumpkin among its leaves. */
     private boolean kitchen(List<int[]> cells) {
         Nook q = nook(cells, 4, 3, 3, false);
         if (q == null) return false;
-        for (int a = 0; a < 4; a++) for (int b = 0; b < 3; b++) q.put(a, 0, b, b == 1 ? Blocks.DIRT_PATH : one(Blocks.COARSE_DIRT, Blocks.ROOTED_DIRT));
-        q.put(0, 1, 0, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 7));
-        q.put(1, 1, 0, Blocks.HAY_BLOCK);
-        q.put(2, 1, 0, Blocks.PUMPKIN);
-        q.put(3, 1, 0, KalhnRooms.water(3));
-        q.put(0, 1, 2, Blocks.PUMPKIN);
-        q.put(1, 1, 2, Blocks.AZALEA);
-        q.put(2, 1, 2, Blocks.AZALEA);
-        q.put(3, 1, 2, Blocks.MELON);
+        int sort = (int) (hash(q.x, q.z, 233) * 4);
+        // no berries: their thorns kill whoever is pushed among them
+        BlockState bush = Blocks.FLOWERING_AZALEA.defaultBlockState(), heap = Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 7);
+        for (int a = 0; a < 4; a++) for (int b = 0; b < 3; b++) q.put(a, 0, b, b == 1 ? Blocks.DIRT_PATH : sort == 0 ? Blocks.FARMLAND : one(Blocks.COARSE_DIRT, Blocks.ROOTED_DIRT));
+        q.put(0, 1, 0, sort % 2 == 0 ? heap : KalhnRooms.water(3));
+        for (int a = 1; a < 4; a++) switch (sort) {
+            case 0 -> { q.put(a, 1, 0, Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7)); }
+            // beans up a frame of poles
+            case 1 -> { q.post(a, 0, 2); if (a > 1) q.put(a, 3, 0, leaves(1)); }
+            case 2 -> { q.put(a, 1, 0, bush); }
+            default -> { q.put(a, 1, 0, a == 2 ? Blocks.PUMPKIN.defaultBlockState() : leaves(a == 1 ? 0 : 1)); }
+        }
+        for (int a = 0; a < 4; a++) switch (sort) {
+            case 0 -> { q.put(a, 1, 2, (a < 2 ? Blocks.BEETROOTS.defaultBlockState().setValue(BeetrootBlock.AGE, 3) : Blocks.POTATOES.defaultBlockState().setValue(CropBlock.AGE, 7))); }
+            case 1 -> { q.put(a, 1, 2, a % 2 == 0 ? Blocks.FERN : a == 1 ? Blocks.ALLIUM : Blocks.OXEYE_DAISY); }
+            case 2 -> { q.put(a, 1, 2, a % 3 == 0 ? bush : Blocks.FERN.defaultBlockState()); }
+            default -> { q.put(a, 1, 2, a < 3 ? Blocks.FERN : Blocks.AZALEA); }
+        }
         return true;
     }
 

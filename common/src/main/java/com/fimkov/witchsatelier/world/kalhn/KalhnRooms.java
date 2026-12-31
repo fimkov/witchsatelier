@@ -186,7 +186,13 @@ final class KalhnRooms {
 
     /** Whether something can stand on the floor here, on a rug too: every one of the places is free, and all can still get everywhere. */
     boolean fits(int[]... at) {
-        for (int[] c : at) if (!room(c[0], c[1]) || !bare(c[0], c[1]) || kept(c[0], c[1]) || well(c[0], c[1])) return false;
+        for (int[] c : at) if (room(c[0], c[1]) && kept(c[0], c[1])) return false;
+        return stands(at);
+    }
+
+    /** The same, on places too that were to stay free before something: for what one can walk all round. */
+    boolean stands(int[]... at) {
+        for (int[] c : at) if (!room(c[0], c[1]) || !bare(c[0], c[1]) || well(c[0], c[1])) return false;
         int before = lost();
         BlockState[] was = new BlockState[at.length];
         for (int n = 0; n < at.length; n++) was[n] = get(at[n][0], 0, at[n][1]);
@@ -519,6 +525,18 @@ final class KalhnRooms {
 
     /** A rug from here to there; what stands on it already keeps standing. */
     void rug(Block[] of, int i0, int j0, int i1, int j1) {
+        if (storey > 0) {
+            // no wool goes under a table up here: it lies beside the group, the largest whole piece there is
+            int[] best = null;
+            int most = 3;
+            for (int a = i0; a <= i1; a++) for (int b = j0; b <= j1; b++) for (int c = a + 1; c <= i1; c++) for (int d = b + 1; d <= j1; d++) {
+                boolean ok = (c - a + 1) * (d - b + 1) > most;
+                for (int i = a; i <= c && ok; i++) for (int j = b; j <= d && ok; j++) ok = room(i, j) && bare(i, j) && !well(i, j);
+                if (ok) { most = (c - a + 1) * (d - b + 1); best = new int[]{a, b, c, d}; }
+            }
+            if (best == null) return;
+            i0 = best[0]; j0 = best[1]; i1 = best[2]; j1 = best[3];
+        }
         for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++) if (room(i, j)) {
             if (seat(i, j)) put(i, -1, j, of[1]);
             else if (bare(i, j) && !well(i, j)) put(i, 0, j, of[0]);
@@ -681,7 +699,7 @@ final class KalhnRooms {
             // on the last floor nobody climbs on, and over the opening there is room above the hats
             boolean over = top() && storey > 0 && i == stair && j < first + HEAD;
             if (s.door(t) || !over && (steps(i, j) || well(i, j)) || !RAW.contains(s.wall(t, 1).getBlock()) && !RAW.contains(s.wall(t, HEAD - 1).getBlock())) continue;
-            boolean may = !over && free(i, 1, j) && (!free(i, 0, j) || kind != Kind.TEACHER && fits(new int[]{i, j}));
+            boolean may = !over && free(i, 1, j) && (!free(i, 0, j) || kind != Kind.TEACHER && (storey > 0 ? stands(new int[]{i, j}) : fits(new int[]{i, j})));
             if (pass == 0) { low[t + 1] = may; continue; }
             // not a single board here and there
             for (int y = may && (low[t] || low[t + 2]) ? 0 : 2; y < HEAD; y++) if (free(i, y, j) && RAW.contains(s.wall(t, y).getBlock())) put(i, y, j, panel(Blocks.SPRUCE_TRAPDOOR, s.into()));

@@ -91,7 +91,7 @@ final class KalhnTraders {
             case TownTrades.INKS -> Blocks.GRAY_CARPET;
             case TownTrades.HATTER -> Blocks.RED_CARPET;
             case TownTrades.BAKER -> Blocks.BROWN_CARPET;
-            case TownTrades.HERBS -> Blocks.MOSS_CARPET;
+            case TownTrades.HERBS -> nth % 4 > 1 ? Blocks.BROWN_CARPET : Blocks.MOSS_CARPET;
             default -> Blocks.CYAN_CARPET;
         };
         for (int a = a0; a <= Math.min(a1, across - 1); a++) for (int j = j0; j <= j1; j++) if (r.room(i(a), j) && r.free(i(a), 0, j) && r.free(i(a), 1, j) && !r.get(i(a), -1, j).isAir()) r.put(i(a), 0, j, of);
@@ -292,6 +292,14 @@ final class KalhnTraders {
                 column(w, 2, bread(0, to), null, ledge(to), crock());
             }
             case TownTrades.HERBS -> {
+                // in every other pair of shops they are not grown but dried, over the table where they are bound
+                if (nth % 4 > 1) {
+                    column(w, 0, barrel(to), r.plant(), ledge(to), r.plant());
+                    column(w, 1, ModBlocks.HOUSE_TABLE.get().defaultBlockState(), Blocks.MOSS_CARPET.defaultBlockState(), null, r.herbs());
+                    column(w, 2, ModBlocks.HOUSE_TABLE.get().defaultBlockState(), candles(2), null, r.herbs());
+                    w.low(1, 1, stool());
+                    break;
+                }
                 Block[] grows = {Blocks.FLOWERING_AZALEA, Blocks.FERN, Blocks.AZALEA, Blocks.ALLIUM, Blocks.CORNFLOWER, Blocks.OXEYE_DAISY};
                 for (int k = 0; k < 3; k++) {
                     if (!w.low(k, 0, Blocks.MOSS_BLOCK.defaultBlockState())) continue;
@@ -336,7 +344,7 @@ final class KalhnTraders {
         for (int k = 0; k < 2; k++) {
             if (w.glass(k)) { if (w.low(k, 0, barrel(to))) w.up(k, 1, 0, r.pot()); continue; }
             switch (r.shop) {
-                case TownTrades.STATIONER -> { column(w, k, k == 0 ? Blocks.CARTOGRAPHY_TABLE.defaultBlockState() : r.books(to, 0.5)); hang(w, k, Blocks.WHITE_WALL_BANNER); }
+                case TownTrades.STATIONER -> { if (k == 0) column(w, k, Blocks.CARTOGRAPHY_TABLE.defaultBlockState(), null, ledge(to), ware(2, to)); else column(w, k, r.books(to, 0.5), candles(2), ledge(to), ware(1, to)); }
                 case TownTrades.INKS -> column(w, k, water(3), null, ledge(to), r.vial());
                 case TownTrades.HATTER -> column(w, k, cloth(k, to));
                 case TownTrades.BAKER -> { if (k == 0) column(w, k, flour(), null, ledge(to), jug(to)); else column(w, k, corn(), null, null, sheaf()); }
@@ -429,7 +437,8 @@ final class KalhnTraders {
     private void wide(Block there) {
         int p = across >= 10 ? 6 : 5;
         boolean baked = across(p, there) && baker();
-        floor(p, 2, across - 1, deep - 1, there);
+        // boards of another wood would lie there like a dark patch: only stone changes
+        if (there != Blocks.DARK_OAK_PLANKS) floor(p, 2, across - 1, deep - 1, there);
         if (across >= 10) for (int j = deep - 1; j > 1; j--) {
             BlockState s = j == 2 ? post() : rack(j, way(1, 0))[0];
             if (!low(p, j, s)) continue;
@@ -441,6 +450,7 @@ final class KalhnTraders {
         else works(back(a), true);
         stores(front(across - 3));
         if (across >= 10) { table(a + 1, 2, a + 1, 2); low(a + 2, 2, stool()); lantern(a + 1, 2); }
+        else if (!baked) { show(across - 2, 3); low(across - 3, 3, stool()); }
     }
 
     /** A workroom between these rows: the works at the back wall, a table before them, and what is used up at the side. */
@@ -535,7 +545,16 @@ final class KalhnTraders {
             double v = w * d - 0.6 * Math.hypot(a + (w - across) / 2.0, j + (d - deep) / 2.0);
             if (ok && v > most) { most = v; best = new int[]{a, j, a + w - 1, j + d - 1}; }
         }
-        if (best != null) rug(best[0], best[1], best[2], best[3]);
+        if (best == null) return;
+        int w = best[2] - best[0], d = best[3] - best[1];
+        // where it is wide a table to work at with a stool and a lamp; a rug alone only if it is a small one
+        if (w > 1 && d > 1) {
+            int a = best[0] + w / 2, j = best[1] + d / 2;
+            boolean along = w > d;
+            table(a, j, along ? a + 1 : a, along ? j : j + 1);
+            if (r.get(i(a), 0, j).is(ModBlocks.HOUSE_TABLE.get())) { low(a - (along ? 0 : 1), j + (along ? 1 : 0), stool()); lantern(a, j); return; }
+        }
+        rug(best[0], best[1], Math.min(best[2], best[0] + 2), Math.min(best[3], best[1] + 2));
     }
 
     /** Something to look at in the middle of a large floor: a small table with the best of the wares, a lamp over it. */

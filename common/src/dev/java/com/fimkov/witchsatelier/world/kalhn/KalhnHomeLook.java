@@ -88,6 +88,12 @@ public final class KalhnHomeLook {
         KalhnTown.H h = t.houses().get(n);
         if (view == 0) WitchsAtelier.LOGGER.info("[visualcheck] kalhn: house {}", t.sizes().stream().filter(s -> s.startsWith(n + " ")).findFirst().orElse("?"));
         int y = h.floor + 1 + KalhnTown.STOREY * (view - 1);
+        // a shop as one sees it who comes in at the door
+        if (view == 1) for (KalhnRooms r : t.rooms) if (r.h == h && r.shop > 0) {
+            Direction in = new Direction[]{Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH}[h.side];
+            double ex = h.doorX + 0.5 + 0.75 * in.getStepX(), ez = h.doorZ + 0.5 + 0.75 * in.getStepZ(), cx = (h.x0 + h.x1 + 1) / 2.0, cz = (h.z0 + h.z1 + 1) / 2.0;
+            return look(ex, y + 1.75, ez, cx + in.getStepX(), y + 0.6, cz + in.getStepZ());
+        }
         return view == 0 ? front(t, h, false).eye : view == ALONG ? front(t, h, true).eye : inside(widest(t, h, y, -9), y, 0.5);
     }
 
@@ -102,7 +108,7 @@ public final class KalhnHomeLook {
             if (along && (Math.abs(b) < 2 * a || Math.abs(b) < 6)) continue;
             double x = tx + a * out.getStepX() + b * Math.abs(out.getStepZ()), z = tz + a * out.getStepZ() + b * Math.abs(out.getStepX()), y = (up == 0 ? Math.max(t.street(x - KalhnTown.C, z - KalhnTown.C) + 1.9, h.floor - 3) : h.floor + up) + 0.7;
             boolean free = true;
-            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) free &= t.open((int) Math.floor(x + i * 0.4), (int) Math.floor(y), (int) Math.floor(z + j * 0.4));
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) free &= t.open((int) Math.floor(x + i * 0.9), (int) Math.floor(y), (int) Math.floor(z + j * 0.9));
             if (!free) continue;
             // how much of the front is seen from there
             int seen = 0;
@@ -121,7 +127,7 @@ public final class KalhnHomeLook {
                 for (int s = 1; s < 60 && clear; s++) clear = t.open((int) Math.floor(x + (gx - x) * s / 60), (int) Math.floor(y + (gy - y) * s / 60), (int) Math.floor(z + (gz - z) * s / 60));
                 if (clear) door++;
             }
-            double d = Math.hypot(a, b), v = 9 * door + 3 * seen - Math.abs(d - 11) * 0.8 - Math.abs(Math.abs(b) - a * 0.4) * 0.4 - up * 0.35;
+            double d = Math.hypot(a, b), v = 9 * door + 3 * seen - Math.abs(d - 11) * 0.8 - Math.abs(Math.abs(b) - a * 0.4) * 0.4 - up * 0.7 - 14 * Math.max(0, Math.abs(ty - y) / d - 0.45);
             if (v > most) { most = v; eye = new double[]{x, y, z}; best = seen; }
         }
         if (eye == null) return new Front(null, 20);
@@ -153,6 +159,8 @@ public final class KalhnHomeLook {
             for (int k = 0; k <= r.flights; k++) {
                 int f = h.floor + k * KalhnTown.STOREY, all = 0;
                 for (int side = 0; side < 4; side++) all += house.panes(h, side, f);
+                // light over the door is light too
+                if (k == 0 && house.pane(h.doorX, f + 3, h.doorZ)) all++;
                 if (all == 0) out.add("no window in storey " + k + at);
                 if (house.panes(h, h.side, f) == 0 && !shutters(t, h, f)) out.add("blank front, storey " + k + at);
                 r.storey(k);

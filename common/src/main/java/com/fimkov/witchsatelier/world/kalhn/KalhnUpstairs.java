@@ -43,7 +43,7 @@ final class KalhnUpstairs {
             new Cloth(Blocks.LIGHT_BLUE_BED, Blocks.LIGHT_BLUE_WALL_BANNER, Blocks.GRAY_CARPET, Blocks.LIGHT_GRAY_CARPET),
             new Cloth(Blocks.PURPLE_BED, Blocks.PURPLE_WALL_BANNER, Blocks.GRAY_CARPET, Blocks.LIGHT_GRAY_CARPET),
             new Cloth(Blocks.CYAN_BED, Blocks.CYAN_WALL_BANNER, Blocks.GRAY_CARPET, Blocks.GRAY_CARPET),
-            new Cloth(Blocks.WHITE_BED, Blocks.WHITE_WALL_BANNER, Blocks.LIGHT_GRAY_CARPET, Blocks.WHITE_CARPET),
+            new Cloth(Blocks.WHITE_BED, Blocks.BROWN_WALL_BANNER, Blocks.LIGHT_GRAY_CARPET, Blocks.GRAY_CARPET),
             new Cloth(Blocks.BROWN_BED, Blocks.BROWN_WALL_BANNER, Blocks.BROWN_CARPET, Blocks.BROWN_CARPET)};
     private static final Stone[] STONES = {
             new Stone(Blocks.BRICKS, Blocks.BRICK_STAIRS, Blocks.BRICK_WALL), new Stone(Blocks.MUD_BRICKS, Blocks.MUD_BRICK_STAIRS, Blocks.MUD_BRICK_WALL),
@@ -125,7 +125,8 @@ final class KalhnUpstairs {
 
     /** What every room ends with: something in its empty middle, in the corners, on the floor and on the walls. */
     private void finish(int corners) {
-        for (int n = 0; n < (area < 70 ? 1 : 2); n++) if (!island(n)) break;
+        for (int n = 0; n < 2; n++) if (!island(n)) break;
+        for (int n = 0; n < (area < 45 ? 1 : 2); n++) if (!beside(n)) break;
         fill(corners);
         rug(way(7));
         dress(way(5));
@@ -277,14 +278,15 @@ final class KalhnUpstairs {
         for (int n = 1; n < HEAD; n++) switch (how) {
             // thin boards at the edge of the opening; or a low case for books; or a rail between posts, low ones or up to the beams
             case 0 -> r.put(g, 0, f + n, panel(r.way(in, 0)));
-            case 1 -> { r.put(g, 0, f + n, r.books(r.way(in, 0), 0.8)); if (n != 2) r.put(g, 1, f + n, n == 1 ? r.plant() : candles(3)); }
-            default -> r.put(g, 0, f + n, how == 2 && (n == HEAD - 1 || n == 1 && !r.top()) ? wood.log : wood.fence);
+            case 1 -> { if (n < HEAD - 1) r.put(g, 0, f + n, r.books(r.way(in, 0), 0.8)); if (n == 1) r.put(g, 1, f + n, r.plant()); }
+            default -> r.put(g, 0, f + n, wood.fence);
         }
         if (r.top()) {
             r.put(s, 0, f, how == 0 ? panel(r.way(0, -1)) : wood.fence.defaultBlockState());
-            if (how > 0) r.put(g, 0, f, how == 3 ? wood.fence : wood.log);
+            if (how > 0) r.put(g, 0, f, wood.fence);
         }
-        if (how == 2) for (int j : new int[]{r.top() ? f : f + 1, f + HEAD - 1}) r.put(g, 1, j, j == f + HEAD - 1 ? candles(3) : r.plant());
+        // a slender newel with a light on it at the end of the low ones
+        if (how == 1 || how == 2) for (int j : new int[]{how == 1 ? f + HEAD - 1 : r.top() ? f : f + 1, f + HEAD - 1}) { r.put(g, 0, j, wood.fence); r.put(g, 1, j, wood.fence); r.put(g, 2, j, Blocks.LANTERN); }
         if (how == 3) for (int j : new int[]{r.top() ? f : f + 1, f + HEAD - 1}) for (int y = 1; y < HEAD; y++) r.put(g, y, j, y < HEAD - 1 ? wood.fence.defaultBlockState() : slab(Blocks.DARK_OAK_SLAB, SlabType.TOP));
         if (!r.top()) return;
         // over each step only what a hat does not reach
@@ -418,6 +420,8 @@ final class KalhnUpstairs {
         // the last group stands freest
         for (int n = fronts.size() - 1; n >= 0 && laid < most; n--) {
             int[] q = fronts.get(n);
+            // a large one only under what stands on it
+            if (how == 5 && q.length < 5) how = 1;
             int i0 = Math.min(q[0], q[2]), i1 = Math.max(q[0], q[2]), j0 = Math.min(q[1], q[3]), j1 = Math.max(q[1], q[3]);
             // no wider than four, and no narrower than two where there is room
             while (i1 - i0 > 3) i1--;
@@ -447,7 +451,7 @@ final class KalhnUpstairs {
     /** The largest piece of the floor with nothing on it: its corners, or null where none is worth a group. */
     private int[] empty() {
         int[] best = null;
-        int most = area < 60 ? 19 : 14;
+        int most = 8;
         for (int[] c : r.cells()) for (int w = 3; c[0] + w <= r.wide; w++) for (int d = 3; c[1] + d <= r.deep; d++) {
             if (w * d <= most) continue;
             boolean ok = true;
@@ -462,7 +466,9 @@ final class KalhnUpstairs {
         int[] q = empty();
         if (q == null) return false;
         int how = r.kind == Kind.FAMILY && r.storey() == 2 && n == 0 ? 3 : r.storey() == 2 && r.kind == Kind.ELDER ? n == 0 ? 4 : 0 : (look + n) % 3;
-        int w = how == 0 ? 3 : 2, d = how == 0 ? 1 : how == 1 ? 3 : 2;
+        // on a smaller piece only a chair at a little table
+        if ((q[2] - q[0] + 1) * (q[3] - q[1] + 1) < (area < 60 ? 20 : 16)) how = 5;
+        int w = how == 0 ? 3 : 2, d = how == 0 || how == 5 ? 1 : how == 1 ? 3 : 2;
         int[] best = null;
         double least = 99;
         for (int turn = 0; turn < 2; turn++) for (int i = q[0]; i <= q[2]; i++) for (int j = q[1]; j <= q[3]; j++) {
@@ -471,7 +477,12 @@ final class KalhnUpstairs {
             if (off >= least) continue;
             List<int[]> at = new ArrayList<>();
             for (int a = 0; a < di; a++) for (int b = 0; b < dj; b++) at.add(new int[]{i + a, j + b});
-            if (!r.fits(at.toArray(new int[0][]))) continue;
+            boolean round = how == 5;
+            // on both long sides one goes by
+            for (int a = turn == 0 ? 0 : -1; a < di + turn && round; a++) for (int b = turn == 0 ? -1 : 0; b < dj + 1 - turn && round; b++) round = lies(i + a, j + b);
+            if (!(round ? r.stands(at.toArray(new int[0][])) : r.fits(at.toArray(new int[0][])))) continue;
+            if (how == 5 && !round) off += 5;
+            if (off >= least) continue;
             least = off;
             best = new int[]{i, j, turn};
         }
@@ -512,6 +523,12 @@ final class KalhnUpstairs {
                 r.put(i + ai + bi, 0, j + aj + bj, facing(ModBlocks.TOY_BOX.get(), r.way(bi, bj)));
                 lamp(i, j);
             }
+            case 5 -> {
+                r.put(i, 0, j, seat(r.way(-ai, -aj)));
+                r.put(i + ai, 0, j + aj, table);
+                r.put(i + ai, 1, j + aj, r.storey() == 2 && r.kind == Kind.ELDER ? r.plant() : candles(3));
+                lamp(i + ai, j + aj);
+            }
             // a bed of moss with a bush, ferns and flowers
             default -> {
                 for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) {
@@ -520,8 +537,39 @@ final class KalhnUpstairs {
                 }
             }
         }
-        if (how < 4) fronts.add(new int[]{i - bi, j - bj, i + (w - 1) * ai + d * bi, j + (w - 1) * aj + d * bj, 1});
+        if (how != 4) fronts.add(new int[]{i - bi, j - bj, i + (w - 1) * ai + d * bi, j + (w - 1) * aj + d * bj, 1});
         return true;
+    }
+
+    /** At the wall of the side that is still the barest one thing more to do there: a table to sit at by a lamp, a loom, a chest and a bench, a low table with stools; among plants a stand for them. */
+    private boolean beside(int n) {
+        Spot s = null;
+        for (int w = 3; w > 1 && s == null; w--) s = r.spot(w, 1, 1, Wall.ANY, q -> -bare(q));
+        // or into a corner, where nothing can be before it
+        if (s == null || bare(s) < 11) s = r.spot(2, 1, 0, Wall.ANY, q -> -bare(q));
+        if (s == null || bare(s) < 6) return false;
+        s.ahead(1);
+        int end = s.wide - 1, kind = r.storey() == 2 && r.kind == Kind.ELDER ? 4 : (look / 2 + n + r.storey()) % 4;
+        Direction back = s.into().getOpposite();
+        if (kind == 1) for (int[] c : r.cells()) if (r.get(c[0], 0, c[1]).is(Blocks.LOOM)) kind = 0;
+        for (int a = 0; a <= end; a++) switch (kind) {
+            case 0 -> { s.put(a, 0, 0, a == 1 ? ModBlocks.HOUSE_TABLE.get().defaultBlockState() : a == 0 ? seat(s.right(-1)) : barrel(s.into())); if (a > 0) s.put(a, 1, 0, a == 1 ? candles(3) : r.plant()); }
+            case 1 -> { s.put(a, 0, 0, a == 0 ? facing(Blocks.LOOM, s.into()) : a == 1 ? barrel(Direction.UP) : barrel(s.into())); if (a > 0) s.put(a, 1, 0, a == 1 ? cloth.rug.defaultBlockState() : r.plant()); }
+            case 2 -> { s.put(a, 0, 0, a == end ? chest(s.into()) : seat(back)); }
+            case 3 -> { s.put(a, 0, 0, a == 1 ? ModBlocks.HOUSE_TABLE.get().defaultBlockState() : stool()); if (a == 1) s.put(a, 1, 0, r.plant()); }
+            default -> { s.put(a, 0, 0, a == 1 ? slab(wood.slab, SlabType.TOP) : barrel(s.into())); s.put(a, 1, 0, a == 1 ? Blocks.FLOWER_POT.defaultBlockState() : r.plant()); if (a != 1 && !s.glass(a) && s.free(a, 2, 0)) { s.put(a, 2, 0, ledge(s.into())); add(s, a, HEAD - 1, 0, r.plant()); } }
+        }
+        if (kind == 1 || kind == 4) sit(s, 1, 1, stool());
+        if (kind < 4) top(s, 0, end);
+        front(s, 2);
+        return true;
+    }
+
+    /** How much free floor there is round the middle of this place. */
+    private int bare(Spot s) {
+        int n = 0, i = (s.i(0, 0) + s.i(s.wide - 1, 0)) / 2, j = (s.j(0, 0) + s.j(s.wide - 1, 0)) / 2;
+        for (int a = -2; a <= 2; a++) for (int b = -2; b <= 2; b++) if (lies(i + s.out[0] + a, j + s.out[1] + b)) n++;
+        return n;
     }
 
     /** Single things for the corners that are still empty, and for wide gaps between the groups. */
@@ -576,7 +624,9 @@ final class KalhnUpstairs {
         }
         // boards in pieces are worse than none: up there it is one shelf, in the middle
         if (feet + lows < n) {
-            int wide = Math.min(4, n - (n > 3 ? 2 : 0)), k0 = (n - wide) / 2;
+            int wide = Math.min(area < 45 ? 3 : 4, n - (n > 3 ? 2 : 0)), k0 = (n - wide) / 2;
+            // on a long bare wall a cloth on either hand, flat on it and out of everybody's way
+            if (n > 3) for (int k : new int[]{k0 - 1, k0 + wide}) add(at[k][0], 2, at[k][1], hanging(cloth.hanging, into));
             for (int k = k0; k < k0 + wide; k++) {
                 int i = at[k][0], j = at[k][1];
                 r.put(i, 2, j, ledge(into));
@@ -614,7 +664,11 @@ final class KalhnUpstairs {
             s.put(2 - bench, 1, 0, lying(Blocks.STRIPPED_SPRUCE_LOG, s.into()));
         }
         // in a large room the chairs stand together elsewhere
-        if (area < 60) sit(s, fire, 2, seat(s.into()));
+        if (area < 60) {
+            sit(s, fire, 2, seat(s.into()));
+            int[] c = {s.i(1 - fire, 2), s.j(1 - fire, 2)};
+            if (r.get(s.i(fire, 2), 0, s.j(fire, 2)).getBlock() instanceof StairBlock && r.fits(c)) { r.put(c[0], 0, c[1], ModBlocks.HOUSE_TABLE.get()); r.put(c[0], 1, c[1], candles(3)); }
+        }
         front(s, 2);
         return true;
     }
@@ -715,7 +769,9 @@ final class KalhnUpstairs {
 
     /** Two chairs at a little table, by a window if there is one. */
     private boolean tea() {
-        Spot s = find(3, 1, 1, Wall.ANY, q -> (q.glass(1) ? 0 : 5) + q.off());
+        int laid = 0;
+        for (int[] c : r.cells()) if (r.get(c[0], 0, c[1]).is(ModBlocks.HOUSE_TABLE.get())) laid++;
+        Spot s = laid > 2 ? null : find(3, 1, 1, Wall.ANY, q -> (q.glass(1) ? 0 : 5) + q.off());
         if (s == null) return false;
         s.put(1, 0, 0, ModBlocks.HOUSE_TABLE.get());
         s.put(1, 1, 0, r.kind == Kind.FAMILY && r.storey() == 1 && look == 1 ? Blocks.CAKE.defaultBlockState() : candles(3));

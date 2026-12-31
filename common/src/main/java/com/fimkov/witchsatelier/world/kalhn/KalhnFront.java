@@ -379,16 +379,22 @@ final class KalhnFront extends KalhnPart {
         if (kind < 0.4) green(f);
     }
 
-    /** The wall down the hill as a row of blind arches: piers of dressed stone, the fields between them of rough stone, and dressed stone over and under the windows of the cellars. */
+    /** The wall down the hill, of dressed stone: blind arches in it with a sill and a keystone where a whole one has room, and a head to the windows of the cellars. */
     private void arches(Face f) {
         H h = f.h;
         int span = f.to - f.from - 1, n = Math.max(1, (span + 1) / 4), first = f.from + 1 + (span - 4 * n + 1) / 2;
         BlockState rough = (hash(h.x0, h.z1, 320) < 0.5 ? Blocks.COBBLESTONE : Blocks.ANDESITE).defaultBlockState();
-        for (int t = f.from + 1; t < f.to; t++) for (int y = h.base - 3; y < h.floor; y++) {
-            if (y < f.ground(t, 1) + 0.6 || !house.solid(f.get(t, y, 0))) continue;
-            int in = Math.floorMod(t - first, 4), bay = Math.floorDiv(t - first, 4);
-            boolean field = in < 3 && bay >= 0 && bay < n && y > f.ground(t, 1) + 1.6 && (y < h.floor - 2 || y == h.floor - 2 && in == 1);
-            set(f.x(t, 0), y, f.z(t, 0), field ? rough : KalhnHouse.dressed(h).defaultBlockState());
+        for (int t = f.from + 1; t < f.to; t++) for (int y = h.base - 3; y < h.floor; y++)
+            if (y >= f.ground(t, 1) + 0.6 && house.solid(f.get(t, y, 0))) set(f.x(t, 0), y, f.z(t, 0), KalhnHouse.dressed(h));
+        for (int bay = 0; bay < n; bay++) {
+            int t0 = first + 4 * bay, low = h.base - 2;
+            for (int t = t0; t < t0 + 3; t++) low = Math.max(low, (int) Math.ceil(f.ground(t, 1)) + 2);
+            // no window in it or right beside it, and high enough to look like one
+            boolean whole = low < h.floor - 3;
+            for (int t = t0 - 1; t < t0 + 4; t++) for (int y = low - 1; y < h.floor && whole; y++) whole = t > f.from && t < f.to && house.solid(f.get(t, y, 0)) && !f.pane(t, y) || t <= f.from || t >= f.to;
+            if (!whole) continue;
+            for (int t = t0; t < t0 + 3; t++) for (int y = low; y < h.floor - (t == t0 + 1 ? 1 : 2); y++) set(f.x(t, 0), y, f.z(t, 0), rough);
+            set(f.x(t0 + 1, 0), h.floor - 1, f.z(t0 + 1, 0), Blocks.CHISELED_STONE_BRICKS);
         }
         for (int t = f.from + 1; t < f.to; t++) for (int y = h.base; y < h.floor; y += STOREY) if (f.pane(t, y + 2)) for (int q = 1; q < 5; q += 3)
             if (house.solid(f.get(t, y + q, 0))) set(f.x(t, 0), y + q, f.z(t, 0), q == 4 ? Blocks.CHISELED_STONE_BRICKS : KalhnHouse.dressed(h));

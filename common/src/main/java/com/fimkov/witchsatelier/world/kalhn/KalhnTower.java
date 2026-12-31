@@ -153,16 +153,24 @@ final class KalhnTower extends KalhnPart {
             if (open(x, y - 1, z)) set(x, y - 1, z, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, Direction.getNearest(from[0] - at[0], 0, from[1] - at[1])));
             n++;
         }
-        // a rail round the well in the floor above
+        // a rail round the well in the floor above, on all sides but where one steps off the stair, with a lantern on the post at either end
         int top = f + rise;
+        List<int[]> rail = new ArrayList<>();
         for (int x = -3; x <= 2; x++) for (int z = -3; z <= 2; z++) {
-            if (Math.max(Math.abs(x + 0.5), Math.abs(z + 0.5)) != 2.5 || !open(C + x, top + 1, C + z) || open(C + x, top, C + z)) continue;
+            double ring = Math.max(Math.abs(x + 0.5), Math.abs(z + 0.5));
+            if (ring < 1.5 || !open(C + x, top + 1, C + z) || open(C + x, top, C + z) || get(C + x, top, C + z).getBlock() instanceof StairBlock) continue;
             boolean by = false;
-            for (Direction d : WAYS) {
-                int a = x + d.getStepX(), b = z + d.getStepZ();
-                by |= Math.max(Math.abs(a + 0.5), Math.abs(b + 0.5)) == 1.5 && open(C + a, top, C + b);
-            }
-            if (by) set(C + x, top + 1, C + z, Blocks.SPRUCE_FENCE);
+            for (int a = x - 1; a <= x + 1; a++) for (int b = z - 1; b <= z + 1; b++)
+                by |= (ring == 2.5 || a == x || b == z) && Math.max(Math.abs(a + 0.5), Math.abs(b + 0.5)) == 1.5 && open(C + a, top, C + b);
+            if (by) rail.add(new int[]{C + x, C + z});
+        }
+        for (int[] c : rail) set(c[0], top + 1, c[1], Blocks.SPRUCE_FENCE);
+        for (int[] c : rail) {
+            int by = 0;
+            for (int[] o : rail) if (Math.abs(o[0] - c[0]) + Math.abs(o[1] - c[1]) == 1) by++;
+            if (by > 1 || !open(c[0], top + 2, c[1]) || !open(c[0], top + 3, c[1])) continue;
+            set(c[0], top + 2, c[1], Blocks.SPRUCE_FENCE);
+            set(c[0], top + 3, c[1], Blocks.LANTERN);
         }
     }
 
@@ -381,6 +389,12 @@ final class KalhnTower extends KalhnPart {
                 n.on(-3, 4, 0, pot, null, UP, UP, null, pot);
                 n.mid(-2, 1, 4, UP, n.cask(), null, pot);
                 n.mid(-2, 2, 4, fern, lantern);
+                // what came last, not yet put away: one stack out on the floor
+                n.mid(-6, 1, 5, UP, UP, n.cask());
+                n.mid(-6, 1, 4, UP, n.cask(), UP);
+                n.mid(-6, 2, 5, UP, n.cask(), pot);
+                n.mid(-6, 2, 4, UP, lantern);
+                n.mid(-6, 3, 5, UP);
                 BlockState bale = of(Blocks.HAY_BLOCK), wood = KalhnRooms.lying(Blocks.SPRUCE_LOG, Direction.WEST);
                 e.row(-3, 1, 0, bale, bale, bale, UP, UP, pot);
                 e.on(-3, 2, 0, bale, bale, null, UP, fern);
@@ -484,7 +498,7 @@ final class KalhnTower extends KalhnPart {
                 // the tailor's table, cloth lying cut on it
                 w.row(-3, 1, 0, w.in(Blocks.LOOM), UP, w.in(Blocks.LOOM), UP, w.in(Blocks.CHEST), w.in(Blocks.LOOM));
                 w.on(-2, 2, 0, lit, null, hat());
-                w.shelf(-2, of(Blocks.CYAN_WOOL), of(Blocks.WHITE_WOOL), of(Blocks.BROWN_WOOL), of(Blocks.GREEN_WOOL));
+                w.shelf(-2, pot, hat(), hat(), fern);
                 w.board(-2, 4, 4, 4);
                 w.mid(-2, 2, 4, of(Blocks.CYAN_CARPET), of(Blocks.CYAN_CARPET), lit, of(Blocks.WHITE_CARPET));
                 w.low(0, 4, 4);
@@ -1007,6 +1021,13 @@ final class KalhnTower extends KalhnPart {
             if (Math.abs(a - 0.5) < 0.22 && Math.hypot(x + 0.5 - cx, z + 0.5 - cz) >= rad - 1.2 && !open(x, f + 3, z) && open(c[0], f + 3, c[1]) && open(c[0], f + 2, c[1]))
                 set(c[0], f + 3, c[1], KalhnRooms.hanging(k % 2 == 0 ? Blocks.CYAN_WALL_BANNER : Blocks.BROWN_WALL_BANNER, d.getOpposite()));
         }
+        // boards at the foot of the walls, breast-high; not under the slits, nor where the way comes in
+        for (int[] c : room) for (Direction d : WAYS) {
+            int x = c[0] + d.getStepX(), z = c[1] + d.getStepZ();
+            if (rooms.contains(at(x, z)) || open(x, f + 1, z) || open(x, f + 2, z) || !open(c[0], f + 1, c[1])) continue;
+            set(c[0], f + 1, c[1], KalhnRooms.panel(Blocks.SPRUCE_TRAPDOOR, d.getOpposite()));
+            if (open(c[0], f + 2, c[1])) set(c[0], f + 2, c[1], KalhnRooms.panel(Blocks.SPRUCE_TRAPDOOR, d.getOpposite()));
+        }
     }
 
     /** The places of a round room by its own two ways: {@code u} along its outer side, {@code v} toward the sea. */
@@ -1083,5 +1104,16 @@ final class KalhnTower extends KalhnPart {
         }
         for (int y = f + 5; y < 19; y++) set(mid + s * 7, y, (a + b) / 2, y == f + 5 ? KalhnRooms.lamp() : of(Blocks.CHAIN));
         set(mid + s * 8, 14, a, KalhnRooms.hanging(Blocks.CYAN_WALL_BANNER, Direction.SOUTH));
+        // out on the deck, beside its door: a bench and a lantern before one turret, casks and the glass they look through before the other
+        BlockState cask = KalhnRooms.barrel(in), up = KalhnRooms.barrel(Direction.UP), bench = KalhnRooms.chair(in.getOpposite());
+        BlockState[] there = s > 0 ? new BlockState[]{up, bench, bench, up} : new BlockState[]{up, cask, cask, up};
+        BlockState[] over = s > 0 ? new BlockState[]{of(Blocks.LANTERN), null, null, of(Blocks.POTTED_FERN)} : new BlockState[]{KalhnRooms.facing(ModBlocks.ARCANE_LENS.get(), in), null, up, of(Blocks.LANTERN)};
+        for (int n = 0; n < there.length && b - 2 - n >= a; n++) {
+            int x = mid + s * 4, z = b - 2 - n;
+            if (!open(x, deck + 1, z)) continue;
+            set(x, deck + 1, z, there[n]);
+            if (over[n] != null) set(x, deck + 2, z, over[n]);
+            if (n == 1 || n == 2 && s > 0) set(x, deck + 3, z, KalhnRooms.hanging(Blocks.CYAN_WALL_BANNER, in));
+        }
     }
 }

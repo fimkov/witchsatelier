@@ -40,6 +40,8 @@ final class KalhnHome {
     private Spot hearth;
     /** What there is in the room already, so that there are not two of it: a small table by the fire, a loom. */
     private boolean tea, loom;
+    /** How many tables one sits at: two are enough for any room, and one for a small one. */
+    private int tables;
     /** Whether a pot hangs in the hearth, so that one cooks there. */
     private boolean pot;
     /** Where the groups would like a rug: corners, see {@link #rugs}. */
@@ -137,7 +139,7 @@ final class KalhnHome {
     // ------------------------------------------------------------------------------------------------ fires
 
     /**
-     * A fireplace three wide. With {@code pot} it is a range: the fire is behind the door of a furnace and a cauldron hangs over it. Without, it is an open
+     * A fireplace three wide. With {@code pot} it is a range: the fire is behind the door of a furnace and a cauldron stands on it under the flue. Without, it is an open
      * fire at the wall under a hood that comes out over the hearth stones, so that the smoke goes up behind it and is not seen in the room.
      */
     Spot fire(boolean pot, ToDoubleFunction<Spot> worse) {
@@ -166,7 +168,7 @@ final class KalhnHome {
         this.pot = pot;
         for (int a = 0; a < 3; a += 2) {
             for (int y = 0; y < 2; y++) s.put(a0 + a, y, 0, stone.whole());
-            s.put(a0 + a, 2, 0, pot ? under(stone.stairs(), s.right(a - 1)) : stone.whole().defaultBlockState());
+            s.put(a0 + a, 2, 0, stone.whole());
             s.put(a0 + a, 3, 0, stone.whole());
         }
         s.put(a0 + 1, 3, 0, stone.whole());
@@ -174,7 +176,8 @@ final class KalhnHome {
         if (pot) {
             s.put(a0 + 1, 0, 0, lit(Blocks.FURNACE, s.into()));
             s.put(a0 + 1, 1, 0, water(3));
-            s.put(a0 + 1, 2, 0, Blocks.CHAIN);
+            // the flue over it, stone right up, so that no plaster shows behind the pot
+            s.put(a0 + 1, 2, 0, under(stone.stairs(), s.into().getOpposite()));
             return;
         }
         s.put(a0 + 1, 0, 0, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, s.into()));
@@ -262,9 +265,10 @@ final class KalhnHome {
             sat.add(c);
             n++;
         }
-        if (large()) for (int[] c : sat) {
+        if (large() && Math.min(r.wide, r.deep) > 6) for (int[] c : sat) {
             int i = fire.i(c[0], c[1] + 1), j = fire.j(c[0], c[1] + 1);
             if (!r.fits(new int[]{i, j}) || !lone(i, j, sat, fire)) continue;
+            if (tables++ > 1) break;
             r.put(i, 0, j, ModBlocks.HOUSE_TABLE.get());
             r.put(i, 1, j, candles(4));
             tea = true;
@@ -291,8 +295,9 @@ final class KalhnHome {
      * {@code len} where the room is. {@code on} is what stands on it, counted along it. Answers with its corners, or null.
      */
     int[] table(int len, int broad, Seats seats, double ci, double cj, boolean rug, IntFunction<BlockState> on) {
+        if (small()) seats = Seats.STOOLS;
         // not back to back with those by the fire, but better so than with no table at all
-        for (int close = 0; close < 2; close++) for (int l = small() ? Math.min(2, len) : len; l > 0; l--) for (int w = Math.min(l, broad); w > 0; w--) {
+        for (int close = 0; close < 2; close++) for (int l = small() ? 1 : len; l > 0; l--) for (int w = Math.min(l, broad); w > 0; w--) {
             int[] best = null;
             double least = 99;
             for (int[] c : r.cells()) for (int turn = 0; turn < 2; turn++) {
@@ -319,7 +324,10 @@ final class KalhnHome {
                 r.put(i, 0, j, seats == Seats.BENCHES ? Blocks.SPRUCE_SLAB.defaultBlockState() : seats == Seats.STOOLS || !small() && k + s > 1 && k + s == l ? stool() : seat(back));
             }
             lamp((best[0] + best[2]) / 2, (best[1] + best[3]) / 2);
-            if (rug) mat(best[0] - 1, best[1] - 1, best[2] + 1, best[3] + 1);
+            tables++;
+            // it comes out from under the chairs
+            int o = best[4] == 0 ? 0 : 1;
+            if (rug) mat(best[0] - 1 - o, best[1] - 2 + o, best[2] + 1 + o, best[3] + 2 - o);
             return best;
         }
         return null;
@@ -339,6 +347,7 @@ final class KalhnHome {
             best = new int[]{i, j, di, dj};
         }
         if (best == null) return false;
+        tables++;
         int i = best[0], j = best[1], di = best[2], dj = best[3];
         for (int a = 0; a < 3; a++) {
             r.put(i + a * di, 0, j, seat(r.way(0, -dj)));
@@ -374,11 +383,11 @@ final class KalhnHome {
         int[] best = null;
         for (int i0 = m[0]; i0 <= m[2]; i0++) for (int j0 = m[1]; j0 <= m[3]; j0++) for (int i1 = i0 + 1; i1 <= m[2]; i1++) for (int j1 = j0 + 1; j1 <= m[3]; j1++) {
             int size = (i1 - i0 + 1) * (j1 - j0 + 1), seen = 0;
-            if (size < 6 || best != null && size <= size(best)) continue;
+            if (size < 6 || size > Math.max(9, Math.min(25, r.wide * r.deep / 3)) || best != null && size <= size(best)) continue;
             boolean ok = true;
             for (int i = i0; i <= i1 && ok; i++) for (int j = j0; j <= j1 && ok; j++) { ok = good(i, j); if (ok && r.bare(i, j)) seen++; }
             // on all four sides some of it comes out from under the furniture
-            if (ok && seen * 2 >= size && shown(i0, j0, i0, j1) && shown(i1, j0, i1, j1) && shown(i0, j0, i1, j0) && shown(i0, j1, i1, j1)) best = new int[]{i0, j0, i1, j1, seen};
+            if (ok && seen * 5 >= size * 3 && shown(i0, j0, i0, j1) && shown(i1, j0, i1, j1) && shown(i0, j0, i1, j0) && shown(i0, j1, i1, j1)) best = new int[]{i0, j0, i1, j1, seen};
         }
         return best;
     }
@@ -440,8 +449,8 @@ final class KalhnHome {
             int a = turn ? s.wide - 1 - n : n;
             switch (n) {
                 case 0 -> { s.put(a, 0, 0, water(3)); }
-                case 1 -> { s.put(a, 0, 0, s.wide > 3 ? Blocks.CRAFTING_TABLE : ModBlocks.HOUSE_TABLE.get()); add(s, a, 1, r.chance(0.5) ? candles(3) : Blocks.FLOWER_POT.defaultBlockState()); }
-                case 2 -> { if (pot) { s.put(a, 0, 0, ModBlocks.HOUSE_TABLE.get()); add(s, a, 1, jug(s.into())); } else s.put(a, 0, 0, lit(Blocks.SMOKER, s.into())); }
+                case 1 -> { s.put(a, 0, 0, s.wide > 3 || tables > 0 ? Blocks.CRAFTING_TABLE : ModBlocks.HOUSE_TABLE.get()); add(s, a, 1, r.chance(0.5) ? candles(3) : Blocks.FLOWER_POT.defaultBlockState()); }
+                case 2 -> { if (pot) { s.put(a, 0, 0, barrel(s.into())); add(s, a, 1, jug(s.into())); } else s.put(a, 0, 0, lit(Blocks.SMOKER, s.into())); }
                 case 3 -> { s.put(a, 0, 0, barrel(s.into())); add(s, a, 1, r.plant()); }
                 default -> { s.put(a, 0, 0, barrel(Direction.UP)); add(s, a, 1, candles(3)); }
             }
@@ -536,9 +545,9 @@ final class KalhnHome {
         s.put(1, 0, 0, barrel(Direction.UP));
         s.put(1, 1, 0, r.hat());
         s.put(2, 0, 0, facing(ModBlocks.TOY_BOX.get(), s.into()));
-        s.put(1, 0, 2, ModBlocks.ATELIER_TABLE.get());
+        if (tables++ < 2) s.put(1, 0, 2, ModBlocks.ATELIER_TABLE.get());
         s.put(0, 0, 2, stool());
-        s.put(2, 0, 2, stool());
+        if (tables < 3) s.put(2, 0, 2, stool());
         for (int a = 0; a < 3; a++) r.keep(s.i(a, 1), s.j(a, 1));
         mat(s.i(0, 1), s.j(0, 1), s.i(2, 3), s.j(2, 3));
         // what they made, on a board over the boxes
@@ -602,7 +611,8 @@ final class KalhnHome {
      * take tea, or somebody at a loom. Answers whether there was room.
      */
     boolean gather(int what) {
-        if (what == 1 && tea) what = 2;
+        if (small() && tables > 0) return false;
+        if (what == 1 && tea || what < 2 && tables > 1) what = 2;
         if (what == 2 && loom) return false;
         int[] best = null;
         double most = 0;
@@ -629,6 +639,7 @@ final class KalhnHome {
             r.put(i, 0, j, what == 0 ? ModBlocks.ATELIER_TABLE.get() : ModBlocks.HOUSE_TABLE.get());
             r.put(i, 1, j, what == 0 ? r.vial() : candles(3));
             if (what == 1) tea = true;
+            tables++;
         }
         lamp(i, j);
         mat(i - 1, j - 1, i + 1, j + 1);

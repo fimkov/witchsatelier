@@ -144,6 +144,7 @@ final class KalhnHouse extends KalhnPart {
     }
 
     void openings(H h) {
+        strict = true;
         for (int side = 0; side < 4; side++) {
             Direction out = WAYS[side];
             boolean onX = side < 2;
@@ -161,6 +162,7 @@ final class KalhnHouse extends KalhnPart {
                 if (looks(h, x, f, z, out)) window(h, x, f, z, out);
             }
         }
+        strict = false;
         // a lamp on every floor, for the windows at night
         for (int f = h.base; f + STOREY <= h.top; f += STOREY) set((h.x0 + h.x1) / 2, f + STOREY - 1, (h.z0 + h.z1) / 2, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
     }
@@ -171,7 +173,7 @@ final class KalhnHouse extends KalhnPart {
         for (int y = f + 2; y <= f + 3; y++) if (!open(x + dx, y, z + dz) || wall(x - dx, y, z - dz)) return false;
         // a lantern of the street that hangs there would shine in
         for (int y = f + 2; y <= f + 5; y++) if (get(x + dx, y, z + dz) != null && get(x + dx, y, z + dz).is(Blocks.LANTERN)) return false;
-        if (crossed(x, f + 2, f + 3, z, out) || dead(h, x, f + 2, f + 3, z, out)) return false;
+        if (crossed(x, f + 2, f + 3, z, out) || dead(h, x, f + 2, f + 3, z, out) || strict && faced(x, f + 2, z, dx, dz) && faced(x, f + 3, z, dx, dz)) return false;
         return ground[at(x + dx, z + dz)] <= f + 1.6;
     }
 
@@ -187,10 +189,16 @@ final class KalhnHouse extends KalhnPart {
         return most;
     }
 
+    /** Whether a wall or a roof stands straight before this place, four blocks off or less. */
+    private boolean faced(int x, int y, int z, int dx, int dz) { for (int n = 1; n < 5; n++) if (stops(get(x + n * dx, y, z + n * dz))) return true; return false; }
+
     private boolean stops(BlockState s) { return solid(s) || s != null && (s.getBlock() instanceof StairBlock || s.getBlock() instanceof SlabBlock); }
 
     /** A window must see further than this. Only a front may look at the house across a lane, for there is nothing else before it. */
-    private int near(H h, Direction out) { return !town.houses.contains(h) ? 2 : out == WAYS[h.side] ? 3 : 4; }
+    private int near(H h, Direction out) { return !town.houses.contains(h) ? 2 : out == WAYS[h.side] ? 3 : strict ? 5 : 4; }
+
+    /** While there is a choice still: then a window at a side looks out further yet. */
+    private boolean strict;
 
     boolean dead(H h, int x, int y0, int y1, int z, Direction out) { return view(x, y0, y1, z, out) <= near(h, out); }
 
@@ -203,10 +211,10 @@ final class KalhnHouse extends KalhnPart {
     /** Some houses have their windows in a frame of timber. */
     static boolean framed(H h) { return !timbered(h) && h.style % 2 == 1 && hash(h.x1, h.z1, 12) < 0.6; }
 
-    /** What its windows have: below 0.6 shutters, over 0.72 little roofs. */
+    /** What its windows have: below 0.6 shutters, over 0.72 little roofs, on plain plaster both. */
     static double trim(H h) { return hash(h.x1, h.z0, 305); }
 
-    static boolean shuttered(H h) { return !framed(h) && trim(h) < 0.6; }
+    static boolean shuttered(H h) { return !framed(h) && (trim(h) < 0.6 || trim(h) > 0.72 && !timbered(h) && h.style != 9); }
 
     static final Block FRAME = Blocks.STRIPPED_SPRUCE_LOG;
 
@@ -274,18 +282,27 @@ final class KalhnHouse extends KalhnPart {
         blind(h, true);
         int broad = (h.side < 2 ? h.z1 - h.z0 : h.x1 - h.x0) - 1;
         for (int f = h.floor; f + STOREY <= h.top; f += STOREY) {
+            strict = true;
             while (more(h, h.side, f, 4)) ;
             // a broad front has two at least
             while (broad > 6 && panes(h, h.side, f) < 2 && more(h, h.side, f, 3)) ;
-            if (panes(h, h.side, f) == 0 && !more(h, h.side, f, 3)) more(h, h.side, f, 2);
+            strict = false;
+            if (panes(h, h.side, f) == 0 && !more(h, h.side, f, 3) && f > h.floor) more(h, h.side, f, 2);
             int want = (h.x1 - h.x0 - 1) * (h.z1 - h.z0 - 1) < 49 ? 1 : 2;
             for (int apart = 4; apart > 1; apart--) for (int side = 0; side < 4; side++) {
                 int all = 0;
                 for (int s = 0; s < 4; s++) all += panes(h, s, f);
-                if (all < want) more(h, side, f, apart);
+                // beside the frame of the door stays a piece of wall
+                strict = all > 0;
+                if (all < want) more(h, side, f, f == h.floor && side == h.side ? Math.max(3, apart) : apart);
+                strict = false;
             }
             if (panes(h, h.side, f) == 0) closed(h, f);
         }
+        // where there is no wall for one beside the door the light comes in over it
+        int all = 0;
+        for (int side = 0; side < 4; side++) all += panes(h, side, h.floor);
+        if (all == 0) set(h.doorX, h.floor + 3, h.doorZ, Blocks.GLASS_PANE);
     }
 
     /** The dark timber of most houses. */
@@ -308,6 +325,8 @@ final class KalhnHouse extends KalhnPart {
             int from = side < 2 ? h.z0 : h.x0, to = side < 2 ? h.z1 : h.x1;
             // a very broad wall has the beam in any case
             boolean any = to - from > 9;
+            // and a front of plaster one between its storeys, whatever it is built of
+            boolean belt = side == h.side && h.style != 9 && !timbered(h);
             boolean after = false;
             for (int t = from + 1, a = t; t <= to; t++) {
                 boolean glass = pane(wallX(h, side, t), f + 2, wallZ(h, side, t)), door = f == h.floor && side == h.side && Math.abs(t - h.door) < 2;
@@ -318,9 +337,9 @@ final class KalhnHouse extends KalhnPart {
                 after = glass;
             }
             // over the ground floor they stand on a beam too
-            if (any && !stone) for (int t = from + 1; t < to; t++) for (int y = f > h.floor ? 0 : 4; y < 5 - on; y += 4)
-                if (wall(wallX(h, side, t), f + y, wallZ(h, side, t))) set(wallX(h, side, t), f + y, wallZ(h, side, t), post.setValue(RotatedPillarBlock.AXIS, side < 2 ? Direction.Axis.Z : Direction.Axis.X));
-            on = any && !stone ? 1 : 0;
+            if (any && !stone || belt) for (int t = from + 1; t < to; t++) for (int y = f > h.floor ? 0 : 4; y < 5 - on; y += 4)
+                if (wall(wallX(h, side, t), f + y, wallZ(h, side, t))) set(wallX(h, side, t), f + y, wallZ(h, side, t), (stone ? TIMBER.defaultBlockState() : post).setValue(RotatedPillarBlock.AXIS, side < 2 ? Direction.Axis.Z : Direction.Axis.X));
+            on = any && !stone || belt ? 1 : 0;
         }
     }
 
@@ -342,8 +361,9 @@ final class KalhnHouse extends KalhnPart {
     private void closed(H h, int f) {
         Direction out = WAYS[h.side];
         int from = h.side < 2 ? h.z0 : h.x0, to = h.side < 2 ? h.z1 : h.x1, best = -1;
-        for (int t = from + 1; t < to - 1; t++) {
-            boolean ok = f > h.floor || t > h.door + 2 || t < h.door - 3;
+        // beside the door a piece of wall stays between, if there is as much
+        for (int gap = 1; gap >= 0 && best < 0; gap--) for (int t = from + 1; t < to - 1; t++) {
+            boolean ok = f > h.floor || t > h.door + 1 + gap || t < h.door - 2 - gap;
             for (int s = 0; s < 2; s++) for (int y = 2; y < 4; y++) ok &= open(wallX(h, h.side, t + s) + out.getStepX(), f + y, wallZ(h, h.side, t + s) + out.getStepZ());
             if (ok && (best < 0 || Math.abs(2 * t + 1 - from - to) < Math.abs(2 * best + 1 - from - to))) best = t;
         }

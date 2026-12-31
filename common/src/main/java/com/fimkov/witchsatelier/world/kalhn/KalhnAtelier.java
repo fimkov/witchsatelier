@@ -142,7 +142,7 @@ final class KalhnAtelier {
     }
 
     /**
-     * Upstairs the pupils sleep in a row at the one end, each under a hanging of their own colour, and the teacher behind a screen of
+     * Upstairs the pupils sleep in a row at the one end, all under hangings of one colour, and the teacher behind a screen of
      * shelves by the wall with the door; by the stair there is a fire, a desk and what all of them wear.
      */
     private void home() {
@@ -152,7 +152,7 @@ final class KalhnAtelier {
         int[] f = {i(1) - i(0), 0};
         int d = r.deep - 1, n = 0;
         for (int[] b : new int[][]{{4, 0}, {0, d}, {0, d - 2}, {0, d - 4}}) {
-            Block[] own = OWN[(n + r.town.ateliers.size()) % OWN.length];
+            Block[] own = OWN[r.town.ateliers.size() % OWN.length][Math.min(n, 1)];
             r.bed(own[0], i(b[0]), b[1], f);
             r.h.beds.add(new int[]{r.x(i(b[0]), b[1]), r.z(i(b[0]), b[1]), on.getStepX(), on.getStepZ(), STOREY});
             if (n++ == 0) continue;
@@ -168,18 +168,19 @@ final class KalhnAtelier {
             put(3, 3, j, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, r.in.getAxis()));
         }
         put(3, 2, 1, candles(3));
-        r.rug(RUG[r.town.ateliers.size() % RUG.length], Math.min(i(2), i(3)), 2, Math.max(i(2), i(3)), d - 1);
+        Block[] rug = r.town.ateliers.size() % 2 == 0 ? BROWN : GRAY;
+        r.rug(rug, Math.min(i(2), i(3)), 2, Math.max(i(2), i(3)), d - 1);
         // and a corner to sit in of an evening
         s.fire(new String[]{"c#f", "###", "#.#", "#F#"});
         s.scene(1, KalhnScholar.away(), new String[]{"    ", "    ", "hfch", "bxbb"}, new String[]{"   ", "   ", "hcf", "bxb"}, new String[]{"  ", "  ", "hf", "bx"});
         s.desk(new String[]{"vfB", "ssC", "izB", "TTb"}, new String[]{"  ", "  ", "iz", "TT"});
         s.books();
-        s.island(2, 1, ModBlocks.HOUSE_TABLE.get(), k -> k == 0 ? candles(3) : r.plant(), RUG[r.town.ateliers.size() % RUG.length]);
+        s.island(2, 1, ModBlocks.HOUSE_TABLE.get(), k -> k == 0 ? candles(3) : r.plant(), rug);
         s.nook();
         s.rest(3);
         s.finish();
     }
 
-    /** The colours of those who sleep here: the bed and what hangs over it. */
-    private static final Block[][] OWN = {{Blocks.CYAN_BED, Blocks.CYAN_WALL_BANNER}, {Blocks.RED_BED, Blocks.RED_WALL_BANNER}, {Blocks.GREEN_BED, Blocks.GREEN_WALL_BANNER}, {Blocks.PURPLE_BED, Blocks.PURPLE_WALL_BANNER}, {Blocks.YELLOW_BED, Blocks.YELLOW_WALL_BANNER}};
+    /** The colours of each of these houses, that of the teacher and one near it for the pupils: the bed and what hangs over it. */
+    private static final Block[][][] OWN = {{{Blocks.BLUE_BED, Blocks.BLUE_WALL_BANNER}, {Blocks.CYAN_BED, Blocks.CYAN_WALL_BANNER}}, {{Blocks.BROWN_BED, Blocks.BROWN_WALL_BANNER}, {Blocks.GREEN_BED, Blocks.GREEN_WALL_BANNER}}, {{Blocks.PURPLE_BED, Blocks.PURPLE_WALL_BANNER}, {Blocks.BLUE_BED, Blocks.BLUE_WALL_BANNER}}};
 }

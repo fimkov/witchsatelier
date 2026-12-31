@@ -62,7 +62,7 @@ final class KalhnScholar {
     /** Shelves to the ceiling round the fire, a ladder to the upper ones, and a chair to read in. */
     private void reader() {
         fire(new String[]{"BBc#fBB", "BC###CB", "CB#.#BB", "bb#F#bb"}, new String[]{"Bc#fB", "C###B", "B#.#C", "b#F#b"}, new String[]{"c#f", "###", "#.#", "#F#"});
-        desk(new String[]{"BvfB", "BssC", "Bi z", "bTTb"}, new String[]{"vfB", "ssC", "izB", "TTb"}, new String[]{"  ", "  ", "iz", "TT"});
+        desk(new String[]{"BvfB", "BssC", "BizC", "bTTb"}, new String[]{"vfB", "ssC", "izB", "TTb"}, new String[]{"  ", "  ", "iz", "TT"});
         books();
         divide();
         island(2, 1, ModBlocks.HOUSE_TABLE.get(), n -> n == 0 ? candles(3) : sheet(), RED);
@@ -99,7 +99,7 @@ final class KalhnScholar {
     private void collector() {
         fire(new String[]{"jc#fj", "s###s", "a#.#t", "b#F#b"}, new String[]{"c#f", "###", "#.#", "#F#"});
         scene(1.5, away(), new String[]{"BtcjvtB", "BsssssB", "BajtfcB", "bbbbbbb"}, new String[]{"tcjvt", "sssss", "ajfta", "bbbbb"}, new String[]{"tcj", "sss", "aja", "bbb"});
-        desk(new String[]{"BhfB", "BssB", "iz B", "TTTb"}, new String[]{"hvc", "sss", "iz ", "TTT"}, new String[]{"  ", "  ", "iz", "TT"});
+        desk(new String[]{"BhfB", "BssB", "BizB", "bTTb"}, new String[]{"hvc", "sss", "iz ", "TTT"}, new String[]{"  ", "  ", "iz", "TT"});
         books();
         divide();
         island(2, 1, ModBlocks.HOUSE_TABLE.get(), n -> n == 0 ? candles(3) : Blocks.LARGE_AMETHYST_BUD.defaultBlockState(), PALE);
@@ -216,7 +216,7 @@ final class KalhnScholar {
         if (s == null || worse.applyAsDouble(s) > 900) return false;
         for (int b = 0; b < deep; b++) {
             boolean end = b == deep - 1;
-            for (int y = 0; y < 2; y++) s.put(0, y, b, r.chance(0.35) ? r.books(s.right(r.chance(0.5) ? 1 : -1), 0.75) : Blocks.BOOKSHELF.defaultBlockState());
+            for (int y = 0; y < 2; y++) s.put(0, y, b, Blocks.BOOKSHELF);
             // a slender post carries the end of the beam
             s.put(0, 2, b, end ? Blocks.DARK_OAK_FENCE.defaultBlockState() : b == 0 ? Blocks.BOOKSHELF.defaultBlockState() : r.one(candles(3), r.plant(), r.vial()));
             s.put(0, 3, b, end ? Blocks.DARK_OAK_FENCE.defaultBlockState() : Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, s.into().getAxis()));
@@ -319,17 +319,17 @@ final class KalhnScholar {
             int bare = 0;
             for (int a = -1; a <= q.wide; a++) for (int b = 0; b < 4; b++) if (r.room(q.i(a, b), q.j(a, b)) && r.clear(q.i(a, b), q.j(a, b))) bare++;
             return -bare;
-        }, new String[]{"cvBf", "ssso", "iz c", "bTTb"}, new String[]{"vBf", "sos", "izc", "TTb"}, new String[]{"cv", "ss", "zc", "TT"});
+        }, new String[]{"cvBf", "ssss", "iz c", "bTTb"}, new String[]{"vBf", "sss", "izc", "TTb"}, new String[]{"cv", "ss", "zc", "TT"});
         if (s == null) return;
         for (int a = 0; a < s.wide; a++) if (table(r.get(s.i(a, 0), 0, s.j(a, 0))) && seat(s, a, 1, chair(s.into()))) break;
         s.ahead(1);
     }
 
-    /** What is left of the walls: high shelves over free floor, small things where a corner is empty, and wainscot. */
+    /** What is left of the walls: high shelves over free floor, only two in a small room, small things where a corner is empty, and wainscot. */
     void rest(int shelves) {
         warm();
         if (r.storey() == 0 && r.kind == Kind.SCHOLAR) gap();
-        for (int n = 0; n < Math.max(shelves, r.wide * r.deep / 16); n++) aloft();
+        for (int n = 0; n < (small() ? 2 : Math.max(shelves, r.wide * r.deep / 16)); n++) aloft();
         for (int[] c : r.cells()) {
             int[] o = r.wall(c[0], c[1]);
             if (o == null || flight(c[0], c[1]) || !r.free(c[0], 1, c[1]) || !corner(c) || !r.fits(c)) continue;
@@ -348,7 +348,7 @@ final class KalhnScholar {
         for (int[] c : r.cells()) for (int[] o : STEPS) {
             if (r.room(c[0] - o[0], c[1] - o[1])) continue;
             int w = 0;
-            while (w < 4 && naked(c[0] + w * Math.abs(o[1]), c[1] + w * Math.abs(o[0]))) w++;
+            while (w < (small() ? 3 : 4) && naked(c[0] + w * Math.abs(o[1]), c[1] + w * Math.abs(o[0]))) w++;
             if (w > most) { most = w; best = c; out = o; }
         }
         if (best == null) return;

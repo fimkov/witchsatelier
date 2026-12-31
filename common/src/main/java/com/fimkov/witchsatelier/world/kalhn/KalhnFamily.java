@@ -25,7 +25,9 @@ final class KalhnFamily {
         r.beams();
         int n = 0;
         for (KalhnTown.H o : r.town.houses()) { if (o == r.h) break; n++; }
-        if (old) switch (n % 5) {
+        // of two small houses with the same plan one has a bench round the corner instead of the settles
+        if (old && h.small() && n % 20 == 0) corner(r, h);
+        else if (old) switch (n % 5) {
             case 0 -> inglenook(r, h);
             case 1 -> library(r, h);
             case 2 -> herbs(r, h);
@@ -149,7 +151,8 @@ final class KalhnFamily {
     private static void inglenook(KalhnRooms r, KalhnHome h) {
         Spot fire = h.inglenook(near(h.fi, h.fj));
         if (fire == null) { fire = h.fire(false, near(h.fi, h.fj)); h.fireside(fire, 2); }
-        h.table(2, 1, Seats.CHAIRS, h.ti, h.tj, true, laid(candles(4), r.plant()));
+        // where there is little room the settles are seats enough
+        if (!h.small()) h.table(2, 1, Seats.CHAIRS, h.ti, h.tj, true, laid(candles(4), r.plant()));
         h.kitchen(3, s -> s.off());
         h.library(3, 2, s -> s.off());
         h.windowseat(s -> s.off());
@@ -161,8 +164,7 @@ final class KalhnFamily {
     private static void library(KalhnRooms r, KalhnHome h) {
         Spot fire = h.fire(false, near(h.fi, h.fj));
         h.library(h.large() ? 5 : 4, 3, s -> s.off());
-        h.fireside(fire, h.large() ? 2 : 1);
-        h.desk(s -> s.off(), true);
+        if (!h.small()) { h.fireside(fire, h.large() ? 2 : 1); h.desk(s -> s.off(), true); }
         h.reading(fire == null ? s -> 0 : near(fire));
         h.table(2, 1, Seats.CHAIRS, h.ti, h.tj, true, laid(cup(), candles(4)));
         if (h.large()) h.library(3, 2, s -> s.off());
@@ -185,10 +187,12 @@ final class KalhnFamily {
     /** One loom, one good chair at the window, and tea for two. */
     private static void weaver(KalhnRooms r, KalhnHome h) {
         Spot fire = h.large() ? h.fire(false, near(h.fi, h.fj)) : h.stove(near(h.fi, h.fj));
+        // in a narrow room there is either the loom and tea by the fire, or a table
+        boolean narrow = Math.min(r.wide, r.deep) < 7;
         h.looms(s -> s.off());
-        if (h.large()) h.fireside(fire, 2);
-        h.reading(fire == null ? s -> 0 : near(fire));
-        h.table(2, 1, Seats.CHAIRS, h.ti, h.tj, true, laid(cup(), candles(4)));
+        if (h.large()) h.fireside(fire, narrow ? 1 : 2);
+        if (!narrow) h.reading(fire == null ? s -> 0 : near(fire));
+        if (!narrow || !h.large()) h.table(2, 1, Seats.CHAIRS, h.ti, h.tj, true, laid(cup(), candles(4)));
         h.dresser(3, s -> s.off());
         h.kitchen(3, s -> s.off());
         h.windowseat(s -> s.off());
