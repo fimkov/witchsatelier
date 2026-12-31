@@ -18,9 +18,10 @@ import java.util.TreeMap;
 public final class KalhnDayGameTests {
     private KalhnDayGameTests() {}
 
+    private static final int DAYS = 1;
     private static final int X = 6000, Z = 6000;
 
-    @GameTest(template = "empty", batch = "kalhn", timeoutTicks = 26000)
+    @GameTest(template = "empty", batch = "kalhn", timeoutTicks = 26000 * DAYS)
     public static void theTownLivesThroughADay(GameTestHelper h) {
         if (!System.getProperty("witchsatelier.tests", "").contains("KalhnDay")) { h.succeed(); return; }
         ServerLevel l = h.getLevel();
@@ -30,10 +31,42 @@ public final class KalhnDayGameTests {
         long[] ran = {0, System.nanoTime()};
         TownWitchEntity.lifted = 0;
         java.util.Map<TownWitchEntity, net.minecraft.world.phys.Vec3> was = new java.util.HashMap<>();
+        java.util.Map<TownWitchEntity, net.minecraft.world.phys.Vec3> stood = new java.util.HashMap<>();
+        java.util.Map<TownWitchEntity, Long> since = new java.util.HashMap<>();
+        java.util.Map<TownWitchEntity, net.minecraft.world.phys.Vec3> last = new java.util.HashMap<>();
+        int[] lifts = {0}, stuck = {0};
+        // what a tick costs, by day and by night, in microseconds of work
+        long[] cost = new long[4];
         java.util.Set<TownWitchEntity> gone = new java.util.HashSet<>(), fell = new java.util.HashSet<>();
         h.onEachTick(() -> {
-            long t = ran[0]++;
+            long day = ran[0] / 24000, t = ran[0]++ % 24000;
+            if (day < DAYS - 1 && t >= 17500) { if (t % 1000 == 500) WitchsAtelier.LOGGER.info("[kalhn day] day {} is over, lifted {}, up {}", day, TownWitchEntity.lifted, f.all().stream().filter(e -> !e.isSleeping()).count()); l.setDayTime(22900 + t); return; }
             l.setDayTime(22900 + t);
+            if (t == 2500 || t == 12000 || t == 16000 || t == 17400) cost[t == 2500 ? 0 : t == 12000 ? 1 : t == 16000 ? 2 : 3] = java.lang.management.ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime() / 1000;
+            // where the awake are, once round the town from the east by the south, near the tower and further down
+            if (t % 2000 == 0) {
+                int[][] on = new int[2][8];
+                int asleep = 0;
+                for (TownWitchEntity e : f.all()) {
+                    if (e.isSleeping()) { asleep++; continue; }
+                    double x = e.getX() - X, z = e.getZ() - Z;
+                    on[x * x + z * z < 30 * 30 ? 0 : 1][(int) Math.floor((Math.atan2(z, x) + Math.PI * 2) / Math.PI * 4) % 8]++;
+                }
+                WitchsAtelier.LOGGER.info("[kalhn day] t {} on the square {}, in the streets round it {}, asleep {}", t, java.util.Arrays.toString(on[0]), java.util.Arrays.toString(on[1]), asleep);
+            }
+            if (TownWitchEntity.lifted > lifts[0]) {
+                lifts[0] = TownWitchEntity.lifted;
+                for (TownWitchEntity e : f.all()) if (last.containsKey(e) && last.get(e).distanceTo(e.position()) > 1.2) WitchsAtelier.LOGGER.info("[kalhn day] t {} LIFTED from {}, {} others there: {} {}", t, last.get(e), f.all().stream().filter(o -> o != e && last.containsKey(o) && last.get(o).distanceTo(last.get(e)) < 1.2).count(), e.child() ? "child" : "grown", e.state());
+            }
+            for (TownWitchEntity e : f.all()) last.put(e, e.position());
+            // nobody stands about on the way to somewhere
+            if (t % 20 == 0) for (TownWitchEntity e : f.all()) {
+                String s = e.state();
+                boolean waits = e.isSleeping() || s.contains("there=true") || !e.isAlive();
+                if (waits || !stood.containsKey(e) || stood.get(e).distanceTo(e.position()) > 3) { stood.put(e, e.position()); since.put(e, t); }
+                else if ((24000 + t - since.get(e)) % 24000 == 1500) WitchsAtelier.LOGGER.info("[kalhn day] t {} STANDS for 1500: {} {}", t, e.child() ? "child" : "grown", s);
+                else if ((24000 + t - since.get(e)) % 24000 == 3000) { stuck[0]++; WitchsAtelier.LOGGER.info("[kalhn day] t {} STUCK for 3000: {} {}", t, e.child() ? "child" : "grown", s); }
+            }
             if (t % 1000 == 0) {
                 TreeMap<Integer, int[]> by = new TreeMap<>();
                 for (TownWitchEntity e : f.all()) {
@@ -46,7 +79,7 @@ public final class KalhnDayGameTests {
                 by.forEach((k, n) -> s.append(' ').append(k).append(':').append(n[0]).append('/').append(n[1]).append('/').append(n[2]));
                 WitchsAtelier.LOGGER.info("[kalhn day] t {} clock {} lifted {} what:people/asleep/there{} ({} s)", t, TownWitchEntity.clock(l), TownWitchEntity.lifted, s, (System.nanoTime() - ran[1]) / 1_000_000_000L);
             }
-            for (TownWitchEntity e : f.all()) if (t < 17500 && !e.isAlive() && gone.add(e)) WitchsAtelier.LOGGER.info("[kalhn day] t {} DEAD {}", t, e.state());
+            for (TownWitchEntity e : f.all()) if (t < 17500 && !e.isAlive() && gone.add(e)) WitchsAtelier.LOGGER.info("[kalhn day] t {} DEAD {} by {}", t, e.state(), e.getLastDamageSource());
             if (t % 20 == 0) for (TownWitchEntity e : f.all()) if (e.getY() < 66 && fell.add(e)) {
                 WitchsAtelier.LOGGER.info("[kalhn day] t {} FELL {}", t, e.state());
                 for (int y = 90; y > 60; y--) WitchsAtelier.LOGGER.info("[kalhn day]    y{} {}", y, l.getBlockState(new net.minecraft.core.BlockPos(e.getBlockX(), y, e.getBlockZ())));
@@ -88,11 +121,13 @@ public final class KalhnDayGameTests {
                 boolean fixed = w != TownWitchEntity.ABOUT && w != TownWitchEntity.FOLLOW && w != TownWitchEntity.LAMPS && w != TownWitchEntity.PLAY;
                 if (fixed && !e.isSleeping() && e.distanceToSqr(e.stop().at().getCenter()) > 4) WitchsAtelier.LOGGER.info("[kalhn day] t {} late: {} {} at {}", t, e.child() ? "child" : "grown", e.state(), e.position());
             }
-            if (t == 17500) {
+            if (t == 17500 && day == DAYS - 1) {
+                WitchsAtelier.LOGGER.info("[kalhn day] {} people, a tick costs {} us by day, {} us by night", f.all().size(), (cost[1] - cost[0]) / 9500, (cost[3] - cost[2]) / 1400);
                 long up = f.all().stream().filter(e -> !e.isSleeping()).count();
                 for (TownWitchEntity e : f.all()) e.discard();
                 for (int x = -8; x <= 8; x++) for (int z = -8; z <= 8; z++) l.setChunkForced((X >> 4) + x, (Z >> 4) + z, false);
                 h.assertTrue(gone.isEmpty(), gone.size() + " of them died");
+                h.assertTrue(stuck[0] == 0, stuck[0] + " times somebody stood stuck on the way");
                 h.assertTrue(up == 0, up + " of " + f.all().size() + " are not in bed by night");
                 h.assertTrue(TownWitchEntity.lifted < 3, TownWitchEntity.lifted + " times one of them could not walk on");
                 h.succeed();
@@ -199,7 +234,10 @@ public final class KalhnDayGameTests {
         var flaws = com.fimkov.witchsatelier.world.kalhn.KalhnHomeLook.flaws(town);
         for (String q : flaws) WitchsAtelier.LOGGER.info("[kalhn day] FLAW {}", q);
         h.assertTrue(flaws.isEmpty(), flaws.size() + " flaws in the houses, the first: " + (flaws.isEmpty() ? "" : flaws.get(0)));
-        h.assertTrue(town.folk.size() >= 110, "only " + town.folk.size() + " people");
+        h.assertTrue(town.folk.size() >= 150, "only " + town.folk.size() + " people");
+        var astray = town.folk.astray();
+        for (String q : astray) WitchsAtelier.LOGGER.info("[kalhn day] ASTRAY {}", q);
+        h.assertTrue(astray.isEmpty(), astray.size() + " places cannot be walked to by those who are to go there");
         h.assertTrue(blind == 0, blind + " windows look at a wall");
         h.assertTrue(loose == 0, loose + " panes stand loose");
         h.assertTrue(hung == 0, hung + " lamps hang in the air");
