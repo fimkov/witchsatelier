@@ -20,6 +20,7 @@ Clients and servers both need 2.4.0.
 - The dragon draws its legs up and lets its feet trail behind it when it flies.
 
 ### Fixes
+- The dragon no longer stands about on a height, or leaps at the same ledge over and over, while somebody flies above the city. If it gets wedged in on the way, it breaks itself a way out.
 - Notes on Self-Defence, Second Volume no longer loses its drawings when you turn a page. Copies that have lost them get them back.
 - With a shader pack the stone city of the labyrinth is as pale and light as it is without one, where some packs drew it nearly black.
 - With Distant Horizons and a shader pack, the far end of the labyrinth no longer shows as a bright band in which the dragon leaves a trail.
