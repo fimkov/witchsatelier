@@ -153,7 +153,9 @@ final class KalhnHome {
         return s;
     }
 
-    private boolean hooded(Spot s, int a0) {
+    private boolean hooded(Spot s, int a0) { return hooded(r, s, a0); }
+
+    static boolean hooded(KalhnRooms r, Spot s, int a0) {
         for (int a = a0; a < a0 + 3; a++) for (int y = 2; y < HEAD; y++) if (!r.room(s.i(a, 1), s.j(a, 1)) || r.steps(s.i(a, 1), s.j(a, 1)) || !s.free(a, y, 1) && !(y == 3 && r.get(s.i(a, 1), y, s.j(a, 1)).is(Blocks.DARK_OAK_SLAB))) return false;
         return true;
     }
@@ -174,8 +176,11 @@ final class KalhnHome {
             return;
         }
         s.put(a0 + 1, 0, 0, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, s.into()));
-        // the hood: sloping up to the ceiling with hipped ends, a plain breast on a log, or one on corbels
-        int how = r.r.nextInt(3);
+        hood(s, a0, stone, r.r.nextInt(3));
+    }
+
+    /** The hood over an open fire: sloping up to the ceiling with hipped ends, a plain breast on a log, or one on corbels. */
+    static void hood(Spot s, int a0, Stone stone, int how) {
         Direction back = s.into().getOpposite();
         for (int a = 0; a < 3; a++) {
             s.put(a0 + a, 2, 1, how == 1 ? Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, s.right(1).getAxis()) : how == 0 ? stone.whole().defaultBlockState() : under(stone.stairs(), back));

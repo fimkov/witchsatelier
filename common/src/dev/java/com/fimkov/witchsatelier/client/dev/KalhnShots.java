@@ -39,7 +39,7 @@ final class KalhnShots {
         view(out, "kalhn_02_side", 6000, 165, 40, -60, 0, 38, 0);
         view(out, "kalhn_03_roofs", 6000, -8, 34, 104, 2, 34, 0);
         view(out, "kalhn_04_market", 5000, 2, 8.7, 88, 0, 15, 50);
-        view(out, "kalhn_05_stairs", 5000, 0, 8.6, 72, 0, 35.7, 45);
+        view(out, "kalhn_05_stairs", 5000, -2, 8.6, 72, 0, 35.7, 45);
         view(out, "kalhn_06_down", 5000, KalhnTown.main(44), 17.2, 45, 1, 9, 88);
         view(out, "kalhn_07_back", 6000, 100, 70, -130, 0, 30, 0);
         view(out, "kalhn_08_tower", 6000, 24, 60, 40, 0, 88, 0);
@@ -64,7 +64,14 @@ final class KalhnShots {
         view(out, "kalhn_t2_kitchen", 5000, 6, 46, 1, -2, 44.3, -6);
         view(out, "kalhn_t5_library", 5000, 6, 70, 1, -2, 68.3, -6);
         view(out, "kalhn_t7_inks", 5000, 5.5, 86, 1, -2, 84.3, -6);
-        view(out, "kalhn_t8_garden", 5000, 5.5, 94, 1, -2, 92.3, -6);
+        view(out, "kalhn_t8_garden", 5000, -3.9, 94.1, 3.9, 2.2, 92.6, -4.5);
+        // the other floors of the tower
+        for (int[] f : new int[][]{{3, 60}, {8, 100}, {9, 108}, {10, 116}, {11, 124}}) {
+            view(out, "kalhn_t" + f[0] + "a_floor", 5000, -3.6, f[1] + 2.1, 3.6, 2.2, f[1] + 0.6, -4.5);
+            view(out, "kalhn_t" + f[0] + "b_floor", 5000, 3.6, f[1] + 2.1, -3.6, -2.2, f[1] + 0.6, 4.5);
+        }
+        view(out, "kalhn_w5_deck", 5000, -1.5, 17.8, 93, 8, 16.8, 95);
+        view(out, "kalhn_w6_turret", 5000, 9.8, 13.8, 95, 8.3, 12.4, 90);
         view(out, "kalhn_y9_lantern", 5000, 9, 133, 13, 0, 131, 0);
         view(out, "kalhn_ya_door", 5000, -56.5, 18.6, 7.5, -61, 17.4, 7.5);
         view(out, "kalhn_09_night", 13100, -90, 60, 130, 0, 36, 0);

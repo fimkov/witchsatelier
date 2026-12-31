@@ -148,6 +148,7 @@ final class KalhnAtelier {
     private void home() {
         KalhnScholar s = new KalhnScholar(r);
         r.beams();
+        KalhnUpstairs.rail(r);
         int[] f = {i(1) - i(0), 0};
         int d = r.deep - 1, n = 0;
         for (int[] b : new int[][]{{4, 0}, {0, d}, {0, d - 2}, {0, d - 4}}) {

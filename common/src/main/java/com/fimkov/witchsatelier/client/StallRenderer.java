@@ -44,6 +44,8 @@ public final class StallRenderer implements BlockEntityRenderer<StallBlock.Entit
         if (wares.isEmpty() || be.getLevel() == null) return;
         if (standsOf != be.getLevel()) { stands.clear(); standsOf = be.getLevel(); }
         double off = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(be.getBlockPos().getCenter());
+        // a single basket that stands somewhere in a room is no counter
+        boolean priced = joined(be, s, s.getValue(StallBlock.FACING).getClockWise()) || joined(be, s, s.getValue(StallBlock.FACING).getCounterClockWise());
         ps.pushPose();
         ps.translate(0.5, 0, 0.5);
         // so that the front is toward -z, and x runs to the customer's right
@@ -55,9 +57,14 @@ public final class StallRenderer implements BlockEntityRenderer<StallBlock.Entit
             // seen by the customer from left to right: from +x down
             float x = k == 0 ? 0.75f : 0.25f;
             if (be.left(i) > 0) goods(w.what(), Math.min(be.left(i), 6), x, i, ps, buf, light);
-            if (off < 24 * 24) tag(w.price(), x, ps, buf, light);
+            if (priced && off < 24 * 24) tag(w.price(), x, ps, buf, light);
         }
         ps.popPose();
+    }
+
+    private static boolean joined(StallBlock.Entity be, BlockState s, net.minecraft.core.Direction to) {
+        BlockState n = be.getLevel().getBlockState(be.getBlockPos().relative(to));
+        return n.is(s.getBlock()) && n.getValue(StallBlock.FACING) == s.getValue(StallBlock.FACING);
     }
 
     private static boolean bottle(ItemStack s) {
@@ -119,10 +126,12 @@ public final class StallRenderer implements BlockEntityRenderer<StallBlock.Entit
                 ps.scale(k, k, k);
             } else if (solid) {
                 float k = n == 1 ? 0.8f : 0.38f;
+                // cloth lies there in folded pieces
+                boolean cloth = s.is(net.minecraft.tags.ItemTags.WOOL);
                 ps.mulPose(Axis.XP.rotationDegrees(-SLOPE));
-                ps.translate(0, k * 0.25f, 0);
+                ps.translate(0, k * (cloth ? 0.09f : 0.25f), 0);
                 ps.mulPose(Axis.YP.rotationDegrees(180 + turn * 10));
-                ps.scale(k, k, k);
+                ps.scale(k, cloth ? k * 0.35f : k, k);
             } else {
                 ps.mulPose(Axis.XP.rotationDegrees(-SLOPE));
                 ps.translate(0, 0.012 + 0.002 * i, 0);

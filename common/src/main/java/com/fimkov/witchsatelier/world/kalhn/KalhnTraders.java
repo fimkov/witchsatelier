@@ -45,7 +45,7 @@ final class KalhnTraders {
 
     static void furnish(KalhnRooms r) {
         KalhnTraders t = new KalhnTraders(r);
-        if (r.storey() == 0) t.shop(); else { t.workroom(); t.open(); }
+        if (r.storey() == 0) t.shop(); else { KalhnUpstairs.rail(r); t.workroom(); t.open(); }
         r.light(11);
         r.beams();
     }
@@ -278,7 +278,7 @@ final class KalhnTraders {
                 Block b = Blocks.DEEPSLATE_BRICKS;
                 for (int k = 0; k < 3; k += 2) column(w, k, b.defaultBlockState(), b.defaultBlockState(), under(Blocks.DEEPSLATE_BRICK_STAIRS, k == 0 ? al.getOpposite() : al), b.defaultBlockState());
                 // the kettle hangs over the fire
-                column(w, 1, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, to), water(3), Blocks.CHAIN.defaultBlockState(), b.defaultBlockState());
+                column(w, 1, lit(Blocks.FURNACE, to), water(3), Blocks.CHAIN.defaultBlockState(), b.defaultBlockState());
             }
             case TownTrades.HATTER -> {
                 for (int k = 0; k < 3; k += 2) { w.low(k, 0, facing(Blocks.LOOM, to)); hang(w, k, length(k / 2)); }
@@ -320,7 +320,7 @@ final class KalhnTraders {
     /** The baker's oven: wood under it, the fire in its mouth at the height of the hands, and a hood up to the ceiling. */
     private void oven(Line w, boolean large) {
         Direction to = w.into(), al = w.along();
-        BlockState b = Blocks.BRICKS.defaultBlockState(), fire = Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, to);
+        BlockState b = Blocks.BRICKS.defaultBlockState(), fire = large ? Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, to) : lit(Blocks.SMOKER, to);
         for (int k = 0; k < 3; k++) column(w, k, k == 1 && !large ? lying(Blocks.SPRUCE_LOG, to) : b, k == 1 ? fire : b, b, b);
         if (!large) return;
         for (int k = 0; k < 3; k++) {
@@ -518,7 +518,7 @@ final class KalhnTraders {
         racks(new Line(across, r.first + STOREY + 1, 0, 1, -1, 0), deep - r.first - STOREY - 1);
     }
 
-    /** A rug where the floor is still free, and cloth on the high wall over the stair, where nobody's hat comes near it. */
+    /** A rug where the floor is still free. */
     private void open() {
         int[] best = null;
         double most = 2;
@@ -529,9 +529,6 @@ final class KalhnTraders {
             if (ok && v > most) { most = v; best = new int[]{a, j, a + w - 1, j + d - 1}; }
         }
         if (best != null) rug(best[0], best[1], best[2], best[3]);
-        if (!r.top()) return;
-        Line w = new Line(across, r.first + 1, 0, 1, -1, 0);
-        for (int k = 0; k < 3; k += 2) if (!w.glass(k)) w.up(k, 3, 0, hanging(colour(), w.into()));
     }
 
     /** Something to look at in the middle of a large floor: a small table with the best of the wares, a lamp over it. */

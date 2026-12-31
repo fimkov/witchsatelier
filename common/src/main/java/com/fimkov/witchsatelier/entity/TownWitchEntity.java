@@ -115,6 +115,8 @@ public class TownWitchEntity extends PathfinderMob {
             g.setCanPassDoors(true);
         }
         setPathfindingMalus(PathType.DANGER_FIRE, 16);
+        // no way leads through a hearth
+        setPathfindingMalus(PathType.DAMAGE_FIRE, -1);
     }
 
     public static AttributeSupplier.Builder attributes() {
@@ -716,8 +718,9 @@ public class TownWitchEntity extends PathfinderMob {
                 stuck = position().distanceTo(last) < 0.8 ? stuck + 1 : 0;
                 last = position();
                 if (stuck == 2 || stuck == 5) { way = List.of(); planned = 0; return; }
-                if (stuck > 6 && unseen()) {
-                    if (aim.what == BED) { arrive(); return; }
+                if (stuck > 6) {
+                    if (aim.what == BED && unseen()) { arrive(); return; }
+                    // before one's eyes it is no more than a hop
                     lift();
                     p = way.get(Math.min(way.size() - 1, at + 1));
                     moveTo(p.getX() + 0.5, p.getY(), p.getZ() + 0.5);
@@ -849,6 +852,9 @@ public class TownWitchEntity extends PathfinderMob {
             }
         }
 
+        /** For how long they have stood without getting to the one they follow. */
+        private int apart;
+
         /** By the hand of a parent, or in line behind the teacher. */
         private void follow() {
             TownWitchEntity l = led();
@@ -856,7 +862,9 @@ public class TownWitchEntity extends PathfinderMob {
             double d = distanceTo(l);
             l.lag = d;
             l.lagAt = l.tickCount;
-            if (d > 6) {
+            // near, but the short way to them does not go: over the edge of a terrace, round a post
+            apart = d > 2.4 && getDeltaMovement().horizontalDistanceSqr() < 0.0006 ? apart + 1 : d > 2.4 && apart > 40 ? apart : 0;
+            if (d > 6 || apart > 40) {
                 // a long way off: they go to where the other is
                 if (entityData.get(HAND) >= 0) entityData.set(HAND, -1);
                 if (aim == null || aim.at.distSqr(l.blockPosition()) > 16) { aim = new Stop(0, FOLLOW, l.blockPosition(), 0); way = List.of(); planned = Math.min(planned, tickCount + 10); there = false; }

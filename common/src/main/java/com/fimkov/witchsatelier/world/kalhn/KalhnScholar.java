@@ -24,11 +24,12 @@ import static com.fimkov.witchsatelier.world.kalhn.KalhnRooms.*;
 final class KalhnScholar {
     private static final Direction UP = Direction.UP;
     /** The stone of a hearth and the cloth of the hangings. */
-    private static final Block[] STONES = {Blocks.BRICKS, Blocks.STONE_BRICKS, Blocks.MUD_BRICKS, Blocks.POLISHED_ANDESITE};
+    private static final Stone[] STONES = {new Stone(Blocks.BRICKS, Blocks.BRICK_STAIRS, Blocks.BRICK_WALL), new Stone(Blocks.STONE_BRICKS, Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICK_WALL),
+            new Stone(Blocks.MUD_BRICKS, Blocks.MUD_BRICK_STAIRS, Blocks.MUD_BRICK_WALL), new Stone(Blocks.POLISHED_ANDESITE, Blocks.POLISHED_ANDESITE_STAIRS, Blocks.ANDESITE_WALL)};
     private static final Block[] CLOTHS = {Blocks.WHITE_WALL_BANNER, Blocks.LIGHT_GRAY_WALL_BANNER, Blocks.BROWN_WALL_BANNER, Blocks.GREEN_WALL_BANNER};
 
     final KalhnRooms r;
-    private final Block stone;
+    private final Stone stone;
     Block cloth;
     /** The hearth of this storey while no chair stands before it yet, and which of its columns the fire burns in. */
     private Spot hearth;
@@ -50,6 +51,7 @@ final class KalhnScholar {
             switch (calling) { case 0 -> s.reader(); case 1 -> s.mapmaker(); case 2 -> s.alchemist(); default -> s.collector(); }
         } else {
             r.beams();
+            KalhnUpstairs.rail(r);
             if (r.storey() == 3 || r.top() && calling % 2 == 1) s.stars(); else if (calling < 2) s.archive(); else s.loft();
         }
         s.finish();
@@ -154,6 +156,9 @@ final class KalhnScholar {
         int m = 0;
         while (!r.get(s.i(m, 0), 0, s.j(m, 0)).is(Blocks.CAMPFIRE)) m++;
         for (int a = m - 1; a <= m + 1; a++) for (int b = 0; b < 2 && r.storey() == 0; b++) s.put(a, -1, b, Blocks.STONE_BRICKS);
+        // the smoke goes up behind a hood; under a pot the fire is behind the door of a furnace
+        if (r.get(s.i(m, 0), 1, s.j(m, 0)).is(Blocks.WATER_CAULDRON)) s.put(m, 0, 0, lit(Blocks.FURNACE, s.into()));
+        else if (KalhnHome.hooded(r, s, m - 1)) KalhnHome.hood(s, m - 1, stone, r.r.nextInt(3));
         r.keep(s.i(m, 1), s.j(m, 1));
         hearth = s;
         middle = m;
@@ -442,7 +447,7 @@ final class KalhnScholar {
             case 'l' -> facing(Blocks.LOOM, to);
             case 'Y' -> Blocks.SMITHING_TABLE.defaultBlockState();
             case '=' -> Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, to.getClockWise().getAxis());
-            case '#' -> stone.defaultBlockState();
+            case '#' -> stone.whole().defaultBlockState();
             case 'F' -> Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, to);
             default -> AIR;
         };

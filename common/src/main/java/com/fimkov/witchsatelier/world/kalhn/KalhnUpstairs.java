@@ -86,6 +86,9 @@ final class KalhnUpstairs {
     /** One of so many ways to do a thing; another one on the next floor of the same house. */
     private int way(int of) { return (look + 3 * (r.storey() - 1)) % of; }
 
+    /** The stairwell alone, for the storeys that others furnish. */
+    static void rail(KalhnRooms r) { new KalhnUpstairs(r).well(); }
+
     static void furnish(KalhnRooms r) {
         KalhnUpstairs u = new KalhnUpstairs(r);
         r.beams();

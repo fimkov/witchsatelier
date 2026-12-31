@@ -32,7 +32,9 @@ public final class TownWays {
     /** How high the feet are for one who stands in this cell, or NaN where no one can. */
     public static double floor(BlockGetter l, BlockPos p) {
         BlockState in = l.getBlockState(p);
-        if (in.getBlock() instanceof BedBlock || !in.getFluidState().isEmpty() || in.getBlock() instanceof CampfireBlock) return Double.NaN;
+        if (in.getBlock() instanceof BedBlock || !in.getFluidState().isEmpty() || in.getBlock() instanceof CampfireBlock
+                // nor does anyone climb on a lantern
+                || in.getBlock() instanceof net.minecraft.world.level.block.LanternBlock) return Double.NaN;
         // the upper half of a door is no place for the feet
         if (in.getBlock() instanceof DoorBlock && in.getValue(DoorBlock.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER) return Double.NaN;
         double low = 0;
