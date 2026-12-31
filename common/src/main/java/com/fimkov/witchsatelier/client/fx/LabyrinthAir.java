@@ -58,6 +58,7 @@ public final class LabyrinthAir {
         Events.on(ViewportEvent.RenderFog.class, LabyrinthAir::fog);
         Events.on(ViewportEvent.ComputeFogColor.class, LabyrinthAir::fogColour);
         Events.on(RenderLevelStageEvent.class, LabyrinthAir::render);
+        Events.on(com.fimkov.witchsatelier.platform.event.RegisterShadersEvent.class, com.fimkov.witchsatelier.client.portal.PackDay::register);
         LabyrinthFall.init();
         Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> shafts = List.of());
     }
@@ -156,9 +157,25 @@ public final class LabyrinthAir {
      * far too bright: then the shafts are drawn over what the pack made.
      */
     private static boolean byPack;
+    /** A shader pack has drawn this frame of the labyrinth. */
+    private static boolean dim;
+
+    /** Its light and haze over what the pack made of them. As the city falls it is dark in earnest, and then the sky does the rest. */
+    private static void day(RenderLevelStageEvent e) {
+        if (com.fimkov.witchsatelier.client.portal.WindowwayClient.inPortalPass() || e.getCamera().getFluidInCamera() != FogType.NONE
+                || e.getCamera().getEntity() instanceof net.minecraft.world.entity.LivingEntity l && (l.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS) || l.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS))) return;
+        float k = 0.34f + 0.66f * open, far = Minecraft.getInstance().gameRenderer.getRenderDistance();
+        com.fimkov.witchsatelier.client.portal.PackDay.draw(e, new float[]{HAZE[0] * k, HAZE[1] * k, HAZE[2] * (0.4f + 0.6f * open)}, Math.min(FOG_FROM, far * 0.18f), Math.min(FOG_TO, far),
+                Mth.lerp(open, 0.12f, 0.41f), (1 - LabyrinthFall.dark()) * (1 - LabyrinthFall.open()));
+    }
 
     private static void render(RenderLevelStageEvent e) {
         if (PackDraws.shadow()) return;
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) dim = here() && PackDraws.on();
+        else if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && dim) {
+            dim = false;
+            day(e);
+        }
         boolean over = e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && byPack;
         if (over) byPack = false;
         if (!over && e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || shafts.isEmpty() || !here() || e.getCamera().getFluidInCamera() != FogType.NONE) return;

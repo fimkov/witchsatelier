@@ -35,9 +35,10 @@ final class KalhnPictures {
                 VisualCheck.later(l, 4900, () -> { if (VisualCheck.now().name().endsWith("ptown_0")) l.setDayTime(q[4]); });
             }, new Vec3(0, 200, 0), 0, 0, false));
         }
-        // which labyrinth, where the eye is in it, what it looks at, how far before her the dragon glides, how much aside and lower, and how it is turned
-        double[][] city = {{0, 250, 118, 40, 130, 44, 150, 27, -13, -4, -40}, {0, 250, 112, 40, 130, 50, 150, 26, -11, 0, 30}, {0, 250, 118, 40, 130, 44, 150, 26, 11, -5, 140}, {0, 250, 104, 40, 130, 52, 150, 24, -10, -2, -120},
-                {2, 250, 118, 40, 130, 44, 150, 26, -11, -3, 40}, {0, 250, 118, 40, 130, 44, 150, 27, -13, -4, -40}};
+        // which labyrinth, where the eye is in it, what it looks at; where before her the dragon is when the picture is taken
+        // (how far, how much aside, how high), which way it flies there, how fast it climbs, how hard it turns, and how long it has flown
+        double[][] city = {{0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 5}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 7}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 9},
+                {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 11}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 13}, {0, 250, 118, 40, 130, 44, 150, 32, 4, -1, 50, 0.10, -1.8, 15}};
         for (int i = 0; i < city.length; i++) {
             double[] q = city[i];
             out.add(new VisualCheck.Shot("kalhn_pcity_" + i, 460, l -> {
@@ -48,26 +49,42 @@ final class KalhnPictures {
                 Vec3 corner = Vec3.atLowerCornerOf(c.corner()), eye = corner.add(q[1], q[2], q[3]), at = corner.add(q[4], q[5], q[6]);
                 Vec3 on = at.subtract(eye).normalize(), side = on.cross(new Vec3(0, 1, 0)).normalize();
                 Minecraft mc = Minecraft.getInstance();
-                mc.execute(() -> mc.options.gamma().set(1.0));
                 LabyrinthShots.place(l, lab, eye, at);
-                // the last as somebody sees it whose game shows no more than that
-                VisualCheck.later(l, 20, () -> mc.execute(() -> mc.options.renderDistance().set(VisualCheck.now().name().endsWith("city_5") ? 8 : 24)));
+                VisualCheck.later(l, 20, () -> mc.execute(() -> mc.options.renderDistance().set(24)));
                 LabyrinthShots.clear(lab);
-                VisualCheck.later(l, 340, () -> {
-                    LabyrinthShots.wake(lab, plan, corner);
-                    LabyrinthDragonEntity d = LabyrinthShots.dragon;
-                    Vec3 p = eye.add(on.scale(q[7])).add(side.scale(q[8])).add(0, q[9], 0);
-                    float yaw = (float) (Math.toDegrees(Math.atan2(on.x, -on.z)) + q[10]);
-                    d.setNoGravity(true);
-                    d.moveTo(p.x, p.y, p.z, yaw, 0);
-                    d.setYBodyRot(yaw);
-                    d.setYHeadRot(yaw);
-                    d.setOnGround(false);
-                    d.mood(LabyrinthDragonEntity.Mood.HUNTING);
-                    d.gaze(eye.add(side.scale(q[8] * 2)));
-                    d.act(LabyrinthDragonEntity.Act.GLIDE);
-                });
+                int from = 395 - (int) q[13], till = 470;
+                float yaw = (float) (Math.toDegrees(Math.atan2(on.x, -on.z)) + q[10]);
+                Vec3 mid = eye.add(on.scale(q[7])).add(side.scale(q[8])).add(0, q[9], 0);
+                // back along the curve from where it is to be when the picture is taken
+                Vec3[] way = new Vec3[till - from + 1];
+                float[] turned = new float[way.length];
+                int now = 460 - from;
+                way[now] = mid;
+                turned[now] = yaw;
+                for (int k = now; k > 0; k--) { turned[k - 1] = (float) (turned[k] - q[12]); way[k - 1] = way[k].subtract(step(turned[k], q[11])); }
+                for (int k = now; k < way.length - 1; k++) { turned[k + 1] = (float) (turned[k] + q[12]); way[k + 1] = way[k].add(step(turned[k + 1], q[11])); }
+                VisualCheck.later(l, from - 20, () -> LabyrinthShots.wake(lab, plan, corner));
+                for (int k = 0; k < way.length; k++) {
+                    int n = k;
+                    VisualCheck.later(l, from + k, () -> {
+                        LabyrinthDragonEntity d = LabyrinthShots.dragon;
+                        if (d == null) return;
+                        d.setNoGravity(true);
+                        d.setPos(way[n]);
+                        d.setDeltaMovement(step(turned[n], q[11]));
+                        d.setYRot(turned[n]);
+                        d.setYBodyRot(turned[n]);
+                        d.setYHeadRot(turned[n]);
+                        d.setOnGround(false);
+                        d.mood(LabyrinthDragonEntity.Mood.HUNTING);
+                        if (d.act() != LabyrinthDragonEntity.Act.FLY) d.act(LabyrinthDragonEntity.Act.FLY);
+                    });
+                }
             }, Vec3.ZERO, 0, 0, false));
         }
+    }
+
+    private static Vec3 step(float yaw, double climb) {
+        return Vec3.directionFromRotation(0, yaw).scale(0.5).add(0, climb, 0);
     }
 }

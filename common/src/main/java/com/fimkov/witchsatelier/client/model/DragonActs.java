@@ -468,8 +468,9 @@ final class DragonActs {
         g[JAW] = 0.05f;
         for (int f = 0; f < 4; f++) {
             float x = f % 2 == 0 ? 1 : -1, up = g[PITCH];
-            if (f < 2) m.free(f, x * mix(0.95f, 1.35f, near), mix(1.75f + 2.6f * up, 0.4f, near), mix(0.9f, 3.7f, near), 7, 0.8f * (1 - near));
-            else m.free(f, x * mix(1.0f, 1.45f, near), mix(1.9f - 5.6f * up - 0.8f * push, 0.1f, near), mix(-5.7f, -1.6f, near), 7, 0.9f * (1 - near));
+            if (f < 2) m.free(f, x * mix(0.95f, 1.35f, near), mix(2.5f + 2.2f * up, 0.4f, near), mix(0.1f, 3.7f, near), 7, 0.9f * (1 - near));
+            else m.free(f, x * mix(0.85f, 1.45f, near), mix(3.0f - 6.4f * up - 0.8f * push, 0.1f, near), mix(-7.4f, -1.6f, near), 7, 1.0f * (1 - near));
+            m.trail(f, (f < 2 ? 0.75f : 1) * (1 - near));
         }
     }
 
@@ -487,6 +488,7 @@ final class DragonActs {
             g[SPREAD + i] = mix(g[SPREAD + i], 0.42f, k);
             g[FLAP + i] = mix(g[FLAP + i], 0.42f + 0.03f * noise(m.seconds * 1.3f, 44 + i), k);
             m.toes[i] = 0.6f * k;
+            m.trail(i, 0.75f * (1 - k));
         }
         g[JAW] = 0.25f * up(t, 6, 16);
         g[FRILL] = -0.7f * k;

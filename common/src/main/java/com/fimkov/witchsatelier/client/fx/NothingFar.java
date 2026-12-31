@@ -25,6 +25,7 @@ public final class NothingFar {
 
     /** Between two frames: made here, where nothing is being drawn yet. */
     public static void frame() {
+        if (!LabyrinthAir.here()) com.fimkov.witchsatelier.client.portal.PackDay.release();
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         boolean wanted = asked && LabyrinthAir.here() && Platform.INSTANCE.loaded("distanthorizons");
         if (far != null && (!wanted || far.width != main.width || far.height != main.height)) {

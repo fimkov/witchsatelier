@@ -125,6 +125,8 @@ final class WingShots {
         fly(mc, p, d, t);
         if (mc.getConnection() != null) mc.getConnection().send(new ServerboundMovePlayerPacket.PosRot(p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot(), p.onGround()));
         film(mc, p, d);
+        var eye = mc.gameRenderer.getMainCamera().getPosition();
+        if (t % 60 == 0) WitchsAtelier.LOGGER.info("[visualcheck] wing {}: the light from above at the eye {} at {}", t, mc.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, net.minecraft.core.BlockPos.containing(eye)), eye.subtract(home));
     }
 
     /** What a client is told of its speed is rough; where it was and is, is not. */

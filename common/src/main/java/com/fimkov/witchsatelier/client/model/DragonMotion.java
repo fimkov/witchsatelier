@@ -184,6 +184,13 @@ public final class DragonMotion {
         Arrays.fill(toes, 0);
     }
 
+    /** How far a foot in the air streams out behind its leg, sole up, instead of hanging as if it stood there; what it is to be, and is. */
+    private final float[] trailGoal = new float[4], trail = new float[4];
+
+    void trail(int i, float k) {
+        trailGoal[i] = k;
+    }
+
     /** Takes foot i off the ground's hands to a place in the body's frame. */
     void free(int i, float x, float y, float z, float rate, float curl) {
         freed[i] = true;
@@ -192,6 +199,7 @@ public final class DragonMotion {
         freeGoal[i * 3 + 2] = z;
         freeRate[i] = rate;
         freeCurl[i] = curl;
+        trailGoal[i] = 0;
     }
 
     /** Sends the head so that what it looks at comes to a place in its own frame: this far along the snout and this far under it. */
@@ -559,8 +567,10 @@ public final class DragonMotion {
                 lift[i] = 0;
                 footYaw[i] += wrap(bodyYaw() - footYaw[i]) * (1 - (float) Math.exp(-10 * dt));
                 footCurl[i] += (freeCurl[i] - footCurl[i]) * (1 - (float) Math.exp(-14 * dt));
+                trail[i] += (trailGoal[i] - trail[i]) * (1 - (float) Math.exp(-7 * dt));
                 continue;
             }
+            trail[i] *= (float) Math.exp(-12 * dt);
             home(i, 0, a);
             float off = (float) Math.hypot(a.x - footX[i], a.z - footZ[i]), turned = Math.abs(wrap(bodyYaw() - footYaw[i]));
             if (wasFree[i]) {
@@ -702,7 +712,12 @@ public final class DragonMotion {
         float s = (float) Math.sin(footYaw[i]), co = (float) Math.cos(footYaw[i]), y = footY[i] + lift[i] + BALL;
         float hx = hip.x - footX[i], hy = hip.y - y, hz = hip.z - footZ[i], hl = Math.max(0.01f, (float) Math.sqrt(hx * hx + hy * hy + hz * hz));
         float back = i < 2 ? -0.16f : -0.46f, own = (i < 2 ? 0.55f : 0.62f) * (1 - 0.85f * limp), lean = 1 - own + 0.1f * footCurl[i];
-        out.set(s * back * own + hx / hl * lean, 0.89f * own + hy / hl * lean, co * back * own + hz / hl * lean).normalize(i < 2 ? PALM : META);
+        out.set(s * back * own + hx / hl * lean, 0.89f * own + hy / hl * lean, co * back * own + hz / hl * lean);
+        if (trail[i] > 0.001f) {
+            float[] body = i < 2 ? chest : hips;
+            out.normalize().lerp(d.set(body[6] + 0.3f * body[3], body[7] + 0.3f * body[4], body[8] + 0.3f * body[5]), trail[i]);
+        }
+        out.normalize(i < 2 ? PALM : META);
         out.add(footX[i], y, footZ[i]);
     }
 
@@ -1372,8 +1387,10 @@ public final class DragonMotion {
         for (int t = 0; t < 4; t++) {
             float yaw = footYaw[i] + s * 0.10f + (t == 3 ? -s * 2.35f : (t - 1) * 0.46f * wide), cs = (float) Math.cos(yaw), sn = (float) Math.sin(yaw);
             float down = 0.06f + curlNow * (t == 3 ? 0.5f : 0.75f), then = 0.20f + curlNow * 1.35f - (toes[i] > 0 ? 0.2f * toes[i] : 0), k = t == 3 ? 0.8f : 1;
+            down += trail[i] * ((t == 3 ? 0.7f : 2.75f) - down);
+            then += trail[i] * ((t == 3 ? 1.1f : 2.45f) - then);
             float cd = (float) Math.cos(down), sd = (float) Math.sin(down), x = bx + sn * 0.12f, z = bz + cs * 0.12f, y = by + 0.02f;
-            bone(o + 4 + t * 2, x, y, z, sn * cd, -sd, cs * cd, 0, 1, 0);
+            bone(o + 4 + t * 2, x, y, z, sn * cd, -sd, cs * cd, sn * sd, cd, cs * sd);
             float ct = (float) Math.cos(then), st = (float) Math.sin(then);
             bone(o + 5 + t * 2, x + sn * cd * TOE_A * k, y - sd * TOE_A * k, z + cs * cd * TOE_A * k, sn * ct, -st, cs * ct, sn * st, ct, cs * st);
         }
