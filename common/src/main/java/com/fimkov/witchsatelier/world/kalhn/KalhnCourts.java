@@ -28,6 +28,7 @@ final class KalhnCourts extends KalhnPart {
 
     /** The little pavilion by the foot of the stairs: four posts, a pointed cloth roof and counters all round. */
     private void pavilion(int cx, int cz) {
+        from(cx, cz, 197);
         town.pavilion = new int[]{cx, cz};
         for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) {
             int d = Math.max(Math.abs(x), Math.abs(z));
@@ -49,6 +50,7 @@ final class KalhnCourts extends KalhnPart {
     private void stall(int x, int z, int s, Block cloth, int kind) { stall(x, 6, z, s, cloth, kind); }
 
     private void stall(int x, int g, int z, int s, Block cloth, int kind) {
+        from(x, z, 196);
         town.stalls.add(new KalhnTown.Stall(x + s, g, z + 2, s, kind));
         for (int dz = 0; dz < 5; dz++) for (int k = -1; k < 4; k++) {
             int px = x + s * k, pz = z + dz;
@@ -62,7 +64,7 @@ final class KalhnCourts extends KalhnPart {
                 // from the customer's left to the right
                 set(px, g + 1, pz, counter(s > 0 ? Direction.WEST : Direction.EAST, kind, s > 0 ? dz - 1 : 3 - dz));
                 set(px, g + 2, pz, AIR);
-            } else if (k == 2 && (g == 6 ? chance(0.6) : hash(px, pz, 150) < 0.6)) set(px, g + 1, pz, g > 6 ? Blocks.BARREL : one(Blocks.BARREL, Blocks.HAY_BLOCK, Blocks.COMPOSTER, Blocks.BARREL, Blocks.BOOKSHELF, Blocks.CHEST));
+            } else if (k == 2 && (g == 6 ? hash(px, pz, 195) < 0.6 : hash(px, pz, 150) < 0.6)) set(px, g + 1, pz, g > 6 ? Blocks.BARREL : one(Blocks.BARREL, Blocks.HAY_BLOCK, Blocks.COMPOSTER, Blocks.BARREL, Blocks.BOOKSHELF, Blocks.CHEST));
             if (k == 1 && dz == 2) set(px, g + 3, pz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
         }
     }
@@ -73,7 +75,7 @@ final class KalhnCourts extends KalhnPart {
         return b.defaultBlockState();
     }
 
-    BlockState ware() {
+    private BlockState ware() {
         return switch (rnd.nextInt(9)) {
             case 0 -> Blocks.POTTED_FERN.defaultBlockState();
             case 1 -> Blocks.POTTED_BLUE_ORCHID.defaultBlockState();
@@ -123,10 +125,48 @@ final class KalhnCourts extends KalhnPart {
                     if (v > most) { most = v; best = new Court(x, z, x + wide - 1, z + d, 0, -1, -1); }
                 }
             }
-            if (best == null) return;
+            if (best == null) break;
             best = gated(best);
             courts.add(best);
             for (int x = best.x0; x <= best.x1; x++) for (int z = best.z0; z <= best.z1; z++) { use[at(x, z)] = KalhnTown.YARD; ground[at(x, z)] = best.g; }
+        }
+        plots();
+    }
+
+    /** A piece of ground between the houses that is no court, and those of its cells that are more than a strip. */
+    private record Plot(List<int[]> all, List<int[]> green) {}
+
+    private final List<Plot> plots = new ArrayList<>();
+
+    private boolean unused(int x, int z) { return use[at(x, z)] == KalhnTown.FREE; }
+
+    /** What is left over is laid out in level terraces, one or two steps high, before the ground is made. */
+    private void plots() {
+        boolean[] seen = new boolean[N * N];
+        for (int x0 = 1; x0 < N - 1; x0++) for (int z0 = 1; z0 < N - 1; z0++) if (unused(x0, z0) && !seen[at(x0, z0)]) {
+            Plot p = new Plot(new ArrayList<>(), new ArrayList<>());
+            p.all.add(new int[]{x0, z0});
+            seen[at(x0, z0)] = true;
+            float low = 99, high = 0;
+            for (int n = 0; n < p.all.size(); n++) {
+                int[] c = p.all.get(n);
+                low = Math.min(low, ground[at(c[0], c[1])]);
+                high = Math.max(high, ground[at(c[0], c[1])]);
+                for (Direction d : WAYS) {
+                    int x = c[0] + d.getStepX(), z = c[1] + d.getStepZ();
+                    if (unused(x, z) && !seen[at(x, z)]) { seen[at(x, z)] = true; p.all.add(new int[]{x, z}); }
+                }
+                // in a square of four of them
+                boolean wide = false;
+                for (int k = 0; k < 4; k++) { int a = c[0] - (k & 1), b = c[1] - (k >> 1); wide |= unused(a, b) && unused(a + 1, b) && unused(a, b + 1) && unused(a + 1, b + 1); }
+                if (wide) p.green.add(c);
+            }
+            if (p.green.size() < 12) p.green.clear();
+            else {
+                int steps = Math.max(1, Math.round((high - low) / 3));
+                for (int[] c : p.green) { int i = at(c[0], c[1]); ground[i] = Math.round(low + (high - low) * (0.5F + Math.min(steps - 1, (int) ((ground[i] - low) / (high - low + 0.01F) * steps))) / steps); }
+            }
+            plots.add(p);
         }
     }
 
@@ -155,20 +195,84 @@ final class KalhnCourts extends KalhnPart {
     /** The courts with their walls and what is in them, and a little green on what is left over. */
     void yards() {
         for (Court c : courts) court(c);
-        for (int x = 1; x < N - 1; x++) for (int z = 1; z < N - 1; z++) if (use[at(x, z)] == KalhnTown.FREE) {
-            use[at(x, z)] = KalhnTown.YARD;
-            int g = top(x, z);
-            if (!open(x, g + 1, z)) continue;
-            double t = hash(x, z, 100), green = noise(x / 6.0, z / 6.0, 101);
-            if (green < 0.36) { set(x, g, z, paving(x, z)); if (t < 0.06) set(x, g + 1, z, one(Blocks.BARREL, Blocks.COMPOSTER, Blocks.SPRUCE_LOG)); continue; }
-            // where it lies over the street a kerb holds the earth
+        for (Plot p : plots) plot(p);
+    }
+
+    /** One of the pieces left over: strips are paved; the rest is a garden with a kerb, and in it one thing to find. */
+    private void plot(Plot p) {
+        List<int[]> beds = new ArrayList<>();
+        for (int[] c : p.all) { set(c[0], top(c[0], c[1]), c[1], paving(c[0], c[1])); }
+        for (int[] c : p.green) {
+            int x = c[0], z = c[1], g = top(x, z);
             boolean kerb = false;
-            for (Direction d : WAYS) kerb |= !house(x + d.getStepX(), z + d.getStepZ()) && top(x + d.getStepX(), z + d.getStepZ()) < g;
+            for (Direction d : WAYS) { int a = x + d.getStepX(), b = z + d.getStepZ(); kerb |= !house(a, b) && (top(a, b) < g || paved(a, b)); }
             if (kerb) { for (int y = g - 2; y <= g; y++) set(x, y, z, masonry(x, y, z)); continue; }
             set(x, g, z, Blocks.GRASS_BLOCK);
-            if (t < 0.12) bush(x, g + 1, z);
-            else if (t < 0.4) set(x, g + 1, z, flower(x, z));
-            else if (t < 0.425) tree(x, g + 1, z);
+            beds.add(c);
+        }
+        if (!p.green.isEmpty()) {
+            boolean wood = hash(p.all.get(0)[0], p.all.get(0)[1], 198) < 0.4;
+            if (!(wood ? stack(p) || seat(beds) : seat(beds) || stack(p))) herbs(beds);
+        }
+        for (int[] c : p.all) use[at(c[0], c[1])] = KalhnTown.YARD;
+        for (int[] c : beds) {
+            int x = c[0], z = c[1], g = top(x, z);
+            double t = hash(x, z, 100);
+            if (!open(x, g + 1, z) || !get(x, g, z).is(Blocks.GRASS_BLOCK)) continue;
+            // bushes stand by the walls of the houses
+            boolean by = false;
+            for (Direction d : WAYS) by |= house(x + d.getStepX(), z + d.getStepZ());
+            if (by && t < 0.4) bush(x, g + 1, z);
+            else if (t < 0.5) set(x, g + 1, z, flower(x, z));
+        }
+    }
+
+    private boolean level(int x, int z, int g) { return unused(x, z) && top(x, z) == g; }
+
+    /** Wood stacked against the wall of a house, three wide, under a little roof. */
+    private boolean stack(Plot p) {
+        for (int[] c : p.green) for (Direction d : WAYS) {
+            Direction r = d.getClockWise();
+            int g = top(c[0], c[1]);
+            boolean ok = true;
+            for (int s = -1; s <= 1 && ok; s++) {
+                int x = c[0] + s * r.getStepX(), z = c[1] + s * r.getStepZ();
+                ok = level(x, z, g) && level(x - d.getStepX(), z - d.getStepZ(), g) && house(x + d.getStepX(), z + d.getStepZ());
+                for (int y = g + 1; y <= g + 3 && ok; y++) ok = open(x, y, z) && get(x + d.getStepX(), y, z + d.getStepZ()).isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO);
+            }
+            if (!ok) continue;
+            for (int s = -1; s <= 1; s++) {
+                int x = c[0] + s * r.getStepX(), z = c[1] + s * r.getStepZ();
+                set(x, g, z, Blocks.COARSE_DIRT);
+                for (int y = 1; y < 3; y++) set(x, g + y, z, Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, d.getAxis()));
+                set(x, g + 3, z, Blocks.DEEPSLATE_TILE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, d));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** A tree with a bench before it, where there is grass all round. */
+    private boolean seat(List<int[]> beds) {
+        for (int[] c : beds) {
+            int g = top(c[0], c[1]);
+            boolean ok = true;
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) ok &= level(c[0] + dx, c[1] + dz, g) && open(c[0] + dx, g + 6, c[1] + dz);
+            for (Direction d : WAYS) if (ok && get(c[0] + d.getStepX(), g, c[1] + d.getStepZ()).is(Blocks.GRASS_BLOCK)) {
+                tree(c[0], g + 1, c[1]);
+                Direction r = d.getClockWise();
+                for (int s = 0; s < 2; s++) set(c[0] + d.getStepX() + s * r.getStepX(), g + 1, c[1] + d.getStepZ() + s * r.getStepZ(), Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, d.getOpposite()));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Else a bed of herbs. */
+    private void herbs(List<int[]> beds) {
+        for (int[] c : beds) if ((c[0] + c[1]) % 3 != 0) {
+            set(c[0], top(c[0], c[1]), c[1], Blocks.ROOTED_DIRT);
+            set(c[0], top(c[0], c[1]) + 1, c[1], flower(c[0], c[1]));
         }
     }
 
@@ -335,6 +439,7 @@ final class KalhnCourts extends KalhnPart {
     }
 
     private void tree(int x, int y, int z) {
+        from(x, z, 194);
         int h = 4 + rnd.nextInt(3);
         for (int k = 0; k < h; k++) set(x, y + k, z, Blocks.OAK_LOG);
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -1; dy <= 2; dy++)

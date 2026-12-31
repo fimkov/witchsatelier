@@ -141,7 +141,6 @@ final class KalhnLots extends KalhnPart {
         for (int k = 0; k < 4; k++) {
             Direction out = WAYS[k], r = out.getClockWise();
             boolean onX = k < 2;
-            if ((onX ? h.x1 - h.x0 : h.z1 - h.z0) < 3 || (onX ? h.z1 - h.z0 : h.x1 - h.x0) < 3) continue;
             int fix = k == 0 ? h.x1 : k == 1 ? h.x0 : k == 2 ? h.z1 : h.z0, from = onX ? h.z0 : h.x0, to = onX ? h.z1 : h.x1;
             for (int t = from + 1; t < to; t++) {
                 int x = (onX ? fix : t) + out.getStepX(), z = (onX ? t : fix) + out.getStepZ();

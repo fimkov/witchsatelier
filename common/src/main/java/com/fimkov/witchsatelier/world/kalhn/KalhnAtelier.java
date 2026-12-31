@@ -107,7 +107,6 @@ final class KalhnAtelier {
         if (s != null) {
             for (int a = 0; a < 3; a++) {
                 s.put(a, 0, 0, a == 1 ? Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, s.into()) : Blocks.BRICKS.defaultBlockState());
-                s.put(a, -1, 0, Blocks.STONE_BRICKS);
                 s.put(a, 1, 0, a == 1 ? AIR : Blocks.BRICKS.defaultBlockState());
                 s.put(a, 2, 0, Blocks.BRICKS);
                 s.put(a, 3, 0, a == 1 ? Blocks.BRICKS.defaultBlockState() : a == 0 ? candles(3) : Blocks.POTTED_BLUE_ORCHID.defaultBlockState());

@@ -15,9 +15,8 @@ public final class KalhnSite {
         KalhnPlan plan = KalhnPlan.get();
         // a town of an earlier plan may still stand here in a world that is used again
         var b = KalhnPlan.bounds(cx, cz);
-        if (Boolean.getBoolean("witchsatelier.testserver") || System.getProperty("witchsatelier.tests") != null)
-            for (BlockPos p : BlockPos.betweenClosed(b.minX(), 63, b.minZ(), b.maxX(), b.maxY(), b.maxZ())) if (!l.getBlockState(p).isAir()) { l.removeBlockEntity(p); l.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18); }
-        if (System.getProperty("witchsatelier.tests") != null) for (var e : l.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, net.minecraft.world.phys.AABB.of(b), e -> !(e instanceof net.minecraft.world.entity.player.Player))) e.discard();
+        for (BlockPos p : BlockPos.betweenClosed(b.minX(), 63, b.minZ(), b.maxX(), b.maxY(), b.maxZ())) if (!l.getBlockState(p).isAir()) { l.removeBlockEntity(p); l.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 18); }
+        for (var e : l.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, net.minecraft.world.phys.AABB.of(b), e -> !(e instanceof net.minecraft.world.entity.player.Player))) e.discard();
         long t1 = System.nanoTime();
         plan.build(l, cx, cz, KalhnPlan.bounds(cx, cz));
         WitchsAtelier.LOGGER.info("[visualcheck] kalhn: at {} {}, planned in {} ms, built in {} ms", cx, cz, (t1 - t0) / 1_000_000, (System.nanoTime() - t1) / 1_000_000);

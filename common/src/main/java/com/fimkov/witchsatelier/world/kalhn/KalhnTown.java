@@ -1,12 +1,8 @@
 package com.fimkov.witchsatelier.world.kalhn;
 
-import com.fimkov.witchsatelier.block.StallBlock;
-import com.fimkov.witchsatelier.entity.TownTrades;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -81,7 +77,7 @@ public final class KalhnTown {
         for (H h : houses) house.openings(h);
         for (H h : houses) house.relief(h);
         // a neighbour's roof may have cut through a window: a pane that holds on to nothing gives way to the wall
-        for (int x = 1; x < N - 1; x++) for (int z = 1; z < N - 1; z++) for (int y = 1; y < 140; y++) if (get(x, y, z) != null && get(x, y, z).getBlock() instanceof IronBarsBlock && !(house.holds(x - 1, y, z) && house.holds(x + 1, y, z)) && !(house.holds(x, y, z - 1) && house.holds(x, y, z + 1))) set(x, y, z, Blocks.STONE_BRICKS);
+        for (H h : houses) house.mend(h);
         // and one that looks at a wall right before it is walled up
         List<H> all = new ArrayList<>(houses);
         all.add(shop);
@@ -109,6 +105,8 @@ public final class KalhnTown {
         courts.lamps();
         courts.square();
         for (H h : all) house.blind(h, true);
+        // now that all stands that could be in the way: no room without a window, no blank front
+        for (H h : houses) house.light(h);
         // the crown of a tree by the wall may have grown in where a stair goes up
         for (H h : houses) for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) for (int y = h.floor + 1; y < h.top; y++) if (get(x, y, z).getBlock() instanceof LeavesBlock) set(x, y, z, AIR);
     }
@@ -131,10 +129,6 @@ public final class KalhnTown {
         BlockState s = get(x, y, z);
         return s == null || s.isAir();
     }
-
-    private boolean chance(double p) { return rnd.nextDouble() < p; }
-
-    private Block one(Block... of) { return of[rnd.nextInt(of.length)]; }
 
     /** Smooth noise between 0 and 1, the same for the same place. */
     static double noise(double x, double z, int salt) {
@@ -241,7 +235,6 @@ public final class KalhnTown {
 
     private H shop;
 
-    /** How many windows of the town have nothing but a wall before them. */
     /** What is wrong with the houses as rooms to live in: too small, without a door, or with a ceiling too low (beams may take the topmost block). */
     public List<String> cramped() {
         List<String> out = new ArrayList<>();
@@ -264,14 +257,13 @@ public final class KalhnTown {
         return out;
     }
 
+    /** How many windows of the town have nothing but a wall before them. */
     public int blind() {
         KalhnHouse house = new KalhnHouse(this);
         int n = house.blind(shop, false);
         for (H h : houses) n += house.blind(h, false);
         return n;
     }
-
-    // ------------------------------------------------------------------------------------------------ rooms
 
     // ------------------------------------------------------------------------------------------------ ground, wall, sea
 
@@ -307,11 +299,7 @@ public final class KalhnTown {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------ the tower
-
-    // ------------------------------------------------------------------------------------------------ gate and quay
-
-    // ------------------------------------------------------------------------------------------------ market and yards
+    // ------------------------------------------------------------------------------------------------ what others ask of it
 
     /** What lies in the chest or the barrel at this place: a table of loot, by who lives there. */
     String loot(int x, int y, int z) {

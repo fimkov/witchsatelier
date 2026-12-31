@@ -39,7 +39,7 @@ final class KalhnShots {
         view(out, "kalhn_02_side", 6000, 165, 40, -60, 0, 38, 0);
         view(out, "kalhn_03_roofs", 6000, -8, 34, 104, 2, 34, 0);
         view(out, "kalhn_04_market", 5000, 2, 8.7, 88, 0, 15, 50);
-        view(out, "kalhn_05_stairs", 5000, KalhnTown.main(66), 16.2, 65, 0, 40, 20);
+        view(out, "kalhn_05_stairs", 5000, 0, 8.6, 72, 0, 35.7, 45);
         view(out, "kalhn_06_down", 5000, KalhnTown.main(44), 17.2, 45, 1, 9, 88);
         view(out, "kalhn_07_back", 6000, 100, 70, -130, 0, 30, 0);
         view(out, "kalhn_08_tower", 6000, 24, 60, 40, 0, 88, 0);
@@ -51,8 +51,8 @@ final class KalhnShots {
         view(out, "kalhn_y1_shop", 5000, 9, 9, 71.5, 17, 11, 71);
         view(out, "kalhn_y2_houses", 5000, -20, 30, 66, -36, 16, 34);
         view(out, "kalhn_y3_houses", 5000, 20, 36, 66, 34, 18, 38);
-        view(out, "kalhn_y4_houses", 5000, -46, 48, 16, -64, 22, -6);
-        view(out, "kalhn_y5_houses", 5000, 50, 48, -4, 66, 20, -24);
+        view(out, "kalhn_y4_houses", 5000, -60.5, 17.6, 14, -60.5, 21.6, -10);
+        view(out, "kalhn_y5_houses", 5000, 59.5, 17.6, -22, 60, 19.6, 0);
         view(out, "kalhn_y6_tower", 5000, 4, 38, 4, -3, 36.5, -3);
         view(out, "kalhn_y7_tower", 5000, -4, 54, 4, 3, 52, -3);
         view(out, "kalhn_y8_tower", 5000, 4, 78, -4, -3, 76, 3);
@@ -309,15 +309,17 @@ final class KalhnShots {
         inside(out, "kalhn_h" + kind + view + "_home", kind == 0 && view == 0 ? 260 : 110, 88, () -> KalhnHomeLook.at(plan, kind, view));
     }
 
-    /** The whole town, house by house: kalhn_audit_012_0 is the front of house 12 from the street, _1 its ground floor, _2 the floor over that. */
+    /** The whole town, house by house: kalhn_audit_012_0 is the front of house 12 from the street, _1 its ground floor, _2 the floor over that; _9 is the front again along the street, where little of it is seen from before it. */
     private static void audit(List<VisualCheck.Shot> out) {
         // the plan is worked out only when somebody asks for these
         if (!System.getProperty("witchsatelier.visualcheck", "all").contains("kalhn_audit")) return;
         KalhnPlan p = KalhnPlan.get();
         // short waits: some longer picture has to come first, for which the town is built
-        for (int n = 0; n < KalhnHomeLook.houses(p); n++) for (int k = 0; k < KalhnHomeLook.views(p, n); k++) {
+        for (int n = 0; n < KalhnHomeLook.houses(p); n++) for (int k = 0; k <= KalhnHomeLook.ALONG; k++) {
+            if (k == KalhnHomeLook.ALONG ? !KalhnHomeLook.hidden(p, n) : k >= KalhnHomeLook.views(p, n)) continue;
             int house = n, view = k;
-            inside(out, String.format("kalhn_audit_%03d_%d", n, k), k == 0 ? 0 : -25, k == 0 ? 72 : 80, () -> KalhnHomeLook.audit(plan, house, view));
+            boolean front = k == 0 || k == KalhnHomeLook.ALONG;
+            inside(out, String.format("kalhn_audit_%03d_%d", n, k), front ? 0 : -25, front ? 72 : 80, () -> KalhnHomeLook.audit(plan, house, view));
         }
     }
 

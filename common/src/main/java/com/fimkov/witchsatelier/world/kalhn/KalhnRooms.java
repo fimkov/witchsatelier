@@ -35,15 +35,18 @@ final class KalhnRooms {
     static final int STOREY = KalhnTown.STOREY, HEAD = STOREY - 1;
     static final Direction[] WAYS = KalhnTown.WAYS;
     static final Block[] BEDS = {Blocks.WHITE_BED, Blocks.LIGHT_BLUE_BED, Blocks.CYAN_BED, Blocks.GREEN_BED, Blocks.BROWN_BED, Blocks.PURPLE_BED, Blocks.YELLOW_BED, Blocks.RED_BED};
-    private static final Block[] RUGS = {Blocks.BROWN_CARPET, Blocks.GREEN_CARPET, Blocks.LIGHT_GRAY_CARPET, Blocks.RED_CARPET, Blocks.GRAY_CARPET};
+    /** Rugs, and the wool of the same colour that goes under the furniture on them. */
+    private static final Block[][] RUGS = {{Blocks.BROWN_CARPET, Blocks.BROWN_WOOL}, {Blocks.GREEN_CARPET, Blocks.GREEN_WOOL}, {Blocks.LIGHT_GRAY_CARPET, Blocks.LIGHT_GRAY_WOOL}, {Blocks.RED_CARPET, Blocks.RED_WOOL}, {Blocks.GRAY_CARPET, Blocks.GRAY_WOOL}};
     static final BlockState AIR = KalhnTown.AIR;
 
     final KalhnTown town;
     final KalhnTown.H h;
-    final Random r;
+    /** Chance; every storey has its own, so that a change in one changes nothing in the others. */
+    Random r;
+    private int tries;
     /** From the door into the house, and along the wall with the door (the way i grows). */
     final Direction in, along;
-    /** How wide and how deep the room is, where the door is, the column of the stair (or -1) and its lowest step. */
+    /** How wide and how deep the room is, where the door is, the column of the stair and its lowest step. */
     final int wide, deep, door, stair, first;
     /** How many stairs lead up, one over the other. */
     final int flights;
@@ -65,10 +68,9 @@ final class KalhnRooms {
         wide = x ? d : w;
         deep = x ? w : d;
         door = x ? along.getStepZ() > 0 ? h.doorZ - h.z0 - 1 : h.z1 - 1 - h.doorZ : along.getStepX() > 0 ? h.doorX - h.x0 - 1 : h.x1 - 1 - h.doorX;
-        boolean large = wide >= 5 && deep > STOREY && h.top - h.floor >= 2 * STOREY;
-        stair = !large ? -1 : door < wide / 2 == manor ? 0 : wide - 1;
+        stair = door < wide / 2 == manor ? 0 : wide - 1;
         first = deep > STOREY + 1 ? 1 : 0;
-        flights = stair < 0 ? 0 : (h.top - h.floor) / STOREY - 1;
+        flights = (h.top - h.floor) / STOREY - 1;
     }
 
     // ------------------------------------------------------------------------------------------------ the grid
@@ -137,7 +139,10 @@ final class KalhnRooms {
     private boolean well(int i, int j) { return storey > 0 && i == stair && j > first && j < first + HEAD; }
 
     /** One can stand here: nothing in the way up to the head, and not over the stairwell. */
-    boolean clear(int i, int j) { return free(i, 0, j) && free(i, 1, j) && !well(i, j); }
+    boolean clear(int i, int j) { return bare(i, j) && free(i, 1, j) && !well(i, j); }
+
+    /** Nothing stands on the floor here, but a rug may lie on it. */
+    boolean bare(int i, int j) { return free(i, 0, j) || get(i, 0, j).getBlock() instanceof CarpetBlock; }
 
     /** How many free places of this storey cannot be reached; many, if a bed or the stair cannot. */
     int lost() {
@@ -167,13 +172,15 @@ final class KalhnRooms {
         return out;
     }
 
-    /** Whether something can stand on the floor here: every one of the places is free, and all can still get everywhere. */
+    /** Whether something can stand on the floor here, on a rug too: every one of the places is free, and all can still get everywhere. */
     boolean fits(int[]... at) {
-        for (int[] c : at) if (!room(c[0], c[1]) || !free(c[0], 0, c[1]) || kept(c[0], c[1]) || well(c[0], c[1])) return false;
+        for (int[] c : at) if (!room(c[0], c[1]) || !bare(c[0], c[1]) || kept(c[0], c[1]) || well(c[0], c[1])) return false;
         int before = lost();
+        BlockState[] was = new BlockState[at.length];
+        for (int n = 0; n < at.length; n++) was[n] = get(at[n][0], 0, at[n][1]);
         for (int[] c : at) put(c[0], 0, c[1], Blocks.BARREL);
         boolean ok = lost() <= before;
-        for (int[] c : at) put(c[0], 0, c[1], AIR);
+        for (int n = 0; n < at.length; n++) put(at[n][0], 0, at[n][1], was[n]);
         return ok;
     }
 
@@ -259,7 +266,7 @@ final class KalhnRooms {
     /** The stairs and the beds; what else is to stand there depends on who moves in. */
     void lodge() {
         stairs();
-        storey = stair < 0 ? 0 : 1;
+        storey = 1;
         int area = wide * deep, want = area <= 42 ? 2 : area <= 56 ? 3 : 4;
         Block bed = one(BEDS);
         while (h.beds.size() < want) {
@@ -269,7 +276,7 @@ final class KalhnRooms {
             for (int[] c : cells()) for (int[] f : STEPS) {
                 int i = c[0], j = c[1], a = i + f[0], b = j + f[1];
                 if (room(i - f[0], j - f[1]) || !room(a, b)) continue;
-                double v = r.nextDouble() + (stair < 0 ? 0.3 * Math.hypot(i - door, j) : 0.2 * Math.abs(i - stair));
+                double v = r.nextDouble() + 0.2 * Math.abs(i - stair);
                 if (!room(i + f[1], j + f[0]) || !room(i - f[1], j - f[0])) v += 3;
                 if (glass(i, j)) v -= 1;
                 for (int[] q : h.beds) for (int d = -2; d <= 2; d++) if (q[0] == x(i + d * f[1], j + d * f[0]) && q[1] == z(i + d * f[1], j + d * f[0])) v += Math.abs(d) == 2 ? 2 : -3;
@@ -327,9 +334,6 @@ final class KalhnRooms {
         storey = 0;
     }
 
-    /** Whether this place is one of the rail round the stairwell; something solid may stand there in its stead. */
-    boolean rail(int i, int j) { return get(i, 0, j).is(Blocks.SPRUCE_FENCE); }
-
     // ------------------------------------------------------------------------------------------------ things
 
     /** A piece at a wall: what stands on the floor, what is on it, and what is on the wall above; the last two may be null. */
@@ -380,9 +384,12 @@ final class KalhnRooms {
     /** The boards of this storey, but not over the stairs. */
     void floor(Block boards) { for (int[] c : cells()) if (!well(c[0], c[1]) && !get(c[0], -1, c[1]).is(Blocks.SPRUCE_STAIRS)) put(c[0], -1, c[1], boards); }
 
-    /** Timbers under the ceiling, clear of the stairs. */
+    /** Timbers under the ceiling from wall to wall; those that would be in the way over the stair end at a trimmer beside it. */
     void beams() {
-        for (int j = 1; j < deep; j += 3) for (int i = 0; i < wide; i++) if (i != stair && (stair < 0 || i != side() || top()) && free(i, HEAD - 1, j)) put(i, HEAD - 1, j, Blocks.DARK_OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+        for (int j = 0; j < deep; j++) for (int i = 0; i < wide; i++) {
+            if (j % 3 != 1 && (i != side() || top()) || i == stair && !top() && j >= first && j <= first + HEAD || !free(i, HEAD - 1, j)) continue;
+            put(i, HEAD - 1, j, Blocks.DARK_OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+        }
     }
 
     /** An open fire under a mantel at a wall without a window there, stone before it; with {@code seat} a chair to warm oneself in. */
@@ -395,8 +402,8 @@ final class KalhnRooms {
             if (a != 1) s.put(a, 1, 0, stone);
             s.put(a, 2, 0, stone);
             s.put(a, 3, 0, a == 1 ? stone.defaultBlockState() : a == 0 ? candles(2) : plant());
-            s.put(a, -1, 0, Blocks.STONE_BRICKS);
-            s.put(a, -1, 1, Blocks.STONE_BRICKS);
+            // upstairs the boards are the ceiling of the room below
+            for (int b = 0; b < 2 && storey == 0; b++) s.put(a, -1, b, Blocks.STONE_BRICKS);
         }
         keep(s.i(1, 1), s.j(1, 1));
         if (seat) for (int b = 2; b <= 3; b++) for (int a : new int[]{1, 2, 0}) {
@@ -475,14 +482,37 @@ final class KalhnRooms {
         if (p.high != null && !glass && free(i, 2, j)) put(i, 2, j, p.high);
     }
 
-    /** Bundles of herbs from the beams, over so many of the places at a wall. */
-    void dry(double full) { for (int[] c : cells()) if (wall(c[0], c[1]) != null && c[0] != stair && chance(full) && free(c[0], 1, c[1]) && !free(c[0], HEAD - 1, c[1]) && get(c[0], HEAD - 1, c[1]).is(Blocks.DARK_OAK_SLAB) && free(c[0], HEAD - 2, c[1]) && !glass(c[0], c[1])) put(c[0], HEAD - 2, c[1], herbs()); }
+    /** Bundles of herbs right under the boards, each in the place of a piece of a beam, over so many of the places at a wall. */
+    void dry(double full) {
+        for (int[] c : cells()) if (wall(c[0], c[1]) != null && c[0] != stair && chance(full) && get(c[0], HEAD - 1, c[1]).is(Blocks.DARK_OAK_SLAB) && free(c[0], HEAD - 2, c[1]) && !get(c[0], HEAD, c[1]).isAir() && !glass(c[0], c[1])) put(c[0], HEAD - 1, c[1], herbs());
+    }
 
-    /** A rug in the middle, not from wall to wall. */
+    /** A rug, whole and never in pieces: the largest there is room for near the middle. On the ground floor the table may stand on it. */
     void rug() {
-        Block rug = one(RUGS);
-        double mi = (wide - 1) / 2.0, mj = (deep - 1) / 2.0, a = Math.max(0.5, Math.min(2, wide / 2.0 - 1.4)), b = Math.max(0.5, Math.min(2, deep / 2.0 - 1.4));
-        for (int[] c : cells()) if (Math.abs(c[0] - mi) <= a && Math.abs(c[1] - mj) <= b && free(c[0], 0, c[1]) && !kept(c[0], c[1])) put(c[0], 0, c[1], rug);
+        int[] best = null;
+        double most = 0;
+        for (int[] c : cells()) for (int w = 2; w < 6; w++) for (int d = 2; d < 6; d++) {
+            double v = w * d - 1.5 * w * d / 9 * Math.hypot(c[0] + (w - wide) / 2.0, c[1] + (d - deep) / 2.0);
+            if (v <= most || Math.abs(w - d) > 2) continue;
+            boolean ok = true;
+            for (int i = c[0]; i < c[0] + w && ok; i++) for (int j = c[1]; j < c[1] + d && ok; j++) ok = room(i, j) && !kept(i, j) && (bare(i, j) && !well(i, j) || seat(i, j));
+            if (ok) { most = v; best = new int[]{c[0], c[1], c[0] + w - 1, c[1] + d - 1}; }
+        }
+        if (best != null) rug(one(RUGS), best[0], best[1], best[2], best[3]);
+    }
+
+    /** A rug from here to there; what stands on it already keeps standing. */
+    void rug(Block[] of, int i0, int j0, int i1, int j1) {
+        for (int i = i0; i <= i1; i++) for (int j = j0; j <= j1; j++) if (room(i, j)) {
+            if (seat(i, j)) put(i, -1, j, of[1]);
+            else if (bare(i, j) && !well(i, j)) put(i, 0, j, of[0]);
+        }
+    }
+
+    /** A table or a seat that a rug may go on under: downstairs only, for upstairs the wool would show in the ceiling below. */
+    private boolean seat(int i, int j) {
+        BlockState s = get(i, 0, j);
+        return storey == 0 && i != stair && !get(i, -1, j).is(Blocks.STONE_BRICKS) && (s.is(ModBlocks.HOUSE_TABLE.get()) || s.is(ModBlocks.STOOL.get()) || s.is(Blocks.SPRUCE_STAIRS));
     }
 
     // ------------------------------------------------------------------------------------------------ who furnishes what
@@ -490,8 +520,10 @@ final class KalhnRooms {
     void furnish(Kind kind, int shop) {
         this.kind = kind;
         this.shop = shop;
+        tries++;
         for (int k = 0; k <= flights; k++) {
             storey = k;
+            r = new Random(h.x0 * 31L + h.z0 * 1009L + 5 + 7919L * (k + 1) + 104729L * tries);
             switch (kind) {
                 case FAMILY, ELDER -> { if (k == 0) KalhnFamily.furnish(this); else KalhnUpstairs.furnish(this); }
                 case SCHOLAR -> { if (k == 1) KalhnUpstairs.furnish(this); else KalhnScholar.furnish(this); }
@@ -525,17 +557,5 @@ final class KalhnRooms {
         }
         storey = 0;
         keep.removeIf(k -> k[0] != stair && k[0] != side());
-    }
-
-    /** The plan of a storey, for the log. */
-    String drawn(int k) {
-        StringBuilder s = new StringBuilder(wide + " by " + deep + ", door " + door + ", stair " + stair + " from " + first);
-        storey = k;
-        for (int j = 0; j < deep; j++) {
-            s.append("\n");
-            for (int i = 0; i < wide; i++) s.append(String.format("%-22s", get(i, 0, j).getBlock().getDescriptionId().replaceAll(".*\\.", "") + (free(i, 1, j) ? "" : "+")));
-        }
-        storey = 0;
-        return s.toString();
     }
 }

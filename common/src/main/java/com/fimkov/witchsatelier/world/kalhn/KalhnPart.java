@@ -16,14 +16,15 @@ abstract class KalhnPart {
     final byte[] use;
     final float[] ground;
     final double[] rr;
-    final Random rnd;
+    /** Its own, so that what is changed in one part of the town changes nothing in another. */
+    Random rnd;
 
     KalhnPart(KalhnTown town) {
         this.town = town;
         use = town.use;
         ground = town.ground;
         rr = town.rr;
-        rnd = town.rnd;
+        rnd = new Random(getClass().getSimpleName().hashCode());
     }
 
     static int at(int x, int z) { return KalhnTown.at(x, z); }
@@ -48,6 +49,9 @@ abstract class KalhnPart {
 
     /** The topmost whole block of the ground here. */
     final int top(int x, int z) { return town.top(x, z); }
+
+    /** Starts chance anew for one house, tree or stall: what is made there hangs on its place alone, not on what was made before it. */
+    final void from(int x, int z, int salt) { rnd = new Random((long) (hash(x, z, salt) * 0x1000000) + salt * 0x1000003L); }
 
     final boolean chance(double p) { return rnd.nextDouble() < p; }
 

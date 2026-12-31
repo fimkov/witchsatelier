@@ -10,7 +10,11 @@ import java.util.List;
 
 /** The great watchtower on top of the town, the sea wall with its bastions round it, and the gate to the quay. */
 final class KalhnTower extends KalhnPart {
-    KalhnTower(KalhnTown town) { super(town); }
+    KalhnTower(KalhnTown town) {
+        super(town);
+        // the wall is the first that is built after the streets, and goes on from their chance
+        rnd = town.rnd;
+    }
 
     private BlockState rampart(int x, int y, int z) {
         double t = hash(x + y * 19, z + y * 7, 60);

@@ -10,17 +10,16 @@ import net.minecraft.world.level.block.state.properties.*;
 final class KalhnHouse extends KalhnPart {
     KalhnHouse(KalhnTown town) { super(town); }
 
-    /** The plaster of a house: one tone for each, crumbled down to the stone here and there. */
+    /** The plaster of a house: one tone for each. Walls are one block thick, so it is worn only where no room lies behind it, in the gables and at the floors. */
     static BlockState plaster(H h, int x, int y, int z) {
-        double worn = noise((x + z) / 3.0, y / 3.0, 5 + h.x0);
-        if (worn > 0.96 - Math.max(0, 0.12 - 0.05 * (y - h.floor))) return (hash(x * 7 + y, z, 3) < 0.5 ? Blocks.ANDESITE : Blocks.STONE_BRICKS).defaultBlockState();
-        double tone = noise((x + z) / 4.0, y / 4.0, 9 + h.z0);
+        boolean room = y > h.floor && y < h.top && (y - h.floor) % STOREY != 0;
+        if (!room && noise((x + z) / 3.0, y / 3.0, 5 + h.x0) > 0.92) return (hash(x * 7 + y, z, 3) < 0.5 ? Blocks.ANDESITE : Blocks.STONE_BRICKS).defaultBlockState();
         Block b = switch (h.style) {
-            case 0, 1 -> tone < 0.78 ? Blocks.SMOOTH_SANDSTONE : Blocks.CALCITE;
+            case 0, 1 -> Blocks.SMOOTH_SANDSTONE;
             case 2, 3, 4 -> Blocks.SMOOTH_QUARTZ;
-            case 5, 6 -> tone < 0.75 ? Blocks.CALCITE : Blocks.SMOOTH_QUARTZ;
+            case 5, 6 -> Blocks.CALCITE;
             case 7, 8 -> Blocks.MUSHROOM_STEM;
-            default -> tone < 0.6 ? Blocks.STONE_BRICKS : Blocks.ANDESITE;
+            default -> Blocks.STONE_BRICKS;
         };
         return b.defaultBlockState();
     }
@@ -34,7 +33,7 @@ final class KalhnHouse extends KalhnPart {
             for (int y = h.base + 1; y <= h.top; y++) {
                 boolean deck = (y - h.floor) % STOREY == 0;
                 if (!ex && !ez) { set(x, y, z, deck ? Blocks.SPRUCE_PLANKS.defaultBlockState() : AIR); continue; }
-                if (y <= h.floor || (y == h.floor + 1 && hash(x, z, 4) < 0.8)) { set(x, y, z, masonry(x, y, z)); continue; }
+                if (y <= h.floor || (y == h.floor + 1)) { set(x, y, z, masonry(x, y, z)); continue; }
                 if (timbered(h) && y > h.floor + STOREY) {
                     boolean post = ex && ez || (ex ? (z - h.z0) % 3 == 0 : (x - h.x0) % 3 == 0);
                     if (ex && ez) { set(x, y, z, Blocks.STRIPPED_DARK_OAK_LOG); continue; }
@@ -43,9 +42,8 @@ final class KalhnHouse extends KalhnPart {
                     set(x, y, z, h.style == 3 ? Blocks.SMOOTH_QUARTZ : Blocks.SMOOTH_SANDSTONE);
                     continue;
                 }
-                // dressed stones up the corners, long and short in turn
-                boolean corner = ex && ez && ((y & 1) == 0 || h.style != 7) || h.style < 7 && Math.min(h.x1 - h.x0, h.z1 - h.z0) >= 6 && (y & 1) == 0 && ((ex && (z == h.z0 + 1 || z == h.z1 - 1)) || (ez && (x == h.x0 + 1 || x == h.x1 - 1)));
-                set(x, y, z, corner && hash(x + z, y, 8) < 0.9 ? masonry(x, y, z) : plaster(h, x, y, z));
+                // dressed stones up the corners; only there, for what is beside them is seen from inside too
+                set(x, y, z, ex && ez ? masonry(x, y, z) : plaster(h, x, y, z));
             }
         }
     }
@@ -58,6 +56,7 @@ final class KalhnHouse extends KalhnPart {
             {Blocks.POLISHED_TUFF_STAIRS, Blocks.POLISHED_TUFF, Blocks.POLISHED_TUFF_SLAB}};
 
     void roof(H h) {
+        from(h.x0, h.z0, 191);
         int a0 = h.alongX ? h.z0 : h.x0, a1 = h.alongX ? h.z1 : h.x1, b0 = h.alongX ? h.x0 : h.z0, b1 = h.alongX ? h.x1 : h.z1;
         int span = a1 - a0 + 1, y0 = h.top;
         Direction up = h.alongX ? Direction.SOUTH : Direction.EAST;
@@ -83,7 +82,8 @@ final class KalhnHouse extends KalhnPart {
         if (chance(0.75)) {
             int b = chance(0.5) ? b0 + 1 : b1 - 1, a = a0 + 1 + rnd.nextInt(Math.max(1, span - 2)), peak = y0 + (span + 1) / 2 + 1 + rnd.nextInt(2);
             int x = h.alongX ? b : a, z = h.alongX ? a : b;
-            for (int y = y0; y <= peak; y++) set(x, y, z, y > peak - 1 ? masonry(x, y, z) : (h.style < 5 ? Blocks.SMOOTH_SANDSTONE : Blocks.CALCITE).defaultBlockState());
+            // on the ceiling, not through it
+            for (int y = y0 + 1; y <= peak; y++) set(x, y, z, y > peak - 1 ? masonry(x, y, z) : (h.style < 5 ? Blocks.SMOOTH_SANDSTONE : Blocks.CALCITE).defaultBlockState());
             if (chance(0.3)) set(x, peak + 1, z, Blocks.CAMPFIRE);
             else set(x, peak + 1, z, Blocks.STONE_BRICK_WALL);
         }
@@ -113,8 +113,6 @@ final class KalhnHouse extends KalhnPart {
     }
 
     void openings(H h) {
-        boolean shutters = h.style % 2 == 0;
-        Block shut = one(Blocks.SPRUCE_TRAPDOOR, Blocks.DARK_OAK_TRAPDOOR, Blocks.OAK_TRAPDOOR);
         for (int side = 0; side < 4; side++) {
             Direction out = WAYS[side];
             boolean onX = side < 2;
@@ -124,36 +122,140 @@ final class KalhnHouse extends KalhnPart {
                 int x = onX ? fix : door, z = onX ? door : fix;
                 door(h, x, z, out);
             }
-            int gap = len >= 8 ? 3 : 2, first = from + (len <= 5 ? len / 2 : len % gap == 0 ? 1 : 2);
-            for (int f = h.base; f + STOREY <= h.top; f += STOREY) for (int t = first; t < to; t += gap + 1) {
-                if (f == h.floor && Math.abs(t - door) < 2 || hash(t, f + side * 7, h.x0 + h.z0) < 0.16) continue;
-                int x = onX ? fix : t, z = onX ? t : fix, ox = x + out.getStepX(), oz = z + out.getStepZ();
-                if (!open(ox, f + 2, oz) || !open(ox, f + 3, oz) || ground[at(ox, oz)] > f + 1.6) continue;
-                boolean tall = hash(h.x0, h.z0, 31) < 0.6;
-                BlockState pane = Blocks.GLASS_PANE.defaultBlockState();
-                set(x, f + 2, z, pane);
-                if (tall) set(x, f + 3, z, pane);
-                int top = tall ? 3 : 2;
-                Direction right = out.getClockWise();
-                if (!timbered(h) || f < h.floor + STOREY) for (int s = -1; s <= 1; s += 2) for (int y = 2; y <= top; y++) if (t + 1 <= to && t - 1 >= from)
-                    if (hash(h.x1, h.z1, 12) < 0.3) set(x + right.getStepX() * s, f + y, z + right.getStepZ() * s, masonry(x + s, f + y, z));
-                if (shutters && f > h.floor) for (int s = -1; s <= 1; s += 2) for (int y = 2; y <= top; y++) {
-                    int sx = ox + right.getStepX() * s, sz = oz + right.getStepZ() * s;
-                    if (open(sx, f + y, sz)) set(sx, f + y, sz, shut.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, out));
-                }
-                else if (chance(0.22) && f > h.floor && open(ox, f + 1, oz)) {
-                    set(ox, f + 1, oz, Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, out));
-                }
+            // two or three to a wall, evenly, clear of the corners
+            int n = 1 + (len - 5) / 4 + (len % 4 == 0 ? 1 : 0), step = n > 1 ? Math.min(4, (len - 5) / (n - 1)) : 1, first = from + (len - 1 - (n - 1) * step) / 2;
+            for (int f = h.base; f + STOREY <= h.top; f += STOREY) for (int t = first, k = 0; k < n; t += step, k++) {
+                if (f == h.floor && Math.abs(t - door) < (framed(h) ? 3 : 2) || hash(t, f + side * 7, h.x0 + h.z0) < 0.16) continue;
+                int x = onX ? fix : t, z = onX ? t : fix;
+                if (looks(x, f, z, out)) window(h, x, f, z, out);
             }
         }
+        for (int side = 0; side < 4; side++) for (int f = h.floor + STOREY; f + STOREY <= h.top; f += STOREY) for (int t = side < 2 ? h.z0 : h.x0; t <= (side < 2 ? h.z1 : h.x1); t++)
+            if (pane(wallX(h, side, t), f + 2, wallZ(h, side, t))) leaves(h, wallX(h, side, t), f, wallZ(h, side, t), WAYS[side]);
         // a lamp on every floor, for the windows at night
         for (int f = h.base; f + STOREY <= h.top; f += STOREY) set((h.x0 + h.x1) / 2, f + STOREY - 1, (h.z0 + h.z1) / 2, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
     }
 
+    /** Whether one would see out here: air before the wall, no other wall close to it, the ground not too high, and nothing right behind it. */
+    private boolean looks(int x, int f, int z, Direction out) {
+        int dx = out.getStepX(), dz = out.getStepZ();
+        for (int y = f + 2; y <= f + 3; y++) if (!open(x + dx, y, z + dz) || wall(x + 2 * dx, y, z + 2 * dz) || wall(x - dx, y, z - dz) || get(x - dx, y, z - dz).getBlock() instanceof StairBlock) return false;
+        return ground[at(x + dx, z + dz)] <= f + 1.6;
+    }
+
+    /** The windows of a house are all alike: two panes high or one, some in a frame of timber, some with shutters upstairs. */
+    private static boolean tall(H h) { return hash(h.x0, h.z0, 31) < 0.6; }
+
+    private static boolean framed(H h) { return !timbered(h) && h.style % 2 == 1 && hash(h.x1, h.z1, 12) < 0.6; }
+
+    private static final Block FRAME = Blocks.STRIPPED_SPRUCE_LOG;
+
+    private static BlockState shutter(H h, Direction out) {
+        Block b = new Block[]{Blocks.SPRUCE_TRAPDOOR, Blocks.DARK_OAK_TRAPDOOR, Blocks.OAK_TRAPDOOR}[(int) (3 * hash(h.x0, h.z0, 193))];
+        return b.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, out);
+    }
+
+    private void window(H h, int x, int f, int z, Direction out) {
+        Direction right = out.getClockWise();
+        int rx = right.getStepX(), rz = right.getStepZ(), top = tall(h) ? 3 : 2;
+        for (int y = 2; y <= top; y++) set(x, f + y, z, Blocks.GLASS_PANE);
+        // whole or not at all, for it shows inside too
+        if (framed(h)) {
+            BlockState lintel = FRAME.defaultBlockState().setValue(RotatedPillarBlock.AXIS, right.getAxis());
+            for (int s = -1; s <= 1; s++) set(x + s * rx, f + top + 1, z + s * rz, lintel);
+            for (int s = -1; s <= 1; s += 2) for (int y = 2; y <= top; y++) set(x + s * rx, f + y, z + s * rz, FRAME);
+        }
+    }
+
+    /** The shutters of an upper window, one on either hand; where the next window is close only that on the other side, or they would run together to a fence. */
+    private void leaves(H h, int x, int f, int z, Direction out) {
+        if (h.style % 2 != 0 || f <= h.floor) return;
+        Direction right = out.getClockWise();
+        int rx = right.getStepX(), rz = right.getStepZ();
+        for (int s = -1; s <= 1; s += 2) {
+            if (pane(x + 2 * s * rx, f + 2, z + 2 * s * rz) || pane(x + 3 * s * rx, f + 2, z + 3 * s * rz)) continue;
+            int sx = x + out.getStepX() + s * rx, sz = z + out.getStepZ() + s * rz;
+            for (int y = 2; y <= (tall(h) ? 3 : 2); y++) if (open(sx, f + y, sz)) set(sx, f + y, sz, shutter(h, out));
+        }
+    }
+
+    /** A neighbour's roof may have cut through a window: a pane that holds on to nothing gives way to the wall. */
+    void mend(H h) {
+        for (int x = h.x0; x <= h.x1; x++) for (int z = h.z0; z <= h.z1; z++) for (int y = h.base; y < HIGH; y++) {
+            if (!pane(x, y, z) || holds(x - 1, y, z) && holds(x + 1, y, z) || holds(x, y, z - 1) && holds(x, y, z + 1)) continue;
+            set(x, y, z, plaster(h, x, y, z));
+        }
+    }
+
+    private boolean pane(int x, int y, int z) { return get(x, y, z) != null && get(x, y, z).getBlock() instanceof IronBarsBlock; }
+
+    private static int wallX(H h, int side, int t) { return side == 0 ? h.x1 : side == 1 ? h.x0 : t; }
+
+    private static int wallZ(H h, int side, int t) { return side == 2 ? h.z1 : side == 3 ? h.z0 : t; }
+
+    /** How far the nearest window or the door of this storey is along the wall. */
+    private int near(H h, int side, int f, int t) {
+        int out = f == h.floor && side == h.side ? Math.abs(t - h.door) : 99, from = side < 2 ? h.z0 : h.x0, to = side < 2 ? h.z1 : h.x1;
+        for (int q = from; q <= to; q++) if (pane(wallX(h, side, q), f + 2, wallZ(h, side, q))) out = Math.min(out, Math.abs(q - t));
+        return out;
+    }
+
+    /** One more window in this wall, as far from the others and the corners as can be, {@code apart} at least. */
+    private boolean more(H h, int side, int f, int apart) {
+        int from = side < 2 ? h.z0 : h.x0, to = side < 2 ? h.z1 : h.x1, best = -1, most = 0;
+        for (int t = from + 2; t < to - 1; t++) {
+            int far = Math.min(2 * near(h, side, f, t), 3 * Math.min(t - from, to - t));
+            if (near(h, side, f, t) < apart || far <= most || !looks(wallX(h, side, t), f, wallZ(h, side, t), WAYS[side])) continue;
+            most = far;
+            best = t;
+        }
+        if (best < 0) return false;
+        window(h, wallX(h, side, best), f, wallZ(h, side, best), WAYS[side]);
+        leaves(h, wallX(h, side, best), f, wallZ(h, side, best), WAYS[side]);
+        if (f > h.floor) sill(wallX(h, side, best), f, wallZ(h, side, best), WAYS[side]);
+        return true;
+    }
+
+    /** The windows of a storey. */
+    int panes(H h, int side, int f) {
+        int n = 0;
+        for (int t = side < 2 ? h.z0 : h.x0; t <= (side < 2 ? h.z1 : h.x1); t++) if (pane(wallX(h, side, t), f + 2, wallZ(h, side, t))) n++;
+        return n;
+    }
+
+    /** Windows for the storeys that have too few of them, two for a large room, and for the long blank pieces of the front; where there can be none, shutters that are closed. */
+    void light(H h) {
+        for (int f = h.floor; f + STOREY <= h.top; f += STOREY) {
+            while (more(h, h.side, f, 4)) ;
+            if (panes(h, h.side, f) == 0) more(h, h.side, f, 3);
+            int want = (h.x1 - h.x0 - 1) * (h.z1 - h.z0 - 1) < 49 ? 1 : 2;
+            for (int apart = 4; apart > 1; apart--) for (int side = 0; side < 4; side++) {
+                int all = 0;
+                for (int s = 0; s < 4; s++) all += panes(h, s, f);
+                if (all < want) more(h, side, f, apart);
+            }
+            if (panes(h, h.side, f) == 0) closed(h, f);
+        }
+    }
+
+    /** A pair of closed shutters on the front, as near to its middle as there is room. */
+    private void closed(H h, int f) {
+        Direction out = WAYS[h.side];
+        int from = h.side < 2 ? h.z0 : h.x0, to = h.side < 2 ? h.z1 : h.x1, best = -1;
+        for (int t = from + 1; t < to - 1; t++) {
+            boolean ok = f > h.floor || t > h.door + 2 || t < h.door - 3;
+            for (int s = 0; s < 2; s++) for (int y = 2; y < 4; y++) ok &= open(wallX(h, h.side, t + s) + out.getStepX(), f + y, wallZ(h, h.side, t + s) + out.getStepZ());
+            if (ok && (best < 0 || Math.abs(2 * t + 1 - from - to) < Math.abs(2 * best + 1 - from - to))) best = t;
+        }
+        if (best < 0) return;
+        for (int s = 0; s < 2; s++) {
+            for (int y = 2; y < 4; y++) set(wallX(h, h.side, best + s) + out.getStepX(), f + y, wallZ(h, h.side, best + s) + out.getStepZ(), shutter(h, out));
+            if (f > h.floor) sill(wallX(h, h.side, best + s), f, wallZ(h, h.side, best + s), out);
+        }
+    }
+
     /** What stands out from a wall: a course of stone or the ends of the beams where a floor is, sills, and timber in a wide gable. */
     void relief(H h) {
-        int long0 = Math.max(h.x1 - h.x0, h.z1 - h.z0) + 1;
-        if (long0 < 5) return;
         boolean stone = h.style % 3 != 1;
         for (int side = 0; side < 4; side++) {
             Direction out = WAYS[side], right = out.getClockWise();
@@ -165,21 +267,17 @@ final class KalhnHouse extends KalhnPart {
                 for (int t = from; t <= to; t++) {
                     int x = (onX ? fix : t) + out.getStepX(), z = (onX ? t : fix) + out.getStepZ();
                     // not into the lamps, the trees or a neighbour, and high enough over the street for any hat
-                    if (!open(x, f, z) || !open(x, f - 1, z) || use[at(x, z)] == KalhnTown.HOUSE || ground[at(x, z)] > f - 3.2) continue;
+                    boolean lamp = get(x, f - 1, z) != null && get(x, f - 1, z).is(Blocks.SPRUCE_FENCE);
+                    if (!open(x, f, z) || !lamp && !open(x, f - 1, z) || use[at(x, z)] == KalhnTown.HOUSE || ground[at(x, z)] > f - 3.2) continue;
                     if (course) set(x, f, z, (h.style == 9 || h.style < 2 ? Blocks.ANDESITE_STAIRS : Blocks.STONE_BRICK_STAIRS).defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, out.getOpposite()));
-                    else if ((t - from) % 2 == 0) set(x, f, z, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, out.getAxis()));
-                    else set(x, f, z, Blocks.DARK_OAK_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP));
+                    else if (lamp || (t - from) % 2 == 0) set(x, f, z, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, out.getAxis()));
+                    else set(x, f, z, Blocks.DARK_OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
                 }
             }
             // sills under the windows of the upper floors, here and there with flowers on them
             for (int f = h.floor + STOREY; f + STOREY <= h.top; f += STOREY) for (int t = from; t <= to; t++) {
                 int x = onX ? fix : t, z = onX ? t : fix, a = x + out.getStepX(), b = z + out.getStepZ();
-                if (!(get(x, f + 2, z).getBlock() instanceof IronBarsBlock) || !open(a, f + 1, b)) continue;
-                if (hash(x + f, z, 141) < 0.3 && open(a, f + 2, b)) {
-                    set(a, f + 1, b, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
-                    if (hash(x, z + f, 142) < 0.5) set(a, f + 1, b, Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
-                    if (open(a, f, b)) set(a, f, b, Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, out));
-                } else set(a, f + 1, b, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, out.getOpposite()));
+                if (get(x, f + 2, z).getBlock() instanceof IronBarsBlock) sill(x, f, z, out);
             }
             // a post up a wide gable, a tie beam across it, and a small round window over that
             int span = to - from + 1;
@@ -196,7 +294,18 @@ final class KalhnHouse extends KalhnPart {
         }
     }
 
+    /** Under a window of an upper floor: a sill of stone, or a box of flowers on a board. */
+    private void sill(int x, int f, int z, Direction out) {
+        int a = x + out.getStepX(), b = z + out.getStepZ();
+        if (!open(a, f + 1, b)) return;
+        if (hash(x + f, z, 141) < 0.3 && open(a, f + 2, b)) {
+            set(a, f + 1, b, (hash(x, z + f, 142) < 0.5 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.OAK_LEAVES).defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+            if (open(a, f, b)) set(a, f, b, Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, out));
+        } else set(a, f + 1, b, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, out.getOpposite()));
+    }
+
     void door(H h, int x, int z, Direction out) {
+        from(h.x0, h.z0, 192);
         Block d = one(Blocks.SPRUCE_DOOR, Blocks.DARK_OAK_DOOR, Blocks.OAK_DOOR);
         BlockState s = d.defaultBlockState().setValue(DoorBlock.FACING, out.getOpposite());
         int f = h.floor;
@@ -216,17 +325,13 @@ final class KalhnHouse extends KalhnPart {
         if (chance(0.6) && open(lx, f + 3, lz) && open(lx, f + 4, lz) && top(lx, lz) <= f) { set(lx, f + 4, lz, Blocks.SPRUCE_FENCE); set(lx, f + 3, lz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true)); }
     }
 
-    /** Cellars, garrets without a stair and houses that are locked up can still be looked into through their windows: old things are kept there. */
+    /** Cellars down the slope can be looked into through their windows: old things are kept there. */
     void lumber(H h) {
-        int flights = 0;
-        for (KalhnRooms q : town.rooms) if (q.h == h) flights = q.flights;
-        for (int f = h.base; f + STOREY <= h.top; f += STOREY) {
-            if (f >= h.floor && f <= h.floor + STOREY * flights) continue;
+        for (int f = h.base; f < h.floor; f += STOREY) {
             int kind = (int) (4 * hash(h.x0 + f, h.z0, 160));
             for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) {
                 Direction to = x == h.x0 + 1 ? Direction.EAST : x == h.x1 - 1 ? Direction.WEST : z == h.z0 + 1 ? Direction.SOUTH : z == h.z1 - 1 ? Direction.NORTH : null;
-                // little rooms are full of it
-                double p = hash(x, z + f, 161) * ((h.x1 - h.x0 - 1) * (h.z1 - h.z0 - 1) <= 8 ? 0.7 : 1);
+                double p = hash(x, z + f, 161);
                 if (!open(x, f + 1, z) || to == null || p > 0.72) continue;
                 BlockState barrel = hash(x + f, z, 162) < 0.25 ? Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, to) : Blocks.SPRUCE_PLANKS.defaultBlockState(), log = Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, to.getAxis());
                 boolean glass = get(x - to.getStepX(), f + 2, z - to.getStepZ()).getBlock() instanceof IronBarsBlock;
@@ -265,15 +370,19 @@ final class KalhnHouse extends KalhnPart {
                 Direction r = out.getClockWise();
                 for (int q = foot; q < y; q++) {
                     set(x, q, z, plaster(h, x, q, z));
-                    // its shutters go too
+                    // its shutters and its frame go too
                     for (int s = -1; s <= 1; s += 2) {
                         int sx = x + out.getStepX() + s * r.getStepX(), sz = z + out.getStepZ() + s * r.getStepZ();
                         BlockState b = get(sx, q, sz);
                         if (b != null && b.getBlock() instanceof TrapDoorBlock) set(sx, q, sz, AIR);
                     }
                 }
+                if (framed(h)) for (int q = foot; q <= y; q++) for (int s = -1; s <= 1; s++) {
+                    int fx = x + s * r.getStepX(), fz = z + s * r.getStepZ();
+                    if (get(fx, q, fz).is(FRAME)) set(fx, q, fz, plaster(h, fx, q, fz));
+                }
                 BlockState sill = get(x + out.getStepX(), foot - 1, z + out.getStepZ());
-                if (sill != null && (sill.getBlock() instanceof TrapDoorBlock || sill.getBlock() instanceof LeavesBlock)) set(x + out.getStepX(), foot - 1, z + out.getStepZ(), AIR);
+                if (sill != null && (sill.getBlock() instanceof TrapDoorBlock || sill.getBlock() instanceof LeavesBlock || sill.getBlock() instanceof StairBlock && sill.getValue(StairBlock.HALF) == Half.TOP)) set(x + out.getStepX(), foot - 1, z + out.getStepZ(), AIR);
             }
         }
         return n;

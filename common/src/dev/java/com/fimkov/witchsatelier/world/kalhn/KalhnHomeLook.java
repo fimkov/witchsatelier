@@ -5,7 +5,10 @@ import com.fimkov.witchsatelier.entity.TownWays;
 import com.fimkov.witchsatelier.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -71,22 +74,32 @@ public final class KalhnHomeLook {
 
     public static int views(KalhnPlan plan, int n) { KalhnTown.H h = plan.town.houses().get(n); return 1 + (h.top - h.floor) / KalhnTown.STOREY; }
 
+    /** The view of a front along its street. */
+    public static final int ALONG = 9;
+
+    /** Whether less than half of the front of this house is to be seen from anywhere before it, so that a second look at it is worth while. */
+    public static boolean hidden(KalhnPlan plan, int n) { return front(plan.town, plan.town.houses().get(n), false).seen < 10; }
+
+    private record Front(double[] eye, int seen) {}
+
     /** House {@code n}: view 0 is its front from the street, the others one storey each from below up. */
     public static double[] audit(KalhnPlan plan, int n, int view) {
         KalhnTown t = plan.town;
         KalhnTown.H h = t.houses().get(n);
         if (view == 0) WitchsAtelier.LOGGER.info("[visualcheck] kalhn: house {}", t.sizes().stream().filter(s -> s.startsWith(n + " ")).findFirst().orElse("?"));
         int y = h.floor + 1 + KalhnTown.STOREY * (view - 1);
-        return view == 0 ? front(t, h) : inside(widest(t, h, y, -9), y, 0.5);
+        return view == 0 ? front(t, h, false).eye : view == ALONG ? front(t, h, true).eye : inside(widest(t, h, y, -9), y, 0.5);
     }
 
     /** From a free place out of doors, as far off and as straight before the front as the street lets one, on foot or up in the air. */
-    private static double[] front(KalhnTown t, KalhnTown.H h) {
+    private static Front front(KalhnTown t, KalhnTown.H h, boolean along) {
         Direction out = new Direction[]{Direction.EAST, Direction.WEST, Direction.SOUTH, Direction.NORTH}[h.side];
         int high = Math.min(h.top + 3, h.floor + 14) - h.floor;
         double tx = out.getStepX() != 0 ? h.doorX + 0.5 : (h.x0 + h.x1 + 1) / 2.0, tz = out.getStepZ() != 0 ? h.doorZ + 0.5 : (h.z0 + h.z1 + 1) / 2.0, ty = h.floor + high * 0.45, most = -1e9;
         double[] eye = null;
-        for (int a = 2; a <= 16; a++) for (int b = -9; b <= 9; b++) for (int up = 2; up <= 11; up += 3) {
+        int best = 0;
+        for (int a = along ? 1 : 2; a <= 16; a++) for (int b = -12; b <= 12; b++) for (int up = 2; up <= 14; up += 3) {
+            if (along && (Math.abs(b) < 2 * a || Math.abs(b) < 6)) continue;
             double x = tx + a * out.getStepX() + b * Math.abs(out.getStepZ()), z = tz + a * out.getStepZ() + b * Math.abs(out.getStepX()), y = h.floor + up + 0.7;
             boolean free = true;
             for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) free &= t.open((int) Math.floor(x + i * 0.4), (int) Math.floor(y), (int) Math.floor(z + j * 0.4));
@@ -100,11 +113,11 @@ public final class KalhnHomeLook {
                 for (int s = 1; s < 40 && clear; s++) clear = t.open((int) Math.floor(x + (gx - x) * s / 40), (int) Math.floor(y + (gy - y) * s / 40), (int) Math.floor(z + (gz - z) * s / 40));
                 if (clear) seen++;
             }
-            double d = Math.hypot(a, b), v = 2 * seen - Math.abs(d - 11) * 0.8 - Math.abs(Math.abs(b) - a * 0.4) * 0.4 - up * 0.35;
-            if (v > most) { most = v; eye = new double[]{x, y, z}; }
+            double d = Math.hypot(a, b), v = 3 * seen - Math.abs(d - 11) * 0.8 - Math.abs(Math.abs(b) - a * 0.4) * 0.4 - up * 0.35;
+            if (v > most) { most = v; eye = new double[]{x, y, z}; best = seen; }
         }
-        if (eye == null) return null;
-        return look(eye[0], eye[1], eye[2], out.getStepX() != 0 ? tx : (h.x0 + h.x1 + 1) / 2.0, ty, out.getStepZ() != 0 ? tz : (h.z0 + h.z1 + 1) / 2.0);
+        if (eye == null) return new Front(null, 20);
+        return new Front(look(eye[0], eye[1], eye[2], out.getStepX() != 0 ? tx : (h.x0 + h.x1 + 1) / 2.0, ty, out.getStepZ() != 0 ? tz : (h.z0 + h.z1 + 1) / 2.0), best);
     }
 
     /** The upper floors nobody can walk to from the door of their house, and how many there are at all. */
@@ -119,6 +132,49 @@ public final class KalhnHomeLook {
         }
         WitchsAtelier.LOGGER.info("Kalhn: {} upper floors, {} of them shut", all, out.size());
         return out;
+    }
+
+    /** What is wrong with the houses as they are built and furnished: rooms without a window, blank fronts, holes in a ceiling, no room for a hat on the stairs, beds over a stairwell, herbs that hang on nothing. */
+    public static List<String> flaws(KalhnPlan plan) {
+        KalhnTown t = plan.town;
+        KalhnHouse house = new KalhnHouse(t);
+        List<String> out = new ArrayList<>();
+        for (KalhnRooms r : t.rooms) {
+            KalhnTown.H h = r.h;
+            String at = " of house " + t.houses().indexOf(h) + " at " + (h.x0 - KalhnTown.C) + " " + (h.z0 - KalhnTown.C);
+            for (int k = 0; k <= r.flights; k++) {
+                int f = h.floor + k * KalhnTown.STOREY, all = 0;
+                for (int side = 0; side < 4; side++) all += house.panes(h, side, f);
+                if (all == 0) out.add("no window in storey " + k + at);
+                if (house.panes(h, h.side, f) == 0 && !shutters(t, h, f)) out.add("blank front, storey " + k + at);
+                r.storey(k);
+                for (int[] c : r.cells()) if (r.get(c[0], 0, c[1]).getBlock() instanceof BedBlock && !r.get(c[0], -1, c[1]).isSolid()) out.add("a bed over nothing, storey " + k + at);
+                if (k == r.flights) continue;
+                // three free over each step, over the foot of the stair and over the landing
+                for (int n = -1; n <= KalhnTown.STOREY; n++) for (int y = 0; y < 3; y++) {
+                    int i = n < 0 ? r.side() : r.stair, j = r.first + Math.max(0, n), foot = n < 0 ? 0 : Math.min(n + 1, KalhnTown.STOREY);
+                    if (!r.free(i, foot + y, j) && !(y == 0 && r.bare(i, j))) out.add("low over step " + n + ", storey " + k + at + ": " + r.get(i, foot + y, j));
+                }
+            }
+            r.storey(0);
+            for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) if (!t.get(x, h.top, z).is(Blocks.SPRUCE_PLANKS)) out.add("a hole in the ceiling" + at + ": " + t.get(x, h.top, z));
+        }
+        BlockPos.betweenClosedStream(KalhnPlan.bounds(0, 0)).forEach(p -> {
+            if (plan.getBlockState(p).is(ModBlocks.HERB_BUNDLE.get()) && !plan.getBlockState(p.above()).isFaceSturdy(plan, p.above(), Direction.DOWN)) out.add("herbs in the air at " + p.toShortString() + " under " + plan.getBlockState(p.above()));
+        });
+        return out;
+    }
+
+    /** Whether there are closed shutters on the front of this storey, or no place for as much as those: the wall of a neighbour or the earth before it. */
+    private static boolean shutters(KalhnTown t, KalhnTown.H h, int f) {
+        Direction o = KalhnTown.WAYS[h.side];
+        int bare = 0;
+        for (int k = h.side < 2 ? h.z0 + 1 : h.x0 + 1; k < (h.side < 2 ? h.z1 : h.x1); k++) {
+            int x = (h.side == 0 ? h.x1 : h.side == 1 ? h.x0 : k) + o.getStepX(), z = (h.side == 2 ? h.z1 : h.side == 3 ? h.z0 : k) + o.getStepZ();
+            if (t.get(x, f + 2, z) != null && t.get(x, f + 2, z).getBlock() instanceof TrapDoorBlock) return true;
+            if (t.open(x, f + 2, z) && t.open(x, f + 3, z) && (f > h.floor || Math.abs(k - h.door) > 2)) bare++;
+        }
+        return bare < 2;
     }
 
     private static BlockPos at(KalhnRooms r, int i, int j, int k) { return new BlockPos(r.x(i, j) - KalhnTown.C, KalhnPlan.SEA + r.h.floor + 1 + KalhnTown.STOREY * k, r.z(i, j) - KalhnTown.C); }

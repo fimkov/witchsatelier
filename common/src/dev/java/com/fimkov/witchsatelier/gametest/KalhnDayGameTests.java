@@ -196,6 +196,9 @@ public final class KalhnDayGameTests {
         var shut = com.fimkov.witchsatelier.world.kalhn.KalhnHomeLook.shut(town);
         for (String q : shut) WitchsAtelier.LOGGER.info("[kalhn day] SHUT {}", q);
         h.assertTrue(shut.isEmpty(), shut.size() + " upper floors cannot be walked to");
+        var flaws = com.fimkov.witchsatelier.world.kalhn.KalhnHomeLook.flaws(town);
+        for (String q : flaws) WitchsAtelier.LOGGER.info("[kalhn day] FLAW {}", q);
+        h.assertTrue(flaws.isEmpty(), flaws.size() + " flaws in the houses, the first: " + (flaws.isEmpty() ? "" : flaws.get(0)));
         h.assertTrue(town.folk.size() >= 110, "only " + town.folk.size() + " people");
         h.assertTrue(blind == 0, blind + " windows look at a wall");
         h.assertTrue(loose == 0, loose + " panes stand loose");
