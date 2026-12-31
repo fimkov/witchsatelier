@@ -24,6 +24,7 @@ final class KalhnCourts extends KalhnPart {
         for (int z = z0 - 18; z <= z0 - 6; z += 6) for (int s = -1; s <= 0; s += 2) stall(mid + s * 13, z, s, cloth[n % cloth.length], kind[n++ % kind.length]);
         for (int s = -1; s <= 1; s += 2) stall(mid + s * 5, z0 - 7, s, cloth[n % cloth.length], kind[n++ % kind.length]);
         pavilion(mid - 7, z0 - 15);
+        cart();
     }
 
     /** The little pavilion by the foot of the stairs: four posts, a pointed cloth roof and counters all round. */
@@ -57,15 +58,57 @@ final class KalhnCourts extends KalhnPart {
             byte u = use[at(px, pz)];
             if (u != KalhnTown.MARKET && (g == 6 || u != KalhnTown.STREET) || !open(px, g + 3, pz) || Math.abs(ground[at(px, pz)] - g) > 0.2) continue;
             if (k >= 0) set(px, g + 1, pz, AIR);
-            BlockState roof = cloth.defaultBlockState();
-            set(px, k < 1 ? g + 3 : g + 4, pz, k == -1 ? carpet(cloth) : roof);
+            // striped along, the lighter stripe white or gray
+            Block stripe = dz % 2 == 0 ? cloth : cloth == Blocks.WHITE_WOOL ? Blocks.LIGHT_GRAY_WOOL : Blocks.WHITE_WOOL;
+            BlockState roof = stripe.defaultBlockState();
+            set(px, k < 1 ? g + 3 : g + 4, pz, k == -1 ? carpet(stripe) : roof);
             if ((dz == 0 || dz == 4) && (k == 0 || k == 3)) for (int y = 1; y <= (k == 0 ? 2 : 3); y++) set(px, g + y, pz, Blocks.SPRUCE_FENCE);
             else if (k == 0) {
                 // from the customer's left to the right
                 set(px, g + 1, pz, counter(s > 0 ? Direction.WEST : Direction.EAST, kind, s > 0 ? dz - 1 : 3 - dz));
                 set(px, g + 2, pz, AIR);
-            } else if (k == 2 && (g == 6 ? hash(px, pz, 195) < 0.6 : hash(px, pz, 150) < 0.6)) set(px, g + 1, pz, g > 6 ? Blocks.BARREL : one(Blocks.BARREL, Blocks.HAY_BLOCK, Blocks.COMPOSTER, Blocks.BARREL, Blocks.BOOKSHELF, Blocks.CHEST));
+            } else if (k == 3) goods(px, g, pz, dz, kind, s > 0 ? Direction.WEST : Direction.EAST);
             if (k == 1 && dz == 2) set(px, g + 3, pz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        }
+    }
+
+    /** What a seller has behind them: crates and what goes with the trade, stacked up between the posts. */
+    private void goods(int x, int g, int z, int n, int kind, Direction to) {
+        BlockState crate = KalhnRooms.barrel(to), up = KalhnRooms.barrel(Direction.UP), low, on = null;
+        switch (kind) {
+            case TownTrades.INKS -> { low = n == 2 ? up : crate; on = n == 2 ? KalhnRooms.inkwell() : n == 1 ? crate : null; }
+            case TownTrades.STATIONER -> { low = n == 2 ? up : Blocks.BOOKSHELF.defaultBlockState(); on = n == 2 ? KalhnRooms.inkwell() : n == 1 ? low : null; }
+            case TownTrades.HATTER -> { low = n == 3 ? Blocks.CYAN_WOOL.defaultBlockState() : up; on = n == 3 ? Blocks.WHITE_WOOL.defaultBlockState() : com.fimkov.witchsatelier.registry.ModBlocks.HAT_BLOCK.get().defaultBlockState().setValue(com.fimkov.witchsatelier.block.HatBlock.KIND, n % 3); }
+            case TownTrades.BAKER -> { low = n == 1 ? Blocks.HAY_BLOCK.defaultBlockState() : up; on = n == 2 ? Blocks.CAKE.defaultBlockState() : n == 3 ? crate : null; }
+            default -> { low = n == 1 ? Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 6) : up; on = n == 2 ? Blocks.POTTED_FERN.defaultBlockState() : n == 3 ? Blocks.POTTED_ALLIUM.defaultBlockState() : null; }
+        }
+        set(x, g + 1, z, low);
+        if (on != null) set(x, g + 2, z, on);
+    }
+
+    /** A handcart with its load, where the market has room for one. */
+    private void cart() {
+        for (int n = 0; n < N * N; n++) {
+            int c = (int) (n * 7001L % (N * N)), x = c % N, z = c / N;
+            if (use[at(x, z)] != KalhnTown.MARKET || Math.abs(x + 0.5 - C - KalhnTown.main(z - C)) < 6) continue;
+            Nook q = new Nook(x, z, 6, Direction.WEST);
+            boolean ok = true, by = false;
+            for (int a = -2; a < 6 && ok; a++) for (int b = -2; b < 5 && ok; b++) {
+                int px = q.x(a, b), pz = q.z(a, b);
+                boolean near = a >= -1 && a < 5 && b >= -1 && b < 4;
+                for (int y = 7; y < 10; y++) if (near) ok &= open(px, y, pz); else by |= !open(px, y, pz);
+                ok &= !near || use[at(px, pz)] == KalhnTown.MARKET;
+            }
+            // beside something, not in the middle of the way
+            if (!ok || !by) continue;
+            for (int a = 0; a < 3; a++) q.put(a, 1, 1, KalhnRooms.board());
+            q.put(0, 2, 1, Blocks.HAY_BLOCK);
+            q.put(1, 2, 1, KalhnRooms.barrel(Direction.UP));
+            q.put(2, 2, 1, Blocks.PUMPKIN);
+            q.put(1, 3, 1, Blocks.POTTED_FERN);
+            q.put(3, 1, 1, Blocks.SPRUCE_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, q.right).setValue(FenceGateBlock.OPEN, true));
+            for (int b = 0; b < 3; b += 2) q.put(1, 1, b, Blocks.GRINDSTONE.defaultBlockState().setValue(GrindstoneBlock.FACE, AttachFace.WALL).setValue(HorizontalDirectionalBlock.FACING, b == 0 ? q.back : q.back.getOpposite()));
+            return;
         }
     }
 
@@ -192,88 +235,390 @@ final class KalhnCourts extends KalhnPart {
 
     private boolean house(int x, int z) { return use[at(x, z)] == KalhnTown.HOUSE; }
 
-    /** The courts with their walls and what is in them, and a little green on what is left over. */
+    /** The courts with their walls and what is in them, the gardens, and before all that the paving of the streets. */
     void yards() {
+        streets();
         for (Court c : courts) court(c);
         for (Plot p : plots) plot(p);
     }
 
-    /** One of the pieces left over: strips are paved; the rest is a garden with a kerb, and in it one thing to find. */
+    /** One of the pieces left over: strips are paved; the rest is a garden with a kerb, and in it a few things to find. */
     private void plot(Plot p) {
-        List<int[]> beds = new ArrayList<>();
-        for (int[] c : p.all) { set(c[0], top(c[0], c[1]), c[1], paving(c[0], c[1])); }
+        for (int[] c : p.all) set(c[0], top(c[0], c[1]), c[1], paving(c[0], c[1]));
+        List<int[]> beds = new ArrayList<>(), kerbs = new ArrayList<>();
         for (int[] c : p.green) {
-            int x = c[0], z = c[1], g = top(x, z);
+            int x = c[0], z = c[1], g = top(x, z), low = g;
             boolean kerb = false;
-            for (Direction d : WAYS) { int a = x + d.getStepX(), b = z + d.getStepZ(); kerb |= !house(a, b) && (top(a, b) < g || paved(a, b)); }
-            if (kerb) { for (int y = g - 2; y <= g; y++) set(x, y, z, masonry(x, y, z)); continue; }
-            set(x, g, z, Blocks.GRASS_BLOCK);
-            beds.add(c);
+            for (Direction d : WAYS) { int a = x + d.getStepX(), b = z + d.getStepZ(); if (!house(a, b) && (top(a, b) < g || paved(a, b))) { kerb = true; low = Math.min(low, top(a, b)); } }
+            if (kerb) { for (int y = low; y < g; y++) set(x, y, z, masonry(x, y, z)); set(x, g, z, Blocks.STONE_BRICKS); kerbs.add(new int[]{x, z, g - low}); }
+            else { set(x, g, z, Blocks.GRASS_BLOCK); beds.add(c); }
+            free[at(x, z)] = g + 100;
         }
-        if (!p.green.isEmpty()) {
-            boolean wood = hash(p.all.get(0)[0], p.all.get(0)[1], 198) < 0.4;
-            if (!(wood ? stack(p) || seat(beds) : seat(beds) || stack(p))) herbs(beds);
-        }
+        if (!p.green.isEmpty()) scenes(p.green, 1 + p.green.size() / 22);
         for (int[] c : p.all) use[at(c[0], c[1])] = KalhnTown.YARD;
-        for (int[] c : beds) {
-            int x = c[0], z = c[1], g = top(x, z);
-            double t = hash(x, z, 100);
-            if (!open(x, g + 1, z) || !get(x, g, z).is(Blocks.GRASS_BLOCK)) continue;
-            // bushes stand by the walls of the houses
-            boolean by = false;
-            for (Direction d : WAYS) by |= house(x + d.getStepX(), z + d.getStepZ());
-            if (by && t < 0.4) bush(x, g + 1, z);
-            else if (t < 0.5) set(x, g + 1, z, flower(x, z));
-        }
+        // a low wall where it goes down to the street, a lantern on it now and then
+        for (int[] k : kerbs) if (k[2] > 1 && free[at(k[0], k[1])] > 0 && open(k[0], top(k[0], k[1]) + 1, k[1])) parapet(k[0], top(k[0], k[1]) + 1, k[1]);
+        for (int[] c : beds) if (free[at(c[0], c[1])] > 0) green(c[0], top(c[0], c[1]), c[1]);
     }
 
-    private boolean level(int x, int z, int g) { return unused(x, z) && top(x, z) == g; }
+    private void parapet(int x, int y, int z) {
+        set(x, y, z, Blocks.STONE_BRICK_WALL);
+        if (hash(x, z, 184) < 0.12 && open(x, y + 1, z)) set(x, y + 1, z, Blocks.LANTERN);
+    }
 
-    /** Wood stacked against the wall of a house, three wide, under a little roof. */
-    private boolean stack(Plot p) {
-        for (int[] c : p.green) for (Direction d : WAYS) {
-            Direction r = d.getClockWise();
-            int g = top(c[0], c[1]);
+    /** What grows here: bushes and tall flowers by the walls of the houses, and flowers that stand together by their kind. */
+    private void green(int x, int g, int z) {
+        if (!open(x, g + 1, z) || !get(x, g, z).is(Blocks.GRASS_BLOCK)) return;
+        double t = hash(x, z, 100);
+        boolean by = false;
+        for (Direction d : WAYS) by |= house(x + d.getStepX(), z + d.getStepZ());
+        if (by && t < 0.3) bush(x, g + 1, z);
+        else if (by && t < 0.6 && open(x, g + 2, z)) {
+            BlockState tall = (noise(x / 4.0, z / 4.0, 103) < 0.5 ? Blocks.LILAC : Blocks.ROSE_BUSH).defaultBlockState();
+            set(x, g + 1, z, tall);
+            set(x, g + 2, z, tall.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER));
+        } else if (t < 0.7) set(x, g + 1, z, flower(x, z));
+    }
+
+    // ------------------------------------------------------------------------------------------------ things to find in them
+
+    /** The ground of the gardens and the courts that nothing stands on yet: its height and a hundred, or 0. */
+    private final int[] free = new int[N * N];
+    /** Which thing is next, so that neighbours have different ones. */
+    private int turn;
+
+    /** A piece of a garden, seen from the wall behind it: {@code a} goes along that and {@code b} away from it. */
+    private final class Nook {
+        final int x, z, g;
+        final Direction back, right;
+
+        Nook(int x, int z, int g, Direction back) { this.x = x; this.z = z; this.g = g; this.back = back; right = back.getClockWise(); }
+
+        int x(int a, int b) { return x + a * right.getStepX() - b * back.getStepX(); }
+
+        int z(int a, int b) { return z + a * right.getStepZ() - b * back.getStepZ(); }
+
+        /** {@code y} is 0 for the ground, 1 for what stands on it. Nothing solid is put before a window. */
+        void put(int a, int y, int b, BlockState s) {
+            int px = x(a, b), pz = z(a, b);
+            if (y > 0 && whole(s) && !(s.getBlock() instanceof LeavesBlock)) for (Direction d : WAYS) for (int n = 1; n < 3; n++) {
+                BlockState o = get(px + n * d.getStepX(), g + y, pz + n * d.getStepZ());
+                if (o != null && o.getBlock() instanceof IronBarsBlock) return;
+            }
+            if (y == 0) for (Direction d : WAYS) if (open(px + d.getStepX(), g, pz + d.getStepZ())) s = Blocks.STONE_BRICKS.defaultBlockState();
+            // on a kerb flowers stand in pots
+            if (y == 1 && s.getBlock() instanceof BushBlock && !get(px, g, pz).is(net.minecraft.tags.BlockTags.DIRT) && !get(px, g, pz).is(Blocks.WATER)) s = get(px, g, pz).is(Blocks.STONE_BRICKS) && hash(px, pz, 183) < 0.5 ? Blocks.POTTED_ALLIUM.defaultBlockState() : AIR;
+            set(px, g + y, pz, s);
+        }
+
+        void put(int a, int y, int b, Block s) { put(a, y, b, s.defaultBlockState()); }
+
+        void ground(int a0, int a1, int b0, int b1, java.util.function.Supplier<Block> of) { for (int a = a0; a <= a1; a++) for (int b = b0; b <= b1; b++) put(a, 0, b, of.get()); }
+
+        void post(int a, int b, int high) { for (int y = 1; y <= high; y++) put(a, y, b, Blocks.SPRUCE_FENCE); }
+
+        BlockState stair(Block s, Direction to) { return s.defaultBlockState().setValue(StairBlock.FACING, to); }
+
+        BlockState along(Block log) { return log.defaultBlockState().setValue(RotatedPillarBlock.AXIS, right.getAxis()); }
+    }
+
+    private static boolean whole(BlockState s) { return s != null && s.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO); }
+
+    /** The best place for something so wide, deep and high, or null; with {@code wall} only before one without windows, and else rather by a wall too. */
+    private Nook nook(List<int[]> cells, int wide, int deep, int high, boolean wall) {
+        Nook best = null;
+        double most = -1;
+        for (int[] c : cells) for (Direction d : WAYS) {
+            int g = free[at(c[0], c[1])] - 100;
+            if (g < 0) continue;
+            Nook q = new Nook(c[0], c[1], g, d);
+            double v = hash(c[0], c[1], 187 + d.ordinal());
             boolean ok = true;
-            for (int s = -1; s <= 1 && ok; s++) {
-                int x = c[0] + s * r.getStepX(), z = c[1] + s * r.getStepZ();
-                ok = level(x, z, g) && level(x - d.getStepX(), z - d.getStepZ(), g) && house(x + d.getStepX(), z + d.getStepZ());
-                for (int y = g + 1; y <= g + 3 && ok; y++) ok = open(x, y, z) && get(x + d.getStepX(), y, z + d.getStepZ()).isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO);
+            for (int a = 0; a < wide && ok; a++) {
+                for (int b = 0; b < deep && ok; b++) {
+                    int x = q.x(a, b), z = q.z(a, b);
+                    ok = free[at(x, z)] == g + 100;
+                    for (int y = 1; y <= high && ok; y++) ok = open(x, g + y, z);
+                }
+                boolean behind = true;
+                for (int y = 1; y <= 3; y++) behind &= whole(get(q.x(a, -1), g + y, q.z(a, -1)));
+                ok &= behind || !wall;
+                if (behind) v += 2;
             }
-            if (!ok) continue;
-            for (int s = -1; s <= 1; s++) {
-                int x = c[0] + s * r.getStepX(), z = c[1] + s * r.getStepZ();
-                set(x, g, z, Blocks.COARSE_DIRT);
-                for (int y = 1; y < 3; y++) set(x, g + y, z, Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, d.getAxis()));
-                set(x, g + 3, z, Blocks.DEEPSLATE_TILE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, d));
-            }
-            return true;
+            if (ok && v > most) { most = v; best = q; }
         }
-        return false;
+        if (best != null) for (int a = 0; a < wide; a++) for (int b = 0; b < deep; b++) free[at(best.x(a, b), best.z(a, b))] = 0;
+        return best;
     }
 
-    /** A tree with a bench before it, where there is grass all round. */
-    private boolean seat(List<int[]> beds) {
-        for (int[] c : beds) {
-            int g = top(c[0], c[1]);
-            boolean ok = true;
-            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) ok &= level(c[0] + dx, c[1] + dz, g) && open(c[0] + dx, g + 6, c[1] + dz);
-            for (Direction d : WAYS) if (ok && get(c[0] + d.getStepX(), g, c[1] + d.getStepZ()).is(Blocks.GRASS_BLOCK)) {
-                tree(c[0], g + 1, c[1]);
-                Direction r = d.getClockWise();
-                for (int s = 0; s < 2; s++) set(c[0] + d.getStepX() + s * r.getStepX(), g + 1, c[1] + d.getStepZ() + s * r.getStepZ(), Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, d.getOpposite()));
-                return true;
-            }
-        }
-        return false;
+    /** Puts up to {@code most} things into a garden, the ones that were not seen for the longest first. */
+    private void scenes(List<int[]> cells, int most) {
+        from(cells.get(0)[0], cells.get(0)[1], 198);
+        int n = 0;
+        for (int k = 0; k < SCENES && n < most; k++) if (scene((turn + k) % SCENES, cells)) { n++; if (k == 0) turn++; }
+        turn += 3;
     }
 
-    /** Else a bed of herbs. */
-    private void herbs(List<int[]> beds) {
-        for (int[] c : beds) if ((c[0] + c[1]) % 3 != 0) {
-            set(c[0], top(c[0], c[1]), c[1], Blocks.ROOTED_DIRT);
-            set(c[0], top(c[0], c[1]) + 1, c[1], flower(c[0], c[1]));
+    private static final int SCENES = 11;
+
+    private boolean scene(int kind, List<int[]> cells) {
+        return switch (kind) {
+            case 0 -> tea(cells);
+            case 1 -> washing(cells);
+            case 2 -> wood(cells);
+            case 3 -> arbour(cells);
+            case 4 -> pond(cells);
+            case 5 -> seat(cells);
+            case 6 -> hives(cells);
+            case 7 -> herbs(cells);
+            case 8 -> circle(cells);
+            case 9 -> kitchen(cells);
+            default -> swing(cells);
+        };
+    }
+
+    private Block flags() { return one(Blocks.STONE_BRICKS, Blocks.ANDESITE, Blocks.COBBLESTONE); }
+
+    /** A table laid under the open sky, a stool on either hand, and a lamp on a post. */
+    private boolean tea(List<int[]> cells) {
+        Nook q = nook(cells, 4, 3, 4, false);
+        if (q == null) return false;
+        q.ground(0, 3, 0, 2, this::flags);
+        BlockState table = com.fimkov.witchsatelier.registry.ModBlocks.HOUSE_TABLE.get().defaultBlockState();
+        for (int a = 1; a <= 2; a++) q.put(a, 1, 1, table.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(a == 1 ? q.right : q.right.getOpposite()), true));
+        q.put(1, 2, 1, KalhnRooms.candles(3));
+        q.put(2, 2, 1, chance(0.5) ? Blocks.CAKE : Blocks.POTTED_CORNFLOWER);
+        q.put(1, 1, 0, KalhnRooms.chair(q.back));
+        q.put(2, 1, 0, KalhnRooms.chair(q.back));
+        q.put(1, 1, 2, KalhnRooms.stool());
+        if (chance(0.6)) q.put(3, 1, 1, KalhnRooms.stool());
+        lamppost(q, 0, 0);
+        return true;
+    }
+
+    private void lamppost(Nook q, int a, int b) {
+        q.put(a, 0, b, Blocks.STONE_BRICKS);
+        q.put(a, 1, b, Blocks.STONE_BRICK_WALL);
+        q.put(a, 2, b, Blocks.SPRUCE_FENCE);
+        q.put(a, 3, b, Blocks.SPRUCE_FENCE);
+        q.put(a, 4, b, Blocks.LANTERN);
+    }
+
+    /** Linen on a line between two posts, and the tub it was washed in. */
+    private boolean washing(List<int[]> cells) {
+        Nook q = nook(cells, 5, 3, 4, false);
+        if (q == null && (q = nook(cells, 4, 3, 4, false)) == null) return false;
+        int end = free(q, 4) ? 4 : 3;
+        for (int a = 0; a <= end; a += end) { q.put(a, 0, 1, Blocks.STONE_BRICKS); q.post(a, 1, 3); }
+        Block[] cloth = {Blocks.WHITE_WALL_BANNER, Blocks.LIGHT_BLUE_WALL_BANNER, Blocks.LIGHT_GRAY_WALL_BANNER, Blocks.WHITE_WALL_BANNER, Blocks.BROWN_WALL_BANNER, Blocks.CYAN_WALL_BANNER};
+        int first = rnd.nextInt(cloth.length);
+        for (int a = 1; a < end; a++) {
+            q.put(a, 3, 1, Blocks.SPRUCE_FENCE);
+            q.put(a, 3, 2, cloth[(first + a) % cloth.length].defaultBlockState().setValue(WallBannerBlock.FACING, q.back.getOpposite()));
         }
+        q.put(1, 0, 0, Blocks.ANDESITE);
+        q.put(1, 1, 0, com.fimkov.witchsatelier.registry.ModBlocks.WASHING_BARREL.get());
+        q.put(2, 1, 0, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
+        return true;
+    }
+
+    /** Whether the place so far along is one of the nook's own. */
+    private boolean free(Nook q, int a) { return free[at(q.x(a, 1), q.z(a, 1))] == 0 && get(q.x(a, 1), q.g, q.z(a, 1)).is(Blocks.GRASS_BLOCK) && open(q.x(a, 1), q.g + 3, q.z(a, 1)); }
+
+    /** Wood stacked against a wall under a little roof on posts, and the block it is split on. */
+    private boolean wood(List<int[]> cells) {
+        Nook q = nook(cells, 4, 3, 4, true);
+        int wide = 4;
+        if (q == null) { q = nook(cells, 3, 2, 4, true); wide = 3; }
+        if (q == null) return false;
+        BlockState log = Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, q.back.getAxis());
+        for (int a = 0; a < wide; a++) {
+            q.put(a, 0, 0, Blocks.COARSE_DIRT);
+            q.put(a, 0, 1, Blocks.COARSE_DIRT);
+            for (int y = 1; y <= (a == wide - 1 ? 1 : a == 1 ? 3 : 2); y++) q.put(a, y, 0, y == 1 && a == wide - 1 ? KalhnRooms.barrel(q.back.getOpposite()) : log);
+            q.put(a, 4, 0, Blocks.SPRUCE_SLAB);
+            q.put(a, 3, 1, Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+        }
+        for (int a = 0; a < wide; a += wide - 1) q.post(a, 1, 2);
+        if (wide > 3) { q.put(1, 0, 2, Blocks.COARSE_DIRT); q.put(1, 1, 2, Blocks.STRIPPED_SPRUCE_LOG); q.put(2, 0, 2, Blocks.COARSE_DIRT); }
+        return true;
+    }
+
+    /** A bench under a roof of blossom on four posts. */
+    private boolean arbour(List<int[]> cells) {
+        Nook q = nook(cells, 4, 3, 5, false);
+        if (q == null) return false;
+        q.ground(0, 3, 0, 2, this::flags);
+        for (int a = 0; a < 4; a += 3) for (int b = 0; b < 3; b += 2) q.post(a, b, 3);
+        for (int a = 0; a < 4; a++) for (int b = 0; b < 3; b++) {
+            boolean edge = b != 1;
+            q.put(a, 4, b, edge ? q.along(Blocks.STRIPPED_SPRUCE_LOG) : leaves(a + b));
+            if (hash(q.x(a, b), q.z(a, b), 188) < 0.55) q.put(a, 5, b, leaves(a));
+        }
+        for (int a = 1; a <= 2; a++) q.put(a, 1, 0, KalhnRooms.chair(q.back));
+        if (whole(get(q.x(1, 2), q.g + 4, q.z(1, 2)))) q.put(1, 3, 2, KalhnRooms.lamp());
+        for (int a = 0; a < 4; a += 3) q.put(a, 1, 1, leaves(1));
+        return true;
+    }
+
+    private static BlockState leaves(int n) { return (n % 2 == 0 ? Blocks.OAK_LEAVES : Blocks.FLOWERING_AZALEA_LEAVES).defaultBlockState().setValue(LeavesBlock.PERSISTENT, true); }
+
+    /** Still water between stones, with lilies on it and a seat to look into it from. */
+    private boolean pond(List<int[]> cells) {
+        Nook q = nook(cells, 5, 4, 3, false);
+        int wide = 5;
+        if (q == null) { q = nook(cells, 4, 4, 3, false); wide = 4; }
+        if (q == null) return false;
+        for (int a = 0; a < wide; a++) for (int b = 0; b < 4; b++) {
+            boolean rim = a == 0 || a == wide - 1 || b == 0 || b == 3;
+            q.put(a, -1, b, Blocks.STONE_BRICKS);
+            q.put(a, 0, b, rim ? one(Blocks.MOSSY_COBBLESTONE, Blocks.COBBLESTONE, Blocks.MOSS_BLOCK, Blocks.ANDESITE) : Blocks.WATER);
+            if (!rim && (a + b) % 3 == 0) q.put(a, 1, b, Blocks.LILY_PAD);
+        }
+        q.put(0, 1, 0, Blocks.FLOWERING_AZALEA);
+        q.put(wide - 1, 1, 0, leaves(0));
+        q.put(wide - 2, 1, 0, Blocks.MOSS_CARPET);
+        q.put(1, 1, 3, Blocks.STONE_BRICK_SLAB);
+        q.put(2, 1, 3, Blocks.STONE_BRICK_SLAB);
+        q.put(0, 1, 3, Blocks.STONE_BRICK_WALL);
+        q.put(0, 2, 3, Blocks.LANTERN);
+        return true;
+    }
+
+    /** A tree with a bench round two sides of it. */
+    private boolean seat(List<int[]> cells) {
+        Nook q = nook(cells, 3, 3, 6, false);
+        if (q == null) return false;
+        q.put(1, 0, 1, Blocks.GRASS_BLOCK);
+        tree(q.x(1, 1), q.g + 1, q.z(1, 1));
+        for (int a = 0; a < 3; a++) q.put(a, 1, 2, q.stair(Blocks.SPRUCE_STAIRS, q.back));
+        q.put(0, 1, 1, Blocks.FLOWERING_AZALEA);
+        q.put(2, 1, 1, Blocks.FERN);
+        q.put(2, 0, 1, Blocks.GRASS_BLOCK);
+        q.put(0, 0, 1, Blocks.GRASS_BLOCK);
+        return true;
+    }
+
+    /** Beehives on a shelf by the wall, and what the bees want before them. */
+    private boolean hives(List<int[]> cells) {
+        Nook q = nook(cells, 4, 3, 3, false);
+        if (q == null) return false;
+        for (int a = 0; a < 4; a++) {
+            q.put(a, 1, 0, a % 3 == 0 ? Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState() : KalhnRooms.board());
+            if (a != 1) q.put(a, 2, 0, Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.FACING, q.back.getOpposite()));
+            for (int b = 1; b < 3; b++) { q.put(a, 0, b, Blocks.GRASS_BLOCK); q.put(a, 1, b, (a + b) % 2 == 0 ? Blocks.CORNFLOWER : b == 1 ? Blocks.OXEYE_DAISY : Blocks.ALLIUM); }
+        }
+        q.put(1, 2, 0, Blocks.POTTED_OXEYE_DAISY);
+        return true;
+    }
+
+    /** Beds of herbs with a path between them, and bundles of them drying under a beam. */
+    private boolean herbs(List<int[]> cells) {
+        Nook q = nook(cells, 5, 3, 3, false);
+        int end = 4;
+        if (q == null) { q = nook(cells, 4, 3, 3, false); end = 3; }
+        if (q == null) return false;
+        for (int a = 0; a <= end; a++) {
+            q.put(a, 0, 1, Blocks.DIRT_PATH);
+            q.put(a, 0, 2, Blocks.ROOTED_DIRT);
+            q.put(a, 1, 2, new Block[]{Blocks.FERN, Blocks.ALLIUM, Blocks.AZALEA, Blocks.LILY_OF_THE_VALLEY, Blocks.FERN}[a]);
+            q.put(a, 0, 0, Blocks.GRAVEL);
+            q.put(a, 3, 0, q.along(Blocks.STRIPPED_SPRUCE_LOG));
+            if (a == 0 || a == end) q.post(a, 0, 2);
+            else if (whole(get(q.x(a, 0), q.g + 3, q.z(a, 0)))) q.put(a, 2, 0, com.fimkov.witchsatelier.registry.ModBlocks.HERB_BUNDLE.get().defaultBlockState().setValue(com.fimkov.witchsatelier.block.HerbBundleBlock.KIND, (a + q.x) % 4));
+        }
+        q.put(1, 1, 0, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 5));
+        return true;
+    }
+
+    /** Where pupils practise: a ring of pale stone in the paving, candles round it, a slate on the wall if there is one to hang it on. */
+    private boolean circle(List<int[]> cells) {
+        Nook q = nook(cells, 5, 5, 3, false);
+        int n = 5;
+        if (q == null) { q = nook(cells, 4, 4, 3, false); n = 4; }
+        if (q == null) return false;
+        for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) {
+            boolean corner = (a == 0 || a == n - 1) && (b == 0 || b == n - 1), rim = a == 0 || b == 0 || a == n - 1 || b == n - 1;
+            q.put(a, 0, b, corner ? Blocks.STONE_BRICKS : rim ? Blocks.CALCITE : n == 5 && a == 2 && b == 2 ? Blocks.CHISELED_STONE_BRICKS : Blocks.POLISHED_TUFF);
+            if (corner) { q.put(a, 1, b, Blocks.STONE_BRICK_WALL); if (b == 0) q.put(a, 2, b, Blocks.LANTERN); else q.put(a, 2, b, KalhnRooms.candles(2)); }
+        }
+        boolean wall = true;
+        for (int a = 1; a <= 2; a++) wall &= whole(get(q.x(a, -1), q.g + 2, q.z(a, -1)));
+        // left and right as one looks at it
+        if (wall) for (int a = 1; a <= 2; a++) q.put(a, 2, 0, com.fimkov.witchsatelier.registry.ModBlocks.SLATE_BOARD.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, q.back.getOpposite())
+                .setValue(com.fimkov.witchsatelier.block.SlateBoardBlock.RIGHT, a == 1).setValue(com.fimkov.witchsatelier.block.SlateBoardBlock.LEFT, a == 2));
+        q.put(n - 2, 1, 0, KalhnRooms.stool());
+        return true;
+    }
+
+    /** Pumpkins and greens for the kitchen, with a heap for the peelings. */
+    private boolean kitchen(List<int[]> cells) {
+        Nook q = nook(cells, 4, 3, 3, false);
+        if (q == null) return false;
+        for (int a = 0; a < 4; a++) for (int b = 0; b < 3; b++) q.put(a, 0, b, b == 1 ? Blocks.DIRT_PATH : one(Blocks.COARSE_DIRT, Blocks.ROOTED_DIRT));
+        q.put(0, 1, 0, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 7));
+        q.put(1, 1, 0, Blocks.HAY_BLOCK);
+        q.put(2, 1, 0, Blocks.PUMPKIN);
+        q.put(3, 1, 0, KalhnRooms.water(3));
+        q.put(0, 1, 2, Blocks.PUMPKIN);
+        q.put(1, 1, 2, Blocks.AZALEA);
+        q.put(2, 1, 2, Blocks.AZALEA);
+        q.put(3, 1, 2, Blocks.MELON);
+        return true;
+    }
+
+    /** A swing under the bough of a tree. */
+    private boolean swing(List<int[]> cells) {
+        Nook q = nook(cells, 4, 2, 6, false);
+        if (q == null) return false;
+        q.put(0, 0, 1, Blocks.GRASS_BLOCK);
+        tree(q.x(0, 1), q.g + 1, q.z(0, 1));
+        for (int a = 1; a < 4; a++) q.put(a, 4, 1, a < 3 ? q.along(Blocks.OAK_LOG) : leaves(0));
+        // the bough goes on within the crown
+        for (int a = 1; a < 4; a++) { q.put(a, 5, 1, leaves(1 + a % 2)); if (a > 1) for (int b = 0; b < 3; b += 2) q.put(a, 4, b, leaves(0)); }
+        for (int y = 2; y < 4; y++) q.put(2, y, 1, Blocks.CHAIN);
+        q.put(2, 1, 1, KalhnRooms.board());
+        q.put(2, 0, 1, Blocks.COARSE_DIRT);
+        q.put(0, 1, 0, Blocks.FLOWERING_AZALEA);
+        q.put(3, 1, 0, com.fimkov.witchsatelier.registry.ModBlocks.TOY_BOX.get().defaultBlockState().setValue(com.fimkov.witchsatelier.block.ToyBoxBlock.FACING, q.back.getOpposite()));
+        return true;
+    }
+
+    // ------------------------------------------------------------------------------------------------ the streets
+
+    private static final Block[] SETTS = {Blocks.COBBLESTONE, Blocks.ANDESITE, Blocks.STONE_BRICKS};
+
+    /** Paving of a quiet kind: patches of one stone that run into the next. */
+    private static BlockState sett(int x, int z) {
+        double t = hash(x, z, 40);
+        if (noise(x / 5.0, z / 5.0, 41) > 0.82 && t < 0.4) return Blocks.MOSSY_COBBLESTONE.defaultBlockState();
+        return SETTS[(int) Math.min(2, 3 * Math.min(0.99, Math.max(0, noise(x / 3.5, z / 3.5, 46) * 1.3 - 0.15 + (t - 0.5) * 0.5)))].defaultBlockState();
+    }
+
+    /** The streets are paved to a plan: a gutter of dressed stone along the houses, setts between, a runner up the main street and a ring of signs round the tower. */
+    private void streets() {
+        for (int x = 1; x < N - 1; x++) for (int z = 1; z < N - 1; z++) if (paved(x, z)) {
+            int y = top(x, z);
+            boolean edge = false;
+            for (Direction d : WAYS) edge |= !paved(x + d.getStepX(), z + d.getStepZ());
+            double dx = x + 0.5 - C, dz = z + 0.5 - C, r = Math.hypot(dx, dz);
+            boolean run = dz > 14 && Math.abs(dx - KalhnTown.main(dz)) < 1.1;
+            BlockState s = get(x, y, z), over = get(x, y + 1, z);
+            if (s.getBlock() instanceof StairBlock) set(x, y, z, (run ? Blocks.POLISHED_ANDESITE_STAIRS : Blocks.STONE_BRICK_STAIRS).withPropertiesOf(s));
+            else if (whole(s)) set(x, y, z, edge ? Blocks.STONE_BRICKS.defaultBlockState() : run ? Blocks.POLISHED_ANDESITE.defaultBlockState() : y == 35 && r < 27 ? sign(x, z, dx, dz, r) : use[at(x, z)] == KalhnTown.MARKET ? bay(x, z) : sett(x, z));
+            if (over != null && over.getBlock() instanceof SlabBlock) set(x, y + 1, z, run ? Blocks.POLISHED_ANDESITE_SLAB : Blocks.STONE_BRICK_SLAB);
+        }
+    }
+
+    /** The market is laid out in square bays. */
+    private static BlockState bay(int x, int z) { return x % 6 == 0 || z % 6 == 0 ? Blocks.STONE_BRICKS.defaultBlockState() : x % 6 == 3 && z % 6 == 3 ? Blocks.POLISHED_ANDESITE.defaultBlockState() : sett(x, z); }
+
+    /** A great seal in the square, of pale stone: two rings round the tower and eight small ones between them. */
+    private static BlockState sign(int x, int z, double dx, double dz, double r) {
+        double a = Math.atan2(dz, dx) / (Math.PI / 4), k = (Math.round(a - 0.5) + 0.5) * Math.PI / 4;
+        double ring = Math.hypot(dx - 19.4 * Math.cos(k), dz - 19.4 * Math.sin(k)), ray = Math.abs(a - Math.round(a)) * Math.PI / 4 * r;
+        boolean line = Math.abs(r - 15.2) < 0.55 || Math.abs(r - 23.8) < 0.55 || Math.abs(ring - 3.3) < 0.5 || r > 15.2 && r < 23.8 && ray < 0.55;
+        return line ? Blocks.SMOOTH_STONE.defaultBlockState() : ring < 1 ? Blocks.CHISELED_STONE_BRICKS.defaultBlockState() : sett(x, z);
     }
 
     /** Here and there two houses are joined over the street by a little room on a stone floor, with a window each way and a lantern under it. */
@@ -290,6 +635,38 @@ final class KalhnCourts extends KalhnPart {
                 boolean far = true;
                 for (int[] o : done) far &= Math.hypot(o[0] - x, o[1] - z) > 24;
                 if (w < 3 || w > 5 || !far || !spans(x, z, dx, dz, w)) continue;
+                done.add(new int[]{x, z});
+                break;
+            }
+        }
+        arches(done);
+    }
+
+    /** Elsewhere the houses lean on each other over a narrow way: an arch of stone with a lamp under it. */
+    private void arches(List<int[]> done) {
+        int most = done.size() + 14;
+        for (int n = 0; n < N * N && done.size() < most; n++) {
+            int c = (int) (n * 6131L % (N * N)), x = c % N, z = c / N;
+            if (x < 8 || z < 8 || x > N - 9 || z > N - 9 || use[at(x, z)] != KalhnTown.STREET) continue;
+            for (Direction to : new Direction[]{Direction.EAST, Direction.SOUTH}) {
+                int dx = to.getStepX(), dz = to.getStepZ(), w = 1, f = top(x, z);
+                while (w < 6 && use[at(x + w * dx, z + w * dz)] == KalhnTown.STREET) f = Math.max(f, top(x + w * dx, z + w++ * dz));
+                f += 5;
+                boolean ok = w > 2 && w < 6;
+                for (int[] o : done) ok &= Math.hypot(o[0] - x, o[1] - z) > 13;
+                for (int b = -1; b <= 1 && ok; b++) for (int a = -1; a <= w && ok; a++) for (int y = f - 1; y <= f + 1 && ok; y++) {
+                    int cx = x + a * dx + b * dz, cz = z + a * dz + b * dx;
+                    ok = a >= 0 && a < w ? open(cx, y, cz) : b != 0 || house(cx, cz) && whole(get(cx, y, cz));
+                }
+                if (!ok) continue;
+                for (int a = 0; a < w; a++) {
+                    int cx = x + a * dx, cz = z + a * dz;
+                    boolean end = a == 0 || a == w - 1;
+                    set(cx, f, cz, masonry(cx, f, cz));
+                    set(cx, f + 1, cz, Blocks.STONE_BRICK_SLAB);
+                    if (end) set(cx, f - 1, cz, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, a == 0 ? to.getOpposite() : to).setValue(StairBlock.HALF, Half.TOP));
+                    else if (a == w / 2) set(cx, f - 1, cz, KalhnRooms.lamp());
+                }
                 done.add(new int[]{x, z});
                 break;
             }
@@ -315,10 +692,17 @@ final class KalhnCourts extends KalhnPart {
             if (b == 1) set(cx, f + 4, cz, Blocks.DEEPSLATE_TILE_SLAB);
             else set(cx, f + 3 - (b < 0 || b > 2 ? 1 : 0), cz, Blocks.DEEPSLATE_TILE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, b < 1 ? side : side.getOpposite()));
             if (b < 0 || b > 2) continue;
-            set(cx, f, cz, masonry(cx, f, cz));
-            if (b == 1) set(cx, f + 3, cz, Blocks.SPRUCE_PLANKS);
-            else for (int y = 1; y < 3; y++) set(cx, f + y, cz, a == w / 2 && y == 1 ? Blocks.GLASS_PANE.defaultBlockState() : a == 0 || a == w - 1 ? Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState() : Blocks.CALCITE.defaultBlockState());
-            if (a == 0 || a == w - 1) set(cx, f - 1, cz, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, a == 0 ? to.getOpposite() : to).setValue(StairBlock.HALF, Half.TOP));
+            boolean end = a == 0 || a == w - 1;
+            // on beams of timber, with a row of windows between the posts and a light behind them
+            set(cx, f, cz, b == 1 ? Blocks.SPRUCE_PLANKS.defaultBlockState() : Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, to.getAxis()));
+            if (b == 1) {
+                set(cx, f + 3, cz, Blocks.SPRUCE_PLANKS);
+                if (a == w / 2) set(cx, f + 2, cz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+            } else {
+                set(cx, f + 1, cz, end ? Blocks.STRIPPED_DARK_OAK_LOG : Blocks.SPRUCE_PLANKS);
+                set(cx, f + 2, cz, end ? Blocks.STRIPPED_DARK_OAK_LOG : Blocks.GLASS_PANE);
+            }
+            if (end) set(cx, f - 1, cz, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, a == 0 ? to.getOpposite() : to).setValue(StairBlock.HALF, Half.TOP));
             else if (b == 1 && a == w / 2) set(cx, f - 1, cz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
         }
         return true;
@@ -327,8 +711,9 @@ final class KalhnCourts extends KalhnPart {
     private void bush(int x, int y, int z) { set(x, y, z, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true)); }
 
     private static BlockState flower(int x, int z) {
-        Block[] of = {Blocks.SHORT_GRASS, Blocks.FERN, Blocks.OXEYE_DAISY, Blocks.AZURE_BLUET, Blocks.FLOWERING_AZALEA, Blocks.CORNFLOWER, Blocks.ALLIUM};
-        return of[(int) (of.length * hash(x, z, 102))].defaultBlockState();
+        Block[] of = {Blocks.OXEYE_DAISY, Blocks.CORNFLOWER, Blocks.ALLIUM, Blocks.AZURE_BLUET, Blocks.LILY_OF_THE_VALLEY, Blocks.WHITE_TULIP, Blocks.POPPY};
+        double t = hash(x, z, 102);
+        return (t < 0.2 ? Blocks.SHORT_GRASS : t < 0.35 ? Blocks.FERN : of[(int) Math.min(of.length - 1, of.length * noise(x / 3.0, z / 3.0, 104))]).defaultBlockState();
     }
 
     private void court(Court c) {
@@ -371,40 +756,25 @@ final class KalhnCourts extends KalhnPart {
         inside(c);
     }
 
-    /** What a court is for: a garden with a tree, beds of herbs, a wood store under a lean-to, or a well. */
+    /** What is in a court: a path in from the gate, two or three things people do there, and green on the rest. */
     private void inside(Court c) {
-        int g = c.g, cx = (c.x0 + c.x1) / 2, cz = (c.z0 + c.z1) / 2, wide = c.x1 - c.x0 - 1, deep = c.z1 - c.z0 - 1;
-        int kind = (int) (4 * hash(c.x0, c.z0, 180));
-        if (kind == 3 && Math.min(wide, deep) < 5) kind = 1;
-        boolean store = leanTo(c, kind == 2);
-        if (kind == 2 && !store) kind = 0;
-        for (int x = c.x0 + 1; x < c.x1; x++) for (int z = c.z0 + 1; z < c.z1; z++) {
-            if (!open(x, g + 1, z)) continue;
-            double t = hash(x, z, 181);
-            int far = Math.max(Math.abs(x - cx), Math.abs(z - cz));
-            boolean by = x == c.x0 + 1 || x == c.x1 - 1 || z == c.z0 + 1 || z == c.z1 - 1;
-            // straight in from the gate stays a path
-            boolean path = c.gx >= 0 && (c.gx == c.x0 || c.gx == c.x1 ? z == c.gz && Math.abs(x - c.gx) <= Math.abs(cx - c.gx) : x == c.gx && Math.abs(z - c.gz) <= Math.abs(cz - c.gz));
-            if (path || kind == 2 || kind == 3 && far > 1) { set(x, g, z, paving(x, z)); if (kind == 3 && by && !path && t < 0.35) set(x, g + 1, z, t < 0.2 ? Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true) : Blocks.BARREL.defaultBlockState()); continue; }
-            if (kind == 1) {
-                boolean bed = (wide > deep ? x - c.x0 : z - c.z0) % 2 == 1;
-                set(x, g, z, bed ? Blocks.ROOTED_DIRT : Blocks.DIRT_PATH);
-                if (bed && t < 0.85) set(x, g + 1, z, flower(x, z));
-                continue;
-            }
-            if (by && t < 0.75) { if (t < 0.25) bush(x, g + 1, z); else set(x, g + 1, z, flower(x, z)); }
-            else if (t < 0.2) set(x, g + 1, z, Blocks.SHORT_GRASS);
+        int g = c.g, cx = (c.x0 + c.x1) / 2, cz = (c.z0 + c.z1) / 2;
+        boolean onX = c.gx == c.x0 || c.gx == c.x1;
+        List<int[]> cells = new ArrayList<>();
+        if (Math.max(c.x1 - c.x0, c.z1 - c.z0) > 8) leanTo(c);
+        for (int x = c.x0; x <= c.x1; x++) for (int z = c.z0; z <= c.z1; z++) {
+            if (!open(x, g + 1, z) || x == c.gx && z == c.gz) continue;
+            boolean path = c.gx >= 0 && (onX ? z == c.gz && Math.abs(x - c.gx) <= Math.abs(cx - c.gx) : x == c.gx && Math.abs(z - c.gz) <= Math.abs(cz - c.gz));
+            if (path) { set(x, g, z, sett(x, z)); continue; }
+            cells.add(new int[]{x, z});
+            free[at(x, z)] = g + 100;
         }
-        if (kind == 3) well(cx, g, cz);
-        if (kind != 0 || Math.min(wide, deep) < 3) return;
-        int tx = cx == c.gx ? cx + 1 : cx, tz = cz == c.gz ? cz + 1 : cz;
-        set(tx, g, tz, Blocks.GRASS_BLOCK);
-        tree(tx, g + 1, tz);
-        for (Direction d : WAYS) if (open(tx + d.getStepX(), g + 1, tz + d.getStepZ()) || get(tx + d.getStepX(), g + 1, tz + d.getStepZ()).getBlock() instanceof BushBlock) { set(tx + d.getStepX(), g + 1, tz + d.getStepZ(), Blocks.SPRUCE_SLAB); break; }
+        scenes(cells, 1 + cells.size() / 13);
+        for (int[] q : cells) if (free[at(q[0], q[1])] > 0) green(q[0], g, q[1]);
     }
 
-    /** A roof on posts against the wall of a house, wood stacked under it; without {@code large} only over a corner of the court. */
-    private boolean leanTo(Court c, boolean large) {
+    /** A roof on posts over a corner of the court, against the wall of a house, wood stacked under it. */
+    private void leanTo(Court c) {
         int g = c.g;
         Direction best = null;
         int from = 0, long0 = 2;
@@ -420,8 +790,8 @@ final class KalhnCourts extends KalhnPart {
                 run = 0;
             }
         }
-        if (best == null) return false;
-        if (!large) long0 = Math.min(long0, 3);
+        if (best == null) return;
+        long0 = Math.min(long0, 3);
         boolean onX = best.getStepX() != 0;
         int fix = best.getStepX() > 0 ? c.x1 : best.getStepX() < 0 ? c.x0 : best.getStepZ() > 0 ? c.z1 : c.z0;
         for (int t = from; t < from + long0; t++) for (int b = 0; b < 3; b++) {
@@ -435,15 +805,24 @@ final class KalhnCourts extends KalhnPart {
             BlockState log = Blocks.SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, best.getAxis());
             for (int y = 0; y < (n % 3 == 1 ? 3 : 2); y++) set(x, g + 1 + y, z, n % 4 == 3 ? Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, best.getOpposite()) : log);
         }
-        return true;
     }
 
+    /** An oak with a full crown on a few boughs, some in blossom. */
     private void tree(int x, int y, int z) {
         from(x, z, 194);
-        int h = 4 + rnd.nextInt(3);
+        int h = 4 + rnd.nextInt(2);
+        boolean blossom = rnd.nextDouble() < 0.4;
         for (int k = 0; k < h; k++) set(x, y + k, z, Blocks.OAK_LOG);
-        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -1; dy <= 2; dy++)
-            if (dx * dx + dz * dz + dy * dy * 1.4 < 5.2 + rnd.nextDouble() && open(x + dx, y + h + dy, z + dz)) set(x + dx, y + h + dy, z + dz, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        Direction[] bough = {WAYS[rnd.nextInt(2)], WAYS[2 + rnd.nextInt(2)]};
+        double[][] balls = {{x, y + h + 0.6, z, 2.3}, {x + 1.2 * bough[0].getStepX(), y + h - 0.3, z + 1.2 * bough[0].getStepZ(), 1.9}, {x + 1.2 * bough[1].getStepX(), y + h + 0.2, z + 1.2 * bough[1].getStepZ(), 1.8}};
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) for (int dy = -2; dy <= 3; dy++) {
+            int a = x + dx, b = y + h + dy, c = z + dz;
+            boolean in = false;
+            for (double[] q : balls) in |= Math.hypot(Math.hypot(a - q[0], c - q[2]), (b - q[1]) * 1.25) < q[3] + 0.35 * hash(a + b * 31, c, 185);
+            // nobody shall lose a hat in it
+            if (!in || !open(a, b, c) || b < y + 3) continue;
+            set(a, b, c, (blossom && hash(a, c + b * 17, 186) < 0.3 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.OAK_LEAVES).defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        }
     }
 
     /** A round well under a little roof on four posts. */
@@ -490,21 +869,88 @@ final class KalhnCourts extends KalhnPart {
             double r = lamp ? 25 : 14.2;
             int x = (int) Math.floor(C + Math.cos(a) * r), z = (int) Math.floor(C + Math.sin(a) * r);
             if (use[at(x, z)] != KalhnTown.STREET || !open(x, g + 1, z) || Math.abs(ground[at(x, z)] - g) > 0.2 || z > C && Math.abs(x - C) < 4) continue;
-            if (lamp) { set(x, g + 1, z, Blocks.STONE_BRICKS); set(x, g + 2, z, Blocks.SPRUCE_FENCE); set(x, g + 3, z, Blocks.SPRUCE_FENCE); set(x, g + 4, z, Blocks.LANTERN); }
-            else if (k % 2 == 0) set(x, g + 1, z, Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+            if (lamp) post(x, g, z, Math.abs(Math.cos(a)) > 0.707 ? Direction.NORTH : Direction.EAST);
+            else if (k % 2 == 0) { set(x, g + 1, z, KalhnRooms.barrel(Direction.UP)); set(x, g + 2, z, leaves(k / 2)); }
         }
     }
 
+    /** A post with an arm to either side and a lamp on each. */
+    private void post(int x, int g, int z, Direction arm) {
+        set(x, g + 1, z, Blocks.CHISELED_STONE_BRICKS);
+        set(x, g + 2, z, Blocks.STONE_BRICK_WALL);
+        for (int y = 3; y < 6; y++) set(x, g + y, z, Blocks.SPRUCE_FENCE);
+        for (int s = -1; s < 2; s += 2) {
+            int px = x + s * arm.getStepX(), pz = z + s * arm.getStepZ();
+            if (!open(px, g + 5, pz) || !open(px, g + 4, pz)) continue;
+            set(px, g + 5, pz, Blocks.SPRUCE_FENCE);
+            set(px, g + 4, pz, KalhnRooms.lamp());
+        }
+    }
+
+    /** Lamps on brackets along the streets, none further than a few steps from the next, and what people keep beside their houses. */
     void lamps() {
-        for (int x = 2; x < N - 2; x++) for (int z = 2; z < N - 2; z++) if (use[at(x, z)] == KalhnTown.STREET && hash(x, z, 110) < 0.03) {
-            int g = (int) Math.floor(ground[at(x, z)] + 0.25);
-            for (Direction d : WAYS) {
+        List<int[]> lit = new ArrayList<>();
+        for (int n = 0; n < N * N; n++) {
+            int c = (int) (n * 7919L % (N * N)), x = c % N, z = c / N, g = top(x, z);
+            if (x < 2 || z < 2 || x > N - 3 || z > N - 3 || !paved(x, z) || !open(x, g + 5, z) || !open(x, g + 4, z) || !open(x, g + 3, z)) continue;
+            boolean far = true;
+            for (int[] o : lit) far &= Math.hypot(o[0] - x, o[1] - z) > 8.5 || Math.abs(o[2] - g) > 6;
+            if (far) for (Direction d : WAYS) {
                 int wx = x + d.getStepX(), wz = z + d.getStepZ();
-                if (use[at(wx, wz)] != KalhnTown.HOUSE || open(wx, g + 5, wz) || !open(x, g + 5, z) || !open(x, g + 4, z)) continue;
-                set(x, g + 5, z, Blocks.SPRUCE_FENCE);
-                set(x, g + 4, z, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+                if (use[at(wx, wz)] != KalhnTown.HOUSE && use[at(wx, wz)] != KalhnTown.WALL || !whole(get(wx, g + 5, wz)) || !whole(get(wx, g + 4, wz))) continue;
+                set(x, g + 5, z, Blocks.SPRUCE_FENCE.defaultBlockState().setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(d), true));
+                set(x, g + 4, z, KalhnRooms.lamp());
+                lit.add(new int[]{x, z, g});
                 break;
             }
+        }
+        beside();
+    }
+
+    /** Casks, wood, tubs of flowers and seats against the walls, where the street stays wide before them and no door is near. */
+    private void beside() {
+        List<int[]> done = new ArrayList<>();
+        for (int n = 0; n < N * N; n++) {
+            int c = (int) (n * 5003L % (N * N)), x = c % N, z = c / N;
+            if (x < 9 || z < 9 || x > N - 10 || z > N - 10 || !paved(x, z)) continue;
+            boolean far = true;
+            for (int[] o : done) far &= Math.hypot(o[0] - x, o[1] - z) > 8;
+            if (!far) continue;
+            for (Direction d : WAYS) {
+                Nook q = new Nook(x, z, top(x, z), d);
+                if (!stands(q)) continue;
+                from(x, z, 189);
+                store(q, done.size() % 6);
+                done.add(new int[]{x, z});
+                break;
+            }
+        }
+    }
+
+    private boolean stands(Nook q) {
+        for (int a = -3; a < 6; a++) for (int b = -1; b < 2; b++) for (int y = 0; y < 4; y++) { BlockState s = get(q.x(a, b), q.g + y, q.z(a, b)); if (s != null && s.getBlock() instanceof DoorBlock) return false; }
+        for (int a = 0; a < 3; a++) {
+            if (!whole(get(q.x(a, -1), q.g + 1, q.z(a, -1)))) return false;
+            for (int b = 0; b < 4; b++) {
+                int x = q.x(a, b), z = q.z(a, b);
+                if (!paved(x, z) || Math.abs(ground[at(x, z)] - q.g) > 0.2 || !whole(get(x, q.g, z))) return false;
+                for (int y = 1; y < 4; y++) if (!open(x, q.g + y, z)) return false;
+            }
+        }
+        return true;
+    }
+
+    private void store(Nook q, int kind) {
+        Direction to = q.back.getOpposite();
+        BlockState up = KalhnRooms.barrel(Direction.UP), log = KalhnRooms.lying(Blocks.SPRUCE_LOG, to);
+        switch (kind) {
+            case 0 -> { q.put(0, 1, 0, KalhnRooms.barrel(to)); q.put(1, 1, 0, up); q.put(0, 2, 0, up); q.put(1, 2, 0, ware()); }
+            case 1 -> { q.put(0, 1, 0, leaves(1)); q.put(1, 1, 0, KalhnRooms.chair(q.back)); q.put(2, 1, 0, leaves(1)); }
+            case 2 -> { for (int a = 0; a < 3; a++) q.put(a, 1, 0, log); q.put(0, 2, 0, log); q.put(1, 2, 0, log); q.put(2, 2, 0, Blocks.SPRUCE_SLAB); }
+            case 3 -> { q.put(0, 1, 0, KalhnRooms.water(3)); q.put(1, 1, 0, com.fimkov.witchsatelier.registry.ModBlocks.WASHING_BARREL.get()); q.put(2, 1, 0, leaves(0)); }
+            // pots on steps
+            case 4 -> { q.put(0, 1, 0, KalhnRooms.board()); q.put(1, 1, 0, up); q.put(2, 1, 0, KalhnRooms.board()); q.put(0, 2, 0, Blocks.POTTED_ALLIUM); q.put(1, 2, 0, Blocks.POTTED_FLOWERING_AZALEA); q.put(2, 2, 0, Blocks.POTTED_FERN); }
+            default -> { q.put(0, 1, 0, Blocks.HAY_BLOCK); q.put(1, 1, 0, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 6)); q.put(2, 1, 0, up); q.put(2, 2, 0, Blocks.POTTED_AZALEA); }
         }
     }
 }
