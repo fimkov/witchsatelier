@@ -6,7 +6,6 @@ import com.fimkov.witchsatelier.world.kalhn.KalhnRooms.Wall;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Half;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,11 +23,9 @@ import static com.fimkov.witchsatelier.world.kalhn.KalhnRooms.*;
  */
 final class KalhnScholar {
     private static final Direction UP = Direction.UP;
-    /** The stone of a hearth, the cloth of the hangings, and rugs with the wool that goes under what stands on them. */
+    /** The stone of a hearth and the cloth of the hangings. */
     private static final Block[] STONES = {Blocks.BRICKS, Blocks.STONE_BRICKS, Blocks.MUD_BRICKS, Blocks.POLISHED_ANDESITE};
     private static final Block[] CLOTHS = {Blocks.WHITE_WALL_BANNER, Blocks.LIGHT_GRAY_WALL_BANNER, Blocks.BROWN_WALL_BANNER, Blocks.GREEN_WALL_BANNER};
-    private static final Block[] RED = {Blocks.RED_CARPET, Blocks.RED_WOOL}, GREEN = {Blocks.GREEN_CARPET, Blocks.GREEN_WOOL}, BLUE = {Blocks.BLUE_CARPET, Blocks.BLUE_WOOL},
-            BROWN = {Blocks.BROWN_CARPET, Blocks.BROWN_WOOL}, GRAY = {Blocks.LIGHT_GRAY_CARPET, Blocks.LIGHT_GRAY_WOOL};
 
     final KalhnRooms r;
     private final Block stone;
@@ -103,7 +100,7 @@ final class KalhnScholar {
         desk(new String[]{"BhfB", "BssB", "iz B", "TTTb"}, new String[]{"hvc", "sss", "iz ", "TTT"}, new String[]{"  ", "  ", "iz", "TT"});
         books();
         divide();
-        island(2, 1, ModBlocks.HOUSE_TABLE.get(), n -> n == 0 ? candles(3) : Blocks.LARGE_AMETHYST_BUD.defaultBlockState(), GRAY);
+        island(2, 1, ModBlocks.HOUSE_TABLE.get(), n -> n == 0 ? candles(3) : Blocks.LARGE_AMETHYST_BUD.defaultBlockState(), PALE);
         nook();
         rest(3);
     }
@@ -122,8 +119,8 @@ final class KalhnScholar {
 
     /** One great table with sheets on it, chests for the plans, and what was drawn hung up to dry. */
     private void loft() {
-        if (!island(3, 2, ModBlocks.ATELIER_TABLE.get(), n -> n == 0 ? candles(4) : n == 1 || n == 3 ? sheet() : n == 2 ? inkwell() : n == 5 ? r.vial() : null, GRAY))
-            island(2, 2, ModBlocks.ATELIER_TABLE.get(), n -> n == 0 ? candles(4) : n == 1 ? inkwell() : n == 2 ? sheet() : null, GRAY);
+        if (!island(3, 2, ModBlocks.ATELIER_TABLE.get(), n -> n == 0 ? candles(4) : n == 1 || n == 3 ? sheet() : n == 2 ? inkwell() : n == 5 ? r.vial() : null, PALE))
+            island(2, 2, ModBlocks.ATELIER_TABLE.get(), n -> n == 0 ? candles(4) : n == 1 ? inkwell() : n == 2 ? sheet() : null, PALE);
         scene(1.5, away(), new String[]{"       ", "n n n n", " v c v ", "bbbbbbb"}, new String[]{"     ", "n n n", " v c ", "bbbbb"}, new String[]{"   ", "n n", " c ", "bbb"});
         scene(1.5, away(), new String[]{"vvfvv", "sssss", "vcivv", "bTGTb"}, new String[]{"vfv", "sss", "vci", "bGb"});
         books();
@@ -213,7 +210,7 @@ final class KalhnScholar {
         if (s == null || worse.applyAsDouble(s) > 900) return false;
         for (int b = 0; b < deep; b++) {
             boolean end = b == deep - 1;
-            for (int y = 0; y < 2; y++) s.put(0, y, b, r.chance(0.35) ? shelf(s.right(r.chance(0.5) ? 1 : -1), 0.75) : Blocks.BOOKSHELF.defaultBlockState());
+            for (int y = 0; y < 2; y++) s.put(0, y, b, r.chance(0.35) ? r.books(s.right(r.chance(0.5) ? 1 : -1), 0.75) : Blocks.BOOKSHELF.defaultBlockState());
             // a slender post carries the end of the beam
             s.put(0, 2, b, end ? Blocks.DARK_OAK_FENCE.defaultBlockState() : b == 0 ? Blocks.BOOKSHELF.defaultBlockState() : r.one(candles(3), r.plant(), r.vial()));
             s.put(0, 3, b, end ? Blocks.DARK_OAK_FENCE.defaultBlockState() : Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, s.into().getAxis()));
@@ -317,7 +314,7 @@ final class KalhnScholar {
             int[] o = r.wall(c[0], c[1]);
             if (o == null || flight(c[0], c[1]) || !r.free(c[0], 1, c[1]) || !corner(c) || !r.fits(c)) continue;
             int k = r.r.nextInt(3);
-            r.put(c[0], 0, c[1], k == 0 ? facing(Blocks.DECORATED_POT, r.way(o[0], o[1])) : barrel(UP));
+            r.put(c[0], 0, c[1], k == 0 ? jug(r.way(o[0], o[1])) : barrel(UP));
             if (k > 0) r.put(c[0], 1, c[1], k == 1 ? candles(3) : r.plant());
         }
     }
@@ -393,11 +390,11 @@ final class KalhnScholar {
 
     BlockState sign(char c, Direction to) {
         return switch (c) {
-            case 'B' -> r.chance(0.3) ? shelf(to, 0.8) : Blocks.BOOKSHELF.defaultBlockState();
-            case 'C' -> shelf(to, 0.65);
-            case 'o' -> shelf(to, 0.3);
+            case 'B' -> r.chance(0.3) ? r.books(to, 0.8) : Blocks.BOOKSHELF.defaultBlockState();
+            case 'C' -> r.books(to, 0.65);
+            case 'o' -> r.books(to, 0.3);
             // a low press: not all of them of the same make
-            case 'b' -> r.chance(0.5) ? shelf(to, 0.6) : barrel(to);
+            case 'b' -> r.chance(0.5) ? r.books(to, 0.6) : barrel(to);
             case 'u' -> barrel(UP);
             case 'x' -> facing(Blocks.CHEST, to);
             case 'c' -> candles(2 + r.r.nextInt(3));
@@ -411,10 +408,10 @@ final class KalhnScholar {
             case 'G' -> facing(ModBlocks.PEN_BENCH.get(), to);
             case 'm' -> Blocks.CARTOGRAPHY_TABLE.defaultBlockState();
             case 'W' -> chair(to.getOpposite());
-            case 's' -> Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, to);
-            case 'p' -> Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, to);
-            case 'n' -> cloth.defaultBlockState().setValue(WallBannerBlock.FACING, to);
-            case 'j' -> facing(Blocks.DECORATED_POT, to);
+            case 's' -> ledge(to);
+            case 'p' -> panel(Blocks.SPRUCE_TRAPDOOR, to);
+            case 'n' -> hanging(cloth, to);
+            case 'j' -> jug(to);
             case 'a' -> r.one(Blocks.AMETHYST_CLUSTER, Blocks.LARGE_AMETHYST_BUD, Blocks.MEDIUM_AMETHYST_BUD).defaultBlockState();
             case 't' -> r.one(Blocks.TURTLE_EGG, Blocks.HEAVY_CORE, Blocks.SNIFFER_EGG, Blocks.POTTED_WARPED_FUNGUS, Blocks.POTTED_DEAD_BUSH, Blocks.POTTED_CACTUS).defaultBlockState();
             case 'e' -> Blocks.BREWING_STAND.defaultBlockState().setValue(BrewingStandBlock.HAS_BOTTLE[r.r.nextInt(3)], true).setValue(BrewingStandBlock.HAS_BOTTLE[0], true);
@@ -432,13 +429,6 @@ final class KalhnScholar {
 
     BlockState sheet() { return facing(ModBlocks.DRAWING_SHEET.get(), r.one(WAYS)); }
 
-    /** A shelf in which so many of the six places are taken. */
-    BlockState shelf(Direction to, double full) {
-        BlockState s = facing(Blocks.CHISELED_BOOKSHELF, to);
-        for (var slot : ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES) s = s.setValue(slot, r.chance(full));
-        return s;
-    }
-
     // ------------------------------------------------------------------------------------------------ the end
 
     /** Boards of a darker wood along the walls round a floor of a lighter one, or the other way round. */
@@ -448,31 +438,9 @@ final class KalhnScholar {
         for (int[] c : r.cells()) if (r.wall(c[0], c[1]) != null && !r.get(c[0], -1, c[1]).is(Blocks.SPRUCE_STAIRS)) r.put(c[0], -1, c[1], light ? Blocks.DARK_OAK_PLANKS : Blocks.STRIPPED_SPRUCE_LOG);
     }
 
-    /** Lamps between the beams until there is none too far from one: who draws and reads all evening wants light in every corner. */
-    private void lamps() {
-        List<int[]> lit = new ArrayList<>();
-        for (int[] c : r.cells()) if (r.get(c[0], HEAD - 1, c[1]).is(Blocks.LANTERN) || r.get(c[0], 2, c[1]).is(Blocks.LANTERN) || r.get(c[0], 0, c[1]).is(Blocks.CAMPFIRE)) lit.add(c);
-        for (int n = 0; n < 5; n++) {
-            int[] best = null;
-            int most = 0;
-            for (int[] c : r.cells()) {
-                if (c[0] == r.stair || !r.free(c[0], HEAD - 1, c[1]) || !r.free(c[0], 2, c[1]) || !r.get(c[0], HEAD, c[1]).isSolid()) continue;
-                // how many dark places it would light
-                int v = 0;
-                for (int[] d : r.cells()) if (far(d, c) <= 3 && lit.stream().noneMatch(q -> far(d, q) <= 3)) v++;
-                if (v > most) { most = v; best = c; }
-            }
-            if (best == null || most < 5) return;
-            r.put(best[0], HEAD - 1, best[1], lamp());
-            lit.add(best);
-        }
-    }
-
-    private static int far(int[] a, int[] b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); }
-
-    /** Wainscot along what is still free of the walls of a large room, and the tables, which know their neighbours only now that all of them stand. */
+    /** Wainscot along what is still free of the walls of a large room. */
     void finish() {
-        lamps();
+        r.light(10);
         if (r.wide * r.deep >= 60) for (int[] o : STEPS) {
             Direction to = r.way(o[0], o[1]);
             List<int[]> run = new ArrayList<>();
@@ -483,12 +451,6 @@ final class KalhnScholar {
                 if (run.size() > 1 && r.fits(run.toArray(new int[0][]))) for (int[] q : run) r.put(q[0], 0, q[1], sign('p', to));
                 run.clear();
             }
-        }
-        for (int[] c : r.cells()) {
-            BlockState t = r.get(c[0], 0, c[1]);
-            if (!table(t)) continue;
-            for (int[] d : STEPS) t = t.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(r.way(d[0], d[1])), r.room(c[0] + d[0], c[1] + d[1]) && r.get(c[0] + d[0], 0, c[1] + d[1]).is(t.getBlock()));
-            r.put(c[0], 0, c[1], t);
         }
     }
 }

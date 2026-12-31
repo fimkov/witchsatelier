@@ -130,7 +130,7 @@ final class KalhnTower extends KalhnPart {
             set(x, y0 + 4, z, KalhnRooms.lamp());
             z = C + 8;
             while (!open(o, y0 + 5, z)) z++;
-            if (!open(o, y0 + 5, z - 1)) set(o, y0 + 5, z, Blocks.CYAN_WALL_BANNER.defaultBlockState().setValue(WallBannerBlock.FACING, Direction.SOUTH));
+            if (!open(o, y0 + 5, z - 1)) set(o, y0 + 5, z, KalhnRooms.hanging(Blocks.CYAN_WALL_BANNER, Direction.SOUTH));
         }
     }
 
@@ -209,15 +209,7 @@ final class KalhnTower extends KalhnPart {
         /** A board on the wall with things on it. */
         void shelf(int a, BlockState... of) { for (int n = 0; n < of.length; n++) if (put(a + n, 3, 0, KalhnRooms.board())) put(a + n, 4, 0, of[n]); }
 
-        /** A table so long, its parts joined. */
-        void table(int a, int b, int len) {
-            for (int n = 0; n < len; n++) {
-                BlockState t = ModBlocks.HOUSE_TABLE.get().defaultBlockState();
-                if (n > 0) t = t.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(right.getOpposite()), true);
-                if (n < len - 1) t = t.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(right), true);
-                put(a + n, 1, b, t);
-            }
-        }
+        void table(int a, int b, int len) { for (int n = 0; n < len; n++) put(a + n, 1, b, of(ModBlocks.HOUSE_TABLE.get())); }
 
         void bed(int a, Block of) {
             int[] h = cell(a, 0), t = cell(a, 1);
@@ -234,13 +226,9 @@ final class KalhnTower extends KalhnPart {
         BlockState seat() { return KalhnRooms.chair(to); }
 
         /** Cloth on the wall. */
-        BlockState hung(Block banner) { return banner.defaultBlockState().setValue(WallBannerBlock.FACING, to.getOpposite()); }
+        BlockState hung(Block banner) { return KalhnRooms.hanging(banner, to.getOpposite()); }
 
-        BlockState books() {
-            BlockState s = in(Blocks.CHISELED_BOOKSHELF);
-            for (BooleanProperty p : ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES) s = s.setValue(p, chance(0.8));
-            return s;
-        }
+        BlockState books() { return KalhnRooms.books(to.getOpposite(), () -> chance(0.8)); }
     }
 
     private static final BlockState UP = KalhnRooms.barrel(Direction.UP);
@@ -551,7 +539,7 @@ final class KalhnTower extends KalhnPart {
         }
         for (int s = -1; s <= 1; s += 2) for (int x = mid - 12; x <= mid + 12; x++) for (int z = z0 - 5; z <= z1 + 4; z++)
             cone(x, z, Math.max(Math.abs(x - mid - s * 7), Math.abs(z + 0.0 - (z0 + z1 - 1) / 2.0) * 0.8), 3.6, 20, 1.7);
-        for (int s = -1; s <= 1; s += 2) { set(mid + s * 4, 10, z1 + 2, Blocks.SPRUCE_FENCE); set(mid + s * 4, 9, z1 + 2, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true)); }
+        for (int s = -1; s <= 1; s += 2) { set(mid + s * 4, 10, z1 + 2, Blocks.SPRUCE_FENCE); set(mid + s * 4, 9, z1 + 2, KalhnRooms.lamp()); }
         // the quay: a broad stair down to the water, then a wooden landing
         for (int x = mid - 6; x <= mid + 6; x++) for (int z = z1; z < z1 + 12; z++) {
             double h = Math.max(2, 6 - Math.max(0, z - z1 - 2) * 0.5);
@@ -572,7 +560,7 @@ final class KalhnTower extends KalhnPart {
         for (int x = mid - 2; x <= mid + 2; x++) for (int y = 11; y < 13; y++) if (y == 11 || Math.abs(x - mid) < 2) set(x, y, z1 - 1, Blocks.IRON_BARS);
         for (int z = z0; z < z1 - 1; z += 3) set(mid, 12, z, KalhnRooms.lamp());
         for (int s = -1; s <= 1; s += 2) {
-            set(mid + s * 4, 11, z0 - 3, Blocks.CYAN_WALL_BANNER.defaultBlockState().setValue(WallBannerBlock.FACING, Direction.NORTH));
+            set(mid + s * 4, 11, z0 - 3, KalhnRooms.hanging(Blocks.CYAN_WALL_BANNER, Direction.NORTH));
             set(mid + s * 3, 10, z0 - 3, Blocks.SPRUCE_FENCE);
             set(mid + s * 3, 9, z0 - 3, KalhnRooms.lamp());
         }
@@ -663,13 +651,6 @@ final class KalhnTower extends KalhnPart {
                 set(x, f + 1, z, a < 0.75 ? ModBlocks.HOUSE_TABLE.get().defaultBlockState() : KalhnRooms.barrel(Direction.UP));
                 if (a < 0.75) set(x, f + 2, z, n < 2 ? KalhnRooms.candles(2) : n < 3 ? KalhnRooms.inkwell() : AIR);
             } else if (slit) set(x, f + 2, z, AIR);
-        }
-        // the parts of the table joined
-        Block table = ModBlocks.HOUSE_TABLE.get();
-        for (int x = (int) (cx - rad); x <= cx + rad; x++) for (int z = (int) (cz - rad); z <= cz + rad; z++) if (is(x, f + 1, z, table)) {
-            BlockState t = get(x, f + 1, z);
-            for (Direction d : WAYS) t = t.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(d), is(x + d.getStepX(), f + 1, z + d.getStepZ(), table));
-            set(x, f + 1, z, t);
         }
         int x = (int) Math.floor(cx), z = (int) Math.floor(cz);
         if (!gated(x, z)) set(x, f + 3, z, KalhnRooms.lamp());

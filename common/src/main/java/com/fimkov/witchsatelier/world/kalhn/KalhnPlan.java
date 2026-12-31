@@ -40,6 +40,9 @@ public final class KalhnPlan implements BlockGetter {
         long t = System.nanoTime();
         town = new KalhnTown(7);
         folk = new KalhnFolk(this);
+        // what hangs on who lives where
+        KalhnFront.signs(town);
+        town.tables();
         WitchsAtelier.LOGGER.info("Kalhn: planned in {} ms, {}", (System.nanoTime() - t) / 1_000_000, town.count());
     }
 

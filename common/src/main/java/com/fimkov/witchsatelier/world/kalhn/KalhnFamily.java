@@ -3,7 +3,6 @@ package com.fimkov.witchsatelier.world.kalhn;
 import com.fimkov.witchsatelier.world.kalhn.KalhnHome.Seats;
 import com.fimkov.witchsatelier.world.kalhn.KalhnRooms.Kind;
 import com.fimkov.witchsatelier.world.kalhn.KalhnRooms.Spot;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -46,7 +45,7 @@ final class KalhnFamily {
         h.curtains();
         h.panels(Blocks.SPRUCE_TRAPDOOR, old && n % 2 == 0 ? 2 : 1);
         h.hang();
-        h.light();
+        r.light(10);
     }
 
     /** What else there is in a house with much room, till the floor is no longer bare. */

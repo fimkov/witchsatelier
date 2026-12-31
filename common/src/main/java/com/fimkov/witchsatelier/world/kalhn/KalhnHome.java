@@ -6,9 +6,6 @@ import com.fimkov.witchsatelier.world.kalhn.KalhnRooms.Wall;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.block.state.properties.Half;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,11 +22,6 @@ final class KalhnHome {
     /** The colours of a house: the rug, its border, the cloth beside the windows. */
     record Cloth(Block[] rug, Block[] edge, Block curtain) {}
 
-    /** What a fireplace is built of. */
-    record Stone(Block whole, Block stairs, Block wall) {}
-
-    static final Block[] BROWN = {Blocks.BROWN_CARPET, Blocks.BROWN_WOOL}, GREEN = {Blocks.GREEN_CARPET, Blocks.GREEN_WOOL}, PALE = {Blocks.LIGHT_GRAY_CARPET, Blocks.LIGHT_GRAY_WOOL},
-            RED = {Blocks.RED_CARPET, Blocks.RED_WOOL}, GRAY = {Blocks.GRAY_CARPET, Blocks.GRAY_WOOL}, CYAN = {Blocks.CYAN_CARPET, Blocks.CYAN_WOOL}, BLUE = {Blocks.BLUE_CARPET, Blocks.BLUE_WOOL}, WHITE = {Blocks.WHITE_CARPET, Blocks.WHITE_WOOL};
     private static final Cloth[] CLOTHS = {new Cloth(GREEN, BROWN, Blocks.GREEN_WALL_BANNER), new Cloth(RED, BROWN, Blocks.RED_WALL_BANNER), new Cloth(CYAN, GRAY, Blocks.CYAN_WALL_BANNER),
             new Cloth(PALE, BLUE, Blocks.BLUE_WALL_BANNER), new Cloth(BROWN, PALE, Blocks.BROWN_WALL_BANNER), new Cloth(WHITE, RED, Blocks.RED_WALL_BANNER), new Cloth(PALE, GREEN, Blocks.GREEN_WALL_BANNER)};
     private static final Stone[] STONES = {new Stone(Blocks.BRICKS, Blocks.BRICK_STAIRS, Blocks.BRICK_WALL), new Stone(Blocks.STONE_BRICKS, Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICK_WALL),
@@ -45,8 +37,6 @@ final class KalhnHome {
     /** The middle of the room without the stair, and where the fire and the table have their places: in a large room each at an end of its own. */
     final double mi, mj, fi, fj, ti, tj;
     private Spot hearth;
-    private final BooleanProperty[] slots = {BlockStateProperties.CHISELED_BOOKSHELF_SLOT_0_OCCUPIED, BlockStateProperties.CHISELED_BOOKSHELF_SLOT_1_OCCUPIED, BlockStateProperties.CHISELED_BOOKSHELF_SLOT_2_OCCUPIED,
-            BlockStateProperties.CHISELED_BOOKSHELF_SLOT_3_OCCUPIED, BlockStateProperties.CHISELED_BOOKSHELF_SLOT_4_OCCUPIED, BlockStateProperties.CHISELED_BOOKSHELF_SLOT_5_OCCUPIED};
 
     KalhnHome(KalhnRooms r) {
         this.r = r;
@@ -62,8 +52,6 @@ final class KalhnHome {
         fj = end ? r.deep - 1 : mj;
         ti = large() && !end ? mi + (r.stair - mi) * 0.35 : mi;
         tj = large() && end ? mj - r.deep * 0.17 : mj;
-        // the lamp goes where the people sit, not where the middle of the house is
-        for (int[] c : r.cells()) if (r.get(c[0], HEAD - 1, c[1]).getBlock() instanceof LanternBlock) r.put(c[0], HEAD - 1, c[1], AIR);
     }
 
     /** Whether there is much room, so that it takes two things to look at. */
@@ -86,21 +74,6 @@ final class KalhnHome {
 
     // ------------------------------------------------------------------------------------------------ small things
 
-    /** A board as thin as a shelf is, in the upper half of its place. */
-    static BlockState shelf(Direction into) { return Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, into); }
-
-    static BlockState panel(Block of, Direction into) { return of.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, into); }
-
-    static BlockState corbel(Block stairs, Direction full) { return stairs.defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, full); }
-
-    static BlockState jug(Direction to) { return Blocks.DECORATED_POT.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, to); }
-
-    BlockState books(Direction to) {
-        BlockState s = Blocks.CHISELED_BOOKSHELF.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, to);
-        for (BooleanProperty p : slots) s = s.setValue(p, r.chance(0.7));
-        return s;
-    }
-
     /** A chair or a piece of a settle whose back is toward {@code back}. */
     private BlockState seat(Direction back) { return seat.defaultBlockState().setValue(StairBlock.FACING, back); }
 
@@ -113,29 +86,16 @@ final class KalhnHome {
     /** A shelf over a group with things on it, not across a window. */
     void shelf(Spot s, int from, int to) {
         for (int a = from; a <= to; a++) if (!s.glass(a) && s.free(a, 2, 0)) {
-            s.put(a, 2, 0, shelf(s.into()));
+            s.put(a, 2, 0, ledge(s.into()));
             if (s.free(a, 3, 0) && r.chance(0.75)) s.put(a, 3, 0, trinket());
         }
     }
 
     /** A lantern on a chain over this place. */
     void lamp(int i, int j) {
-        if (!r.free(i, 2, j) || foot(i, j)) return;
+        if (!r.free(i, 2, j) || r.steps(i, j)) return;
         r.put(i, 3, j, Blocks.CHAIN);
         r.put(i, 2, j, KalhnRooms.lamp());
-    }
-
-    /** The foot of the stair and what is over its steps, where there has to be room for a hat. */
-    private boolean foot(int i, int j) { return i == r.side() && j == r.first || i == r.stair && j <= r.first + HEAD; }
-
-    /** Tables that touch become one. */
-    void join() {
-        for (Block b : new Block[]{ModBlocks.HOUSE_TABLE.get(), ModBlocks.ATELIER_TABLE.get()}) for (int[] c : r.cells()) {
-            if (!r.get(c[0], 0, c[1]).is(b)) continue;
-            BlockState t = b.defaultBlockState();
-            for (int[] s : STEPS) t = t.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(r.way(s[0], s[1])), r.room(c[0] + s[0], c[1] + s[1]) && r.get(c[0] + s[0], 0, c[1] + s[1]).is(b));
-            r.put(c[0], 0, c[1], t);
-        }
     }
 
     // ------------------------------------------------------------------------------------------------ fires
@@ -153,16 +113,16 @@ final class KalhnHome {
 
     private void fire(Spot s, int a0, boolean pot) {
         for (int a = 0; a < 3; a += 2) {
-            for (int y = 0; y < 2; y++) s.put(a0 + a, y, 0, stone.whole);
-            s.put(a0 + a, 2, 0, pot ? corbel(stone.stairs, s.right(a - 1)) : stone.whole.defaultBlockState());
+            for (int y = 0; y < 2; y++) s.put(a0 + a, y, 0, stone.whole());
+            s.put(a0 + a, 2, 0, pot ? under(stone.stairs(), s.right(a - 1)) : stone.whole().defaultBlockState());
             // a hood that narrows towards the ceiling, or a breast as wide as the fire
-            s.put(a0 + a, 3, 0, pot ? stone.whole.defaultBlockState() : stone.stairs.defaultBlockState().setValue(StairBlock.FACING, s.right(1 - a)));
+            s.put(a0 + a, 3, 0, pot ? stone.whole().defaultBlockState() : stone.stairs().defaultBlockState().setValue(StairBlock.FACING, s.right(1 - a)));
         }
         s.put(a0 + 1, 0, 0, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, s.into()));
         if (pot) s.put(a0 + 1, 1, 0, water(3));
-        s.put(a0 + 1, 2, 0, pot ? Blocks.CHAIN.defaultBlockState() : corbel(stone.stairs, s.into().getOpposite()));
-        s.put(a0 + 1, 3, 0, stone.whole);
-        for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) s.put(a0 + a, -1, b, stone.whole);
+        s.put(a0 + 1, 2, 0, pot ? Blocks.CHAIN.defaultBlockState() : under(stone.stairs(), s.into().getOpposite()));
+        s.put(a0 + 1, 3, 0, stone.whole());
+        for (int a = 0; a < 3; a++) for (int b = 0; b < 2; b++) s.put(a0 + a, -1, b, stone.whole());
     }
 
     /** A fire with a settle on either hand, where one sits right by it, and a lamp of candles on the backs. */
@@ -171,7 +131,7 @@ final class KalhnHome {
         if (s == null) return null;
         fire(s, 1, false);
         for (int a = 0; a < 5; a += 4) for (int b = 0; b < 2; b++) s.put(a, 0, b, seat(s.right(a - 2)));
-        for (int a = 0; a < 5; a += 4) { s.put(a, 1, 0, panel(Blocks.SPRUCE_TRAPDOOR, s.into())); s.put(a, 2, 0, shelf(s.into())); if (s.free(a, 3, 0)) s.put(a, 3, 0, a == 0 ? candles(3) : r.plant()); }
+        for (int a = 0; a < 5; a += 4) { s.put(a, 1, 0, panel(Blocks.SPRUCE_TRAPDOOR, s.into())); s.put(a, 2, 0, ledge(s.into())); if (s.free(a, 3, 0)) s.put(a, 3, 0, a == 0 ? candles(3) : r.plant()); }
         for (int a = 1; a < 4; a++) r.keep(s.i(a, 1), s.j(a, 1));
         rug(cloth.edge, Math.min(s.i(1, 2), s.i(3, 3)), Math.min(s.j(1, 2), s.j(3, 3)), Math.max(s.i(1, 2), s.i(3, 3)), Math.max(s.j(1, 2), s.j(3, 3)));
         s.ahead(1);
@@ -183,16 +143,16 @@ final class KalhnHome {
         Spot s = r.spot(3, 2, 1, Wall.BLANK, worse);
         if (s == null) return null;
         for (int a = 0; a < 3; a++) {
-            for (int b = 0; b < 2; b++) { s.put(a, 0, b, stone.whole); s.put(a, -1, b, stone.whole); }
-            s.put(a, 1, 0, stone.whole);
-            s.put(a, 1, 1, stone.stairs.defaultBlockState().setValue(StairBlock.FACING, a == 0 ? s.right(1) : a == 2 ? s.right(-1) : s.into().getOpposite()));
-            s.put(a, -1, 2, stone.whole);
+            for (int b = 0; b < 2; b++) { s.put(a, 0, b, stone.whole()); s.put(a, -1, b, stone.whole()); }
+            s.put(a, 1, 0, stone.whole());
+            s.put(a, 1, 1, stone.stairs().defaultBlockState().setValue(StairBlock.FACING, a == 0 ? s.right(1) : a == 2 ? s.right(-1) : s.into().getOpposite()));
+            s.put(a, -1, 2, stone.whole());
         }
         s.put(1, 0, 1, lit(Blocks.FURNACE, s.into()));
-        s.put(1, 1, 1, stone.whole);
-        s.put(1, 2, 0, stone.whole);
-        s.put(1, 3, 0, stone.whole);
-        s.put(1, 2, 1, stone.stairs.defaultBlockState().setValue(StairBlock.FACING, s.into().getOpposite()));
+        s.put(1, 1, 1, stone.whole());
+        s.put(1, 2, 0, stone.whole());
+        s.put(1, 3, 0, stone.whole());
+        s.put(1, 2, 1, stone.stairs().defaultBlockState().setValue(StairBlock.FACING, s.into().getOpposite()));
         s.put(0, 2, 0, jug(s.into()));
         s.put(2, 2, 0, candles(3));
         s.ahead(1);
@@ -206,9 +166,9 @@ final class KalhnHome {
         if (s == null) return null;
         int a = r.r.nextInt(2);
         s.put(a, 0, 0, lit(Blocks.BLAST_FURNACE, s.into()));
-        for (int y = 1; y < HEAD; y++) s.put(a, y, 0, stone.wall);
-        s.put(a, -1, 0, stone.whole);
-        s.put(a, -1, 1, stone.whole);
+        for (int y = 1; y < HEAD; y++) s.put(a, y, 0, stone.wall());
+        s.put(a, -1, 0, stone.whole());
+        s.put(a, -1, 1, stone.whole());
         s.put(1 - a, 0, 0, lying(Blocks.SPRUCE_LOG, s.into()));
         s.put(1 - a, 1, 0, lying(Blocks.STRIPPED_SPRUCE_LOG, s.into()));
         s.ahead(1);
@@ -225,7 +185,7 @@ final class KalhnHome {
         for (int[] c : r.cells()) for (int w = 2; w < 5; w++) for (int d = 2; d < 5; d++) {
             if (w * d < 6 || w * d > 12) continue;
             boolean ok = true;
-            for (int i = c[0]; i < c[0] + w && ok; i++) for (int j = c[1]; j < c[1] + d && ok; j++) ok = i > 0 && i < r.wide - 1 && j > 0 && j < r.deep && r.free(i, 0, j) && !r.get(i, -1, j).is(stone.whole);
+            for (int i = c[0]; i < c[0] + w && ok; i++) for (int j = c[1]; j < c[1] + d && ok; j++) ok = i > 0 && i < r.wide - 1 && j > 0 && j < r.deep && r.free(i, 0, j) && !r.get(i, -1, j).is(stone.whole());
             // clear of the other rugs, or the two run into one
             for (int i = c[0] - 1; i <= c[0] + w && ok; i++) for (int j = c[1] - 1; j <= c[1] + d && ok; j++) ok = !(r.get(i, 0, j).getBlock() instanceof CarpetBlock);
             double v = w * d - (hearth == null ? 0 : 0.7 * Math.hypot(c[0] + (w - 1) / 2.0 - middle(hearth, true), c[1] + (d - 1) / 2.0 - middle(hearth, false)));
@@ -295,7 +255,6 @@ final class KalhnHome {
                 Direction back = best[4] == 0 ? r.way(0, s == 0 ? -1 : 1) : r.way(s == 0 ? -1 : 1, 0);
                 r.put(i, 0, j, seats == Seats.BENCHES ? Blocks.SPRUCE_SLAB.defaultBlockState() : seats == Seats.STOOLS || (k + s) % 3 == 2 ? stool() : seat(back));
             }
-            join();
             lamp((best[0] + best[2]) / 2, (best[1] + best[3]) / 2);
             if (rug) rug(best[0] - 1, best[1] - 1, best[2] + 1, best[3] + 1);
             return best;
@@ -323,7 +282,6 @@ final class KalhnHome {
             if (a > 0) r.put(i, 0, j + a * dj, seat(r.way(-di, 0)));
         }
         for (int a = 1; a < 3; a++) for (int b = 1; b < 3; b++) r.put(i + a * di, 0, j + b * dj, ModBlocks.HOUSE_TABLE.get());
-        join();
         r.put(i + di, 1, j + dj, candles(3));
         r.put(i + 2 * di, 1, j + dj, Blocks.FLOWER_POT);
         r.put(i + di, 1, j + 2 * dj, r.plant());
@@ -346,7 +304,7 @@ final class KalhnHome {
         int a0 = Math.max(i0, r.stair == 0 ? 1 : 0), a1 = Math.min(i1, r.wide - (r.stair == 0 ? 1 : 2)), b0 = Math.max(j0, 1), b1 = Math.min(j1, r.deep - 1);
         for (int i = a0; i <= a1; i++) for (int j = b0; j <= b1; j++) {
             BlockState under = r.get(i, -1, j);
-            if (under.is(stone.whole) || under.is(Blocks.STONE_BRICKS)) continue;
+            if (under.is(stone.whole()) || under.is(Blocks.STONE_BRICKS)) continue;
             boolean edge = Math.min(a1 - a0, b1 - b0) >= 4 && (i == a0 || i == a1 || j == b0 || j == b1);
             if (r.get(i, 0, j).getBlock() instanceof CarpetBlock) continue;
             r.rug(edge ? cloth.edge : of, i, j, i, j);
@@ -397,7 +355,7 @@ final class KalhnHome {
         int low = cornered(s, 0) ? s.wide - 1 : 0;
         for (int a = 0; a < s.wide; a++) {
             int h = a == low ? Math.min(high, 1 + r.r.nextInt(2)) : high;
-            for (int y = 0; y < h; y++) s.put(a, y, 0, (a + y) % 3 == 0 ? books(s.into()) : Blocks.BOOKSHELF.defaultBlockState());
+            for (int y = 0; y < h; y++) s.put(a, y, 0, (a + y) % 3 == 0 ? r.books(s.into(), 0.7) : Blocks.BOOKSHELF.defaultBlockState());
             if (s.free(a, h, 0) && (a == low || r.chance(0.5))) s.put(a, h, 0, a == low ? candles(3) : trinket());
         }
         return s;
@@ -434,7 +392,7 @@ final class KalhnHome {
         Spot s = r.spot(3, 2, 0, Wall.ANY, q -> (q.glass(1) ? 0 : 6) + worse.applyAsDouble(q));
         if (s == null) return false;
         s.put(0, 0, 0, barrel(s.into()));
-        s.put(1, 0, 0, shelf(s.into()));
+        s.put(1, 0, 0, ledge(s.into()));
         s.put(2, 0, 0, barrel(s.into()));
         s.put(1, 0, 1, stool());
         s.put(0, 1, 0, candles(2));
@@ -525,7 +483,7 @@ final class KalhnHome {
         if (s == null) return false;
         for (int a = 0; a < s.wide; a++) {
             boolean tub = a % 2 == 1;
-            s.put(a, 0, 0, tub ? Blocks.MOSS_BLOCK.defaultBlockState() : shelf(s.into()));
+            s.put(a, 0, 0, tub ? Blocks.MOSS_BLOCK.defaultBlockState() : ledge(s.into()));
             s.put(a, 1, 0, tub ? r.one(Blocks.AZALEA, Blocks.FLOWERING_AZALEA, Blocks.FERN).defaultBlockState() : r.plant());
         }
         return true;
@@ -536,7 +494,7 @@ final class KalhnHome {
         Spot s = r.spot(1, 3, 0, Wall.BLANK, q -> (corner(q) == 0 || r.glass(q.i(0, 1), q.j(0, 1)) || r.glass(q.i(0, 2), q.j(0, 2)) ? 50 : 0) + from(q, (fi + ti) / 2, (fj + tj) / 2));
         if (s == null || corner(s) == 0 || r.glass(s.i(0, 1), s.j(0, 1)) || r.glass(s.i(0, 2), s.j(0, 2)) || from(s, (fi + ti) / 2, (fj + tj) / 2) > 4) return;
         for (int b = 0; b < 2; b++) {
-            s.put(0, 0, b, books(s.right(1)));
+            s.put(0, 0, b, r.books(s.right(1), 0.7));
             s.put(0, 1, b, b == 0 ? jug(s.right(1)) : r.plant());
         }
         for (int y = 0; y < HEAD; y++) s.put(0, y, 2, Blocks.STRIPPED_SPRUCE_LOG);
@@ -547,15 +505,13 @@ final class KalhnHome {
     /** Cloth beside the windows, where nothing stands before the wall. */
     void curtains() {
         for (int[] c : r.cells()) for (int[] o : STEPS) {
-            if (r.room(c[0] - o[0], c[1] - o[1]) || pane(c[0] - o[0], c[1] - o[1])) continue;
+            if (r.room(c[0] - o[0], c[1] - o[1]) || r.pane(c[0] - o[0], 1, c[1] - o[1])) continue;
             boolean by = false;
-            for (int s = -1; s <= 1; s += 2) by |= pane(c[0] - o[0] + s * o[1], c[1] - o[1] + s * o[0]);
-            if (!by || foot(c[0], c[1]) || !r.free(c[0], 1, c[1]) || !r.free(c[0], 2, c[1]) || r.storey() == 0 && c[1] == 0 && Math.abs(c[0] - r.door) < 2) continue;
-            r.put(c[0], 2, c[1], cloth.curtain.defaultBlockState().setValue(WallBannerBlock.FACING, r.way(o[0], o[1])));
+            for (int s = -1; s <= 1; s += 2) by |= r.pane(c[0] - o[0] + s * o[1], 1, c[1] - o[1] + s * o[0]);
+            if (!by || r.steps(c[0], c[1]) || !r.free(c[0], 1, c[1]) || !r.free(c[0], 2, c[1]) || r.storey() == 0 && c[1] == 0 && Math.abs(c[0] - r.door) < 2) continue;
+            r.put(c[0], 2, c[1], hanging(cloth.curtain, r.way(o[0], o[1])));
         }
     }
-
-    private boolean pane(int i, int j) { return r.get(i, 1, j).getBlock() instanceof IronBarsBlock; }
 
     /** Boards along the foot of the walls wherever nothing else stands, {@code high} of them one over the other, and something in the corners. */
     void panels(Block of, int high) {
@@ -578,7 +534,7 @@ final class KalhnHome {
             int len = side < 2 ? r.deep : r.wide, from = 0;
             for (int t = 0; t <= len; t++) {
                 int i = side == 0 ? 0 : side == 1 ? r.wide - 1 : t, j = side == 2 ? 0 : side == 3 ? r.deep - 1 : t;
-                if (t < len && r.free(i, 1, j) && r.free(i, 2, j) && !r.glass(i, j) && !foot(i, j) && !(j == 0 && Math.abs(i - r.door) < 2) && !(r.get(i, 0, j).getBlock() instanceof StairBlock)) continue;
+                if (t < len && r.free(i, 1, j) && r.free(i, 2, j) && !r.glass(i, j) && !r.steps(i, j) && !(j == 0 && Math.abs(i - r.door) < 2) && !(r.get(i, 0, j).getBlock() instanceof StairBlock)) continue;
                 int w = t - from, parts = w > 6 ? 2 : w > 1 ? 1 : 0;
                 for (int k = 0; k < parts; k++) hang(side, from + k * w / parts, w / parts, n++ % 2 == 0);
                 from = t + 1;
@@ -594,34 +550,10 @@ final class KalhnHome {
         int many = w > 3 && !cloths ? 3 : 2;
         for (int k = 0; k < many; k++) {
             int t = from + (w - many) / 2 + k, i = side == 0 ? 0 : side == 1 ? r.wide - 1 : t, j = side == 2 ? 0 : side == 3 ? r.deep - 1 : t;
-            r.put(i, 2, j, cloths ? cloth.curtain.defaultBlockState().setValue(WallBannerBlock.FACING, into) : shelf(into));
+            r.put(i, 2, j, cloths ? hanging(cloth.curtain, into) : ledge(into));
             if (!cloths && r.free(i, 3, j)) r.put(i, 3, j, k == 0 ? candles(4) : trinket());
         }
     }
-
-    /** A lantern where there are places far from a light: on a piece of furniture if one is near, or else under the ceiling, well apart from the others. */
-    void light() {
-        for (int n = 0; n < 6; n++) {
-            List<int[]> lights = new ArrayList<>(), lamps = new ArrayList<>(), dark = new ArrayList<>();
-            for (int[] c : r.cells()) for (int y = 0; y < HEAD; y++) if (r.get(c[0], y, c[1]).getLightEmission() > 13) (y > 1 ? lamps : lights).add(c);
-            lights.addAll(lamps);
-            for (int[] c : r.cells()) if (r.clear(c[0], c[1]) && far(c, lights) > 3) dark.add(c);
-            if (dark.size() < 3 && !lights.isEmpty()) return;
-            int[] best = null;
-            double most = 0;
-            for (int[] c : r.cells()) {
-                boolean on = r.get(c[0], 0, c[1]).is(Blocks.BARREL) && (r.free(c[0], 1, c[1]) || r.get(c[0], 1, c[1]).getBlock() instanceof FlowerPotBlock) && c[0] != r.stair;
-                if (!on && (!r.free(c[0], HEAD - 1, c[1]) || !r.free(c[0], HEAD - 2, c[1]) || r.get(c[0], HEAD, c[1]).isAir() || foot(c[0], c[1]) || r.wall(c[0], c[1]) != null || far(c, lamps) < 4)) continue;
-                double v = on ? 2.5 : 0;
-                for (int[] q : dark) if (far(q, List.of(c)) <= 3) v++;
-                if (v > most) { most = v; best = new int[]{c[0], c[1], on ? 1 : HEAD - 1}; }
-            }
-            if (best == null) return;
-            r.put(best[0], best[2], best[1], best[2] == 1 ? Blocks.LANTERN.defaultBlockState() : KalhnRooms.lamp());
-        }
-    }
-
-    private static int far(int[] c, List<int[]> from) { return from.stream().mapToInt(l -> Math.abs(l[0] - c[0]) + Math.abs(l[1] - c[1])).min().orElse(99); }
 
     /** Whether more than half of the floor is still bare. */
     boolean empty() { int n = 0; for (int[] c : r.cells()) if (r.clear(c[0], c[1])) n++; return n > r.wide * r.deep * 0.5; }

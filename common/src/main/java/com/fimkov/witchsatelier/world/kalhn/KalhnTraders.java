@@ -8,8 +8,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
 import java.util.ArrayList;
@@ -44,7 +42,7 @@ final class KalhnTraders {
     static void furnish(KalhnRooms r) {
         KalhnTraders t = new KalhnTraders(r);
         if (r.storey() == 0) t.shop(); else { t.workroom(); t.open(); }
-        t.light();
+        r.light(11);
         r.beams();
     }
 
@@ -136,27 +134,14 @@ final class KalhnTraders {
 
     // ------------------------------------------------------------------------------------------------ things
 
-    /** A thin shelf on the wall, its upper side level with that of a block. */
-    private static BlockState shelf(Direction to) { return Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING, to).setValue(TrapDoorBlock.HALF, Half.TOP); }
-
-    private static BlockState flap(Direction to) { return Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING, to).setValue(TrapDoorBlock.OPEN, true); }
-
     /** A piece of a counter; its board stands out toward the customer. */
-    private static BlockState desk(Direction to) { return Blocks.DARK_OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, to.getOpposite()).setValue(StairBlock.HALF, Half.TOP); }
+    private static BlockState desk(Direction to) { return under(Blocks.DARK_OAK_STAIRS, to.getOpposite()); }
 
-    private static BlockState step(Block stairs, Direction back, Half half) { return stairs.defaultBlockState().setValue(StairBlock.FACING, back).setValue(StairBlock.HALF, half); }
+    private static BlockState step(Block stairs, Direction back) { return facing(stairs, back); }
 
-    private static BlockState cornice() { return Blocks.DARK_OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP); }
+    private static BlockState cornice() { return slab(Blocks.DARK_OAK_SLAB, SlabType.TOP); }
 
     private static BlockState post() { return Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState(); }
-
-    private BlockState books(Direction to) {
-        BlockState s = facing(Blocks.CHISELED_BOOKSHELF, to);
-        for (var slot : ChiseledBookShelfBlock.SLOT_OCCUPIED_PROPERTIES) s = s.setValue(slot, r.chance(0.8));
-        return s;
-    }
-
-    private static BlockState jar(Direction to) { return Blocks.DECORATED_POT.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, to); }
 
     private BlockState hat(int n) { return ModBlocks.HAT_BLOCK.get().defaultBlockState().setValue(HatBlock.KIND, Math.floorMod(n + nth, 3)); }
 
@@ -167,7 +152,7 @@ final class KalhnTraders {
 
     /** A length of cloth, or a sheet of paper, hung on the wall; it is two blocks long. */
     private void hang(Line w, int k, Block banner) {
-        if (!w.glass(k) && r.free(i(w.a(k, 0)), 1, w.j(k, 0))) w.up(k, 2, 0, banner.defaultBlockState().setValue(WallBannerBlock.FACING, w.into()));
+        if (!w.glass(k) && r.free(i(w.a(k, 0)), 1, w.j(k, 0))) w.up(k, 2, 0, hanging(banner, w.into()));
     }
 
     /** Something small of the trade, to stand on a shelf or a counter. */
@@ -185,13 +170,13 @@ final class KalhnTraders {
 
     /** One part of the shelves behind a counter, from the floor to the ceiling. */
     private BlockState[] rack(int n, Direction to) {
-        BlockState w = ware(n, to), v = ware(n + 1, to), s = shelf(to), top = cornice(), books = Blocks.BOOKSHELF.defaultBlockState();
+        BlockState w = ware(n, to), v = ware(n + 1, to), s = ledge(to), top = cornice(), books = Blocks.BOOKSHELF.defaultBlockState();
         int k = Math.floorMod(n, 3);
         return switch (r.shop) {
-            case TownTrades.STATIONER -> k == 0 ? new BlockState[]{barrel(to), w, s, v} : k == 1 ? new BlockState[]{books, books(to), books, top} : new BlockState[]{lying(ModBlocks.SILVERWOOD_LOG.get(), to), lying(ModBlocks.SILVERWOOD_LOG.get(), to), s, v};
+            case TownTrades.STATIONER -> k == 0 ? new BlockState[]{barrel(to), w, s, v} : k == 1 ? new BlockState[]{books, r.books(to, 0.8), books, top} : new BlockState[]{lying(ModBlocks.SILVERWOOD_LOG.get(), to), lying(ModBlocks.SILVERWOOD_LOG.get(), to), s, v};
             case TownTrades.INKS -> k == 1 ? new BlockState[]{barrel(to), barrel(to), s, w} : new BlockState[]{barrel(to), w, s, v};
             case TownTrades.HATTER -> k == 1 ? new BlockState[]{barrel(to), cloth(n), cloth(n + 1), top} : new BlockState[]{barrel(to), w, s, v};
-            case TownTrades.BAKER -> k == 1 ? new BlockState[]{barrel(to), barrel(to), s, w} : new BlockState[]{k == 0 ? barrel(to) : lying(Blocks.HAY_BLOCK, to), w, s, k == 0 ? jar(to) : v};
+            case TownTrades.BAKER -> k == 1 ? new BlockState[]{barrel(to), barrel(to), s, w} : new BlockState[]{k == 0 ? barrel(to) : lying(Blocks.HAY_BLOCK, to), w, s, k == 0 ? jug(to) : v};
             case TownTrades.HERBS -> k == 1 ? new BlockState[]{barrel(to), w, null, r.herbs()} : new BlockState[]{barrel(to), w, s, v};
             default -> new BlockState[]{barrel(to), w, s, v};
         };
@@ -227,12 +212,7 @@ final class KalhnTraders {
         Block t = ModBlocks.HOUSE_TABLE.get();
         for (int a = a0; a <= a1; a++) for (int j = j0; j <= j1; j++) if (low(a, j, t.defaultBlockState())) all.add(new int[]{a, j});
         int n = 0;
-        for (int[] c : all) {
-            BlockState s = t.defaultBlockState();
-            for (int[] d : STEPS) if (r.room(i(c[0] + d[0]), c[1] + d[1])) s = s.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(way(d[0], d[1])), r.get(i(c[0] + d[0]), 0, c[1] + d[1]).is(t));
-            r.put(i(c[0]), 0, c[1], s);
-            up(c[0], 1, c[1], task(n++));
-        }
+        for (int[] c : all) up(c[0], 1, c[1], task(n++));
     }
 
     /** What lies on a table somebody works at; null is a free place for the hands. */
@@ -257,27 +237,27 @@ final class KalhnTraders {
         Direction to = w.into(), al = w.along();
         switch (r.shop) {
             case TownTrades.STATIONER -> {
-                column(w, 0, Blocks.BOOKSHELF.defaultBlockState(), inkwell(), shelf(to), candles(3));
-                column(w, 1, facing(ModBlocks.PEN_BENCH.get(), to), null, shelf(to), r.vial());
-                column(w, 2, Blocks.BOOKSHELF.defaultBlockState(), r.vial(), shelf(to), inkwell());
+                column(w, 0, Blocks.BOOKSHELF.defaultBlockState(), inkwell(), ledge(to), candles(3));
+                column(w, 1, facing(ModBlocks.PEN_BENCH.get(), to), null, ledge(to), r.vial());
+                column(w, 2, Blocks.BOOKSHELF.defaultBlockState(), r.vial(), ledge(to), inkwell());
                 w.low(1, 1, stool());
             }
             case TownTrades.INKS -> {
                 Block b = Blocks.DEEPSLATE_BRICKS;
-                for (int k = 0; k < 3; k += 2) column(w, k, b.defaultBlockState(), b.defaultBlockState(), step(Blocks.DEEPSLATE_BRICK_STAIRS, k == 0 ? al.getOpposite() : al, Half.TOP), b.defaultBlockState());
+                for (int k = 0; k < 3; k += 2) column(w, k, b.defaultBlockState(), b.defaultBlockState(), under(Blocks.DEEPSLATE_BRICK_STAIRS, k == 0 ? al.getOpposite() : al), b.defaultBlockState());
                 // the kettle hangs over the fire
                 column(w, 1, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.FACING, to), water(3), Blocks.CHAIN.defaultBlockState(), b.defaultBlockState());
             }
             case TownTrades.HATTER -> {
                 for (int k = 0; k < 3; k += 2) { w.low(k, 0, facing(Blocks.LOOM, to)); hang(w, k, LENGTHS[(k + nth) % LENGTHS.length]); }
-                column(w, 1, barrel(to), hat(1), shelf(to), hat(2));
+                column(w, 1, barrel(to), hat(1), ledge(to), hat(2));
             }
             case TownTrades.BAKER -> {
                 if (r.storey() == 0) { oven(w, large); break; }
                 // over the shop only what does not need the great oven
-                column(w, 0, barrel(Direction.UP), Blocks.WHITE_CARPET.defaultBlockState(), shelf(to), jar(to));
+                column(w, 0, barrel(Direction.UP), Blocks.WHITE_CARPET.defaultBlockState(), ledge(to), jug(to));
                 column(w, 1, lit(Blocks.SMOKER, to), Blocks.BRICKS.defaultBlockState(), Blocks.BRICK_WALL.defaultBlockState(), Blocks.BRICK_WALL.defaultBlockState());
-                column(w, 2, lying(Blocks.HAY_BLOCK, to), Blocks.CAKE.defaultBlockState(), shelf(to), jar(to));
+                column(w, 2, lying(Blocks.HAY_BLOCK, to), Blocks.CAKE.defaultBlockState(), ledge(to), jug(to));
             }
             case TownTrades.HERBS -> {
                 Block[] grows = {Blocks.FLOWERING_AZALEA, Blocks.FERN, Blocks.AZALEA, Blocks.ALLIUM, Blocks.CORNFLOWER, Blocks.OXEYE_DAISY};
@@ -285,13 +265,13 @@ final class KalhnTraders {
                     if (!w.low(k, 0, Blocks.MOSS_BLOCK.defaultBlockState())) continue;
                     w.up(k, 1, 0, grows[(k + (nth & 1) * 3) % 6].defaultBlockState());
                     w.up(k, 3, 0, k == 1 ? r.herbs() : berries());
-                    if (large) w.low(k, 1, flap(to));
+                    if (large) w.low(k, 1, panel(Blocks.SPRUCE_TRAPDOOR, to));
                 }
             }
             default -> {
-                column(w, 0, Blocks.SMITHING_TABLE.defaultBlockState(), facing(ModBlocks.ARCANE_LENS.get(), to), shelf(to), Blocks.AMETHYST_CLUSTER.defaultBlockState());
-                column(w, 1, lit(Blocks.BLAST_FURNACE, to), step(Blocks.STONE_BRICK_STAIRS, to.getOpposite(), Half.BOTTOM), Blocks.STONE_BRICKS.defaultBlockState(), Blocks.STONE_BRICKS.defaultBlockState());
-                column(w, 2, water(3), null, shelf(to), Blocks.LIGHTNING_ROD.defaultBlockState());
+                column(w, 0, Blocks.SMITHING_TABLE.defaultBlockState(), facing(ModBlocks.ARCANE_LENS.get(), to), ledge(to), Blocks.AMETHYST_CLUSTER.defaultBlockState());
+                column(w, 1, lit(Blocks.BLAST_FURNACE, to), step(Blocks.STONE_BRICK_STAIRS, to.getOpposite()), Blocks.STONE_BRICKS.defaultBlockState(), Blocks.STONE_BRICKS.defaultBlockState());
+                column(w, 2, water(3), null, ledge(to), Blocks.LIGHTNING_ROD.defaultBlockState());
             }
         }
         return true;
@@ -314,7 +294,7 @@ final class KalhnTraders {
         for (int k = 0; k < 3; k++) {
             if (!w.low(k, 1, k == 1 ? lying(Blocks.SPRUCE_LOG, to) : b)) continue;
             w.up(k, 1, 1, k == 1 ? null : b);
-            w.up(k, 2, 1, k == 1 ? step(Blocks.BRICK_STAIRS, to.getOpposite(), Half.BOTTOM) : step(Blocks.BRICK_STAIRS, k == 0 ? al : al.getOpposite(), Half.BOTTOM));
+            w.up(k, 2, 1, k == 1 ? step(Blocks.BRICK_STAIRS, to.getOpposite()) : step(Blocks.BRICK_STAIRS, k == 0 ? al : al.getOpposite()));
         }
     }
 
@@ -325,31 +305,12 @@ final class KalhnTraders {
             if (w.glass(k)) { if (w.low(k, 0, barrel(to))) w.up(k, 1, 0, r.pot()); continue; }
             switch (r.shop) {
                 case TownTrades.STATIONER -> { column(w, k, k == 0 ? Blocks.CARTOGRAPHY_TABLE.defaultBlockState() : lying(ModBlocks.SILVERWOOD_LOG.get(), to)); hang(w, k, Blocks.WHITE_WALL_BANNER); }
-                case TownTrades.INKS -> column(w, k, water(3), null, shelf(to), r.vial());
+                case TownTrades.INKS -> column(w, k, water(3), null, ledge(to), r.vial());
                 case TownTrades.HATTER -> column(w, k, barrel(to), cloth(k), cloth(k + 2), cornice());
-                case TownTrades.BAKER -> { if (k == 0) column(w, k, barrel(Direction.UP), Blocks.WHITE_CARPET.defaultBlockState(), shelf(to), jar(to)); else column(w, k, lying(Blocks.HAY_BLOCK, to), lying(Blocks.HAY_BLOCK, to)); }
+                case TownTrades.BAKER -> { if (k == 0) column(w, k, barrel(Direction.UP), Blocks.WHITE_CARPET.defaultBlockState(), ledge(to), jug(to)); else column(w, k, lying(Blocks.HAY_BLOCK, to), lying(Blocks.HAY_BLOCK, to)); }
                 case TownTrades.HERBS -> { if (k == 0) column(w, k, Blocks.COMPOSTER.defaultBlockState().setValue(ComposterBlock.LEVEL, 6), null, null, r.herbs()); else column(w, k, barrel(to), Blocks.BREWING_STAND.defaultBlockState(), null, r.herbs()); }
-                default -> { if (k == 0) column(w, k, Blocks.ANVIL.defaultBlockState().setValue(AnvilBlock.FACING, w.along())); else column(w, k, facing(Blocks.GRINDSTONE, to).setValue(GrindstoneBlock.FACE, AttachFace.FLOOR), null, shelf(to), ware(3, to)); }
+                default -> { if (k == 0) column(w, k, Blocks.ANVIL.defaultBlockState().setValue(AnvilBlock.FACING, w.along())); else column(w, k, facing(Blocks.GRINDSTONE, to).setValue(GrindstoneBlock.FACE, AttachFace.FLOOR), null, ledge(to), ware(3, to)); }
             }
-        }
-    }
-
-    /** Lanterns under the ceiling until there is no dark corner to stand in, each where it helps most. */
-    private void light() {
-        for (int n = 0; n < 5; n++) {
-            List<int[]> lamps = new ArrayList<>(), dim = new ArrayList<>();
-            for (int[] c : r.cells()) for (int y = 0; y < HEAD; y++) if (r.get(c[0], y, c[1]).getLightEmission() > 6) lamps.add(new int[]{c[0], y, c[1], r.get(c[0], y, c[1]).getLightEmission()});
-            for (int[] c : r.cells()) if (r.clear(c[0], c[1]) && lamps.stream().noneMatch(l -> l[3] - Math.abs(l[0] - c[0]) - l[1] - Math.abs(l[2] - c[1]) >= 10)) dim.add(c);
-            int[] best = null;
-            double most = 1.5;
-            for (int[] c : r.cells()) {
-                if (c[0] == r.stair || !r.free(c[0], 3, c[1]) || !r.free(c[0], 2, c[1]) || r.get(c[0], HEAD, c[1]).isAir()) continue;
-                double v = r.wall(c[0], c[1]) == null ? 0.5 : 0;
-                for (int[] d : dim) if (Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) <= 2) v++;
-                if (v > most) { most = v; best = c; }
-            }
-            if (best == null) return;
-            r.put(best[0], 3, best[1], lamp());
         }
     }
 
@@ -463,7 +424,7 @@ final class KalhnTraders {
             }
             if (!w.low(j, 0, desk(w.into()))) continue;
             w.up(j, 1, 0, j == 0 ? r.plant() : small(j, w.into()));
-            w.up(j, 2, 0, shelf(w.into()));
+            w.up(j, 2, 0, ledge(w.into()));
             w.up(j, 3, 0, ware(j + 1, w.into()));
         }
     }
@@ -515,7 +476,7 @@ final class KalhnTraders {
         if (best != null) rug(best[0], best[1], best[2], best[3]);
         if (!r.top()) return;
         Line w = new Line(across, r.first + 1, 0, 1, -1, 0);
-        for (int k = 0; k < 3; k += 2) if (!w.glass(k)) w.up(k, 3, 0, colour().defaultBlockState().setValue(WallBannerBlock.FACING, w.into()));
+        for (int k = 0; k < 3; k += 2) if (!w.glass(k)) w.up(k, 3, 0, hanging(colour(), w.into()));
     }
 
     /** Something to look at in the middle of a large floor: a small table with the best of the wares, a lamp over it. */
@@ -541,7 +502,7 @@ final class KalhnTraders {
             if (w.glass(k)) { if (w.low(k, 0, desk(w.into()))) w.up(k, 1, 0, r.plant()); continue; }
             switch (Math.floorMod(k + nth, 3)) {
                 case 0 -> { if (w.low(k, 0, chair(w.into().getOpposite()))) hang(w, k, colour()); }
-                case 1 -> column(w, k, barrel(w.into()), candles(3), shelf(w.into()), ware(k, w.into()));
+                case 1 -> column(w, k, barrel(w.into()), candles(3), ledge(w.into()), ware(k, w.into()));
                 default -> column(w, k, barrel(w.into()), barrel(w.into()), ware(k + 1, w.into()));
             }
         }
@@ -563,7 +524,7 @@ final class KalhnTraders {
     /** A bench as long as the side wall, with shelves over it. */
     private void longBench() {
         table(0, 1, 0, deep - 2);
-        for (int j = 1; j < deep - 1; j++) { up(0, 2, j, shelf(way(1, 0))); up(0, 3, j, ware(j, way(1, 0))); if (j % 2 == 0) low(1, j, stool()); }
+        for (int j = 1; j < deep - 1; j++) { up(0, 2, j, ledge(way(1, 0))); up(0, 3, j, ware(j, way(1, 0))); if (j % 2 == 0) low(1, j, stool()); }
         workplace();
         rest(front(0), across - 1);
         if (across > 6) { table(4, 2, 4, 3); lantern(4, 2); low(3, 3, stool()); }

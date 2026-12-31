@@ -105,7 +105,7 @@ final class KalhnAtelier {
     }
 
     private static final Block[] CLOTHS = {Blocks.RED_WALL_BANNER, Blocks.CYAN_WALL_BANNER, Blocks.GREEN_WALL_BANNER, Blocks.BLUE_WALL_BANNER, Blocks.BROWN_WALL_BANNER};
-    private static final Block[][] RUG = {{Blocks.RED_CARPET, Blocks.RED_WOOL}, {Blocks.CYAN_CARPET, Blocks.CYAN_WOOL}, {Blocks.GREEN_CARPET, Blocks.GREEN_WOOL}, {Blocks.BLUE_CARPET, Blocks.BLUE_WOOL}, {Blocks.BROWN_CARPET, Blocks.BROWN_WOOL}};
+    private static final Block[][] RUG = {RED, CYAN, GREEN, BLUE, BROWN};
 
     private static void bench(KalhnScholar s, String[]... of) { s.scene(1.5, KalhnScholar.away(), of); }
 
@@ -117,7 +117,7 @@ final class KalhnAtelier {
         if (r.glass(i(0), to)) to--;
         for (int j = 0; j < r.deep; j++) {
             if (j >= from && j <= to) {
-                put(0, 0, j, s.shelf(on, 0.8));
+                put(0, 0, j, r.books(on, 0.8));
                 // left as one looks at it from the class
                 for (int y = 1; y < 3; y++) put(0, y, j, ModBlocks.SLATE_BOARD.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, on)
                         .setValue(SlateBoardBlock.LEFT, flip ? j < to : j > from).setValue(SlateBoardBlock.RIGHT, flip ? j > from : j < to).setValue(SlateBoardBlock.UP, y == 1).setValue(SlateBoardBlock.DOWN, y == 2));

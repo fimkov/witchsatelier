@@ -39,7 +39,7 @@ final class KalhnCourts extends KalhnPart {
             if (d == 2 && Math.abs(x) == Math.abs(z)) for (int y = 7; y <= 9; y++) set(cx + x, y, cz + z, Blocks.SPRUCE_FENCE);
             else if (d == 2 && z == 2) set(cx + x, 7, cz + z, counter(Direction.SOUTH, TownTrades.CONTRAPTIONS, x + 1));
             else if (d == 2 && z != -2) { set(cx + x, 7, cz + z, Blocks.SPRUCE_PLANKS); set(cx + x, 8, cz + z, ware()); }
-            if (d == 0) set(cx, 11, cz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+            if (d == 0) set(cx, 11, cz, KalhnRooms.lamp());
         }
     }
 
@@ -68,7 +68,7 @@ final class KalhnCourts extends KalhnPart {
                 set(px, g + 1, pz, counter(s > 0 ? Direction.WEST : Direction.EAST, kind, s > 0 ? dz - 1 : 3 - dz));
                 set(px, g + 2, pz, AIR);
             } else if (k == 3) goods(px, g, pz, dz, kind, s > 0 ? Direction.WEST : Direction.EAST);
-            if (k == 1 && dz == 2) set(px, g + 3, pz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+            if (k == 1 && dz == 2) set(px, g + 3, pz, KalhnRooms.lamp());
         }
     }
 
@@ -384,8 +384,7 @@ final class KalhnCourts extends KalhnPart {
         Nook q = nook(cells, 4, 3, 4, false);
         if (q == null) return false;
         q.ground(0, 3, 0, 2, this::flags);
-        BlockState table = com.fimkov.witchsatelier.registry.ModBlocks.HOUSE_TABLE.get().defaultBlockState();
-        for (int a = 1; a <= 2; a++) q.put(a, 1, 1, table.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(a == 1 ? q.right : q.right.getOpposite()), true));
+        for (int a = 1; a <= 2; a++) q.put(a, 1, 1, com.fimkov.witchsatelier.registry.ModBlocks.HOUSE_TABLE.get());
         q.put(1, 2, 1, KalhnRooms.candles(3));
         q.put(2, 2, 1, chance(0.5) ? Blocks.CAKE : Blocks.POTTED_CORNFLOWER);
         q.put(1, 1, 0, KalhnRooms.chair(q.back));
@@ -414,7 +413,7 @@ final class KalhnCourts extends KalhnPart {
         int first = rnd.nextInt(cloth.length);
         for (int a = 1; a < end; a++) {
             q.put(a, 3, 1, Blocks.SPRUCE_FENCE);
-            q.put(a, 3, 2, cloth[(first + a) % cloth.length].defaultBlockState().setValue(WallBannerBlock.FACING, q.back.getOpposite()));
+            q.put(a, 3, 2, KalhnRooms.hanging(cloth[(first + a) % cloth.length], q.back.getOpposite()));
         }
         q.put(1, 0, 0, Blocks.ANDESITE);
         q.put(1, 1, 0, com.fimkov.witchsatelier.registry.ModBlocks.WASHING_BARREL.get());
@@ -437,7 +436,7 @@ final class KalhnCourts extends KalhnPart {
             q.put(a, 0, 1, Blocks.COARSE_DIRT);
             for (int y = 1; y <= (a == wide - 1 ? 1 : a == 1 ? 3 : 2); y++) q.put(a, y, 0, y == 1 && a == wide - 1 ? KalhnRooms.barrel(q.back.getOpposite()) : log);
             q.put(a, 4, 0, Blocks.SPRUCE_SLAB);
-            q.put(a, 3, 1, Blocks.SPRUCE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+            q.put(a, 3, 1, KalhnRooms.board());
         }
         for (int a = 0; a < wide; a += wide - 1) q.post(a, 1, 2);
         if (wide > 3) { q.put(1, 0, 2, Blocks.COARSE_DIRT); q.put(1, 1, 2, Blocks.STRIPPED_SPRUCE_LOG); q.put(2, 0, 2, Blocks.COARSE_DIRT); }
@@ -461,7 +460,7 @@ final class KalhnCourts extends KalhnPart {
         return true;
     }
 
-    private static BlockState leaves(int n) { return (n % 2 == 0 ? Blocks.OAK_LEAVES : Blocks.FLOWERING_AZALEA_LEAVES).defaultBlockState().setValue(LeavesBlock.PERSISTENT, true); }
+    private static BlockState leaves(int n) { return KalhnRooms.leaves(n % 2 == 0 ? Blocks.OAK_LEAVES : Blocks.FLOWERING_AZALEA_LEAVES); }
 
     /** Still water between stones, with lilies on it and a seat to look into it from. */
     private boolean pond(List<int[]> cells) {
@@ -664,7 +663,7 @@ final class KalhnCourts extends KalhnPart {
                     boolean end = a == 0 || a == w - 1;
                     set(cx, f, cz, masonry(cx, f, cz));
                     set(cx, f + 1, cz, Blocks.STONE_BRICK_SLAB);
-                    if (end) set(cx, f - 1, cz, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, a == 0 ? to.getOpposite() : to).setValue(StairBlock.HALF, Half.TOP));
+                    if (end) set(cx, f - 1, cz, KalhnRooms.under(Blocks.STONE_BRICK_STAIRS, a == 0 ? to.getOpposite() : to));
                     else if (a == w / 2) set(cx, f - 1, cz, KalhnRooms.lamp());
                 }
                 done.add(new int[]{x, z});
@@ -697,18 +696,18 @@ final class KalhnCourts extends KalhnPart {
             set(cx, f, cz, b == 1 ? Blocks.SPRUCE_PLANKS.defaultBlockState() : Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, to.getAxis()));
             if (b == 1) {
                 set(cx, f + 3, cz, Blocks.SPRUCE_PLANKS);
-                if (a == w / 2) set(cx, f + 2, cz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+                if (a == w / 2) set(cx, f + 2, cz, KalhnRooms.lamp());
             } else {
                 set(cx, f + 1, cz, end ? Blocks.STRIPPED_DARK_OAK_LOG : Blocks.SPRUCE_PLANKS);
                 set(cx, f + 2, cz, end ? Blocks.STRIPPED_DARK_OAK_LOG : Blocks.GLASS_PANE);
             }
-            if (end) set(cx, f - 1, cz, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, a == 0 ? to.getOpposite() : to).setValue(StairBlock.HALF, Half.TOP));
-            else if (b == 1 && a == w / 2) set(cx, f - 1, cz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+            if (end) set(cx, f - 1, cz, KalhnRooms.under(Blocks.STONE_BRICK_STAIRS, a == 0 ? to.getOpposite() : to));
+            else if (b == 1 && a == w / 2) set(cx, f - 1, cz, KalhnRooms.lamp());
         }
         return true;
     }
 
-    private void bush(int x, int y, int z) { set(x, y, z, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true)); }
+    private void bush(int x, int y, int z) { set(x, y, z, KalhnRooms.leaves(Blocks.OAK_LEAVES)); }
 
     private static BlockState flower(int x, int z) {
         Block[] of = {Blocks.OXEYE_DAISY, Blocks.CORNFLOWER, Blocks.ALLIUM, Blocks.AZURE_BLUET, Blocks.LILY_OF_THE_VALLEY, Blocks.WHITE_TULIP, Blocks.POPPY};
@@ -821,7 +820,7 @@ final class KalhnCourts extends KalhnPart {
             for (double[] q : balls) in |= Math.hypot(Math.hypot(a - q[0], c - q[2]), (b - q[1]) * 1.25) < q[3] + 0.35 * hash(a + b * 31, c, 185);
             // nobody shall lose a hat in it
             if (!in || !open(a, b, c) || b < y + 3) continue;
-            set(a, b, c, (blossom && hash(a, c + b * 17, 186) < 0.3 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.OAK_LEAVES).defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+            set(a, b, c, KalhnRooms.leaves(blossom && hash(a, c + b * 17, 186) < 0.3 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.OAK_LEAVES));
         }
     }
 
@@ -836,7 +835,7 @@ final class KalhnCourts extends KalhnPart {
             if (d == 1 && x != 0 && z != 0) { set(wx + x, g + 2, wz + z, Blocks.SPRUCE_FENCE); set(wx + x, g + 3, wz + z, Blocks.SPRUCE_FENCE); }
             set(wx + x, g + 4, wz + z, d == 0 ? Blocks.SPRUCE_PLANKS : Blocks.SPRUCE_SLAB);
         }
-        set(wx, g + 3, wz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        set(wx, g + 3, wz, KalhnRooms.lamp());
     }
 
     /** The trees of the square, from the middle of the town. */

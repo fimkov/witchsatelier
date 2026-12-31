@@ -10,9 +10,6 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.*;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
  * What hangs and stands before the walls of a house, once all windows, trees and lamps of the town are in their places: hoods over the
  * doors, shutters, sills, bays and little roofs at the windows, balconies, chimneys and buttresses up the bare walls, green, a bench by
@@ -94,12 +91,6 @@ final class KalhnFront extends KalhnPart {
 
     private static BlockState stair(Block b, Direction to, Half half) { return b.defaultBlockState().setValue(StairBlock.FACING, to).setValue(StairBlock.HALF, half); }
 
-    private static BlockState board(Block b) { return b.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP); }
-
-    private static BlockState leaves(Block b) { return b.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true); }
-
-    private static BlockState lamp() { return Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true); }
-
     private static final Block[] POTS = {Blocks.POTTED_RED_TULIP, Blocks.POTTED_AZURE_BLUET, Blocks.POTTED_CORNFLOWER, Blocks.POTTED_ALLIUM, Blocks.POTTED_OXEYE_DAISY, Blocks.POTTED_FERN, Blocks.POTTED_PINK_TULIP, Blocks.POTTED_FLOWERING_AZALEA};
 
     /** Flowers in a pot, of one or two kinds to a house. */
@@ -138,7 +129,7 @@ final class KalhnFront extends KalhnPart {
         Block[] s = slate(h);
         int hand = hash(h.x0, h.z0, 301) < 0.5 ? -1 : 1;
         if (!free) {
-            for (int k : new int[]{hand, -hand, 2 * hand, -2 * hand}) if (d + k > f.from && d + k < f.to && f.over(d + k, y, 1) && f.free(d + k, y - 1, 1)) { f.put(d + k, y, 1, Blocks.SPRUCE_FENCE); f.put(d + k, y - 1, 1, lamp()); return; }
+            for (int k : new int[]{hand, -hand, 2 * hand, -2 * hand}) if (d + k > f.from && d + k < f.to && f.over(d + k, y, 1) && f.free(d + k, y - 1, 1)) { f.put(d + k, y, 1, Blocks.SPRUCE_FENCE); f.put(d + k, y - 1, 1, KalhnRooms.lamp()); return; }
             return;
         }
         double kind = hash(h.x0, h.z0, 300);
@@ -147,23 +138,23 @@ final class KalhnFront extends KalhnPart {
         if (level && kind < 0.55) {
             // a porch of two posts
             for (int a = -1; a <= 1; a++) {
-                f.put(d + a, y, 1, s[2].defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+                f.put(d + a, y, 1, KalhnRooms.slab(s[2], SlabType.TOP));
                 f.put(d + a, y, 2, stair(s[0], f.in, Half.BOTTOM));
                 if (a != 0) { f.put(d + a, y - 3, 2, Blocks.STONE_BRICK_WALL); for (int q = 1; q < 3; q++) f.put(d + a, y - q, 2, Blocks.DARK_OAK_FENCE); }
             }
-            f.put(d + hand, y - 1, 1, lamp());
+            f.put(d + hand, y - 1, 1, KalhnRooms.lamp());
         } else if (kind < 0.62 && house.solid(f.get(d, y + 1, 0)) && (f.free(d, y + 1, 1) || f.course(d, y + 1))) {
             // a gable
             for (int a = -1; a <= 1; a += 2) f.put(d + a, y, 1, stair(s[0], a < 0 ? f.plus : f.plus.getOpposite(), Half.BOTTOM));
             f.put(d, y, 1, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, f.out.getAxis()));
             set(f.x(d, 1), y + 1, f.z(d, 1), s[2].defaultBlockState());
-            f.put(d + hand, y - 1, 1, lamp());
+            f.put(d + hand, y - 1, 1, KalhnRooms.lamp());
         } else if (kind < 0.85) {
             for (int a = -1; a <= 1; a++) f.put(d + a, y, 1, stair(s[0], f.in, Half.BOTTOM));
-            f.put(d + hand, y - 1, 1, lamp());
+            f.put(d + hand, y - 1, 1, KalhnRooms.lamp());
         } else {
-            for (int a = -1; a <= 1; a++) f.put(d + a, y, 1, board(Blocks.DARK_OAK_SLAB));
-            f.put(d + hand, y - 1, 1, lamp());
+            for (int a = -1; a <= 1; a++) f.put(d + a, y, 1, KalhnRooms.slab(Blocks.DARK_OAK_SLAB, SlabType.TOP));
+            f.put(d + hand, y - 1, 1, KalhnRooms.lamp());
         }
     }
 
@@ -179,7 +170,7 @@ final class KalhnFront extends KalhnPart {
             if (p < 0.2 && next) { for (int k = 0; k < 2; k++) f.put(t + k * s, h.floor + 1, 1, stair(Blocks.SPRUCE_STAIRS, f.in, Half.BOTTOM)); put += 2; }
             else if (p < 0.38) { f.put(t, h.floor + 1, 1, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP)); if (!f.pane(t, h.floor + 2)) f.put(t, h.floor + 2, 1, pot(h, t)); put++; }
             else if (p < 0.5) { f.put(t, h.floor + 1, 1, Blocks.DECORATED_POT); put++; }
-            else if (p < 0.62) { f.put(t, h.floor + 1, 1, leaves(Blocks.FLOWERING_AZALEA_LEAVES)); put++; }
+            else if (p < 0.62) { f.put(t, h.floor + 1, 1, KalhnRooms.leaves(Blocks.FLOWERING_AZALEA_LEAVES)); put++; }
         }
     }
 
@@ -207,7 +198,7 @@ final class KalhnFront extends KalhnPart {
             if (bare && t < f.to - 1) continue;
             int at = (bare ? t : t - 1) - n / 2;
             if ((n > 5 || n > 3 && (f.front() || f.hash(at, y, 322) < 0.6)) && (y > f.h.floor || f.roomy(at))) for (int k = 0; k < 2; k++) {
-                f.put(at + k, y + 1, 1, stair(f.h.style < 2 || f.h.style == 9 ? Blocks.ANDESITE_STAIRS : Blocks.STONE_BRICK_STAIRS, f.in, Half.TOP));
+                f.put(at + k, y + 1, 1, KalhnRooms.under(f.h.style < 2 || f.h.style == 9 ? Blocks.ANDESITE_STAIRS : Blocks.STONE_BRICK_STAIRS, f.in));
                 for (int q = 2; q < 4; q++) f.put(at + k, y + q, 1, KalhnHouse.shutter(f.h, f.out));
             }
             n = 0;
@@ -221,7 +212,7 @@ final class KalhnFront extends KalhnPart {
         if (y < h.floor && f.ground(t, 1) > y - 2.2) way = false;
         double p = f.hash(t, y, 304), kind = hash(h.x1, h.z0, 305);
         if (way && f.free(t, y + 1, 1) && f.free(t, y + 2, 1)) {
-            f.put(t, y + 1, 1, stair(h.style < 2 || h.style == 9 ? Blocks.ANDESITE_STAIRS : Blocks.STONE_BRICK_STAIRS, f.in, Half.TOP));
+            f.put(t, y + 1, 1, KalhnRooms.under(h.style < 2 || h.style == 9 ? Blocks.ANDESITE_STAIRS : Blocks.STONE_BRICK_STAIRS, f.in));
             if (p < (f.front() ? 0.6 : 0.35)) f.put(t, y + 2, 1, pot(h, t));
         }
         boolean shut = !KalhnHouse.framed(h) && kind < 0.6;
@@ -245,7 +236,7 @@ final class KalhnFront extends KalhnPart {
         }
         if (!build) return true;
         for (int s = -1; s <= 1; s++) {
-            f.put(t + s, y + 1, 1, stair(Blocks.DARK_OAK_STAIRS, f.in, Half.TOP));
+            f.put(t + s, y + 1, 1, KalhnRooms.under(Blocks.DARK_OAK_STAIRS, f.in));
             f.put(t + s, y + 4, 1, stair(slate(f.h)[0], f.in, Half.BOTTOM));
             if (s == 0) f.put(t, y + 2, 1, pot(f.h, t));
             // thin cheeks on the outer side of it
@@ -293,13 +284,13 @@ final class KalhnFront extends KalhnPart {
         H h = f.h;
         int t1 = t0 + wide - 1;
         for (int t = t0; t <= t1; t++) for (int b = 1; b <= deep; b++) {
-            set(f.x(t, b), y, f.z(t, b), board(Blocks.SPRUCE_SLAB));
+            set(f.x(t, b), y, f.z(t, b), KalhnRooms.slab(Blocks.SPRUCE_SLAB, SlabType.TOP));
             boolean post = (t == t0 || t == t1) && b == deep;
             if (b == deep || t == t0 || t == t1) f.put(t, y + 1, b, post && deep > 1 ? Blocks.STRIPPED_DARK_OAK_LOG : Blocks.DARK_OAK_FENCE);
             if (post && deep > 1) f.put(t, y + 2, b, Blocks.DARK_OAK_FENCE);
         }
         // it rests on beams out of the wall
-        for (int t = t0; t <= t1; t += (wide - 1) / 2) f.put(t, y - 1, 1, stair(Blocks.DARK_OAK_STAIRS, f.in, Half.TOP));
+        for (int t = t0; t <= t1; t += (wide - 1) / 2) f.put(t, y - 1, 1, KalhnRooms.under(Blocks.DARK_OAK_STAIRS, f.in));
         // down to the boards, like a door
         if (house.solid(f.get(door, y + 1, 0))) set(f.x(door, 0), y + 1, f.z(door, 0), Blocks.GLASS_PANE.defaultBlockState());
         if (deep < 2) return;
@@ -307,7 +298,7 @@ final class KalhnFront extends KalhnPart {
         for (int t = t0; t <= t1 && roof; t++) for (int b = 1; b <= deep; b++) roof = f.free(t, y + 4, b);
         for (int t = t0; t <= t1; t += wide - 1) if (!roof) set(f.x(t, deep), y + 2, f.z(t, deep), pot(h, t).defaultBlockState());
         if (roof) {
-            for (int t = t0; t <= t1; t++) { f.put(t, y + 4, 1, slate(h)[2].defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP)); f.put(t, y + 4, 2, stair(slate(h)[0], f.in, Half.BOTTOM)); }
+            for (int t = t0; t <= t1; t++) { f.put(t, y + 4, 1, KalhnRooms.slab(slate(h)[2], SlabType.TOP)); f.put(t, y + 4, 2, stair(slate(h)[0], f.in, Half.BOTTOM)); }
             for (int t = t0; t <= t1; t += wide - 1) f.put(t, y + 3, deep, Blocks.DARK_OAK_FENCE);
         }
         for (int t = t0 + 1; t < t1; t++) if (t != door && f.hash(t, y, 309) < 0.6) f.put(t, y + 1, 1, f.hash(t, y, 311) < 0.4 ? Blocks.DECORATED_POT : pot(h, t));
@@ -385,7 +376,7 @@ final class KalhnFront extends KalhnPart {
             if (Math.abs(t - mid) > wide || low + y >= f.h.top || !house.solid(f.get(t, low + y, 0)) || f.pane(t - 1, low + y) || f.pane(t + 1, low + y) || !f.free(t, low + y, 1)) continue;
             // it hangs on to what is below it
             if (y == 1 ? (int) Math.floor(f.ground(t, 1) + 0.25) != low : !(f.get(t, low + y - 1, 1).getBlock() instanceof LeavesBlock)) continue;
-            f.put(t, low + y, 1, leaves(of));
+            f.put(t, low + y, 1, KalhnRooms.leaves(of));
         }
     }
 
@@ -445,6 +436,6 @@ final class KalhnFront extends KalhnPart {
             break;
         }
         for (int s = -2; s <= 2; s += 4) if (h.door + s > f.from && h.door + s < f.to && !f.pane(h.door + s, h.floor + 3) && f.free(h.door + s, h.floor + 3, 1) && f.free(h.door + s, h.floor + 2, 1))
-            f.put(h.door + s, h.floor + 3, 1, cloth[2].defaultBlockState().setValue(WallBannerBlock.FACING, f.out));
+            f.put(h.door + s, h.floor + 3, 1, KalhnRooms.hanging(cloth[2], f.out));
     }
 }

@@ -244,8 +244,6 @@ final class KalhnHouse extends KalhnPart {
             }
             if (panes(h, h.side, f) == 0) closed(h, f);
         }
-        // with the last one every window is where it stays, and the fronts can be made
-        if (h == town.houses.get(town.houses.size() - 1)) new KalhnFront(town, this).dress();
     }
 
     /** A pair of closed shutters on the front, as near to its middle as there is room. */

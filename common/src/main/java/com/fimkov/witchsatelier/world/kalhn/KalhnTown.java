@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.world.kalhn;
 
+import com.fimkov.witchsatelier.block.AtelierTableBlock;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
@@ -107,6 +108,8 @@ public final class KalhnTown {
         for (H h : all) house.blind(h, true);
         // now that all stands that could be in the way: no room without a window, no blank front
         for (H h : houses) house.light(h);
+        // with that every window is where it stays, and the fronts can be made
+        new KalhnFront(this, house).dress();
         // the crown of a tree by the wall may have grown in where a stair goes up
         for (H h : houses) for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) for (int y = h.floor + 1; y < h.top; y++) if (get(x, y, z).getBlock() instanceof LeavesBlock) set(x, y, z, AIR);
     }
@@ -347,6 +350,16 @@ public final class KalhnTown {
         int h = 0, y = 0;
         for (byte u : use) { if (u == HOUSE) h++; if (u == YARD) y++; }
         return houses.size() + " houses on " + h + " cells, " + y + " cells of yards";
+    }
+
+    /** Tables side by side become one; whoever puts one down need not think of it. */
+    void tables() {
+        for (int y = LOW; y < HIGH; y++) for (int x = 1; x < N - 1; x++) for (int z = 1; z < N - 1; z++) {
+            BlockState s = get(x, y, z);
+            if (s == null || !(s.getBlock() instanceof AtelierTableBlock)) continue;
+            for (Direction d : WAYS) { BlockState by = get(x + d.getStepX(), y, z + d.getStepZ()); s = s.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(d), by != null && by.is(s.getBlock())); }
+            set(x, y, z, s);
+        }
     }
 
     static boolean joins(BlockState s) {
