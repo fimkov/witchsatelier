@@ -32,7 +32,7 @@ final class KalhnScholar {
     Block cloth;
     /** The hearth of this storey while no chair stands before it yet, and which of its columns the fire burns in. */
     private Spot hearth;
-    private int middle;
+    private int middle, odd = -1;
 
     KalhnScholar(KalhnRooms r) {
         this.r = r;
@@ -173,10 +173,11 @@ final class KalhnScholar {
 
     /** A table under a window with a chair or a stool to it. */
     void desk(String[]... of) {
-        Spot s = scene(-2, q -> q.off() * 0.3, of);
+        Spot s = place(-2, q -> q.off() * 0.3, of);
         if (s == null) return;
         int seats = 0;
-        for (int a = 0; a < s.wide && seats < 1 + s.wide / 5; a++) if (table(r.get(s.i(a, 0), 0, s.j(a, 0))) && a % 3 == 1 && seat(s, a, 1, seats == 0 ? chair(s.into().getOpposite()) : stool())) seats++;
+        for (int a = 0; a < s.wide && seats < 1 + s.wide / 5; a++) if (table(r.get(s.i(a, 0), 0, s.j(a, 0))) && a % 3 == 1 && seat(s, a, 1, seats == 0 ? chair(s.into()) : stool())) seats++;
+        if (!small()) s.ahead(1);
     }
 
     static boolean table(BlockState s) { return s.is(ModBlocks.HOUSE_TABLE.get()) || s.is(ModBlocks.ATELIER_TABLE.get()); }
@@ -306,9 +307,23 @@ final class KalhnScholar {
         return true;
     }
 
+    /** In a large room, where the floor is widest yet: a table with a lamp and a chair at it, or a low case, so that no end of it stays bare. */
+    private void gap() {
+        if (r.wide * r.deep < 56) return;
+        Spot s = place(1, q -> {
+            int bare = 0;
+            for (int a = -1; a <= q.wide; a++) for (int b = 0; b < 4; b++) if (r.room(q.i(a, b), q.j(a, b)) && r.clear(q.i(a, b), q.j(a, b))) bare++;
+            return -bare;
+        }, new String[]{"cvBf", "ssso", "iz c", "bTTb"}, new String[]{"vBf", "sos", "izc", "TTb"}, new String[]{"cv", "ss", "zc", "TT"});
+        if (s == null) return;
+        for (int a = 0; a < s.wide; a++) if (table(r.get(s.i(a, 0), 0, s.j(a, 0))) && seat(s, a, 1, chair(s.into()))) break;
+        s.ahead(1);
+    }
+
     /** What is left of the walls: high shelves over free floor, small things where a corner is empty, and wainscot. */
     void rest(int shelves) {
         warm();
+        if (r.storey() == 0 && r.kind == Kind.SCHOLAR) gap();
         for (int n = 0; n < Math.max(shelves, r.wide * r.deep / 16); n++) aloft();
         for (int[] c : r.cells()) {
             int[] o = r.wall(c[0], c[1]);
@@ -354,6 +369,13 @@ final class KalhnScholar {
      * costs, less than nothing where one is wanted; stone and cloth need a whole wall.
      */
     Spot scene(double sun, ToDoubleFunction<Spot> worse, String[]... of) {
+        Spot s = place(sun, worse, of);
+        if (s != null && !small()) s.ahead(1);
+        return s;
+    }
+
+    /** The same for a group at which somebody sits: the seat first, then nothing more before it. */
+    private Spot place(double sun, ToDoubleFunction<Spot> worse, String[]... of) {
         boolean flip = r.chance(0.5);
         for (String[] one : of) {
             String[] rows = one.clone();
@@ -373,7 +395,6 @@ final class KalhnScholar {
             if (s == null || cost.applyAsDouble(s) > 900 || cost.applyAsDouble(s) > 400 && one != of[of.length - 1]) continue;
             if (cost.applyAsDouble(s) > 400 && sun < -2) continue;
             draw(s, rows);
-            if (!small()) s.ahead(1);
             return s;
         }
         return null;
@@ -413,7 +434,7 @@ final class KalhnScholar {
             case 'n' -> hanging(cloth, to);
             case 'j' -> jug(to);
             case 'a' -> r.one(Blocks.AMETHYST_CLUSTER, Blocks.LARGE_AMETHYST_BUD, Blocks.MEDIUM_AMETHYST_BUD).defaultBlockState();
-            case 't' -> r.one(Blocks.TURTLE_EGG, Blocks.HEAVY_CORE, Blocks.SNIFFER_EGG, Blocks.POTTED_WARPED_FUNGUS, Blocks.POTTED_DEAD_BUSH, Blocks.POTTED_CACTUS).defaultBlockState();
+            case 't' -> odd(to);
             case 'e' -> Blocks.BREWING_STAND.defaultBlockState().setValue(BrewingStandBlock.HAS_BOTTLE[r.r.nextInt(3)], true).setValue(BrewingStandBlock.HAS_BOTTLE[0], true);
             case 'K' -> water(3);
             case 'H' -> r.herbs();
@@ -426,6 +447,22 @@ final class KalhnScholar {
             default -> AIR;
         };
     }
+
+    /** Things from far away; none is seen a second time before all of them have been. */
+    private BlockState odd(Direction to) {
+        return switch ((odd = odd < 0 ? r.r.nextInt(8) : odd + 1) % 8) {
+            case 0 -> Blocks.POTTED_WARPED_FUNGUS.defaultBlockState();
+            case 1 -> facing(ModBlocks.ARCANE_LENS.get(), to);
+            case 2 -> dry(Blocks.DEAD_BRAIN_CORAL);
+            case 3 -> Blocks.POTTED_CACTUS.defaultBlockState();
+            case 4 -> Blocks.SOUL_LANTERN.defaultBlockState();
+            case 5 -> dry(Blocks.DEAD_HORN_CORAL);
+            case 6 -> Blocks.POTTED_CRIMSON_FUNGUS.defaultBlockState();
+            default -> r.hat();
+        };
+    }
+
+    private static BlockState dry(Block coral) { return coral.defaultBlockState().setValue(BaseCoralPlantTypeBlock.WATERLOGGED, false); }
 
     BlockState sheet() { return facing(ModBlocks.DRAWING_SHEET.get(), r.one(WAYS)); }
 
