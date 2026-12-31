@@ -50,7 +50,7 @@ public final class KalhnKeeper {
                 || p.getZ() < s.pier().getZ() - s.run() - 5 || p.getZ() > s.pier().getZ() + 5) return;
         // on something that stands there, or on the ferry itself
         if (!l.noBlockCollision(p, p.getBoundingBox().deflate(0.1, 0, 0.1).expandTowards(0, -2, 0))) return;
-        if (!l.getEntitiesOfClass(FerryEntity.class, p.getBoundingBox().inflate(12), f -> f.aboard(p)).isEmpty()) return;
+        if (FerryEntity.at(l, p.getBoundingBox().inflate(12)).stream().anyMatch(f -> f.aboard(p)) || !l.getEntitiesOfClass(FerryEntity.class, p.getBoundingBox().inflate(12), f -> f.aboard(p)).isEmpty()) return;
         p.stopRiding();
         BlockPos to = s.pier().offset(-1, 0, 2);
         // it had only just left the town, or was nearly there

@@ -5,15 +5,19 @@ import com.mojang.serialization.DynamicOps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -102,6 +106,17 @@ public final class KalhnPlan implements BlockGetter {
         return new BoundingBox(cx - KalhnTown.C, SEA + KalhnTown.LOW, cz - KalhnTown.C, cx - KalhnTown.C + KalhnTown.N - 1, SEA + KalhnTown.HIGH - 1, cz - KalhnTown.C + KalhnTown.N - 1);
     }
 
+    /** The storeys with next to nothing in them, for the tests. */
+    public java.util.List<String> bare() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (KalhnTown.H h : town.houses()) for (int f = h.base; f + 4 <= h.top; f += 4) {
+            int things = 0, room = (h.x1 - h.x0 - 1) * (h.z1 - h.z0 - 1);
+            for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) { BlockState s = town.get(x, f + 1, z); if (s != null && !s.isAir()) things++; }
+            if (things < Math.min(4, room / 4 + 1)) out.add((h.x0 - KalhnTown.C) + ".." + (h.x1 - KalhnTown.C) + " " + (62 + f) + " " + (h.z0 - KalhnTown.C) + ".." + (h.z1 - KalhnTown.C) + ": " + things + " things, door " + h.side + ", ground floor " + (62 + h.floor));
+        }
+        return out;
+    }
+
     /** Builds what of the town lies within {@code box}, its middle at {@code cx cz}. */
     public void build(WorldGenLevel l, int cx, int cz, BoundingBox box) {
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
@@ -116,7 +131,10 @@ public final class KalhnPlan implements BlockGetter {
             }
             for (int y = KalhnTown.LOW; y < KalhnTown.HIGH; y++) {
                 BlockState s = town.get(x, y, z);
-                if (s != null && l.getBlockState(p.set(ox + x, SEA + y, oz + z)) != s) l.setBlock(p, s, 18);
+                if (s == null || l.getBlockState(p.set(ox + x, SEA + y, oz + z)) == s) continue;
+                l.setBlock(p, s, 18);
+                if ((s.is(Blocks.CHEST) || s.is(Blocks.BARREL)) && l.getBlockEntity(p) instanceof RandomizableContainerBlockEntity c)
+                    c.setLootTable(ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "chests/" + town.loot(x, y, z))), l.getSeed() ^ p.asLong() * 31);
             }
         }
         for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) for (int y = 0; y < KalhnTown.HIGH; y++) {

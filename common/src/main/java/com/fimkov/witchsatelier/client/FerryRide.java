@@ -21,7 +21,7 @@ public final class FerryRide {
         if (p == null || mc.isPaused()) return;
         if (p.isPassenger() || p.isSpectator() || p.getAbilities().flying) { on = -1; return; }
         FerryEntity f = null;
-        for (FerryEntity q : p.level().getEntitiesOfClass(FerryEntity.class, p.getBoundingBox().inflate(2, 4, 2))) f = q;
+        for (FerryEntity q : FerryEntity.at(p.level(), p.getBoundingBox().inflate(2, 4, 2))) f = q;
         if (f == null) { on = -1; return; }
         Vec3 by = f.position().subtract(f.xo, f.yo, f.zo), at = f.local(p.position().add(by));
         boolean over = Math.abs(at.x) < FerryEntity.WIDE && Math.abs(at.z) < FerryEntity.LONG && at.y > FerryEntity.DECK - 0.3 && at.y < FerryEntity.DECK + 3;

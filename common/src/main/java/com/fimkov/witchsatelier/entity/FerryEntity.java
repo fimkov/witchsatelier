@@ -116,6 +116,35 @@ public class FerryEntity extends Entity {
         if (START.equals(key)) clock = -1;
     }
 
+    // ------------------------------------------------------------------------------------------------ to be found
+
+    /**
+     * The boats there are, on both sides. The game looks for what stands about by the sixteen blocks its middle is in, and no
+     * further than two blocks round about: of so long a boat it would miss either end whenever a border runs through it, and
+     * whoever walked there would fall through the deck.
+     */
+    private static final java.util.concurrent.CopyOnWriteArrayList<FerryEntity> AFLOAT = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private boolean listed;
+
+    /** The boats that reach into that box. */
+    public static List<FerryEntity> at(Level level, AABB box) {
+        if (AFLOAT.isEmpty()) return List.of();
+        List<FerryEntity> out = List.of();
+        for (FerryEntity f : AFLOAT) if (f.level() == level && !f.isRemoved() && f.getBoundingBox().intersects(box)) {
+            if (out.isEmpty()) out = new java.util.ArrayList<>(2);
+            out.add(f);
+        }
+        return out;
+    }
+
+    private void list() {
+        if (listed) return;
+        listed = true;
+        // those of a world that has been left are gone as well
+        AFLOAT.removeIf(f -> f.isRemoved() || f.level().isClientSide == level().isClientSide && (level().isClientSide ? f.level() != level() : f.getServer() != getServer()));
+        AFLOAT.add(this);
+    }
+
     // ------------------------------------------------------------------------------------------------ its way
 
     public Direction facing() { return Direction.from2DDataValue(entityData.get(FACING)); }
@@ -359,6 +388,7 @@ public class FerryEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
+        list();
         if (level().isClientSide && underway()) {
             double real = level().getGameTime() - entityData.get(START);
             clock = clock < 0 || Math.abs(real - clock) > 30 ? real : Math.max(clock, clock + 1 + Mth.clamp((real - clock - 1) * 0.06, -0.4, 0.4));

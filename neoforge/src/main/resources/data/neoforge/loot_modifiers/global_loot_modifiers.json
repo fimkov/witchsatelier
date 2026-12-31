@@ -2,6 +2,7 @@
   "replace": false,
   "entries": [
     "witchsatelier:ruins_spells",
-    "witchsatelier:library_spells"
+    "witchsatelier:library_spells",
+    "witchsatelier:kalhn_spells"
   ]
 }

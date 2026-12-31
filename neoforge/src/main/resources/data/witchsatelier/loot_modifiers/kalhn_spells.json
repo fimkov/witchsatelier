@@ -1,0 +1,12 @@
+{
+  "type": "witchsatelier:spell_loot",
+  "conditions": [
+    {
+      "condition": "neoforge:loot_table_id",
+      "loot_table_id": "witchsatelier:chests/kalhn_study"
+    }
+  ],
+  "grimoire_chance": 0.12,
+  "page_chance": 0.35,
+  "forbidden_chance": 0.0
+}

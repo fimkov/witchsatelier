@@ -370,18 +370,41 @@ final class KalhnRooms {
     void furnish(Kind kind, int shop) {
         this.kind = kind;
         this.shop = shop;
-        if (wide < 2 || deep < 2) { shed(); return; }
+        if (wide < 2 || deep < 2) { shed(); chest(); return; }
         Block floor = kind == Kind.TRADER ? Blocks.SPRUCE_PLANKS : one(Blocks.OAK_PLANKS, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_PLANKS);
         if (wide * deep >= 12) for (int[] c : cells()) if (!get(c[0], -1, c[1]).is(Blocks.SPRUCE_STAIRS)) put(c[0], -1, c[1], floor);
         boolean large = wide >= 4 && deep >= 4;
         if (large) { beams(); hearth(); table(); }
         walls(large ? 0.88 : 0.75, large ? 99 : Math.max(2, wide * deep / 4), large);
         rug();
-        if (stair < 0) return;
-        up = 4;
-        bedroom();
+        if (stair >= 0) {
+            up = 4;
+            bedroom();
+            up = 0;
+            loft(kind, shop);
+        }
+        chest();
+    }
+
+    /** Everybody has a chest somewhere for what they own: where none stands yet one is put in, for a barrel if need be. */
+    private void chest() {
+        for (int storey = 0; storey <= 4 * Math.max(0, flights); storey += 4) {
+            up = storey;
+            for (int[] c : cells()) if (get(c[0], 0, c[1]).is(Blocks.CHEST)) { up = 0; return; }
+        }
+        for (int pass = 0; pass < 2; pass++) for (int storey = 4 * Math.max(0, flights); storey >= 0; storey -= 4) {
+            up = storey;
+            for (int[] c : cells()) {
+                int[] o = wall(c[0], c[1]);
+                boolean cask = get(c[0], 0, c[1]).is(Blocks.BARREL);
+                if (o == null || !room(c[0] + o[0], c[1] + o[1]) || !clear(c[0] + o[0], c[1] + o[1]) && pass == 0 || pass == 0 && !fits(c) || pass == 1 && (!cask || c[0] == stair)) continue;
+                put(c[0], 0, c[1], facing(Blocks.CHEST, way(o[0], o[1])));
+                if (get(c[0], 1, c[1]).is(Blocks.BARREL)) put(c[0], 1, c[1], AIR);
+                up = 0;
+                return;
+            }
+        }
         up = 0;
-        loft(kind, shop);
     }
 
     /** The floors over the bedrooms: a room for what they like or work at, and under the roof whatever there is no other place for. */

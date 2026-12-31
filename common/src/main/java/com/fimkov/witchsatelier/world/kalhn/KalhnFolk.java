@@ -184,6 +184,9 @@ public final class KalhnFolk {
             if (corners.size() < 40 && apart(p, corners, 9)) corners.add(new Stop(0, ABOUT, p, r.nextInt(360)));
             if (views.size() < 8 && middle(p) < 34 && apart(p, views, 10)) views.add(new Stop(0, LOOKOUT, p, (float) Math.toDegrees(Math.atan2(-p.getX(), p.getZ()))));
         }
+        // a bench may have cut off a corner nobody had thought of
+        reach = TownWays.flood(l, start, 100);
+        for (List<Stop> all : List.of(corners, views, lamps, paving, greens, benches)) all.removeIf(q -> !in(q.at()));
         WitchsAtelier.LOGGER.debug("Kalhn: {} cells on foot, {} sellers, {} at the stalls, {} lessons, {} greens, {} to draw at, {} benches, {} corners, {} lamps, {} views",
                 reach.size(), sellers.size(), browse.size(), lessons.size(), greens.size(), paving.size(), benches.size(), corners.size(), lamps.size(), views.size());
     }

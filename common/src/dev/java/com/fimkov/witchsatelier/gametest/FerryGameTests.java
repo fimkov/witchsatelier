@@ -111,6 +111,26 @@ public final class FerryGameTests {
     }
 
     /** Neither a brimmed hat nor a pumpkin is a pointed one, and one who has killed there is not taken with any. */
+    /** The deck bears at every place of it, wherever the borders of the chunks run through the boat, and lying still or under way. */
+    @GameTest(template = "empty", batch = "kalhn_ferry_6", timeoutTicks = 900)
+    public static void theDeckBearsEverywhere(GameTestHelper h) {
+        Water w = new Water(h, 6);
+        Runnable walk = () -> {
+            Vec3 at = w.boat.position();
+            var pig = net.minecraft.world.entity.EntityType.PIG.create(w.l);
+            for (double x = -3.2; x <= 3.2; x += 0.8) for (double z = -7.2; z <= 7.2; z += 0.8) {
+                Vec3 v = w.boat.world(at, x, FerryEntity.DECK + 0.4, z);
+                pig.moveTo(v.x, v.y, v.z);
+                pig.move(net.minecraft.world.entity.MoverType.SELF, new Vec3(0, -0.9, 0));
+                h.assertTrue(Math.abs(pig.getY() - at.y - FerryEntity.DECK) < 0.01, "one falls through the deck at " + x + ", " + z + " with the boat at " + at);
+            }
+        };
+        h.runAfterDelay(5, walk);
+        h.runAfterDelay(6, w.boat::castOff);
+        for (int t = 50; t < 6 + w.passage(); t += 11) h.runAfterDelay(t, walk);
+        h.runAfterDelay(10 + w.passage(), () -> { walk.run(); w.done(h); });
+    }
+
     @GameTest(template = "empty", batch = "kalhn_ferry_2", timeoutTicks = 900)
     public static void aBrimmedHatAndAKillerStayOnTheShore(GameTestHelper h) {
         Water w = new Water(h, 1);

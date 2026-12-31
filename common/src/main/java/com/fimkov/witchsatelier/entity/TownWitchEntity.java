@@ -394,14 +394,15 @@ public class TownWitchEntity extends PathfinderMob {
         doors();
         if (child()) chatter();
         if (!calm() || greetAgain > 0 || tickCount % 10 != 0) return;
-        Player p = level().getNearestPlayer(this, 5);
+        Player p = level().getNearestPlayer(this, 3.5);
         if (p == null || p.isSpectator() || TownAlarm.shuns(p) || TownAlarm.armed(p) && TownAlarm.aims(p, this) || !hasLineOfSight(p)) return;
-        boolean speaks = partner == null && random.nextInt(3) == 0;
-        heed(p, speaks ? 80 : 45, speaks);
-        act(child() ? random.nextInt(3) == 0 ? CHEER : WAVE : random.nextInt(2) == 0 ? TIP : WAVE, 38);
-        greetAgain = 1200 + random.nextInt(1200);
-        // not everybody has something to say, and those in a talk only nod
-        if (speaks) TownSpeech.say(this, TownSpeech.greeting(this, p));
+        // they have a life of their own: most let a passer-by pass, and nobody is greeted by one after the other
+        greetAgain = 2400 + random.nextInt(2400);
+        if (partner != null || game() != 0 || posture() != STAND || now() != null && (now().what == LESSON || now().what == PLAY || now().what == FOLLOW)) return;
+        if (random.nextInt(4) != 0 || !TownSpeech.free(p)) return;
+        heed(p, 30, false);
+        if (random.nextInt(2) == 0) act(child() ? WAVE : TIP, 38);
+        if (random.nextInt(4) == 0) TownSpeech.say(this, TownSpeech.greeting(this, p));
     }
 
     /** With whom a child talks on the way or at play, what about, and how far they have got. */
@@ -417,7 +418,6 @@ public class TownWitchEntity extends PathfinderMob {
         if (mate == null) {
             if (chatterAgain > 0 || tickCount % 20 != getId() % 20 || !romps()) return;
             Player near = level().getNearestPlayer(this, 6.5);
-            if (near == null) return;
             for (TownWitchEntity e : level().getEntitiesOfClass(TownWitchEntity.class, getBoundingBox().inflate(4, 1, 4)))
                 if (e != this && e.romps() && e.mate == null && e.chatterAgain == 0) { mate = e; break; }
             if (mate == null) return;
@@ -802,7 +802,7 @@ public class TownWitchEntity extends PathfinderMob {
                     if (watch != null ? may(26) : may(90)) {
                         if (watch != null) act(one(SHOW, TALK, TALK, GIVE, LAUGH), 60);
                         else if (kin() == TownLook.NOLNOA) act(one(OWN, SHOW, SHOW, DRINK), 80);
-                        else { act(one(DRINK, BECKON, OWN, SKY, PONDER, YAWN), 60); if (act() == BECKON) { TownSpeech.murmur(TownWitchEntity.this, "seller"); Player near = level().getNearestPlayer(TownWitchEntity.this, 6.5); if (near != null) heed(near, 60, false); } }
+                        else { act(one(DRINK, BECKON, OWN, SKY, PONDER, YAWN), 60); if (act() == BECKON) { TownSpeech.murmur(TownWitchEntity.this, "seller"); Player near = level().getNearestPlayer(TownWitchEntity.this, 3); if (near != null && random.nextInt(3) == 0) heed(near, 40, false); } }
                     }
                 }
                 case BROWSE -> {
@@ -1115,8 +1115,8 @@ public class TownWitchEntity extends PathfinderMob {
                 float yaw = (float) Math.toDegrees(Math.atan2(getX() - other.getX(), other.getZ() - getZ()));
                 setYRot(Mth.approachDegrees(getYRot(), yaw, 10));
                 yBodyRot = getYRot();
-                // turn by turn, and only for somebody to hear
-                if (leads && --pause <= 0 && (turn > 0 || level().getNearestPlayer(TownWitchEntity.this, 6.5) != null)) {
+                // turn by turn, whether or not somebody is there to hear: who comes by hears what is just being said
+                if (leads && --pause <= 0) {
                     TownWitchEntity who = turn % 2 == 0 ? TownWitchEntity.this : other;
                     if (turn == 0) chat = TownSpeech.chat(TownWitchEntity.this, level().getNearestPlayer(TownWitchEntity.this, 6.5));
                     TownSpeech.aside(who, chat + "." + turn, getId());
@@ -1127,10 +1127,7 @@ public class TownWitchEntity extends PathfinderMob {
                         pause = 150;
                     }
                     left = Math.max(left, 90);
-                } else if (turn == 0 && other.act() != TALK && level().getNearestPlayer(TownWitchEntity.this, 6.5) == null && act() == IDLE && random.nextInt(22) == 0) {
-                    if (other.act() != TALK) act(random.nextInt(5) == 0 ? POINT : TALK, 40 + random.nextInt(50));
-                    else act(random.nextInt(2) == 0 ? LAUGH : PONDER, 40);
-                }
+                } else if (other.act() == TALK && act() == IDLE && random.nextInt(70) == 0) act(random.nextInt(2) == 0 ? LAUGH : PONDER, 34);
             }
         }
 

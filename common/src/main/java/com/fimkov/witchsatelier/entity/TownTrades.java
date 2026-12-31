@@ -44,7 +44,7 @@ public final class TownTrades {
             case INKS -> List.of(w(ModItems.CONJURING_INK.get(), 1, 2, 8), w(ModItems.WATERPROOF_INK.get(), 1, 4, 5), w(ModItems.LASTING_INK.get(), 1, 5, 4),
                     w(ModItems.INVISIBLE_INK.get(), 1, 6, 3), w(ModItems.INKWELL.get(), 1, 3, 4), w(ModItems.INK_VIAL.get(), 1, 2, 6));
             case HATTER -> List.of(w(ModItems.APPRENTICE_HAT.get(), 1, 8, 3), w(ModItems.WITCH_HAT.get(), 1, 14, 2), w(Items.BLUE_WOOL, 2, 1, 8),
-                    w(Items.LEATHER_BOOTS, 1, 4, 3), w(ModItems.IGUIN_HAT.get(), 1, 22, 1), w(ModItems.IGUIN_CLOAK.get(), 1, 26, 1));
+                    w(Items.LEATHER_BOOTS, 1, 4, 3), w(Items.WHITE_WOOL, 2, 1, 8), w(Items.STRING, 6, 1, 8));
             case BAKER -> List.of(w(Items.BREAD, 4, 1, 12), w(Items.COOKIE, 10, 1, 8), w(Items.PUMPKIN_PIE, 3, 1, 8),
                     w(Items.APPLE, 5, 1, 8), w(Items.HONEY_BOTTLE, 2, 2, 5), w(Items.CAKE, 1, 3, 2));
             case HERBS -> List.of(w(Items.SWEET_BERRIES, 8, 1, 8), w(Items.GLOW_BERRIES, 5, 1, 8), w(Items.RED_MUSHROOM, 4, 1, 6),

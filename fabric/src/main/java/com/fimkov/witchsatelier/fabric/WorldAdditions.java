@@ -25,12 +25,19 @@ import java.util.Map;
 
 /** What NeoForge is told in data files: the creatures and trees of the biomes, the spells in old chests, what burns. */
 public final class WorldAdditions {
-    private static final SpellLoot RUINS = new SpellLoot(0.06f, 0.22f, 0.08f), LIBRARY = new SpellLoot(0.35f, 0.5f, 0.04f);
-    private static final Map<ResourceLocation, SpellLoot> CHESTS = Map.of(
-            vanilla("chests/stronghold_library"), LIBRARY, ours("chests/library"), LIBRARY,
-            vanilla("chests/simple_dungeon"), RUINS, vanilla("chests/abandoned_mineshaft"), RUINS, vanilla("chests/desert_pyramid"), RUINS,
-            vanilla("chests/jungle_temple"), RUINS, vanilla("chests/woodland_mansion"), RUINS, vanilla("chests/ancient_city"), RUINS,
-            vanilla("chests/ruined_portal"), RUINS, vanilla("chests/trial_chambers/reward"), RUINS);
+    private static final SpellLoot RUINS = new SpellLoot(0.06f, 0.22f, 0.08f), LIBRARY = new SpellLoot(0.35f, 0.5f, 0.04f), KALHN = new SpellLoot(0.12f, 0.35f, 0);
+    private static final Map<ResourceLocation, SpellLoot> CHESTS = Map.ofEntries(
+            Map.entry(vanilla("chests/stronghold_library"), LIBRARY),
+            Map.entry(ours("chests/library"), LIBRARY),
+            Map.entry(vanilla("chests/simple_dungeon"), RUINS),
+            Map.entry(vanilla("chests/abandoned_mineshaft"), RUINS),
+            Map.entry(vanilla("chests/desert_pyramid"), RUINS),
+            Map.entry(vanilla("chests/jungle_temple"), RUINS),
+            Map.entry(vanilla("chests/woodland_mansion"), RUINS),
+            Map.entry(vanilla("chests/ancient_city"), RUINS),
+            Map.entry(vanilla("chests/ruined_portal"), RUINS),
+            Map.entry(vanilla("chests/trial_chambers/reward"), RUINS),
+            Map.entry(ours("chests/kalhn_study"), KALHN));
     private static volatile Map<LootTable, SpellLoot> tables = Map.of();
 
     private WorldAdditions() {}

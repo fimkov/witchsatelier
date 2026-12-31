@@ -58,6 +58,7 @@ public final class KalhnShop {
         rails();
         bark();
         front();
+        dress();
         shop();
         workshop();
         store();
@@ -130,6 +131,35 @@ public final class KalhnShop {
             for (int z : new int[]{5, 15}) if (f > ONE) window(WIDE - 1, f, z, Direction.EAST, true);
         }
         for (int x : new int[]{0, WIDE - 1}) for (int y = THREE + 3; y <= THREE + 6; y++) for (int z = 9; z <= 11; z++) if (y < THREE + 6 || z == 10) set(x, y, z, Blocks.GLASS_PANE);
+    }
+
+    /** Timber, a course of stone and sills on the walls, so that the house does not stand there like a box. */
+    private void dress() {
+        BlockState post = Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState(), along = post.setValue(RotatedPillarBlock.AXIS, Direction.Axis.Z), across = post.setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
+        for (int side = 0; side < 4; side++) {
+            Direction out = new Direction[]{Direction.WEST, Direction.EAST, Direction.NORTH, Direction.SOUTH}[side];
+            boolean gable = side < 2;
+            int len = gable ? DEEP : WIDE;
+            for (int t = 0; t < len; t++) {
+                int x = side == 0 ? 0 : side == 1 ? WIDE - 1 : t, z = side == 2 ? 0 : side == 3 ? DEEP - 1 : t, ox = x + out.getStepX(), oz = z + out.getStepZ();
+                BlockState ledge = Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, out.getOpposite());
+                if (open(ox, TWO, oz)) set(ox, TWO, oz, ledge);
+                boolean stud = gable ? t == 2 || t == 7 || t == 13 || t == 18 : t == 2 || t == 7 || t == 8 || t == 14 || t == 15 || t == 20;
+                int top = gable ? roofAt(z) - 1 : EAVES - 1;
+                for (int y = TWO + 1; y <= top; y++) {
+                    if (t == 0 || t == len - 1 || get(x, y, z).getBlock() instanceof IronBarsBlock) continue;
+                    boolean beam = y == THREE - 1 || gable && (y == THREE + 2 || y == THREE + 7);
+                    if (beam) set(x, y, z, gable ? along : across);
+                    else if (stud) set(x, y, z, post);
+                }
+                // the ends of the beams that carry the upper floor and the loft
+                if (gable && t % 2 == 0 && t > 0 && t < len - 1 && open(ox, THREE, oz)) set(ox, THREE, oz, across);
+                for (int f : new int[]{ONE, TWO}) if (get(x, f + 2, z).getBlock() instanceof IronBarsBlock && open(ox, f + 1, oz)) {
+                    if (f == ONE) { set(ox, f + 1, oz, ledge); continue; }
+                    set(ox, f + 1, oz, (t % 2 == 0 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.OAK_LEAVES).defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+                }
+            }
+        }
     }
 
     private void window(int x, int f, int z, Direction out, boolean shutters) {
@@ -308,10 +338,11 @@ public final class KalhnShop {
 
     private void shop() {
         int f = ONE;
-        // the far wall: two arched doors, whose knobs lead to different rooms, and shelves between
+        // the far wall: two arched niches with books, and shelves between
         for (int z0 : new int[]{5, 15}) {
-            for (int z = z0 - 1; z <= z0 + 1; z++) for (int y = 1; y <= 4; y++) set(WIDE - 2, f + y, z, z == z0 && y < 3 ? Blocks.AIR : Blocks.STONE_BRICKS);
-            for (int h = 0; h < 2; h++) set(WIDE - 2, f + 1 + h, z0, Blocks.DARK_OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.HALF, h == 0 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER));
+            for (int z = z0 - 1; z <= z0 + 1; z++) for (int y = 1; y <= 4; y++) set(WIDE - 2, f + y, z, Blocks.STONE_BRICKS);
+            set(WIDE - 2, f + 1, z0, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.WEST));
+            set(WIDE - 2, f + 2, z0, Blocks.AIR);
             set(WIDE - 2, f + 3, z0, Blocks.CHISELED_STONE_BRICKS);
         }
         for (int z = 8; z <= 12; z++) { drawers(WIDE - 2, z, f, 2, Direction.WEST); set(WIDE - 2, f + 3, z, jar()); if (z != 10) shelf(WIDE - 2, f + 4, z); }

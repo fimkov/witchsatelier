@@ -20,7 +20,8 @@
     "LabyrinthWeatherMixin",
     "LabyrinthWakeMixin",
     "PlayerAloftMixin",
-    "TemplatePoolAccess"
+    "TemplatePoolAccess",
+    "LongBoatMixin"
   ],
   "injectors": {
     "defaultRequire": 1

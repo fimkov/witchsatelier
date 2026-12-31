@@ -35,6 +35,8 @@ public final class KalhnTown {
         int x0, z0, x1, z1, floor, base, top, side, style, roof;
         boolean alongX;
         int doorX, doorZ;
+        /** Where along its wall the door is, and the side it had when the houses were laid out. */
+        int door, first;
         /** The heads of its beds. */
         final List<int[]> beds = new ArrayList<>();
     }
@@ -71,11 +73,15 @@ public final class KalhnTown {
         shop.floor = shop.base = KalhnShop.ONE; shop.top = KalhnShop.EAVES; shop.style = 2;
         new KalhnShop(this, shop).build();
         for (H h : houses) openings(h);
+        for (H h : houses) relief(h);
+        // a neighbour's roof may have cut through a window: a pane that holds on to nothing gives way to the wall
+        for (int x = 1; x < N - 1; x++) for (int z = 1; z < N - 1; z++) for (int y = 1; y < 140; y++) if (get(x, y, z) != null && get(x, y, z).getBlock() instanceof IronBarsBlock && !(holds(x - 1, y, z) && holds(x + 1, y, z)) && !(holds(x, y, z - 1) && holds(x, y, z + 1))) set(x, y, z, Blocks.STONE_BRICKS);
         for (H h : houses) if (h.side >= 0 && !(ateliers.size() < 5 && atelier(h))) {
             KalhnRooms q = new KalhnRooms(this, h);
             q.lodge();
             rooms.add(q);
         }
+        for (H h : houses) lumber(h);
         yards();
         market();
         tower();
@@ -246,6 +252,8 @@ public final class KalhnTown {
             if (!in && h.side >= 0 && street(x, z) && (h.side == 0 && x > h.x1 || h.side == 1 && x < h.x0 || h.side == 2 && z > h.z1 || h.side == 3 && z < h.z0)) { sum += g; n++; }
         }
         h.floor = n > 0 ? Math.round(sum / n) : Math.round((low + high) / 2) + 1;
+        h.first = h.side;
+        entrance(h);
         h.base = h.floor;
         while (h.base - low >= 3.5) h.base -= 4;
         int small = Math.min(h.x1 - h.x0, h.z1 - h.z0) + 1, big = Math.max(h.x1 - h.x0, h.z1 - h.z0) + 1;
@@ -259,6 +267,34 @@ public final class KalhnTown {
         for (int x = h.x0; x <= h.x1; x++) for (int z = h.z0; z <= h.z1; z++) use[at(x, z)] = HOUSE;
         houses.add(h);
     }
+
+    /** Finds the place for the door: a street before it to walk up on, and a room behind it. The floor lies as high as the street there; a house without such a place has no door. */
+    private void entrance(H h) {
+        int best = 999, side = -1;
+        for (int k = 0; k < 4; k++) {
+            Direction out = WAYS[k], r = out.getClockWise();
+            boolean onX = k < 2;
+            if ((onX ? h.x1 - h.x0 : h.z1 - h.z0) < 3 || (onX ? h.z1 - h.z0 : h.x1 - h.x0) < 3) continue;
+            int fix = k == 0 ? h.x1 : k == 1 ? h.x0 : k == 2 ? h.z1 : h.z0, from = onX ? h.z0 : h.x0, to = onX ? h.z1 : h.x1;
+            for (int t = from + 1; t < to; t++) {
+                int x = (onX ? fix : t) + out.getStepX(), z = (onX ? t : fix) + out.getStepZ();
+                if (!street(x, z) || !street(x + out.getStepX(), z + out.getStepZ())) continue;
+                int here = top(x, z), beside = 0;
+                if (Math.abs(top(x + out.getStepX(), z + out.getStepZ()) - here) > 1) continue;
+                for (int s = -1; s <= 1; s += 2) if (street(x + s * r.getStepX(), z + s * r.getStepZ()) && Math.abs(top(x + s * r.getStepX(), z + s * r.getStepZ()) - here) <= 1) beside++;
+                // on the side it was laid out for if that can be, on level ground, and near the middle of the wall
+                int bad = (k == h.side ? 0 : 40) + (2 - beside) * 12 + Math.abs(here - h.floor) * 6 + (int) (4 * hash(x, z, 150)) + (Math.min(t - from, to - t) == 1 ? 3 : 0);
+                if (bad < best) { best = bad; side = k; h.door = t; }
+            }
+        }
+        h.side = side;
+        if (side < 0) return;
+        Direction out = WAYS[side];
+        h.floor = top((side == 0 ? h.x1 : side == 1 ? h.x0 : h.door) + out.getStepX(), (side == 2 ? h.z1 : side == 3 ? h.z0 : h.door) + out.getStepZ());
+    }
+
+    /** The topmost whole block of the ground here. */
+    private int top(int x, int z) { return (int) Math.floor(ground[at(x, z)] + 0.25); }
 
     /** The plaster of a house: one tone for each, crumbled down to the stone here and there. */
     BlockState plaster(H h, int x, int y, int z) {
@@ -358,7 +394,8 @@ public final class KalhnTown {
             Direction out = WAYS[side];
             boolean onX = side < 2;
             int fix = side == 0 ? h.x1 : side == 1 ? h.x0 : side == 2 ? h.z1 : h.z0, from = onX ? h.z0 : h.x0, to = onX ? h.z1 : h.x1, len = to - from + 1;
-            int door = side == h.side ? from + 1 + rnd.nextInt(Math.max(1, len - 2)) : -99;
+            if (side == h.first) rnd.nextInt(Math.max(1, len - 2));
+            int door = side == h.side ? h.door : -99;
             if (door > 0) {
                 int x = onX ? fix : door, z = onX ? door : fix;
                 door(h, x, z, out);
@@ -389,6 +426,85 @@ public final class KalhnTown {
         for (int f = h.base; f + 4 <= h.top; f += 4) set((h.x0 + h.x1) / 2, f + 3, (h.z0 + h.z1) / 2, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
     }
 
+    /** Cellars, garrets without a stair and houses that are locked up can still be looked into through their windows: old things are kept there. */
+    private void lumber(H h) {
+        boolean open = h.side >= 0;
+        int flights = 0;
+        for (KalhnRooms q : rooms) if (q.h == h) flights = q.flights;
+        for (Atelier a : ateliers) if (a.h == h) flights = (h.top - h.floor) / 4 - 1;
+        for (int f = h.base; f + 4 <= h.top; f += 4) {
+            if (open && f >= h.floor && f <= h.floor + 4 * flights) continue;
+            int kind = (int) (4 * hash(h.x0 + f, h.z0, 160));
+            for (int x = h.x0 + 1; x < h.x1; x++) for (int z = h.z0 + 1; z < h.z1; z++) {
+                Direction to = x == h.x0 + 1 ? Direction.EAST : x == h.x1 - 1 ? Direction.WEST : z == h.z0 + 1 ? Direction.SOUTH : z == h.z1 - 1 ? Direction.NORTH : null;
+                // little rooms are full of it
+                double p = hash(x, z + f, 161) * ((h.x1 - h.x0 - 1) * (h.z1 - h.z0 - 1) <= 8 ? 0.7 : 1);
+                if (!open(x, f + 1, z) || to == null || p > 0.72) continue;
+                BlockState barrel = hash(x + f, z, 162) < 0.25 ? Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, to) : Blocks.SPRUCE_PLANKS.defaultBlockState(), log = Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, to.getAxis());
+                boolean glass = get(x - to.getStepX(), f + 2, z - to.getStepZ()).getBlock() instanceof IronBarsBlock;
+                BlockState low = switch (kind) {
+                    case 0 -> p < 0.45 ? barrel : Blocks.HAY_BLOCK.defaultBlockState();
+                    case 1 -> p < 0.5 ? Blocks.BOOKSHELF.defaultBlockState() : barrel;
+                    case 2 -> p < 0.4 ? log : barrel;
+                    default -> p < 0.3 ? Blocks.CRAFTING_TABLE.defaultBlockState() : p < 0.45 ? Blocks.COMPOSTER.defaultBlockState() : barrel;
+                };
+                set(x, f + 1, z, low);
+                if (!glass && open(x, f + 2, z)) set(x, f + 2, z, p < 0.2 ? barrel : p < 0.4 ? kind == 1 ? Blocks.BOOKSHELF.defaultBlockState() : low : p < 0.5 ? Blocks.POTTED_FERN.defaultBlockState() : AIR);
+            }
+        }
+    }
+
+    private boolean holds(int x, int y, int z) {
+        BlockState s = get(x, y, z);
+        return s != null && (s.getBlock() instanceof IronBarsBlock || s.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO));
+    }
+
+    /** What stands out from a wall: a course of stone or the ends of the beams where a floor is, sills, and timber in a wide gable. */
+    private void relief(H h) {
+        int long0 = Math.max(h.x1 - h.x0, h.z1 - h.z0) + 1;
+        if (long0 < 5) return;
+        boolean stone = h.style % 3 != 1;
+        for (int side = 0; side < 4; side++) {
+            Direction out = WAYS[side], right = out.getClockWise();
+            boolean onX = side < 2, gable = h.alongX == onX;
+            int fix = side == 0 ? h.x1 : side == 1 ? h.x0 : side == 2 ? h.z1 : h.z0, from = onX ? h.z0 : h.x0, to = onX ? h.z1 : h.x1;
+            for (int f = h.floor + 4; f <= h.top; f += 4) {
+                if (f == h.top && !gable) continue;
+                boolean course = stone == (f == h.floor + 4 || f == h.top && h.top == h.floor + 8);
+                for (int t = from; t <= to; t++) {
+                    int x = (onX ? fix : t) + out.getStepX(), z = (onX ? t : fix) + out.getStepZ();
+                    // not into the lamps, the trees or a neighbour, and high enough over the street for any hat
+                    if (!open(x, f, z) || !open(x, f - 1, z) || use[at(x, z)] == HOUSE || ground[at(x, z)] > f - 3.2) continue;
+                    if (course) set(x, f, z, (h.style == 9 || h.style < 2 ? Blocks.ANDESITE_STAIRS : Blocks.STONE_BRICK_STAIRS).defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, out.getOpposite()));
+                    else if ((t - from) % 2 == 0) set(x, f, z, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, out.getAxis()));
+                    else set(x, f, z, Blocks.DARK_OAK_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP));
+                }
+            }
+            // sills under the windows of the upper floors, here and there with flowers on them
+            for (int f = h.floor + 4; f + 4 <= h.top; f += 4) for (int t = from; t <= to; t++) {
+                int x = onX ? fix : t, z = onX ? t : fix, a = x + out.getStepX(), b = z + out.getStepZ();
+                if (!(get(x, f + 2, z).getBlock() instanceof IronBarsBlock) || !open(a, f + 1, b)) continue;
+                if (hash(x + f, z, 141) < 0.3 && open(a, f + 2, b)) {
+                    set(a, f + 1, b, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+                    if (hash(x, z + f, 142) < 0.5) set(a, f + 1, b, Blocks.FLOWERING_AZALEA_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+                    if (open(a, f, b)) set(a, f, b, Blocks.SPRUCE_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP).setValue(TrapDoorBlock.FACING, out));
+                } else set(a, f + 1, b, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, out.getOpposite()));
+            }
+            // a post up a wide gable, a tie beam across it, and a small round window over that
+            int span = to - from + 1;
+            if (!gable || span < 6 || timbered(h)) continue;
+            int rise = (span + 1) / 2, tie = h.top + Math.max(2, rise / 2 - 1);
+            for (int t = from; t <= to; t++) for (int y = h.top + 1; y < h.top + rise; y++) {
+                if (Math.min(t - from, to - t) < y - h.top) continue;
+                boolean post = t == (from + to) / 2 || span % 2 == 0 && t == (from + to) / 2 + 1;
+                int x = onX ? fix : t, z = onX ? t : fix;
+                if (y == tie) set(x, y, z, Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, right.getAxis()));
+                else if (post && y < tie) set(x, y, z, Blocks.STRIPPED_DARK_OAK_LOG);
+                else if (post && y == tie + 1 && rise > 4) set(x, y, z, Blocks.GLASS_PANE);
+            }
+        }
+    }
+
     private void door(H h, int x, int z, Direction out) {
         Block d = one(Blocks.SPRUCE_DOOR, Blocks.DARK_OAK_DOOR, Blocks.OAK_DOOR);
         BlockState s = d.defaultBlockState().setValue(DoorBlock.FACING, out.getOpposite());
@@ -406,7 +522,7 @@ public final class KalhnTown {
         for (int y = f + 1; y <= f + 3; y++) if (street(ox, oz)) set(ox, y, oz, AIR);
         if (ground[at(ox, oz)] < f - 0.4) for (int y = (int) ground[at(ox, oz)]; y <= f; y++) set(ox, y, oz, y == f ? Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, out.getOpposite()) : masonry(ox, y, oz));
         int lx = ox + r.getStepX(), lz = oz + r.getStepZ();
-        if (open(lx, f + 3, lz) && chance(0.6)) { set(lx, f + 4, lz, Blocks.SPRUCE_FENCE); set(lx, f + 3, lz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true)); }
+        if (chance(0.6) && open(lx, f + 3, lz) && open(lx, f + 4, lz) && top(lx, lz) <= f) { set(lx, f + 4, lz, Blocks.SPRUCE_FENCE); set(lx, f + 3, lz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true)); }
     }
 
     // ------------------------------------------------------------------------------------------------ rooms
@@ -635,7 +751,6 @@ public final class KalhnTown {
                     if (Math.hypot(x + 0.5 - C, z + 0.5 - C) <= r) set(x, y, z, s < r - 1.6 ? Blocks.BROWN_STAINED_GLASS.defaultBlockState() : AIR);
                 }
             }
-            if ((y - y0) % 8 == 4) set(C, y, C, Blocks.GLOWSTONE);
         }
         // the watch's gallery, on a corbelled ring
         int g = y0 + high;
@@ -645,15 +760,133 @@ public final class KalhnTown {
             if (d < 9.7) set(x, g + 1, z, Blocks.STONE_BRICKS);
             if (d < 9.7 && d > 8.6) { set(x, g + 2, z, rampart(x, g, z)); if (Math.floorMod((int) Math.floor(a * 9), 3) != 0) set(x, g + 3, z, rampart(x, g, z)); }
             // the lantern room: pillars, a light, a pointed cap
-            if (d < 5.6 && d > 4.5) for (int y = g + 2; y <= g + 8; y++) if (y > g + 7 || y == g + 2 || Math.floorMod((int) Math.floor((a + 0.2) * 8 / Math.PI), 2) == 0) set(x, y, z, Blocks.CALCITE); else set(x, y, z, Blocks.GLASS_PANE);
-            if (d < 1.8) for (int y = g + 2; y <= g + 5; y++) set(x, y, z, y < g + 4 ? Blocks.CHISELED_STONE_BRICKS : Blocks.SHROOMLIGHT);
+            if (d < 5.6 && d > 4.5) for (int y = g + 2; y <= g + 8; y++) if (y > g + 7 || y == g + 2 || Math.floorMod((int) Math.floor((a + 0.2) * 8 / Math.PI), 2) == 0) set(x, y, z, Blocks.CALCITE); else set(x, y, z, Blocks.GLASS);
+            // the light is over the heads of those who come up to it
+            if (d < 1.8) for (int y = g + 5; y <= g + 7; y++) set(x, y, z, Blocks.SHROOMLIGHT);
+            if (d < 1) for (int y = g + 2; y <= g + 4; y++) set(x, y, z, Blocks.CHISELED_STONE_BRICKS);
             cone(x, z, d, 6.8, g + 9, 1.35);
         }
         for (int y = 0; y < 5; y++) set(C, g + 18 + y, C, Blocks.LIGHTNING_ROD);
+        // out onto the gallery
+        for (int x = C - 1; x <= C; x++) for (int z = C + 3; z < C + 7; z++) for (int y = g + 2; y <= g + 4; y++) set(x, y, z, AIR);
         // its door, down the main street
         for (int x = C - 2; x <= C + 1; x++) for (int z = C + 6; z < C + 15; z++) for (int y = y0 + 1; y <= y0 + 5; y++) if (y < y0 + 5 || x == C - 1 || x == C) if (!open(x, y, z)) set(x, y, z, AIR);
         for (int x = C - 3; x <= C + 2; x++) for (int y = y0 + 1; y <= y0 + 6; y++) for (int z = C + 12; z < C + 13; z++) if (x == C - 3 || x == C + 2 || y == y0 + 6 || y == y0 + 5 && (x == C - 2 || x == C + 1)) set(x, y, z, Blocks.STONE_BRICKS);
+        for (int f = y0, k = 0; f < y0 + high; f += 8, k++) climb(f, f + 8 > y0 + high ? 5 : 8);
+        for (int f = y0, k = 0; f < y0 + high; f += 8, k++) storey(f, k);
     }
+
+    /** The twelve places round the post in the middle of the tower, going up: a corner, then two steps, and so on. */
+    private static final int[][] ROUND = {{-2, -2}, {-1, -2}, {0, -2}, {1, -2}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-2, 1}, {-2, 0}, {-2, -1}};
+
+    /** A winding stair from this floor, once round the post to the next. */
+    private void climb(int f, int rise) {
+        for (int y = f + 1; y <= f + rise; y++) for (int x = -1; x <= 0; x++) for (int z = -1; z <= 0; z++) set(C + x, y, C + z, Blocks.STRIPPED_DARK_OAK_LOG);
+        for (int n = 1, k = 1; n <= rise; k++) {
+            int[] at = ROUND[k % 12], on = ROUND[(k + 1) % 12];
+            int x = C + at[0], z = C + at[1];
+            // room for the head, up through the next floor
+            boolean corner = k % 3 == 0;
+            int y = corner ? f + n - 1 : f + n;
+            for (int u = y + 1; u <= Math.min(y + 4, f + rise + 1); u++) set(x, u, z, AIR);
+            if (corner) { set(x, y, z, Blocks.SPRUCE_PLANKS); continue; }
+            int[] from = ROUND[k - 1];
+            set(x, y, z, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.getNearest(at[0] - from[0], 0, at[1] - from[1])));
+            if (open(x, y - 1, z)) set(x, y - 1, z, Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.HALF, Half.TOP).setValue(StairBlock.FACING, Direction.getNearest(from[0] - at[0], 0, from[1] - at[1])));
+            n++;
+        }
+        // a rail round the well in the floor above
+        int top = f + rise;
+        for (int x = -3; x <= 2; x++) for (int z = -3; z <= 2; z++) {
+            if (Math.max(Math.abs(x + 0.5), Math.abs(z + 0.5)) != 2.5 || !open(C + x, top + 1, C + z) || open(C + x, top, C + z)) continue;
+            boolean by = false;
+            for (Direction d : WAYS) {
+                int a = x + d.getStepX(), b = z + d.getStepZ();
+                by |= Math.max(Math.abs(a + 0.5), Math.abs(b + 0.5)) == 1.5 && open(C + a, top, C + b);
+            }
+            if (by) set(C + x, top + 1, C + z, Blocks.SPRUCE_FENCE);
+        }
+    }
+
+    /** What the watch has on this floor of the tower, along its wall. */
+    private void storey(int f, int k) {
+        List<int[]> wall = new ArrayList<>();
+        for (int x = C - 11; x < C + 11; x++) for (int z = C - 11; z < C + 11; z++) {
+            if (!inTower(x, f, z)) continue;
+            Direction in = null;
+            for (Direction d : WAYS) if (!inTower(x - d.getStepX(), f, z - d.getStepZ()) && (in == null || Math.abs(d.getAxis() == Direction.Axis.X ? x + 0.5 - C : z + 0.5 - C) > Math.abs(in.getAxis() == Direction.Axis.X ? x + 0.5 - C : z + 0.5 - C))) in = d;
+            // the way in stays free
+            if (in == null || k == 0 && z > C && Math.abs(x + 0.5 - C) < 3) continue;
+            wall.add(new int[]{x, z, in.get2DDataValue()});
+        }
+        wall.sort(java.util.Comparator.comparingDouble(q -> Math.atan2(q[1] + 0.5 - C, q[0] + 0.5 - C)));
+        int n = 0, chests = 0;
+        for (int[] q : wall) {
+            int x = q[0], z = q[1];
+            Direction in = Direction.from2DDataValue(q[2]);
+            double t = hash(x, z + f * 7, 130);
+            n++;
+            if (t > 0.86) continue;
+            boolean chest = chests == 0 && n > 3 || chests == 1 && n > wall.size() * 0.6;
+            BlockState barrel = Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, hash(x, z, f) < 0.4 ? Direction.UP : in), books = Blocks.BOOKSHELF.defaultBlockState(), low, on = null, high = null;
+            BlockState lit = Blocks.CANDLE.defaultBlockState().setValue(CandleBlock.CANDLES, 2 + (n & 1)).setValue(CandleBlock.LIT, true), bench = Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, in.getOpposite());
+            switch (k % 6) {
+                // the hall: benches, casks
+                case 0 -> { low = n % 5 < 3 ? bench : barrel; if (low == barrel) on = n % 2 == 0 ? lit : Blocks.POTTED_FERN.defaultBlockState(); }
+                case 1 -> { low = n % 4 == 3 ? Blocks.HAY_BLOCK.defaultBlockState() : barrel; if (n % 3 != 0) on = n % 4 == 3 ? null : barrel; }
+                case 2 -> { low = n % 7 == 3 ? Blocks.LECTERN.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, in) : books; if (low == books) { on = books; high = n % 3 == 0 ? lit : books; } }
+                case 3 -> { low = n % 6 == 0 ? Blocks.CARTOGRAPHY_TABLE.defaultBlockState() : n % 6 == 3 ? Blocks.CRAFTING_TABLE.defaultBlockState() : n % 2 == 0 ? barrel : bench; if (low == barrel) on = com.fimkov.witchsatelier.registry.ModBlocks.INKWELL.get().defaultBlockState(); }
+                case 4 -> { low = n % 3 == 0 ? barrel : n % 3 == 1 ? bench : books; if (low == barrel) on = lit; if (low == books) on = Blocks.POTTED_AZALEA.defaultBlockState(); }
+                default -> { low = n % 4 == 0 ? Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, in.getAxis()) : barrel; if (n % 4 < 2) on = low; }
+            }
+            if (chest) { low = Blocks.CHEST.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, in); on = high = null; }
+            int before = cut(f);
+            set(x, f + 1, z, low);
+            if (cut(f) > before) { set(x, f + 1, z, AIR); continue; }
+            if (chest) chests++;
+            if (on != null) set(x, f + 2, z, on);
+            if (high != null) set(x, f + 3, z, high);
+        }
+        // a rug where there is room for one between the stair and the wall
+        Block rug = new Block[]{Blocks.RED_CARPET, null, Blocks.GREEN_CARPET, Blocks.BROWN_CARPET, Blocks.CYAN_CARPET, null}[k % 6];
+        for (int x = C - 11; x < C + 11; x++) for (int z = C - 11; z < C + 11; z++) {
+            double d = Math.hypot(x + 0.5 - C, z + 0.5 - C), far = Math.max(Math.abs(x + 0.5 - C), Math.abs(z + 0.5 - C));
+            if (rug != null && far > 3 && d < 5.4 && inTower(x, f, z) && open(x, f + 1, z) && !(k == 0 && z > C && Math.abs(x + 0.5 - C) < 2)) set(x, f + 1, z, rug);
+        }
+        // lamps on chains from the floor above
+        int up = Math.min(f + 7, 35 + 92 - 1);
+        for (int a = 0; a < 4; a++) {
+            int x = (a & 1) == 0 ? C - 4 : C + 3, z = (a & 2) == 0 ? C - 4 : C + 3;
+            if (!inTower(x, f, z) || open(x, up + 1, z) || !open(x, up, z) || !open(x, up - 2, z)) { x = (a & 1) == 0 ? C - 4 : C + 3; z = (a & 2) == 0 ? C - 1 : C; }
+            if (!inTower(x, f, z) || open(x, up + 1, z)) continue;
+            set(x, up, z, Blocks.CHAIN);
+            set(x, up - 1, z, Blocks.CHAIN);
+            set(x, up - 2, z, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        }
+    }
+
+    /** Whether this place is within the walls of the tower, on the floor at that height. */
+    private static boolean inTower(int x, int f, int z) {
+        double r = 7.0 + 4.0 * Math.pow(1 - Math.max(0, (f - 35 + 3) / 92.0), 1.25) - 2.2;
+        return Math.hypot(x + 0.5 - C, z + 0.5 - C) < r;
+    }
+
+    /** How many places on this floor of the tower one cannot get to from the foot of its stair. */
+    private int cut(int f) {
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        List<int[]> q = new ArrayList<>();
+        q.add(new int[]{C - 2, C - 2});
+        seen.add(at(C - 2, C - 2));
+        for (int i = 0; i < q.size(); i++) for (Direction d : WAYS) {
+            int x = q.get(i)[0] + d.getStepX(), z = q.get(i)[1] + d.getStepZ();
+            if (inTower(x, f, z) && bare(x, f, z) && seen.add(at(x, z))) q.add(new int[]{x, z});
+        }
+        int out = 0;
+        for (int x = C - 11; x < C + 11; x++) for (int z = C - 11; z < C + 11; z++) if (inTower(x, f, z) && bare(x, f, z) && !seen.contains(at(x, z))) out++;
+        return out;
+    }
+
+    private boolean bare(int x, int f, int z) { return !open(x, f, z) && open(x, f + 1, z) && open(x, f + 2, z); }
 
     // ------------------------------------------------------------------------------------------------ gate and quay
 
@@ -802,6 +1035,17 @@ public final class KalhnTown {
             }
         }
     }
+
+    /** What lies in the chest or the barrel at this place: a table of loot, by who lives there. */
+    String loot(int x, int y, int z) {
+        if (!get(x, y, z).is(Blocks.CHEST)) return "kalhn_barrel";
+        if (Math.hypot(x + 0.5 - C, z + 0.5 - C) < 10 && y > 34) return "kalhn_tower";
+        for (Atelier a : ateliers) if (in(a.h, x, z)) return "kalhn_study";
+        for (KalhnRooms r : rooms) if (in(r.h, x, z)) return r.kind == KalhnRooms.Kind.SCHOLAR ? "kalhn_study" : r.kind == KalhnRooms.Kind.TRADER ? "kalhn_trader" : "kalhn_home";
+        return "kalhn_trader";
+    }
+
+    private static boolean in(H h, int x, int z) { return x >= h.x0 && x <= h.x1 && z >= h.z0 && z <= h.z1; }
 
     /** How high one stands in the street here. */
     public boolean walk(double dx, double dz) { byte u = use[at((int) Math.floor(C + dx), (int) Math.floor(C + dz))]; return u == STREET || u == MARKET; }

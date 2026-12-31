@@ -51,6 +51,28 @@ public final class KalhnDayGameTests {
                 WitchsAtelier.LOGGER.info("[kalhn day] t {} FELL {}", t, e.state());
                 for (int y = 90; y > 60; y--) WitchsAtelier.LOGGER.info("[kalhn day]    y{} {}", y, l.getBlockState(new net.minecraft.core.BlockPos(e.getBlockX(), y, e.getBlockZ())));
             }
+            // people of an earlier run that was cut short would lie in the beds
+            if (t < 600 && t % 20 == 0) for (TownWitchEntity e : l.getEntitiesOfClass(TownWitchEntity.class, new net.minecraft.world.phys.AABB(X - 130, 0, Z - 130, X + 130, 300, Z + 130))) if (!f.all().contains(e)) e.discard();
+            if (t == 5) {
+                // the town in the world is the one of the plan, and everybody can get to all their places in it
+                var plan = com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get();
+                var b = com.fimkov.witchsatelier.world.kalhn.KalhnPlan.bounds(0, 0);
+                int other = 0;
+                for (var p : net.minecraft.core.BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
+                    var q = p.offset(X, 0, Z);
+                    double one = com.fimkov.witchsatelier.entity.TownWays.floor(plan, p), two = com.fimkov.witchsatelier.entity.TownWays.floor(l, q);
+                    if (Double.isNaN(one) || one == two) continue;
+                    if (other++ < 30) WitchsAtelier.LOGGER.info("[kalhn day] OTHER {} floor {} is {}: {} / {} on {} / {}", p.toShortString(), one, two, plan.getBlockState(p), l.getBlockState(q), plan.getBlockState(p.below()), l.getBlockState(q.below()));
+                }
+                WitchsAtelier.LOGGER.info("[kalhn day] {} floors other than planned", other);
+                int full = 0, bare = 0;
+                for (var p : net.minecraft.core.BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
+                    if (!l.getBlockState(p.offset(X, 0, Z)).is(net.minecraft.world.level.block.Blocks.CHEST)) continue;
+                    if (l.getBlockEntity(p.offset(X, 0, Z)) instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity c && c.getLootTable() != null) full++; else bare++;
+                }
+                WitchsAtelier.LOGGER.info("[kalhn day] {} chests with a table, {} without", full, bare);
+                h.assertTrue(bare == 0 && full > 80, bare + " chests of the town are empty, " + full + " are not");
+            }
             if (t == 700) h.assertTrue(f.all().stream().filter(TownWitchEntity::isSleeping).count() > f.all().size() / 2, "they do not sleep at night");
             if (t == 3400) for (TownWitchEntity e : f.all()) was.put(e, e.position());
             if (t == 3700) for (TownWitchEntity e : f.all()) if (e.position().distanceTo(was.get(e)) < 1 && e.stop().what() != 8 && e.distanceToSqr(e.stop().at().getCenter()) > 9) {
@@ -106,6 +128,68 @@ public final class KalhnDayGameTests {
             }
             h.assertTrue(all.size() >= 12, "only " + all.size() + " alleys");
         });
+    }
+
+    /** Every door of the town can be gone through: there is room on both sides of it, and one gets there on foot. */
+    @GameTest(template = "empty", batch = "kalhndoors", timeoutTicks = 400)
+    public static void everyDoorLeadsSomewhere(GameTestHelper h) {
+        var plan = com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get();
+        var b = com.fimkov.witchsatelier.world.kalhn.KalhnPlan.bounds(0, 0);
+        var reach = com.fimkov.witchsatelier.entity.TownWays.flood(plan, new net.minecraft.core.BlockPos(0, 69, 72), 200);
+        int doors = 0, bad = 0;
+        for (var p : net.minecraft.core.BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
+            var s = plan.getBlockState(p);
+            if (!(s.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) || s.getValue(net.minecraft.world.level.block.DoorBlock.HALF) != net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER) continue;
+            doors++;
+            var in = s.getValue(net.minecraft.world.level.block.DoorBlock.FACING);
+            StringBuilder why = new StringBuilder();
+            for (var d : new net.minecraft.core.Direction[]{in, in.getOpposite()}) {
+                boolean ok = false;
+                for (int dy = -1; dy <= 1; dy++) ok |= reach.contains(p.relative(d).above(dy).asLong());
+                // and no wall a step behind it
+                boolean two = false;
+                for (int dy = -2; dy <= 2; dy++) for (var e : new net.minecraft.core.BlockPos[]{p.relative(d, 2), p.relative(d).relative(d.getClockWise()), p.relative(d).relative(d.getCounterClockWise())}) two |= reach.contains(e.above(dy).asLong());
+                if (!ok || !two) why.append(d == in ? " inside" : " outside").append(ok ? " narrow" : " shut").append(" (").append(plan.getBlockState(p.relative(d)).getBlock().getName().getString()).append(", then ").append(plan.getBlockState(p.relative(d, 2)).getBlock().getName().getString()).append(")");
+            }
+            if (why.isEmpty()) continue;
+            bad++;
+            WitchsAtelier.LOGGER.info("[kalhn day] DOOR {} {} in to {}:{}", p.toShortString(), s.getBlock().getName().getString(), in, why);
+        }
+        int panes = 0, loose = 0, hung = 0, chests = 0, barrels = 0;
+        java.util.Map<Integer, Integer> tower = new java.util.TreeMap<>();
+        for (long k : reach) { var p = net.minecraft.core.BlockPos.of(k); if (p.getY() > 97 && Math.hypot(p.getX() + 0.5, p.getZ() + 0.5) < 9) tower.merge(p.getY(), 1, Integer::sum); }
+        for (var p : net.minecraft.core.BlockPos.betweenClosed(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ())) {
+            var s = plan.getBlockState(p);
+            if (s.is(net.minecraft.world.level.block.Blocks.CHEST)) chests++;
+            if (s.is(net.minecraft.world.level.block.Blocks.BARREL)) barrels++;
+            if (s.getBlock() instanceof net.minecraft.world.level.block.LanternBlock && plan.getBlockState(s.getValue(net.minecraft.world.level.block.LanternBlock.HANGING) ? p.above() : p.below()).isAir() || s.is(net.minecraft.world.level.block.Blocks.GLOWSTONE)) { hung++; WitchsAtelier.LOGGER.info("[kalhn day] LAMP in the air at {}", p.toShortString()); }
+            if (!(s.getBlock() instanceof net.minecraft.world.level.block.IronBarsBlock pane)) continue;
+            panes++;
+            boolean[] on = new boolean[4];
+            for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) { var q = plan.getBlockState(p.relative(d)); on[d.get2DDataValue()] = pane.attachsTo(q, q.isFaceSturdy(plan, p.relative(d), d.getOpposite())); }
+            if (!(on[0] && on[2] || on[1] && on[3])) { loose++; WitchsAtelier.LOGGER.info("[kalhn day] PANE loose at {}: {} {} {} {}", p.toShortString(), plan.getBlockState(p.north()), plan.getBlockState(p.east()), plan.getBlockState(p.south()), plan.getBlockState(p.west())); }
+        }
+        WitchsAtelier.LOGGER.info("[kalhn day] {} panes, {} loose, {} lamps in the air, {} chests, {} barrels, tower {}", panes, loose, hung, chests, barrels, tower);
+        WitchsAtelier.LOGGER.info("[kalhn day] {} doors, {} lead nowhere, {} cells on foot", doors, bad, reach.size());
+        for (String s : com.fimkov.witchsatelier.world.kalhn.KalhnPlan.get().bare()) { hung++; WitchsAtelier.LOGGER.info("[kalhn day] BARE {}", s); }
+        // what is to be found in the chests
+        var site = new net.minecraft.core.BlockPos(X + 700, 0, Z);
+        java.util.Map<String, Integer> tables = new java.util.TreeMap<>();
+        for (String t : new String[]{"kalhn_home", "kalhn_study", "kalhn_trader", "kalhn_tower", "kalhn_barrel"}) {
+            var table = h.getLevel().getServer().reloadableRegistries().getLootTable(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "chests/" + t)));
+            int things = 0;
+            for (int n = 0; n < 40; n++) things += table.getRandomItems(new net.minecraft.world.level.storage.loot.LootParams.Builder(h.getLevel()).withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, site.getCenter()).create(net.minecraft.world.level.storage.loot.parameters.LootContextParamSets.CHEST)).size();
+            tables.put(t, things);
+        }
+        WitchsAtelier.LOGGER.info("[kalhn day] stacks in 40 chests: {}", tables);
+        h.assertTrue(tables.values().stream().allMatch(n -> n >= 20), "a chest of the town has nothing in it: " + tables);
+        h.assertTrue(loose == 0, loose + " panes stand loose");
+        h.assertTrue(hung == 0, hung + " lamps hang in the air");
+        h.assertTrue(chests > 80, "only " + chests + " chests");
+        h.assertTrue(tower.keySet().stream().mapToInt(i -> i).max().orElse(0) >= 62 + 129, "one cannot get up the tower: " + tower);
+        h.assertTrue(doors > 100, "only " + doors + " doors");
+        h.assertTrue(bad == 0, bad + " doors lead nowhere");
+        h.succeed();
     }
 
     /** Turned off there is no town, except where its people live already. */

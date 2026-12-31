@@ -61,6 +61,18 @@ public final class TownSpeech {
     /** What each player has heard, the latest last. */
     private static final Map<Player, LinkedHashSet<String>> HEARD_BY = new WeakHashMap<>();
 
+    /** When somebody of the town may next take notice of a player who has not spoken to anybody. */
+    private static final Map<Player, Long> LET_BE = new WeakHashMap<>();
+
+    /** Whether nobody has greeted them for a good while; from now on somebody has. */
+    static boolean free(Player p) {
+        long now = p.level().getGameTime(), next = LET_BE.getOrDefault(p, 0L);
+        // the clock of another world may be behind
+        if (now < next && next - now < 4000) return false;
+        LET_BE.put(p, now + 1000 + p.getRandom().nextInt(1400));
+        return true;
+    }
+
     /** Something this player has not heard yet, or else something they heard long ago. */
     private static String fresh(@Nullable Player to, List<String> of, RandomSource r) {
         if (to == null) return of.get(r.nextInt(of.size()));

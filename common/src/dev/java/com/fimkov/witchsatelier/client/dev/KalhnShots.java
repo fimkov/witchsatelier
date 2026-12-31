@@ -43,6 +43,17 @@ final class KalhnShots {
         view(out, "kalhn_06_down", 5000, KalhnTown.main(44), 17.2, 45, 1, 9, 88);
         view(out, "kalhn_07_back", 6000, 100, 70, -130, 0, 30, 0);
         view(out, "kalhn_08_tower", 6000, 24, 60, 40, 0, 88, 0);
+        view(out, "kalhn_y00_shop", 5000, -6, 21, 80, 18, 15, 70);
+        view(out, "kalhn_y1_shop", 5000, 9, 9, 71.5, 17, 11, 71);
+        view(out, "kalhn_y2_houses", 5000, -20, 30, 66, -36, 16, 34);
+        view(out, "kalhn_y3_houses", 5000, 20, 36, 66, 34, 18, 38);
+        view(out, "kalhn_y4_houses", 5000, -46, 48, 16, -64, 22, -6);
+        view(out, "kalhn_y5_houses", 5000, 50, 48, -4, 66, 20, -24);
+        view(out, "kalhn_y6_tower", 5000, 4, 38, 4, -3, 36.5, -3);
+        view(out, "kalhn_y7_tower", 5000, -4, 54, 4, 3, 52, -3);
+        view(out, "kalhn_y8_tower", 5000, 4, 78, -4, -3, 76, 3);
+        view(out, "kalhn_y9_lantern", 5000, 9, 133, 13, 0, 131, 0);
+        view(out, "kalhn_ya_door", 5000, -56.5, 18.6, 7.5, -61, 17.4, 7.5);
         view(out, "kalhn_09_night", 13100, -90, 60, 130, 0, 36, 0);
         // its people on a plain floor: many looks before and behind, then every act
         for (int k = 0; k < 4; k++) grid(out, "kalhn_p" + k + (k < 3 ? "_looks" : "_back"), k % 3, k == 3);
@@ -733,7 +744,7 @@ final class KalhnShots {
             l.setDayTime(time);
             l.setWeatherParameters(100000, 0, false, false);
             Minecraft mc = Minecraft.getInstance();
-            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(24); mc.options.fov().set(name.matches("kalhn_(s\\d|q[34]).*") ? 85 : name.contains("kalhn_r") ? 55 : 70); });
+            mc.execute(() -> { mc.options.hideGui = true; mc.options.renderDistance().set(name.contains("kalhn_y") ? 9 : 24); mc.options.fov().set(name.matches("kalhn_(s\\d|q[34]).*") ? 85 : name.contains("kalhn_r") ? 55 : 70); });
             double x = ex, y = ey, z = ez;
             if (!name.matches("kalhn_(s\\d|q[34]).*") && ey < 20 && Math.hypot(ex, ez) < 86) {
                 // on foot: the nearest place in a street, at a grown witch's height

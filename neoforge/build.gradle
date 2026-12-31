@@ -92,10 +92,10 @@ neoForge {
         }
         jarClient {
             client()
-            gameDirectory = rootProject.file('run-jar-client')
+            gameDirectory = rootProject.file(project.findProperty('jarDir') ?: 'run-jar-client')
             sourceSet = sourceSets.bare
             loadedMods = []
-            programArguments.addAll '--quickPlaySingleplayer', 'WitchcraftVisualTest', '--width', '1280', '--height', '800'
+            programArguments.addAll '--quickPlaySingleplayer', project.findProperty('world') ?: 'WitchcraftVisualTest', '--width', '1280', '--height', '800'
         }
 
         smokeServer {
