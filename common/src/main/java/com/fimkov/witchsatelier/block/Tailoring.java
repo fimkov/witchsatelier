@@ -18,6 +18,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Predicate;
@@ -71,7 +72,7 @@ public final class Tailoring {
 
     /** Sews a new piece, or alters the one in the hand; false, and nothing taken, if that may not be. */
     public static boolean sew(ServerPlayer p, BlockPos pos, @Nullable Sewn to, boolean alter) {
-        if (to == null || p.isSpectator() || !p.isAlive() || !p.serverLevel().isLoaded(pos) || !p.canInteractWithBlock(pos, 1) || !p.serverLevel().getBlockState(pos).is(ModBlocks.TAILOR_TABLE.get())) return false;
+        if (to == null || p.gameMode.getGameModeForPlayer() == GameType.SPECTATOR || !p.isAlive() || !p.serverLevel().isLoaded(pos) || !p.canInteractWithBlock(pos, 1) || !p.serverLevel().getBlockState(pos).is(ModBlocks.TAILOR_TABLE.get())) return false;
         ItemStack held = held(p);
         Sewn from = alter && !held.isEmpty() ? SewnItem.of(held) : null;
         if (alter && (from == null || from.cloak() != to.cloak() || from.equals(to))) return false;
