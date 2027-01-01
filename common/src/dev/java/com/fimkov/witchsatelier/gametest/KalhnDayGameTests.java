@@ -35,6 +35,7 @@ public final class KalhnDayGameTests {
         java.util.Map<TownWitchEntity, Long> since = new java.util.HashMap<>();
         java.util.Map<TownWitchEntity, net.minecraft.world.phys.Vec3> last = new java.util.HashMap<>();
         int[] lifts = {0}, stuck = {0};
+        java.util.Set<TownWitchEntity> held = new java.util.HashSet<>();
         // what a tick costs, by day and by night, in microseconds of work
         long[] cost = new long[4];
         java.util.Set<TownWitchEntity> gone = new java.util.HashSet<>(), fell = new java.util.HashSet<>();
@@ -59,6 +60,14 @@ public final class KalhnDayGameTests {
                 for (TownWitchEntity e : f.all()) if (last.containsKey(e) && last.get(e).distanceTo(e.position()) > 1.2) WitchsAtelier.LOGGER.info("[kalhn day] t {} LIFTED from {}, {} others there: {} {}", t, last.get(e), f.all().stream().filter(o -> o != e && last.containsKey(o) && last.get(o).distanceTo(last.get(e)) < 1.2).count(), e.child() ? "child" : "grown", e.state());
             }
             for (TownWitchEntity e : f.all()) last.put(e, e.position());
+            // long before one has to be helped: whoever has not got on for six seconds, and what is round them there
+            if (t % 20 == 0) for (TownWitchEntity e : f.all()) {
+                if (!e.state().matches(".*stuck=([2-9]|\\d\\d).*")) held.remove(e);
+                else if (held.add(e)) {
+                    WitchsAtelier.LOGGER.info("[kalhn day] t {} HELD at {}, others {}: {} {}", t, e.position().subtract(X, 0, Z), f.all().stream().filter(o -> o != e && o.distanceTo(e) < 1.5).map(o -> o.position().subtract(X, 0, Z) + (o.child() ? " child" : "")).toList(), e.child() ? "child" : "grown", e.state());
+                    around(l, e.blockPosition());
+                }
+            }
             // nobody stands about on the way to somewhere
             if (t % 20 == 0) for (TownWitchEntity e : f.all()) {
                 String s = e.state();
@@ -110,11 +119,7 @@ public final class KalhnDayGameTests {
             if (t == 3400) for (TownWitchEntity e : f.all()) was.put(e, e.position());
             if (t == 3700) for (TownWitchEntity e : f.all()) if (e.position().distanceTo(was.get(e)) < 1 && e.stop().what() != 8 && e.distanceToSqr(e.stop().at().getCenter()) > 9) {
                 WitchsAtelier.LOGGER.info("[kalhn day] STUCK {} y {}", e.state(), e.getY());
-                for (int y = 2; y >= -1; y--) for (int z = -2; z <= 2; z++) {
-                    StringBuilder row = new StringBuilder();
-                    for (int x = -2; x <= 2; x++) row.append(String.format("%-28s", l.getBlockState(e.blockPosition().offset(x, y, z)).toString().replaceAll("Block\\{minecraft:([a-z_]+)\\}(\\[.*(half=[a-z]+|type=[a-z]+).*)?.*", "$1 $3")));
-                    WitchsAtelier.LOGGER.info("[kalhn day]   y{} z{} {}", y, z, row);
-                }
+                around(l, e.blockPosition());
             }
             if (t % 1000 == 500 && t > 3000 && t < 11000 || t == 17500) for (TownWitchEntity e : f.all()) {
                 int w = e.stop().what();
@@ -133,6 +138,15 @@ public final class KalhnDayGameTests {
                 h.succeed();
             }
         });
+    }
+
+    /** The blocks round a place, layer by layer, for the log. */
+    private static void around(ServerLevel l, net.minecraft.core.BlockPos p) {
+        for (int y = 2; y >= -1; y--) for (int z = -2; z <= 2; z++) {
+            StringBuilder row = new StringBuilder();
+            for (int x = -2; x <= 2; x++) row.append(String.format("%-28s", l.getBlockState(p.offset(x, y, z)).toString().replaceAll("Block\\{minecraft:([a-z_]+)\\}(\\[.*(half=[a-z]+|type=[a-z]+).*)?.*", "$1 $3")));
+            WitchsAtelier.LOGGER.info("[kalhn day]   y{} z{} {}", y, z, row);
+        }
     }
 
     /** A dozen worlds: each has a sea for the town. Only when asked for by name. */

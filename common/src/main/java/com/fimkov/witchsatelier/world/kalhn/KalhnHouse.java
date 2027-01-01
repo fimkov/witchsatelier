@@ -173,7 +173,7 @@ final class KalhnHouse extends KalhnPart {
         for (int y = f + 2; y <= f + 3; y++) if (!open(x + dx, y, z + dz) || wall(x - dx, y, z - dz)) return false;
         // a lantern of the street that hangs there would shine in
         for (int y = f + 2; y <= f + 5; y++) if (get(x + dx, y, z + dz) != null && get(x + dx, y, z + dz).is(Blocks.LANTERN)) return false;
-        if (crossed(x, f + 2, f + 3, z, out) || dead(h, x, f + 2, f + 3, z, out) || strict && faced(x, f + 2, z, dx, dz) && faced(x, f + 3, z, dx, dz)) return false;
+        if (crossed(x, f + 2, f + 3, z, out) || dead(h, x, f + 2, f + 3, z, out) || strict && faced(x, f + 2, z, dx, dz) && faced(x, f + 3, z, dx, dz) || last && grim(x, f, z, out)) return false;
         return ground[at(x + dx, z + dz)] <= f + 1.6;
     }
 
@@ -189,6 +189,32 @@ final class KalhnHouse extends KalhnPart {
         return most;
     }
 
+    /**
+     * Whether there is nothing to see from a window but the bare wall of a neighbour across a gap of five blocks at most: no window of theirs,
+     * no shutters, no street to either hand; or that a house hangs over half of the glass, or a covered bridge ends at it. Looked at from the glass, as wide as one sees from a step behind it.
+     */
+    boolean grim(int x, int f, int z, Direction out) {
+        Direction r = out.getClockWise();
+        int bare = 0, all = 0, ox = x + out.getStepX(), oz = z + out.getStepZ();
+        if (wall(ox, f + 2, oz) || wall(ox, f + 3, oz)) return true;
+        boolean shut = true;
+        for (int n = 0; n < 2; n++) for (int s = -1; s < 2; s += 2) shut &= wall(ox + n * out.getStepX() + s * r.getStepX(), f + 2, oz + n * out.getStepZ() + s * r.getStepZ());
+        if (shut) return true;
+        for (int s = -3; s <= 3; s++) for (int v = -2; v <= 2; v++) {
+            double a = s * 0.24, up = v * 0.2, dx = out.getStepX() * Math.cos(a) + r.getStepX() * Math.sin(a), dz = out.getStepZ() * Math.cos(a) + r.getStepZ() * Math.sin(a);
+            boolean wall = false;
+            for (double d = 0.6; d < 5.5; d += 0.2) {
+                int cx = (int) Math.floor(x + 0.5 + d * dx), cy = (int) Math.floor(f + 3 + d * up), cz = (int) Math.floor(z + 0.5 + d * dz);
+                if (open(cx, cy, cz)) continue;
+                wall = wall(cx, cy, cz) && use[at(cx, cz)] == KalhnTown.HOUSE;
+                break;
+            }
+            all++;
+            if (wall) bare++; else if (Math.abs(s) < 2 && Math.abs(v) < 2) return false;
+        }
+        return bare > 0.7 * all;
+    }
+
     /** Whether a wall or a roof stands straight before this place, four blocks off or less. */
     private boolean faced(int x, int y, int z, int dx, int dz) { for (int n = 1; n < 5; n++) if (stops(get(x + n * dx, y, z + n * dz))) return true; return false; }
 
@@ -199,6 +225,9 @@ final class KalhnHouse extends KalhnPart {
 
     /** While there is a choice still: then a window at a side looks out further yet. */
     private boolean strict;
+
+    /** Once every house stands and is furnished: only then it shows what is to be seen from a window. */
+    private boolean last;
 
     boolean dead(H h, int x, int y0, int y1, int z, Direction out) { return view(x, y0, y1, z, out) <= near(h, out); }
 
@@ -279,6 +308,7 @@ final class KalhnHouse extends KalhnPart {
 
     /** Windows for the storeys that have too few of them, two for a large room, and for the long blank pieces of the front; where there can be none, shutters that are closed. */
     void light(H h) {
+        last = true;
         blind(h, true);
         int broad = (h.side < 2 ? h.z1 - h.z0 : h.x1 - h.x0) - 1;
         for (int f = h.floor; f + STOREY <= h.top; f += STOREY) {
@@ -456,7 +486,7 @@ final class KalhnHouse extends KalhnPart {
                 boolean open = false;
                 for (; pane(x, y, z); y++) open |= !wall(x - out.getStepX(), y, z - out.getStepZ());
                 // before glass down to the boards a chair may stand; for a small one in a gable it is enough that nothing stands right before it
-                if (y == foot || open && !crossed(x, Math.max(foot, y - 2), y - 1, z, out) && view(x, foot, y - 1, z, out) > (foot > h.top ? 2 : near(h, out))) continue;
+                if (y == foot || open && !crossed(x, Math.max(foot, y - 2), y - 1, z, out) && view(x, foot, y - 1, z, out) > (foot > h.top ? 2 : near(h, out)) && !((last || !close) && town.houses.contains(h) && foot < h.top && foot >= h.floor && grim(x, foot - (foot - h.floor) % STOREY, z, out))) continue;
                 n++;
                 if (!close) continue;
                 Direction r = out.getClockWise();

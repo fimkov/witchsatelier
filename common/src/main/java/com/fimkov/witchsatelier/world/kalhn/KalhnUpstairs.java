@@ -45,6 +45,8 @@ final class KalhnUpstairs {
             new Cloth(Blocks.CYAN_BED, Blocks.CYAN_WALL_BANNER, Blocks.GRAY_CARPET, Blocks.GRAY_CARPET),
             new Cloth(Blocks.WHITE_BED, Blocks.BROWN_WALL_BANNER, Blocks.LIGHT_GRAY_CARPET, Blocks.GRAY_CARPET),
             new Cloth(Blocks.BROWN_BED, Blocks.BROWN_WALL_BANNER, Blocks.BROWN_CARPET, Blocks.BROWN_CARPET)};
+    /** For a rug that is the one warm thing of a room: near the colour of the beds. */
+    private static final Block[] WARM = {Blocks.RED_CARPET, Blocks.BLUE_CARPET, Blocks.GREEN_CARPET, Blocks.CYAN_CARPET, Blocks.PURPLE_CARPET, Blocks.CYAN_CARPET, Blocks.BROWN_CARPET, Blocks.RED_CARPET};
     private static final Stone[] STONES = {
             new Stone(Blocks.BRICKS, Blocks.BRICK_STAIRS, Blocks.BRICK_WALL), new Stone(Blocks.MUD_BRICKS, Blocks.MUD_BRICK_STAIRS, Blocks.MUD_BRICK_WALL),
             new Stone(Blocks.STONE_BRICKS, Blocks.STONE_BRICK_STAIRS, Blocks.STONE_BRICK_WALL)};
@@ -128,7 +130,11 @@ final class KalhnUpstairs {
         for (int n = 0; n < 2; n++) if (!island(n)) break;
         for (int n = 0; n < (area < 45 ? 1 : 2); n++) if (!beside(n)) break;
         fill(corners);
-        rug(way(7));
+        int rugs = rug(way(7));
+        // a small room that would be left with bare boards has its heart by the stair, and a rug goes with that
+        if (area < 57 && (rugs == 0 || spare() > 7)) {
+            if (heart()) { if (rugs == 0) warm(); } else if (rugs == 0) nook();
+        }
         dress(way(5));
     }
 
@@ -414,7 +420,7 @@ final class KalhnUpstairs {
     }
 
     /** Lays a rug before a group, or none: 0 and 4 nothing, 1 plain, 2 with ends of another tone, 3 a square, 5 a large round one, 6 one before each of two groups. */
-    private void rug(int how) {
+    private int rug(int how) {
         boolean moss = r.storey() == 2 && r.kind == Kind.ELDER;
         int laid = 0, most = how == 6 ? 2 : how % 4 > 0 || moss ? 1 : 0;
         // the last group stands freest
@@ -444,7 +450,10 @@ final class KalhnUpstairs {
             }
             laid++;
         }
+        return laid;
     }
+
+    private boolean boards(int i, int j) { return lies(i, j) && r.free(i, 0, j); }
 
     private boolean lies(int i, int j) { return r.room(i, j) && i != r.stair && r.clear(i, j); }
 
@@ -563,6 +572,109 @@ final class KalhnUpstairs {
         if (kind < 4) top(s, 0, end);
         front(s, 2);
         return true;
+    }
+
+    /** How large the largest whole piece of the floor is where one sees nothing but boards. */
+    private int spare() {
+        int most = 0;
+        for (int[] c : r.cells()) for (int w = 2; c[0] + w <= r.wide; w++) for (int d = 2; c[1] + d <= r.deep; d++) {
+            boolean ok = w * d > most;
+            for (int i = c[0]; i < c[0] + w && ok; i++) for (int j = c[1]; j < c[1] + d && ok; j++) ok = boards(i, j);
+            if (ok) most = w * d;
+        }
+        return most;
+    }
+
+    /**
+     * What a small room is for when its walls are full and its floor is not: a row with its back to the rail of the stair. Old people have
+     * two chairs at a little table there, children a bench and their toys, those who study a table for their maps, traders the piece they
+     * are at work on; in a winter garden it is a stand for pots.
+     */
+    private boolean heart() {
+        int in = r.side() - r.stair, i = r.side() + in, from = -1, len = 0;
+        for (int pass = 0; pass < 2 && from < 0; pass++) for (int n = 3; n > 1 && from < 0; n--) for (int j = r.first + 1; j + n <= r.first + HEAD && from < 0; j++) {
+            int[][] at = new int[n][];
+            int ahead = 0;
+            boolean whole = true;
+            for (int k = 0; k < n; k++) { at[k] = new int[]{i, j + k}; whole &= boards(i, j + k); if (lies(i + in, j + k)) ahead++; }
+            // room to come up to all of it, or to all but one end
+            if (!whole || ahead < n - pass || !(pass == 0 ? r.fits(at) : r.stands(at))) continue;
+            from = j;
+            len = n;
+        }
+        if (from < 0) return false;
+        Direction into = r.way(in, 0), back = into.getOpposite();
+        Block table = ModBlocks.HOUSE_TABLE.get();
+        boolean green = r.storey() == 2 && r.kind == Kind.ELDER;
+        for (int k = 0; k < len; k++) {
+            int j = from + k;
+            boolean last = k == len - 1;
+            BlockState low, on = null;
+            if (green) {
+                low = k == 1 ? slab(wood.slab, SlabType.TOP) : barrel(into);
+                on = k == 1 ? Blocks.FLOWER_POT.defaultBlockState() : r.plant();
+            } else switch (r.kind) {
+                case ELDER -> { low = k == 1 ? table.defaultBlockState() : seat(r.way(0, k - 1)); if (k == 1) on = candles(3); }
+                case FAMILY -> { low = k == 0 ? facing(ModBlocks.TOY_BOX.get(), into) : last && len > 2 ? r.books(into, 0.8) : seat(back); if (last && len > 2) on = candles(3); }
+                case SCHOLAR -> { low = last && len > 2 ? r.books(into, 0.8) : ModBlocks.ATELIER_TABLE.get().defaultBlockState(); on = k == 0 ? inkwell() : k == 1 ? candles(3) : r.plant(); }
+                default -> { low = last && len > 2 ? barrel(Direction.UP) : table.defaultBlockState(); on = k == 0 ? ware() : k == 1 ? candles(3) : r.shop == 3 ? cloth.rug.defaultBlockState() : ware(); }
+            }
+            r.put(i, 0, j, low);
+            if (on != null) r.put(i, 1, j, on);
+        }
+        // whoever works there sits before it
+        if (!green && r.kind != Kind.ELDER && r.kind != Kind.FAMILY) { int[] c = {i + in, from}; if (r.stands(c)) r.put(c[0], 0, c[1], stool()); }
+        hearth = new int[]{i + in, from, i + 2 * in, from + len - 1};
+        return true;
+    }
+
+    /** Where there is no room for as much as that: a whole rug on the free floor, one thing beside it, and the shelves over the stair filled. */
+    private void nook() {
+        int[] best = null;
+        int most = 3;
+        for (int[] c : r.cells()) for (int w = 2; w < 5 && c[0] + w <= r.wide; w++) for (int d = 2; d < 5 && c[1] + d <= r.deep; d++) {
+            boolean ok = w * d > most && w * d < 13;
+            for (int i = c[0]; i < c[0] + w && ok; i++) for (int j = c[1]; j < c[1] + d && ok; j++) ok = boards(i, j);
+            if (ok) { most = w * d; best = new int[]{c[0], c[1], c[0] + w - 1, c[1] + d - 1}; }
+        }
+        if (best == null) return;
+        for (int i = best[0]; i <= best[2]; i++) for (int j = best[1]; j <= best[3]; j++) r.put(i, 0, j, carpet());
+        int beside = r.side() + r.side() - r.stair;
+        Direction into = r.way(r.side() - r.stair, 0);
+        for (int j = r.first + HEAD - 1; j > r.first; j--) {
+            if (!r.bare(beside, j) || !r.fits(new int[]{beside, j})) continue;
+            r.put(beside, 0, j, switch (r.kind) {
+                case FAMILY -> facing(ModBlocks.TOY_BOX.get(), into);
+                case SCHOLAR -> r.books(into, 0.8);
+                case ELDER -> barrel(into);
+                default -> ModBlocks.HOUSE_TABLE.get().defaultBlockState();
+            });
+            if (r.kind != Kind.FAMILY) r.put(beside, 1, j, keepsake());
+            break;
+        }
+        for (int n = 1; n < HEAD && r.top(); n++) {
+            int j = r.first + n;
+            if (n == HEAD - 1 && r.free(r.stair, 1, j) && r.free(r.stair, 2, j) && !r.glass(r.stair, j)) r.put(r.stair, 2, j, ledge(into));
+            for (int y = 1; y < HEAD - 1; y++) if (r.get(r.stair, y, j).getBlock() instanceof TrapDoorBlock) add(r.stair, y + 1, j, keepsake());
+        }
+    }
+
+    /** What lies on the floor of a small room: moss among plants, else a cloth near the colour of the beds. */
+    private Block carpet() { return r.storey() == 2 && r.kind == Kind.ELDER ? Blocks.MOSS_CARPET : WARM[List.of(CLOTHS).indexOf(cloth)]; }
+
+    /** The floor before the heart of the room. */
+    private int[] hearth;
+
+    /** A rug before it, as wide as there is floor for, in the colour of the beds. */
+    private void warm() {
+        int in = r.side() - r.stair, j0 = hearth[1], j1 = hearth[3], far = hearth[0];
+        while (Math.abs(far - hearth[0]) < 2) {
+            boolean ok = true;
+            for (int j = j0; j <= j1; j++) ok &= lies(far + in, j);
+            if (!ok) break;
+            far += in;
+        }
+        for (int i = hearth[0]; i != far + in; i += in) for (int j = j0; j <= j1; j++) if (lies(i, j)) r.put(i, 0, j, carpet());
     }
 
     /** How much free floor there is round the middle of this place. */
