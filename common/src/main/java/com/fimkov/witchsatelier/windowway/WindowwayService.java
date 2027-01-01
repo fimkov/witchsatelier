@@ -5,6 +5,8 @@ import com.fimkov.witchsatelier.world.labyrinth.Labyrinths;
 import com.fimkov.witchsatelier.world.labyrinth.MistWindows;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.advancement.MagicTrigger;
+import com.fimkov.witchsatelier.compat.Ships;
+import com.fimkov.witchsatelier.glyph.Turn;
 import com.fimkov.witchsatelier.glyph.storage.GlyphLevelData;
 import com.fimkov.witchsatelier.glyph.surface.InkStroke;
 import com.fimkov.witchsatelier.glyph.surface.StrokeState;
@@ -118,7 +120,12 @@ public final class WindowwayService {
         final UUID owner;
         final UUID wid;
         final String mark;
+        /** Where the window is seen; in a ship's wall that is where the ship was when last looked at ({@link #see}). */
         PortalFrame frame;
+        /** In the wall of a ship that is not loaded: it is not to be found until the ship is. */
+        boolean away;
+        /** When the wall is hollowed again after it was carried off, or -1. */
+        long hollowAt = -1;
         final Set<BlockPos> gaps = new HashSet<>();
 
         long standing = -1;
@@ -151,6 +158,16 @@ public final class WindowwayService {
 
         boolean marked() {
             return kind == Kind.STATION || kind == Kind.PAGE;
+        }
+
+        /** Its frame as it is at this moment: a ship moves at the start of every tick of its level. */
+        PortalFrame see() {
+            if (frame.aboard() || Ships.frames != null) {
+                PortalFrame now = Ships.seen(level, frame, 1f);
+                away = now == frame && frame.aboard();
+                frame = now;
+            }
+            return frame;
         }
     }
 
@@ -196,19 +213,19 @@ public final class WindowwayService {
 
     public static List<PortalFrame> frames(ServerLevel level) {
         List<PortalFrame> out = new ArrayList<>();
-        for (Open o : of(level).values()) out.add(o.frame);
+        for (Open o : of(level).values()) out.add(o.see());
         return out;
     }
 
     public static PortalFrame frame(ServerLevel level, long id) {
         Open o = of(level).get(id);
-        return o == null ? null : o.frame;
+        return o == null ? null : o.see();
     }
 
     /** The frame of the window a glyph opened, or null while it is shut. */
     public static PortalFrame frameOf(ActiveSpell spell) {
         Open o = BY_SPELL.get(spell.id);
-        return o == null ? null : o.frame;
+        return o == null ? null : o.see();
     }
 
     /** The network entry of the window a glyph opened, or null for a plain, paged or quiet window. */
@@ -223,10 +240,12 @@ public final class WindowwayService {
         return o != null && o.tuner != null;
     }
 
-    private static Vec3 upFor(ServerLevel level, ActiveSpell spell, Vec3 n) {
+    private static Vec3 upFor(ServerLevel level, ActiveSpell spell, Vec3 center, Vec3 n) {
         if (Math.abs(n.y) < 0.5) return new Vec3(0, 1, 0);
         Player p = spell.caster == null ? null : level.getPlayerByUUID(spell.caster);
         Vec3 look = p == null ? new Vec3(0, 0, -1) : p.getLookAngle();
+        var aboard = Ships.toPlot(level, BlockPos.containing(center.subtract(n.scale(0.3))), 1f, true);
+        if (aboard != null) look = aboard.apply(look);
         Direction d = Direction.getNearest(look.x, 0, look.z);
         return new Vec3(d.getStepX(), 0, d.getStepZ());
     }
@@ -235,7 +254,6 @@ public final class WindowwayService {
         if (spell.plane == null || BY_SPELL.containsKey(spell.id)) return;
         SurfacePlane plane = spell.plane;
         Vec3 n = plane.normal();
-        if (com.fimkov.witchsatelier.compat.Ships.onShip(level, BlockPos.containing(spell.program.origin().subtract(n.scale(0.2))))) return;
         Vec3 center = spell.program.origin().subtract(n.scale(0.05));
         double radius = spell.program.radius();
         String mark = spell.windowMark == null ? "" : spell.windowMark;
@@ -253,7 +271,7 @@ public final class WindowwayService {
         }
 
         if (mark.isEmpty()) {
-            Open me = new Open(spell, level, Kind.BARE, null, PortalFrame.of(passing, center, upFor(level, spell, n), n, radius, -1));
+            Open me = new Open(spell, level, Kind.BARE, null, PortalFrame.of(passing, center, upFor(level, spell, center, n), n, radius, -1));
             put(me);
             pair(level, me);
             me.opening = false;
@@ -262,7 +280,7 @@ public final class WindowwayService {
         }
         MinecraftServer server = level.getServer();
         if (spell.fromPage || spell.strokes.isEmpty()) {
-            Open me = new Open(spell, level, Kind.PAGE, null, PortalFrame.of(passing, center, upFor(level, spell, n), n, radius, -1));
+            Open me = new Open(spell, level, Kind.PAGE, null, PortalFrame.of(passing, center, upFor(level, spell, center, n), n, radius, -1));
             put(me);
             relink(server, mark);
             me.opening = false;
@@ -289,7 +307,7 @@ public final class WindowwayService {
             up = st.up();
             st = net.update(st.wid(), spell.strokes, center, n, radius, blood, gated);
         } else {
-            up = upFor(level, spell, n);
+            up = upFor(level, spell, center, n);
             UUID fresh = wid != null && net.station(wid) == null ? wid : UUID.randomUUID();
             st = net.seal(fresh, level.dimension(), spell.strokes, center, up, n, radius, spell.caster, mark, blood, gated);
         }
@@ -312,6 +330,7 @@ public final class WindowwayService {
     }
 
     private static void put(Open o) {
+        o.see();
         of(o.level).put(o.frame.id(), o);
         BY_SPELL.put(o.spell.id, o);
     }
@@ -328,6 +347,51 @@ public final class WindowwayService {
         net.update(o.wid, spell.strokes, st.center(), st.n(), st.radius(), blood, st.gated());
         GlyphLevelData.get(level).setWindowId(spell.strokes, o.wid);
         if (blood != st.blood()) sync(level);
+    }
+
+    /** Whether a window can go along open when {@code blocks}, which hold all its ink, go onto a ship or off one. */
+    public static boolean rides(ActiveSpell spell, Set<BlockPos> blocks) {
+        Open o = BY_SPELL.get(spell.id);
+        return o != null && blocks.containsAll(o.gaps);
+    }
+
+    /** The wall of an open window is about to be carried off, and must be whole for it. */
+    public static void lift(ServerLevel level, ActiveSpell spell) {
+        Open o = BY_SPELL.get(spell.id);
+        if (o == null) return;
+        closeGaps(level, o);
+        o.hollowAt = -1;
+    }
+
+    /** How long after its wall was set down a window hollows it again: nothing of a ship may change while it is taken apart. */
+    private static final int HOLLOW_AFTER = 2;
+
+    /** It was set down: the window is open where it is now, looking where it looked. */
+    public static void carried(ServerLevel level, ActiveSpell spell, Turn turn) {
+        Open o = BY_SPELL.get(spell.id);
+        if (o == null) return;
+        PortalFrame was = o.frame.kept();
+        o.frame = PortalFrame.of(was.id(), turn.place(was.center()), turn.turn(was.v()), turn.turn(was.n()), was.radius(), was.link());
+        o.see();
+        o.hollowAt = o.frame.link() < 0 ? -1 : level.getGameTime() + HOLLOW_AFTER;
+        if (o.wid == null) return;
+        WindowwayNetwork.get(level.getServer()).move(o.wid, spell.strokes, o.frame);
+        GlyphLevelData.get(level).setWindowId(spell.strokes, o.wid);
+    }
+
+    /** Ink of a window that is shut for now was carried along with a ship: the network knows it by its new strokes. */
+    public static void inkCarried(ServerLevel level, UUID wid, Set<Long> strokes, Turn turn) {
+        WindowwayNetwork net = WindowwayNetwork.get(level.getServer());
+        Station st = net.station(wid);
+        if (st == null) return;
+        net.move(wid, strokes, Ships.seen(level, PortalFrame.of(st.frameId(), turn.place(st.center()), turn.turn(st.up()), turn.turn(st.n()), st.radius(), -1), 1f));
+        GlyphLevelData.get(level).setWindowId(strokes, wid);
+    }
+
+    /** The lasting name of the window {@code stroke} is part of, when the network knows it. */
+    public static UUID windowOf(ServerLevel level, long stroke) {
+        UUID wid = GlyphLevelData.get(level).windowIdOf(List.of(stroke));
+        return WindowwayNetwork.get(level.getServer()).station(wid) == null ? null : wid;
     }
 
     private static void pair(ServerLevel level, Open me) {
@@ -474,7 +538,7 @@ public final class WindowwayService {
         // a window opening onto its place has not turned: no one has seen it look anywhere else
         o.linkedAt = o.opening ? o.level.getGameTime() - SETTLE_TICKS : o.level.getGameTime();
         if (link < 0) closeGaps(o.level, o);
-        else if (o.gaps.isEmpty()) openGaps(o.level, o);
+        else if (o.gaps.isEmpty() && o.hollowAt < 0) openGaps(o.level, o);
         Vec3 c = o.frame.center();
         if (link >= 0) o.level.playSound(null, c.x, c.y, c.z, ModSounds.WINDOWWAY_TUNE.get(), SoundSource.BLOCKS, was ? 0.8f : 1f, was ? 1.1f : 0.9f);
         MOVED.computeIfAbsent(o.level.dimension(), k -> new java.util.LinkedHashSet<>()).add(o.frame.id());
@@ -504,12 +568,17 @@ public final class WindowwayService {
     }
 
     private static void openGaps(ServerLevel level, Open o) {
-        PortalFrame f = o.frame;
+        PortalFrame f = o.frame.kept();
         BlockPos c = BlockPos.containing(f.center().subtract(f.n().scale(0.5)));
         int R = (int) Math.ceil(f.radius()) + 1;
         for (BlockPos p : BlockPos.betweenClosed(c.offset(-R, -R, -R), c.offset(R, R, R))) {
             if (!f.opens(Vec3.atCenterOf(p).add(f.n().scale(0.5)))) continue;
             BlockState st = level.getBlockState(p);
+            // a hole of its own from before, saved with a ship that was not there to have its wall put back
+            if (f != o.frame && st == WindowwayGapBlock.facing(f.n()) && !ownsGap(level, p)) {
+                o.gaps.add(p.immutable());
+                continue;
+            }
             if (st.isAir() || st.is(ModBlocks.WINDOWWAY_GAP.get()) || st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0) continue;
             if (!gapAllowed(level, p, o.spell.caster)) continue;
             BlockPos at = p.immutable();
@@ -564,10 +633,10 @@ public final class WindowwayService {
         for (Map<Long, Open> m : OPEN.values()) {
             for (Open o : m.values()) {
                 PortalFrame f = o.frame;
-                if (f == null || f.link() < 0 || f.has(PortalFrame.SHUT)) continue;
+                if (f == null || o.away || f.link() < 0 || f.has(PortalFrame.SHUT)) continue;
                 Dest d = dest(server, f.link());
                 if (d == null || d.level() != level || !d.live()) continue;
-                PortalFrame far = d.frame();
+                PortalFrame far = d.frame().by(pos);
                 if (far.has(PortalFrame.SHUT) || far.side(pos) <= 0 || far.center().distanceToSqr(pos) > reach * reach) continue;
                 if (d.station() != null && d.station().blood()) continue;
                 Station mine = WindowwayNetwork.get(server).byFrame(f.id());
@@ -582,11 +651,14 @@ public final class WindowwayService {
         if (frameId < 0) return null;
         Open o = find(frameId);
         Station st = (frameId & TRANSIENT) == 0 ? WindowwayNetwork.get(server).byFrame(frameId) : null;
-        if (o != null) return new Dest(o.level, o.frame, st, true);
+        if (o != null) {
+            PortalFrame f = o.see();
+            return new Dest(o.level, f, st, !o.away);
+        }
         if (st == null) return null;
         ServerLevel level = server.getLevel(st.dim());
         if (level == null) return null;
-        return new Dest(level, PortalFrame.of(frameId, st.center(), st.up(), st.n(), st.radius(), -1), st, false);
+        return new Dest(level, Ships.seen(level, st.frame(), 1f), st, false);
     }
 
     /**
@@ -604,7 +676,8 @@ public final class WindowwayService {
         if (d.level() != from && !rule(from.getServer(), acrossDimensions)) return false;
         if (Labyrinths.sealed(from, who == null ? null : who.position(), d.level(), d.frame().center())) return false;
         Station st = d.station();
-        if (st == null) return d.live();
+        // a ship that is not loaded is nowhere to come out on
+        if (st == null || (d.frame().aboard() && !d.live())) return d.live();
         Open live = d.live() ? find(d.frame().id()) : null;
         Set<Long> strokes = live != null ? live.spell.strokes : st.strokes();
         if (strokes.isEmpty()) return false;
@@ -628,7 +701,12 @@ public final class WindowwayService {
             List<Runnable> later = new ArrayList<>();
             for (Open o : List.copyOf(open.values())) {
                 if (open.get(o.frame.id()) != o) continue;
-                if (!level.shouldTickBlocksAt(BlockPos.containing(o.frame.center()))) continue;
+                if (o.frame.aboard() || Ships.frames != null) sail(level, o, now);
+                if (!level.shouldTickBlocksAt(BlockPos.containing(o.frame.kept().center()))) continue;
+                if (o.hollowAt >= 0 && now >= o.hollowAt) {
+                    o.hollowAt = -1;
+                    if (o.frame.link() >= 0 && o.gaps.isEmpty()) openGaps(level, o);
+                }
                 if (o.marked()) {
                     if (retune) {
                         restrung(level, o.spell);
@@ -660,6 +738,34 @@ public final class WindowwayService {
         }
     }
 
+    /** Keeps the frame of a window in step with its ship, and those who look at it told whether the ship is there. */
+    private static void sail(ServerLevel level, Open o, long now) {
+        boolean away = o.away;
+        PortalFrame f = o.see();
+        if (away != o.away) {
+            for (Map<Long, Open> m : OPEN.values()) for (Open at : m.values())
+                if (at.frame.link() == f.id()) MOVED.computeIfAbsent(at.level.dimension(), k -> new java.util.LinkedHashSet<>()).add(at.frame.id());
+        }
+        if (now % BERTH_EVERY != 0) return;
+        if (o.wid != null && f.aboard() && !o.away) {
+            WindowwayNetwork net = WindowwayNetwork.get(level.getServer());
+            Station st = net.station(o.wid);
+            if (st != null && (st.berth() == null || st.berth().center().distanceTo(f.center()) > 0.5 || st.berth().n().dot(f.n()) < 0.99 || st.berth().v().dot(f.v()) < 0.99))
+                net.move(o.wid, st.strokes(), f);
+        }
+        // a ship left somewhere comes back into the world, with its window, when someone stands before one that leads there
+        Dest d = f.link() < 0 || o.away ? null : dest(level.getServer(), f.link());
+        if (d == null || !d.frame().aboard() || d.live() || Labyrinths.sealed(level, f.center(), d.level(), d.frame().center())) return;
+        for (ServerPlayer p : level.players()) {
+            if (p.isSpectator() || p.position().distanceToSqr(f.center()) > FarView.WATCH_RANGE * FarView.WATCH_RANGE) continue;
+            ChunkPos at = new ChunkPos(BlockPos.containing(d.frame().center()));
+            d.level().getChunkSource().addRegionTicket(FarView.TICKET, at, FarView.TICKET_RADIUS, at);
+            return;
+        }
+    }
+
+    private static final int BERTH_EVERY = 10;
+
     /** How near a window a player must be to be told at once that it turned. */
     public static final double TELL_RANGE = 160;
     private static final int OWED_EVERY = 40;
@@ -689,7 +795,9 @@ public final class WindowwayService {
 
     private static void carryBare(ServerLevel level, Open o, long now) {
         Open to = of(level).get(o.frame.link());
-        if (to == null) return;
+        if (to == null || o.away) return;
+        to.see();
+        if (to.away) return;
         PortalFrame f = o.frame;
         AABB box = new AABB(f.center(), f.center()).inflate(f.radius() + 2);
         // one search of the box for players and everything else (two before)
@@ -698,7 +806,7 @@ public final class WindowwayService {
         for (Entity en : around) {
             if (!(en instanceof ServerPlayer p) || !p.isAlive() || p.isPassenger() || p.isSpectator()) continue;
             Vec3 cur = p.position().add(0, p.getBbHeight() / 2, 0);
-            Vec3 prev = stepped(p, cur, now);
+            Vec3 prev = Ships.along(level, f, stepped(p, cur, now));
             Vec3 was = awaited(f, p, cur, now);
             if (was != null) {
                 crossBare(level, p, o, to, was);
@@ -712,7 +820,7 @@ public final class WindowwayService {
             if (e instanceof Player || !e.isAlive() || e.isPassenger() || !near(e, box)) continue;
             Long cd = COOLDOWN.get(e.getUUID());
             if (cd != null && now - cd < 4) continue;
-            Vec3 prev = new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo);
+            Vec3 prev = Ships.along(level, f, new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo));
             Vec3 cur = e.position().add(0, e.getBbHeight() / 2, 0);
             if (!crossed(f, prev, cur)) continue;
             carry(level, e, f, to.frame);
@@ -734,7 +842,7 @@ public final class WindowwayService {
         for (Entity en : around) {
             if (!(en instanceof ServerPlayer p) || !p.isAlive() || p.isPassenger() || p.isSpectator()) continue;
             Vec3 cur = p.position().add(0, p.getBbHeight() / 2, 0);
-            Vec3 prev = stepped(p, cur, now);
+            Vec3 prev = Ships.along(level, f, stepped(p, cur, now));
             Vec3 was = awaited(f, p, cur, now);
             if (was != null) {
                 cross(level, p, o, ANY_LINK, false, was);
@@ -760,7 +868,7 @@ public final class WindowwayService {
         for (Entity v : around) {
             if (!v.isAlive() || !v.isVehicle() || v.isPassenger() || v.getPassengersAndSelf().noneMatch(r -> r instanceof ServerPlayer)) continue;
             Vec3 cur = v.position().add(0, v.getBbHeight() / 2, 0);
-            Vec3 prev = stepped(v, cur, now);
+            Vec3 prev = Ships.along(level, f, stepped(v, cur, now));
             Vec3 lead = f.n().normalize().scale(clear(f, v) - (CLEAR - 0.3));
             if (prev == null || prev.distanceTo(cur) > FAST) continue;
             boolean behind = !crossed(f, prev.subtract(lead), cur.subtract(lead));
@@ -789,7 +897,7 @@ public final class WindowwayService {
             if (e instanceof Player || !e.isAlive() || e.isPassenger() || e.isVehicle() || !near(e, box)) continue;
             Long cd = COOLDOWN.get(e.getUUID());
             if (cd != null && now - cd < 4) continue;
-            Vec3 prev = new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo);
+            Vec3 prev = Ships.along(level, f, new Vec3(e.xo, e.yo + e.getBbHeight() / 2, e.zo));
             Vec3 cur = e.position().add(0, e.getBbHeight() / 2, 0);
             boolean thrown = e instanceof Projectile;
             if (!crossed(f, prev, cur)) {
@@ -806,7 +914,7 @@ public final class WindowwayService {
                 Vec3 out = now - o.linkedAt < SETTLE_TICKS ? null : MistWindows.out(level, f, e, thrown ? 1.2 : 0);
                 if (out != null) {
                     COOLDOWN.put(e.getUUID(), now);
-                    place(e, out, new float[]{e.getYRot(), e.getXRot()}, e.getDeltaMovement());
+                    place(e, out, new float[]{e.getYRot(), e.getXRot()}, e.getDeltaMovement(), f);
                 } else if (thrown) bounce(level, o, e, prev, now);
                 continue;
             }
@@ -818,23 +926,24 @@ public final class WindowwayService {
             }
             Vec3 at = ExitCheck.arrival(f, d.frame(), cur, e.getBbHeight());
             arriving(d.level(), at, e.getId());
-            Vec3 feet = ExitCheck.find(d.level(), e, at, d.frame().n());
+            Vec3 feet = ExitCheck.find(d.level(), e, at, d.frame());
             if (feet == null) {
                 if (thrown) bounce(level, o, e, prev, now);
                 continue;
             }
             COOLDOWN.put(e.getUUID(), now);
-            Vec3 vel = PortalFrame.mapDir(f, d.frame(), e.getDeltaMovement());
+            Vec3 vel = PortalFrame.mapDir(f, d.frame(), Ships.speedAt(level, f, e, e.getDeltaMovement()));
             float[] yp = thrown && vel.lengthSqr() > 1e-8 ? ThrownThrough.flightRot(vel) : PortalFrame.look(f, d.frame(), e.getLookAngle());
             if (d.level() == level) {
                 // thrown things and items each client carries itself; creatures it is told of
                 if (!thrown && !(e instanceof net.minecraft.world.entity.item.ItemEntity)) WatchedCrossing.tell(level, e, f, d.frame());
-                place(e, feet, yp, vel);
+                place(e, feet, yp, vel, d.frame());
             } else {
                 later.add(() -> {
                     if (!e.isAlive() || e.level() != level) return;
                     Entity moved = e.changeDimension(new DimensionTransition(d.level(), feet, vel, yp[0], yp[1], DimensionTransition.DO_NOTHING));
                     if (moved != null) {
+                        moved.setDeltaMovement(Ships.out(d.level(), d.frame(), moved, vel));
                         COOLDOWN.put(moved.getUUID(), now);
                     }
                 });
@@ -861,11 +970,13 @@ public final class WindowwayService {
     /**
      * Sets a thing down past a window, its look and speed turned with it. Its new place goes out to clients at once:
      * arrows and thrown things are otherwise told where they are only once a second, and would fly on from the wall.
+     * {@code speed} is how fast it goes for someone at the window {@code to} it comes out of.
      */
-    private static void place(Entity e, Vec3 feet, float[] yp, Vec3 vel) {
+    private static void place(Entity e, Vec3 feet, float[] yp, Vec3 speed, PortalFrame to) {
+        e.teleportTo(feet.x, feet.y, feet.z);
+        Vec3 vel = Ships.out(e.level(), to, e, speed);
         // a thing in flight faces the way it flies, kept another way than a creature's look
         if (e instanceof Projectile && vel.lengthSqr() > 1e-8) yp = ThrownThrough.flightRot(vel);
-        e.teleportTo(feet.x, feet.y, feet.z);
         e.setYRot(yp[0]);
         e.setXRot(yp[1]);
         e.setYHeadRot(yp[0]);
@@ -992,7 +1103,7 @@ public final class WindowwayService {
      */
     private static Double backOf(Open o) {
         if (o.gaps.isEmpty()) return null;
-        PortalFrame f = o.frame;
+        PortalFrame f = o.frame.kept();
         Vec3 n = f.n();
         double half = (Math.abs(n.x) + Math.abs(n.y) + Math.abs(n.z)) / 2;
         double back = 0;
@@ -1020,18 +1131,18 @@ public final class WindowwayService {
     }
 
     private static void carry(ServerLevel level, Entity e, PortalFrame from, PortalFrame to) {
-        Vec3 feet = ExitCheck.find(level, e, ExitCheck.arrival(from, to, e.position().add(0, e.getBbHeight() / 2, 0), e.getBbHeight()), to.n());
+        Vec3 feet = ExitCheck.find(level, e, ExitCheck.arrival(from, to, e.position().add(0, e.getBbHeight() / 2, 0), e.getBbHeight()), to);
         if (feet == null) return;
         float[] yp = PortalFrame.look(from, to, e.getLookAngle());
-        Vec3 vel = PortalFrame.mapDir(from, to, e.getDeltaMovement());
-        place(e, feet, yp, vel);
+        place(e, feet, yp, PortalFrame.mapDir(from, to, Ships.speedAt(level, from, e, e.getDeltaMovement())), to);
     }
 
     /**
      * What a player's client says of a crossing it made: the middle of her it carried across ({@code from}, null if it
      * did not step her through), how fast she was going, and where it set her feet down. The server goes by what it
      * knows itself and uses these only when they agree with it, so a client can make a crossing smooth but cannot steer
-     * one.
+     * one. For a window in a ship's wall {@code from} and {@code feet} are given where the ship's blocks are kept (a
+     * client has the ship where it was a moment ago), and {@code vel} is how fast she went for someone at the window.
      */
     public record Report(Vec3 from, Vec3 vel, Vec3 feet) {
         static final Report NONE = new Report(null, null, null);
@@ -1088,6 +1199,7 @@ public final class WindowwayService {
             if (carried) stay(player);
             return;
         }
+        o.see();
         if (o.frame.link() < 0) {
             if (carried) refused(level, o, player, cameFrom(o.frame, player, now), true);
             return;
@@ -1104,7 +1216,7 @@ public final class WindowwayService {
             if (!carried && seen == null) return;
         }
         // whatever her client says, she goes in only from the front; from behind the wall there is nothing to cross
-        Vec3 was = seen != null ? seen.was() : cameFrom(o.frame, player, now);
+        Vec3 was = seen != null ? PortalFrame.moved(o.frame.kept(), o.frame, seen.was()) : cameFrom(o.frame, player, now);
         if (was == null) {
             if (carried) refused(level, o, player, null, true);
             return;
@@ -1120,7 +1232,7 @@ public final class WindowwayService {
 
     /**
      * A crossing the server saw before her client's word of it came: the window, where she stood in front of it the
-     * tick before, and when.
+     * tick before (by the window as it is kept, which a ship does not carry off meanwhile), and when.
      */
     private record Awaited(long window, Vec3 was, long at) {}
 
@@ -1134,7 +1246,7 @@ public final class WindowwayService {
      */
     private static boolean await(PortalFrame f, ServerPlayer p, Vec3 was, long now) {
         if (!hearsCrossings(p)) return false;
-        AWAITED.put(p.getUUID(), new Awaited(f.id(), was, now));
+        AWAITED.put(p.getUUID(), new Awaited(f.id(), PortalFrame.moved(f, f.kept(), was), now));
         return true;
     }
 
@@ -1147,7 +1259,7 @@ public final class WindowwayService {
         Awaited a = AWAITED.get(p.getUUID());
         if (a == null || a.window() != f.id() || now - a.at() < AWAIT_TICKS) return null;
         AWAITED.remove(p.getUUID());
-        return now - a.at() <= AWAIT_TICKS + 2 && f.side(cur) < 0 ? a.was() : null;
+        return now - a.at() <= AWAIT_TICKS + 2 && f.side(cur) < 0 ? PortalFrame.moved(f.kept(), f, a.was()) : null;
     }
 
     /** Whether a player's client tells of the crossings it sees: a client with this mod, not a stand-in for one. */
@@ -1171,6 +1283,7 @@ public final class WindowwayService {
     /** Tells her client where she is: it stepped her through a window the server could not take her through. */
     private static void stay(ServerPlayer who) {
         who.connection.teleport(who.getX(), who.getY(), who.getZ(), who.getYRot(), who.getXRot());
+        Ships.tellPlace(who);
     }
 
     /** How far in front of a window's plane a client may step her through, to have the far side up before her eye reaches it. */
@@ -1183,6 +1296,7 @@ public final class WindowwayService {
     private static Vec3 carriedFrom(PortalFrame f, ServerPlayer player, Vec3 was, Report r) {
         Vec3 from = r.from();
         if (from != null && Double.isFinite(from.x) && Double.isFinite(from.y) && Double.isFinite(from.z)) {
+            from = PortalFrame.moved(f.kept(), f, from);
             Vec3 mid = player.position().add(0, player.getBbHeight() / 2, 0);
             double side = f.side(from);
             if (from.distanceTo(mid) <= 0.75 && side <= EARLY && side >= -REACH && f.inOpening(from.subtract(f.n().scale(side)))) return from;
@@ -1191,15 +1305,15 @@ public final class WindowwayService {
     }
 
     /**
-     * Her speed going in: as her client tells it, when that is a speed anyone can have. With no word from her client (a
+     * Her speed going in, for someone at the window: as her client tells it, when that is a speed anyone can have. With no word from her client (a
      * connection held up just then, so the server makes the crossing itself) it is the last step her client made: the
      * server's own idea of a player's speed is next to nothing, and she would drop to a standstill in the window.
      */
-    private static Vec3 speedOf(ServerPlayer player, Report r) {
+    private static Vec3 speedOf(PortalFrame f, ServerPlayer player, Report r) {
         Vec3 v = r.vel();
         if (v != null && Double.isFinite(v.x) && Double.isFinite(v.y) && Double.isFinite(v.z) && v.length() <= FAST) return v;
         Vec3 step = player.getKnownMovement(), own = player.getDeltaMovement();
-        return step.lengthSqr() > own.lengthSqr() && step.length() <= FAST ? step : own;
+        return Ships.speedAt(player.level(), f, player, step.lengthSqr() > own.lengthSqr() && step.length() <= FAST ? step : own);
     }
 
     /** How far from where the server would set her down her client may have set her, for the server to go by it. */
@@ -1213,22 +1327,25 @@ public final class WindowwayService {
      */
     private static Vec3 agreed(ServerLevel there, ServerPlayer player, PortalFrame to, boolean carried, Report r, Vec3 feet) {
         Vec3 at = carried ? r.feet() : null;
+        double height = player.getBbHeight();
+        if (at != null && to.aboard()) at = PortalFrame.movedFeet(to.kept(), to, at, height);
         // never more than she is wide: free() checks only where she lands, and a narrower step cannot pass a wall
         double agree = Math.min(AGREE, player.getBbWidth());
         if (at == null || !Double.isFinite(at.x) || !Double.isFinite(at.y) || !Double.isFinite(at.z) || at.distanceTo(feet) > agree) return null;
-        double height = player.getBbHeight();
-        Vec3 n = to.n();
+        PortalFrame on = to.upright() ? to.kept() : to;
+        Vec3 down = PortalFrame.movedFeet(to, on, at, height);
+        Vec3 n = on.n();
         if (n.y > 0.5) {
             // out of a floor window her feet are not down in its hole
-            if (to.side(at) < -1e-4) return null;
+            if (on.side(down) < -1e-4) return null;
         } else if (n.y < -0.5) {
             // out of a ceiling window her head is not up in its hole
-            if (to.side(at.add(0, height, 0)) < -1e-4) return null;
+            if (on.side(down.add(0, height, 0)) < -1e-4) return null;
         } else {
             Vec3 mid = new Vec3(0, height / 2, 0);
             if (to.side(at.add(mid)) < Math.min(0, to.side(feet.add(mid))) - 1e-3) return null;
         }
-        return ExitCheck.free(there, player, at) ? at : null;
+        return ExitCheck.free(there, player, at, to) ? at : null;
     }
 
     /** How far past a window's plane a client may say she is with nothing else to show she came from the front: a stride. */
@@ -1247,6 +1364,7 @@ public final class WindowwayService {
         if (side >= 0) return c;
         Vec3 was = LAST.get(player.getUUID());
         Long at = LAST_AT.get(player.getUUID());
+        if (at != null && at < now) was = Ships.along(player.level(), f, was);
         if (was != null && at != null && now - at <= 2 && was.distanceTo(c) <= FAST && f.side(was) >= 0
                 && (side >= -REACH || crossed(f, was, c))) return was;
         return side >= -STRIDE ? c.add(f.n().scale(1e-3 - side)) : null;
@@ -1345,16 +1463,17 @@ public final class WindowwayService {
 
     private static void crossBare(ServerLevel level, ServerPlayer player, Open o, Open to, Vec3 was, boolean carried, Report report) {
         PortalFrame f = o.frame;
-        Vec3 c = carriedFrom(f, player, was, report);
+        to.see();
+        Vec3 c = to.away ? null : carriedFrom(f, player, was, report);
         if (c == null) {
-            if (carried) refused(level, o, player, was, true);
+            if (carried || to.away) refused(level, o, player, was, carried);
             return;
         }
         long now = level.getGameTime();
         double h = player.getBbHeight() / 2;
         Vec3 arrival = ExitCheck.arrival(f, to.frame, c, player.getBbHeight());
         level.getChunkSource().addRegionTicket(TicketType.POST_TELEPORT, new ChunkPos(BlockPos.containing(arrival)), 1, player.getId());
-        Vec3 feet = ExitCheck.find(level, player, arrival, to.frame.n());
+        Vec3 feet = ExitCheck.find(level, player, arrival, to.frame);
         if (feet == null) {
             // a plain window has no say over who comes, but it sets no one down inside a wall or a floor either
             refused(level, o, player, was, carried);
@@ -1363,13 +1482,13 @@ public final class WindowwayService {
         COOLDOWN.put(player.getUUID(), now);
         through(player, f, report);
         float[] yp = PortalFrame.look(f, to.frame, player.getLookAngle());
-        Vec3 vel = PortalFrame.mapDir(f, to.frame, speedOf(player, report));
+        Vec3 vel = PortalFrame.mapDir(f, to.frame, speedOf(f, player, report));
         Vec3 agreed = agreed(level, player, to.frame, carried, report, feet);
         boolean quiet = agreed != null;
         logSetDown(player, f, carried, report, feet, quiet);
         if (quiet) feet = agreed;
         WatchedCrossing.tell(level, player, f, to.frame);
-        setDown(level, level, player, feet, yp, quiet);
+        setDown(level, level, player, feet, yp, quiet, to.frame);
         seen(player, feet.add(0, h, 0), now);
         player.setDeltaMovement(vel);
         if (!quiet) player.hurtMarked = true;
@@ -1389,7 +1508,7 @@ public final class WindowwayService {
      * server only follows her there and tells her client nothing, so her view and her speed run on unbroken; else she
      * is told where she is, across a dimension if need be.
      */
-    private static void setDown(ServerLevel level, ServerLevel there, ServerPlayer player, Vec3 feet, float[] yp, boolean quiet) {
+    private static void setDown(ServerLevel level, ServerLevel there, ServerPlayer player, Vec3 feet, float[] yp, boolean quiet, PortalFrame to) {
         if (there != level) {
             player.teleportTo(there, feet.x, feet.y, feet.z, yp[0], yp[1]);
         } else if (quiet) {
@@ -1402,6 +1521,8 @@ public final class WindowwayService {
             player.setYHeadRot(yp[0]);
             level.getChunkSource().move(player);
         }
+        Ships.out(there, to, player, Vec3.ZERO);
+        if (!quiet) Ships.tellPlace(player);
     }
 
     /** {@code was} is where she was in front of the window before she went in; she is set back there if it will not take her. */
@@ -1427,7 +1548,7 @@ public final class WindowwayService {
             }
             COOLDOWN.put(player.getUUID(), now);
             through(player, f, report);
-            Vec3 speed = speedOf(player, report);
+            Vec3 speed = speedOf(f, player, report);
             MistWindows.lead(player, f, out, speed);
             seen(player, out.add(0, player.getBbHeight() / 2, 0), now);
             player.setDeltaMovement(speed);
@@ -1446,7 +1567,7 @@ public final class WindowwayService {
         ServerLevel there = d.level();
         Vec3 arrival = ExitCheck.arrival(f, d.frame(), c, player.getBbHeight());
         arriving(there, arrival, player.getId());
-        Vec3 feet = ExitCheck.find(there, player, arrival, d.frame().n());
+        Vec3 feet = ExitCheck.find(there, player, arrival, d.frame());
         if (feet == null) {
             WitchsAtelier.LOGGER.debug("[windowway] {} turned away at {}: no room at {}", player.getGameProfile().getName(), f.id(), arrival);
             refused(level, o, player, was, carried);
@@ -1455,7 +1576,7 @@ public final class WindowwayService {
         COOLDOWN.put(player.getUUID(), now);
         through(player, f, report);
         float[] yp = PortalFrame.look(f, d.frame(), player.getLookAngle());
-        Vec3 vel = PortalFrame.mapDir(f, d.frame(), speedOf(player, report));
+        Vec3 vel = PortalFrame.mapDir(f, d.frame(), speedOf(f, player, report));
         // her client stepped through ahead of us, to about this spot: nothing to tell it, at any distance; into
         // another dimension she is always moved there by the server
         Vec3 agreed = there == level ? agreed(there, player, d.frame(), carried, report, feet) : null;
@@ -1463,7 +1584,7 @@ public final class WindowwayService {
         logSetDown(player, f, carried, report, feet, quiet);
         if (quiet) feet = agreed;
         if (there == level) WatchedCrossing.tell(level, player, f, d.frame());
-        setDown(level, there, player, feet, yp, quiet);
+        setDown(level, there, player, feet, yp, quiet, d.frame());
         seen(player, feet.add(0, h, 0), now);
         player.setDeltaMovement(vel);
         if (!quiet) player.hurtMarked = true;
@@ -1531,6 +1652,7 @@ public final class WindowwayService {
             // her client may have stepped through ahead and turned her as if she had come out at the far end; the
             // plain teleport keeps whatever way her client faces, so she is told outright which way she faces here
             who.connection.teleport(back.x, back.y, back.z, who.getYRot(), who.getXRot());
+            Ships.tellPlace(who);
             seen(who, back.add(0, h, 0), now);
         } else if (carried) {
             stay(who);
@@ -1554,9 +1676,9 @@ public final class WindowwayService {
             Vec3 to = null;
             for (double out : new double[]{clear, clear + 0.25, clear + 0.65, clear + 1.15}) {
                 Vec3 at = who.position().add(n.scale(back - out - side));
-                if (ExitCheck.free(level, who, at)) { to = at; break; }
+                if (ExitCheck.free(level, who, at, f)) { to = at; break; }
                 Vec3 up = at.add(0, 0.01, 0);
-                if (ExitCheck.free(level, who, up)) { to = up; break; }
+                if (ExitCheck.free(level, who, up, f)) { to = up; break; }
             }
             if (to == null && was != null && f.side(was) <= back - clear + 1e-3) {
                 Vec3 before = was.subtract(0, h, 0);
@@ -1564,6 +1686,7 @@ public final class WindowwayService {
             }
             if (to != null) {
                 who.connection.teleport(to.x, to.y, to.z, who.getYRot(), who.getXRot());
+                Ships.tellPlace(who);
                 seen(who, to.add(0, h, 0), now);
             }
         }
@@ -1594,9 +1717,9 @@ public final class WindowwayService {
         double clear = clear(f, who);
         for (double out : new double[]{clear, clear + 0.25, clear + 0.65, clear + 1.15}) {
             Vec3 at = who.position().add(n.scale(out - side));
-            if (ExitCheck.free(level, who, at)) return at;
+            if (ExitCheck.free(level, who, at, f)) return at;
             Vec3 up = at.add(0, 0.01, 0);
-            if (ExitCheck.free(level, who, up)) return up;
+            if (ExitCheck.free(level, who, up, f)) return up;
         }
         double h = who.getBbHeight() / 2;
         if (f.side(was) < 0) return null;
@@ -1625,6 +1748,7 @@ public final class WindowwayService {
         if (o.kind == Kind.PAGE || (st != null && st.role() == Role.VISITOR)) f |= VISITOR;
         if (o.tuner != null) f |= TUNED;
         if (o.marked() && o.frame.link() >= 0 && !opens(dest(server, o.frame.link()), o)) f |= SHUT;
+        if (!o.marked() && find(o.frame.link()) instanceof Open far && far.away) f |= SHUT;
         if (misty(o)) f |= PortalFrame.MIST;
         return f;
     }
@@ -1672,9 +1796,9 @@ public final class WindowwayService {
         List<Seeing> out = new ArrayList<>();
         Vec3 eye = p.getEyePosition();
         for (Open o : here.values()) {
-            PortalFrame f = o.frame;
-            if (f.link() < 0 || f.center().distanceTo(eye) > range || f.side(eye) < -0.5) continue;
-            if (o.marked() && told(server, o, here).frameFor(p.getUUID()).has(SHUT)) continue;
+            PortalFrame f = o.see();
+            if (o.away || f.link() < 0 || f.center().distanceTo(eye) > range || f.side(eye) < -0.5) continue;
+            if (told(server, o, here).frameFor(p.getUUID()).has(SHUT)) continue;
             Dest d = dest(server, f.link());
             if (d != null) out.add(new Seeing(f, d));
         }

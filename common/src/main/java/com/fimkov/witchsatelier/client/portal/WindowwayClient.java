@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.client.portal;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.network.Payloads;
 import com.fimkov.witchsatelier.windowway.ExitCheck;
 import com.fimkov.witchsatelier.windowway.FarFrame;
@@ -171,6 +172,8 @@ public final class WindowwayClient {
         FarSnapshots.retain(PORTALS.keySet());
         for (FarFrame f : far) FAR.put(f.id(), f);
         LOOKS.keySet().retainAll(PORTALS.keySet());
+        if (frames.isEmpty()) DRIFTS.clear();
+        sail(Minecraft.getInstance(), 1);
         for (PortalFrame f : frames) {
             PortalFrame was = old.get(f.id());
             if (was != null && was.link() != f.link()) turned(f, before.get(f.id()), now, 0);
@@ -193,6 +196,51 @@ public final class WindowwayClient {
     /** A part of the far-view snapshot of a window's far side came in. */
     public static void farView(Payloads.FarViewData p) {
         FarSnapshots.accept(p);
+    }
+
+    // ---- windows on ships ---------------------------------------------------------------------------------------
+
+    /** Where a window on a ship this client does not have was last told to be, and a tick before; when. */
+    private record Drift(PortalFrame.Place was, PortalFrame.Place is, long at) {
+        PortalFrame.Place now(long tick, float pt) {
+            double k = Math.max(0, Math.min(1, tick - at + pt));
+            return new PortalFrame.Place(was.center().lerp(is.center(), k), was.v().lerp(is.v(), k).normalize(), was.n().lerp(is.n(), k).normalize());
+        }
+    }
+
+    private static final Map<Long, Drift> DRIFTS = new HashMap<>();
+
+    /** A ship this client does not have has gone on; its window is seen to go there over the next tick. */
+    public static void drift(long frame, PortalFrame.Place at) {
+        long now = now();
+        Drift d = DRIFTS.get(frame);
+        PortalFrame.Place was = d == null ? at : d.now(now, 0);
+        DRIFTS.put(frame, new Drift(was.center().distanceToSqr(at.center()) > 64 ? at : was, at, now));
+    }
+
+    /**
+     * Puts every window on a ship where the ship is at {@code pt} of this tick: by the ship itself, as it is drawn, or
+     * by what the server tells of one this client does not have. Without Sable there is nothing to do.
+     */
+    private static void sail(Minecraft mc, float pt) {
+        if (Ships.frames == null || mc.level == null) return;
+        PORTALS.replaceAll((id, f) -> seen(mc, f, mc.level.dimension(), pt));
+        FAR.replaceAll((id, f) -> {
+            PortalFrame at = seen(mc, f.frame(), f.dim(), pt);
+            return at == f.frame() ? f : new FarFrame(f.id(), f.dim(), at);
+        });
+    }
+
+    private static PortalFrame seen(Minecraft mc, PortalFrame f, ResourceKey<Level> dim, float pt) {
+        PortalFrame at = dim.equals(mc.level.dimension()) ? Ships.seen(mc.level, f, pt) : f;
+        if (at != f || !f.aboard()) return at;
+        Drift d = DRIFTS.get(f.id());
+        return d == null ? f : f.kept().seenAt(d.now(now(), pt));
+    }
+
+    /** Whether this client has the ship a window is on; any other window lies in the world itself. */
+    static boolean has(Level level, PortalFrame f) {
+        return !f.aboard() || Ships.onShip(level, Ships.blockOf(f));
     }
 
     public static void farViewDrop(long window) {
@@ -290,7 +338,7 @@ public final class WindowwayClient {
     private static boolean live(Minecraft mc, PortalFrame f, Dest to, double t) {
         if (to == null || !to.here() || f.has(PortalFrame.SHUT) || mc.level == null || open(f, t) <= 0.02) return false;
         // the server sends a snapshot only when this client lacks some of the far side: then the snapshot is what shows
-        if (FarSnapshots.get(f.id(), to.frame().id()) != null) return false;
+        if (FarSnapshots.get(f.id(), to.frame().id()) != null || !has(mc.level, to.frame())) return false;
         BlockPos at = BlockPos.containing(to.frame().center());
         return mc.level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(at.getX()), SectionPos.blockToSectionCoord(at.getZ()));
     }
@@ -334,10 +382,10 @@ public final class WindowwayClient {
         Vec3 eye = p.getEyePosition();
         PortalFrame t = tunnelWindow < 0 ? null : PORTALS.get(tunnelWindow);
         // the frames of the coming tick go from where the eye was to where it is: out of the hole only once both are
-        if (t == null || (now() > tunnelUntil && !GapSide.inHole(t, eye) && (lastEye == null || !GapSide.inHole(t, lastEye)))) tunnelWindow = -1;
+        if (t == null || (now() > tunnelUntil && !GapSide.inHole(t, eye) && (lastEye == null || !GapSide.inHole(t, Ships.along(p.level(), t, lastEye))))) tunnelWindow = -1;
         if (tunnelWindow < 0) {
             for (PortalFrame f : PORTALS.values()) {
-                if (!GapSide.setDownIn(f, lastEye, eye)) continue;
+                if (!GapSide.setDownIn(f, Ships.along(p.level(), f, lastEye), eye)) continue;
                 tunnelWindow = f.id();
                 tunnelUntil = now();
                 break;
@@ -551,19 +599,23 @@ public final class WindowwayClient {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) return;
+        sail(mc, 1);
         carryThrown(mc);
         trackTunnel(p);
         if (settleHold(mc)) return;
         if (PORTALS.isEmpty() || p.isPassenger()) return;
         double h = p.getBbHeight() / 2;
         Vec3 prev = new Vec3(p.xo, p.yo + h, p.zo), cur = p.position().add(0, h, 0);
-        if (prev.distanceToSqr(cur) > 25) return;
+        if (prev.distanceToSqr(cur) > 25 && Ships.frames == null) return;
         Vec3 eyePrev = new Vec3(p.xo, p.yo + p.getEyeHeight(), p.zo), eyeCur = p.getEyePosition();
         long now = now();
         for (PortalFrame f : PORTALS.values()) {
             if (f.link() < 0) continue;
-            boolean crossed = WindowwayService.crossed(f, prev, cur);
-            if (!crossed && !aboutToCross(f, eyePrev, eyeCur, cur)) continue;
+            // on a ship under way she and the window went along together: what is left of her step is her own
+            Vec3 from = Ships.along(mc.level, f, prev);
+            if (from.distanceToSqr(cur) > 25) continue;
+            boolean crossed = WindowwayService.crossed(f, from, cur);
+            if (!crossed && !aboutToCross(f, Ships.along(mc.level, f, eyePrev), eyeCur, cur)) continue;
             Dest to = dest(f);
             if (to == null && !f.marked()) continue;
             boolean open = to != null && !f.has(PortalFrame.SHUT) && settled(f, now);
@@ -571,8 +623,9 @@ public final class WindowwayClient {
             // the server only follows, and nothing of the crossing shows but the far side coming up round her
             Vec3 feet = open && to.here() ? landingSpot(mc, p, f, to.frame(), cur) : null;
             if (!crossed && feet == null) continue;
-            Net.toServer(new Payloads.PortalCross(f.id(), f.link(), feet != null, false, Optional.of(cur),
-                    Optional.of(p.getDeltaMovement()), Optional.ofNullable(feet)));
+            Net.toServer(new Payloads.PortalCross(f.id(), f.link(), feet != null, false, Optional.of(PortalFrame.moved(f, f.kept(), cur)),
+                    Optional.of(Ships.speedAt(mc.level, f, p, p.getDeltaMovement())),
+                    Optional.ofNullable(feet == null ? null : PortalFrame.movedFeet(to.frame(), to.frame().kept(), feet, p.getBbHeight()))));
             if (feet != null) {
                 carry(p, f, to.frame(), feet);
                 FarSide.steppedThrough(f, to.frame());
@@ -615,13 +668,15 @@ public final class WindowwayClient {
             for (Entity e : mc.level.getEntities((Entity) null, box, x -> (x instanceof Projectile || x instanceof ItemEntity)
                     && x.isAlive() && !x.isPassenger() && !x.getType().is(WindowwayService.BLOCKED))) {
                 double h = e.getBbHeight() / 2;
-                Vec3 prev = new Vec3(e.xo, e.yo + h, e.zo), cur = e.position().add(0, h, 0);
+                Vec3 prev = Ships.along(mc.level, f, new Vec3(e.xo, e.yo + h, e.zo)), cur = e.position().add(0, h, 0);
                 if (!WindowwayService.crossed(f, prev, cur)) continue;
-                Vec3 feet = ExitCheck.find(mc.level, e, ExitCheck.arrival(f, to.frame(), cur, e.getBbHeight()), to.frame().n());
+                Vec3 feet = ExitCheck.find(mc.level, e, ExitCheck.arrival(f, to.frame(), cur, e.getBbHeight()), to.frame());
                 if (feet == null) continue;
                 Vec3 old = PortalFrame.mapPoint(f, to.frame(), prev).subtract(0, h, 0);
-                Vec3 vel = PortalFrame.mapDir(f, to.frame(), e.getDeltaMovement());
+                Vec3 speed = PortalFrame.mapDir(f, to.frame(), Ships.speedAt(mc.level, f, e, e.getDeltaMovement()));
+                old = old.subtract(Ships.pace(mc.level, to.frame(), old));
                 e.setPos(feet);
+                Vec3 vel = Ships.out(mc.level, to.frame(), e, speed);
                 e.xo = old.x; e.yo = old.y; e.zo = old.z;
                 e.xOld = old.x; e.yOld = old.y; e.zOld = old.z;
                 e.setDeltaMovement(vel);
@@ -658,9 +713,10 @@ public final class WindowwayClient {
         Vec3 arrival = ExitCheck.arrival(from, to, mid, p.getBbHeight());
         var chunks = p.level().getChunkSource();
         if (!chunks.hasChunk(SectionPos.blockToSectionCoord(arrival.x), SectionPos.blockToSectionCoord(arrival.z))) return null;
+        if (!has(p.level(), to)) return null;
         BlockPos c = BlockPos.containing(to.center());
         if (!chunks.hasChunk(SectionPos.blockToSectionCoord(c.getX()), SectionPos.blockToSectionCoord(c.getZ()))) return null;
-        return ExitCheck.find(p.level(), p, arrival, to.n());
+        return ExitCheck.find(p.level(), p, arrival, to);
     }
 
     /**
@@ -672,15 +728,16 @@ public final class WindowwayClient {
      */
     private static void carry(LocalPlayer p, PortalFrame from, PortalFrame to, Vec3 feet) {
         double h = p.getBbHeight() / 2;
-        Vec3 old = PortalFrame.mapPoint(from, to, new Vec3(p.xo, p.yo + h, p.zo)).subtract(0, h, 0);
+        Vec3 old = PortalFrame.mapPoint(from, to, Ships.along(p.level(), from, new Vec3(p.xo, p.yo + h, p.zo))).subtract(0, h, 0);
         double deep = -to.side(old.add(0, p.getEyeHeight(), 0)) - HOLE_DEPTH;
         if (deep > 0) old = old.add(to.n().scale(deep));
+        old = old.subtract(Ships.pace(p.level(), to, old));
         tunnelWindow = to.id();
         tunnelUntil = now() + 2;
         float[] yp = PortalFrame.look(from, to, p.getViewVector(1));
         float[] ypOld = PortalFrame.look(from, to, p.getViewVector(0));
         float dYaw = yp[0] - p.getYRot();
-        Vec3 vel = PortalFrame.mapDir(from, to, p.getDeltaMovement());
+        Vec3 speed = PortalFrame.mapDir(from, to, Ships.speedAt(p.level(), from, p, p.getDeltaMovement()));
         p.setPos(feet);
         p.xo = old.x; p.yo = old.y; p.zo = old.z;
         p.xOld = old.x; p.yOld = old.y; p.zOld = old.z;
@@ -691,7 +748,7 @@ public final class WindowwayClient {
         p.yHeadRot += dYaw; p.yHeadRotO += dYaw;
         p.yBodyRot += dYaw; p.yBodyRotO += dYaw;
         p.yBob += dYaw; p.yBobO += dYaw;
-        p.setDeltaMovement(vel);
+        p.setDeltaMovement(Ships.out(p.level(), to, p, speed));
         p.resetFallDistance();
     }
 
@@ -706,13 +763,13 @@ public final class WindowwayClient {
      */
     private static final class Hold {
         final long window;
-        final PortalFrame near, far;
+        PortalFrame near, far;
         /** The dimension she goes from, and the one she goes to. */
         final ResourceKey<Level> dim, target;
         final SnapshotLevel snap;
         long sinceMs = System.currentTimeMillis();
         boolean pinned;
-        /** Where she is held, once she is. */
+        /** Where she is held, once she is (by the window as it is kept, which a ship does not carry off). */
         Vec3 at;
         /** Where she stood and looked in the last frame on this side, and how fast she went. */
         Vec3 feet, vel = Vec3.ZERO, look;
@@ -729,6 +786,20 @@ public final class WindowwayClient {
             this.dim = dim;
             this.target = target;
             this.snap = snap;
+        }
+
+        /** Where she is held at this moment. */
+        Vec3 place(LocalPlayer p) {
+            return PortalFrame.movedFeet(near.kept(), near, at, p.getBbHeight());
+        }
+
+        /** Ships at either end go on meanwhile. */
+        void sail() {
+            if (Ships.frames == null) return;
+            PortalFrame n = PORTALS.get(near.id()), f = PORTALS.get(far.id());
+            if (f == null && FAR.get(near.id()) != null) f = FAR.get(near.id()).frame();
+            if (n != null && n.samePlace(near)) near = n;
+            if (f != null && f.samePlace(far)) far = f;
         }
 
         void note(LocalPlayer p, float pt) {
@@ -768,13 +839,13 @@ public final class WindowwayClient {
         Hold h0 = holdFor(mc, p, f, to);
         h0.pinned = true;
         h0.sinceMs = System.currentTimeMillis();
-        h0.at = mid.add(f.n().scale(HOLD_GAP - f.side(mid))).subtract(0, h, 0);
+        h0.at = PortalFrame.movedFeet(f, f.kept(), mid.add(f.n().scale(HOLD_GAP - f.side(mid))).subtract(0, h, 0), p.getBbHeight());
         if (p.getDeltaMovement().lengthSqr() > 1e-6) h0.vel = p.getDeltaMovement();
         keepHeld(p);
     }
 
     private static void keepHeld(LocalPlayer p) {
-        Vec3 at = hold.at;
+        Vec3 at = hold.place(p);
         p.setPos(at);
         p.xo = at.x; p.yo = at.y; p.zo = at.z;
         p.xOld = at.x; p.yOld = at.y; p.zOld = at.z;
@@ -791,7 +862,7 @@ public final class WindowwayClient {
 
     /** Whether going through {@code f} is for the server to do: the far side is not among the chunks of this client. */
     private static boolean serversToMake(Minecraft mc, Dest to) {
-        if (!to.here()) return true;
+        if (!to.here() || !has(mc.level, to.frame())) return true;
         BlockPos c = BlockPos.containing(to.frame().center());
         return !mc.level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(c.getX()), SectionPos.blockToSectionCoord(c.getZ()));
     }
@@ -821,12 +892,14 @@ public final class WindowwayClient {
             if (p.tickCount % 10 == 0) mc.getConnection().send(new net.minecraft.network.protocol.ping.ServerboundPingRequestPacket(net.minecraft.Util.getMillis()));
             SnapshotLevel snap = FarSnapshots.get(f.id(), to.frame().id());
             if (snap != null && landing == null) FarSide.prepareLanding(snap, to.frame());
-            double left = f.side(cur) - EARLY, step = f.side(prev) - f.side(cur);
+            Vec3 from = Ships.along(mc.level, f, prev);
+            double left = f.side(cur) - EARLY, step = f.side(from) - f.side(cur);
             if (step < 0.04 || left > AHEAD_REACH || left / step > Math.min(AHEAD_TICKS, roundTrip(mc) + 0.4)) continue;
-            Vec3 hit = cur.add(cur.subtract(prev).scale(f.side(cur) / step));
+            Vec3 hit = cur.add(cur.subtract(from).scale(f.side(cur) / step));
             if (f.inPlane(hit) > f.discRadius() - 0.1 || barred(mc, p, f, hit.subtract(cur))) continue;
             holdFor(mc, p, f, to);
-            Net.toServer(new Payloads.PortalCross(f.id(), f.link(), false, true, Optional.of(cur), Optional.of(p.getDeltaMovement()), Optional.empty()));
+            Net.toServer(new Payloads.PortalCross(f.id(), f.link(), false, true, Optional.of(PortalFrame.moved(f, f.kept(), cur)),
+                    Optional.of(Ships.speedAt(mc.level, f, p, p.getDeltaMovement())), Optional.empty()));
             return;
         }
     }
@@ -842,6 +915,7 @@ public final class WindowwayClient {
             FarSide.endLanding();
         }
         if (hold == null) return false;
+        hold.sail();
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null) {
             hold = null;
@@ -861,7 +935,7 @@ public final class WindowwayClient {
             arrive(mc, p);
             return false;
         }
-        double moved = p.position().distanceTo(hold.pinned ? hold.at : hold.feet);
+        double moved = p.position().distanceTo(hold.pinned ? hold.place(p) : Ships.along(mc.level, hold.near, hold.feet));
         if (moved > 2.5 && (hold.pinned || p.position().distanceTo(hold.far.center()) < 6)) {
             arrive(mc, p);
             return false;
@@ -1083,6 +1157,7 @@ public final class WindowwayClient {
         FarSide.endFrame();
         FarAtmosphere.beginFrame();
         Minecraft mc = Minecraft.getInstance();
+        sail(mc, e.getPartialTick().getGameTimeDeltaPartialTick(true));
         if (hold != null) settleHold(mc);
         if (mc.level == null || mc.player == null || PORTALS.isEmpty() || lastProjection == null || mc.noRender) return;
         if (System.getProperty("witchsatelier.fxoff", "").contains("portalpass") || inline()) return;

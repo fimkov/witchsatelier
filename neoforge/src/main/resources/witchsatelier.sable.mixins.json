@@ -4,7 +4,8 @@
   "package": "com.fimkov.witchsatelier.mixin.sable",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "SubLevelAssemblyHelperMixin"
+    "SubLevelAssemblyHelperMixin",
+    "SubLevelEntityCollisionMixin"
   ],
   "injectors": {
     "defaultRequire": 0

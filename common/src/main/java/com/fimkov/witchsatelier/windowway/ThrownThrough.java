@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.windowway;
 
 import com.fimkov.witchsatelier.platform.event.ProjectileImpactEvent;
+import com.fimkov.witchsatelier.compat.Ships;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
@@ -30,7 +31,10 @@ public final class ThrownThrough {
         if (hit == null || hit.getType() == HitResult.Type.MISS) return;
         Level level = p.level();
         Collection<PortalFrame> frames = level instanceof ServerLevel sl ? WindowwayService.frames(sl) : clientFrames.apply(level);
-        if (!frames.isEmpty() && intoWindow(frames, p.position(), hit.getLocation())) e.setCanceled(true);
+        if (frames.isEmpty()) return;
+        // on a ship under way the flight is told by the window, which moved in the same tick
+        Vec3 to = Ships.seen(level, hit.getLocation());
+        for (PortalFrame f : frames) if (intoWindow(List.of(f), Ships.along(level, f, p.position()), to)) e.setCanceled(true);
     }
 
     /** Whether a flight from {@code from} to {@code to} goes in at the front of a joined window's opening on the way. */

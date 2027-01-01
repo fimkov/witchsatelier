@@ -108,7 +108,7 @@ public final class ShipGameTests {
     }
 
     /** Keeps the ship sailing at a steady pace, for {@code ticks} from the {@code from}th. */
-    private static void sail(GameTestHelper h, Deck deck, int from, int ticks) {
+    static void sail(GameTestHelper h, Deck deck, int from, int ticks) {
         var physics = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(h.getLevel()).physicsSystem();
         for (int t = 0; t < ticks; t++) h.runAfterDelay(from + t, () -> {
             var body = physics.getPhysicsHandle(deck.ship());
@@ -403,7 +403,7 @@ public final class ShipGameTests {
     }
 
     /** Builds a ship of the deck's blocks from x0 to x1 (the whole deck: 2 to 8) and whatever stands on them, as Sable's own commands do. */
-    private static Deck launch(GameTestHelper h, int x0, int x1) {
+    static Deck launch(GameTestHelper h, int x0, int x1) {
         List<BlockPos> blocks = new ArrayList<>();
         BlockPos a = h.absolutePos(new BlockPos(x0, 1, 2)), b = h.absolutePos(new BlockPos(x1, 6, 8));
         BlockPos min = BlockPos.min(a, b), max = BlockPos.max(a, b);
@@ -414,7 +414,7 @@ public final class ShipGameTests {
     }
 
     /** Takes a ship apart onto the land as Create Aeronautics does: its middle to {@code goal}, turned. */
-    private static com.fimkov.witchsatelier.glyph.Turn land(GameTestHelper h, Deck deck, BlockPos goal, Rotation turned) {
+    static com.fimkov.witchsatelier.glyph.Turn land(GameTestHelper h, Deck deck, BlockPos goal, Rotation turned) {
         ServerLevel level = h.getLevel();
         List<BlockPos> blocks = new ArrayList<>();
         for (BlockPos p : BlockPos.betweenClosed(deck.middle().offset(-8, -3, -8), deck.middle().offset(8, 10, 8)))
@@ -424,7 +424,7 @@ public final class ShipGameTests {
         return com.fimkov.witchsatelier.glyph.Turn.of(way::apply, deck.middle());
     }
 
-    private static com.fimkov.witchsatelier.glyph.storage.GlyphLevelData ink(GameTestHelper h) {
+    static com.fimkov.witchsatelier.glyph.storage.GlyphLevelData ink(GameTestHelper h) {
         return com.fimkov.witchsatelier.glyph.storage.GlyphLevelData.get(h.getLevel());
     }
 
@@ -586,7 +586,7 @@ public final class ShipGameTests {
         });
     }
 
-    private static void sinkShip(GameTestHelper h, Deck deck) {
+    static void sinkShip(GameTestHelper h, Deck deck) {
         dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(h.getLevel())
                 .removeSubLevel(deck.ship(), dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED);
     }
@@ -651,69 +651,7 @@ public final class ShipGameTests {
     }
 
     /**
-     * An open Windowway in a wall that becomes a ship's shuts: the wall is whole on the ship, the network keeps no
-     * station for it and the window that looked at it looks at nothing. Back on land its ink opens it again.
-     */
-    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 160, skyAccess = true, batch = "window")
-    public static void aWindowShutsWhenItsWallSails(GameTestHelper h) {
-        ServerLevel level = h.getLevel();
-        for (int x = 0; x <= 10; x++) for (int z = 0; z <= 10; z++) h.setBlock(x, 0, z, Blocks.STONE);
-        for (int y = 1; y <= 5; y++) for (int z = 2; z <= 8; z++) {
-            h.setBlock(1, y, z, Blocks.OAK_PLANKS);
-            h.setBlock(9, y, z, Blocks.OAK_PLANKS);
-        }
-        java.util.UUID who = java.util.UUID.randomUUID();
-        SurfacePlane sails = SurfacePlane.of(h.absolutePos(new BlockPos(1, 3, 5)), Direction.EAST), stays = SurfacePlane.of(h.absolutePos(new BlockPos(9, 3, 5)), Direction.WEST);
-        marked(h, sails, h.absoluteVec(new Vec3(2, 3, 5.5)), who);
-        marked(h, stays, h.absoluteVec(new Vec3(9, 3, 5.5)), who);
-        var net = com.fimkov.witchsatelier.windowway.WindowwayNetwork.get(level.getServer());
-        String[] mark = new String[1];
-        Deck[] ship = new Deck[1];
-        BlockPos goal = h.absolutePos(new BlockPos(1, 3, 5));
-        h.runAfterDelay(20, () -> {
-            ActiveSpell a = windowOn(h, sails), b = windowOn(h, stays);
-            if (a == null || b == null) h.fail("both windows should be lit");
-            mark[0] = a.windowMark;
-            var fa = com.fimkov.witchsatelier.windowway.WindowwayService.frameOf(a);
-            if (mark[0].isEmpty() || fa == null || fa.link() < 0) h.fail("the windows should be open: mark '" + mark[0] + "' " + fa);
-            if (net.withMark(mark[0]).size() != 2) h.fail("two stations first, not " + net.withMark(mark[0]).size());
-            if (gaps(h) == 0) h.fail("the walls should be hollowed");
-            List<BlockPos> blocks = new ArrayList<>();
-            for (int y = 1; y <= 5; y++) for (int z = 2; z <= 8; z++) blocks.add(h.absolutePos(new BlockPos(1, y, z)));
-            BlockPos lo = h.absolutePos(new BlockPos(1, 1, 2)), hi = h.absolutePos(new BlockPos(1, 5, 8));
-            ServerSubLevel sub = SubLevelAssemblyHelper.assembleBlocks(level, goal, blocks, new BoundingBox3i(BlockPos.min(lo, hi), BlockPos.max(lo, hi)));
-            ship[0] = new Deck(sub, sub.getPlot().getCenterBlock());
-        });
-        h.runAfterDelay(50, () -> {
-            int planks = 0;
-            for (BlockPos p : BlockPos.betweenClosed(ship[0].middle().offset(-6, -6, -6), ship[0].middle().offset(6, 6, 6))) {
-                if (level.getBlockState(p).is(Blocks.OAK_PLANKS)) planks++;
-                else if (!level.getBlockState(p).isAir()) h.fail("the ship should be planks alone, has " + level.getBlockState(p));
-            }
-            if (planks != 35) h.fail("the whole wall should sail, " + planks + " of 35 planks do");
-            if (gaps(h) != 0) h.fail("no wall should be hollow with one window gone");
-            if (net.withMark(mark[0]).size() != 1) h.fail("one station should be left, not " + net.withMark(mark[0]).size());
-            ActiveSpell b = windowOn(h, stays);
-            if (b == null || com.fimkov.witchsatelier.windowway.WindowwayService.frameOf(b).link() >= 0) h.fail("the window left should look at nothing");
-            for (ActiveSpell s : GlyphService.activeSpells(level))
-                if (s != b && com.fimkov.witchsatelier.windowway.WindowwayService.frameOf(s) != null) h.fail("no window should be open on the ship");
-            land(h, ship[0], goal, Rotation.NONE);
-        });
-        h.runAfterDelay(90, () -> {
-            ActiveSpell a = windowOn(h, sails);
-            var f = a == null ? null : com.fimkov.witchsatelier.windowway.WindowwayService.frameOf(a);
-            if (f == null || f.link() < 0) h.fail("set down, the window should open again: " + (a == null ? "no spell" : a.program.summary()));
-            if (net.withMark(mark[0]).size() != 2) h.fail("two stations again, not " + net.withMark(mark[0]).size());
-            GlyphService.eraseArea(level, h.absoluteVec(new Vec3(5, 3, 5)), 12);
-            h.runAfterDelay(5, () -> {
-                if (!net.withMark(mark[0]).isEmpty()) h.fail("rubbed out, no station should be left");
-                h.succeed();
-            });
-        });
-    }
-
-    /**
-     * The same through Create Aeronautics' own assembler, which must take the hollowed wall along instead of finding
+     * An open Windowway goes along open through Create Aeronautics' own assembler, which must take the hollowed wall along instead of finding
      * it unmovable, and its own way of taking a ship apart, turned. Put its jar and Create's into
      * run-gametest-sable/mods to have it run; without them there is nothing to test.
      */
@@ -754,8 +692,11 @@ public final class ShipGameTests {
             }
         });
         h.runAfterDelay(50, () -> {
-            if (planks(level, at[0]) != 25) h.fail("the whole wall should sail, " + planks(level, at[0]) + " of 25 planks do");
-            if (planks(level, middle) != 0 || gaps(h) != 0) h.fail("nothing of the wall should be left behind");
+            int hollow = 0;
+            for (BlockPos p : BlockPos.betweenClosed(at[0].offset(-4, -4, -4), at[0].offset(4, 4, 4)))
+                if (level.getBlockState(p).is(com.fimkov.witchsatelier.registry.ModBlocks.WINDOWWAY_GAP.get())) hollow++;
+            if (hollow == 0 || planks(level, at[0]) + hollow != 25) h.fail("the whole wall should sail, its window open: " + planks(level, at[0]) + " planks and " + hollow + " hollowed");
+            if (planks(level, middle) != 0) h.fail("nothing of the wall should be left behind");
             try {
                 Class.forName("dev.simulated_team.simulated.util.SimAssemblyHelper")
                         .getMethod("disassembleSubLevel", net.minecraft.world.level.Level.class, dev.ryanhcode.sable.sublevel.SubLevel.class, BlockPos.class, BlockPos.class, Rotation.class, boolean.class)
@@ -784,7 +725,7 @@ public final class ShipGameTests {
         return n;
     }
 
-    private static void marked(GameTestHelper h, SurfacePlane plane, Vec3 at, java.util.UUID who) {
+    static void marked(GameTestHelper h, SurfacePlane plane, Vec3 at, java.util.UUID who) {
         var g = new com.fimkov.witchsatelier.gametest.GlyphSketch(plane.toUV(at), 2.0).ring(0, 362)
                 .centerSign(com.fimkov.witchsatelier.glyph.model.SignType.WINDOW, 1.1)
                 .signs(com.fimkov.witchsatelier.glyph.model.SignType.COLUMN, 2, com.fimkov.witchsatelier.glyph.model.Orientation.OUTWARD, 0.4, 90);
@@ -793,11 +734,11 @@ public final class ShipGameTests {
         GlyphService.rescanLitGlyphs(h.getLevel());
     }
 
-    private static ActiveSpell windowOn(GameTestHelper h, SurfacePlane plane) {
+    static ActiveSpell windowOn(GameTestHelper h, SurfacePlane plane) {
         return GlyphService.activeSpells(h.getLevel()).stream().filter(s -> plane.equals(s.plane)).findFirst().orElse(null);
     }
 
-    private static int gaps(GameTestHelper h) {
+    static int gaps(GameTestHelper h) {
         int n = 0;
         for (int x = 0; x <= 10; x++) for (int y = 0; y <= 8; y++) for (int z = 0; z <= 10; z++)
             if (h.getBlockState(new BlockPos(x, y, z)).is(com.fimkov.witchsatelier.registry.ModBlocks.WINDOWWAY_GAP.get())) n++;

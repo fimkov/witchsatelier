@@ -1,8 +1,10 @@
 package com.fimkov.witchsatelier.windowway;
 
+import com.fimkov.witchsatelier.compat.Ships;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.function.Supplier;
@@ -60,11 +62,20 @@ public final class GapSide {
     /**
      * The middle a window's stand-in blocks judge {@code e} by: where it stands, or where {@link #triedAt} tries it.
      * One about to come out of a far window is still at the near one; judged from there, she may be behind the far
-     * window's wall, which then shuts its own hole on her.
+     * window's wall, which then shuts its own hole on her. For a block at {@code pos} of a ship, that is her middle
+     * among the ship's blocks where they are kept.
      */
-    public static Vec3 centerOf(Entity e) {
+    public static Vec3 centerOf(Entity e, BlockPos pos) {
         Tried t = TRIED.get();
-        return t != null && t.who() == e ? t.center() : e.getBoundingBox().getCenter();
+        Vec3 c = t != null && t.who() == e ? t.center() : e.getBoundingBox().getCenter();
+        return Ships.frames == null ? c : toBlocks(e.level(), pos, c, 1f);
+    }
+
+    /** A point of the world as the block at {@code pos} has it: for a block of a ship, where the ship's blocks are kept. */
+    public static Vec3 toBlocks(Level level, BlockPos pos, Vec3 p, float partialTick) {
+        if (p.distanceToSqr(Vec3.atCenterOf(pos)) < 64 * 64) return p;
+        var kept = Ships.toPlot(level, pos, partialTick, false);
+        return kept == null ? p : kept.apply(p);
     }
 
     /** Runs {@code check} with the stand-in blocks judging {@code who} as if her middle were at {@code center}. */
