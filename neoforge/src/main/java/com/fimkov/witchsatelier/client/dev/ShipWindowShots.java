@@ -51,7 +51,7 @@ final class ShipWindowShots {
         out.add(shot("aboard", B.offset(0, 0, 24), new Vec3(-2.2, 3.7, 0.5), 90, 2, true, 220, (l, t) -> {
             walk(l, t, 1000, 1000);
         }));
-        out.add(shot("through", B.offset(0, 0, 24), new Vec3(1.6, 3.7, 24.5), 90, 42, true, 260, (l, t) -> walk(l, t, 100, 145)));
+        out.add(shot("through", B.offset(0, 0, 24), new Vec3(4.5, 3.7, 24.5), 90, 2, true, 260, (l, t) -> walk(l, t, 100, 145)));
         out.add(shot("out", B.offset(0, 0, 24), new Vec3(-2.2, 3.7, 0.5), 90, 2, true, 260, (l, t) -> walk(l, t, 68, 96)));
         return out;
     }
