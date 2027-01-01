@@ -77,7 +77,7 @@ public abstract class ElementHorse extends AbstractHorse {
         if (owner != null) setOwnerUUID(owner.getUUID());
         equipSaddle(new ItemStack(Items.SADDLE), null);
         entityData.set(CALLED, now());
-        sound(kind.comes, 0.9f, kind.comesPitch);
+        sound(kind.comes.get(), 0.9f, kind.comesPitch);
         sound(SoundEvents.HORSE_AMBIENT, 0.8f, kind == HorseKind.EARTH ? 0.7f : 1.3f);
     }
 
@@ -87,7 +87,7 @@ public abstract class ElementHorse extends AbstractHorse {
         for (Entity rider : List.copyOf(getPassengers())) letDown(rider);
         ejectPassengers();
         entityData.set(LEAVES, now());
-        sound(kind.goes, 0.9f, kind.goesPitch);
+        sound(kind.goes.get(), 0.9f, kind.goesPitch);
     }
 
     public boolean dissolving() {
@@ -196,7 +196,7 @@ public abstract class ElementHorse extends AbstractHorse {
     @Override
     protected void playStepSound(BlockPos pos, BlockState block) {
         super.playStepSound(pos, block);
-        if (kind.step != null) playSound(kind.step, kind.stepVolume, 0.9f + random.nextFloat() * 0.2f);
+        if (kind.step != null) playSound(kind.step.get(), kind.stepVolume, 0.9f + random.nextFloat() * 0.2f);
     }
 
     @Override

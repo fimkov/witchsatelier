@@ -17,25 +17,26 @@ import java.util.function.Supplier;
  */
 public enum HorseKind {
     WATER(Sigil.WATER, () -> ModEntities.WATER_HORSE.get(), 20, 0.3, 0.8, 0,
-            SoundEvents.PLAYER_SPLASH, 1.1f, SoundEvents.PLAYER_SPLASH, 0.8f, null, 0),
+            () -> SoundEvents.PLAYER_SPLASH, 1.1f, () -> SoundEvents.PLAYER_SPLASH, 0.8f, null, 0),
     FIRE(Sigil.FIRE, () -> ModEntities.FIRE_HORSE.get(), 20, 0.31, 0.75, 12,
-            SoundEvents.FIRECHARGE_USE, 0.7f, SoundEvents.FIRE_EXTINGUISH, 0.7f, SoundEvents.CAMPFIRE_CRACKLE, 0.35f),
+            () -> SoundEvents.FIRECHARGE_USE, 0.7f, () -> SoundEvents.FIRE_EXTINGUISH, 0.7f, () -> SoundEvents.CAMPFIRE_CRACKLE, 0.35f),
     WIND(Sigil.WIND, () -> ModEntities.WIND_HORSE.get(), 14, 0.36, 0.95, 0,
-            SoundEvents.BREEZE_JUMP, 0.8f, SoundEvents.BREEZE_IDLE_AIR, 0.8f, SoundEvents.BREEZE_SLIDE, 0.08f),
+            () -> SoundEvents.BREEZE_JUMP, 0.8f, () -> SoundEvents.BREEZE_IDLE_AIR, 0.8f, () -> SoundEvents.BREEZE_SLIDE, 0.08f),
     EARTH(Sigil.EARTH, () -> ModEntities.EARTH_HORSE.get(), 40, 0.21, 0.6, 0,
-            SoundEvents.ROOTED_DIRT_BREAK, 0.5f, SoundEvents.GRAVEL_BREAK, 0.6f, SoundEvents.PACKED_MUD_STEP, 0.5f),
+            () -> SoundEvents.ROOTED_DIRT_BREAK, 0.5f, () -> SoundEvents.GRAVEL_BREAK, 0.6f, () -> SoundEvents.PACKED_MUD_STEP, 0.5f),
     LIGHT(Sigil.LIGHT, () -> ModEntities.LIGHT_HORSE.get(), 16, 0.3, 0.8, 15,
-            SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f, SoundEvents.AMETHYST_BLOCK_RESONATE, 1.4f, SoundEvents.AMETHYST_BLOCK_STEP, 0.25f);
+            () -> SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f, () -> SoundEvents.AMETHYST_BLOCK_RESONATE, 1.4f, () -> SoundEvents.AMETHYST_BLOCK_STEP, 0.25f);
 
     public final Sigil sigil;
     private final Supplier<? extends EntityType<? extends ElementHorse>> type;
     public final double health, speed, jump;
     public final int light;
-    final SoundEvent comes, goes, step;
+    /** Asked for only when they sound: what reads glyphs meets this class before the sounds are there. */
+    final Supplier<SoundEvent> comes, goes, step;
     final float comesPitch, goesPitch, stepVolume;
 
     HorseKind(Sigil sigil, Supplier<? extends EntityType<? extends ElementHorse>> type, double health, double speed, double jump, int light,
-              SoundEvent comes, float comesPitch, SoundEvent goes, float goesPitch, SoundEvent step, float stepVolume) {
+              Supplier<SoundEvent> comes, float comesPitch, Supplier<SoundEvent> goes, float goesPitch, Supplier<SoundEvent> step, float stepVolume) {
         this.sigil = sigil;
         this.type = type;
         this.health = health;
