@@ -59,6 +59,10 @@ public final class ModEntities {
                     .sized(com.fimkov.witchsatelier.entity.DragonBody.WIDTH, com.fimkov.witchsatelier.entity.DragonBody.HEIGHT).eyeHeight(5.6f).fireImmune().clientTrackingRange(12).updateInterval(2)
                     .build("witchsatelier:labyrinth_dragon"));
 
+    public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.WaterDragonEntity>> WATER_DRAGON = ENTITIES.register("water_dragon",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.WaterDragonEntity>of(com.fimkov.witchsatelier.entity.WaterDragonEntity::new, MobCategory.MISC).sized(0.1f, 0.1f)
+                    .noSave().noSummon().fireImmune().clientTrackingRange(16).updateInterval(1).build("witchsatelier:water_dragon"));
+
     public static void spawnPlacements(RegisterSpawnPlacementsEvent e) {
         e.register(BRUSHBUDDY.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 com.fimkov.witchsatelier.entity.BrushbuddyEntity::canSpawn);

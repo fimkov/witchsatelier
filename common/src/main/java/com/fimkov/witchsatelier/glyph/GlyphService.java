@@ -1524,7 +1524,8 @@ public final class GlyphService {
     }
 
     private static byte fxForm(SpellProgram p) {
-        return (byte) (p.form().ordinal() | ((p.element() == null ? 0 : p.element().ordinal() + 1) << 4));
+        // four bits: the forms past these go off at once and show themselves
+        return (byte) ((p.form().ordinal() > 15 ? SpellProgram.Form.FIZZLE : p.form()).ordinal() | ((p.element() == null ? 0 : p.element().ordinal() + 1) << 4));
     }
 
     private static void sendFx(ServerLevel level, ActiveSpell s, int ticksLeft) {

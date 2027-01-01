@@ -308,6 +308,7 @@ public final class SpellCompiler {
         if (r.has(SignType.REPETITION) && r.core().count(SignType.EYE) >= 2)
             return core.withCurse(SpellProgram.Curse.TIME_REVERSAL, curseDuration(SpellProgram.Curse.TIME_REVERSAL));
         double outerR = r.ring().radius() * scale;
+        boolean dragon = callsDragon(r);
 
         double power = core.power() * Math.min(1.6, Math.pow(outerR / Math.max(0.1, core.radius()), 0.8));
         long rep = r.count(SignType.REPETITION), enl = r.count(SignType.ENLARGE);
@@ -317,6 +318,8 @@ public final class SpellCompiler {
         boolean focused = core.focused() || r.has(SignType.CONVERGENCE);
         int birds = core.birds() + (int) r.count(SignType.BIRD);
         boolean cushion = r.has(SignType.BILLOWING);
+
+        if (dragon) return dragon(r, core, plane, power);
 
         List<SpellProgram> layers = new ArrayList<>(core.layers());
         Sigil layerElement = r.sigil() != null ? r.sigil() : core.element();
@@ -337,6 +340,32 @@ public final class SpellCompiler {
         }
         return core.layered(core.element(), core.radius(), power, duration, focused, birds, core.bolts(), List.copyOf(layers), cushion)
                 .withMods(core.mods() | mods(r));
+    }
+
+    /**
+     * Qifrey's Water Dragon: a seal of Water and Convergence, which gathers the water of the clouds, in a band of Columns,
+     * which send it, and Enlarges, which make it vast. Nothing else may stand in it.
+     */
+    private static boolean callsDragon(GlyphReading r) {
+        GlyphReading c = r.core();
+        long columns = r.count(SignType.COLUMN), enlarges = r.count(SignType.ENLARGE);
+        return c.core() == null && c.sigil() == Sigil.WATER && c.sides().isEmpty() && c.count(SignType.CONVERGENCE) >= 3
+                && c.count(SignType.CONVERGENCE) == c.signs().size() && r.sigil() == null && r.centerSign() == null
+                && columns >= 3 && enlarges >= 3 && columns + enlarges == r.signs().size();
+    }
+
+    /** It strikes off the side of the band where the Columns stand, or the ring itself where they stand all round. */
+    private static SpellProgram dragon(GlyphReading r, SpellProgram core, GlyphFrame plane, double power) {
+        double x = 0, y = 0;
+        long columns = r.count(SignType.COLUMN);
+        for (ReadSign s : r.signs()) if (s.type() == SignType.COLUMN) {
+            x += Math.cos(s.angle()) / columns;
+            y += Math.sin(s.angle()) / columns;
+        }
+        Vec3 dir = Math.hypot(x, y) > 0.35 ? plane.planeVector(x, y).normalize() : plane.normal();
+        int length = (int) Math.round(Mth.clamp(28 + 4 * Math.min(r.count(SignType.ENLARGE), 6) + 14 * (r.neatness() + r.core().neatness()) / 2, 40, 60));
+        return new SpellProgram(Sigil.WATER, null, Form.WATER_DRAGON, false, core.origin(), core.normal(), dir, core.radius(), power, 1,
+                true, false, false, 0, length, core.misfire(), core.hidden(), 0);
     }
 
     static final double USUAL_SIGN = 0.42;

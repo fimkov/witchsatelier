@@ -158,7 +158,14 @@ public final class GlyphLibrary {
                     new Signs(SignType.DIRECTION, 1, 270, 0.26)), null),
             new Recipe("vein_unravelling", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.BEND, 2, 0, 0.26), new Signs(SignType.CRUSH, 2, 90, 0.26)), null),
             new Recipe("shoring_seal", Sigil.EARTH, 0.55, List.of(new Signs(SignType.CONVERGENCE, 4, 45, 0.28))),
-            new Recipe("boulder_stretch_rope", Sigil.EARTH, 0.55, List.of(new Signs(SignType.WEAVE, 1, 90, 0.3))));
+            new Recipe("boulder_stretch_rope", Sigil.EARTH, 0.55, List.of(new Signs(SignType.WEAVE, 1, 90, 0.3))),
+            // canon: Qifrey's dragon of episode 5; its seal is not shown, this reading of it is the mod's own (see SpellCompiler#callsDragon)
+            new Recipe("water_dragon", Sigil.WATER, null, 0.55, List.of(new Signs(SignType.CONVERGENCE, 4, 45, 0.28)),
+                    new Band(null, List.of(new Signs(SignType.COLUMN, 1, 55, 0.14), new Signs(SignType.COLUMN, 1, 90, 0.14), new Signs(SignType.COLUMN, 1, 125, 0.14),
+                            new Signs(SignType.ENLARGE, 1, 180, 0.14), new Signs(SignType.ENLARGE, 1, 270, 0.14), new Signs(SignType.ENLARGE, 1, 0, 0.14)))));
+
+    /** What loose pages and old grimoires may hold by chance: the Water Dragon is taught by its volume alone. */
+    private static final List<Recipe> STRAY = ALL.stream().filter(r -> !r.name().equals("water_dragon")).toList();
 
     public static final List<Recipe> FORBIDDEN = List.of(
             new Recipe("petrification", Sigil.EARTH, 0.4, List.of(new Signs(SignType.EYE, 4, 0, 0.26)))
@@ -448,7 +455,7 @@ public final class GlyphLibrary {
     public static final String IMAGINED_RING = "imagined_ring";
 
     public static ItemStack grimoireBook(RandomSource rnd, int count, String... first) {
-        List<Recipe> pool = new ArrayList<>(ALL);
+        List<Recipe> pool = new ArrayList<>(STRAY);
         List<Page> pages = new ArrayList<>();
         List<String> names = new ArrayList<>();
         pages.add(Page.EMPTY);
@@ -495,7 +502,7 @@ public final class GlyphLibrary {
             new Volume("earth", List.of("stone_breaker", "bed_of_sand", "earthen_wall", "rising_earth", "mire", "quickening_soil", "beast_repellent", "wall_bend")),
             new Volume("wind", List.of("wind_underfoot", "swift_soles", "gathering_wind", "gathering_breeze", "feather_fall", "sylph_step", "floating_drops", "wall_of_wind")),
             new Volume("light", List.of("great_lantern", "rain_of_light", "sunlit_spill", "lance_of_light", "beacon_of_birds", "floatglow_lamp")),
-            new Volume("rings_within_rings", List.of("everburning_pillar", "sentinel_bolts", "pillar_and_volley", "crystal_ward", "binding_threads")),
+            new Volume("rings_within_rings", List.of("everburning_pillar", "sentinel_bolts", "pillar_and_volley", "crystal_ward", "binding_threads", "water_dragon")),
             new Volume("self_defence", List.of("notes_on_self_defence", "water_bolts", "stone_spear", "crystal_needles", "crystal_shard", "crystal_lance", "sunlit_spill", "stone_breaker", "gathering_wind", "wind_underfoot", "flare_shot", "hurling_gale", "ember_rain", "stifling_air", "sand_cage")),
             new Volume("self_defence_ii", List.of("notes_on_reactions", "firewall", "firestorm", "rising_wave", "water_whip", "whirlpool", "rime", "mud",
                     "spike_ring", "pitfall", "sandstorm", "molten_ground", "scorching_gale", "updraft", "gale_slash", "stoop", "light_beam", "prism")),
@@ -548,7 +555,7 @@ public final class GlyphLibrary {
     }
 
     public static ItemStack preparedPageItem(RandomSource rnd) {
-        Recipe r = ALL.get(rnd.nextInt(ALL.size()));
+        Recipe r = STRAY.get(rnd.nextInt(STRAY.size()));
         ItemStack page = new ItemStack(ModItems.TORN_PAGE.get());
         page.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.of(draw(r, rnd, true, InkType.CONJURING)), 0));
         page.set(ModComponents.GRIMOIRE_ENTRIES.get(), List.of(r.name()));
@@ -556,7 +563,7 @@ public final class GlyphLibrary {
     }
 
     public static GlyphPages grimoire(RandomSource rnd, int count) {
-        List<Recipe> pool = new ArrayList<>(ALL);
+        List<Recipe> pool = new ArrayList<>(STRAY);
         List<Page> pages = new ArrayList<>();
         for (int i = 0; i < PageKind.GRIMOIRE.pages; i++) {
             if (i < count && !pool.isEmpty()) pages.add(draw(pool.remove(rnd.nextInt(pool.size())), rnd, false, InkType.LASTING));
@@ -566,6 +573,6 @@ public final class GlyphLibrary {
     }
 
     public static GlyphPages preparedPage(RandomSource rnd) {
-        return new GlyphPages(List.of(draw(ALL.get(rnd.nextInt(ALL.size())), rnd, true, InkType.CONJURING)), 0);
+        return new GlyphPages(List.of(draw(STRAY.get(rnd.nextInt(STRAY.size())), rnd, true, InkType.CONJURING)), 0);
     }
 }

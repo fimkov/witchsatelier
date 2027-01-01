@@ -113,6 +113,9 @@ final class DragonMind {
     private CloudBed bed;
     private double drowsy;
     private int woken, bedless;
+    /** Until when it lies senseless, 0 when it is not, and until when nothing at all wakes it. */
+    private long outUntil, deepUntil;
+    static final int DEEP = 400;
     private long wakefulUntil;
     /** Nanoseconds thought and ticks thought in, for measuring. */
     long nanos, nanosMost;
@@ -1178,6 +1181,13 @@ final class DragonMind {
     /** Whether it lies down, sleeps or wakes, and what may end that. */
     private boolean dozing() {
         Act a = dragon.act();
+        if (outUntil > 0) {
+            way.hold(null);
+            if (now() >= outUntil) wake(null);
+            else if (a == Act.SLEEP && dragon.tickCount % 110 == 0) dragon.sound(ModSounds.DRAGON_BREATH, 1.4f, 0.7f);
+            else if (!dragon.asleep() && a != Act.STAGGER) dragon.act(dragon.onGround() ? Act.SETTLE : Act.STAGGER);
+            return true;
+        }
         if (a != Act.SETTLE && a != Act.SLEEP && a != Act.WAKE) return false;
         way.hold(null);
         Vec3 flier = senses.flier();
@@ -1207,7 +1217,21 @@ final class DragonMind {
         return true;
     }
 
+    void knockOut(int ticks) {
+        outUntil = now() + ticks;
+        deepUntil = now() + Math.min(DEEP, ticks);
+        if (dragon.asleep()) return;
+        become(Plan.REST);
+        dragon.gaze(null);
+        dragon.aimAt(null);
+        dragon.act(Act.STAGGER, random().nextBoolean());
+        prey = null;
+        senses.drop();
+        dragon.mood(Mood.CALM);
+    }
+
     void wake(Vec3 by) {
+        outUntil = 0;
         if (!dragon.asleep()) return;
         if (bed != null) bed.farewell(dragon);
         bed = null;
@@ -1227,6 +1251,7 @@ final class DragonMind {
     void hurt(DamageSource source, float amount) {
         hurtAt = now();
         drowsy = 0;
+        if (now() < deepUntil && outUntil > 0) return;
         Vec3 from = source.getSourcePosition();
         LivingEntity who = source.getEntity() instanceof LivingEntity e && e != dragon ? e : null;
         boolean slept = dragon.asleep();

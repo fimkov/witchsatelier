@@ -18,6 +18,7 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -225,7 +226,7 @@ public final class LabyrinthAir {
     }
 
     /** One beam as a ribbon that turns to the eye, bright in its middle and nothing at its edges, fading where it comes down. */
-    static void beam(BufferBuilder bb, Matrix4f m, Vec3 foot, Vec3 top, float r0, float r1, float bright, int fine) {
+    static void beam(VertexConsumer bb, Matrix4f m, Vec3 foot, Vec3 top, float r0, float r1, float bright, int fine) {
         int n = 14;
         Vec3 axis = top.subtract(foot);
         Vec3 dir = axis.normalize();
@@ -252,14 +253,14 @@ public final class LabyrinthAir {
         }
     }
 
-    private static void quad(BufferBuilder bb, Matrix4f m, float[] p, float[] q, float u0, float u1, float a0, float a1) {
+    private static void quad(VertexConsumer bb, Matrix4f m, float[] p, float[] q, float u0, float u1, float a0, float a1) {
         point(bb, m, p, u0, a0);
         point(bb, m, p, u1, a1);
         point(bb, m, q, u1, a1);
         point(bb, m, q, u0, a0);
     }
 
-    private static void point(BufferBuilder bb, Matrix4f m, float[] p, float u, float a) {
+    private static void point(VertexConsumer bb, Matrix4f m, float[] p, float u, float a) {
         // warm in the core, cold at the edge
         float b = Mth.clamp(p[6] * a * 1.9f, 0, 1), warm = 1 - Math.abs(u);
         bb.addVertex(m, p[0] + p[3] * u, p[1] + p[4] * u, p[2] + p[5] * u).setColor(b * Mth.lerp(warm, 0.86f, 1f), b * Mth.lerp(warm, 0.92f, 0.93f), b * Mth.lerp(warm, 1f, 0.76f), 1f);
