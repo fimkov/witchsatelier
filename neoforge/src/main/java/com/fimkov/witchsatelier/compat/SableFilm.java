@@ -31,15 +31,24 @@ public final class SableFilm {
     }
 
     /** Holds every ship at a steady {@code speed} (blocks a second), without turning. Call it each tick. */
-    public static void drift(ServerLevel level, Vec3 speed) {
+    public static void drift(ServerLevel level, Vec3 speed) { drift(level, speed, 0); }
+
+    /** As {@link #drift(ServerLevel, Vec3)}, turning {@code turn} (radians a second) round the upright. */
+    public static void drift(ServerLevel level, Vec3 speed, double turn) {
         var ships = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level);
         if (ships == null) return;
         for (var ship : ships.getAllSubLevels()) {
             if (!(ship instanceof dev.ryanhcode.sable.sublevel.ServerSubLevel own)) continue;
             var body = ships.physicsSystem().getPhysicsHandle(own);
             body.addLinearAndAngularVelocity(new org.joml.Vector3d(speed.x, speed.y, speed.z).sub(body.getLinearVelocity(new org.joml.Vector3d())),
-                    body.getAngularVelocity(new org.joml.Vector3d()).negate());
+                    body.getAngularVelocity(new org.joml.Vector3d()).negate().add(0, turn, 0));
         }
+    }
+
+    /** {@code p} goes along with the ship there is. */
+    public static void boardFirst(net.minecraft.server.level.ServerPlayer p) {
+        var ships = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(p.serverLevel());
+        for (var ship : ships.getAllSubLevels()) new SableShips().ride(p, ship.getPlot().getCenterBlock());
     }
 
     /** Takes the only ship apart, {@code turned} by quarter turns, its {@code from} (in the coordinates of its blocks) going to {@code to}. */

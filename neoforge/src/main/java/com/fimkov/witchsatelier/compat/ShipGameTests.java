@@ -557,6 +557,8 @@ public final class ShipGameTests {
     @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 80, skyAccess = true, batch = "parted")
     public static void aGlyphAcrossTheEdgeIsCut(GameTestHelper h) {
         ServerLevel level = h.getLevel();
+        // (the test world is kept from run to run, and a run cut short leaves its ink in it)
+        GlyphService.eraseStrokes(level, GlyphService.inkWhere(level, at -> true));
         Deck quay = slip(h);
         ActiveSpell spell = stamp(h, quay, witch(h, InkType.CONJURING), "floatglow_lamp");
         if (spell == null) h.fail("the lamp should be cast");
@@ -571,7 +573,7 @@ public final class ShipGameTests {
                 var s = ink(h).get(id);
                 SurfacePlane plane = ink(h).planeOf(id);
                 for (int i = 0; i < s.size(); i++) {
-                    if (level.getBlockState(plane.blockAt(s.u(i), s.v(i))).isAir()) h.fail("ink over nothing");
+                    if (level.getBlockState(plane.blockAt(s.u(i), s.v(i))).isAir()) h.fail("ink over nothing, at " + plane.blockAt(s.u(i), s.v(i)) + ", " + s.state() + ", quay at " + quay.middle());
                     if (plane.toWorld(s.u(i), s.v(i), 0).distanceTo(quay.glyph()) < 5) here++;
                     else there++;
                 }

@@ -454,7 +454,7 @@ public final class WindowwayClient {
             }
         }
         // the look meets something before the disc, or in its face (a block the window could not open)
-        if (through == null || (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && through.frame().side(hit.getLocation()) > -0.01)) return hit;
+        if (through == null || (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && through.frame().side(Ships.hitPoint(mc.level, hit, eye, end)) > -0.01)) return hit;
         PortalFrame f = through.frame();
         double t = mc.level.getGameTime() + pt;
         Dest to = shown(f, t);
@@ -488,7 +488,7 @@ public final class WindowwayClient {
             if (p == null) return false;
             double r = p.discRadius();
             for (int i = 0; i < n; i++) {
-                Vec3 q = plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0);
+                Vec3 q = com.fimkov.witchsatelier.client.GlyphRenderer.seen(plane, uv[i * 2], uv[i * 2 + 1], 0);
                 if (Math.abs(p.side(q)) < 0.1 && p.inPlane(q) < r) return true;
             }
             return false;
@@ -498,7 +498,7 @@ public final class WindowwayClient {
             double r = hole.discRadius() * 0.97;
             boolean all = true;
             for (int i = 0; i < n && all; i++) {
-                Vec3 p = plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0);
+                Vec3 p = com.fimkov.witchsatelier.client.GlyphRenderer.seen(plane, uv[i * 2], uv[i * 2 + 1], 0);
                 all = Math.abs(hole.side(p)) < 0.1 && hole.inPlane(p) < r;
             }
             if (all) return true;
@@ -513,7 +513,7 @@ public final class WindowwayClient {
             if (f.side(eye) <= 0) continue;
             double open = Math.min(1.0, o.open());
             for (int i = 0; i < n; i++) {
-                if (f.crossing(eye, plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0), open) != null) return true;
+                if (f.crossing(eye, com.fimkov.witchsatelier.client.GlyphRenderer.seen(plane, uv[i * 2], uv[i * 2 + 1], 0), open) != null) return true;
             }
         }
         for (Opened o : openedLast) {
@@ -521,7 +521,7 @@ public final class WindowwayClient {
             double r = f.discRadius() * o.open() * 0.97;
             boolean all = true;
             for (int i = 0; i < n && all; i++) {
-                Vec3 p = plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0);
+                Vec3 p = com.fimkov.witchsatelier.client.GlyphRenderer.seen(plane, uv[i * 2], uv[i * 2 + 1], 0);
                 all = Math.abs(f.side(p)) < 0.1 && f.inPlane(p) < r;
             }
             if (all) return true;
@@ -1137,7 +1137,8 @@ public final class WindowwayClient {
         if (landing == null) return;
         boolean more;
         try {
-            more = FarSide.drawLanding(landing.snap(), landing.far(), e);
+            PortalFrame at = PORTALS.get(landing.far().id());
+            more = FarSide.drawLanding(landing.snap(), at != null && at.samePlace(landing.far()) ? at : landing.far(), e);
         } catch (Throwable ex) {
             WitchsAtelier.LOGGER.warn("windowway landing failed", ex);
             more = false;

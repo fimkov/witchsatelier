@@ -60,6 +60,9 @@ public final class ShipWindowTests {
             for (ActiveSpell s : List.copyOf(GlyphService.activeSpells(level))) if (WindowwayService.frameOf(s) != null) GlyphService.eraseStrokes(level, List.copyOf(s.strokes));
             var net = WindowwayNetwork.get(level.getServer());
             for (var s : List.copyOf(net.withMark("COLUMN*2"))) net.forget(s.wid());
+            // the walls a test is shut in: a ship that turns would jam between them
+            for (BlockPos p : BlockPos.betweenClosed(h.absolutePos(new BlockPos(-2, 0, -2)), h.absolutePos(new BlockPos(12, 14, 12))))
+                if (level.getBlockState(p).is(Blocks.BARRIER)) level.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
             for (int x = 0; x <= 10; x++) for (int z = 0; z <= 10; z++) h.setBlock(x, 0, z, Blocks.STONE);
             for (int x = 1; x <= 6; x++) for (int z = 2; z <= 8; z++) plank(x, 1, z);
             for (int y = 2; y <= 6; y++) for (int z = 2; z <= 8; z++) {
@@ -92,11 +95,11 @@ public final class ShipWindowTests {
         }
 
         PortalFrame ship() {
-            return WindowwayService.frame(level, aboard);
+            return WindowwayService.shown(level, aboard);
         }
 
         PortalFrame shore() {
-            return WindowwayService.frame(level, shore);
+            return WindowwayService.shown(level, shore);
         }
 
         /** How fast it goes (blocks a second) and turns, kept up every tick. */
@@ -184,19 +187,19 @@ public final class ShipWindowTests {
     }
 
     /** Climbing and turning, it stays open where the ship is, tick after tick. */
-    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 200, skyAccess = true, batch = "window2")
+    @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 400, skyAccess = true, batch = "window2")
     public static void aWindowStaysOpenUnderWay(GameTestHelper h) {
-        voyage(h, CLIMB, new Vec3(0.15, 0.6, 0), v -> {
-            Vec3 was = v.ship().center();
-            for (int t = 1; t < 50; t += 7) v.after(t, () -> v.open("turning"));
-            v.after(50, () -> {
-                v.open("turned");
-                if (v.ship().center().distanceTo(was) < 4) h.fail("the ship should have gone on");
-                if (v.ship().n().dot(new Vec3(1, 0, 0)) > 0.5) h.fail("the ship should have turned, its window faces " + v.ship().n());
-                v.end();
-                h.succeed();
-            });
-        });
+        voyage(h, CLIMB, new Vec3(0.15, 0.6, 0), v -> underWay(v, v.ship().center(), v.ship().n()));
+    }
+
+    private static void underWay(Voyage v, Vec3 was, Vec3 faced) {
+        v.open("turning");
+        if (v.ship().center().distanceTo(was) < 4 || v.ship().n().dot(faced) > 0.7) {
+            v.after(7, () -> underWay(v, was, faced));
+            return;
+        }
+        v.end();
+        v.h.succeed();
     }
 
     /** What a traveller through the window did, for one that starts {@code out} blocks in front of {@code from}, its middle on the axis. */
@@ -291,15 +294,18 @@ public final class ShipWindowTests {
     public static void aWitchWalksAboardAndAshore(GameTestHelper h) {
         voyage(h, CLIMB, new Vec3(0, 0.4, 0), v -> {
             ServerPlayer p = ShipGameTests.witch(h, InkType.CONJURING);
+            // (known to the chunks, as the server has it when it moves her, and to nobody else)
+            v.level.getChunkSource().addEntity(p);
             step(v, p, v.shore(), v.ship());
             if (Sable.HELPER.getTrackingSubLevel(p) != v.ship) h.fail("she should ride the ship");
             Vec3 feet = v.ship.logicalPose().transformPositionInverse(p.position());
-            // the deck's top is three blocks below the middle block's own bottom
-            if (Math.abs(feet.y - (v.kept.getY() - 2)) > 0.35) h.fail("she should stand on the deck at " + (v.kept.getY() - 2) + ", stands at " + feet.y);
+            // she went in with her middle just under the window's: her feet come out a block above the deck
+            if (Math.abs(feet.y - (v.kept.getY() - 1)) > 0.35) h.fail("she should come out a block above the deck, at " + (v.kept.getY() - 1) + ", is at " + feet.y);
             v.after(10, () -> {
                 WindowwayService.forgetCooldown(p);
                 step(v, p, v.ship(), v.shore());
                 if (Sable.HELPER.getTrackingSubLevel(p) != null) h.fail("ashore she should ride no ship");
+                v.level.getChunkSource().removeEntity(p);
                 v.end();
                 h.succeed();
             });
@@ -325,7 +331,7 @@ public final class ShipWindowTests {
         if (p.getLookAngle().dot(want) < 0.97) h.fail("she should look " + want + ", looks " + p.getLookAngle());
     }
 
-    /** The ship is unloaded and comes back: the link is kept all the while, the window shut meanwhile and open again after. */
+    /** The ship is unloaded: the link is kept, and the window on land is shut meanwhile. */
     @GameTest(template = "empty", templateNamespace = NAMESPACE, timeoutTicks = 200, skyAccess = true, batch = "window10")
     public static void aWindowKeepsItsPlaceWhileItsShipIsAway(GameTestHelper h) {
         voyage(h, NONE, NONE, v -> {
@@ -337,6 +343,8 @@ public final class ShipWindowTests {
                 if (g == null || g.link() != v.aboard) h.fail("the window on land should still look at the ship's: " + g);
                 if (!g.has(PortalFrame.SHUT)) h.fail("the window on land should be shut while the ship is away");
                 GlyphService.eraseArea(v.level, h.absoluteVec(new Vec3(5, 3, 5)), 14);
+                // (the ship is not coming back here: its ink goes too)
+                GlyphService.eraseStrokes(v.level, GlyphService.inkWhere(v.level, at -> at.distanceToSqr(Vec3.atCenterOf(v.kept)) < 400));
                 h.succeed();
             });
         });

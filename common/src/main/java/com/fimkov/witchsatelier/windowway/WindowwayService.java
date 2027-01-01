@@ -222,6 +222,14 @@ public final class WindowwayService {
         return o == null ? null : o.see();
     }
 
+    /** As {@link #frame}, with what players are told of it besides: its colour, and whether it is {@link #SHUT}. */
+    public static PortalFrame shown(ServerLevel level, long id) {
+        Open o = of(level).get(id);
+        if (o == null) return null;
+        o.see();
+        return look(level.getServer(), o);
+    }
+
     /** The frame of the window a glyph opened, or null while it is shut. */
     public static PortalFrame frameOf(ActiveSpell spell) {
         Open o = BY_SPELL.get(spell.id);
@@ -609,7 +617,9 @@ public final class WindowwayService {
     }
 
     private static void closeGaps(ServerLevel level, Open o) {
-        for (BlockPos p : o.gaps) {
+        if (!o.gaps.isEmpty()) o.see();
+        // of a ship that is gone no block may be touched: it is hollow still when it comes back, and heals itself then
+        if (!o.away) for (BlockPos p : o.gaps) {
             if (level.getBlockEntity(p) instanceof WindowwayGapBlockEntity be) {
                 BlockState back = be.original();
                 level.setBlock(p, back, 2 | 16);

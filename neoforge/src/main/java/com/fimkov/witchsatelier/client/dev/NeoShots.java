@@ -19,6 +19,7 @@ public final class NeoShots implements LoaderShots {
     public List<VisualCheck.Shot> shots() {
         List<VisualCheck.Shot> out = new ArrayList<>(SettingsShots.shots());
         out.addAll(ShipInkShots.shots());
+        out.addAll(ShipWindowShots.shots());
         return out;
     }
 
