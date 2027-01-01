@@ -186,6 +186,9 @@ public final class SewnLook {
         });
     }
 
+    /** How high the tip of a hat is over the ground on the head of a player, in blocks. */
+    public static float top(Sewn hat) { return 0.9375f * (1.5f - still(hat).box[1] / 16); }
+
     /** A hat is shown a little from the side, a cloak from behind. */
     private static void turn(PoseStack ps, boolean cloak) {
         ps.mulPose(Axis.XP.rotationDegrees(-10));

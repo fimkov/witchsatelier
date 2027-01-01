@@ -551,7 +551,7 @@ final class KalhnUpstairs {
         s.ahead(1);
         int end = s.wide - 1, kind = r.storey() == 2 && r.kind == Kind.ELDER ? 4 : (look / 2 + n + r.storey()) % 4;
         Direction back = s.into().getOpposite();
-        if (kind == 1) for (int[] c : r.cells()) if (r.get(c[0], 0, c[1]).is(Blocks.LOOM)) kind = 0;
+        if (kind == 1) for (int[] c : r.cells()) if (r.get(c[0], 0, c[1]).is(Blocks.LOOM) || r.get(c[0], 0, c[1]).is(ModBlocks.TAILOR_TABLE.get())) kind = 0;
         for (int a = 0; a <= end; a++) switch (kind) {
             case 0 -> { s.put(a, 0, 0, a == 1 ? ModBlocks.HOUSE_TABLE.get().defaultBlockState() : a == 0 ? seat(s.right(-1)) : barrel(s.into())); if (a > 0) s.put(a, 1, 0, a == 1 ? candles(3) : r.plant()); }
             case 1 -> { s.put(a, 0, 0, a == 0 ? facing(Blocks.LOOM, s.into()) : a == 1 ? barrel(Direction.UP) : barrel(s.into())); if (a > 0) s.put(a, 1, 0, a == 1 ? cloth.rug.defaultBlockState() : r.plant()); }

@@ -57,7 +57,7 @@ public final class TailorScreen extends Screen {
     private int tab, part;
 
     // the figure: turned by hand, it spins on and settles; a new tab turns it to the side that matters
-    private float yaw, spin, home;
+    private float yaw, spin, home, fit = 1;
     private boolean homing = true, turning;
     private final Spring puff = new Spring();
     private float sewing = -1;
@@ -198,7 +198,7 @@ public final class TailorScreen extends Screen {
 
     private boolean over(int[] r) { return mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3]; }
 
-    private float scale() { return (height - 78) / 2.6f; }
+    private float scale() { return fit * (height - 78) / 2.48f; }
 
     // ------------------------------------------------------------------------------------------------ the frame
 
@@ -254,6 +254,8 @@ public final class TailorScreen extends Screen {
             spin *= (float) Math.exp(-3.2 * dt);
         }
         puff.step(0, 2.6f, 0.34f, dt);
+        // in a very high hat the figure draws back, so that it stays below the tabs
+        fit += (Math.min(1, (height - 72) / (scale() / fit * SewnLook.top(look[0]))) - fit) * (1 - (float) Math.exp(-7 * dt));
         if (sewing >= 0) {
             float was = sewing;
             sewing += dt;
@@ -294,7 +296,7 @@ public final class TailorScreen extends Screen {
     private void frame(GuiGraphics g, int[] r, boolean on, Component name) {
         boolean hand = over(r) && !turning;
         if (on || hand) PenBenchScreen.frame(g, r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, on ? PenBenchScreen.GOLD : PenBenchScreen.CREAM);
-        if (hand) named = name;
+        if (hand) named = Component.literal(org.apache.commons.lang3.StringUtils.capitalize(name.getString()));
     }
 
     /** On the left the shapes, each a small one of its own in the cloth that is chosen; in the last place what it costs, and the button. */

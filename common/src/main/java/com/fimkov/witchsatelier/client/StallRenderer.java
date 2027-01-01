@@ -30,9 +30,11 @@ public final class StallRenderer implements BlockEntityRenderer<StallBlock.Entit
     /** The slope of the board, and where it starts. */
     private static final float SLOPE = 22.5f, FRONT = 1.6f / 16, TOP = 11.65f / 16;
     private static final Map<Integer, List<TownTrades.Ware>> WARES = new HashMap<>();
+    private static long day = -1;
     private final Font font;
     private final Map<ItemStack, ArmorStand> stands = new HashMap<>();
     private Object standsOf;
+    private long standsDay;
 
     public StallRenderer(BlockEntityRendererProvider.Context ctx) { font = ctx.getFont(); }
 
@@ -40,9 +42,12 @@ public final class StallRenderer implements BlockEntityRenderer<StallBlock.Entit
     public void render(StallBlock.Entity be, float partial, PoseStack ps, MultiBufferSource buf, int light, int overlay) {
         BlockState s = be.getBlockState();
         int kind = s.getValue(StallBlock.KIND), part = s.getValue(StallBlock.PART);
-        List<TownTrades.Ware> wares = WARES.computeIfAbsent(kind, TownTrades::wares);
-        if (wares.isEmpty() || be.getLevel() == null) return;
-        if (standsOf != be.getLevel()) { stands.clear(); standsOf = be.getLevel(); }
+        if (be.getLevel() == null) return;
+        long now = be.getLevel().getDayTime() / 24000;
+        if (day != now) { WARES.clear(); day = now; }
+        List<TownTrades.Ware> wares = WARES.computeIfAbsent(kind, k -> TownTrades.wares(k, now));
+        if (wares.isEmpty()) return;
+        if (standsOf != be.getLevel() || standsDay != now) { stands.clear(); standsOf = be.getLevel(); standsDay = now; }
         double off = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(be.getBlockPos().getCenter());
         // a single basket that stands somewhere in a room is no counter
         boolean priced = joined(be, s, s.getValue(StallBlock.FACING).getClockWise()) || joined(be, s, s.getValue(StallBlock.FACING).getCounterClockWise());

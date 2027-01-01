@@ -533,7 +533,7 @@ public final class GlyphLibrary {
         return volumeBook(VOLUMES.get(rnd.nextInt(VOLUMES.size())), rnd);
     }
 
-    public static final List<String> CONTRAPTIONS = List.of("contraptions", "pen_bench", "drawing_tools", "washing_barrel", "snugstone", "vapor_bubble", "light_tracer_bangle",
+    public static final List<String> CONTRAPTIONS = List.of("contraptions", "pen_bench", "tailor_table", "drawing_tools", "washing_barrel", "snugstone", "vapor_bubble", "light_tracer_bangle",
             "guidance_orb", "raincleaver", "glyph_arrow", "mirror_mantle", "arcane_lens", "void_basin", "glowstone_path", "tent_staff", "capture_pennant", "linked_glyphs", "kalhn", "forbidden_magic");
 
     public static ItemStack contraptionsBook() {

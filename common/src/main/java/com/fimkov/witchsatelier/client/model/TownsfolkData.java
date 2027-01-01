@@ -424,9 +424,9 @@ final class TownsfolkData {
                 new Col(-9f, 0.15f, -1.5708f, 0.08f, -12.15f, -0.95f, 1, new float[]{6.3f, 6.3f, 6.3f}, new int[]{64, 7, 80, 7, 96, 7}),
             }),
         }, new Rigid[]{
-            new Rigid("roof_l", 0, 4.2f, -0.9f, -3.9f, 5.2f, 0.6f, 8.5f, 0, 14),
-            new Rigid("roof_r", 0, -9.4f, -0.9f, -3.9f, 5.2f, 0.6f, 8.5f, 29, 14),
-            new Rigid("roof_b", 0, -4.2f, -0.9f, 3.2f, 8.4f, 0.6f, 1.4f, 58, 14),
+            new Rigid("roof_l", 0, 4.2f, -0.65f, -3.9f, 5.2f, 0.6f, 8.5f, 0, 14),
+            new Rigid("roof_r", 0, -9.4f, -0.65f, -3.9f, 5.2f, 0.6f, 8.5f, 29, 14),
+            new Rigid("roof_b", 0, -4.2f, -0.65f, 3.2f, 8.4f, 0.6f, 1.4f, 58, 14),
             new Rigid("lapel_l", 0, 2.1f, -0.3f, -2.95f, 2.6f, 5.4f, 0.7f, 79, 14),
             new Rigid("edge_l", 0, 2.5f, 5.1f, -2.9f, 2.2f, 6.5f, 0.6f, 87, 14),
             new Rigid("lapel_r", 0, -4.7f, -0.3f, -2.95f, 2.6f, 5.4f, 0.7f, 94, 14),
