@@ -162,6 +162,8 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
         super.setupRotations(e, pose, bob, yaw, partialTick, scale);
         // on the front edge of the stool, close up to the table
         if (e.posture() == DESK) pose.translate(0, 0, -0.24f);
+        Motion m = Motion.of(e);
+        if (m.act == TWIRL) pose.mulPose(Axis.YP.rotationDegrees(360 * Motion.ease(e.tickCount + partialTick - m.since, 7, 31)));
         float side = Motion.side(e);
         if (e.isSleeping() && side != 0) {
             // on one side, a shoulder in the mattress
@@ -175,8 +177,8 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
     /** Where every part of them is drawn to, stepped once a frame. */
     static final class Motion {
         private static final Map<TownWitchEntity, Motion> ALL = new WeakHashMap<>();
-        static final int RX = 0, RY = 1, RZ = 2, LX = 3, LY = 4, LZ = 5, NOD = 6, TURN = 7, TILT = 8, LEAN = 9, TWIST = 10, DOWN = 11, LEG = 12, HOP = 13, SWAY = 14, HOLD = 15, N = 16;
-        private static final float[] HZ = {1.9f, 1.9f, 2.1f, 1.9f, 1.9f, 2.1f, 1.6f, 1.4f, 1.3f, 1.3f, 1.4f, 1.5f, 1.6f, 3.4f, 1.2f, 1.7f}, ZETA = {0.55f, 0.6f, 0.5f, 0.55f, 0.6f, 0.5f, 0.55f, 0.6f, 0.6f, 0.65f, 0.6f, 0.72f, 0.7f, 0.6f, 0.65f, 0.95f};
+        static final int RX = 0, RY = 1, RZ = 2, LX = 3, LY = 4, LZ = 5, NOD = 6, TURN = 7, TILT = 8, LEAN = 9, TWIST = 10, DOWN = 11, LEG = 12, HOP = 13, SWAY = 14, HOLD = 15, KR = 16, KL = 17, N = 18;
+        private static final float[] HZ = {1.9f, 1.9f, 2.1f, 1.9f, 1.9f, 2.1f, 1.6f, 1.4f, 1.3f, 1.3f, 1.4f, 1.5f, 1.6f, 3.4f, 1.2f, 1.7f, 2.4f, 2.4f}, ZETA = {0.55f, 0.6f, 0.5f, 0.55f, 0.6f, 0.5f, 0.55f, 0.6f, 0.6f, 0.65f, 0.6f, 0.72f, 0.7f, 0.6f, 0.65f, 0.95f, 0.6f, 0.6f};
 
         static Motion of(TownWitchEntity e) { return ALL.computeIfAbsent(e, k -> new Motion()); }
 
@@ -338,6 +340,9 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             if (e.posture() == GROUND || e.posture() == DESK) { g[DOWN] = 9.6f; g[LEG] = -1.42f; g[RX] = g[LX] = -0.62f; g[RY] = -0.3f; g[LY] = 0.3f; g[LEAN] = 0.1f; g[SWAY] = 0; }
             if (e.posture() == KNEEL) { g[DOWN] = 6.6f; g[LEG] = 1.25f; g[LEAN] = 0.42f; g[LX] = -0.95f; g[LZ] = -0.1f; g[RX] = -0.8f; g[SWAY] = 0; }
             prop = carried(e, g, swing);
+            System.arraycopy(g, 0, held, 0, 6);
+            stride = at;
+            rest(e, g, now, own, child, walking, swing, amount);
             pose(e, g, t, own, now, child, l.old());
             if (now - bareAt < 10) { float p = ease(now - bareAt, 0, 4); g[RX] = Mth.lerp(p, g[RX], -2.75f); g[RY] = -0.15f; g[RZ] = 0; }
             g[HOLD] = wants == TownGrip.NONE ? 0 : 1;
@@ -366,7 +371,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             first = false;
             // the eyes shut now and then, and all the while they sleep, laugh or yawn
             if (now > blinkAt + 3) blinkAt = now + 30 + (float) Math.random() * 90;
-            shut = e.isSleeping() || now >= blinkAt || act == LAUGH && t % 30 < 22 || act == YAWN && t > 10 && t < 38 || act == STRETCH && t > 12 && t < 40;
+            shut = e.isSleeping() || now >= blinkAt || act == LAUGH && t > 3 && t < 26 || act == YAWN && t > 9 && t < 33 || act == STRETCH && t > 12 && t < 36 || act == OWN && e.look().glasses() && t > 11 && t < 15 || act == DRINK && t % 84 > 58 && t % 84 < 70;
         }
 
         /** The body in a game goes by the clock of the game. */
@@ -412,21 +417,34 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             boolean sit = e.posture() == SIT;
             switch (act) {
                 case WAVE -> {
-                    // up goes the arm, and the hand waves twice, unhurried
-                    g[RX] = -2.6f; g[RY] = 0.1f; g[RZ] = -0.46f + 0.26f * Mth.sin(t * 0.42f); g[TILT] = 0.12f; g[NOD] = -0.08f; g[SWAY] = 0.5f;
-                    if (child) { g[HOP] = 1.4f * Math.max(0, Mth.sin(t * 0.42f)); g[LZ] = -0.35f; }
+                    // a little dip to gather for it, then the hand goes from side to side, less each time
+                    float p = env(t, 3, 10, 27, 36), w = Mth.sin((t - 8) * 0.62f) * p * (1 - 0.4f * ease(t, 12, 30));
+                    g[DOWN] += 0.5f * bump(t, 0, 7);
+                    if (child) { g[RX] = Mth.lerp(p, g[RX], -2.65f); g[RZ] += p * -0.5f + 0.42f * w; g[LZ] -= 0.5f * p; g[HOP] = 1.5f * Math.max(0, Mth.sin((t - 6) * 0.6f)) * p; g[KL] = 0.35f * bump(t, 8, 30); }
+                    else { g[RX] = Mth.lerp(p, g[RX], -1.95f); g[RY] = 0.3f * p + 0.34f * w; g[LX] += 0.1f * p; }
+                    g[TILT] = 0.13f * p; g[NOD] = 0.14f * bump(t, 6, 18) - 0.05f * p; g[SWAY] = 0.9f * p; g[TWIST] = 0.1f * p;
                 }
                 case OWN -> {
-                    if (e.look().glasses()) { g[RX] = -2.0f; g[RY] = -0.12f; g[RZ] = 0.05f; g[NOD] = 0.14f; g[LEAN] += 0.05f; }
-                    else if (child || (e.seed() & 1) == 0) { float p = ease(t, 6, 18) - ease(t, 30, 42); g[RX] = -2.75f; g[LX] = -2.75f; g[RY] = -0.2f; g[LY] = 0.2f; g[NOD] = 0.16f * p; }
-                    else { g[RX] = -0.95f + 0.25f * Mth.sin(t * 0.3f); g[RY] = -0.5f; g[NOD] = 0.32f; g[TURN] = -0.1f; }
+                    if (e.look().glasses() && (count / 2 & 1) == 0) {
+                        // a finger pushes them up the nose, and a blink at how clear it all is
+                        float p = env(t, 3, 10, 15, 24);
+                        to(g, true, -0.4f, -3.4f, -8.5f, p); g[NOD] = 0.16f * p - 0.12f * bump(t, 18, 34); g[TILT] = 0.08f * bump(t, 20, 36);
+                    } else if (child || variant(e, 2) == 0) {
+                        // both hands to the brim: a tug to one side, a tug to the other, and it sits
+                        float p = env(t, 3, 11, 31, 40), u = Mth.sin((t - 11) * 0.42f) * env(t, 10, 14, 24, 31);
+                        to(g, true, -6.4f, -5.8f + 1.1f * u, -3.5f, p); to(g, false, 6.4f, -5.8f - 1.1f * u, -3.5f, p);
+                        g[TILT] = 0.17f * u; g[NOD] = 0.14f * p - 0.1f * bump(t, 32, 44); g[DOWN] += 0.4f * p; g[SWAY] = 0.5f * u;
+                    } else dust(g, t);
                 }
-                case TALK -> {
-                    g[RX] = -0.8f - 0.32f * a; g[RY] = -0.2f; g[RZ] = 0.14f + 0.14f * b; g[LX] = -0.5f + 0.3f * b; g[LZ] = -0.14f - 0.05f * a; g[NOD] = 0.08f * a; g[TILT] = 0.07f * b; g[SWAY] = 0.6f * b; g[TWIST] = 0.06f * a;
-                }
+                case TALK -> talk(e, g, t, child);
                 case DRAW -> { g[LEAN] = e.posture() == DESK ? 0.3f : 0.14f; g[TILT] = 0.08f * b; }
                 case BOARD -> { g[LX] = -0.35f; g[LY] = 0.5f; g[LEAN] = 0.03f; g[SWAY] = 0.7f * tipX; }
-                case RAISE -> { float p = 0.1f * Mth.sin(t * 0.5f); g[RX] = -2.9f; g[RY] = 0; g[RZ] = -0.3f + p; g[TILT] = 0.1f; g[NOD] = -0.12f; g[HOP] = 0.6f * Math.abs(Mth.sin(t * 0.25f)); g[LX] = -0.95f; g[LY] = 0.3f; }
+                case RAISE -> {
+                    // me, me: the arm goes up, tires, is held up by the other, and stretches once more
+                    float p = ease(t, 2, 9), tired = env(t, 24, 30, 38, 42);
+                    g[RX] = Mth.lerp(p, g[RX], -2.9f + 0.75f * tired); g[RY] = 0; g[RZ] = p * (-0.3f + 0.16f * Mth.sin(t * 0.55f) * (1 - tired)); to(g, false, -3.6f, 3.4f, -6.4f, p * tired);
+                    g[TILT] = 0.1f + 0.14f * tired; g[NOD] = -0.12f + 0.2f * tired; g[HOP] = 1.0f * (1 - tired) * Math.abs(Mth.sin(t * 0.3f)); g[SWAY] = 0.8f * (1 - tired);
+                }
                 case PEER -> { g[RX] = -2.32f; g[RY] = -0.38f; g[RZ] = 0; g[LEAN] = 0.12f; g[TURN] = 0.6f * Mth.sin(t * 0.13f); g[TILT] = 0.08f; }
                 case HUSH -> { g[RX] = -1.75f; g[RY] = -0.5f; g[NOD] = 0.05f; g[TURN] = 0.35f * Mth.sin(t * 0.1f); g[HOP] = 0.35f * Math.max(0, Mth.sin(t * 0.4f)); }
                 case TOUCH -> { float p = bump(t, 0, 14); g[RX] = -1.65f * p; g[RY] = -0.1f; g[LEAN] = 0.34f * p; g[LX] = 0.7f * p; }
@@ -453,24 +471,71 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                     prop = Math.floorMod(count, 3) == 0 ? "loaf" : Math.floorMod(count, 3) == 1 ? "jar" : "book";
                     if (prop.equals("book")) { g[LX] = -1.2f * up; g[RX] = -0.5f - 0.5f * up; }
                 }
-                case PONDER -> { g[RX] = -2.05f + 0.05f * b; g[RY] = -0.42f; g[RZ] = 0; g[LX] = -0.9f; g[LY] = 0.75f; g[NOD] = 0.16f; g[TILT] = 0.13f; g[LEAN] += 0.1f; g[SWAY] = -0.7f; }
-                case DRINK -> { float p = bump(t % 70, 14, 46); g[RX] = -1.2f - 0.75f * p; g[RY] = -0.35f - 0.1f * p; g[RZ] = 0; g[NOD] = 0.08f - 0.36f * p; prop = "mug"; }
-                case STRETCH -> { float p = ease(t, 2, 18) - ease(t, 40, 56); g[RX] = Mth.lerp(p, g[RX], -2.95f); g[LX] = Mth.lerp(p, g[LX], -2.95f); g[RZ] = 0.1f - 0.55f * p; g[LZ] = -0.1f + 0.55f * p; g[LEAN] = -0.16f * p; g[NOD] = -0.3f * p; g[HOP] = 0.7f * p; }
-                case YAWN -> { float p = ease(t, 4, 14) - ease(t, 36, 46); g[RX] = Mth.lerp(p, g[RX], -2.0f); g[RY] = -0.4f * p; g[NOD] = -0.24f * p; g[TILT] = 0.08f * p; g[LEAN] -= 0.05f * p; }
-                case TIP -> { float p = ease(t, 8, 16) - ease(t, 26, 34); g[RX] = -2.7f; g[RY] = -0.15f; g[RZ] = 0; g[LEAN] += 0.2f * p; g[NOD] = 0.26f * p; g[LX] = -0.35f * p; g[LY] = 0.6f * p; }
+                case PONDER -> {
+                    // a finger on the chin, the head to this side and to that, and now and then it comes to them
+                    boolean got = variant(e, 2) == 0 && e.posture() == STAND;
+                    float p = env(t, 3, 12, got ? 30 : 42, got ? 35 : 54), tap = Math.max(0, Mth.sin(t * 0.7f)) * env(t, 12, 15, 24, 28), aha = got ? env(t, 33, 37, 45, 54) : 0;
+                    to(g, false, -3.4f, 7.4f, -5.4f, p); to(g, true, -0.9f, -0.2f + 0.7f * tap, -7.4f, p);
+                    g[NOD] = 0.16f * p - 0.2f * aha; g[TILT] = p * (0.15f - 0.28f * ease(t, 18, 28)); g[TURN] = 0.2f * p * Mth.sin(t * 0.12f); g[LEAN] += 0.07f * p - 0.06f * aha; g[SWAY] = p * (-0.9f + 1.8f * ease(t, 18, 28));
+                    if (aha > 0) { g[RX] = Mth.lerp(aha, g[RX], -2.05f); g[RY] *= 1 - aha; g[RZ] *= 1 - aha; g[HOP] = 1.3f * bump(t, 34, 42); }
+                }
+                case DRINK -> {
+                    // blows on it, drinks, and breathes out over it
+                    float u = t % 84, blow = env(u, 8, 13, 22, 26), p = bump(u, 26, 56), after = bump(u, 54, 76);
+                    g[RX] = -1.2f - 0.28f * blow - 0.75f * p; g[RY] = -0.35f - 0.1f * p; g[RZ] = 0; g[NOD] = 0.06f + 0.14f * blow - 0.38f * p + 0.08f * after; g[LEAN] += 0.07f * blow - 0.05f * p; g[TILT] = 0.1f * after; g[DOWN] += 0.35f * after; prop = "mug";
+                }
+                case STRETCH -> {
+                    // one arm, then the other, over to both sides on the toes, and all of it shaken out
+                    float r = env(t, 2, 13, 32, 42), l = env(t, 9, 20, 36, 48), over = Mth.sin((t - 14) * 0.21f) * env(t, 14, 20, 34, 42), out = env(t, 42, 46, 52, 58);
+                    g[RX] = Mth.lerp(r, g[RX], -2.9f); g[LX] = Mth.lerp(l, g[LX], -2.6f); g[RZ] = 0.1f - 0.4f * r; g[LZ] = -0.1f + 0.35f * l;
+                    g[LEAN] -= 0.14f * Math.min(r, l); g[NOD] = -0.28f * r; g[HOP] = 0.9f * Math.min(r, l); g[SWAY] = 2.4f * over; g[TILT] = 0.16f * over; g[TWIST] = 0.16f * over;
+                    g[RZ] += 0.22f * out * (1 + Mth.sin(t * 1.1f)); g[LZ] -= 0.22f * out * (1 + Mth.sin(t * 1.1f)); g[DOWN] += 0.7f * out;
+                }
+                case YAWN -> {
+                    // the breath goes in, the hand pats the mouth, the head is shaken awake
+                    float p = env(t, 3, 12, 28, 37), pat = 0.5f + 0.5f * Mth.cos((t - 12) * 0.75f), wake = env(t, 34, 37, 42, 47);
+                    to(g, true, -0.6f, -1.6f, -7.6f - 1.5f * pat * p, p);
+                    g[LZ] -= 0.75f * env(t, 6, 16, 24, 34); g[LX] -= 0.3f * env(t, 6, 16, 24, 34);
+                    g[NOD] = -0.26f * p + 0.1f * wake; g[LEAN] -= 0.08f * p; g[HOP] = 0.5f * p; g[TURN] = 0.3f * wake * Mth.sin((t - 34) * 0.9f); g[TILT] = 0.07f * p;
+                }
+                case TIP -> { float p = ease(t, 8, 16) - ease(t, 26, 34); float at = env(t, 1, 9, 34, 42); g[RX] = Mth.lerp(at, g[RX], -2.7f); g[RY] = -0.15f * at; g[RZ] *= 1 - at; g[LEAN] += 0.22f * p; g[NOD] = 0.26f * p; g[LX] = -0.35f * p; g[LY] = 0.6f * p; g[KL] = 0.25f * p; }
                 case LIGHT -> { float p = ease(t, 0, 16) - ease(t, 46, 58); g[RX] = -1.1f - 1.35f * p; g[RZ] = 0.05f; g[LX] = -0.9f - 1.0f * p; g[LY] = 0.45f; g[NOD] = -0.62f * p; g[LEAN] -= 0.08f * p; prop = "pole"; }
-                case CHEER -> { float h = Math.max(0, Mth.sin(t * 0.42f)); g[HOP] = 3.4f * h; g[RX] = -2.5f; g[LX] = -2.5f; g[RZ] = -0.55f + 0.2f * h; g[LZ] = 0.55f - 0.2f * h; g[NOD] = -0.12f; if (sit) g[HOP] = 0; }
-                case LAUGH -> { float p = Mth.sin(t * 0.34f); g[RX] = -1.15f; g[RY] = -0.6f; g[LX] = -1.0f; g[LY] = 0.62f; g[LEAN] += 0.12f + 0.05f * p; g[NOD] = -0.1f + 0.07f * p; g[HOP] = 0.35f * Math.max(0, p); g[TILT] = 0.08f; }
-                case POINT -> { g[RX] = -1.5f - 0.08f * Mth.sin(t * 0.2f); g[RY] = 0.05f; g[RZ] = 0; g[LEAN] += 0.06f; g[TILT] = -0.05f; if (child) g[HOP] = 0.6f * Math.max(0, Mth.sin(t * 0.36f)); }
-                case SKY -> { g[RX] = -2.32f; g[RY] = -0.38f; g[RZ] = 0; g[NOD] = -0.46f; g[LEAN] -= 0.08f; g[TURN] = 0.35f * Mth.sin(t * 0.06f); }
+                case CHEER -> {
+                    // down to gather, up off the ground, and a knee with it
+                    float u = t % 24, down = bump(u, 0, 7), up = bump(u, 6, 19);
+                    boolean other = t % 48 >= 24;
+                    g[DOWN] += 1.3f * down; g[HOP] = sit ? 0 : 3.6f * up; g[LEAN] += 0.14f * down - 0.08f * up;
+                    g[RX] = -0.5f + 0.7f * down - (other ? 0.9f : 2.0f) * up; g[LX] = -0.5f + 0.7f * down - (other ? 2.0f : 0.9f) * up; g[RZ] = 0.15f + 0.3f * down; g[LZ] = -g[RZ];
+                    if (!sit) { g[KR] = (other ? 0.55f : -0.75f) * up; g[KL] = (other ? -0.75f : 0.55f) * up; }
+                    g[NOD] = 0.12f * down - 0.2f * up; g[TILT] = (other ? -0.1f : 0.1f) * up;
+                }
+                case LAUGH -> {
+                    // back with the first of it, then doubled up with the hands on the belly, and an eye to wipe
+                    float back = bump(t, 0, 12), p = ease(t, 6, 14), q = Mth.sin(t * 0.95f) * (1 - 0.6f * ease(t, 18, 34)), wipe = env(t, 24, 29, 34, 41);
+                    to(g, false, 1.2f, 9.2f, -5.6f, p); to(g, true, -1.4f, 9.6f, -5.6f, p * (1 - wipe)); to(g, true, -2.4f, -3.2f, -7.8f, wipe);
+                    g[LEAN] += 0.3f * p * (1 - 0.6f * wipe) - 0.2f * back; g[NOD] = -0.24f * back + 0.1f * p + 0.05f * q; g[HOP] = 0.55f * Math.max(0, q); g[TILT] = 0.12f * wipe; g[SWAY] = 0.5f * Mth.sin(t * 0.2f);
+                }
+                case POINT -> {
+                    // there! and a look round whether the others see it too
+                    float p = env(t, 4, 11, 32, 41), poke = bump(t, 11, 17) + bump(t, 17, 23), back = env(t, 21, 25, 31, 36);
+                    g[RX] = Mth.lerp(p, g[RX] + 0.35f * bump(t, 0, 7), -1.42f - 0.14f * poke); g[RY] = 0.08f * p; g[RZ] *= 1 - p;
+                    g[LEAN] += 0.1f * p + 0.05f * poke - 0.08f * back; g[TWIST] = 0.22f * p; g[TURN] = -0.65f * back; g[NOD] = 0.1f * bump(t, 25, 31); g[KL] = 0.22f * p;
+                    if (child) g[HOP] = 0.9f * poke;
+                }
+                case SKY -> {
+                    // a hand against the light until it is found; then the eyes go after it and the hand sinks
+                    float p = env(t, 4, 12, 24, 34), far = env(t, 4, 14, 42, 54);
+                    to(g, true, -2.2f, -4.6f, -7.6f, p); g[LX] += 0.12f * far;
+                    g[NOD] = -0.4f * far; g[LEAN] -= 0.1f * far; g[TURN] = far * (0.5f - 1.0f * ease(t, 14, 44)); g[SWAY] = far * (0.8f - 1.6f * ease(t, 14, 44)); g[HOP] = 0.5f * p; g[TILT] = 0.06f * far;
+                }
                 case GIVE -> { float p = ease(t, 2, 14) - ease(t, 26, 38); g[RX] = -0.7f - 0.72f * p; g[RY] = -0.12f; g[LEAN] += 0.14f * p; g[NOD] = 0.12f * p; if (e.carried() == NOTHING) prop = "jar"; }
-                case SHRUG -> { float p = ease(t, 2, 12) - ease(t, 26, 38); g[RX] = -0.75f * p; g[LX] = -0.75f * p; g[RZ] = 0.1f + 0.75f * p; g[LZ] = -0.1f - 0.75f * p; g[HOP] = 0.5f * p; g[TILT] = 0.2f * p; g[NOD] = 0.06f * p; }
+                case SHRUG -> { float p = env(t, 4, 11, 24, 33); g[DOWN] += 0.5f * bump(t, 0, 7); g[RX] = -0.75f * p; g[LX] = -0.75f * p; g[RZ] = 0.1f + 0.75f * p; g[LZ] = -0.1f - 0.75f * p; g[HOP] = 0.9f * p; g[TILT] = 0.24f * p; g[NOD] = 0.06f * p; g[TURN] = 0.24f * Mth.sin((t - 8) * 0.5f) * p; }
                 case STARTLE -> { float p = ease(t, 0, 4); g[HOP] = 2.6f * bump(t, 0, 8); g[RX] = g[LX] = -1.95f * p; g[RZ] = 0.2f * p; g[LZ] = -0.2f * p; g[LEAN] = -0.2f * p; g[NOD] = -0.12f * p; }
                 case RUN -> {
-                    g[HOP] = 0.9f * Math.abs(Mth.sin(now * 0.45f + own));
-                    if (child) { g[LEAN] = 0.2f; g[RX] = -2.55f + 0.3f * Mth.sin(now * 0.45f); g[LX] = -2.55f - 0.3f * Mth.sin(now * 0.45f); g[RZ] = -0.45f; g[LZ] = 0.45f; }
-                    // one hand to the hat, the other gathers up the cloak
-                    else { g[LEAN] = 0.27f; g[RX] = -2.7f; g[RY] = -0.15f; g[RZ] = 0; g[LX] = -0.35f + 0.25f * Mth.sin(now * 0.4f); g[LY] = 0.4f; g[NOD] = -0.1f; }
+                    // one hand to the hat; the other pumps, or gathers up the cloak
+                    g[HOP] = (child ? 1.3f : 0.9f) * Math.abs(Mth.sin(at(e)));
+                    g[LEAN] = child ? 0.22f : 0.27f; to(g, true, -4.6f, -7.4f, -3.6f, 1); g[NOD] = -0.1f; g[TURN] = 0.5f * bump(now % 70, 40, 56);
+                    if (child) { g[LX] = -0.3f - 1.0f * Mth.cos(at(e)); g[LY] = 0.2f; } else { g[LX] = -0.35f + 0.25f * Mth.sin(now * 0.4f); g[LY] = 0.4f; }
                 }
                 case COWER -> { g[LEAN] = 0.62f; g[NOD] = 0.42f; g[RX] = g[LX] = -1.9f; g[RY] = -0.52f; g[LY] = 0.52f; g[RZ] = g[LZ] = 0; g[DOWN] += 0.35f * Mth.sin(now * 0.22f + own); }
                 case PEEP -> { float r = (e.getId() & 1) == 0 ? 1 : -1, p = ease(t, 0, 12); g[LEAN] = 0.16f; g[TILT] = 0.24f * r * p; g[SWAY] = 2.6f * r * p; g[RX] = g[LX] = -1.3f; g[RY] = -0.2f; g[LY] = 0.2f; g[NOD] = 0.04f * a; }
@@ -493,11 +558,187 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                 case SIGNAL -> { float p = ease(t, 2, 14); g[RX] = -2.95f * p; g[RZ] = -0.12f * p; g[NOD] = -0.4f * p; g[LEAN] = -0.08f * p; g[LX] = -0.9f; g[LY] = 0.3f; g[HOP] = 1.2f * bump(t, 14, 26); prop = "book"; }
                 case REFUSE -> { g[RX] = -1.02f; g[RY] = -0.78f; g[RZ] = 0; g[LX] = -1.12f; g[LY] = 0.7f; g[LZ] = 0; g[LEAN] = -0.06f; g[NOD] = 0.06f; g[TURN] = 0.38f * Mth.sin(t * 0.36f) * (1 - ease(t, 34, 48)); }
                 case RELIEF -> { float p = ease(t, 6, 16) - ease(t, 40, 52), up = bump(t, 0, 18); g[HOP] = 0.7f * up; g[RX] = -2.25f * p; g[RY] = -0.4f; g[RZ] = 0; g[LEAN] += 0.1f * p; g[NOD] = 0.2f * p; }
-                case CLAP -> { float c = Mth.sin(t * 0.62f); g[RX] = g[LX] = -1.25f; g[RY] = -0.42f - 0.2f * c; g[LY] = 0.42f + 0.2f * c; g[HOP] = 1.2f * Math.max(0, Mth.sin(t * 0.31f)); g[TILT] = 0.08f * c; }
+                case CLAP -> { float c = Mth.cos(t * 0.72f); to(g, true, -0.5f - 3.8f * Math.max(0, c), 6.6f, -8.4f, 1); to(g, false, 0.5f + 3.8f * Math.max(0, c), 6.6f, -8.4f, 1); g[HOP] = (child ? 1.2f : 0.3f) * Math.max(0, -c); g[NOD] = -0.06f + 0.05f * c; g[SWAY] = 0.9f * Mth.sin(t * 0.18f); g[TILT] = 0.1f * Mth.sin(t * 0.18f); }
                 case ASK -> { float p = ease(t, 34, 44) - ease(t, 78, 90); g[LEAN] = 0.1f; g[TILT] = 0.1f * (1 - p); g[TURN] = 0.3f * p * Mth.sin((t - 34) * 0.3f); g[NOD] = 0.04f; g[RX] = -1.6f; g[RY] = -0.3f; }
-                case BECKON -> { g[RX] = -2.1f - 0.4f * Mth.sin(t * 0.32f); g[RZ] = 0.3f; g[LX] = -2.0f; g[LY] = 0.5f; g[LEAN] += 0.08f; g[NOD] = -0.08f; }
+                case BECKON -> {
+                    // over here: the whole arm scoops, and the body with it
+                    float p = env(t, 2, 9, 30, 38), q = 0.5f - 0.5f * Mth.cos((t - 6) * 0.52f);
+                    g[RX] = Mth.lerp(p, g[RX], -1.15f - 0.95f * q); g[RY] = p * (0.25f - 0.4f * q); g[RZ] *= 1 - p; g[LX] += 0.15f * p;
+                    g[LEAN] += p * (0.13f - 0.16f * q); g[NOD] = p * (0.04f - 0.16f * q); g[TILT] = 0.1f * p; g[TWIST] = p * (0.14f - 0.2f * q);
+                }
+                case LISTEN -> {
+                    int v = variant(e, 4);
+                    float p = env(t, 0, 9, 42, 52), yes = bump(t, 10, 18) + bump(t, 18, 26) + 0.8f * bump(t, 36, 44);
+                    if (v == 1 && e.carried() == NOTHING) { to(g, false, -3.4f, 7.4f, -5.4f, p); to(g, true, 0.6f, 0.4f, -7.6f, p); }
+                    else stance(g, v == 0 ? CLASPED : v == 2 ? FOLDED : BEHIND, p);
+                    g[NOD] = 0.17f * yes; g[TILT] = (v == 1 ? 0.18f : v == 3 ? -0.12f : 0.07f) * p; g[LEAN] += (v == 3 ? 0.13f : 0.04f) * p; g[SWAY] = (v == 2 ? -1.3f : 0.9f) * p * Mth.cos(t * 0.07f); g[TURN] = v == 2 ? 0.2f * bump(t, 26, 36) : 0;
+                }
+                case BOW -> {
+                    // a hand on the heart, the other one out and back, a foot behind: then down and up again
+                    float p = env(t, 2, 10, 30, 40), low = env(t, 8, 16, 22, 32);
+                    to(g, true, 1.6f, 5.0f, -5.4f, p); g[LX] = Mth.lerp(p, g[LX], 0.45f); g[LZ] -= 0.75f * p;
+                    g[LEAN] += 0.52f * low; g[NOD] = 0.3f * low - 0.1f * bump(t, 30, 42); g[KL] = 0.42f * p; g[DOWN] += 0.8f * low;
+                }
+                case KICK -> {
+                    // there is a pebble. A look, a swing, and away it goes; the eyes follow
+                    float back = bump(t, 9, 19), on = bump(t, 16, 29), p = env(t, 0, 8, 46, 56);
+                    stance(g, BEHIND, p); g[KR] = 0.6f * back - 0.95f * on; g[LEAN] += 0.1f * back - 0.12f * on; g[SWAY] = 1.1f * env(t, 6, 12, 24, 32); g[HOP] = 0.5f * on;
+                    g[NOD] = 0.42f * (1 - ease(t, 18, 32)) * p - 0.08f * bump(t, 30, 48); g[TILT] = 0.12f * bump(t, 30, 50);
+                    if (t >= 19 && kicked != count) { kicked = count; pebble(e); }
+                }
+                case ROCK -> {
+                    // from the heels to the toes and back, and a tune under the breath
+                    float p = env(t, 0, 10, 62, 72), u = Mth.sin((t - 6) * 0.26f) * p;
+                    stance(g, BEHIND, p); g[HOP] = 1.1f * Math.max(0, u); g[LEAN] += 0.11f * u; g[NOD] = -0.1f * p - 0.06f * u; g[TILT] = 0.15f * p * Mth.sin(t * 0.13f); g[TURN] = 0.3f * p * Mth.sin(t * 0.09f); g[KR] = g[KL] = 0.1f * u;
+                }
+                case DUST -> dust(g, t);
+                case RUB -> {
+                    // the palms go over each other, and a warm breath into them
+                    float p = env(t, 2, 9, 50, 58), blow = env(t, 24, 30, 38, 44), u = 1.5f * Mth.sin(t * 0.85f) * (1 - blow);
+                    to(g, true, -0.5f, 8.4f - 8.6f * blow + u, -8 + 0.3f * u, p); to(g, false, 0.5f, 8.4f - 8.6f * blow - u, -8 - 0.3f * u, p);
+                    g[LEAN] += 0.1f * p; g[NOD] = 0.14f * p + 0.1f * blow; g[DOWN] += 0.4f * p; g[TILT] = 0.05f * p * Mth.sin(t * 0.2f);
+                }
+                case TWIRL -> {
+                    // round once on the toes with the arms out, and a wobble at the end of it
+                    float p = env(t, 4, 11, 30, 38), dizzy = env(t, 32, 35, 42, 52);
+                    g[DOWN] += 1.2f * bump(t, 0, 8); g[RX] = -0.2f * p; g[LX] = -0.2f * p; g[RZ] = 0.1f + 1.15f * p; g[LZ] = -g[RZ]; g[HOP] = 1.5f * p; g[KL] = 0.5f * p; g[NOD] = -0.14f * p;
+                    g[SWAY] = 1.9f * dizzy * Mth.sin((t - 32) * 0.5f); g[TILT] = 0.16f * dizzy * Mth.sin((t - 32) * 0.5f);
+                }
+                case WHISPER -> {
+                    float p = env(t, 2, 11, 40, 50);
+                    to(g, true, -2.6f, -1.6f, -7.6f, p); g[LX] -= 0.3f * p; g[LEAN] += 0.2f * p; g[TILT] = -0.16f * p; g[HOP] = 0.8f * p; g[NOD] = 0.05f * p * Mth.sin(t * 0.6f); g[TURN] = 0.5f * bump(t, 0, 9);
+                }
+                case CALL -> {
+                    // a deep breath, both hands to the mouth, and out with it: to the one side and to the other
+                    float p = env(t, 3, 11, 42, 50), in = bump(t, 4, 15) + bump(t, 24, 33), out = env(t, 13, 16, 20, 26) + env(t, 32, 35, 39, 45);
+                    to(g, true, -2.7f, -1.4f, -7.4f, p); to(g, false, 2.7f, -1.4f, -7.4f, p);
+                    g[LEAN] += 0.16f * out - 0.14f * in; g[NOD] = -0.1f * in; g[HOP] = 0.8f * in; g[TWIST] = p * (0.25f - 0.5f * ease(t, 22, 31)); g[TURN] = p * (0.28f - 0.56f * ease(t, 22, 31));
+                }
+                case TAP -> {
+                    // where can they be? The foot says it
+                    float p = env(t, 0, 9, 52, 62);
+                    stance(g, FOLDED, p); g[KR] = -0.2f * p * Math.max(0, Mth.sin(t * 0.7f)) - 0.08f * p; g[SWAY] = 1.3f * p; g[TURN] = 0.55f * (bump(t, 12, 30) - bump(t, 32, 50)); g[TILT] = 0.08f * p; g[NOD] = 0.04f * p; g[LEAN] -= 0.04f * p;
+                }
+                case SHOE -> {
+                    // a foot forward, down to the lace, a tug with both hands, and up again
+                    float p = env(t, 0, 12, 48, 60), u = Mth.sin(t * 0.6f) * env(t, 12, 16, 34, 40), tug = bump(t, 38, 48);
+                    g[LEAN] += 1.1f * p; g[NOD] = 0.5f * p; g[KL] = -0.5f * p; g[KR] = 0.1f * p; g[SWAY] *= 1 - p; g[TILT] = 0.08f * u;
+                    g[RX] = Mth.lerp(p, g[RX], 0.62f + 0.07f * u - 0.1f * tug); g[RY] = (0.85f - 0.5f * tug) * p; g[RZ] *= 1 - p; g[LX] = Mth.lerp(p, g[LX], 0.5f - 0.07f * u - 0.1f * tug); g[LY] = (-0.38f + 0.5f * tug) * p; g[LZ] *= 1 - p;
+                }
+                // the hands find each other in TownGrip
+                case SHAKE -> { float p = env(t, 3, 11, 30, 40), u = Mth.sin(t * 0.75f) * env(t, 11, 14, 26, 32); g[RX] = Mth.lerp(p, g[RX], -1.15f); g[RY] = -0.15f * p; g[LEAN] += 0.13f * p + 0.03f * u; g[NOD] = 0.14f * bump(t, 8, 20) + 0.04f * u; g[TWIST] = 0.16f * p; g[KL] = 0.2f * p; g[TILT] = 0.07f * p; }
+                case PATTY -> { float u = Mth.sin(e.level().getGameTime() % 24000 * BEAT + (now - e.tickCount) * BEAT); g[RX] = g[LX] = -1.3f; g[RY] = -0.2f; g[LY] = 0.2f; g[HOP] = 0.7f * Math.abs(u); g[LEAN] += 0.07f * u; g[SWAY] = 0.8f * Mth.sin(t * 0.13f); g[TILT] = 0.08f * Mth.sin(t * 0.13f); }
                 default -> {}
             }
+            // what they carry stays in its hand
+            if (act == TALK || act == OWN || act >= LISTEN) {
+                int c = e.carried();
+                if (c == CRATE || c == LOAF || c == JAR || c == DOLL || c == POLE) for (int i = RX; i <= RZ; i++) g[i] = held[i];
+                if (c == CRATE || c == BOOK) for (int i = LX; i <= LZ; i++) g[i] = held[i];
+            }
+        }
+
+        static final float BEAT = 0.31f;
+        private final float[] held = new float[6];
+        private int kicked = -1;
+        private float stride;
+
+        private float at(TownWitchEntity e) { return stride; }
+
+        /** Which way of doing it: another one almost every time. */
+        private int variant(TownWitchEntity e, int of) { return Math.floorMod(e.seed() + count / 2, of); }
+
+        /** In from {@code a} to {@code b}, and out again from {@code c} to {@code d}. */
+        private static float env(float t, float a, float b, float c, float d) { return ease(t, a, b) - ease(t, c, d); }
+
+        /** Draws a hand toward a place on or before the body, in pixels from the neck; the body may lean, the hand goes with it. */
+        private static void to(float[] g, boolean right, float x, float y, float z, float k) {
+            if (k <= 0) return;
+            float c = right ? -1 : 1, vx = x - 5 * c, y0 = y - 2, cos = Mth.cos(g[LEAN]), sin = Mth.sin(g[LEAN]), vy = y0 * cos - z * sin, vz = y0 * sin + z * cos, ax = vx, az = vz, rx = 0, ry = 0;
+            // behind the back the arm swings back, and not over the shoulder
+            boolean behind = z > 0;
+            for (int i = 0; i < 3; i++) {
+                float h = Mth.sqrt(ax * ax + az * az);
+                rx = (float) Math.atan2(h, vy) * (behind ? 1 : -1);
+                ry = behind ? (float) Math.atan2(ax, az) : (float) Math.atan2(-ax, -az);
+                ax = vx - c * Mth.cos(ry);
+                az = vz + c * Mth.sin(ry);
+            }
+            int o = right ? RX : LX;
+            g[o] = Mth.lerp(k, g[o], rx);
+            g[o + 1] = Mth.lerp(k, g[o + 1], ry);
+            g[o + 2] = Mth.lerp(k, g[o + 2], 0);
+        }
+
+        private static final int LOOSE = 0, CLASPED = 1, BEHIND = 2, FOLDED = 3, COLLAR = 4, BACK = 5;
+
+        /** How the arms rest while there is nothing for them to do. */
+        private static void stance(float[] g, int how, float k) {
+            switch (how) {
+                case CLASPED -> { to(g, true, -0.7f, 11.2f, -5.4f, k); to(g, false, 0.7f, 10.6f, -5.8f, k); }
+                case BEHIND -> { to(g, true, -0.8f, 11, 4.6f, k); to(g, false, 0.8f, 11, 4.6f, k); }
+                case FOLDED -> { to(g, true, 3.8f, 6.8f, -5.2f, k); to(g, false, -3.8f, 7.8f, -6.0f, k); }
+                case COLLAR -> to(g, true, -0.6f, 5.4f, -6.2f, k);
+                case BACK -> to(g, false, 1.0f, 10, 4.6f, k);
+                default -> {}
+            }
+        }
+
+        /** Brushes down the one shoulder, looks it over, and shakes the cloak out. */
+        private static void dust(float[] g, float t) {
+            float p = env(t, 2, 9, 27, 33), u = t > 8 && t < 29 ? (t - 8) % 7 / 7 : 0, flick = Mth.sin(u * Mth.PI), shake = env(t, 30, 35, 42, 48);
+            to(g, true, 3.6f + 2.2f * u, 3.2f + 3.6f * u, -5.2f - 1.4f * flick, p); g[LZ] -= 0.28f * p; g[LX] -= 0.15f * p;
+            g[TURN] = -0.55f * p; g[NOD] = 0.26f * p + 0.1f * shake; g[TILT] = -0.1f * p; g[TWIST] = -0.1f * p;
+            g[RZ] += shake * (0.4f + 0.2f * Mth.sin(t * 1.0f)); g[LZ] -= shake * (0.4f + 0.2f * Mth.sin(t * 1.0f)); g[HOP] = 0.5f * shake;
+        }
+
+        /** Nobody speaks with the arms hanging, nor always with the same hand. */
+        private void talk(TownWitchEntity e, float[] g, float t, boolean child) {
+            float p = env(t, 0, 8, 34, 45), x = child ? 1.2f : 1;
+            switch (variant(e, 6)) {
+                // on the one hand, on the other, and there you have it
+                case 0 -> {
+                    float r = bump(t, 3, 19), l = bump(t, 14, 30), both = bump(t, 26, 43);
+                    g[RX] -= x * (0.75f * r + 0.7f * both); g[RZ] += 0.3f * r + 0.42f * both; g[LX] -= x * (0.75f * l + 0.7f * both); g[LZ] -= 0.3f * l + 0.42f * both;
+                    g[SWAY] = 1.3f * (l - r); g[TILT] = 0.1f * (r - l); g[TWIST] = 0.12f * (r - l); g[NOD] = 0.1f * (r + l) - 0.06f * both; g[HOP] = 0.5f * both;
+                }
+                // counts it off on the fingers
+                case 1 -> {
+                    float u = Math.max(0, Mth.cos((t - 14) * 0.63f)) * env(t, 8, 11, 32, 36);
+                    to(g, false, 1.4f, 7.6f, -8, p); to(g, true, -0.2f, 6.6f - 2.6f * (1 - u), -8.8f, p); g[NOD] = 0.16f * p + 0.09f * u; g[TILT] = 0.08f * p; g[LEAN] += 0.05f * p;
+                }
+                // from the heart
+                case 2 -> { float u = bump(t, 12, 20); to(g, true, 1.6f, 5.0f + 0.5f * u, -5.4f - 0.6f * u, p); g[LX] -= 0.55f * bump(t, 16, 40); g[LZ] -= 0.35f * bump(t, 16, 40); g[TILT] = 0.14f * p; g[LEAN] += 0.1f * p; g[NOD] = 0.12f * u - 0.06f * p; }
+                // this big! No: that big
+                case 3 -> { float w = 1.6f + 3.2f * ease(t, 9, 15) + 4.4f * ease(t, 22, 28); to(g, true, -w, 7.4f, -8.2f, p); to(g, false, w, 7.4f, -8.2f, p); g[HOP] = 0.9f * bump(t, 21, 31); g[NOD] = 0.1f * bump(t, 8, 18) - 0.12f * ease(t, 22, 28) * p; g[LEAN] += 0.1f * p - 0.16f * bump(t, 21, 36); }
+                // over there, somebody or other
+                case 4 -> { float u = env(t, 6, 13, 26, 34); g[RX] = Mth.lerp(u, g[RX], -1.15f); g[RY] = 0.85f * u; g[TURN] = 0.55f * env(t, 4, 11, 20, 27); g[TWIST] = 0.2f * u; g[NOD] = 0.12f * bump(t, 26, 38); g[TILT] = -0.08f * u; stance(g, BACK, 0.6f * p); }
+                // word for word, with the edge of the hand
+                default -> { float u = Math.abs(Mth.sin((t - 6) * 0.36f)) * p; to(g, true, -2.4f, 8.6f - 5 * u, -8.2f, p); to(g, false, 2.6f, 9.2f, -7, p); g[NOD] = 0.16f * (1 - u) * p; g[LEAN] += 0.1f * p * (1 - 0.6f * u); g[SWAY] = 0.5f * p; }
+            }
+        }
+
+        /** What the foot sends off. */
+        private static void pebble(TownWitchEntity e) {
+            Vec3 on = Vec3.directionFromRotation(0, e.yBodyRot), at = e.position().add(on.scale(0.45));
+            for (int i = 0; i < 3; i++) e.level().addParticle(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, net.minecraft.world.level.block.Blocks.GRAVEL.defaultBlockState()), at.x, at.y + 0.08, at.z, on.x * 3.2, 1.1, on.z * 3.2);
+        }
+
+        /** How they stand about and stroll when nothing else is on: now this way, now that, and everybody in their own. */
+        private void rest(TownWitchEntity e, float[] g, float now, float own, boolean child, boolean walking, float swing, float amount) {
+            if (act != IDLE || e.posture() != STAND || e.carried() != NOTHING || e.hand() != null || ledBy != null || e.game() != 0 || e.ferry() != null) return;
+            int slot = Mth.floor((now + own * 40) / 130), h = Math.floorMod((e.seed() * 31 + slot) * 0x9E3779B1 >>> 7, 12);
+            if (walking) {
+                if (child) {
+                    // skips along
+                    if (h < 5) { g[HOP] = 2.0f * Math.abs(Mth.sin(stride)) * amount; g[RX] *= 1.5f; g[LX] *= 1.5f; g[RZ] += 0.14f; g[LZ] -= 0.14f; g[TILT] = 0.08f * Mth.sin(stride); }
+                } else { stance(g, e.look().old() ? BACK : h < 3 ? BEHIND : h == 3 ? CLASPED : h == 4 ? COLLAR : LOOSE, 1); g[TWIST] = 0.05f * swing; g[SWAY] = 0.5f * Mth.sin(stride) * amount; g[HOP] = 0.35f * Math.abs(Mth.sin(stride)) * amount; }
+                return;
+            }
+            stance(g, child ? h < 4 ? BEHIND : h < 6 ? CLASPED : LOOSE : h < 3 ? CLASPED : h < 6 ? BEHIND : h < 8 ? FOLDED : h < 9 ? COLLAR : LOOSE, 1);
+            // the weight on the one leg, the other at ease
+            float side = (slot & 1) == 0 ? 1 : -1;
+            g[SWAY] = side * (0.9f + 0.2f * Mth.sin(now * 0.03f + own)); g[TILT] += 0.05f * side; g[side > 0 ? KR : KL] = -0.13f;
         }
 
         /** Up and down again between two moments. */
@@ -682,8 +923,8 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             body.xScale = body.zScale = 1;
             float lean = m.v(Motion.LEAN), twist = m.v(Motion.TWIST), down = m.v(Motion.DOWN) - m.v(Motion.HOP), leg = m.v(Motion.LEG), sway = m.v(Motion.SWAY);
             float still = Mth.clamp(Math.abs(leg), 0, 1);
-            rightLeg.xRot = rightLeg.xRot * 0.75f * (1 - still) + leg;
-            leftLeg.xRot = leftLeg.xRot * 0.75f * (1 - still) + leg;
+            rightLeg.xRot = rightLeg.xRot * 0.75f * (1 - still) + leg + m.v(Motion.KR) * (1 - still);
+            leftLeg.xRot = leftLeg.xRot * 0.75f * (1 - still) + leg + m.v(Motion.KL) * (1 - still);
             // cross-legged on the ground, the feet together under the lap
             rightLeg.yRot = still * (e.posture() == GROUND ? -0.62f : leg < 0 ? 0.16f : -0.1f);
             leftLeg.yRot = -rightLeg.yRot * (e.posture() == GROUND ? 0.86f : 1);

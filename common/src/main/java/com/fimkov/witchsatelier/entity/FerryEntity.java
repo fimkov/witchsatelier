@@ -325,7 +325,7 @@ public class FerryEntity extends Entity {
         place(course(-1));
     }
 
-    private static final int[] AT_REST = {TownWitchEntity.SKY, TownWitchEntity.OWN, TownWitchEntity.YAWN, TownWitchEntity.DRINK, TownWitchEntity.PONDER, TownWitchEntity.STRETCH};
+    private static final int[] AT_REST = {TownWitchEntity.SKY, TownWitchEntity.OWN, TownWitchEntity.YAWN, TownWitchEntity.DRINK, TownWitchEntity.PONDER, TownWitchEntity.STRETCH, TownWitchEntity.RUB, TownWitchEntity.DUST, TownWitchEntity.ROCK};
 
     private void moored() {
         TownWitchEntity w = ferryman();

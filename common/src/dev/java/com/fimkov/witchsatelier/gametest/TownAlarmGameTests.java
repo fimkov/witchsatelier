@@ -90,6 +90,29 @@ public final class TownAlarmGameTests {
         }
     }
 
+    /** Friends step up to each other and shake hands, children clap; then the one talks and the other listens, and nobody is left with a gesture. */
+    @GameTest(template = "empty", batch = "kalhn_hands", timeoutTicks = 900)
+    public static void theyShakeHandsAndThenTalk(GameTestHelper h) {
+        Square s = new Square(h, 20);
+        s.stand(14, 14, 0);
+        TownWitchEntity[] of = {s.grown(-6, 0), s.grown(-3, 0), s.person(9, TownLook.CHILD, 4, 0), s.person(17, TownLook.CHILD, 6, 2)};
+        for (TownWitchEntity e : of) e.cordial = true;
+        boolean[] met = new boolean[2], talked = new boolean[2];
+        double[] far = new double[2];
+        h.onEachTick(() -> { for (int i = 0; i < 2; i++) {
+            TownWitchEntity a = of[2 * i], b = of[2 * i + 1];
+            int both = i == 0 ? TownWitchEntity.SHAKE : TownWitchEntity.PATTY;
+            if (a.act() == both && b.act() == both) { met[i] = true; far[i] = Math.max(far[i], a.distanceTo(b)); }
+            if (met[i] && (a.act() == TownWitchEntity.LISTEN && (b.act() == TownWitchEntity.TALK || b.act() == TownWitchEntity.WHISPER) || b.act() == TownWitchEntity.LISTEN && (a.act() == TownWitchEntity.TALK || a.act() == TownWitchEntity.WHISPER))) talked[i] = true;
+        } });
+        h.succeedWhen(() -> {
+            h.assertTrue(met[0] && met[1], "hands met: grown " + met[0] + ", children " + met[1] + s.told());
+            h.assertTrue(talked[0] && talked[1], "then one talked and one listened: " + talked[0] + ", " + talked[1] + s.told());
+            h.assertTrue(far[0] < 1.4 && far[1] < 1.15, "too far apart for their arms: " + far[0] + ", " + far[1]);
+            s.done(h);
+        });
+    }
+
     @GameTest(template = "empty", batch = "kalhn_alarm_1", timeoutTicks = 400)
     public static void aDeathBringsGuardsAndTheChildrenGetBehindThem(GameTestHelper h) {
         Square s = new Square(h, 0);
@@ -263,7 +286,7 @@ public final class TownAlarmGameTests {
         h.runAfterDelay(20, () -> s.hit(dead, 100));
         h.runAfterDelay(120, () -> s.stand(-80, 0, 0));
         h.runAfterDelay(1000, () -> {
-            for (TownWitchEntity e : s.all) if (e != dead) h.assertTrue(!e.guarding() && !e.hiding() && e.act() < TownWitchEntity.HALT && e.posture() == TownWitchEntity.STAND, "still afraid: " + e.state());
+            for (TownWitchEntity e : s.all) if (e != dead) h.assertTrue(!e.guarding() && !e.hiding() && !TownWitchEntity.alarmed(e.act()) && e.posture() == TownWitchEntity.STAND, "still afraid: " + e.state());
             h.assertTrue(a.isAlive() && b.isAlive(), "someone was lost");
             s.done(h);
         });

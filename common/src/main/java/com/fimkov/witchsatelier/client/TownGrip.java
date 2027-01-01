@@ -188,6 +188,7 @@ final class TownGrip {
             }
             default -> {}
         }
+        if (e.act() == SHAKE || e.act() == PATTY) pair(e, b, m, slim, partial, t);
         // between two pages the notebook lies where it is
         if ((e.posture() == DESK || e.posture() == GROUND) && (m.grip != DRAW || k < 0.99f)) {
             m.free.removeIf(f -> f.part().equals("quire"));
@@ -199,6 +200,30 @@ final class TownGrip {
         if (e.hand() instanceof TownWitchEntity up) reach(b.rightArm, true, slim, local(e, partial, joint(e, up, partial, 0.8 + (m.act == TUG ? 0.08 * Mth.sin(t * 0.5f) : 0))), m.handK);
         TownWitchEntity kid = m.ledBy != null && m.ledBy.hand() == e && !m.ledBy.isRemoved() ? m.ledBy : null;
         if (kid != null) reach(b.leftArm, false, slim, local(e, partial, joint(kid, e, partial, 0.8 + (Motion.of(kid).act == TUG ? 0.08 * Mth.sin((kid.tickCount + partial - Motion.of(kid).since) * 0.5f) : 0))), Motion.of(kid).handK);
+    }
+
+    /** Two who do a thing with each other: the hands of both go to the same place between them. */
+    private static void pair(TownWitchEntity e, TownWitchRenderer.Model b, Motion m, boolean slim, float partial, float t) {
+        TownWitchEntity o = null;
+        for (TownWitchEntity n : e.level().getEntitiesOfClass(TownWitchEntity.class, e.getBoundingBox().inflate(1.3, 0.6, 1.3)))
+            if (n != e && n.act() == e.act() && (o == null || n.distanceToSqr(e) < o.distanceToSqr(e))) o = n;
+        if (o == null) return;
+        double high = 1.02 * Math.min(e.look().scale(), o.look().scale());
+        if (e.act() == SHAKE) {
+            float k = ease(t, 4, 12) - ease(t, 30, 38);
+            reach(b.rightArm, true, slim, local(e, partial, joint(e, o, partial, high + 0.055 * Mth.sin(t * 0.75f) * (ease(t, 11, 14) - ease(t, 26, 32)))), k);
+            return;
+        }
+        // one's own hands, then both of the other's; own hands again, then across
+        float beat = (e.level().getGameTime() % 24000 + partial) * Motion.BEAT / Mth.PI, k = ease(t, 2, 10) - ease(t, 118, 128), f = beat - Mth.floor(beat), on = Mth.sin(f * Mth.PI);
+        boolean out = (Mth.floor(beat) & 1) == 0;
+        int cross = Mth.floor(beat) / 2 & 3;
+        Vector3f mid = local(e, partial, joint(e, o, partial, high + 0.3));
+        for (int side = -1; side <= 1; side += 2) {
+            Vector3f own = new Vector3f(side * (0.5f + 4.2f * (1 - on)), 10.5f - 2.5f * on, -7.2f), to = own;
+            if (out) to = cross == 1 && side > 0 || cross == 3 && side < 0 ? own : new Vector3f(own).lerp(new Vector3f(mid).add(cross == 0 || cross == 2 ? side * 2.6f : 0, 0, 0), on);
+            reach(side < 0 ? b.rightArm : b.leftArm, side < 0, slim, to, k);
+        }
     }
 
     /** How long a glyph takes to draw, and how far from the middle of the page its rim is. */
