@@ -361,6 +361,8 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         if (s.sun < 0.99f) spray(s, buffers, m, false);
         if (s.sun > 0.01f) {
             spray(s, buffers, m, true);
+            // (a shader pack does not add light to light: it would paint these over the gold, dark)
+            if (PackDraws.on()) return;
             skins(s, s.skins, buffers.getBuffer(SHINE[frame]), m, 0.2f * s.size, 5);
             halo(s, buffers.getBuffer(HALO), m);
         }
@@ -424,13 +426,25 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         }
     }
 
+    /** That light is a torch's in a shader pack, and would turn the water rosy: as far as it is not gold, its warmth is taken out. */
+    private static int cool(int colour, float gold) {
+        if (!PackDraws.on()) return colour;
+        float r = Mth.lerp(gold, 0.42f, 1), g = Mth.lerp(gold, 0.74f, 1);
+        return colour & 0xFF0000FF | (int) ((colour >> 16 & 255) * r) << 16 | (int) ((colour >> 8 & 255) * g) << 8;
+    }
+
+    /** The water's own light. A shader pack makes far less of it in the dark than the game does. */
+    private static int lit(int block) {
+        return LightTexture.pack(PackDraws.on() ? Math.max(block, 13) : block, 15);
+    }
+
     private static void corner(VertexConsumer out, PoseStack.Pose m, float[] p, int what) {
         float gold = p[9], a = p[8], u = p[6], v = p[7];
         int colour, light = FULL;
         switch (what) {
             case 0, 1 -> {
                 colour = argb(a * 0.84f, 1, 1, 1);
-                light = LightTexture.pack(7 + (int) (8 * gold), 15);
+                light = lit(7 + (int) (8 * gold));
             }
             // where the sky's light does not reach the gold is deeper, never grey
             case 2 -> {
@@ -444,7 +458,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             }
             case 4 -> {
                 colour = argb(a * 0.96f, Mth.lerp(gold, 0.86f, 1), Mth.lerp(gold, 0.95f, 0.98f), Mth.lerp(gold, 1, 0.74f));
-                light = LightTexture.pack(10 + (int) (5 * gold), 15);
+                light = lit(10 + (int) (5 * gold));
             }
             default -> {
                 float g = a * gold * 0.34f;
@@ -453,7 +467,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         }
         // (light itself has no dark side: the brighter the gold, the less the water is shaded)
         float ny = Mth.lerp(gold, p[4], 1), nx = p[3] * (1 - gold), nz = p[5] * (1 - gold);
-        out.addVertex(m, p[0], p[1], p[2]).setColor(colour).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(m, nx, ny, nz);
+        out.addVertex(m, p[0], p[1], p[2]).setColor(cool(colour, gold)).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(m, nx, ny, nz);
     }
 
     private static int argb(float a, float r, float g, float b) {
@@ -482,8 +496,8 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
 
     /** Foam and tongues: near white, and over that, as far as the sun reaches, all gold. */
     private static void flat(VertexConsumer out, PoseStack.Pose m, float x, float y, float z, float u, float v, float a, float gold, boolean golden) {
-        out.addVertex(m, x, y, z).setColor(golden ? argb(a * gold, 1, 1, 1) : argb(a, 0.66f, 0.85f, 1)).setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.pack(9 + (int) (6 * gold), 15)).setNormal(m, 0, 1, 0);
+        out.addVertex(m, x, y, z).setColor(golden ? argb(a * gold, 1, 1, 1) : cool(argb(a, 0.66f, 0.85f, 1), 0)).setUv(u, v)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(lit(9 + (int) (6 * gold))).setNormal(m, 0, 1, 0);
     }
 
     /** What tears off it and falls behind. */
@@ -549,7 +563,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
                 for (int k = 0; k < 4; k++) {
                     int i = k == 1 || k == 2 ? 1 : 0, j = k >= 2 ? 1 : 0;
                     out.addVertex(m, x + ox + i, y, z + oz + j).setColor(c).setUv((x + i) / 4f + run * 0.3f, (z + j) / 4f + run * 0.2f).setOverlay(OverlayTexture.NO_OVERLAY)
-                            .setLight(LightTexture.pack(7, 15)).setNormal(m, 0, 1, 0);
+                            .setLight(lit(7)).setNormal(m, 0, 1, 0);
                 }
             }
             crest(s, m, buffers.getBuffer(SHEET), floor, ox, oz, front, since, gold);
@@ -582,7 +596,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             float ground0 = (ground[at] + ground[(at + 1) % n] + ground[(at + n - 1) % n]) / 3, r = Math.max(0.1f, front + shape[row][0] * (0.5f + 0.5f * life));
             out.addVertex(m, Mth.cos(a) * r, ground0 + shape[row][1] * high, Mth.sin(a) * r)
                     .setColor(argb(life * (row == 0 ? 0 : 0.95f), Mth.lerp(gold, 0.55f, 1), Mth.lerp(gold, 0.78f, 0.9f), Mth.lerp(gold, 1, 0.55f)))
-                    .setUv((i + side) / 4f, row * 0.22f - since * 0.03f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.pack(8, 15)).setNormal(m, 0, 1, 0);
+                    .setUv((i + side) / 4f, row * 0.22f - since * 0.03f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lit(8)).setNormal(m, 0, 1, 0);
         }
     }
 

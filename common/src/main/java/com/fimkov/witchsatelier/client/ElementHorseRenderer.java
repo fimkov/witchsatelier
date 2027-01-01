@@ -53,6 +53,8 @@ public class ElementHorseRenderer extends AbstractHorseRenderer<ElementHorse, El
     private final HorseKind kind;
     private final Look look;
     private final ResourceLocation[] flow, fade;
+    /** The Wind Horse for a shader pack, which makes a solid thing of a clear one: in its stead as much is left out as one should see through. */
+    private final ResourceLocation[] packed;
 
     public ElementHorseRenderer(EntityRendererProvider.Context ctx, HorseKind kind) {
         super(ctx, new ElementHorseModel(ctx.bakeLayer(ElementHorseModel.layerOf(kind)), kind), 1.1f);
@@ -60,6 +62,7 @@ public class ElementHorseRenderer extends AbstractHorseRenderer<ElementHorse, El
         look = lookOf(kind);
         flow = pictures(kind, "flow_%02d", look.frames);
         fade = pictures(kind, "fade_%d", FADES);
+        packed = kind == HorseKind.WIND ? pictures(kind, "pack_%02d", look.frames) : flow;
         if (kind == HorseKind.FIRE) addLayer(new Embers(this));
         addLayer(new Strands(this));
     }
@@ -78,7 +81,7 @@ public class ElementHorseRenderer extends AbstractHorseRenderer<ElementHorse, El
 
     @Override
     public ResourceLocation getTextureLocation(ElementHorse e) {
-        return picture(e, flow, fade);
+        return picture(e, PackDraws.on() ? packed : flow, fade);
     }
 
     @Override

@@ -90,6 +90,10 @@ public final class WaterDragonSky {
         Vec3 at = e.home().subtract(now);
         float ox = (float) at.x, oy = (float) (at.y + path.top), oz = (float) at.z, way = (e.getId() & 1) == 0 ? 1 : -1;
         VertexConsumer out = buffers.getBuffer(LUMP);
+        // a shader pack sees only their shaded undersides, which would be near black: they get light of their own there, its warmth taken out again
+        boolean pack = PackDraws.on();
+        int light = pack ? LightTexture.pack(14, 15) : LightTexture.FULL_BRIGHT;
+        if (pack) c = new Vec3(Math.max(c.x * 0.7, 0.12), Math.max(c.y * 0.9, 0.2), Math.max(c.z, 0.33));
         for (int i = 0; i < LUMPS; i++) {
             float f = hash(i, 1), far = 0.86f + 1.05f * f * f, grow = ease(open * 1.5f - f * 0.5f);
             if (grow <= 0.01f) continue;
@@ -101,12 +105,12 @@ public final class WaterDragonSky {
             float y = oy - sag * 15 * part * open + (hash(i, 5) - 0.5f) * 3 + Mth.sin(t * 0.03f + i) * 0.5f;
             // its rim towards the hole is lit by what falls through
             float warm = sun * Mth.clamp(1.25f - far * 0.75f, 0, 1) * open, solid = 0.86f * Mth.clamp((1.95f - far) * 2.2f, 0, 1) * grow;
-            lump(out, m, ox + Mth.cos(a) * r, y, oz + Mth.sin(a) * r, a, size * 0.62f, high, size, c, warm, solid);
+            lump(out, m, ox + Mth.cos(a) * r, y, oz + Mth.sin(a) * r, a, size * 0.62f, high, size, c, warm, solid, light);
         }
     }
 
     /** A box of cloud turned with its way round, shaded side by side as vanilla's clouds are. */
-    private static void lump(VertexConsumer out, PoseStack.Pose m, float x, float y, float z, float turn, float wide, float high, float deep, Vec3 c, float warm, float solid) {
+    private static void lump(VertexConsumer out, PoseStack.Pose m, float x, float y, float z, float turn, float wide, float high, float deep, Vec3 c, float warm, float solid, int light) {
         float cos = Mth.cos(turn), sin = Mth.sin(turn);
         for (int f = 0; f < 6; f++) {
             float shade = switch (f) { case 0 -> 0.72f; case 1 -> 1; case 2, 3 -> 0.9f; default -> 0.82f; };
@@ -129,7 +133,7 @@ public final class WaterDragonSky {
                 pz *= deep;
                 // (a white spot of the texture)
                 out.addVertex(m, x + px * cos - pz * sin, y + py, z + px * sin + pz * cos).setColor(colour).setUv(WHITE_U, WHITE_V).setOverlay(OverlayTexture.NO_OVERLAY)
-                        .setLight(LightTexture.FULL_BRIGHT).setNormal(m, 0, 1, 0);
+                        .setLight(light).setNormal(m, 0, 1, 0);
             }
         }
     }

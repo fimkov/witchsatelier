@@ -3,6 +3,7 @@ package com.fimkov.witchsatelier.client.fx;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.client.ElementHorseModel;
 import com.fimkov.witchsatelier.client.ElementHorseModel.Bone;
+import com.fimkov.witchsatelier.client.PackDraws;
 import com.fimkov.witchsatelier.entity.ElementHorse;
 import com.fimkov.witchsatelier.entity.ElementHorse.Mark;
 import com.fimkov.witchsatelier.entity.FireHorseEntity;
@@ -122,7 +123,8 @@ public final class HorseStrands {
             bones[b.ordinal()] = at.last().pose();
         }
         float seed = e.getId() * 1.7f;
-        for (int pass = kind == HorseKind.WIND ? 1 : 0; pass < 2; pass++) {
+        // (a shader pack makes its own glow round what is bright, and a white veil of this one)
+        for (int pass = kind == HorseKind.WIND || PackDraws.on() ? 1 : 0; pass < 2; pass++) {
             // the soft light first: asking an immediate buffer source for a second buffer ends the first
             VertexConsumer vc = buffers.getBuffer(pass == 0 ? WitchRenderTypes.GLOW_LIT : RenderType.entityTranslucentEmissive(WHITE));
             for (Strand s : strands) {
