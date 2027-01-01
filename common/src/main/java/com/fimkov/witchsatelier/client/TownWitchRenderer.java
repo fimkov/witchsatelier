@@ -371,7 +371,7 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
             first = false;
             // the eyes shut now and then, and all the while they sleep, laugh or yawn
             if (now > blinkAt + 3) blinkAt = now + 30 + (float) Math.random() * 90;
-            shut = e.isSleeping() || now >= blinkAt || act == LAUGH && t > 3 && t < 26 || act == YAWN && t > 9 && t < 33 || act == STRETCH && t > 12 && t < 36 || act == OWN && e.look().glasses() && t > 11 && t < 15 || act == DRINK && t % 84 > 58 && t % 84 < 70;
+            shut = e.isSleeping() || now >= blinkAt || act == LAUGH && t > 3 && t < 26 || act == YAWN && t > 9 && t < 33 || act == STRETCH && t > 12 && t < 36 || act == OWN && e.look().glasses() && t > 11 && t < 15 || act == DRINK && t % TownGrip.SIP > 38 && t % TownGrip.SIP < 56;
         }
 
         /** The body in a game goes by the clock of the game. */
@@ -480,9 +480,9 @@ public class TownWitchRenderer extends HumanoidMobRenderer<TownWitchEntity, Town
                     if (aha > 0) { g[RX] = Mth.lerp(aha, g[RX], -2.05f); g[RY] *= 1 - aha; g[RZ] *= 1 - aha; g[HOP] = 1.3f * bump(t, 34, 42); }
                 }
                 case DRINK -> {
-                    // blows on it, drinks, and breathes out over it
-                    float u = t % 84, blow = env(u, 8, 13, 22, 26), p = bump(u, 26, 56), after = bump(u, 54, 76);
-                    g[RX] = -1.2f - 0.28f * blow - 0.75f * p; g[RY] = -0.35f - 0.1f * p; g[RZ] = 0; g[NOD] = 0.06f + 0.14f * blow - 0.38f * p + 0.08f * after; g[LEAN] += 0.07f * blow - 0.05f * p; g[TILT] = 0.1f * after; g[DOWN] += 0.35f * after; prop = "mug";
+                    // blows on it, drinks, and breathes out over it; the hands and the cup are TownGrip's
+                    float u = t % TownGrip.SIP, blow = env(u, 8, 13, 22, 27), p = TownGrip.lips(u), after = bump(u, 62, 82);
+                    g[NOD] = 0.16f + 0.16f * blow - 0.4f * p + 0.04f * after; g[TURN] = 0; g[LEAN] += 0.05f * blow - 0.06f * p; g[TILT] = 0.1f * after; g[DOWN] += 0.35f * after; prop = "";
                 }
                 case STRETCH -> {
                     // one arm, then the other, over to both sides on the toes, and all of it shaken out

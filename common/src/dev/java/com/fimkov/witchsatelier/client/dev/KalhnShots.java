@@ -143,6 +143,16 @@ final class KalhnShots {
         moves(out, "kalhn_m4_glad", TownWitchEntity.LAUGH, c + TownWitchEntity.CHEER, c + TownWitchEntity.CLAP, TownWitchEntity.BECKON);
         moves(out, "kalhn_m5_bored", TownWitchEntity.KICK, TownWitchEntity.ROCK, c + TownWitchEntity.TWIRL, c + TownWitchEntity.SHOE);
         moves(out, "kalhn_m6_trade", TownWitchEntity.CALL, TownWitchEntity.TAP, TownWitchEntity.SHRUG, TownWitchEntity.DRINK);
+        for (boolean sits : new boolean[]{false, true}) close(out, sits ? "kalhn_mc_teasit" : "kalhn_mc_tea", 2.9, sits ? 1.35 : 1.75, (l, b) -> {
+            for (int i = 0; i < 3; i++) {
+                var e = person(l, 24 + i * 7, i == 2 ? TownLook.CHILD : TownLook.GROWN, i % 3, b.getX() + 0.5 + (i - 1) * 1.25, b.getY() + 1, b.getZ() + 0.5, new float[]{-80, -12, 35}[i]);
+                if (sits) e.posture(TownWitchEntity.SIT);
+                for (int t = 50 + i * 9; t < 560; t += 98) {
+                    VisualCheck.later(l, t, () -> e.act(TownWitchEntity.DRINK, 84));
+                    VisualCheck.later(l, t + 84, () -> e.act(TownWitchEntity.IDLE, 0));
+                }
+            }
+        });
         close(out, "kalhn_m7_talk", 4.4, 1.7, (l, b) -> {
             for (int k = 0; k < 2; k++) {
                 int kin = k == 0 ? TownLook.GROWN : TownLook.CHILD;

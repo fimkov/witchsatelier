@@ -26,7 +26,7 @@ import static com.fimkov.witchsatelier.entity.TownWitchEntity.*;
 final class TownGrip {
     private TownGrip() {}
 
-    static final int NONE = 0, SWEEP = 1, BROOM = 2, DRAW = 3, BOARD = 4, BALL = 5, ROPE = 6, EYES = 7, RING = 8, CLAP = 9, OAR = 10, OWN_HAT = 11;
+    static final int NONE = 0, SWEEP = 1, BROOM = 2, DRAW = 3, BOARD = 4, BALL = 5, ROPE = 6, EYES = 7, RING = 8, CLAP = 9, OAR = 10, OWN_HAT = 11, TEA = 12;
 
     /** A thing on its own: where its origin is, how it is turned and how large it is. */
     record Free(String part, Vector3f at, Quaternionf turn, float size) {}
@@ -39,6 +39,7 @@ final class TownGrip {
         if (e.act() == ASK) return OWN_HAT;
         if (e.ferry() != null && e.ferry().ferryman() == e && e.ferry().rowing(1) >= 0) return OAR;
         if (e.act() == COVER) return EYES;
+        if (e.act() == DRINK) return TEA;
         if (e.gameStart() >= 0) switch (e.game()) {
             case TownGame.BALL -> { return BALL; }
             case TownGame.ROPE -> { return e.gameIndex() < 2 ? ROPE : e.gameIndex() > 2 ? CLAP : NONE; }
@@ -152,6 +153,7 @@ final class TownGrip {
                 pen(b, m, slim, k, nib.lerp(new Vector3f(-7, 9, -7), off));
                 look(b.head, local(e, partial, m.onBoard(m.tipX * 0.5f, m.tipY * 0.5f)), 0.9f * k);
             }
+            case TEA -> tea(e, b, m, slim, k, partial, e.act() == DRINK ? t % SIP : SIP, now);
             case EYES -> {
                 float peek = Mth.sin(now * 0.1f + e.getId()) > 0.93f ? 1 : 0;
                 reach(b.rightArm, true, slim, new Vector3f(b.head.x - 1.4f - 1.5f * peek, b.head.y - 4.2f + 2 * peek, b.head.z - 6.6f), k);
@@ -223,6 +225,41 @@ final class TownGrip {
             Vector3f own = new Vector3f(side * (0.5f + 4.2f * (1 - on)), 10.5f - 2.5f * on, -7.2f), to = own;
             if (out) to = cross == 1 && side > 0 || cross == 3 && side < 0 ? own : new Vector3f(own).lerp(new Vector3f(mid).add(cross == 0 || cross == 2 ? side * 2.6f : 0, 0, 0), on);
             reach(side < 0 ? b.rightArm : b.leftArm, side < 0, slim, to, k);
+        }
+    }
+
+    /** How long it takes to blow on the tea and drink of it once. */
+    static final float SIP = 84;
+
+    /** How far the cup is on its way from before the chest to the lips. */
+    static float lips(float t) { return ease(t, 27, 37) - ease(t, 53, 64); }
+
+    /** The cup stays level before the chest and goes to the lips with its rim; both hands lie round it and go where it goes. */
+    private static void tea(TownWitchEntity e, TownWitchRenderer.Model b, Motion m, boolean slim, float k, float partial, float t, float now) {
+        float up = lips(t), blow = ease(t, 9, 14) - ease(t, 23, 28), gulp = Math.max(0, Mth.sin((t - 38) / 7.5f * Mth.PI)) * (t > 38 && t < 53 ? 1 : 0);
+        Quaternionf turn = new Quaternionf().rotationX(b.head.xRot * up - (0.28f + 0.16f * ease(t, 38, 50) + 0.07f * gulp) * up);
+        Vector3f lip = new Quaternionf().rotationZYX(b.head.zRot, b.head.yRot, b.head.xRot).transform(new Vector3f(0, -1.35f * b.head.yScale, -4.15f * b.head.zScale)).add(b.head.x, b.head.y, b.head.z);
+        // the near side of the rim is what touches them
+        Vector3f drunk = turn.transform(new Vector3f(0, 0, 1.7f)).negate().add(lip);
+        Vector3f rim = new Vector3f(b.body.x, b.body.y + 5.6f - 1.5f * blow + 0.25f * Mth.sin(now * 0.05f), b.body.z - (e.look().child() ? 8.4f : 7.2f)).lerp(drunk, up);
+        // out on the way, so that it does not cut through the collar
+        rim.z -= 1.2f * 4 * up * (1 - up);
+        rim.y += 5 * (1 - k);
+        for (int side = -1; side <= 1; side += 2) {
+            ModelPart arm = side < 0 ? b.rightArm : b.leftArm;
+            Vector3f hand = turn.transform(new Vector3f(side * (slim ? 2.9f : 3.3f), 1.7f, 0.2f)).add(rim);
+            // the elbows give: the shoulder goes back as far as the arm is too long
+            float x = hand.x - arm.x, y = hand.y - arm.y, far = Mth.sqrt(Math.max(0, 8.6f * 8.6f - x * x - y * y));
+            arm.z += Mth.clamp(hand.z + far - arm.z, 0, 3) * k;
+            reach(arm, side < 0, slim, hand, k);
+        }
+        // gone before the hands part
+        float there = ease(k, 0.72f, 0.97f);
+        if (there > 0.01f) m.free.add(new Free("mug", rim, turn, there));
+        if (k > 0.9f && up < 0.1f && blow < 0.5f && e.tickCount != m.swept && e.tickCount % 16 == 0) {
+            m.swept = e.tickCount;
+            Vec3 w = world(e, partial, new Vector3f(rim).add(0, -0.5f, 0));
+            e.level().addParticle(ParticleTypes.WHITE_SMOKE, w.x, w.y, w.z, 0, 0.005, 0);
         }
     }
 
