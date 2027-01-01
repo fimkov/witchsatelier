@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.gametest;
 
+import com.fimkov.witchsatelier.spell.ActiveSpell;
 import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.config.ServerConfig;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
@@ -398,12 +399,15 @@ public final class WaterDragonGameTests {
         var cell = new Labyrinths.Cell(1, 0);
         BlockPos at = cell.pos(Labyrinths.plan(lab, cell).bed);
         lab.setChunkForced(at.getX() >> 4, at.getZ() >> 4, true);
+        ActiveSpell[] cast = {null};
         h.startSequence().thenWaitUntil(() -> {
-            if (!lab.isPositionEntityTicking(at)) h.fail("the court is not there yet");
-        }).thenExecute(() -> PageService.castOnSurface(lab, page(GlyphLibrary.byName(NAME), 5), SurfacePlane.of(at.below(), Direction.UP), Vec3.atBottomCenterOf(at), null)).thenIdle(5).thenExecute(() -> {
+            // (it comes down in the next chunk, which loads on its own)
+            if (!lab.isPositionEntityTicking(at) || !lab.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(at.north(16)))) h.fail("the court is not there yet");
+        }).thenExecute(() -> cast[0] = PageService.castOnSurface(lab, page(GlyphLibrary.byName(NAME), 5), SurfacePlane.of(at.below(), Direction.UP), Vec3.atBottomCenterOf(at), null)).thenIdle(5).thenExecute(() -> {
             var came = lab.getEntitiesOfClass(WaterDragonEntity.class, new AABB(at).inflate(40));
             lab.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
-            if (came.size() != 1) h.fail(came.size() + " dragons came in the labyrinth");
+            if (came.size() != 1) h.fail(came.size() + " dragons came in the labyrinth; the spell " + (cast[0] == null ? "never was" : cast[0].program.summary() + ", age " + cast[0].age()
+                    + ", still there " + com.fimkov.witchsatelier.glyph.GlyphService.activeSpells(lab).contains(cast[0])) + ", chunk ticks " + lab.isPositionEntityTicking(at) + ", next one loaded " + lab.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(at.north(16))));
             double top = came.getFirst().path().top + came.getFirst().home().y;
             came.forEach(WaterDragonEntity::discard);
             if (top < 90 || top > 140) h.fail("the mist opens at " + top);

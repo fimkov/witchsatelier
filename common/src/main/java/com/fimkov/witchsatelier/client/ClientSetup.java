@@ -210,9 +210,11 @@ public final class ClientSetup {
         Events.on(RenderLevelStageEvent.class, LightStreaks::render);
         Events.on(InputEvent.MouseScrollingEvent.class, ClientDrawing::onScroll);
         Events.on(InputEvent.MouseScrollingEvent.class, TraceGuide::onScroll);
+        Events.on(InputEvent.MouseScrollingEvent.class, StencilGuide::onScroll);
         Events.on(ClientTickEvent.Post.class, UnreadSmoke::onTick);
         Events.on(InputEvent.MouseScrollingEvent.class, BlockStamp::onScroll);
         Events.on(RenderGuiEvent.Post.class, BlockStamp::renderBar);
+        Events.on(RenderGuiEvent.Post.class, StencilGuide::renderBar);
         Events.on(RenderLevelStageEvent.class, GlyphRenderer::onRenderLevel);
         Events.on(RenderLevelStageEvent.class, PlateMeshes::onRenderLevel);
         Events.on(RenderFrameEvent.Post.class, e -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });

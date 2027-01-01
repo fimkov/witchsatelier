@@ -11,6 +11,9 @@ import com.fimkov.witchsatelier.glyph.page.PageFlow;
 import com.fimkov.witchsatelier.glyph.page.PageKind;
 import com.fimkov.witchsatelier.glyph.page.PageService;
 import com.fimkov.witchsatelier.glyph.recognize.ImaginedRing;
+import com.fimkov.witchsatelier.glyph.recognize.Pt;
+import com.fimkov.witchsatelier.glyph.recognize.RingFinder;
+import com.fimkov.witchsatelier.item.StencilItem;
 import com.fimkov.witchsatelier.item.artifact.Awakening;
 import com.fimkov.witchsatelier.glyph.page.GlyphStamp;
 import com.fimkov.witchsatelier.network.Payloads;
@@ -369,6 +372,7 @@ public class PageScreen extends Screen {
         }
         if (stamping() && !GlyphPicker.over(mouseX, mouseY)) renderStampGhost(vc, m, cx, cy, r, w);
         g.flush();
+        renderStencil(g, shown, cx, cy, r);
         g.pose().popPose();
         // a book only read is held by both lower corners, under the text and the glyph, as at the chest
         if (reading() && !Float.isNaN(holdX)) DrawSurface.readingHands(g, holdX, width / 2f + 1.97f * r, cy + r * 1.06f, width, height);
@@ -379,7 +383,7 @@ public class PageScreen extends Screen {
         else if (!reading()) renderPenCursor(g, mouseX, mouseY);
         if (!reading() && k.erasable && !pen().isEmpty()) {
             float since = (Util.getMillis() - sizedAt) / 900f;
-            float show = !erasing && hasShiftDown() ? 1 : since < 1 ? 1 - since * since : 0;
+            float show = !erasing && hasShiftDown() && plate.item == null ? 1 : since < 1 ? 1 - since * since : 0;
             if (show > 0) renderRubRadius(g, mouseX, mouseY, r, show * 0.8f);
         }
 
@@ -392,11 +396,112 @@ public class PageScreen extends Screen {
         renderFlip(g, k, cx, cy, r);
         if (reading()) renderReadingHint(g, cy, r, up);
         g.pose().popPose();
+        boolean plateBar = plate.item != null && !pickerHides() && !drawing;
+        StencilGuide.bar(stencilBar, g, width, height, plateBar ? plate.item : null, plate, true);
         if (pickerShown()) {
             GlyphPicker.render(g, font, mouseX, mouseY, height);
             // the glyph's name stays up while it is on the pen, through each click that stamps it
             BlockStamp.bar(stampBar, g, width, height, GlyphPicker.chosen(), true);
         }
+    }
+
+    // ---- the stencil held beside the page --------------------------------------------------------------------------
+
+    private final StencilPlate plate = new StencilPlate();
+    private final HintBar stencilBar = new HintBar();
+    /** Sizes in page units, kept from page to page; and how far it is turned by hand. */
+    private static double sigilSize = 0.3, signSize = 0.17, plateTurned;
+    private static final double PLATE_SMALLEST = 0.05, PLATE_LARGEST = 0.85;
+    private long plateNanos;
+    private List<RingFinder.Ring> pageRings = List.of();
+    private GlyphPages.Page ringsOf;
+
+    /** The stencil in the hand that does not hold this page, with a pen to go along it. */
+    private StencilItem stencil() {
+        var player = Minecraft.getInstance().player;
+        PageKind k = kind();
+        if (player == null || k == null || k.readOnly() || pen().isEmpty() || contents || closing() || pickerHides()) return null;
+        return StencilItem.held(player).getItem() instanceof StencilItem s ? s : null;
+    }
+
+    private boolean pickerHides() {
+        return pickerShown() && GlyphPicker.chosen() != null;
+    }
+
+    /** Its size, and the way it lies at {@code at}: a sign stands with its foot to the middle of the ring. */
+    private void aimPlate(Pt at) {
+        plate.size = plate.item.sigil != null ? sigilSize : signSize;
+        double way = Math.PI / 2;
+        if (plate.item.sign != null) {
+            PageKind k = kind();
+            // with no ring yet, on a page the middle of the page is where one goes
+            if (pageRings.isEmpty() && k != PageKind.BOOTS && k != PageKind.BLADE && Math.hypot(at.x(), at.y()) > 0.25) way = Math.atan2(at.y(), at.x());
+            else way = StencilGuide.outward(at, pageRings, way);
+        }
+        plate.turn = way + plateTurned;
+    }
+
+    private void pressPlate(Pt at) {
+        aimPlate(at);
+        plate.press(at);
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.COPPER_PLACE, 1.5f, 0.35f));
+    }
+
+    private void plateOff() {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.COPPER_HIT, 1.8f, 0.35f));
+    }
+
+    private void renderStencil(GuiGraphics g, GlyphPages.Page page, float cx, float cy, float r) {
+        long now = System.nanoTime();
+        float dt = plateNanos == 0 ? 0.016f : (now - plateNanos) / 1e9f;
+        plateNanos = now;
+        plate.take(stencil());
+        if (plate.item == null) return;
+        if (page != ringsOf) {
+            ringsOf = page;
+            List<List<Pt>> lines = new ArrayList<>();
+            for (GlyphPages.PageStroke s : page.strokes()) {
+                List<Pt> l = new ArrayList<>();
+                for (int i = 0; i + 1 < s.pts().length; i += 2) l.add(new Pt(s.pts()[i], s.pts()[i + 1]));
+                lines.add(l);
+            }
+            pageRings = lines.isEmpty() ? List.of() : RingFinder.find(lines, PageService.PAGE_INK);
+        }
+        if (!plate.pinned && plate.off < 0) {
+            float[] p = toPage(mouseX, mouseY);
+            plate.shown = onPage(p) && !drawing && !erasing;
+            if (plate.shown) {
+                plate.at = new Pt(p[0], p[1]);
+                aimPlate(plate.at);
+            }
+        }
+        plate.move(dt);
+        if (plate.there <= 0) return;
+        float half = (float) (plate.wide * StencilPlate.EDGE * r) * (1 + 0.06f * plate.lift), up = plate.lift * (2 + half * 0.05f);
+        float x = cx + (float) plate.x * r, y = cy - (float) plate.y * r;
+        ResourceLocation tex = StencilGuide.texture(plate.item);
+        for (int pass = 0; pass < 2; pass++) {
+            g.pose().pushPose();
+            if (pass == 0) g.pose().translate(x + 1 + up * 0.6f, y + 1.5f + up, 10);
+            else g.pose().translate(x, y - up, 12);
+            g.pose().mulPose(Axis.ZP.rotation((float) (Math.PI / 2 - plate.angle)));
+            g.pose().scale(half / 32, half / 32, 1);
+            if (pass == 0) RenderSystem.setShaderColor(0, 0, 0, 0.34f * plate.there);
+            else RenderSystem.setShaderColor(1, 1, 1, plate.there);
+            RenderSystem.enableBlend();
+            g.blit(tex, -32, -32, 64, 64, 0, 0, 64, 64, 64, 64);
+            g.pose().popPose();
+        }
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+    }
+
+    public String debugInk() { return plate.trace == null ? "off" : plate.trace.debugMap(); }
+
+    /** For the films: where on the page the slots of the pressed-on stencil run; empty when none is pressed on. */
+    public List<List<Pt>> debugSlots() {
+        List<List<Pt>> out = new ArrayList<>();
+        if (plate.pinned) for (List<Pt> s : plate.item.slots()) out.add(s.stream().map(p -> p.rotate(plate.turn - Math.PI / 2).scale(plate.size).plus(plate.at)).toList());
+        return out;
     }
 
     // ---- the creative glyph stamp (see GlyphPicker) ---------------------------------------------------------------
@@ -1051,6 +1156,15 @@ public class PageScreen extends Screen {
             budget = penBudget();
             dryWarned = false;
             if (!pen().isEmpty()) pose(DrawingPoses.STROKING);
+            float[] at = toPage(x, y);
+            plate.guided = false;
+            if (plate.item != null && onPage(at)) {
+                Pt hand = new Pt(at[0], at[1]);
+                plate.again();
+                if (!plate.pinned && plate.shown) pressPlate(hand);
+                // beside a stencil that lies there the pen draws freely
+                plate.guided = plate.pinned && plate.covers(hand);
+            }
             addPoint(x, y);
         } else if (button == 1 && kind() != null && kind().erasable && !drawing) {
             if (pen().isEmpty()) {
@@ -1082,7 +1196,10 @@ public class PageScreen extends Screen {
     public boolean mouseReleased(double x, double y, int button) {
         if (button == 0 && drawing) {
             drawing = false;
+            if (plate.guided && plate.trace != null) plate.trace.up(slot);
             send();
+            slotsFull();
+            plate.guided = false;
             if (!pen().isEmpty()) pose(DrawingPoses.OPEN);
         }
         if (button == 1 && erasing) {
@@ -1107,6 +1224,14 @@ public class PageScreen extends Screen {
         if (stamping()) {
             if (hasControlDown()) GlyphPicker.pageTurn = GlyphPicker.turned(GlyphPicker.pageTurn, sy);
             else GlyphPicker.sizePage(sy);
+            return true;
+        }
+        if (plate.item != null && plate.shown && !drawing && !erasing && !hasShiftDown()) {
+            if (hasControlDown()) plateTurned = Math.toRadians(Mth.wrapDegrees(Math.toDegrees(plateTurned) + (sy > 0 ? 15 : -15)));
+            else if (plate.item.sigil != null) sigilSize = StencilGuide.sized(sigilSize, sy, PLATE_SMALLEST, PLATE_LARGEST);
+            else signSize = StencilGuide.sized(signSize, sy, PLATE_SMALLEST, PLATE_LARGEST);
+            aimPlate(plate.at);
+            if (plate.pinned) plate.press(plate.at);
             return true;
         }
         PageKind k = kind();
@@ -1134,6 +1259,17 @@ public class PageScreen extends Screen {
         }
         if (key == GLFW.GLFW_KEY_ESCAPE && stamping()) {
             GlyphPicker.disarm();
+            return true;
+        }
+        if ((key == GLFW.GLFW_KEY_LEFT_SHIFT || key == GLFW.GLFW_KEY_RIGHT_SHIFT) && plate.item != null && !writing() && !drawing) {
+            if (plate.pinned) {
+                plate.release();
+                plateOff();
+            } else {
+                float[] p = toPage(mouseX, mouseY);
+                if (onPage(p)) plate.again();
+                if (plate.shown && plate.off < 0) pressPlate(onPage(p) ? new Pt(p[0], p[1]) : plate.at);
+            }
             return true;
         }
         if (key == GLFW.GLFW_KEY_H && guideButton) {
@@ -1583,9 +1719,43 @@ public class PageScreen extends Screen {
         float[] p = toPage(x, y);
         if (!onPage(p)) {
             if (imagining) return;
+            if (plate.guided && plate.trace != null) plate.trace.up(slot);
             if (count > 0) send();
             return;
         }
+        if (!plate.guided) {
+            put(p, true);
+            return;
+        }
+        if (plate.trace == null) return;
+        plate.trace.move(new Pt(p[0], p[1]), slot);
+        slotsFull();
+    }
+
+    private final com.fimkov.witchsatelier.glyph.SlotTrace.Ink slot = new com.fimkov.witchsatelier.glyph.SlotTrace.Ink() {
+        @Override
+        public void point(Pt q) {
+            float[] at = {(float) q.x(), (float) q.y()};
+            if (onPage(at)) put(at, false);
+            else if (count > 0) send();
+        }
+
+        @Override
+        public void lift() {
+            if (count > 0) send();
+        }
+    };
+
+    /** With ink in every slot the stencil comes off by itself. */
+    private void slotsFull() {
+        if (!plate.guided || plate.trace == null || !plate.trace.done()) return;
+        if (count > 0) send();
+        plate.finished();
+        plateOff();
+    }
+
+    /** Adds a point of ink to the line; {@code free} drawn by hand, which may turn into an imagined ring. */
+    private void put(float[] p, boolean free) {
         double seg = 0;
         if (count > 0) {
             float du = p[0] - cur[(count - 1) * 2], dv = p[1] - cur[(count - 1) * 2 + 1];
@@ -1607,7 +1777,7 @@ public class PageScreen extends Screen {
         cur[count * 2] = p[0];
         cur[count * 2 + 1] = p[1];
         count++;
-        if (!imagining && ClientDrawing.imaginedRing && count % 4 == 0) {
+        if (free && !imagining && ClientDrawing.imaginedRing && count % 4 == 0) {
             double[] xy = new double[count * 2];
             for (int i = 0; i < xy.length; i++) xy[i] = cur[i];
             imagining = ImaginedRing.noticed(xy, count, 0.12, 1.3);

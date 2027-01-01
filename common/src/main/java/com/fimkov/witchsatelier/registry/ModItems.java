@@ -140,6 +140,21 @@ public final class ModItems {
     public static final Reg<Item, GlyphPlateItem> GLYPH_PLATE = ITEMS.registerItem("glyph_plate",
             p -> new GlyphPlateItem(ModBlocks.GLYPH_PLATE.get(), p));
 
+    /** A plate of copper to be cut at a stonecutter, and the stencils that come of it: one for every sigil, then every sign. */
+    public static final Reg<Item, Item> STENCIL_BLANK = ITEMS.registerItem("stencil_blank", com.fimkov.witchsatelier.item.StencilBlankItem::new);
+    public static final java.util.List<Reg<Item, com.fimkov.witchsatelier.item.StencilItem>> STENCILS = stencils();
+
+    private static java.util.List<Reg<Item, com.fimkov.witchsatelier.item.StencilItem>> stencils() {
+        java.util.List<Reg<Item, com.fimkov.witchsatelier.item.StencilItem>> all = new java.util.ArrayList<>();
+        for (var s : com.fimkov.witchsatelier.glyph.model.Sigil.values()) all.add(stencil(s, null, s.name()));
+        for (var s : com.fimkov.witchsatelier.glyph.model.SignType.values()) all.add(stencil(null, s, s.name()));
+        return java.util.List.copyOf(all);
+    }
+
+    private static Reg<Item, com.fimkov.witchsatelier.item.StencilItem> stencil(com.fimkov.witchsatelier.glyph.model.Sigil sigil, com.fimkov.witchsatelier.glyph.model.SignType sign, String name) {
+        return ITEMS.registerItem("stencil_" + name.toLowerCase(java.util.Locale.ROOT), p -> new com.fimkov.witchsatelier.item.StencilItem(sigil, sign, p));
+    }
+
     public static final Reg<Item, DrawingSheetItem> DRAWING_SHEET = ITEMS.registerItem("drawing_sheet",
             p -> new DrawingSheetItem(ModBlocks.DRAWING_SHEET.get(), p));
 
@@ -212,6 +227,9 @@ public final class ModItems {
                 out.accept(SILVERWOOD_LEAVES.get());
                 out.accept(WOODCRUOR.get());
                 out.accept(BLACKENED_TWIG.get());
+                // stencils
+                out.accept(STENCIL_BLANK.get());
+                for (var s : STENCILS) out.accept(s.get());
                 // spawn eggs
                 out.accept(BRUSHBUDDY_SPAWN_EGG.get());
                 out.accept(STRANGER_SPAWN_EGG.get());

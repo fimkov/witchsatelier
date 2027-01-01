@@ -1,6 +1,5 @@
 package com.fimkov.witchsatelier.client.fx;
 
-import com.fimkov.witchsatelier.WitchsAtelier;
 import com.fimkov.witchsatelier.client.PackDraws;
 import com.fimkov.witchsatelier.client.WaterDragonRenderer;
 import com.fimkov.witchsatelier.entity.LabyrinthDragonEntity;
@@ -35,18 +34,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The sky over a Water Dragon: the hole it tears in the clouds, the lumps of cloud that wheel round it, and the light that
- * falls through. Vanilla's clouds are cut by a plug drawn into the depth buffer only, in the shape of the hole, just before
+ * The sky over a Water Dragon: the hole it tears in the clouds, the clouds that are drawn in to it and drunk up, and the light
+ * that falls through. Vanilla's clouds are cut by a plug drawn into the depth buffer only, in the shape of the hole, just before
  * they are drawn. A shader pack makes clouds of its own, which nothing here can cut: the lumps, the light and the dragon
  * are there all the same, as they are where clouds are turned off and under the vault of the labyrinth.
  */
 public final class WaterDragonSky {
     private WaterDragonSky() {}
 
-    private static final RenderType LUMP = RenderType.entityTranslucentCull(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "textures/entity/water_dragon/sheet.png"));
+    private static final RenderType LUMP = RenderType.entityTranslucentCull(ResourceLocation.withDefaultNamespace("textures/misc/white.png"));
     /** How wide the hole stands when it is open, in blocks from its middle; less under a vault. */
     private static final float WIDE = 36, NARROW = 17;
-    private static final int LUMPS = 190;
+    private static final int LUMPS = 400, ARMS = 4;
 
     private record Seen(WaterDragonEntity e, Vec3 home, float t) {}
     private static final List<Seen> SEEN = new ArrayList<>();
@@ -78,34 +77,51 @@ public final class WaterDragonSky {
 
     // ------------------------------------------------------------------------------------------------ the clouds
 
-    /** The lumps torn out of the clouds, wheeling round the hole in five arms and sagging towards it. */
+    /** When the last of the dragon has come out of the clouds: by then it has drunk all the water there was in them. */
+    private static float out(WaterDragonPath path) {
+        double lo = 0, hi = path.strike;
+        for (int i = 0; i < 12; i++) {
+            double mid = (lo + hi) / 2;
+            if (path.head(mid) < path.length * 1.12) lo = mid; else hi = mid;
+        }
+        return (float) hi;
+    }
+
+    /**
+     * The clouds all round give up their water: lumps come away from them, wheel in to the middle, quicker and thinner the
+     * nearer they come, and go down a funnel into the dragon as it pours out. Once it is out nothing is left of them.
+     */
     public static void clouds(WaterDragonEntity e, Vec3 now, float t, float partial, PoseStack.Pose m, MultiBufferSource buffers) {
         WaterDragonPath path = e.path();
-        float open = (float) path.hole(t);
-        if (open < 0.02f) return;
+        float end = out(path);
+        if (t > end + 6) return;
         ClientLevel level = (ClientLevel) e.level();
         boolean vault = level.dimension() == LabyrinthDragonEntity.LABYRINTH;
         Vec3 c = vault ? new Vec3(0.74, 0.79, 0.86) : level.getCloudColor(partial);
         float sun = WaterDragonRenderer.sun(level, partial), wide = wide(e), part = wide / WIDE;
         Vec3 at = e.home().subtract(now);
-        float ox = (float) at.x, oy = (float) (at.y + path.top), oz = (float) at.z, way = (e.getId() & 1) == 0 ? 1 : -1;
+        float way = (e.getId() & 1) == 0 ? 1 : -1;
+        Vec3 top = at.add(0, path.top, 0);
         VertexConsumer out = buffers.getBuffer(LUMP);
         // a shader pack sees only their shaded undersides, which would be near black: they get light of their own there, its warmth taken out again
         boolean pack = PackDraws.on();
-        int light = pack ? LightTexture.pack(14, 15) : LightTexture.FULL_BRIGHT;
-        if (pack) c = new Vec3(Math.max(c.x * 0.7, 0.12), Math.max(c.y * 0.9, 0.2), Math.max(c.z, 0.33));
+        int light = LightTexture.FULL_BRIGHT;
+        if (pack) c = new Vec3(0.13, 0.17, 0.26).lerp(new Vec3(0.74, 0.88, 1), sun);
+        // (rain clouds are near black from below: mist drawn out of them is paler)
+        else c = c.lerp(new Vec3(1, 1, 1), 0.45 * sun);
+        // what is cloud without turns to water on its way in
+        Vec3 wet = pack ? c.multiply(0.7, 0.9, 1) : c.lerp(new Vec3(0.72, 0.88, 1), 0.25 + 0.55 * sun);
         for (int i = 0; i < LUMPS; i++) {
-            float f = hash(i, 1), far = 0.86f + 1.05f * f * f, grow = ease(open * 1.5f - f * 0.5f);
-            if (grow <= 0.01f) continue;
-            int arm = i % 5;
-            // the nearer the hole, the faster it wheels
-            float a = way * (arm * Mth.TWO_PI / 5 + far * 2.5f + (hash(i, 2) - 0.5f) * 0.75f - t * 0.0105f / (far * far)), r = far * wide * (0.35f + 0.65f * open);
-            float size = (4.5f + 6 * hash(i, 3)) * part * grow, high = (2.2f + 2.4f * hash(i, 4)) * part * grow;
-            float sag = Mth.clamp(1.3f - far, 0, 1);
-            float y = oy - sag * 15 * part * open + (hash(i, 5) - 0.5f) * 3 + Mth.sin(t * 0.03f + i) * 0.5f;
-            // its rim towards the hole is lit by what falls through
-            float warm = sun * Mth.clamp(1.25f - far * 0.75f, 0, 1) * open, solid = 0.86f * Mth.clamp((1.95f - far) * 2.2f, 0, 1) * grow;
-            lump(out, m, ox + Mth.cos(a) * r, y, oz + Mth.sin(a) * r, a, size * 0.62f, high, size, c, warm, solid, light);
+            float whole = 44 + 26 * hash(i, 1), f = (t - (-14 + (end - whole + 16) * hash(i, 2))) / whole;
+            if (f <= 0 || f >= 1) continue;
+            // slowly off its place, and ever faster in
+            float in = f * f * (1.6f - 0.6f * f), far = Mth.lerp(in, 1.5f + 1.7f * hash(i, 3), 0.05f), deep = ease((in - 0.45f) / 0.55f);
+            float a = way * (i % ARMS * Mth.TWO_PI / ARMS + (hash(i, 4) - 0.5f) * (0.9f - 0.5f * in) + hash(i % ARMS, 8) * 0.8f + 3.4f * in + 2.6f * in * in * in + t * 0.006f), r = far * wide;
+            Vec3 middle = deep <= 0 ? top : top.lerp(e.place(1 + 9 * deep, now).subtract(now), deep);
+            float size = (3.5f + 7.5f * hash(i, 5) * hash(i, 9)) * part * ease(f * 4) * (1 - 0.82f * ease(in * 1.1f)), high = size * (0.42f + 0.25f * hash(i, 6));
+            float y = (float) middle.y + (hash(i, 7) - 0.5f) * 4 * (1 - in) + Mth.sin(t * 0.05f + i) * 0.5f * (1 - in);
+            float warm = pack ? 0 : 0.3f * sun * ease(in * 1.3f - 0.5f);
+            lump(out, m, (float) middle.x + Mth.cos(a) * r, y, (float) middle.z + Mth.sin(a) * r, a, size * 0.6f, high, size * (1 + 1.1f * in), c.lerp(wet, ease(in * 1.4f)), warm, 0.9f, light);
         }
     }
 
@@ -113,7 +129,7 @@ public final class WaterDragonSky {
     private static void lump(VertexConsumer out, PoseStack.Pose m, float x, float y, float z, float turn, float wide, float high, float deep, Vec3 c, float warm, float solid, int light) {
         float cos = Mth.cos(turn), sin = Mth.sin(turn);
         for (int f = 0; f < 6; f++) {
-            float shade = switch (f) { case 0 -> 0.72f; case 1 -> 1; case 2, 3 -> 0.9f; default -> 0.82f; };
+            float shade = PackDraws.on() ? 1 : switch (f) { case 0 -> 0.72f; case 1 -> 1; case 2, 3 -> 0.9f; default -> 0.82f; };
             // the side that faces the middle takes the light
             float w = f == 2 ? warm : f == 0 ? warm * 0.55f : warm * 0.3f;
             int colour = (int) (solid * 255) << 24 | (int) (Mth.clamp(Mth.lerp(w, (float) c.x * shade, 1), 0, 1) * 255) << 16
@@ -131,14 +147,11 @@ public final class WaterDragonSky {
                 px *= wide;
                 py *= high * 0.5f;
                 pz *= deep;
-                // (a white spot of the texture)
-                out.addVertex(m, x + px * cos - pz * sin, y + py, z + px * sin + pz * cos).setColor(colour).setUv(WHITE_U, WHITE_V).setOverlay(OverlayTexture.NO_OVERLAY)
+                out.addVertex(m, x + px * cos - pz * sin, y + py, z + px * sin + pz * cos).setColor(colour).setUv(0.5f, 0.5f).setOverlay(OverlayTexture.NO_OVERLAY)
                         .setLight(light).setNormal(m, 0, 1, 0);
             }
         }
     }
-
-    private static final float WHITE_U = 11.5f / 64, WHITE_V = 32.5f / 64;
 
     /** Just before the clouds are drawn: the depth of the hole, so that none is drawn behind it. */
     public static void cut(Matrix4f view, Matrix4f projection, RenderTarget clouds, double x, double y, double z) {
@@ -148,7 +161,8 @@ public final class WaterDragonSky {
         if (Float.isNaN(high)) return;
         BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
         for (Seen s : SEEN) {
-            float r = WIDE * (float) s.e.path().hole(s.t);
+            // it spreads as the clouds round it are drunk up
+            float r = WIDE * (float) s.e.path().hole(s.t) * (1 + 1.5f * ease((s.t - 16) / 90));
             if (r < 2 || s.home.y > high) continue;
             // on the side of the clouds the eye is on
             float ox = (float) (s.home.x - x), oz = (float) (s.home.z - z), at = (float) (high - y) + (y > high + 2 ? 4.5f : 0.2f);
@@ -156,7 +170,7 @@ public final class WaterDragonSky {
             for (int k = -Mth.ceil(r / 4); k < Mth.ceil(r / 4); k++) {
                 float mid = (k + 0.5f) * 4, half = r * r - mid * mid;
                 if (half <= 0) continue;
-                half = Math.round(Mth.sqrt(half) / 4) * 4;
+                half = Math.max(4, Math.round(Mth.sqrt(half) / 4 - hash(k, 61) * r / 22) * 4);
                 bb.addVertex(ox - half, at, oz + k * 4);
                 bb.addVertex(ox + half, at, oz + k * 4);
                 bb.addVertex(ox + half, at, oz + k * 4 + 4);
@@ -207,7 +221,9 @@ public final class WaterDragonSky {
             float bright = open * ease((s.t - 10) / 30) * (0.16f + 0.84f * sun);
             if (bright < 0.01f) continue;
             Vec3 foot = s.home.subtract(eye), top = foot.add(0, path.top, 0);
-            glow(bb, same, top.add(0, 5, 0), wide * 1.15f * open, bright * 0.75f, sun);
+            // (it is gone with the clouds: over a dragon that has drunk them it would look like one more)
+            float left = 1 - ease((s.t - out(path) + 45) / 40);
+            if (left > 0) glow(bb, same, top.add(0, 5, 0), wide * 1.15f * open, bright * 0.5f * left, sun);
             for (int i = 0; i < 9; i++) {
                 float a = Mth.TWO_PI * (i + hash(i, 31) * 0.7f) / 9, r = (0.2f + 0.62f * hash(i, 32)) * wide, breath = 0.6f + 0.4f * Mth.sin(s.t * (0.018f + 0.014f * hash(i, 33)) + i * 2);
                 // all from the one sun, so all lean one way

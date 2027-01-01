@@ -45,7 +45,7 @@ final class WaterDragonShots {
     private static float yaw, pitch;
 
     static boolean owns(VisualCheck.Shot s) {
-        return s.name().startsWith("film_waterdragon_");
+        return s.name().startsWith("film_waterdragon_") || s.name().startsWith("film_rain_ends");
     }
 
     static List<VisualCheck.Shot> shots() {
@@ -63,6 +63,13 @@ final class WaterDragonShots {
             p.setItemSlot(EquipmentSlot.OFFHAND, page());
         }, Vec3.ZERO, 0, 0, true, LONG, (l, t) -> {
             if (t == CALL) PageService.handleQuickClose(VisualCheck.player(l.getServer()));
+        }));
+        // the same look up as the rain ends, with no dragon: what a shader pack does with its clouds by itself
+        out.add(new VisualCheck.Shot("film_rain_ends_caster", 260, l -> {
+            stage(l, 6500, true);
+            LabyrinthShots.place(l, l, Vec3.atLowerCornerOf(field).add(0.5, 1.62, 34), Vec3.atLowerCornerOf(field).add(0.5, 1, 0));
+        }, Vec3.ZERO, 0, 0, true, 300, (l, t) -> {
+            if (t == CALL) l.setWeatherParameters(12000, 0, false, false);
         }));
         out.add(new VisualCheck.Shot("film_waterdragon_labyrinth", 600, l -> labyrinth(l, 0), Vec3.ZERO, 0, 0, false, LONG, WaterDragonShots::during));
         return out;
@@ -155,6 +162,7 @@ final class WaterDragonShots {
             toYaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
             toPitch = Mth.clamp((float) -Math.toDegrees(Math.atan2(to.y, to.horizontalDistance())), -72, 30);
         }
+        if (s.name().startsWith("film_rain") && film > CALL && film < CALL + 90) toPitch = -72;
         yaw += Mth.wrapDegrees(toYaw - yaw) * 0.12f;
         pitch += (toPitch - pitch) * 0.12f;
         mc.player.setYRot(yaw);

@@ -31,6 +31,9 @@ public final class GlyphRenderer {
 
     static void onRenderLevel(RenderLevelStageEvent e) {
         if (com.fimkov.witchsatelier.client.fx.LabyrinthFall.hides()) return;
+        // a shader pack lights solid things before it comes to what is translucent: later a stencil would not be seen at all
+        boolean solids = e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && PackDraws.on();
+        if (solids && !InkCache.shadowPass()) stencil(e);
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
         partial = pt;
@@ -52,9 +55,11 @@ public final class GlyphRenderer {
         BlockStamp.render(vc, pose, cam, w);
         // the view is the eye's own (in a Windowway's view pass too, whose eye and view go together)
         view = cam.equals(e.getCamera().getPosition()) ? e.getFrustum() : null;
+        boolean own = view != null && !InkCache.shadowPass();
         // in the eye's own view, kept ink is drawn from the graphics card (not in Iris's shadow map); elsewhere it is
-        // copied into the frame's buffer
-        card = view != null && !InkCache.shadowPass();
+        // copied into the frame's buffer; so it is with a shader pack, as some (Photon) leave out the colour given at
+        // draw time, and all ink came out white
+        card = own && !PackDraws.on();
         try {
             glyphs(vc, pose, cam, time, me, null);
         } finally {
@@ -114,7 +119,7 @@ public final class GlyphRenderer {
                     c[i * 2 + 1] = hover.y() + Math.sin(a) * r;
                 }
                 drawStroke(vc, pose, cam, drawing, c, 34, w * 0.5f, 0xC0FFFFFF, OFFSET * 2);
-            } else {
+            } else if (!StencilGuide.PLATE.guided) {
                 double h = 0.06;
                 double[] box = {hover.x() - h, hover.y() - h, hover.x() + h, hover.y() - h, hover.x() + h, hover.y() + h,
                         hover.x() - h, hover.y() + h, hover.x() - h, hover.y() - h};
@@ -123,7 +128,16 @@ public final class GlyphRenderer {
         }
 
         buffers.endBatch(RenderType.debugQuads());
+        // over the ink, which shows through its slots
+        if (own && !PackDraws.on()) StencilGuide.render(buffers, pose, cam, pt);
         ps.popPose();
+    }
+
+    private static void stencil(RenderLevelStageEvent e) {
+        Vec3 cam = e.getCamera().getPosition();
+        if (!cam.equals(com.fimkov.witchsatelier.client.portal.WindowwayClient.eye(e.getCamera()))) return;
+        partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
+        StencilGuide.render(Minecraft.getInstance().renderBuffers().bufferSource(), e.getPoseStack().last().pose(), cam, partial);
     }
 
     /**

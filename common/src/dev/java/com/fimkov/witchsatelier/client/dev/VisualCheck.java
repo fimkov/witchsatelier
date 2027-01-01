@@ -867,6 +867,7 @@ public final class VisualCheck {
         SHOTS.addAll(StampShots.shots());
         SHOTS.addAll(PenBenchShots.shots());
         TailorShots.add(SHOTS);
+        StencilShots.add(SHOTS);
         SHOTS.addAll(GalleryShots.shots());
         SHOTS.addAll(LoaderShots.INSTANCE.shots());
         SHOTS.addAll(CloudShots.shots());
@@ -1117,6 +1118,7 @@ public final class VisualCheck {
         if (CrossFrameShots.owns(now)) CrossFrameShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (StampShots.owns(now)) StampShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (StencilShots.owns(now)) StencilShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (TailorShots.owns(now)) TailorShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (PenBenchShots.owns(now)) PenBenchShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (DrawScreenShots.owns(now)) DrawScreenShots.clientTick(mc, now, timer);

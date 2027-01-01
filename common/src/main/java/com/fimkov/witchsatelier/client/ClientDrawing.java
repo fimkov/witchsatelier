@@ -262,6 +262,7 @@ public final class ClientDrawing {
                 eraseCooldown = 0;
                 budget = inkAvailable(p);
                 dryWarned = false;
+                if (!erasing) StencilGuide.penDown(plane, plane.toUV(bh.getLocation()));
             }
         } else if (erasing && --eraseCooldown <= 0) {
             Pt at = cursor(1f);
@@ -339,10 +340,48 @@ public final class ClientDrawing {
             scratch += (target - scratch) * (1 - (float) Math.exp(-dt * 10));
         }
         if (erasing || laid) return;
+        if (StencilGuide.PLATE.guided) {
+            along(at);
+            return;
+        }
         if (at == null) {
             if (count > 0 && !imagining) flush();
             return;
         }
+        lay(at, true);
+    }
+
+    private static final com.fimkov.witchsatelier.glyph.SlotTrace.Ink SLOT = new com.fimkov.witchsatelier.glyph.SlotTrace.Ink() {
+        @Override
+        public void point(Pt p) {
+            // (a slot over the edge of the blocks marks nothing there)
+            if (GlyphService.isDrawable(Minecraft.getInstance().level, plane, p.x(), p.y())) lay(p, false);
+            else if (count > 0) flush();
+        }
+
+        @Override
+        public void lift() {
+            if (count > 0) flush();
+        }
+    };
+
+    /** The line of a pen led along a stencil's slots: the hand is at {@code at}, the ink goes where the slot is. */
+    private static void along(Pt at) {
+        StencilPlate plate = StencilGuide.PLATE;
+        if (plate.trace == null || at == null) {
+            if (plate.trace != null) plate.trace.up(SLOT);
+            if (count > 0) flush();
+            return;
+        }
+        plate.trace.move(at, SLOT);
+        if (plate.trace.done()) {
+            if (count > 0) flush();
+            StencilGuide.inked();
+        }
+    }
+
+    /** Adds a point of ink to the line; {@code free} drawn by hand, which may turn into an imagined ring. */
+    private static void lay(Pt at, boolean free) {
         double seg = 0;
         if (count > 0) {
             double du = at.x() - u(count - 1), dv = at.y() - v(count - 1);
@@ -376,7 +415,7 @@ public final class ClientDrawing {
         buf[count * 2] = at.x();
         buf[count * 2 + 1] = at.y();
         count++;
-        if (!imagining && imaginedRing && count % 4 == 0
+        if (free && !imagining && imaginedRing && count % 4 == 0
                 && ImaginedRing.noticed(buf, count, IMAGINE_MIN, IMAGINE_MAX)) {
             imagining = true;
             budget = inkAvailable(Minecraft.getInstance().player);
@@ -446,13 +485,18 @@ public final class ClientDrawing {
     }
 
     private static void finish() {
+        StencilPlate plate = StencilGuide.PLATE;
+        boolean led = !erasing && plate.guided && plate.trace != null;
+        if (led) plate.trace.up(SLOT);
         if (!erasing && count > 0 && !laid) flush();
+        if (led) StencilGuide.inked();
         endLive();
         imagining = false;
         imagined = null;
         plane = null;
         hover = null;
         count = 0;
+        StencilGuide.penUp();
     }
 
     private static void layImaginedRing() {

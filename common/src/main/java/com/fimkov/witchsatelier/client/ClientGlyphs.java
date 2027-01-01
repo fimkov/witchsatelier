@@ -134,6 +134,7 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
         BadAppleShow.clear();
         WindowwayClient.accept(List.of(), List.of());
         TraceGuide.reset();
+        StencilGuide.reset();
     }
 
     @Override
