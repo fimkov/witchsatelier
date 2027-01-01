@@ -348,10 +348,12 @@ public final class SpellCompiler {
      */
     private static boolean callsDragon(GlyphReading r) {
         GlyphReading c = r.core();
-        long columns = r.count(SignType.COLUMN), enlarges = r.count(SignType.ENLARGE);
+        long columns = r.count(SignType.COLUMN), enlarges = r.count(SignType.ENLARGE), marks = columns + enlarges;
+        // one of the band's small marks may come out as another, as by any hand (an Enlarge, now and then, as the sigil of Light)
+        long strays = r.signs().size() + r.unknown() - marks + (r.sigil() == null ? 0 : 1);
         return c.core() == null && c.sigil() == Sigil.WATER && c.sides().isEmpty() && c.count(SignType.CONVERGENCE) >= 3
-                && c.count(SignType.CONVERGENCE) == c.signs().size() && r.sigil() == null && r.centerSign() == null
-                && columns >= 3 && enlarges >= 3 && columns + enlarges == r.signs().size();
+                && c.count(SignType.CONVERGENCE) == c.signs().size() && (r.sigil() == null || r.sigil() == Sigil.LIGHT) && r.centerSign() == null
+                && columns >= 2 && enlarges >= 2 && marks >= 5 && strays <= (marks >= 6 ? 2 : 1);
     }
 
     /** It strikes off the side of the band where the Columns stand, or the ring itself where they stand all round. */
@@ -362,7 +364,7 @@ public final class SpellCompiler {
             x += Math.cos(s.angle()) / columns;
             y += Math.sin(s.angle()) / columns;
         }
-        Vec3 dir = Math.hypot(x, y) > 0.35 ? plane.planeVector(x, y).normalize() : plane.normal();
+        Vec3 dir = Math.hypot(x, y) > 0.76 ? plane.planeVector(x, y).normalize() : plane.normal();
         int length = (int) Math.round(Mth.clamp(28 + 4 * Math.min(r.count(SignType.ENLARGE), 6) + 14 * (r.neatness() + r.core().neatness()) / 2, 40, 60));
         return new SpellProgram(Sigil.WATER, null, Form.WATER_DRAGON, false, core.origin(), core.normal(), dir, core.radius(), power, 1,
                 true, false, false, 0, length, core.misfire(), core.hidden(), 0);

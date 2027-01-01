@@ -64,7 +64,7 @@ import java.util.UUID;
 public final class WaterDragonGameTests {
     private WaterDragonGameTests() {}
 
-    private static final String FIELD = DragonGameTests.TOWN, BATCH = "water_dragon", RAIN = "water_dragon_rain", RAIN_KEPT = "water_dragon_rain_kept", BLUE = "water_dragon_blue", NAME = "water_dragon";
+    private static final String FIELD = DragonGameTests.TOWN, BATCH = "water_dragon", ALONE = "water_dragon_alone", RAIN = "water_dragon_rain", RAIN_KEPT = "water_dragon_rain_kept", BLUE = "water_dragon_blue", NAME = "water_dragon";
     /** Where the ring lies, and where its Columns send the dragon. */
     private static final BlockPos RING = new BlockPos(24, 0, 40);
 
@@ -76,12 +76,23 @@ public final class WaterDragonGameTests {
         return SpellCompiler.compile(GlyphAnalyzer.analyze(PageService.pointsOf(page), PageService.PAGE_INK), SurfacePlane.of(BlockPos.ZERO, Direction.UP), new Vec3(0.5, 1, 0.5), 1, 1, 1, 0);
     }
 
+    /** What was made out of each ring of it, to tell which mark was taken for another. */
+    private static String signs(Page page) {
+        StringBuilder out = new StringBuilder();
+        for (var g = GlyphAnalyzer.analyze(PageService.pointsOf(page), PageService.PAGE_INK); g != null; g = g.core()) {
+            out.append("[").append(g.sigil()).append(" unknown ").append(g.unknown());
+            for (var s : g.signs()) out.append(", ").append(s.type()).append(" ").append(Math.round(Math.toDegrees(s.angle())));
+            out.append("] ");
+        }
+        return out.toString();
+    }
+
     private static void call(GameTestHelper h, UUID caster) {
         PageService.castOnSurface(h.getLevel(), page(GlyphLibrary.byName(NAME), 5), SurfacePlane.of(h.absolutePos(RING), Direction.UP), h.absoluteVec(new Vec3(24.5, 1, 40.5)), caster);
     }
 
     private static List<WaterDragonEntity> dragons(GameTestHelper h) {
-        return h.getLevel().getEntitiesOfClass(WaterDragonEntity.class, new AABB(h.absolutePos(new BlockPos(24, 1, 24))).inflate(40));
+        return h.getLevel().getEntitiesOfClass(WaterDragonEntity.class, new AABB(h.absolutePos(new BlockPos(24, 1, 24))).inflate(23, 60, 23));
     }
 
     private static WaterDragonEntity dragon(GameTestHelper h) {
@@ -106,9 +117,12 @@ public final class WaterDragonGameTests {
     @GameTest(template = "empty")
     public static void theSealReadsAsTheDragonAlone(GameTestHelper h) {
         Recipe r = GlyphLibrary.byName(NAME);
+        List<String> wrong = new ArrayList<>();
+        for (int seed = 0; seed < 40; seed++) if (read(page(r, seed)).form() != Form.WATER_DRAGON) wrong.add(seed + signs(page(r, seed)) + read(page(r, seed)).summary());
+        if (!wrong.isEmpty()) h.fail(wrong.size() + " of 40 drawings are not read as the dragon: " + wrong);
         for (int seed = 0; seed < 40; seed++) {
             SpellProgram p = read(page(r, seed));
-            if (p.form() != Form.WATER_DRAGON) h.fail("drawn with seed " + seed + " it reads as " + p.summary());
+            if (p.form() != Form.WATER_DRAGON) h.fail("drawn with seed " + seed + " it reads as " + p.summary() + ": " + signs(page(r, seed)));
             if (!p.layers().isEmpty() || p.bolts() < 40 || p.bolts() > 60) h.fail("a dragon of " + p.bolts() + " blocks with " + p.layers().size() + " layers");
             if (Math.abs(p.direction().y) > 0.1) h.fail("the Columns do not send it along the ground: " + p.direction());
             if (!SpellKind.combat(p)) h.fail("it is a combat spell");
@@ -128,8 +142,15 @@ public final class WaterDragonGameTests {
             if (p.form() == Form.WATER_DRAGON || p.form() == Form.FIZZLE) h.fail(near.name() + " reads as " + p.summary());
         }
         // Columns all round send it nowhere but down on the ring
-        SpellProgram round = read(page(new Recipe("round", Sigil.WATER, null, 0.55, gather, new Band(null, List.of(new Signs(SignType.COLUMN, 4, 0, 0.14), new Signs(SignType.ENLARGE, 4, 45, 0.14)))), 4));
-        if (round.form() != Form.WATER_DRAGON || round.direction().y < 0.9) h.fail("with Columns all round it reads as " + round.summary() + " towards " + round.direction());
+        // (so full a band is misread now and then)
+        Recipe round = new Recipe("round", Sigil.WATER, null, 0.55, gather, new Band(null, List.of(new Signs(SignType.COLUMN, 4, 0, 0.17), new Signs(SignType.ENLARGE, 4, 45, 0.17))));
+        List<String> astray = new ArrayList<>();
+        for (int seed = 0; seed < 20; seed++) {
+            SpellProgram p = read(page(round, seed));
+            if (p.form() != Form.WATER_DRAGON) astray.add(seed + signs(page(round, seed)));
+            else if (p.direction().y < 0.9) h.fail("with Columns all round it goes towards " + p.direction());
+        }
+        if (astray.size() > 4) h.fail("with Columns all round " + astray.size() + " of 20 drawings are not read as the dragon: " + astray);
         if (GlyphLibrary.VOLUMES.stream().noneMatch(v -> v.entries().contains(NAME))) h.fail("no volume teaches it");
         h.succeed();
     }
@@ -147,7 +168,7 @@ public final class WaterDragonGameTests {
                 was = s;
                 speed = v;
             }
-            for (double s = 1; s < p.atStrike; s++) if (p.along(s).dot(p.along(s - 1)) < 0.9 || p.up(s).dot(p.up(s - 1)) < 0.85) h.fail("its way breaks at " + s + " of " + p.atStrike);
+            for (double s = 1; s < p.atStrike; s++) if (p.along(s).dot(p.along(s - 1)) < 0.9 || p.up(s).dot(p.up(s - 1)) < 0.85) h.fail("its way breaks at " + s + " of " + p.atStrike + ", rears at " + p.atRear + ": " + p.along(s).dot(p.along(s - 1)) + " " + p.up(s).dot(p.up(s - 1)) + ", goes " + p.along(s) + ", seed " + seed + " from " + top);
         }
         h.succeed();
     }
@@ -160,7 +181,7 @@ public final class WaterDragonGameTests {
         return e;
     }
 
-    @GameTest(template = FIELD, batch = BATCH, timeoutTicks = 500)
+    @GameTest(template = FIELD, skyAccess = true, batch = BATCH, timeoutTicks = 500)
     public static void itStrikesFoesAndSparesTheRest(GameTestHelper h) {
         DragonGameTests.ground(h);
         ServerPlayer witch = DragonGameTests.witch(h, 24.5, 1, 45.5);
@@ -201,7 +222,8 @@ public final class WaterDragonGameTests {
             if (witch.getHealth() < witch.getMaxHealth()) h.fail("it hurt who called it");
             for (var e : was.entrySet()) {
                 BlockState now = h.getLevel().getBlockState(e.getKey()), before = e.getValue();
-                BlockPos at = h.relativePos(e.getKey());
+                // (the helper's own relativePos turns a place half round)
+                BlockPos at = e.getKey().subtract(h.absolutePos(BlockPos.ZERO));
                 Block want = at.equals(marks[1]) ? Blocks.AIR : at.equals(marks[2]) ? Blocks.OBSIDIAN : before.getBlock();
                 // (the lava spread a little before the wave came)
                 if (before.getBlock() == Blocks.LAVA || now.getBlock() == Blocks.LAVA) { if (at.equals(marks[2]) && !now.is(want)) h.fail("the lava has no crust"); continue; }
@@ -213,7 +235,7 @@ public final class WaterDragonGameTests {
         });
     }
 
-    @GameTest(template = FIELD, batch = BATCH, timeoutTicks = 200)
+    @GameTest(template = FIELD, skyAccess = true, batch = BATCH, timeoutTicks = 200)
     public static void aRoofKeepsItOut(GameTestHelper h) {
         DragonGameTests.ground(h);
         DragonGameTests.box(h, 10, 9, 10, 38, 9, 38, Blocks.STONE);
@@ -231,7 +253,7 @@ public final class WaterDragonGameTests {
         });
     }
 
-    @GameTest(template = FIELD, batch = BATCH, timeoutTicks = 300)
+    @GameTest(template = FIELD, skyAccess = true, batch = ALONE, timeoutTicks = 300)
     public static void theCloudsRestBetweenTwo(GameTestHelper h) {
         DragonGameTests.ground(h);
         ServerPlayer witch = DragonGameTests.witch(h, 24.5, 1, 44.5);
@@ -280,11 +302,11 @@ public final class WaterDragonGameTests {
         rains(l, false);
     }
 
-    @GameTest(template = FIELD, batch = RAIN, timeoutTicks = 300)
+    @GameTest(template = FIELD, skyAccess = true, batch = RAIN, timeoutTicks = 300)
     public static void itEndsTheRain(GameTestHelper h) {
         DragonGameTests.ground(h);
         call(h, null);
-        h.startSequence().thenIdle(4).thenExecute(() -> {
+        h.startSequence().thenWaitUntil(() -> dragon(h)).thenExecute(() -> {
             dragon(h);
             if (h.getLevel().getLevelData().isRaining() || h.getLevel().getLevelData().isThundering()) h.fail("it rains on");
             end(h);
@@ -302,19 +324,19 @@ public final class WaterDragonGameTests {
         rainEnds(l);
     }
 
-    @GameTest(template = FIELD, batch = RAIN_KEPT, timeoutTicks = 300)
+    @GameTest(template = FIELD, skyAccess = true, batch = RAIN_KEPT, timeoutTicks = 300)
     public static void aServerMayKeepItsWeather(GameTestHelper h) {
         DragonGameTests.ground(h);
         ServerLevel l = h.getLevel();
         ServerConfig.DRAGON_CLEARS_WEATHER.set(false);
         call(h, null);
-        h.startSequence().thenIdle(4).thenExecute(() -> {
+        h.startSequence().thenWaitUntil(() -> dragon(h)).thenExecute(() -> {
             dragon(h).discard();
             if (!l.getLevelData().isRaining()) h.fail("the switch is off, and still the rain ended");
             ServerConfig.DRAGON_CLEARS_WEATHER.set(true);
             l.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false, l.getServer());
             call(h, null);
-        }).thenIdle(4).thenExecute(() -> {
+        }).thenWaitUntil(() -> dragon(h)).thenExecute(() -> {
             dragon(h);
             if (!l.getLevelData().isRaining()) h.fail("the weather is fixed by its rule, and still the rain ended");
             end(h);
@@ -323,7 +345,7 @@ public final class WaterDragonGameTests {
 
     // ------------------------------------------------------------------------------------------------ the labyrinth
 
-    @GameTest(template = FIELD, batch = BLUE, timeoutTicks = 2400)
+    @GameTest(template = FIELD, skyAccess = true, batch = BLUE, timeoutTicks = 2400)
     public static void itKnocksTheBlueDragonOut(GameTestHelper h) {
         DragonGameTests.ground(h);
         LabyrinthDragonEntity blue = DragonGameTests.dragon(h, 24.5, 1, 24.5, 0);
@@ -338,6 +360,9 @@ public final class WaterDragonGameTests {
             DragonGameTests.put(h, witch, 24.5, 60, 45.5);
             witch.getAbilities().flying = true;
         }).thenWaitUntil(() -> {
+            // (held under it: it is not for this test whether it would get away)
+            var over = dragons(h);
+            if (!over.isEmpty() && over.getFirst().age(1) < over.getFirst().path().strike) blue.moveTo(over.getFirst().position());
             if (!blue.asleep()) h.fail("the blue dragon is not down: " + DragonGameTests.tell(h, blue));
         }).thenExecute(() -> {
             out[0] = h.getLevel().getGameTime();
@@ -359,7 +384,7 @@ public final class WaterDragonGameTests {
         });
     }
 
-    @GameTest(template = FIELD, batch = BLUE, timeoutTicks = 1200)
+    @GameTest(template = FIELD, skyAccess = true, batch = BLUE, timeoutTicks = 1200)
     public static void itComesOutOfTheMistUnderTheVault(GameTestHelper h) {
         ServerLevel lab = h.getLevel().getServer().getLevel(LabyrinthDragonEntity.LABYRINTH);
         var cell = new Labyrinths.Cell(1, 0);

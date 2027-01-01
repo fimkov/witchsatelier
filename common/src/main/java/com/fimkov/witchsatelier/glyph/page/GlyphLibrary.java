@@ -160,9 +160,9 @@ public final class GlyphLibrary {
             new Recipe("shoring_seal", Sigil.EARTH, 0.55, List.of(new Signs(SignType.CONVERGENCE, 4, 45, 0.28))),
             new Recipe("boulder_stretch_rope", Sigil.EARTH, 0.55, List.of(new Signs(SignType.WEAVE, 1, 90, 0.3))),
             // canon: Qifrey's dragon of episode 5; its seal is not shown, this reading of it is the mod's own (see SpellCompiler#callsDragon)
-            new Recipe("water_dragon", Sigil.WATER, null, 0.55, List.of(new Signs(SignType.CONVERGENCE, 4, 45, 0.28)),
-                    new Band(null, List.of(new Signs(SignType.COLUMN, 1, 55, 0.14), new Signs(SignType.COLUMN, 1, 90, 0.14), new Signs(SignType.COLUMN, 1, 125, 0.14),
-                            new Signs(SignType.ENLARGE, 1, 180, 0.14), new Signs(SignType.ENLARGE, 1, 270, 0.14), new Signs(SignType.ENLARGE, 1, 0, 0.14)))));
+            new Recipe("water_dragon", Sigil.WATER, null, 0.55, List.of(new Signs(SignType.CONVERGENCE, 4, 45, 0.31)),
+                    new Band(null, List.of(new Signs(SignType.COLUMN, 1, 55, 0.17), new Signs(SignType.COLUMN, 1, 90, 0.17), new Signs(SignType.COLUMN, 1, 125, 0.17),
+                            new Signs(SignType.ENLARGE, 1, 180, 0.17), new Signs(SignType.ENLARGE, 1, 270, 0.17), new Signs(SignType.ENLARGE, 1, 0, 0.17)))));
 
     /** What loose pages and old grimoires may hold by chance: the Water Dragon is taught by its volume alone. */
     private static final List<Recipe> STRAY = ALL.stream().filter(r -> !r.name().equals("water_dragon")).toList();

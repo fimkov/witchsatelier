@@ -33,7 +33,9 @@ import java.util.List;
 public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
     private static final int FRAMES = 8, FULL = LightTexture.FULL_BRIGHT;
     private static final RenderType WATER = RenderType.entityTranslucentCull(texture("water")), GOLD = RenderType.entityTranslucentCull(texture("gold")),
-            TONGUE = RenderType.entityTranslucent(texture("tongue")), SHEET = RenderType.entityTranslucent(texture("sheet"));
+            TONGUE = RenderType.entityTranslucent(texture("tongue")), SHEET = RenderType.entityTranslucent(texture("sheet")),
+            TONGUE_GOLD = RenderType.entityTranslucent(texture("tongue_gold")),
+            DROP = RenderType.entityTranslucent(texture("drop")), DROP_GOLD = RenderType.entityTranslucent(texture("drop_gold")), HALO = RenderType.eyes(texture("halo"));
     private static final RenderType[] STRANDS = new RenderType[FRAMES], SHINE = new RenderType[FRAMES];
     private static final int TONGUES = 64, DROPS = 110, CREST = 34;
     /** How long its head is, and how long the whole of it for the head to be so, in blocks. */
@@ -126,7 +128,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         }
 
         float gold(float y, float face) {
-            return sun * Mth.clamp(0.62f + 0.4f * face + 0.25f * Mth.clamp(y / Math.max(1, top), 0, 1), 0, 1);
+            return sun * Mth.clamp(0.9f + 0.2f * face + 0.2f * Mth.clamp(y / Math.max(1, top), 0, 1), 0, 1);
         }
 
         void body() {
@@ -356,10 +358,41 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         if (s.sun > 0.01f) skins(s, s.skins, buffers.getBuffer(GOLD), m, 0, 2);
         skins(s, s.bone, buffers.getBuffer(TONGUE), m, 0, 3);
         skins(s, s.skins, buffers.getBuffer(STRANDS[frame]), m, 0.16f * s.size, 4);
-        VertexConsumer out = buffers.getBuffer(TONGUE);
-        for (Tongue g : s.tongues) tongue(s, g, out, m);
-        drops(s, out, m);
-        if (s.sun > 0.01f) skins(s, s.skins, buffers.getBuffer(SHINE[frame]), m, 0.2f * s.size, 5);
+        if (s.sun < 0.99f) spray(s, buffers, m, false);
+        if (s.sun > 0.01f) {
+            spray(s, buffers, m, true);
+            skins(s, s.skins, buffers.getBuffer(SHINE[frame]), m, 0.2f * s.size, 5);
+            halo(s, buffers.getBuffer(HALO), m);
+        }
+    }
+
+    private void spray(Shape s, MultiBufferSource buffers, PoseStack.Pose m, boolean gold) {
+        VertexConsumer out = buffers.getBuffer(gold ? TONGUE_GOLD : TONGUE);
+        for (Tongue g : s.tongues) tongue(s, g, out, m, gold);
+        drops(s, buffers.getBuffer(gold ? DROP_GOLD : DROP), m, gold);
+    }
+
+    /** The glow of the gold on the air all along it. */
+    private void halo(Shape s, VertexConsumer out, PoseStack.Pose m) {
+        for (float d = -HEAD * s.size * 0.6f; d < s.path.length * 0.95f; d += 2.4f * s.size) {
+            float at = s.nape() - d, a = s.solid(at) * (1 - ease((at - (float) s.path.atStrike + 2) / 5));
+            if (at < 0.5f || a <= 0.01f) continue;
+            Vector3f p = s.line(Math.max(0, d));
+            if (d < 0) p.add(s.path.along(at).scale(-d).toVector3f());
+            float r = (s.thick(Math.max(0, d)) * 1.9f + 1.6f * s.size), g = a * s.gold(p.y, 1) * 0.2f;
+            Vector3f to = new Vector3f(s.eye).sub(p), side = new Vector3f(to.z, 0, -to.x);
+            // (no glow right before the eyes of one it passes through)
+            g *= Mth.clamp((to.length() - r) / r, 0, 1);
+            if (g <= 0.004f || side.lengthSquared() < 1e-4f) continue;
+            side.normalize(r);
+            Vector3f up = new Vector3f(to).cross(side).normalize(r);
+            int c = argb(1, g, g * 0.72f, g * 0.2f);
+            for (int k = 0; k < 4; k++) {
+                int i = k == 1 || k == 2 ? 1 : -1, j = k >= 2 ? 1 : -1;
+                out.addVertex(m, p.x + side.x * i + up.x * j, p.y + side.y * i + up.y * j, p.z + side.z * i + up.z * j).setColor(c).setUv((i + 1) / 2f, (j + 1) / 2f)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL).setNormal(m, 0, 1, 0);
+            }
+        }
     }
 
     /** {@code what}: the water, the same only where the gold over it lets it be seen, the gold, bone, the strands, their shine. */
@@ -399,7 +432,11 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
                 colour = argb(a * 0.84f, 1, 1, 1);
                 light = LightTexture.pack(7 + (int) (8 * gold), 15);
             }
-            case 2 -> colour = argb(a * gold, 1, 1, 1);
+            // where the sky's light does not reach the gold is deeper, never grey
+            case 2 -> {
+                float low = Mth.clamp(0.35f - p[4] * 0.65f, 0, 1);
+                colour = argb(a * gold, 1, 1 - 0.16f * low, 1 - 0.4f * low);
+            }
             case 3 -> {
                 colour = argb(a, 1, 1, Mth.lerp(gold, 1, 0.86f));
                 u = 0.5f / 16;
@@ -415,7 +452,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             }
         }
         // (light itself has no dark side: the brighter the gold, the less the water is shaded)
-        float ny = Mth.lerp(gold * 0.8f, p[4], 1), nx = p[3] * (1 - gold * 0.8f), nz = p[5] * (1 - gold * 0.8f);
+        float ny = Mth.lerp(gold, p[4], 1), nx = p[3] * (1 - gold), nz = p[5] * (1 - gold);
         out.addVertex(m, p[0], p[1], p[2]).setColor(colour).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(m, nx, ny, nz);
     }
 
@@ -423,7 +460,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         return (int) (Mth.clamp(a, 0, 1) * 255) << 24 | (int) (Mth.clamp(r, 0, 1) * 255) << 16 | (int) (Mth.clamp(g, 0, 1) * 255) << 8 | (int) (Mth.clamp(b, 0, 1) * 255);
     }
 
-    private static void tongue(Shape s, Tongue g, VertexConsumer out, PoseStack.Pose m) {
+    private static void tongue(Shape s, Tongue g, VertexConsumer out, PoseStack.Pose m, boolean golden) {
         int n = g.way.length - 1;
         Vector3f side = new Vector3f();
         float[] was = null;
@@ -434,23 +471,23 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             float gold = s.gold(p.y, 0.25f), v = i / (float) n;
             float[] is = {p.x - side.x, p.y - side.y, p.z - side.z, p.x + side.x, p.y + side.y, p.z + side.z, v, gold};
             if (was != null) {
-                flat(out, m, was[0], was[1], was[2], 0, was[6], g.solid, was[7]);
-                flat(out, m, was[3], was[4], was[5], 1, was[6], g.solid, was[7]);
-                flat(out, m, is[3], is[4], is[5], 1, is[6], g.solid, is[7]);
-                flat(out, m, is[0], is[1], is[2], 0, is[6], g.solid, is[7]);
+                flat(out, m, was[0], was[1], was[2], 0, was[6], g.solid, was[7], golden);
+                flat(out, m, was[3], was[4], was[5], 1, was[6], g.solid, was[7], golden);
+                flat(out, m, is[3], is[4], is[5], 1, is[6], g.solid, is[7], golden);
+                flat(out, m, is[0], is[1], is[2], 0, is[6], g.solid, is[7], golden);
             }
             was = is;
         }
     }
 
-    /** Foam and tongues: near white, warm in the gold. */
-    private static void flat(VertexConsumer out, PoseStack.Pose m, float x, float y, float z, float u, float v, float a, float gold) {
-        out.addVertex(m, x, y, z).setColor(argb(a, Mth.lerp(gold, 0.66f, 1), Mth.lerp(gold, 0.85f, 0.93f), Mth.lerp(gold, 1, 0.5f))).setUv(u, v)
+    /** Foam and tongues: near white, and over that, as far as the sun reaches, all gold. */
+    private static void flat(VertexConsumer out, PoseStack.Pose m, float x, float y, float z, float u, float v, float a, float gold, boolean golden) {
+        out.addVertex(m, x, y, z).setColor(golden ? argb(a * gold, 1, 1, 1) : argb(a, 0.66f, 0.85f, 1)).setUv(u, v)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.pack(9 + (int) (6 * gold), 15)).setNormal(m, 0, 1, 0);
     }
 
     /** What tears off it and falls behind. */
-    private void drops(Shape s, VertexConsumer out, PoseStack.Pose m) {
+    private void drops(Shape s, VertexConsumer out, PoseStack.Pose m, boolean golden) {
         for (int i = 0; i < DROPS; i++) {
             float turn = (s.t * (0.022f + 0.012f * hash(i, 61)) + hash(i, 62)) % 1, d = hash(i, 63) * (float) s.path.length * 0.92f + 6 * turn, at = s.nape() - d;
             if (at < 4 || at > s.path.atStrike + 2) continue;
@@ -458,23 +495,22 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             Vec3 up = s.path.up(at), side = s.path.along(at).cross(up);
             Vector3f p = s.line(d).add(side.scale(Math.sin(round) * r).add(up.scale(Math.cos(round) * r)).toVector3f());
             p.y -= 7 * turn * turn;
-            dot(out, m, p, s.eye, (0.2f + 0.26f * hash(i, 66)) * s.size * Mth.sin((float) Math.PI * Math.min(1, turn * 1.02f + 0.06f)), 1.9f, s.solid(at), s.gold(p.y, 0));
+            dot(out, m, p, s.eye, (0.14f + 0.22f * hash(i, 66)) * s.size * Mth.sin((float) Math.PI * Math.min(1, turn * 1.02f + 0.06f)), 2.3f, s.solid(at), s.gold(p.y, 0), golden);
         }
     }
 
-    /** A drop turned to the eye, a little longer than wide. */
-    private static void dot(VertexConsumer out, PoseStack.Pose m, Vector3f p, Vector3f eye, float r, float tall, float a, float gold) {
+    /** A drop turned to the eye, drawn out to a point behind as it falls. */
+    private static void dot(VertexConsumer out, PoseStack.Pose m, Vector3f p, Vector3f eye, float r, float tall, float a, float gold, boolean golden) {
         if (r <= 0.01f) return;
         Vector3f to = new Vector3f(eye).sub(p), side = new Vector3f(to.z, 0, -to.x);
         if (side.lengthSquared() < 1e-4f) return;
         side.normalize(r);
         Vector3f up = new Vector3f(to).cross(side).normalize(r * tall);
         if (up.y < 0) up.negate();
-        float u = 0.5f / 16, v = 0.5f / 64;
-        flat(out, m, p.x - side.x - up.x, p.y - side.y - up.y, p.z - side.z - up.z, u, v, a, gold);
-        flat(out, m, p.x + side.x - up.x, p.y + side.y - up.y, p.z + side.z - up.z, u, v, a, gold);
-        flat(out, m, p.x + side.x + up.x, p.y + side.y + up.y, p.z + side.z + up.z, u, v, a, gold);
-        flat(out, m, p.x - side.x + up.x, p.y - side.y + up.y, p.z - side.z + up.z, u, v, a, gold);
+        flat(out, m, p.x - side.x - up.x, p.y - side.y - up.y, p.z - side.z - up.z, 0, 0, a, gold, golden);
+        flat(out, m, p.x + side.x - up.x, p.y + side.y - up.y, p.z + side.z - up.z, 1, 0, a, gold, golden);
+        flat(out, m, p.x + side.x + up.x, p.y + side.y + up.y, p.z + side.z + up.z, 1, 1, a, gold, golden);
+        flat(out, m, p.x - side.x + up.x, p.y - side.y + up.y, p.z - side.z + up.z, 0, 1, a, gold, golden);
     }
 
     // ------------------------------------------------------------------------------------------------ the flood
@@ -518,7 +554,8 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             }
             crest(s, m, buffers.getBuffer(SHEET), floor, ox, oz, front, since, gold);
         }
-        crown(s, m, buffers.getBuffer(TONGUE), since);
+        if (s.sun < 0.99f) crown(s, m, buffers.getBuffer(TONGUE), since, false);
+        if (s.sun > 0.01f) crown(s, m, buffers.getBuffer(TONGUE_GOLD), since, true);
     }
 
     private static float height(float[] floor, float ox, float oz, float x, float z) {
@@ -550,7 +587,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
     }
 
     /** Tongues thrown up where its head went in: up, over and down again. */
-    private static void crown(Shape s, PoseStack.Pose m, VertexConsumer out, float since) {
+    private static void crown(Shape s, PoseStack.Pose m, VertexConsumer out, float since, boolean golden) {
         for (int i = 0; i < 40; i++) {
             float late = 14 * hash(i, 71), t = since - late, whole = 22 + 12 * hash(i, 72);
             if (t <= 0 || t >= whole) continue;
@@ -562,7 +599,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
                 way[k] = new Vector3f(Mth.cos(a) * r, Math.max(-0.5f, up * q - pull * q * q / 2), Mth.sin(a) * r);
             }
             Tongue g = new Tongue(way, 1.5f * s.size * (0.7f + 0.6f * hash(i, 76)), Math.min(1, (whole - t) / 7), 1);
-            tongue(s, g, out, m);
+            tongue(s, g, out, m, golden);
         }
     }
 }

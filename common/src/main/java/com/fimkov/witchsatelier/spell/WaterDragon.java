@@ -90,6 +90,12 @@ public final class WaterDragon {
         if (p.direction().dot(p.normal()) > 0.7 && Math.abs(p.normal().y) > 0.7 || flat.lengthSqr() < 0.01) return ground(level, o.add(0, 0.3, 0), 128);
         Vec3 to = o.add(flat.normalize().scale(Mth.clamp(14 + 4 * p.radius(), 14, 40)));
         if (level.dimension() == LabyrinthDragonEntity.LABYRINTH) return ground(level, to.add(0, 16, 0), 96);
+        // open room at the ring's own height with something over it is a roof, and not a hill: the place is under it
+        BlockPos level0 = BlockPos.containing(to.x, o.y + 1, to.z);
+        if (level.getBlockState(level0).getCollisionShape(level, level0).isEmpty()) {
+            Vec3 floor = ground(level, Vec3.atCenterOf(level0), 128);
+            if (floor != null) return new Vec3(to.x, floor.y, to.z);
+        }
         return new Vec3(to.x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(to.x), Mth.floor(to.z)), to.z);
     }
 

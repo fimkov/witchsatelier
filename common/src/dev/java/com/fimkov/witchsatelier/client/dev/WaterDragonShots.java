@@ -86,7 +86,7 @@ final class WaterDragonShots {
         if (field == null) {
             var found = l.findClosestBiome3d(b -> b.is(Biomes.PLAINS), new BlockPos(900, 70, 900), 6400, 64, 64);
             BlockPos near = found == null ? new BlockPos(900, 70, 900) : found.getFirst();
-            field = l.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, near);
+            field = ground(l, near);
             WitchsAtelier.LOGGER.info("[visualcheck] water dragon over {}", field);
         }
         gone(l);
@@ -103,6 +103,8 @@ final class WaterDragonShots {
     }
 
     private static BlockPos ground(ServerLevel l, BlockPos at) {
+        // a chunk that is not there yet has no height
+        l.getChunk(at);
         return l.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at);
     }
 

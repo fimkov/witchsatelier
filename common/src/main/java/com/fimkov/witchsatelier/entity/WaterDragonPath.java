@@ -39,16 +39,16 @@ public final class WaterDragonPath {
             px[i] = Math.cos(turn) * r;
             pz[i] = Math.sin(turn) * r;
             // steep at first, level where the round begins, and with a slow swell in it
-            py[i] = low + (top - low) * Math.pow(1 - f, 1.5) + Math.sin(g * Math.PI * 2) * 1.6;
+            py[i] = low + (top - low) * (1 - f) * (1 - f) + (1 - Math.cos(g * Math.PI * 2)) * 1.1;
         }
         // from the round up and over, and down on the place
         int e = a + b;
         Vec3 p0 = new Vec3(px[e], py[e], pz[e]), on = p0.subtract(px[e - 1], py[e - 1], pz[e - 1]).normalize();
-        Vec3 in = new Vec3(-p0.x, 0, -p0.z).normalize();
-        Vec3 p1 = p0.add(on.scale(wide * 0.95)).add(0, 11, 0), p2 = in.scale(-wide * 0.22).add(on.scale(wide * 0.25)).add(0, low * 0.95 + 6, 0);
+        // (it leaves the round the way it was going, and only then climbs: no bend in its neck)
+        Vec3 p1 = p0.add(on.scale(wide * 0.7)), p2 = p0.add(on.scale(wide * 1.1)).add(0, 6, 0), p3 = new Vec3(0, low + 22, 0);
         for (int i = e; i <= fine; i++) {
             double t = (i - e) / (double) (fine - e), s = 1 - t;
-            Vec3 p = p0.scale(s * s * s).add(p1.scale(3 * s * s * t)).add(p2.scale(3 * s * t * t));
+            Vec3 p = p0.scale(s * s * s * s).add(p1.scale(4 * s * s * s * t)).add(p2.scale(6 * s * s * t * t)).add(p3.scale(4 * s * t * t * t));
             px[i] = p.x;
             py[i] = p.y;
             pz[i] = p.z;
