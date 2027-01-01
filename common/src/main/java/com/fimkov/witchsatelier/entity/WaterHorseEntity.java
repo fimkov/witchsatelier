@@ -1,138 +1,78 @@
 package com.fimkov.witchsatelier.entity;
 
+import com.fimkov.witchsatelier.fx.Drawn;
+import com.fimkov.witchsatelier.spell.ElementLook;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
-import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
-public class WaterHorseEntity extends AbstractHorse {
+/** The horse of water, canon's own: it puts out the fires it walks through, swims with its rider, and fire hurts it most. */
+public class WaterHorseEntity extends ElementHorse {
     public WaterHorseEntity(EntityType<? extends AbstractHorse> type, Level level) {
-        super(type, level);
-    }
-
-    public static AttributeSupplier.Builder attributes() {
-        return createBaseHorseAttributes().add(Attributes.MAX_HEALTH, 20).add(Attributes.MOVEMENT_SPEED, 0.3)
-                .add(Attributes.JUMP_STRENGTH, 0.8).add(Attributes.STEP_HEIGHT, 1.0);
-    }
-
-    public void conjure(Player owner) {
-        setTamed(true);
-        if (owner != null) setOwnerUUID(owner.getUUID());
-        equipSaddle(new ItemStack(Items.SADDLE), null);
-    }
-
-    public void splash() {
-        if (level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.SPLASH, getX(), getY() + 0.8, getZ(), 40, 0.6, 0.5, 0.6, 0.2);
-            sl.sendParticles(ParticleTypes.FALLING_WATER, getX(), getY() + 1.0, getZ(), 30, 0.6, 0.4, 0.6, 0);
-            sl.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_SPLASH, SoundSource.NEUTRAL, 1f, 0.8f);
-        }
-        discard();
+        super(type, level, HorseKind.WATER);
     }
 
     @Override
-    public void tick() {
-        super.tick();
-        if (level().isClientSide) {
-            hoofSplashes();
-            return;
-        }
-        if (!(level() instanceof ServerLevel sl)) return;
-        if (tickCount % 6 == 0) sl.sendParticles(com.fimkov.witchsatelier.fx.Drawn.drop(), getX(), getY() + 0.7, getZ(), 1, 0.45, 0.2, 0.6, 0);
+    protected void serverTick(ServerLevel sl) {
+        if (tickCount % 6 == 0) sl.sendParticles(Drawn.drop(), getX(), getY() + 0.7, getZ(), 1, 0.45, 0.2, 0.6, 0);
         clearFire();
         var feet = blockPosition();
-        if (sl.getBlockState(feet).is(net.minecraft.tags.BlockTags.FIRE)) sl.removeBlock(feet, false);
+        if (sl.getBlockState(feet).is(BlockTags.FIRE)) sl.removeBlock(feet, false);
         if (isInLava() || sl.getBlockState(feet).is(Blocks.MAGMA_BLOCK)) {
             sl.sendParticles(ParticleTypes.CLOUD, getX(), getY() + 0.5, getZ(), 6, 0.4, 0.3, 0.4, 0.02);
             if (tickCount % 10 == 0) hurt(damageSources().onFire(), 2f);
         }
     }
 
-    /**
-     * Client side, each tick: splashes thrown up round the hooves that touch ground or water, more of them the faster it
-     * runs, and at a gallop drops flung off the tail.
-     */
-    private void hoofSplashes() {
-        double dx = getX() - xo, dz = getZ() - zo;
-        double speed = Math.sqrt(dx * dx + dz * dz);
-        boolean wet = isInWater() || level().getFluidState(blockPosition()).is(net.minecraft.tags.FluidTags.WATER);
-        if (speed < 0.03 || !(onGround() || wet)) return;
-        double yaw = Math.toRadians(yBodyRot);
-        double fx = -Math.sin(yaw), fz = Math.cos(yaw);
-        double rx = -fz, rz = fx;
-        double[][] hooves = {{0.82, 0.21}, {0.82, -0.21}, {-0.55, 0.21}, {-0.55, -0.21}};
-        var r = getRandom();
-        double chance = Math.min(0.9, speed * (wet ? 3.2 : 2.0));
-        for (double[] h : hooves) {
-            if (r.nextDouble() > chance) continue;
-            double x = getX() + fx * h[0] + rx * h[1], z = getZ() + fz * h[0] + rz * h[1];
-            // in water the mod's inked splash; on dry ground plain water drops (the inked one reads as a pen mark there)
-            level().addParticle(wet ? com.fimkov.witchsatelier.fx.Drawn.splash() : net.minecraft.core.particles.ParticleTypes.SPLASH, x, getY() + 0.05, z,
-                    (r.nextDouble() - 0.5) * 0.06 - fx * speed * 0.2, 0.06 + speed * 0.12, (r.nextDouble() - 0.5) * 0.06 - fz * speed * 0.2);
+    @Override
+    protected void clientTick(boolean whole) {
+        if (whole) {
+            hoofSplashes();
+            return;
         }
-        if (speed > 0.18 && r.nextInt(3) == 0) {
-            double x = getX() - fx * 1.25, z = getZ() - fz * 1.25;
-            level().addParticle(com.fimkov.witchsatelier.spell.ElementLook.droplet(), x + (r.nextDouble() - 0.5) * 0.3, getY() + 0.9 + r.nextDouble() * 0.3,
-                    z + (r.nextDouble() - 0.5) * 0.3, -fx * speed * 0.4, 0.04, -fz * speed * 0.4);
+        // rising out of the ring and falling back into the ground: water thrown up all round its foot
+        var r = getRandom();
+        for (int i = 0; i < 4; i++) {
+            double a = r.nextDouble() * Math.PI * 2, d = 0.3 + r.nextDouble() * 0.7;
+            level().addParticle(ParticleTypes.SPLASH, getX() + Math.cos(a) * d, getY() + 0.1 + r.nextDouble() * 0.5, getZ() + Math.sin(a) * d,
+                    Math.cos(a) * 0.1, 0.2, Math.sin(a) * 0.1);
+        }
+        if (tickCount % 3 == 0) level().addParticle(Drawn.splash(), getX() + r.nextGaussian() * 0.5, getY() + 0.1, getZ() + r.nextGaussian() * 0.5, 0, 0, 0);
+    }
+
+    /** Splashes thrown up round the hooves that touch ground or water, more of them the faster it runs, and at a gallop drops flung off the tail. */
+    private void hoofSplashes() {
+        boolean wet = isInWater() || level().getFluidState(blockPosition()).is(FluidTags.WATER);
+        if (pace < 0.03 || !(onGround() || wet)) return;
+        Vec3 ahead = spot(1, 0, 0).subtract(position());
+        var r = getRandom();
+        double chance = Math.min(0.9, pace * (wet ? 3.2 : 2.0));
+        for (int i = 0; i < 4; i++) {
+            if (r.nextDouble() > chance) continue;
+            Vec3 h = hoof(i);
+            // in water the mod's inked splash; on dry ground plain water drops (the inked one reads as a pen mark there)
+            level().addParticle(wet ? Drawn.splash() : ParticleTypes.SPLASH, h.x, h.y + 0.05, h.z,
+                    (r.nextDouble() - 0.5) * 0.06 - ahead.x * pace * 0.2, 0.06 + pace * 0.12, (r.nextDouble() - 0.5) * 0.06 - ahead.z * pace * 0.2);
+        }
+        if (pace > 0.18 && r.nextInt(3) == 0) {
+            Vec3 tail = spot(-1.25, 0.9 + r.nextDouble() * 0.3, 0);
+            level().addParticle(ElementLook.droplet(), tail.x + (r.nextDouble() - 0.5) * 0.3, tail.y, tail.z + (r.nextDouble() - 0.5) * 0.3,
+                    -ahead.x * pace * 0.4, 0.04, -ahead.z * pace * 0.4);
         }
     }
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (source.is(DamageTypes.DROWN) || source.is(DamageTypes.FALL)) return false;
-        if (source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE)) amount *= 2;
-        return super.hurt(source, amount);
-    }
-
-    @Override
-    public boolean canMate(Animal other) {
-        return false;
-    }
-
-    @Override
-    public boolean canBeLeashed() {
-        return false;
-    }
-
-    @Override
-    protected void dropEquipment() {
-    }
-
-    @Override
-    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean hit) {
-    }
-
-    @Override
-    public boolean isFood(ItemStack stack) {
-        return false;
-    }
-
-    @Override
-    public AgeableMob getBreedOffspring(ServerLevel level, AgeableMob other) {
-        return null;
-    }
-
-    @Override
-    protected boolean shouldDropLoot() {
-        return false;
-    }
-
-    @Override
-    public void die(DamageSource source) {
-        super.die(source);
-        if (level() instanceof ServerLevel sl) sl.sendParticles(ParticleTypes.SPLASH, getX(), getY() + 0.8, getZ(), 40, 0.6, 0.5, 0.6, 0.2);
+        if (source.is(DamageTypes.FALL)) return false;
+        return super.hurt(source, source.is(DamageTypeTags.IS_FIRE) ? amount * 2 : amount);
     }
 }

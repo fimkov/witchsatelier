@@ -122,6 +122,10 @@ public final class GlyphLibrary {
             new Recipe("wall_of_wind", Sigil.WIND, null, 0.5, List.of(new Signs(SignType.COLUMN, 2, 90, 0.26), new Signs(SignType.CONVERGENCE, 2, 0, 0.26)), null),
             new Recipe("ring_of_fire", Sigil.FIRE, null, 0.5, List.of(new Signs(SignType.DISPERSION, 4, 45, 0.24), new Signs(SignType.REGION, 4, 0, 0.24)), null),
             new Recipe("water_horse", Sigil.WATER, null, 0.5, List.of(new Signs(SignType.HORSE, 1, 90, 0.32)), null),
+            new Recipe("fire_horse", Sigil.FIRE, null, 0.5, List.of(new Signs(SignType.HORSE, 1, 90, 0.32)), null),
+            new Recipe("wind_horse", Sigil.WIND, null, 0.5, List.of(new Signs(SignType.HORSE, 1, 90, 0.32)), null),
+            new Recipe("earth_horse", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.HORSE, 1, 90, 0.32)), null),
+            new Recipe("light_horse", Sigil.LIGHT, null, 0.5, List.of(new Signs(SignType.HORSE, 1, 90, 0.32)), null),
             new Recipe("wall_bend", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.PULL, 2, 0, 0.26), new Signs(SignType.DIRECTION, 1, 270, 0.26)), null),
             new Recipe("water_bolts", Sigil.WATER, 0.55, List.of(new Signs(SignType.BOLT, 4, 45, 0.28))),
             new Recipe("stone_spear", Sigil.EARTH, null, 0.5, List.of(new Signs(SignType.BOLT, 3, 90, 0.26), new Signs(SignType.CONVERGENCE, 1, 270, 0.26)), null),
@@ -497,11 +501,11 @@ public final class GlyphLibrary {
             "brittle_flesh", "leech"));
 
     public static final List<Volume> VOLUMES = List.of(
-            new Volume("flame", List.of("fan_of_flame", "fire_bolts", "warming_hearth", "snare_of_flame", "steam_pillar", "pyreball", "ring_of_fire")),
+            new Volume("flame", List.of("fan_of_flame", "fire_bolts", "warming_hearth", "snare_of_flame", "steam_pillar", "pyreball", "ring_of_fire", "fire_horse")),
             new Volume("waters", List.of("spilling_water", "water_jet", "tidal_ring", "breath_of_the_deep", "rainflinger", "rising_water", "water_cage", "water_horse")),
-            new Volume("earth", List.of("stone_breaker", "bed_of_sand", "earthen_wall", "rising_earth", "mire", "quickening_soil", "beast_repellent", "wall_bend")),
-            new Volume("wind", List.of("wind_underfoot", "swift_soles", "gathering_wind", "gathering_breeze", "feather_fall", "sylph_step", "floating_drops", "wall_of_wind")),
-            new Volume("light", List.of("great_lantern", "rain_of_light", "sunlit_spill", "lance_of_light", "beacon_of_birds", "floatglow_lamp")),
+            new Volume("earth", List.of("stone_breaker", "bed_of_sand", "earthen_wall", "rising_earth", "mire", "quickening_soil", "beast_repellent", "wall_bend", "earth_horse")),
+            new Volume("wind", List.of("wind_underfoot", "swift_soles", "gathering_wind", "gathering_breeze", "feather_fall", "sylph_step", "floating_drops", "wall_of_wind", "wind_horse")),
+            new Volume("light", List.of("great_lantern", "rain_of_light", "sunlit_spill", "lance_of_light", "beacon_of_birds", "floatglow_lamp", "light_horse")),
             new Volume("rings_within_rings", List.of("everburning_pillar", "sentinel_bolts", "pillar_and_volley", "crystal_ward", "binding_threads", "water_dragon")),
             new Volume("self_defence", List.of("notes_on_self_defence", "water_bolts", "stone_spear", "crystal_needles", "crystal_shard", "crystal_lance", "sunlit_spill", "stone_breaker", "gathering_wind", "wind_underfoot", "flare_shot", "hurling_gale", "ember_rain", "stifling_air", "sand_cage")),
             new Volume("self_defence_ii", List.of("notes_on_reactions", "firewall", "firestorm", "rising_wave", "water_whip", "whirlpool", "rime", "mud",

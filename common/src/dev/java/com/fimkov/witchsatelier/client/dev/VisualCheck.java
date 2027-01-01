@@ -863,6 +863,7 @@ public final class VisualCheck {
         SHOTS.addAll(ShowcaseShots.shots());
         SHOTS.addAll(Wa201Shots.shots());
         SHOTS.addAll(ModelShots.shots());
+        SHOTS.addAll(HorseShots.shots());
         SHOTS.addAll(StampShots.shots());
         SHOTS.addAll(PenBenchShots.shots());
         TailorShots.add(SHOTS);
@@ -1146,6 +1147,7 @@ public final class VisualCheck {
         if (now.name().contains("brushbuddy")) BrushbuddyShots.clientTick(mc, now);
         if (now.name().startsWith("dragon_")) DragonShots.clientTick(mc, timer);
         if (now.name().equals("film_dragon_turn")) DragonShots.turnTick(mc);
+        if (HorseShots.owns(now)) HorseShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (ModelShots.owns(now)) ModelShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {

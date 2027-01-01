@@ -358,8 +358,8 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.SEAT.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
                     e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), LabyrinthDragonRenderer::new);
-                    e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_DRAGON.get(), WaterDragonRenderer::new);
+                    for (var kind : com.fimkov.witchsatelier.entity.HorseKind.values()) e.registerEntityRenderer(kind.type(), ctx -> new ElementHorseRenderer(ctx, kind));
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STALL_BE.get(), StallRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PEN_BENCH_BE.get(), PenBenchRenderer::new);
@@ -386,7 +386,7 @@ public final class ClientSetup {
             StrangerRenderer.registerLayers(e);
             e.registerLayerDefinition(BrimhatRenderer.LAYER, BrimhatRenderer::layer);
             e.registerLayerDefinition(com.fimkov.witchsatelier.client.model.BrushbuddyModel.LAYER, com.fimkov.witchsatelier.client.model.BrushbuddyModel::layer);
-            e.registerLayerDefinition(WaterHorseModel.LAYER, WaterHorseModel::layer);
+            for (var kind : com.fimkov.witchsatelier.entity.HorseKind.values()) e.registerLayerDefinition(ElementHorseModel.layerOf(kind), () -> ElementHorseModel.layer(kind));
             e.registerLayerDefinition(KnightMoralisRenderer.LAYER, KnightMoralisRenderer::layer);
             e.registerLayerDefinition(WitchModels.CAPELET, WitchModels::capelet);
             e.registerLayerDefinition(WitchModels.MANTLE, WitchModels::mantle);

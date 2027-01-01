@@ -216,7 +216,7 @@ public final class SpellCompiler {
     static int shapeMods(Sigil element, GlyphReading r, int dirSigns) {
         int m = 0;
         if (element == Sigil.WATER && r.has(SignType.CRUSH)) m |= SpellProgram.CAGE;
-        if (element == Sigil.WATER && r.has(SignType.HORSE)) m |= SpellProgram.STEED;
+        if (com.fimkov.witchsatelier.entity.HorseKind.of(element) != null && r.has(SignType.HORSE)) m |= SpellProgram.STEED;
         if (element == Sigil.WIND && r.count(SignType.COLUMN) >= 2 && r.count(SignType.CONVERGENCE) >= 2) m |= SpellProgram.WALL;
         if (element == Sigil.EARTH && r.has(SignType.PULL) && dirSigns > 0) m |= SpellProgram.BEND;
         // Water Whip and Gale Slash: a Bend with a Direction makes the beam lash
