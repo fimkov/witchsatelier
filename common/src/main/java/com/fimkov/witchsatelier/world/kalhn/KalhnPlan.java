@@ -1,7 +1,9 @@
 package com.fimkov.witchsatelier.world.kalhn;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.entity.TownWays;
 import com.mojang.serialization.DynamicOps;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -16,6 +18,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
@@ -39,11 +43,58 @@ public final class KalhnPlan implements BlockGetter {
     private KalhnPlan() {
         long t = System.nanoTime();
         town = new KalhnTown(7);
+        steps();
         folk = new KalhnFolk(this);
         // what hangs on who lives where
         KalhnFront.signs(town, folk);
         town.tables();
         WitchsAtelier.LOGGER.info("Kalhn: planned in {} ms, {}", (System.nanoTime() - t) / 1_000_000, town.count());
+    }
+
+    /**
+     * A yard that lies two blocks under the street or over it, with no way in, gets a step at its edge: nobody is caught down there, and it
+     * can be visited. Where it is the street that the step stands in, the street is wide there and no door is near.
+     */
+    private void steps() {
+        KalhnTown.H any = town.houses().get(0);
+        LongOpenHashSet on = TownWays.flood(this, new BlockPos(any.doorX - KalhnTown.C, SEA + any.floor + 1, any.doorZ - KalhnTown.C), 300), seen = new LongOpenHashSet();
+        for (int x = 0; x < KalhnTown.N; x++) for (int z = 0; z < KalhnTown.N; z++) {
+            if (town.use[KalhnTown.at(x, z)] != KalhnTown.YARD) continue;
+            BlockPos p = new BlockPos(x - KalhnTown.C, SEA + 1 + Math.round(town.ground[KalhnTown.at(x, z)]), z - KalhnTown.C);
+            if (Double.isNaN(TownWays.floor(this, p)) || on.contains(p.asLong()) || seen.contains(p.asLong())) continue;
+            LongOpenHashSet yard = TownWays.flood(this, p, 40);
+            seen.addAll(yard);
+            if (yard.size() < 4) continue;
+            BlockPos best = null;
+            Direction to = null;
+            int most = -1;
+            for (long k : yard) for (Direction d : Direction.Plane.HORIZONTAL) for (int down = 0; down < 2; down++) {
+                // the lower place takes the step, and it goes up towards the other
+                BlockPos c = BlockPos.of(k), low = down == 0 ? c : c.relative(d).below(2), high = down == 0 ? c.relative(d).above(2) : c;
+                Direction up = down == 0 ? d : d.getOpposite();
+                if (!on.contains((down == 0 ? high : low).asLong()) || !(down == 0 ? yard : on).contains(low.relative(up.getOpposite()).asLong()) || !step(low, high)) continue;
+                if (down == 1 && !broad(on, low, d)) continue;
+                // by a wall it is least in the way
+                int walls = 0;
+                for (Direction e : Direction.Plane.HORIZONTAL) if (TownWays.solid(this, low.relative(e))) walls++;
+                if (walls <= most) continue;
+                best = low;
+                to = up;
+                most = walls;
+            }
+            if (best != null) set(best, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, to));
+        }
+    }
+
+    /** Whether a step fits in the lower of these places, with level ground in both and room for a hat over them. */
+    private boolean step(BlockPos low, BlockPos high) {
+        for (int y = 0; y < 5; y++) if (!getBlockState(low.above(y)).isAir() || y > 1 && !getBlockState(high.above(y - 2)).isAir()) return false;
+        return TownWays.floor(this, low) == low.getY() && TownWays.floor(this, high) == high.getY();
+    }
+
+    private boolean broad(LongOpenHashSet on, BlockPos p, Direction away) {
+        for (int n = 1; n < 4; n++) if (!on.contains(p.relative(away, n).asLong())) return false;
+        return BlockPos.betweenClosedStream(p.offset(-2, 0, -2), p.offset(2, 1, 2)).noneMatch(q -> getBlockState(q).getBlock() instanceof DoorBlock);
     }
 
     public static synchronized KalhnPlan get() {

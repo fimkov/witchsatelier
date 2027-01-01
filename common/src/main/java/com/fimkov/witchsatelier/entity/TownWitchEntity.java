@@ -681,7 +681,10 @@ public class TownWitchEntity extends PathfinderMob {
             if (way.isEmpty()) {
                 if (tickCount < planned || lastPlan == level().getGameTime()) return;
                 lastPlan = level().getGameTime();
-                way = TownWays.route(level(), TownWays.under(level(), getX(), getY(), getZ()), to, near, seed() + 1);
+                BlockPos from = TownWays.under(level(), getX(), getY(), getZ());
+                way = TownWays.route(level(), from, to, near, seed() + 1);
+                // pushed or chased up on something, they let themselves down from it
+                if (way.isEmpty()) way = TownWays.route(level(), from, to, near, seed() + 1, 3);
                 at = 0;
                 planned = tickCount + 100;
                 if (way.isEmpty() && ++fails > 2) { fails = 0; if (unseen()) arrive(); else planned = tickCount + 400; }
