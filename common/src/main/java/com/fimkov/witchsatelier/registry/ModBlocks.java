@@ -132,6 +132,9 @@ public final class ModBlocks {
     public static final Reg<BlockEntityType<?>, BlockEntityType<com.fimkov.witchsatelier.block.PenBenchBlockEntity>> PEN_BENCH_BE =
             BLOCK_ENTITIES.register("pen_bench", () -> BlockEntityType.Builder.of(com.fimkov.witchsatelier.block.PenBenchBlockEntity::new, PEN_BENCH.get()).build(null));
 
+    public static final Reg<Block, com.fimkov.witchsatelier.block.TailorTableBlock> TAILOR_TABLE = BLOCKS.registerBlock("tailor_table",
+            com.fimkov.witchsatelier.block.TailorTableBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.5f).sound(SoundType.WOOD).noOcclusion().ignitedByLava());
+
     /** The furniture of the ateliers of Kalhn. */
     public static final Reg<Block, com.fimkov.witchsatelier.block.AtelierTableBlock> ATELIER_TABLE = BLOCKS.registerBlock("atelier_table",
             com.fimkov.witchsatelier.block.AtelierTableBlock::new, BlockBehaviour.Properties.ofFullCopy(Blocks.SPRUCE_PLANKS).noOcclusion());

@@ -178,6 +178,8 @@ public final class ClientSetup {
 
         PalmQuireItem.clientOpener = hand -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(hand)); };
         com.fimkov.witchsatelier.block.PenBenchBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new PenBenchScreen(pos));
+        com.fimkov.witchsatelier.block.TailorTableBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new TailorScreen(pos));
+        com.fimkov.witchsatelier.item.attire.SewnItem.clientTexture = com.fimkov.witchsatelier.client.model.SewnLook::texture;
         com.fimkov.witchsatelier.block.DrawingSheetBlock.clientOpener = pos -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(pos)); };
         Events.on(InputEvent.InteractionKeyMappingTriggered.class, ClientDrawing::onInteract);
         Events.on(InputEvent.InteractionKeyMappingTriggered.class, ClientKeys::onInteract);
@@ -208,9 +210,11 @@ public final class ClientSetup {
         Events.on(RenderLevelStageEvent.class, LightStreaks::render);
         Events.on(InputEvent.MouseScrollingEvent.class, ClientDrawing::onScroll);
         Events.on(InputEvent.MouseScrollingEvent.class, TraceGuide::onScroll);
+        Events.on(InputEvent.MouseScrollingEvent.class, StencilGuide::onScroll);
         Events.on(ClientTickEvent.Post.class, UnreadSmoke::onTick);
         Events.on(InputEvent.MouseScrollingEvent.class, BlockStamp::onScroll);
         Events.on(RenderGuiEvent.Post.class, BlockStamp::renderBar);
+        Events.on(RenderGuiEvent.Post.class, StencilGuide::renderBar);
         Events.on(RenderLevelStageEvent.class, GlyphRenderer::onRenderLevel);
         Events.on(RenderLevelStageEvent.class, PlateMeshes::onRenderLevel);
         Events.on(RenderFrameEvent.Post.class, e -> { PlateMeshes.endFrame(); InkMeshes.endFrame(); });
@@ -230,6 +234,7 @@ public final class ClientSetup {
         com.fimkov.witchsatelier.client.portal.FarLook.add(SpellFxClient::drawFar);
         com.fimkov.witchsatelier.client.fx.PassageStarsSky.init();
         com.fimkov.witchsatelier.client.fx.LabyrinthAir.init();
+        com.fimkov.witchsatelier.client.fx.WaterDragonSky.init();
         Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { ClientGlyphs.INSTANCE.reset(); SoaringClient.windHabit = 0; PlateMeshes.clear(); });
         Events.on(LevelEvent.Unload.class, e -> { if (e.getLevel().isClientSide()) PlateMeshes.clear(); });
         Events.on(ClientPlayerNetworkEvent.Clone.class, e -> PenPoses.clear());
@@ -318,6 +323,7 @@ public final class ClientSetup {
             e.registerItem(hatModel(com.fimkov.witchsatelier.client.model.StrangerAttire.HAT), ModItems.IGUIN_HAT.get());
             e.registerItem(com.fimkov.witchsatelier.client.model.StrangerAttire.cloakExtension(), ModItems.IGUIN_CLOAK.get());
             e.registerItem(com.fimkov.witchsatelier.client.model.MantleModels.extension(), ModItems.MIRROR_MANTLE.get());
+            e.registerItem(com.fimkov.witchsatelier.client.model.SewnLook.look(), ModItems.SEWN_HAT.get(), ModItems.SEWN_CLOAK.get());
         });
         Events.on(ClientTickEvent.Pre.class, SoaringClient::onClientTick);
         Events.on(RenderLivingEvent.Pre.class, FlightTilt::onPre);
@@ -354,7 +360,8 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.SEAT.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
                     e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), LabyrinthDragonRenderer::new);
-                    e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
+                    e.registerEntityRenderer(ModEntities.WATER_DRAGON.get(), WaterDragonRenderer::new);
+                    for (var kind : com.fimkov.witchsatelier.entity.HorseKind.values()) e.registerEntityRenderer(kind.type(), ctx -> new ElementHorseRenderer(ctx, kind));
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STALL_BE.get(), StallRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PEN_BENCH_BE.get(), PenBenchRenderer::new);
@@ -381,7 +388,7 @@ public final class ClientSetup {
             StrangerRenderer.registerLayers(e);
             e.registerLayerDefinition(BrimhatRenderer.LAYER, BrimhatRenderer::layer);
             e.registerLayerDefinition(com.fimkov.witchsatelier.client.model.BrushbuddyModel.LAYER, com.fimkov.witchsatelier.client.model.BrushbuddyModel::layer);
-            e.registerLayerDefinition(WaterHorseModel.LAYER, WaterHorseModel::layer);
+            for (var kind : com.fimkov.witchsatelier.entity.HorseKind.values()) e.registerLayerDefinition(ElementHorseModel.layerOf(kind), () -> ElementHorseModel.layer(kind));
             e.registerLayerDefinition(KnightMoralisRenderer.LAYER, KnightMoralisRenderer::layer);
             e.registerLayerDefinition(WitchModels.CAPELET, WitchModels::capelet);
             e.registerLayerDefinition(WitchModels.MANTLE, WitchModels::mantle);

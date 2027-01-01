@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.5.0
+
+Clients and servers both need 2.5.0.
+
+### Added
+- The Tailor's Table. Sew your own witch hats and cloaks on it: seven shapes of each, any height or length, patterns, tips and dyes, all seen on you before you sew. It takes wool and string, and a piece you have sewn can be altered later. The hatters of Kalhn work at one.
+- The Water Dragon, a great spell of Water with four Convergences and a band of Columns and Enlarges. It draws the clouds in from all round and pours them into a dragon of blazing water, which comes down onto the place the Columns point to. It needs the open sky over it. Few common monsters outlive the strike or the wave after it, and other players are hurt far less. Server settings decide how hard it hits and whether it ends rain and thunder.
+- Horses of Fire, Wind, Earth and Light beside the Water Horse, each called with the Horse sign and its own element. The Fire Horse walks on lava. The Wind Horse is the quickest, leaps far and lands softly, but has little life. The Earth Horse is slow and strong, and its landing shoves those nearby. The Light Horse shines, and the undead turn away from it.
+- Stencils, for hands that shake. Make blank copper plates, cut a sigil or a sign into one at a stonecutter, and hold it with a pen in the other hand. It lies down where you look and a sign turns to face its ring. Scroll sizes it, Shift presses it down, and the ink then keeps to the slot however the pen wavers. They work in the world and on pages, and never wear out.
+- Windowways on moving ships of Create Aeronautics. A window aboard stays open while the ship is under way, shows the deck or the land behind it, and can be walked through both ways.
+
+### Changed
+- More of the upstairs rooms in Kalhn are furnished to the last corner.
+- The people of Kalhn move with far more life. They talk with their hands while the other one listens and nods, shake hands, bow, kick a pebble, warm their palms, blow on their tea and drink it with both hands round the cup, tie a shoe or call out their wares, and children skip along, twirl and play clapping games. Everyone stands and walks in their own way. Their arms bend at the elbow now.
+
+### Fixes
+- Yards in Kalhn that lay too deep or too high have a step, so nobody is caught in them.
+- Windows in Kalhn no longer look straight at a bare wall, and nobody has to drink their tea facing one.
+- The people of Kalhn no longer get stuck on tables and walls.
+- Ink is no longer white with some shader packs, Photon among them.
+- A Horse glyph that misfires no longer lets out a horse that falls apart at once.
+
 ## 2.4.0
 
 Clients and servers both need 2.4.0.

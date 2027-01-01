@@ -492,6 +492,15 @@ public final class ActiveSpell {
                 return true;
             }
         }
+        if (age == 0 && program.form() == Form.WATER_DRAGON && !handheld) {
+            // the clouds have to gather first: the glyph waits, dimmed, and then sends it
+            int left = WaterDragon.restLeft(level, caster);
+            if (left > 0) {
+                coolLeft = left;
+                onShipBlocks(() -> GlyphService.cooling(level, this, left));
+                return true;
+            }
+        }
         if (age == 0) start(level);
         age++;
         if (program.has(SpellProgram.AIM) && !handheld) aim(level);
@@ -648,6 +657,9 @@ public final class ActiveSpell {
         } else if (Mining.handles(program.form())) {
             onShipBlocks(() -> Mining.cast(level, this));
             ticksLeft = 1;
+        } else if (program.form() == Form.WATER_DRAGON) {
+            WaterDragon.cast(level, this);
+            ticksLeft = 1;
         } else if (program.form() == Form.RESTORE) {
             onShipBlocks(() -> Earthworks.restore(level, program.origin(), program.radius() * 2 + 4 + program.power() * 0.1));
 
@@ -738,7 +750,7 @@ public final class ActiveSpell {
      * and in sight.
      */
     private Vec3 aim(ServerLevel level, LivingEntity p, Vec3 origin, Vec3 look) {
-        if (aimTick++ % AIM_EVERY == 0) aimTarget = findAim(level, p, origin, look);
+        if (aimTick++ % AIM_EVERY == 0) aimTarget = findAim(level, p, origin, look, AIM_RANGE);
         else if (aimTarget != null && !aimable(aimTarget, p, origin, look)) aimTarget = null;
         return aimTarget == null ? look : aimTarget.getBoundingBox().getCenter().subtract(origin).normalize();
     }
@@ -750,14 +762,14 @@ public final class ActiveSpell {
         return d <= AIM_RANGE && d >= 0.5 && to.dot(look) / d > AIM_CONE && p.hasLineOfSight(e);
     }
 
-    private static LivingEntity findAim(ServerLevel level, LivingEntity p, Vec3 origin, Vec3 look) {
+    static LivingEntity findAim(ServerLevel level, LivingEntity p, Vec3 origin, Vec3 look, double range) {
         LivingEntity best = null;
         double bestDot = AIM_CONE;
-        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().expandTowards(look.scale(AIM_RANGE)).inflate(4),
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().expandTowards(look.scale(range)).inflate(4),
                 e -> e != p && e.isAlive() && !e.isSpectator())) {
             Vec3 to = e.getBoundingBox().getCenter().subtract(origin);
             double d = to.length();
-            if (d > AIM_RANGE || d < 0.5) continue;
+            if (d > range || d < 0.5) continue;
             double dot = to.dot(look) / d;
             if (dot > bestDot && p.hasLineOfSight(e)) { bestDot = dot; best = e; }
         }
@@ -770,7 +782,7 @@ public final class ActiveSpell {
      */
     public void stop(ServerLevel level, WindowwayService.Reason reason) {
         stopped = true;
-        if (steed != null && level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.WaterHorseEntity w) w.splash();
+        if (steed != null && level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.ElementHorse h) h.dissolve();
         WindowwayService.close(level, id, reason);
         // (when the server stops, TimedBlocks takes the cloud's blocks away with every other conjured block)
         if (reason != WindowwayService.Reason.SHUTDOWN) dropCloud();
@@ -1439,7 +1451,7 @@ public final class ActiveSpell {
     private void manifest(ServerLevel level) {
         SpellProgram p = program;
         if (p.has(SpellProgram.CAGE)) { waterCage(level); return; }
-        if (p.has(SpellProgram.STEED)) { waterHorse(level); return; }
+        if (p.has(SpellProgram.STEED)) { steed(level); return; }
         // a Radial sign sends Water out as a Rising Wave and Earth as a ring of spikes running along the ground
         if (p.gentle() && (p.element() == Sigil.WATER || p.element() == Sigil.EARTH)) { runningRing(level, p.element() == Sigil.WATER); return; }
         Vec3 o = p.origin().add(p.normal().scale(0.4));
@@ -2381,7 +2393,7 @@ public final class ActiveSpell {
         return out;
     }
 
-    private static void push(Entity e, Vec3 v) {
+    static void push(Entity e, Vec3 v) {
         v = SpellHits.shove(e, v);
         if (v == Vec3.ZERO) return;
         e.setDeltaMovement(e.getDeltaMovement().add(v));
@@ -2968,26 +2980,27 @@ public final class ActiveSpell {
 
     private UUID steed;
 
-    private void waterHorse(ServerLevel level) {
+    /** The Horse sign: a horse of the glyph's element, one for as long as the glyph is whole. When it is gone the spell is over. */
+    private void steed(ServerLevel level) {
         SpellProgram p = program;
         fxLength = 0;
         fxWidth = (float) p.radius();
-        var horse = steed == null ? null : level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.WaterHorseEntity w && w.isAlive() ? w : null;
-        if (horse == null && steed != null) {
-            ticksLeft = 1;
+        if (steed != null) {
+            if (!(level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.ElementHorse h) || !h.isAlive() || h.dissolving()) ticksLeft = 1;
             return;
         }
-        if (horse == null) {
-            horse = com.fimkov.witchsatelier.registry.ModEntities.WATER_HORSE.get().create(level);
-            if (horse == null) return;
-            Vec3 at = handheld ? casterEntity(level) == null ? p.origin() : casterEntity(level).position() : p.origin().add(p.normal().scale(0.2));
-            horse.moveTo(at.x, at.y, at.z, level.random.nextFloat() * 360, 0);
-            horse.conjure(caster == null ? null : level.getPlayerByUUID(caster));
-            level.addFreshEntity(horse);
-            steed = horse.getUUID();
-            level.sendParticles(Drawn.splash(), at.x, at.y + 1, at.z, 40, 0.6, 0.6, 0.6, 0.2);
-            level.playSound(null, at.x, at.y, at.z, SoundEvents.HORSE_AMBIENT, SoundSource.NEUTRAL, 1f, 1.3f);
-        }
+        // a glyph that misfired goes out with this tick: no horse steps out of it only to fall apart
+        if (ticksLeft <= 1) return;
+        var kind = com.fimkov.witchsatelier.entity.HorseKind.of(p.element());
+        var horse = kind == null ? null : kind.type().create(level);
+        if (horse == null) return;
+        Vec3 at = handheld ? casterEntity(level) == null ? p.origin() : casterEntity(level).position() : p.origin().add(p.normal().scale(0.2));
+        horse.moveTo(at.x, at.y, at.z, level.random.nextFloat() * 360, 0);
+        horse.setYBodyRot(horse.getYRot());
+        horse.setYHeadRot(horse.getYRot());
+        horse.conjure(caster == null ? null : level.getPlayerByUUID(caster));
+        level.addFreshEntity(horse);
+        steed = horse.getUUID();
     }
 
     private void waterCage(ServerLevel level) {
@@ -3681,7 +3694,12 @@ public final class ActiveSpell {
         else if (s.is(Blocks.SNOW_BLOCK)) level.removeBlock(pos, false);
     }
 
-    private static void douse(ServerLevel level, BlockPos hit, BlockPos front) {
+    /** Whether water does anything to this block: fire, lava and dry farmland. */
+    static boolean wets(BlockState s) {
+        return s.is(BlockTags.FIRE) || s.getFluidState().is(Fluids.LAVA) || s.getBlock() instanceof FarmBlock && s.getValue(FarmBlock.MOISTURE) < 7;
+    }
+
+    static void douse(ServerLevel level, BlockPos hit, BlockPos front) {
         for (BlockPos bp : new BlockPos[]{hit, front, hit.above()}) {
             BlockState s = level.getBlockState(bp);
             if (s.is(BlockTags.FIRE)) level.removeBlock(bp, false);

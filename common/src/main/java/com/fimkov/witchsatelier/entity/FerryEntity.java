@@ -275,8 +275,7 @@ public class FerryEntity extends Entity {
     public static boolean welcome(Player p) { return hatted(p) && !TownAlarm.shuns(p); }
 
     public static boolean hatted(LivingEntity p) {
-        ItemStack s = p.getItemBySlot(EquipmentSlot.HEAD);
-        return s.is(ModItems.APPRENTICE_HAT.get()) || s.is(ModItems.WITCH_HAT.get());
+        return p.getItemBySlot(EquipmentSlot.HEAD).is(com.fimkov.witchsatelier.item.attire.WitchAttire.POINTED_HATS);
     }
 
     /** Whether somebody stands on the deck or sits on a bench. */
@@ -326,7 +325,7 @@ public class FerryEntity extends Entity {
         place(course(-1));
     }
 
-    private static final int[] AT_REST = {TownWitchEntity.SKY, TownWitchEntity.OWN, TownWitchEntity.YAWN, TownWitchEntity.DRINK, TownWitchEntity.PONDER, TownWitchEntity.STRETCH};
+    private static final int[] AT_REST = {TownWitchEntity.SKY, TownWitchEntity.OWN, TownWitchEntity.YAWN, TownWitchEntity.DRINK, TownWitchEntity.PONDER, TownWitchEntity.STRETCH, TownWitchEntity.RUB, TownWitchEntity.DUST, TownWitchEntity.ROCK};
 
     private void moored() {
         TownWitchEntity w = ferryman();

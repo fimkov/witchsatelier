@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
@@ -70,7 +71,10 @@ public final class TownWays {
     public static List<BlockPos> route(BlockGetter l, BlockPos from, BlockPos to, double near) { return route(l, from, to, near, 0); }
 
     /** With {@code own} other than 0 everyone has their own lane of a wide street, so that a crowd does not walk in one file. */
-    public static List<BlockPos> route(BlockGetter l, BlockPos from, BlockPos to, double near, int own) {
+    public static List<BlockPos> route(BlockGetter l, BlockPos from, BlockPos to, double near, int own) { return route(l, from, to, near, own, 1); }
+
+    /** For one who has got up on a table or a garden wall, from where no way leads on foot: with {@code drop} over 1 they let themselves down as many blocks. */
+    public static List<BlockPos> route(BlockGetter l, BlockPos from, BlockPos to, double near, int own, int drop) {
         BlockPos start = settle(l, from);
         List<BlockPos> out = new ArrayList<>();
         if (start == null) return out;
@@ -92,19 +96,21 @@ public final class TownWays {
             BlockPos[] straight = new BlockPos[4];
             for (int i = 0; i < 8; i++) {
                 Direction a = Direction.from2DDataValue(i & 3), b = a.getClockWise();
-                if (i > 3 && (straight[i & 3] == null || straight[(i + 1) & 3] == null)) continue;
-                BlockPos q = step(l, p, i > 3 ? p.relative(a).relative(b) : p.relative(a), h);
+                boolean past = i > 3 && (straight[i & 3] == null || straight[(i + 1) & 3] == null);
+                // off a barrel one gets over what is lower than one's feet
+                if (past && (drop < 2 || !over(l, p.relative(a), h) || !over(l, p.relative(b), h))) continue;
+                BlockPos q = step(l, p, i > 3 ? p.relative(a).relative(b) : p.relative(a), h, drop);
                 if (i < 4) straight[i] = q;
-                if (q == null || i > 3 && Math.abs(floor(l, q) - h) > 0.6 || done.contains(q.asLong())) continue;
+                if (q == null || i > 3 && !past && Math.abs(floor(l, q) - h) > 0.6 || done.contains(q.asLong())) continue;
                 // cutting a corner on a stair, one brushes past the cells beside
-                if (i > 3) {
+                if (i > 3 && !past) {
                     BlockPos c = straight[i & 3], d = straight[(i + 1) & 3];
                     double top = Math.max(floor(l, q), h), over = Math.max(top, Math.max(floor(l, c), floor(l, d)));
                     if (Math.abs(floor(l, q) - h) > 0.12 && (!head(l, c, top) || !head(l, d, top))) continue;
                     // and past a stool one steps on its edge, which goes only where the head has room for it
                     if (over - top > 0.12 && (!head(l, p, over) || !head(l, q, over))) continue;
                 }
-                double up = Math.abs(floor(l, q) - h), n = g + (i > 3 ? 1.42 : 1) + (up > 0.6 ? 2 : 0) + (l.getBlockState(q.below()).is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) ? 1.5 : 0)
+                double up = Math.abs(floor(l, q) - h), n = g + (i > 3 ? 1.42 : 1) + (up > 1.05 ? 40 : up > 0.6 ? 2 : 0) + (l.getBlockState(q.below()).is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) ? 1.5 : 0)
                         // over a stool only to sit on it
                         + (l.getBlockState(q).getBlock() instanceof com.fimkov.witchsatelier.block.StoolBlock ? 9 : 0)
                         + (own == 0 ? 0 : lane(q, own));
@@ -142,7 +148,7 @@ public final class TownWays {
             BlockPos p = queue.get(i);
             double h = floor(l, p);
             for (Direction d : Direction.Plane.HORIZONTAL) {
-                BlockPos q = step(l, p, p.relative(d), h);
+                BlockPos q = step(l, p, p.relative(d), h, 1);
                 if (q == null || Math.abs(q.getX() - from.getX()) > reach || Math.abs(q.getZ() - from.getZ()) > reach || !seen.add(q.asLong())) continue;
                 queue.add(q);
             }
@@ -156,13 +162,18 @@ public final class TownWays {
         return true;
     }
 
-    private static BlockPos step(BlockGetter l, BlockPos p, BlockPos q, double h) {
-        for (int dy = 1; dy >= -1; dy--) {
+    private static boolean over(BlockGetter l, BlockPos p, double feet) {
+        for (int y = Mth.ceil(feet - 0.1); y < feet + 1.9; y++) if (!clear(l, p.atY(y))) return false;
+        return true;
+    }
+
+    private static BlockPos step(BlockGetter l, BlockPos p, BlockPos q, double h, int drop) {
+        for (int dy = 1; dy >= -drop; dy--) {
             BlockPos c = q.above(dy);
             if (l instanceof Level v && !v.hasChunk(c.getX() >> 4, c.getZ() >> 4)) return null;
             double f = floor(l, c);
             // a step up or down needs room over the head on the lower side: a lantern over a stair stops one
-            if (!Double.isNaN(f) && Math.abs(f - h) <= 1.05 && (Math.abs(f - h) < 0.12 || head(l, f > h ? p : c, Math.max(f, h)))) return c;
+            if (!Double.isNaN(f) && f - h <= 1.05 && h - f <= (drop > 1 ? drop : 1.05) && (Math.abs(f - h) < 0.12 || head(l, f > h ? p : c, Math.max(f, h)))) return c;
         }
         return null;
     }

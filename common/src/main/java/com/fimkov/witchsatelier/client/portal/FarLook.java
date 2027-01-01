@@ -111,7 +111,7 @@ public final class FarLook {
     public boolean hidesInk(SurfacePlane plane, double[] uv, int n) {
         double r = far.discRadius();
         for (int i = 0; i < n; i++) {
-            Vec3 q = plane.toWorld(uv[i * 2], uv[i * 2 + 1], 0);
+            Vec3 q = com.fimkov.witchsatelier.client.GlyphRenderer.seen(plane, uv[i * 2], uv[i * 2 + 1], 0);
             if (Math.abs(far.side(q)) < 0.1 && far.inPlane(q) < r) return true;
         }
         return false;

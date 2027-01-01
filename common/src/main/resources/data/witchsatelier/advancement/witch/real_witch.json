@@ -20,7 +20,7 @@
       "conditions": {
         "items": [
           {
-            "items": "witchsatelier:witch_hat"
+            "items": ["witchsatelier:witch_hat", "witchsatelier:sewn_hat"]
           }
         ]
       }

@@ -385,6 +385,16 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** A hat or a cloak to be sewn at the tailor's table at {@code pos}; with {@code alter}, out of the one in the player's hand. */
+    public record TailorSew(net.minecraft.core.BlockPos pos, com.fimkov.witchsatelier.item.attire.Sewn look, boolean alter) implements CustomPacketPayload {
+        public static final Type<TailorSew> TYPE = typeOf("tailor_sew");
+        public static final StreamCodec<ByteBuf, TailorSew> CODEC = StreamCodec.composite(net.minecraft.core.BlockPos.STREAM_CODEC, TailorSew::pos,
+                com.fimkov.witchsatelier.item.attire.Sewn.ASKED, TailorSew::look, ByteBufCodecs.BOOL, TailorSew::alter, TailorSew::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     /** The quire's quick spell menu: turn the held palm quire to this page and close its ring. */
     public record QuireCast(int page) implements CustomPacketPayload {
         public static final Type<QuireCast> TYPE = typeOf("quire_cast");
@@ -768,6 +778,16 @@ public final class Payloads {
     public record FarViewDrop(long window) implements CustomPacketPayload {
         public static final Type<FarViewDrop> TYPE = typeOf("far_view_drop");
         public static final StreamCodec<ByteBuf, FarViewDrop> CODEC = ByteBufCodecs.VAR_LONG.map(FarViewDrop::new, FarViewDrop::window);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** Where the window {@code frame}, on a ship under way that this client does not have, is seen now; sent every tick it moves. */
+    public record WindowwayDrift(long frame, PortalFrame.Place at) implements CustomPacketPayload {
+        public static final Type<WindowwayDrift> TYPE = typeOf("windowway_drift");
+        public static final StreamCodec<ByteBuf, WindowwayDrift> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_LONG, WindowwayDrift::frame, PortalFrame.Place.CODEC, WindowwayDrift::at, WindowwayDrift::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() { return TYPE; }

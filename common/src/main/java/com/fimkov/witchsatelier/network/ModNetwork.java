@@ -24,7 +24,7 @@ public final class ModNetwork {
     public static ClientHandlers client;
 
     /** Clients of another number are turned away. */
-    public static final String VERSION = "13";
+    public static final String VERSION = "14";
 
     public interface ClientHandlers {
         void strokesAdded(Payloads.StrokesAdded p);
@@ -48,6 +48,7 @@ public final class ModNetwork {
         void windowwayCarried(Payloads.WindowwayCarried p);
         void farView(Payloads.FarViewData p);
         void farViewDrop(Payloads.FarViewDrop p);
+        void windowwayDrift(Payloads.WindowwayDrift p);
         void techniques(Payloads.Techniques p);
         void badApple(Payloads.BadApple p);
 
@@ -145,6 +146,9 @@ public final class ModNetwork {
         r.playToServer(Payloads.PenAssemble.TYPE, Payloads.PenAssemble.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.assemble(sp, p.pos());
         });
+        r.playToServer(Payloads.TailorSew.TYPE, Payloads.TailorSew.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.Tailoring.sew(sp, p.pos(), p.look(), p.alter());
+        });
         r.playToServer(Payloads.QuireCast.TYPE, Payloads.QuireCast.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuireCast(sp, p.page());
         });
@@ -195,6 +199,7 @@ public final class ModNetwork {
         });
         r.playToClient(Payloads.FarViewData.TYPE, Payloads.FarViewData.CODEC, (p, ctx) -> { if (client != null) client.farView(p); });
         r.playToClient(Payloads.FarViewDrop.TYPE, Payloads.FarViewDrop.CODEC, (p, ctx) -> { if (client != null) client.farViewDrop(p); });
+        r.playToClient(Payloads.WindowwayDrift.TYPE, Payloads.WindowwayDrift.CODEC, (p, ctx) -> { if (client != null) client.windowwayDrift(p); });
         r.playToServer(Payloads.BootsJoin.TYPE, Payloads.BootsJoin.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleBootsJoin(sp);
         });

@@ -135,6 +135,78 @@ final class KalhnShots {
                 for (int t = 60; t < 500; t += 70) VisualCheck.later(l, t, () -> e.act(act, 9999));
             }
         });
+        // every gesture close up, four at a time, each over and over
+        int c = 1000;
+        moves(out, "kalhn_m1_greet", TownWitchEntity.WAVE, TownWitchEntity.BOW, TownWitchEntity.TIP, c + TownWitchEntity.WAVE);
+        moves(out, "kalhn_m2_self", TownWitchEntity.OWN, TownWitchEntity.DUST, TownWitchEntity.RUB, TownWitchEntity.YAWN);
+        moves(out, "kalhn_m3_look", TownWitchEntity.STRETCH, TownWitchEntity.SKY, TownWitchEntity.POINT, TownWitchEntity.PONDER);
+        moves(out, "kalhn_m4_glad", TownWitchEntity.LAUGH, c + TownWitchEntity.CHEER, c + TownWitchEntity.CLAP, TownWitchEntity.BECKON);
+        moves(out, "kalhn_m5_bored", TownWitchEntity.KICK, TownWitchEntity.ROCK, c + TownWitchEntity.TWIRL, c + TownWitchEntity.SHOE);
+        moves(out, "kalhn_m6_trade", TownWitchEntity.CALL, TownWitchEntity.TAP, TownWitchEntity.SHRUG, TownWitchEntity.DRINK);
+        for (boolean sits : new boolean[]{false, true}) close(out, sits ? "kalhn_mc_teasit" : "kalhn_mc_tea", 2.9, sits ? 1.35 : 1.75, (l, b) -> {
+            for (int i = 0; i < 3; i++) {
+                var e = person(l, 24 + i * 7, i == 2 ? TownLook.CHILD : TownLook.GROWN, i % 3, b.getX() + 0.5 + (i - 1) * 1.25, b.getY() + 1, b.getZ() + 0.5, new float[]{-80, -12, 35}[i]);
+                if (sits) e.posture(TownWitchEntity.SIT);
+                for (int t = 50 + i * 9; t < 560; t += 98) {
+                    VisualCheck.later(l, t, () -> e.act(TownWitchEntity.DRINK, 84));
+                    VisualCheck.later(l, t + 84, () -> e.act(TownWitchEntity.IDLE, 0));
+                }
+            }
+        });
+        moves(out, "kalhn_md_more", TownWitchEntity.READ, TownWitchEntity.TEACH, TownWitchEntity.SHOW, TownWitchEntity.RUB);
+        moves(out, "kalhn_md_child", c + TownWitchEntity.RAISE, c + TownWitchEntity.HUSH, c + TownWitchEntity.PEER, c + TownWitchEntity.YAWN);
+        moves(out, "kalhn_md_fear", TownWitchEntity.STARTLE, TownWitchEntity.COWER, TownWitchEntity.REFUSE, TownWitchEntity.RELIEF);
+        close(out, "kalhn_m7_talk", 4.4, 1.7, (l, b) -> {
+            for (int k = 0; k < 2; k++) {
+                int kin = k == 0 ? TownLook.GROWN : TownLook.CHILD;
+                double x = b.getX() + (k == 0 ? -0.9 : 1.9), w = k == 0 ? 0.68 : 0.55;
+                var one = person(l, 21 + k * 30, kin, k, x - w, b.getY() + 1, b.getZ() + 0.5, -62);
+                var two = person(l, 34 + k * 30, kin, k + 1, x + w, b.getY() + 1, b.getZ() + 0.5, 62);
+                for (int t = 50, n = 0; t < 560; t += 62, n++) {
+                    var who = n % 2 == 0 ? one : two;
+                    var to = n % 2 == 0 ? two : one;
+                    int act = k == 1 && n % 3 == 2 ? TownWitchEntity.WHISPER : TownWitchEntity.TALK;
+                    VisualCheck.later(l, t + k * 20, () -> { who.act(act, 50); to.act(TownWitchEntity.LISTEN, 54); });
+                    VisualCheck.later(l, t + k * 20 + 52, () -> { who.act(TownWitchEntity.IDLE, 0); to.act(TownWitchEntity.IDLE, 0); });
+                }
+            }
+        });
+        for (int k = 0; k < 2; k++) {
+            boolean grown = k == 0;
+            close(out, grown ? "kalhn_m8_shake" : "kalhn_m8_patty", grown ? 3.0 : 2.4, grown ? 1.7 : 1.3, (l, b) -> {
+                // square to the lens
+                int kin = grown ? TownLook.GROWN : TownLook.CHILD, act = grown ? TownWitchEntity.SHAKE : TownWitchEntity.PATTY, lasts = grown ? 42 : 130;
+                double w = grown ? 0.52 : 0.43, x = b.getX() + 0.5, z = b.getZ() + 0.5;
+                var one = person(l, grown ? 21 : 51, kin, 1, x - 0.94 * w, b.getY() + 1, z + 0.35 * w, -110);
+                var two = person(l, grown ? 34 : 64, kin, 2, x + 0.94 * w, b.getY() + 1, z - 0.35 * w, 70);
+                for (int t = 60; t < 560; t += lasts + 24) {
+                    VisualCheck.later(l, t, () -> { one.act(act, lasts); two.act(act, lasts); });
+                    VisualCheck.later(l, t + lasts, () -> { one.act(TownWitchEntity.IDLE, 0); two.act(TownWitchEntity.IDLE, 0); });
+                }
+            });
+        }
+        // left to themselves
+        close(out, "kalhn_mb_alive", 6.4, 2.4, (l, b) -> {
+            for (int i = 0; i < 8; i++) {
+                double x = b.getX() + 0.5 + new double[]{-3.2, -1.4, 1.2, 2.9, -2.2, -0.9, 0.9, 2.2}[i], z = b.getZ() + (i < 4 ? -1.2 : 1.1);
+                var e = person(l, 7 + i * 13, i < 4 ? TownLook.GROWN : TownLook.CHILD, i % 3, x, b.getY() + 1, z, i * 50);
+                e.setNoAi(false);
+                e.cordial = true;
+                e.live(List.of(new TownWitchEntity.Stop(0, TownWitchEntity.ABOUT, BlockPos.containing(x, b.getY() + 1, z), i * 50)), List.of());
+            }
+        });
+        close(out, "kalhn_m9_stand", 5.0, 1.8, (l, b) -> { for (int i = 0; i < 6; i++) person(l, 11 + i * 9, i % 3 == 2 ? TownLook.CHILD : TownLook.GROWN, i % 3, b.getX() + 0.5 + (i - 2.5) * 1.05, b.getY() + 1, b.getZ() + 0.5 - (i % 2) * 0.9, (i - 2.5f) * 8); });
+        close(out, "kalhn_ma_walk", 5.4, 1.8, (l, b) -> {
+            for (int i = 0; i < 6; i++) {
+                var e = person(l, 11 + i * 9, i % 3 == 2 ? TownLook.CHILD : TownLook.GROWN, i % 3, b.getX() - 4 + i * 1.6, b.getY() + 1, b.getZ() + 1 - i * 0.75, -90);
+                e.setNoAi(false);
+                int[] at = {i % 2};
+                for (int t = 40; t < 560; t++) VisualCheck.later(l, t, () -> {
+                    if (Math.abs(e.getX() - (b.getX() + (at[0] == 0 ? 5 : -4))) < 0.7) at[0] ^= 1;
+                    e.getMoveControl().setWantedPosition(b.getX() + (at[0] == 0 ? 5 : -4), b.getY() + 1, e.getZ(), 0.96);
+                });
+            }
+        });
         for (int q = 1; q <= 5; q++) { int game = q; close(out, "kalhn_g" + game + "_" + new String[]{"ball", "rope", "ring", "hide", "tag"}[q - 1], q < 4 ? 5.4 : 9, q < 4 ? 2.6 : 4.4, (l, b) -> {
             BlockPos at = b.above();
             if (game == 4) for (int i = 0; i < 5; i++) for (int y = 0; y < 2; y++) l.setBlock(at.offset(new int[]{-4, 3, 5, -3, 0}[i], y, new int[]{-3, -4, 2, 3, -6}[i]), Blocks.HAY_BLOCK.defaultBlockState(), 3);
@@ -188,6 +260,7 @@ final class KalhnShots {
         life(out, "kalhn_f4_tag", 6500, 8, 3.8, false, e -> e.stop().what() == TownWitchEntity.PLAY);
         life(out, "kalhn_f5_lamps", 12300, 4.4, 2.0, true, e -> e.stop().what() == TownWitchEntity.LAMPS);
         life(out, "kalhn_f6_sleep", 17000, 2.2, 2.2, false, e -> e.isSleeping());
+        life(out, "kalhn_f6_back", 17000, 2.2, 2.2, false, e -> e.isSleeping() && Math.floorMod(e.seed(), 3) == 1);
         life(out, "kalhn_f7_sweep", 1500, 4.2, 2.0, false, e -> e.stop().what() == TownWitchEntity.DOORSTEP);
         life(out, "kalhn_f8_pupils", 5000, 6.4, 3.2, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && !e.byHand());
         life(out, "kalhn_v2_pupils", 5000, 5.2, 3.0, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && !e.byHand());
@@ -755,6 +828,19 @@ final class KalhnShots {
             mc.execute(() -> { mc.options.hideGui = true; mc.options.fov().set(50); });
             put.accept(l, b);
         }, name.contains("rope") ? new Vec3(b.getX() + 0.5, b.getY() + 1 + up, b.getZ() + 0.5 - back) : new Vec3(b.getX() + 0.5 + back * 0.35, b.getY() + 1 + up, b.getZ() + 0.5 + back * 0.94), name.contains("rope") ? 0 : 160, pitch, false, name.contains("hide") ? 480 : 260, null));
+    }
+
+    private static void moves(List<VisualCheck.Shot> out, String name, int... acts) {
+        close(out, name, 4.5, 1.9, (l, b) -> {
+            for (int i = 0; i < acts.length; i++) {
+                int act = acts[i] % 1000, lasts = act == TownWitchEntity.ROCK || act == TownWitchEntity.DRINK ? 84 : act == TownWitchEntity.LAUGH || act == TownWitchEntity.CHEER ? 46 : 62;
+                var e = person(l, 24 + act * 5, acts[i] > 1000 ? TownLook.CHILD : TownLook.GROWN, i % 3, b.getX() + 0.5 + (i - 1.5) * 1.25, b.getY() + 1, b.getZ() + 0.5, (i - 1.5f) * 8 - 18);
+                for (int t = 60; t < 560; t += lasts + 14) {
+                    VisualCheck.later(l, t, () -> e.act(act, lasts));
+                    VisualCheck.later(l, t + lasts, () -> e.act(TownWitchEntity.IDLE, 0));
+                }
+            }
+        });
     }
 
     /** Sixteen at a time: two rows of grown ones, a row of children before them. */

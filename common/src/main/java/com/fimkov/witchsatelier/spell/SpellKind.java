@@ -33,9 +33,10 @@ public final class SpellKind {
             // water
             "spilling_water", Kind.UTILITY, "tidal_ring", Kind.UTILITY, "rising_water", Kind.UTILITY,
             "water_horse", Kind.UTILITY, "breath_of_the_deep", Kind.UTILITY, "rainflinger", Kind.UTILITY,
-            "floating_drops", Kind.UTILITY,
+            "floating_drops", Kind.UTILITY, "fire_horse", Kind.UTILITY, "wind_horse", Kind.UTILITY, "earth_horse", Kind.UTILITY,
+            "light_horse", Kind.UTILITY,
             "water_jet", Kind.COMBAT, "water_cage", Kind.COMBAT, "water_bolts", Kind.COMBAT, "rising_wave", Kind.COMBAT,
-            "water_whip", Kind.COMBAT, "whirlpool", Kind.COMBAT, "rime", Kind.COMBAT, "mud", Kind.COMBAT,
+            "water_whip", Kind.COMBAT, "whirlpool", Kind.COMBAT, "water_dragon", Kind.COMBAT, "rime", Kind.COMBAT, "mud", Kind.COMBAT,
             // wind
             "wind_underfoot", Kind.UTILITY, "gathering_wind", Kind.UTILITY, "feather_fall", Kind.UTILITY,
             "sylph_step", Kind.UTILITY, "gathering_breeze", Kind.UTILITY, "updraft", Kind.UTILITY, "stoop", Kind.UTILITY,
@@ -116,6 +117,7 @@ public final class SpellKind {
             };
             case RAIN -> (el == Sigil.FIRE && !gentle) || el == Sigil.EARTH;
             case BIRD -> el == Sigil.FIRE;
+            case WATER_DRAGON -> true;
             // a Radial sign sends Water out as a Rising Wave and Earth as a Spike Ring
             case MANIFEST -> gentle && (el == Sigil.WATER || el == Sigil.EARTH);
             default -> false;

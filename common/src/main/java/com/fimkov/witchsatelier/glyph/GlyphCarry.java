@@ -40,7 +40,8 @@ import java.util.function.Predicate;
  * ship) or wakes again with the time it had left (a contraption). A line that crosses onto a block left behind is cut
  * at the edge; the spell it belonged to ends, and what is left of it on either side is read again, so a side that still
  * holds a whole glyph lights up and any other goes dark. Glyphs linked to one another are parted the same way. A
- * Windowway never rides open: it shuts and is forgotten by the network, and its ink opens a new one once on land.
+ * Windowway all of whose ink goes onto a ship, or off one, stays open and keeps its place in the network; on a
+ * contraption, or cut, it shuts and is forgotten, and its ink opens a new one once on land.
  */
 public final class GlyphCarry {
     private GlyphCarry() {}
@@ -94,6 +95,7 @@ public final class GlyphCarry {
         });
         GlyphService.sendWear(level, wear);
         for (ActiveSpell s : spells) if (!s.stopped()) GlyphService.tellLit(level, s);
+        if (spells.stream().anyMatch(s -> WindowwayService.frameOf(s) != null)) WindowwayService.sync(level);
     }
 
     /** One line, or the part of one, that rides. */
@@ -112,6 +114,8 @@ public final class GlyphCarry {
         int[] left;
         /** The spell it belongs to, which rides along running. */
         ActiveSpell spell;
+        /** The Windowway it is part of, one that is shut for now. */
+        UUID window;
     }
 
     /** The ink taken off some blocks. */
@@ -139,6 +143,7 @@ public final class GlyphCarry {
             Map<SurfacePlane, List<InkStroke>> wake = new LinkedHashMap<>(), read = new LinkedHashMap<>();
             Map<ActiveSpell, Set<Long>> of = new LinkedHashMap<>();
             Map<ActiveSpell, SurfacePlane> on = new HashMap<>();
+            Map<UUID, Set<Long>> windows = new HashMap<>();
             for (Piece whole : pieces) {
                 move(whole, turn);
                 for (Piece p : there == null ? List.of(whole) : cut(whole, there)) {
@@ -148,6 +153,7 @@ public final class GlyphCarry {
                     if (p.wear != null) data.setWear(s.id(), p.wear);
                     if (p.key != null) data.setKey(List.of(s.id()), p.key);
                     added.computeIfAbsent(p.plane, k -> new ArrayList<>()).add(s);
+                    if (p.window != null) windows.computeIfAbsent(p.window, k -> new HashSet<>()).add(s.id());
                     if (p.spell != null) {
                         of.computeIfAbsent(p.spell, k -> new HashSet<>()).add(s.id());
                         on.put(p.spell, p.plane);
@@ -161,7 +167,11 @@ public final class GlyphCarry {
                     }
                 }
             }
-            of.forEach((spell, ids) -> spell.carried(level, turn, on.get(spell), ids));
+            of.forEach((spell, ids) -> {
+                spell.carried(level, turn, on.get(spell), ids);
+                WindowwayService.carried(level, spell, turn);
+            });
+            windows.forEach((wid, ids) -> WindowwayService.inkCarried(level, wid, ids, turn));
             if (!added.isEmpty()) {
                 // aboard, ink told of before the ship itself is not seen yet; ashore it would hang in the air
                 List<ActiveSpell> spells = List.copyOf(of.keySet());
@@ -290,7 +300,7 @@ public final class GlyphCarry {
             }
             boolean window = s.program.centerSign() == SignType.WINDOW;
             if (!any && !(window && WindowwayService.hollows(s, blocks))) continue;
-            if (running && all && !window && s.ridesWith(blocks)) carried.add(s);
+            if (running && all && (!window || ship && WindowwayService.rides(s, blocks)) && s.ridesWith(blocks)) carried.add(s);
             else ended.add(s);
         }
         Set<Long> brokenChains = new HashSet<>();
@@ -312,6 +322,7 @@ public final class GlyphCarry {
         Map<Long, ActiveSpell> spellOf = new HashMap<>();
         for (ActiveSpell s : carried) {
             s.lift(level, blocks);
+            WindowwayService.lift(level, s);
             for (long id : s.strokes) spellOf.put(id, s);
             out.spells.add(s);
         }
@@ -323,8 +334,10 @@ public final class GlyphCarry {
             long id = e.getKey();
             InkStroke s = data.get(id);
             SurfacePlane plane = data.planeOf(id);
-            WindowwayService.inkTaken(level, id);
             Piece p = new Piece();
+            if (running && ship && !parted.contains(id) && !woken.containsKey(id)) {
+                if (!spellOf.containsKey(id)) p.window = WindowwayService.windowOf(level, id);
+            } else WindowwayService.inkTaken(level, id);
             p.plane = plane;
             p.uv = s.absolute();
             p.like = s;

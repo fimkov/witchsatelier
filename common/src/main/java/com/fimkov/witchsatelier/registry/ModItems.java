@@ -22,6 +22,7 @@ import com.fimkov.witchsatelier.item.artifact.RaincleaverItem;
 import com.fimkov.witchsatelier.item.artifact.SnugstoneItem;
 import com.fimkov.witchsatelier.item.artifact.TentStaffItem;
 import com.fimkov.witchsatelier.item.artifact.VaporBubbleItem;
+import com.fimkov.witchsatelier.item.attire.SewnItem;
 import com.fimkov.witchsatelier.item.attire.WitchAttireItem;
 import com.fimkov.witchsatelier.platform.Reg;
 import com.fimkov.witchsatelier.platform.Registrar;
@@ -52,6 +53,7 @@ public final class ModItems {
             SearneedleItem::new, new Item.Properties().durability(1024).rarity(Rarity.UNCOMMON).fireResistant());
 
     public static final Reg<Item, BlockItem> PEN_BENCH = ITEMS.registerSimpleBlockItem(ModBlocks.PEN_BENCH);
+    public static final Reg<Item, BlockItem> TAILOR_TABLE = ITEMS.registerSimpleBlockItem(ModBlocks.TAILOR_TABLE);
 
     public static final Reg<Item, RagItem> RAG = ITEMS.registerItem("rag", RagItem::new);
 
@@ -81,6 +83,10 @@ public final class ModItems {
 
     public static final Reg<Item, WitchAttireItem> APPRENTICE_HAT = attire("apprentice_hat", WitchAttireItem.Style.APPRENTICE_HAT);
     public static final Reg<Item, WitchAttireItem> WITCH_HAT = attire("witch_hat", WitchAttireItem.Style.WITCH_HAT);
+
+    /** What is sewn at the tailor's table. */
+    public static final Reg<Item, SewnItem> SEWN_HAT = ITEMS.registerItem("sewn_hat", p -> new SewnItem(WitchAttireItem.Style.SEWN_HAT, p));
+    public static final Reg<Item, SewnItem> SEWN_CLOAK = ITEMS.registerItem("sewn_cloak", p -> new SewnItem(WitchAttireItem.Style.SEWN_CLOAK, p));
 
     private static Reg<Item, WitchAttireItem> attire(String name, WitchAttireItem.Style style) {
         return ITEMS.registerItem(name, p -> new WitchAttireItem(style, p));
@@ -134,6 +140,21 @@ public final class ModItems {
     public static final Reg<Item, GlyphPlateItem> GLYPH_PLATE = ITEMS.registerItem("glyph_plate",
             p -> new GlyphPlateItem(ModBlocks.GLYPH_PLATE.get(), p));
 
+    /** A plate of copper to be cut at a stonecutter, and the stencils that come of it: one for every sigil, then every sign. */
+    public static final Reg<Item, Item> STENCIL_BLANK = ITEMS.registerItem("stencil_blank", com.fimkov.witchsatelier.item.StencilBlankItem::new);
+    public static final java.util.List<Reg<Item, com.fimkov.witchsatelier.item.StencilItem>> STENCILS = stencils();
+
+    private static java.util.List<Reg<Item, com.fimkov.witchsatelier.item.StencilItem>> stencils() {
+        java.util.List<Reg<Item, com.fimkov.witchsatelier.item.StencilItem>> all = new java.util.ArrayList<>();
+        for (var s : com.fimkov.witchsatelier.glyph.model.Sigil.values()) all.add(stencil(s, null, s.name()));
+        for (var s : com.fimkov.witchsatelier.glyph.model.SignType.values()) all.add(stencil(null, s, s.name()));
+        return java.util.List.copyOf(all);
+    }
+
+    private static Reg<Item, com.fimkov.witchsatelier.item.StencilItem> stencil(com.fimkov.witchsatelier.glyph.model.Sigil sigil, com.fimkov.witchsatelier.glyph.model.SignType sign, String name) {
+        return ITEMS.registerItem("stencil_" + name.toLowerCase(java.util.Locale.ROOT), p -> new com.fimkov.witchsatelier.item.StencilItem(sigil, sign, p));
+    }
+
     public static final Reg<Item, DrawingSheetItem> DRAWING_SHEET = ITEMS.registerItem("drawing_sheet",
             p -> new DrawingSheetItem(ModBlocks.DRAWING_SHEET.get(), p));
 
@@ -179,8 +200,11 @@ public final class ModItems {
                 out.accept(GlyphLibrary.volumeBook(GlyphLibrary.BRIMHAT_NOTEBOOK, rnd));
                 out.accept(WITCH_GRIMOIRE.get());
                 // to wear
+                out.accept(TAILOR_TABLE.get());
                 out.accept(APPRENTICE_HAT.get());
                 out.accept(WITCH_HAT.get());
+                out.accept(SEWN_HAT.get());
+                out.accept(SEWN_CLOAK.get());
                 out.accept(MIRROR_MANTLE.get());
                 out.accept(LIGHT_TRACER_BANGLE.get());
                 out.accept(BRIMHAT_HAT.get());
@@ -203,6 +227,9 @@ public final class ModItems {
                 out.accept(SILVERWOOD_LEAVES.get());
                 out.accept(WOODCRUOR.get());
                 out.accept(BLACKENED_TWIG.get());
+                // stencils
+                out.accept(STENCIL_BLANK.get());
+                for (var s : STENCILS) out.accept(s.get());
                 // spawn eggs
                 out.accept(BRUSHBUDDY_SPAWN_EGG.get());
                 out.accept(STRANGER_SPAWN_EGG.get());

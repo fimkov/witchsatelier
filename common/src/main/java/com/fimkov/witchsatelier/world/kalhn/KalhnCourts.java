@@ -398,16 +398,28 @@ final class KalhnCourts extends KalhnPart {
     private boolean tea(List<int[]> cells) {
         Nook q = nook(cells, 4, 3, 4, false);
         if (q == null) return false;
+        // nobody has their tea with a wall in their face
+        boolean seats = looks(q, 1, 3, 1, 3), cake = chance(0.5), third = chance(0.6);
         q.ground(0, 3, 0, 2, this::flags);
-        for (int a = 1; a <= 2; a++) q.put(a, 1, 1, com.fimkov.witchsatelier.registry.ModBlocks.HOUSE_TABLE.get());
+        lamppost(q, 0, 0);
+        int b = seats ? 1 : 0;
+        for (int a = 1; a <= 2; a++) q.put(a, 1, b, com.fimkov.witchsatelier.registry.ModBlocks.HOUSE_TABLE.get());
+        if (!seats) { potting(q); return true; }
         q.put(1, 2, 1, KalhnRooms.candles(3));
-        q.put(2, 2, 1, chance(0.5) ? Blocks.CAKE : Blocks.POTTED_CORNFLOWER);
+        q.put(2, 2, 1, cake ? Blocks.CAKE : Blocks.POTTED_CORNFLOWER);
         q.put(1, 1, 0, KalhnRooms.chair(q.back));
         q.put(2, 1, 0, KalhnRooms.chair(q.back));
         q.put(1, 1, 2, KalhnRooms.stool());
-        if (chance(0.6)) q.put(3, 1, 1, KalhnRooms.stool());
-        lamppost(q, 0, 0);
+        if (third) q.put(3, 1, 1, KalhnRooms.stool());
         return true;
+    }
+
+    /** In a yard that is too narrow to sit in, things are potted on that table, with the earth for it beside it. */
+    private void potting(Nook q) {
+        q.put(1, 2, 0, Blocks.POTTED_FERN);
+        q.put(2, 2, 0, Blocks.FLOWER_POT);
+        q.put(3, 1, 0, Blocks.COMPOSTER.defaultBlockState().setValue(net.minecraft.world.level.block.ComposterBlock.LEVEL, 5));
+        q.put(3, 1, 2, KalhnRooms.leaves(Blocks.FLOWERING_AZALEA_LEAVES));
     }
 
     private void lamppost(Nook q, int a, int b) {

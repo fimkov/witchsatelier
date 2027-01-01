@@ -148,6 +148,22 @@ public final class KalhnHomeLook {
         return out;
     }
 
+    /** Of every hatter's shop how many tailor's tables one finds in it who comes in from the street. */
+    public static List<Integer> tailors(KalhnPlan plan) {
+        List<Integer> out = new ArrayList<>();
+        for (KalhnRooms r : plan.town.rooms) if (r.shop == com.fimkov.witchsatelier.entity.TownTrades.HATTER) {
+            r.storey(0);
+            int n = 0;
+            for (int i = 0; i < r.wide; i++) for (int j = 0; j < r.deep; j++) if (r.get(i, 0, j) != null && r.get(i, 0, j).is(com.fimkov.witchsatelier.registry.ModBlocks.TAILOR_TABLE.get())) {
+                boolean free = false;
+                for (int[] d : KalhnRooms.STEPS) free |= r.room(i + d[0], j + d[1]) && r.clear(i + d[0], j + d[1]);
+                if (free) { n++; WitchsAtelier.LOGGER.info("Kalhn: a tailor's table at {}", at(r, i, j, 0)); }
+            }
+            out.add(n);
+        }
+        return out;
+    }
+
     /** What is wrong with the houses as they are built and furnished: rooms without a window, blank fronts, holes in a ceiling, no room for a hat on the stairs, beds over a stairwell, herbs that hang on nothing. */
     public static List<String> flaws(KalhnPlan plan) {
         KalhnTown t = plan.town;

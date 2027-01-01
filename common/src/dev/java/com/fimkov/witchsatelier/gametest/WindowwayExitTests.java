@@ -267,7 +267,7 @@ public final class WindowwayExitTests {
         Vec3 a = h.absoluteVec(s.stand());
         p.teleportTo(h.getLevel(), a.x, a.y, a.z, s.yaw(), 0);
         Vec3 mid = p.position().add(0, p.getBbHeight() / 2, 0);
-        Vec3 own = ExitCheck.find(h.getLevel(), p, ExitCheck.arrival(from, to, mid, p.getBbHeight()), to.n());
+        Vec3 own = ExitCheck.find(h.getLevel(), p, ExitCheck.arrival(from, to, mid, p.getBbHeight()), to);
         if (own == null) h.fail("no room to come out of " + to.id());
         Vec3 feet = own.add(off);
         if (free && !ExitCheck.free(h.getLevel(), p, feet)) h.fail("the spot her client picks should be free: " + feet);

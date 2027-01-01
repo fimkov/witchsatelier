@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "witchsatelier:stencil_blank"
+  },
+  "result": {
+    "id": "witchsatelier:stencil_bird",
+    "count": 1
+  }
+}

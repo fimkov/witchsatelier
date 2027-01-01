@@ -1,5 +1,6 @@
 package com.fimkov.witchsatelier.windowway;
 
+import com.fimkov.witchsatelier.compat.Ships;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -39,10 +40,12 @@ public final class ReachThrough {
     /**
      * Whether something in {@code box} on the far side of {@code far} lies within {@code range} of an eye in front of
      * {@code near}, by a straight look through the disc: that is, whether the eye, carried through to stand behind the
-     * far window as the view through the disc is drawn from, sees it through the far disc within {@code range}.
+     * far window as the view through the disc is drawn from, sees it through the far disc within {@code range}. A block of
+     * the ship {@code out} is on is looked for where the ship's blocks are kept.
      */
-    public static boolean through(PortalFrame near, PortalFrame far, Vec3 eye, AABB box, double range) {
+    public static boolean through(PortalFrame near, PortalFrame out, Vec3 eye, AABB box, double range) {
         if (near.side(eye) <= 0) return false;
+        PortalFrame far = out.by(box.getCenter());
         Vec3 seen = PortalFrame.mapPoint(near, far, eye);
         if (box.distanceToSqr(seen) >= range * range) return false;
         for (Vec3 q : samples(box, seen, far.center())) if (crossesDisc(far, seen, q)) return true;
@@ -100,19 +103,20 @@ public final class ReachThrough {
     public static Turn turnFor(ServerPlayer p, Vec3 at, double range) {
         ServerLevel level = p.serverLevel();
         Vec3 eye = p.getEyePosition(), look = p.getLookAngle();
-        Vec3 straight = at.subtract(eye);
+        Vec3 straight = Ships.seen(level, at).subtract(eye);
         double best = straight.lengthSqr() < 1e-9 ? 1 : look.dot(straight.normalize());
         Turn out = null;
         for (WindowwayService.Seeing s : WindowwayService.seenBy(p, range + WINDOW_SLACK)) {
             if (s.dest().level() != level) continue;
             PortalFrame near = s.frame(), far = s.dest().frame();
             if (near.side(eye) <= 0) continue;
-            Vec3 seen = PortalFrame.mapPoint(near, far, eye);
+            PortalFrame by = far.by(at);
+            Vec3 seen = PortalFrame.mapPoint(near, by, eye);
             Vec3 way = at.subtract(seen);
             if (way.lengthSqr() >= range * range || way.lengthSqr() < 1e-9) continue;
             // a face lying in the far window's own plane is still in front of it
-            if (!crossesDisc(far, seen, at.add(far.n().scale(0.01)))) continue;
-            double cos = PortalFrame.mapDir(near, far, look).dot(way.normalize());
+            if (!crossesDisc(by, seen, at.add(by.n().scale(0.01)))) continue;
+            double cos = PortalFrame.mapDir(near, by, look).dot(way.normalize());
             if (cos > best) {
                 best = cos;
                 out = new Turn(near, far);

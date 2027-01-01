@@ -54,8 +54,13 @@ public final class ItemInfo {
                 of(ModItems.LIGHT_TRACER_BANGLE, "glyph.witchsatelier.light_tracer_bangle.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.BLACKENED_TWIG, "jei.witchsatelier.info.blackened_silverwood_twig"),
                 of(ModItems.TORN_PAGE, "jei.witchsatelier.info.torn_page"),
+                of(ModItems.TAILOR_TABLE, "item.witchsatelier.tailor_table.desc"),
+                of(ModItems.SEWN_HAT, "jei.witchsatelier.info.sewn"),
+                of(ModItems.SEWN_CLOAK, "jei.witchsatelier.info.sewn"),
                 of(ModItems.BRIMHAT_HAT, "jei.witchsatelier.info.brimhat_hat"),
                 of(ModItems.GUIDANCE_ORB, "glyph.witchsatelier.guidance_orb.desc", "jei.witchsatelier.info.awakening")));
+        all.add(of(ModItems.STENCIL_BLANK, "item.witchsatelier.stencil_blank.desc", "jei.witchsatelier.info.stencil"));
+        for (var s : ModItems.STENCILS) all.add(of(s, "jei.witchsatelier.info.stencil"));
         // only there with Create; looked up by name so that nothing here touches Create's classes
         BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "glyph_press"))
                 .ifPresent(press -> all.add(of(() -> press, "item.witchsatelier.glyph_press.desc", "jei.witchsatelier.info.glyph_press")));

@@ -59,6 +59,22 @@ public final class ModEntities {
                     .sized(com.fimkov.witchsatelier.entity.DragonBody.WIDTH, com.fimkov.witchsatelier.entity.DragonBody.HEIGHT).eyeHeight(5.6f).fireImmune().clientTrackingRange(12).updateInterval(2)
                     .build("witchsatelier:labyrinth_dragon"));
 
+    public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.WaterDragonEntity>> WATER_DRAGON = ENTITIES.register("water_dragon",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.WaterDragonEntity>of(com.fimkov.witchsatelier.entity.WaterDragonEntity::new, MobCategory.MISC).sized(0.1f, 0.1f)
+                    .noSave().noSummon().fireImmune().clientTrackingRange(16).updateInterval(1).build("witchsatelier:water_dragon"));
+    public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.FireHorseEntity>> FIRE_HORSE = ENTITIES.register("fire_horse",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.FireHorseEntity>of(com.fimkov.witchsatelier.entity.FireHorseEntity::new, MobCategory.MISC)
+                    .sized(1.3965f, 1.6f).fireImmune().clientTrackingRange(10).noSave().build("witchsatelier:fire_horse"));
+    public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.WindHorseEntity>> WIND_HORSE = ENTITIES.register("wind_horse",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.WindHorseEntity>of(com.fimkov.witchsatelier.entity.WindHorseEntity::new, MobCategory.MISC)
+                    .sized(1.3965f, 1.6f).clientTrackingRange(10).noSave().build("witchsatelier:wind_horse"));
+    public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.EarthHorseEntity>> EARTH_HORSE = ENTITIES.register("earth_horse",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.EarthHorseEntity>of(com.fimkov.witchsatelier.entity.EarthHorseEntity::new, MobCategory.MISC)
+                    .sized(1.3965f, 1.6f).clientTrackingRange(10).noSave().build("witchsatelier:earth_horse"));
+    public static final Reg<EntityType<?>, EntityType<com.fimkov.witchsatelier.entity.LightHorseEntity>> LIGHT_HORSE = ENTITIES.register("light_horse",
+            () -> EntityType.Builder.<com.fimkov.witchsatelier.entity.LightHorseEntity>of(com.fimkov.witchsatelier.entity.LightHorseEntity::new, MobCategory.MISC)
+                    .sized(1.3965f, 1.6f).clientTrackingRange(10).noSave().build("witchsatelier:light_horse"));
+
     public static void spawnPlacements(RegisterSpawnPlacementsEvent e) {
         e.register(BRUSHBUDDY.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 com.fimkov.witchsatelier.entity.BrushbuddyEntity::canSpawn);
@@ -75,6 +91,6 @@ public final class ModEntities {
         e.put(TOWN_WITCH.get(), com.fimkov.witchsatelier.entity.TownWitchEntity.attributes().build());
         e.put(BRIMHAT.get(), BrimhatEntity.attributes().build());
         e.put(KNIGHT_MORALIS.get(), KnightMoralisEntity.attributes().build());
-        e.put(WATER_HORSE.get(), com.fimkov.witchsatelier.entity.WaterHorseEntity.attributes().build());
+        for (var kind : com.fimkov.witchsatelier.entity.HorseKind.values()) e.put(kind.type(), kind.attributes().build());
     }
 }

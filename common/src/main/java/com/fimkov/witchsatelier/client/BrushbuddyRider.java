@@ -124,8 +124,7 @@ public final class BrushbuddyRider extends RenderLayer<AbstractClientPlayer, Pla
 
     /** A hat with no brim to speak of: it sits on her head beside the cone, its tail round it. */
     private static boolean pointed(Player p) {
-        var hat = p.getItemBySlot(EquipmentSlot.HEAD);
-        return hat.is(ModItems.APPRENTICE_HAT.get()) || hat.is(ModItems.WITCH_HAT.get());
+        return p.getItemBySlot(EquipmentSlot.HEAD).is(com.fimkov.witchsatelier.item.attire.WitchAttire.POINTED_HATS);
     }
 
     @Override

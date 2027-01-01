@@ -47,6 +47,15 @@ public final class MantleCloth {
         /** The seconds since the cloth was last drawn, and whether it is taken up afresh, with nothing to ease from. */
         float dt;
         boolean fresh;
+
+        void wear(Shape shape) {
+            worn = shape;
+            Group[] of = shape.groups();
+            push = new float[of.length][][]; pushV = new float[of.length][][]; asked = new float[of.length][][];
+            for (int g = 0; g < of.length; g++) {
+                push[g] = new float[of[g].cols().length][ROWS]; pushV[g] = new float[of[g].cols().length][ROWS]; asked[g] = new float[of[g].cols().length][ROWS];
+            }
+        }
     }
 
     /** What an eased value came to, and its speed; see {@link #ease}. */
@@ -103,16 +112,17 @@ public final class MantleCloth {
                 for (float z = edge + 0.2f; z < 3 && !hit; z += 0.5f) hit = across(col, arm, sign, z, -0.3 - up);
                 if (!hit) break;
             }
-            double[] r = col.rot[arm], o = col.pos[arm];
-            // where the hand is before the chest
-            float before = (float) -(o[2] + r[7] * 10) - 2.4f;
+            // where the hand is before the chest: at the end of the forearm, if the arm has an elbow
+            int low = col.n > 5 ? arm + 4 : arm;
+            double[] r = col.rot[low], o = col.pos[low];
+            float before = (float) -(o[2] + (low == arm ? r[7] * 10 : r[7] * 6 - r[8] * 2)) - 2.4f;
             float k = Mth.clamp(before / 3.2f, 0, 1);
             // and it stays open while the arm is up
             open = Math.max(k * k * (3 - 2 * k), Math.min(1, bare() * 1.6f));
         }
 
         private static boolean across(Colliders col, int arm, float sign, double z, double y) {
-            for (double x = 4.6; x < 10.6; x += 0.8) { PT[0] = sign * x; PT[1] = y; PT[2] = z; if (col.inside(PT, arm, 0.05)) return true; }
+            for (double x = 4.6; x < 10.6; x += 0.8) { PT[0] = sign * x; PT[1] = y; PT[2] = z; if (col.inside(PT, arm, 0.05) || col.n > 5 && col.inside(PT, arm + 4, 0.05)) return true; }
             return false;
         }
     }
@@ -133,14 +143,7 @@ public final class MantleCloth {
         s.windOn = wind;
         s.dt = 0;
         s.fresh = s.worn != shape;
-        if (s.fresh) {
-            s.worn = shape;
-            Group[] of = shape.groups();
-            s.push = new float[of.length][][]; s.pushV = new float[of.length][][]; s.asked = new float[of.length][][];
-            for (int g = 0; g < of.length; g++) {
-                s.push[g] = new float[of[g].cols().length][ROWS]; s.pushV[g] = new float[of[g].cols().length][ROWS]; s.asked[g] = new float[of[g].cols().length][ROWS];
-            }
-        }
+        if (s.fresh) s.wear(shape);
         step(s, m, shape, e, limbSwing, amount, partialTick, age);
 
         boolean cowl = shape.hasCowl() && e.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
@@ -152,9 +155,23 @@ public final class MantleCloth {
             hood.zRot = s.side * 0.3f;
         }
 
-        Colliders col = Colliders.of(m);
         s.wrap = Mth.clamp(com.fimkov.witchsatelier.client.BorrowshadeClient.wrap(e, partialTick), -0.3f, 1.15f);
-        if (wind) for (int i = 0; i < 2; i++) {
+        lay(m, shape, s, parts, age);
+    }
+
+    /** A town cloak on nobody, as it hangs when all is still. */
+    static void hang(HumanoidModel<?> m, Shape shape) {
+        State s = new State();
+        s.windOn = s.fresh = true;
+        s.wear(shape);
+        for (float[] a : s.ang) for (int i = 0; i < ROWS; i++) a[i] = rest(i);
+        care = 9;
+        lay(m, shape, s, parts(m, shape), 0);
+    }
+
+    private static void lay(HumanoidModel<?> m, Shape shape, State s, ModelPart[][][] parts, float age) {
+        Colliders col = Colliders.of(m);
+        if (s.windOn) for (int i = 0; i < 2; i++) {
             Drape d = s.drape[i];
             d.follow(col, i + 1, i == 0 ? -1 : 1, s.dt, s.fresh);
             String name = i == 0 ? "roof_r" : "roof_l";
@@ -247,13 +264,16 @@ public final class MantleCloth {
         float[] bend = com.fimkov.witchsatelier.client.PenMotion.bend(e);
         float bp = bend == null ? 0 : bend[1], bd = bend == null ? 0 : bend[2];
         float grav = glide ? 0 : -m.body.xRot - bp;
+        // one who sneaks brings the shoulders down, and a long town cloak lies down on the ground too
+        boolean low = bend == null && s.windOn && e.isCrouching();
+        float over = low ? m.body.xRot : bp;
         for (int g = 0; g < shape.groups().length; g++) {
             Group gr = shape.groups()[g];
             int n = gr.lengths().length;
             float[] a = s.ang[g], v = s.vel[g];
             float prevGoal = 0;
             // how high each row's top is over the ground, for a hem that lies down on it rather than through it
-            float px = 0.9375f / 16, hy = (0.70f - bd) + ((24 - gr.hingeY()) * px - 0.70f) * Mth.cos(bp);
+            float px = 0.9375f / 16, hy = (0.70f - bd) + ((24 - gr.hingeY()) * px - 0.70f) * Mth.cos(bp) - (low ? (m.body.y + 2) * px : 0);
             for (int i = 0; i < n; i++) {
                 float depth = n == 1 ? 1 : i / (float) (n - 1);
                 float reach = 0.45f + 0.55f * depth;
@@ -272,8 +292,8 @@ public final class MantleCloth {
                 if (i > 0) goal += 0.5f * (a[i - 1] - prevGoal);
                 prevGoal = goal;
                 float len = gr.lengths()[i] * px;
-                if (bend != null && hy - 0.03f < len) goal = Math.max(goal, (float) Math.acos(Mth.clamp((hy - 0.03f) / len, -1, 1)) - bp);
-                hy -= len * Mth.cos(a[i] + bp);
+                if ((bend != null || low) && hy - 0.03f < len) goal = Math.max(goal, (float) Math.acos(Mth.clamp((hy - 0.03f) / len, -1, 1)) - over);
+                hy -= len * Mth.cos(a[i] + over);
                 float w = Mth.TWO_PI * (1.8f - 0.75f * depth), zeta = 0.5f;
                 for (int j = 0; j < sub; j++) {
                     v[i] += (w * w * (goal - a[i]) - 2 * zeta * w * v[i]) * h;
@@ -467,8 +487,10 @@ public final class MantleCloth {
     /** The body, the arms and the legs as boxes, in the body's own frame, a little fattened for the cloth's thickness. */
     private static final class Colliders {
         static final Colliders INSTANCE = new Colliders();
-        final double[][] rot = new double[5][9], pos = new double[5][3];
-        final double[][] box = new double[5][6];
+        /** The body, two arms, two legs; then, if the arms have elbows, the two forearms. */
+        int n = 5;
+        final double[][] rot = new double[7][9], pos = new double[7][3];
+        final double[][] box = new double[7][6];
         static final double M = 0.55;
 
         static Colliders of(HumanoidModel<?> m) {
@@ -497,11 +519,25 @@ public final class MantleCloth {
                 System.arraycopy(tmp, 0, c.rot[i + 1], 0, 9);
                 c.box[i + 1] = boxes[i];
             }
+            c.n = m.rightArm.hasChild("fore") ? 7 : 5;
+            for (int i = 1; i < 3 && c.n > 5; i++) {
+                ModelPart fore = limbs[i - 1].getChild("fore");
+                double[] r = c.rot[i], o = c.pos[i], f = c.rot[i + 4], b = boxes[i - 1];
+                double cos = Math.cos(fore.xRot), sin = Math.sin(fore.xRot);
+                for (int k = 0; k < 3; k++) {
+                    c.pos[i + 4][k] = o[k] + r[3 * k] * fore.x + r[3 * k + 1] * fore.y + r[3 * k + 2] * fore.z;
+                    f[3 * k] = r[3 * k];
+                    f[3 * k + 1] = r[3 * k + 1] * cos + r[3 * k + 2] * sin;
+                    f[3 * k + 2] = -r[3 * k + 1] * sin + r[3 * k + 2] * cos;
+                }
+                c.box[i] = new double[]{b[0], b[1], b[2], b[3], 4.3, b[5]};
+                c.box[i + 4] = new double[]{b[0], -0.3, -4.3, b[3], 6.3, 0.3};
+            }
             return c;
         }
 
         boolean inside(double[] p) {
-            for (int i = 0; i < 5; i++) if (inside(p, i, M)) return true;
+            for (int i = 0; i < n; i++) if (inside(p, i, M)) return true;
             return false;
         }
 

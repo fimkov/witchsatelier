@@ -4,6 +4,7 @@ import com.fimkov.witchsatelier.client.PackDraws;
 import com.fimkov.witchsatelier.client.PageScreen;
 import com.fimkov.witchsatelier.client.PenBenchScreen;
 import com.fimkov.witchsatelier.client.QuireMenuScreen;
+import com.fimkov.witchsatelier.client.TailorScreen;
 import com.fimkov.witchsatelier.entity.StrangerEntity;
 import com.fimkov.witchsatelier.network.LabyrinthPayloads;
 import com.fimkov.witchsatelier.registry.ModEntities;
@@ -110,7 +111,7 @@ public final class DropScene {
 
     /** Whether that screen shows what she carries or draws with; the menu, the chat and whatever else is not hers stay. */
     private static boolean bags(Screen s) {
-        return s instanceof AbstractContainerScreen<?> || s instanceof PageScreen || s instanceof QuireMenuScreen || s instanceof PenBenchScreen;
+        return s instanceof AbstractContainerScreen<?> || s instanceof PageScreen || s instanceof QuireMenuScreen || s instanceof PenBenchScreen || s instanceof TailorScreen;
     }
 
     private static void shutBags() {

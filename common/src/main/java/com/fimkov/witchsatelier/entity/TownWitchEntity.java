@@ -51,6 +51,12 @@ public class TownWitchEntity extends PathfinderMob {
     public static final int HALT = 32, CAST = 33, COWER = 34, STARTLE = 35, RUN = 36, WARY = 37, REFUSE = 38, SIGNAL = 39, RELIEF = 40, PEEP = 41, LASH = 42;
     /** Tells whoever would come over to the town what they lack: a hand at the own hat, a shake of the head. */
     public static final int ASK = 43;
+    /** The small things of a day: {@link #SHAKE} and {@link #PATTY} are done by two together. */
+    public static final int LISTEN = 44, BOW = 45, KICK = 46, ROCK = 47, DUST = 48, RUB = 49, TWIRL = 50, WHISPER = 51, CALL = 52, TAP = 53, SHOE = 54, SHAKE = 55, PATTY = 56;
+
+    /** Whether what they do is done in fright or in defence of the town. */
+    public static boolean alarmed(int act) { return act >= HALT && act <= ASK; }
+
     /** How they hold themselves. */
     public static final int STAND = 0, SIT = 1, KNEEL = 2, GROUND = 3, DESK = 4;
     /** What they carry on the way. */
@@ -159,12 +165,12 @@ public class TownWitchEntity extends PathfinderMob {
     /** Today's offers: every morning the counter is full again. */
     public net.minecraft.world.item.trading.MerchantOffers offers() {
         long day = level().getDayTime() / 24000;
-        if (offers == null || day != offersDay) { offers = TownTrades.offers(shop(), day + Math.floorMod(getUUID().hashCode(), 11)); offersDay = day; }
+        if (offers == null || day != offersDay) { offers = TownTrades.offers(shop(), shop() == TownTrades.HATTER ? day : day + Math.floorMod(getUUID().hashCode(), 11)); offersDay = day; }
         return offers;
     }
 
     /** Whether they stand behind their counter, ready to sell. */
-    public boolean trades() { return shop() > 0 && isAlive() && !isSleeping() && (level().isClientSide ? act() < HALT || act() == REFUSE : !fright.on() && aim != null && (aim.what == SELL || aim.what == COUNTER) && life.there); }
+    public boolean trades() { return shop() > 0 && isAlive() && !isSleeping() && (level().isClientSide ? !alarmed(act()) || act() == REFUSE : !fright.on() && aim != null && (aim.what == SELL || aim.what == COUNTER) && life.there); }
 
     void serve(net.minecraft.world.entity.player.Player who) { customer = who; }
 
@@ -183,11 +189,13 @@ public class TownWitchEntity extends PathfinderMob {
                 if (tickCount > answered) { answered = tickCount + 50; TownSpeech.say(this, TownSpeech.greeting(this, who)); }
                 heed(who, 80, true);
                 // whoever is not busy greets back
-                if (act() == IDLE && posture() == STAND && game() == 0) act(child() ? WAVE : random.nextBoolean() ? TIP : WAVE, 36);
+                if (act() == IDLE && posture() == STAND && game() == 0) { int a = child() ? WAVE : pickOf(TIP, WAVE, BOW); act(a, a == BOW ? 42 : 38); }
             }
         }
         return net.minecraft.world.InteractionResult.sidedSuccess(level().isClientSide);
     }
+
+    private int pickOf(int... of) { return of[random.nextInt(of.length)]; }
 
     private void self(int shift, int v) {
         int s = entityData.get(SELF);
@@ -403,7 +411,7 @@ public class TownWitchEntity extends PathfinderMob {
         if (partner != null || game() != 0 || posture() != STAND || now() != null && (now().what == LESSON || now().what == PLAY || now().what == FOLLOW)) return;
         if (random.nextInt(4) != 0 || !TownSpeech.free(p)) return;
         heed(p, 30, false);
-        if (random.nextInt(2) == 0) act(child() ? WAVE : TIP, 38);
+        if (random.nextInt(2) == 0) act(child() ? WAVE : pickOf(TIP, WAVE), 38);
         if (random.nextInt(4) == 0) TownSpeech.say(this, TownSpeech.greeting(this, p));
     }
 
@@ -433,7 +441,7 @@ public class TownWitchEntity extends PathfinderMob {
         if (--breath > 0) return;
         TownWitchEntity who = said % 2 == 0 ? this : mate, to = who == this ? mate : this;
         if (!TownSpeech.aside(who, about + "." + said, getId())) { breath = 40; return; }
-        if (who.game() == 0 && who.act() == IDLE) { who.act(TALK, 40); who.getLookControl().setLookAt(to, 30, 30); }
+        if (who.game() == 0 && who.act() == IDLE) { boolean hush = random.nextInt(3) == 0 && distanceToSqr(mate) < 2.6; who.act(hush ? WHISPER : TALK, 48); who.getLookControl().setLookAt(to, 30, 30); }
         breath = 62;
         if (++said == TownSpeech.TURNS) { mate = null; chatterAgain = 500 + random.nextInt(700); }
     }
@@ -681,7 +689,10 @@ public class TownWitchEntity extends PathfinderMob {
             if (way.isEmpty()) {
                 if (tickCount < planned || lastPlan == level().getGameTime()) return;
                 lastPlan = level().getGameTime();
-                way = TownWays.route(level(), TownWays.under(level(), getX(), getY(), getZ()), to, near, seed() + 1);
+                BlockPos from = TownWays.under(level(), getX(), getY(), getZ());
+                way = TownWays.route(level(), from, to, near, seed() + 1);
+                // pushed or chased up on something, they let themselves down from it
+                if (way.isEmpty()) way = TownWays.route(level(), from, to, near, seed() + 1, 3);
                 at = 0;
                 planned = tickCount + 100;
                 if (way.isEmpty() && ++fails > 2) { fails = 0; if (unseen()) arrive(); else planned = tickCount + 400; }
@@ -728,7 +739,7 @@ public class TownWitchEntity extends PathfinderMob {
                     stuck = 0;
                 }
             }
-            if (calm() && random.nextInt(260) == 0) act(child() ? one(SKY, POINT, CHEER) : one(SKY, OWN, YAWN), 40);
+            if (calm() && random.nextInt(260) == 0) act(child() ? one(SKY, POINT, CHEER, TWIRL) : one(SKY, OWN, YAWN, DUST, RUB), 50);
         }
 
         private void lift() {
@@ -805,21 +816,21 @@ public class TownWitchEntity extends PathfinderMob {
                     if (tickCount % 100 == 0 && shop() > 0) TownTrades.show(TownWitchEntity.this);
                     if (customer != null) {
                         if (!customer.isAlive() || customer.isRemoved() || distanceToSqr(customer) > 64) customer = null;
-                        else { watch = customer; if (may(110)) act(one(SHOW, OWN), 50); return; }
+                        else { watch = customer; if (may(110)) act(one(SHOW, RUB, DUST), 56); return; }
                     }
                     TownWitchEntity c = tickCount % 10 == 0 || watch != null ? near(3.4, e -> e.aim != null && e.aim.what == BROWSE && e.getNavigation().isDone()) : null;
                     if (c != null) watch = c;
                     if (watch != null ? may(26) : may(90)) {
-                        if (watch != null) act(one(SHOW, SHOW, GIVE, LAUGH), 60);
-                        else if (kin() == TownLook.NOLNOA) act(one(OWN, SHOW, SHOW, DRINK), 80);
-                        else { act(one(DRINK, BECKON, OWN, SKY, PONDER, YAWN), 60); if (act() == BECKON) { TownSpeech.murmur(TownWitchEntity.this, "seller"); Player near = level().getNearestPlayer(TownWitchEntity.this, 3); if (near != null && random.nextInt(3) == 0) heed(near, 40, false); } }
+                        if (watch != null) act(one(SHOW, SHOW, GIVE, LAUGH, TALK, TALK, RUB), 50);
+                        else if (kin() == TownLook.NOLNOA) act(one(OWN, SHOW, SHOW, DRINK, RUB, PONDER), 80);
+                        else { int a = one(DRINK, BECKON, CALL, OWN, RUB, ROCK, TAP, YAWN); act(a, a == DRINK ? 84 : a == BECKON ? 42 : 64); if (a == BECKON || a == CALL) { TownSpeech.murmur(TownWitchEntity.this, "seller"); Player near = level().getNearestPlayer(TownWitchEntity.this, 3); if (near != null && random.nextInt(3) == 0) heed(near, 40, false); } }
                     }
                 }
                 case BROWSE -> {
                     TownWitchEntity c = near(3.6, e -> e.aim != null && e.aim.what == SELL);
                     watch = c != null && act() == POINT ? c : null;
                     if (stay == 60 && !child() && c != null) { act(GIVE, 40); carry(one(BASKET, BASKET, LOAF, JAR, BOOK)); }
-                    else if (may(24)) act(child() ? one(POINT, PONDER, TUG, CHEER) : one(PONDER, PONDER, POINT), 55);
+                    else if (may(24)) act(child() ? one(POINT, PONDER, ROCK, CHEER) : one(PONDER, PONDER, POINT, TALK, LISTEN), 56);
                 }
                 case LESSON -> {
                     if (act() != IDLE) return;
@@ -842,7 +853,7 @@ public class TownWitchEntity extends PathfinderMob {
                     posture(DESK);
                     TownWitchEntity t = near(9, e -> e.aim != null && e.aim.what == LESSON);
                     watch = act() == DRAW ? null : t;
-                    if (may(16)) { int a = one(DRAW, DRAW, DRAW, RAISE, YAWN, PONDER); act(a, a == DRAW ? 260 : 60); }
+                    if (may(16)) { int a = one(DRAW, DRAW, DRAW, RAISE, YAWN, PONDER, OWN); act(a, a == DRAW ? 260 : 56); }
                 }
                 case SKETCH -> {
                     posture(GROUND);
@@ -850,12 +861,12 @@ public class TownWitchEntity extends PathfinderMob {
                     watch = act() == DRAW ? null : by;
                     if (act() == IDLE && random.nextInt(18) == 0) { int a = by != null && by.act() == DRAW && random.nextInt(3) == 0 ? POINT : one(DRAW, DRAW, DRAW, CLAP, SKY); act(a, a == DRAW ? 270 : 50); }
                 }
-                case DOORSTEP -> { carry(BROOM); if (act() == IDLE && random.nextInt(14) == 0) { if (random.nextInt(4) == 0) act(one(YAWN, SKY), 50); else act(SWEEP, 38 * (3 + random.nextInt(3))); } }
-                case BENCH -> { posture(SIT); if (may(30)) act(one(DRINK, READ, READ, SKY, OWN, YAWN), 110); }
+                case DOORSTEP -> { carry(BROOM); if (act() == IDLE && random.nextInt(14) == 0) { if (random.nextInt(4) == 0) act(one(YAWN, SKY, RUB), 58); else act(SWEEP, 38 * (3 + random.nextInt(3))); } }
+                case BENCH -> { posture(SIT); if (may(30)) { int a = one(DRINK, READ, READ, SKY, OWN, YAWN, LAUGH, RUB); act(a, a == READ ? 168 : a == DRINK ? 84 : 58); } }
                 case LAMPS -> { carry(POLE); if (act() == IDLE && stay > 45) act(LIGHT, 60); }
                 case WORKBENCH -> { if (may(20)) act(one(DRAW, DRAW, DRAW, YAWN, PONDER), 260); }
-                case LOOKOUT -> { if (may(40)) act(one(SKY, POINT, OWN, SKY), 70); }
-                default -> { if (may(60)) act(child() ? one(CHEER, SKY, POINT) : one(SKY, OWN, YAWN, PONDER), 50); }
+                case LOOKOUT -> { if (may(40)) act(one(SKY, POINT, OWN, SKY, ROCK, RUB), 72); }
+                default -> { if (may(60)) act(child() ? one(CHEER, SKY, POINT, TWIRL, KICK, ROCK, SHOE) : one(SKY, OWN, YAWN, PONDER, DUST, RUB, TAP, ROCK, KICK, STRETCH, SHOE), 62); }
             }
         }
 
@@ -899,7 +910,7 @@ public class TownWitchEntity extends PathfinderMob {
                 if (!walking) {
                     setYRot(Mth.approachDegrees(getYRot(), l.yBodyRot, 10));
                     yBodyRot = getYRot();
-                    if (may(70)) act(byHand ? one(TUG, POINT, YAWN, CHEER, SKY) : one(LAUGH, POINT, SKY, YAWN, OWN), 46);
+                    if (may(70)) act(byHand ? one(TUG, TUG, POINT, YAWN, SKY, ROCK) : one(LAUGH, POINT, SKY, YAWN, OWN, KICK, TWIRL, ROCK, SHOE), 60);
                 }
             }
             if (tickCount % 90 < 40) getLookControl().setLookAt(l, 20, 20);
@@ -1066,12 +1077,19 @@ public class TownWitchEntity extends PathfinderMob {
         if (!level().isClientSide && s.getEntity() instanceof net.minecraft.world.entity.LivingEntity by) TownAlarm.struck(this, by, TownAlarm.DEATH);
     }
 
+    /** They step up close to the one they talk with, who stays put. */
+    private boolean nearing;
+    /** They never talk without a hand to shake or a clapping game first. */
+    public boolean cordial;
+
     /** Stops by another of them and talks a while, each in turn. */
     private final class TalkGoal extends Goal {
         private TownWitchEntity other;
         private int left, turn, pause;
         private String chat = "";
         private boolean leads;
+        /** What they are about to do with each other, for which they step up close, and for how long they have tried to. */
+        private int meet, tried;
 
         TalkGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
@@ -1101,7 +1119,11 @@ public class TownWitchEntity extends PathfinderMob {
             leads = partner == null;
             turn = 0;
             pause = 45;
-            if (leads) act(random.nextInt(2) == 0 ? TIP : WAVE, 36);
+            tried = meet = 0;
+            if (leads) {
+                act(child() ? WAVE : pickOf(TIP, WAVE, BOW), 40);
+                if (cordial || random.nextInt(2) == 0) meet = child() ? PATTY : SHAKE;
+            }
             partner = other;
             other.partner = TownWitchEntity.this;
         }
@@ -1117,12 +1139,15 @@ public class TownWitchEntity extends PathfinderMob {
             left--;
             getLookControl().setLookAt(other, 30, 30);
             double d = distanceToSqr(other);
+            boolean close = leads && meet != 0 || act() == SHAKE || act() == PATTY || other.act() == SHAKE || other.act() == PATTY;
+            // whoever is greeted greets back
+            if (leads && turn == 0 && pause == 30 && other.act() == IDLE) other.act(child() ? WAVE : pickOf(TIP, WAVE, BOW), 40);
             if (d > 3.2) {
                 if (left % 10 == 0) getNavigation().moveTo(other, 0.7);
             } else {
                 getNavigation().stop();
                 // not nose to nose
-                if (d < 1.7) {
+                if (d < 1.7 && !close && !(other.nearing)) {
                     Vec3 off = position().subtract(other.position()).multiply(1, 0, 1);
                     off = position().add((off.lengthSqr() < 0.01 ? Vec3.directionFromRotation(0, getId() * 90) : off.normalize()).scale(0.8));
                     if (TownWays.floor(level(), BlockPos.containing(off)) == getY()) getMoveControl().setWantedPosition(off.x, getY(), off.z, 0.6);
@@ -1130,19 +1155,33 @@ public class TownWitchEntity extends PathfinderMob {
                 float yaw = (float) Math.toDegrees(Math.atan2(getX() - other.getX(), other.getZ() - getZ()));
                 setYRot(Mth.approachDegrees(getYRot(), yaw, 10));
                 yBodyRot = getYRot();
+                nearing = leads && meet != 0;
+                if (nearing) {
+                    // a hand to shake or a clapping game takes two arms' length
+                    double want = child() ? 0.86 : 1.04, far = Math.sqrt(d);
+                    if (act() == IDLE && other.act() == IDLE && far < want + 0.12) { int len = meet == PATTY ? 130 : 42; act(meet, len); other.act(meet, len); pause = len + 12; left = Math.max(left, len + 90); meet = 0; }
+                    else if (++tried > 90) meet = 0;
+                    else if (far > want) {
+                        Vec3 by = position().lerp(other.position(), 1 - (want - 0.04) / far);
+                        if (TownWays.floor(level(), BlockPos.containing(by.x, getY() + 0.1, by.z)) == getY()) getMoveControl().setWantedPosition(by.x, getY(), by.z, 0.5); else meet = 0;
+                    }
+                    if (meet != 0) return;
+                }
                 // turn by turn, whether or not somebody is there to hear: who comes by hears what is just being said
                 if (leads && --pause <= 0) {
                     TownWitchEntity who = turn % 2 == 0 ? TownWitchEntity.this : other;
                     if (turn == 0) chat = TownSpeech.chat(TownWitchEntity.this, level().getNearestPlayer(TownWitchEntity.this, 8));
                     if (!TownSpeech.aside(who, chat + "." + turn, getId())) { pause = 40; return; }
-                    who.act(TALK, 46);
+                    who.act(child() && random.nextInt(3) == 0 && d < 2.6 ? WHISPER : TALK, 50);
+                    TownWitchEntity to = who == other ? TownWitchEntity.this : other;
+                    if (to.act() == IDLE) to.act(LISTEN, 54);
                     pause = 62;
                     if (++turn == TownSpeech.TURNS) {
                         turn = 0;
                         pause = 150;
                     }
                     left = Math.max(left, 90);
-                } else if (other.act() == TALK && act() == IDLE && random.nextInt(70) == 0) act(random.nextInt(2) == 0 ? LAUGH : PONDER, 34);
+                } else if ((other.act() == TALK || other.act() == WHISPER) && act() == IDLE && random.nextInt(50) == 0) act(random.nextInt(3) > 0 ? LAUGH : SHRUG, 42);
             }
         }
 
@@ -1150,6 +1189,8 @@ public class TownWitchEntity extends PathfinderMob {
         public void stop() {
             if (other != null && other.partner == TownWitchEntity.this) other.partner = null;
             other = partner = null;
+            nearing = false;
+            if (act() == SHAKE || act() == PATTY || act() == LISTEN) act(IDLE, 0);
             talkAgain = 600 + random.nextInt(1200);
         }
     }

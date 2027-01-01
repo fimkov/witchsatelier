@@ -27,6 +27,8 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 
+import net.minecraft.world.phys.Vec3;
+
 import java.util.Collection;
 
 /**
@@ -122,6 +124,16 @@ final class SnapshotLevel implements BlockAndTintGetter {
                 .flatMap(r -> r.getOptional(id))
                 .map(t -> DimensionSpecialEffects.forType(t).constantAmbientLight())
                 .orElse(false);
+    }
+
+    /** A ship went on to {@code to}: what lies farther than {@code reach} from there is let go of, but not the ship, which is kept worlds away. */
+    void leave(Vec3 to, double reach) {
+        Long2ObjectOpenHashMap<Sec> next = new Long2ObjectOpenHashMap<>(sections);
+        next.keySet().removeIf((long k) -> {
+            double d = new Vec3(SectionPos.x(k) * 16 + 8, SectionPos.y(k) * 16 + 8, SectionPos.z(k) * 16 + 8).distanceTo(to);
+            return d > reach && d < 1_000_000;
+        });
+        if (next.size() < sections.size()) sections = next;
     }
 
     boolean has(int sx, int sy, int sz) {

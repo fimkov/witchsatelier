@@ -863,8 +863,11 @@ public final class VisualCheck {
         SHOTS.addAll(ShowcaseShots.shots());
         SHOTS.addAll(Wa201Shots.shots());
         SHOTS.addAll(ModelShots.shots());
+        SHOTS.addAll(HorseShots.shots());
         SHOTS.addAll(StampShots.shots());
         SHOTS.addAll(PenBenchShots.shots());
+        TailorShots.add(SHOTS);
+        StencilShots.add(SHOTS);
         SHOTS.addAll(GalleryShots.shots());
         SHOTS.addAll(LoaderShots.INSTANCE.shots());
         SHOTS.addAll(CloudShots.shots());
@@ -879,6 +882,7 @@ public final class VisualCheck {
         SHOTS.addAll(WingShots.shots());
         SHOTS.addAll(BreakShots.shots());
         SHOTS.addAll(KalhnShots.shots());
+        SHOTS.addAll(WaterDragonShots.shots());
         List<String> keep = Arrays.asList(want.split(","));
         SHOTS.removeIf(s -> keep.stream().noneMatch(k -> s.name().startsWith(k)));
         WitchsAtelier.LOGGER.info("[visualcheck] {} shots kept for {}", SHOTS.size(), keep);
@@ -1114,6 +1118,8 @@ public final class VisualCheck {
         if (CrossFrameShots.owns(now)) CrossFrameShots.clientTick(mc, now, timer);
         if (SheetShots.owns(now)) SheetShots.clientTick(mc, now, timer);
         if (StampShots.owns(now)) StampShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (StencilShots.owns(now)) StencilShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (TailorShots.owns(now)) TailorShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (PenBenchShots.owns(now)) PenBenchShots.clientTick(mc, now, recorder != null ? filmTick : -1, timer);
         if (DrawScreenShots.owns(now)) DrawScreenShots.clientTick(mc, now, timer);
         if (DrawFilms.owns(now)) DrawFilms.clientTick(mc, now, recorder != null ? filmTick : -1);
@@ -1136,12 +1142,14 @@ public final class VisualCheck {
         if (FlyShots.owns(now)) FlyShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (KalhnAlleyShots.owns(now)) KalhnAlleyShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (WayShots.owns(now)) WayShots.clientTick(mc, now, recorder != null ? filmTick : -1);
+        if (WaterDragonShots.owns(now)) WaterDragonShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (EndShots.owns(now)) EndShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (CloudShots.owns(now)) CloudShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (RecruitShots.owns(now)) RecruitShots.clientTick(mc, now, timer);
         if (now.name().contains("brushbuddy")) BrushbuddyShots.clientTick(mc, now);
         if (now.name().startsWith("dragon_")) DragonShots.clientTick(mc, timer);
         if (now.name().equals("film_dragon_turn")) DragonShots.turnTick(mc);
+        if (HorseShots.owns(now)) HorseShots.clientTick(mc, now, recorder != null ? filmTick : -1);
         if (ModelShots.owns(now)) ModelShots.clientTick(mc, now, timer, recorder != null ? filmTick : -1);
         // particle shots keep their particles coming every tick, not only while a film records
         if (recorder == null && now.name().startsWith("particle_") && now.during() != null) {

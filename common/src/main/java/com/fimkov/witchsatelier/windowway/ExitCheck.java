@@ -37,8 +37,10 @@ public final class ExitCheck {
      * then, on a floor or a ceiling window, all of her out of the far hole (see {@link #upright}).
      */
     public static Vec3 arrival(PortalFrame from, PortalFrame to, Vec3 mid, double height) {
-        Vec3 feet = PortalFrame.mapPoint(from, to, mid).subtract(0, height / 2, 0);
-        return upright(to, feet, height);
+        // on a ship that flies upright her feet are set by its own floor, which may lean
+        PortalFrame on = to.upright() ? to.kept() : to;
+        Vec3 feet = PortalFrame.mapPoint(from, on, mid).subtract(0, height / 2, 0);
+        return PortalFrame.movedFeet(on, to, upright(on, feet, height), height);
     }
 
     /**
@@ -79,18 +81,45 @@ public final class ExitCheck {
 
     /**
      * The feet position to set the traveller down at, or null when there is nowhere free. {@code feet} is where the
-     * crossing leads ({@link #arrival}), {@code n} the far window's front.
+     * crossing leads ({@link #arrival}), {@code to} the far window.
      */
-    public static Vec3 find(Level level, Entity who, Vec3 feet, Vec3 n) {
-        Vec3 out = n.normalize();
+    public static Vec3 find(Level level, Entity who, Vec3 feet, PortalFrame to) {
+        Vec3 out = to.n().normalize();
         // out of a floor or a ceiling window, a step "in front" is up or down, which upright() already took care of
         Vec3[] tries = Math.abs(out.y) > 0.5 ? new Vec3[]{feet}
                 : new Vec3[]{feet, feet.add(out.scale(0.4)), feet.add(out), feet.add(out.scale(2))};
         for (Vec3 at : tries) {
-            Vec3 stood = onFloor(level, who, at);
+            Vec3 stood = to.aboard() ? onDeck(level, who, at, to) : onFloor(level, who, at);
             if (stood != null && free(level, who, stood)) return stood;
         }
         return null;
+    }
+
+    /**
+     * {@link #onFloor} before a window in a ship's wall, among the ship's blocks where they are kept; null when she does
+     * not fit there. On a ship that lies over, the floor is no floor and she is only seen to fit.
+     */
+    private static Vec3 onDeck(Level level, Entity who, Vec3 feet, PortalFrame to) {
+        double height = who.getBbHeight();
+        Vec3 kept = PortalFrame.movedFeet(to, to.kept(), feet, height);
+        if (!to.upright()) return freeAboard(level, who, feet, to) ? feet : null;
+        Vec3 stood = onFloor(level, who, kept);
+        return stood != null && free(level, who, stood) ? PortalFrame.movedFeet(to.kept(), to, stood, height) : null;
+    }
+
+    /** As {@link #free(Level, Entity, Vec3)}, by window {@code f}: free of its ship's blocks too, when it is on one. */
+    public static boolean free(Level level, Entity who, Vec3 feet, PortalFrame f) {
+        return free(level, who, feet) && (!f.aboard() || freeAboard(level, who, feet, f));
+    }
+
+    private static boolean freeAboard(Level level, Entity who, Vec3 feet, PortalFrame f) {
+        EntityDimensions d = who.getDimensions(who.getPose());
+        double w = d.width() / 2, h = d.height() / 2;
+        Vec3 mid = PortalFrame.moved(f, f.kept(), feet.add(0, h, 0));
+        Vec3 up = PortalFrame.movedDir(f, f.kept(), new Vec3(0, 1, 0));
+        // she stands as the ship does, or, on one that lies over, across it
+        Vec3 half = f.upright() ? new Vec3(w, h, w) : new Vec3(w + Math.abs(up.x) * (h - w), w + Math.abs(up.y) * (h - w), w + Math.abs(up.z) * (h - w));
+        return free(level, who, new AABB(mid.subtract(half), mid.add(half)).deflate(0.01));
     }
 
     /**
@@ -111,7 +140,10 @@ public final class ExitCheck {
     }
 
     public static boolean free(Level level, Entity who, Vec3 feet) {
-        AABB box = who.getDimensions(who.getPose()).makeBoundingBox(feet);
+        return free(level, who, who.getDimensions(who.getPose()).makeBoundingBox(feet));
+    }
+
+    private static boolean free(Level level, Entity who, AABB box) {
         if (!GapSide.triedAt(who, box.getCenter(), () -> level.noCollision(who, box)) || level.containsAnyLiquid(box)) return false;
         return level.getBlockStates(box.deflate(1e-3)).noneMatch(ExitCheck::burns);
     }

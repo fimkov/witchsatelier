@@ -456,6 +456,14 @@ public class LabyrinthDragonEntity extends PathfinderMob implements Enemy, Cloud
         mind.forget();
     }
 
+    /**
+     * Struck senseless for so long: it falls where it is and lies as if asleep. Neither noise nor anybody in the air wakes
+     * it before its time, and blows only once the first {@link DragonMind#DEEP} ticks are over.
+     */
+    public void knockOut(int ticks) {
+        if (!puppet && isAlive()) mind.knockOut(ticks);
+    }
+
     boolean stiff() {
         return level().getGameTime() < stoneUntil;
     }

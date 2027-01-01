@@ -43,6 +43,8 @@ public final class ServerConfig {
 
     // the island town of the witches
     public static final Settings.BooleanValue KALHN;
+    public static final Settings.DoubleValue WATER_DRAGON_DAMAGE;
+    public static final Settings.BooleanValue DRAGON_CLEARS_WEATHER;
 
     static {
         Settings.Builder builder = new Settings.Builder();
@@ -156,6 +158,13 @@ public final class ServerConfig {
         builder.push("kalhn");
         KALHN = builder.comment("Whether a place in the sea is looked for Kalhn, the town of the witches, and the town and the pier of its ferry are built there when somebody first comes near. Turned off, worlds that do not have the town yet stay without it. A town that people live in already stays as it is.")
                 .define("kalhnAppears", true);
+        builder.pop();
+
+        builder.push("waterDragon");
+        WATER_DRAGON_DAMAGE = builder.comment("Multiplier for the damage of a Water Dragon's strike and of its wave. Zero makes them only push.")
+                .defineInRange("waterDragonDamageMultiplier", 1.0, 0, 5);
+        DRAGON_CLEARS_WEATHER = builder.comment("Whether calling a Water Dragon ends rain and thunder, where the doWeatherCycle rule lets the weather change. Turned off, the clouds only open over the place.")
+                .define("waterDragonClearsWeather", true);
         builder.pop();
 
         SPEC = builder.build();
