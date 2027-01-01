@@ -52,6 +52,7 @@ final class WaterDragonShots {
         List<VisualCheck.Shot> out = new ArrayList<>();
         out.add(plain("far", 6000, true, new Vec3(104, 34, 20), new Vec3(0, 62, 0)));
         out.add(plain("near", 7500, true, new Vec3(30, 3, 26), new Vec3(0, 17, 0)));
+        out.add(plain("crowd", 7500, true, new Vec3(17, 11, 15), new Vec3(-1, 2, -1)));
         out.add(plain("close", 7500, true, new Vec3(22, 15, 20), new Vec3(-4, 20, 0)));
         out.add(plain("clear", 4500, false, new Vec3(-60, 12, 46), new Vec3(0, 34, 0)));
         out.add(plain("night", 17000, true, new Vec3(44, 8, 40), new Vec3(0, 30, 0)));
@@ -105,7 +106,10 @@ final class WaterDragonShots {
         for (int i = 0; i < 9; i++) {
             double a = i * 0.7, r = 1 + i * 1.1;
             var m = EntityType.HUSK.spawn(l, ground(l, field.offset(Mth.floor(Math.cos(a) * r), 0, Mth.floor(Math.sin(a) * r))), MobSpawnType.COMMAND);
-            if (m != null) m.setTarget(null);
+            if (m != null) {
+                m.setTarget(null);
+                m.setPersistenceRequired();
+            }
         }
     }
 
@@ -137,6 +141,14 @@ final class WaterDragonShots {
     }
 
     private static void during(ServerLevel l, int t) {
+        if (t == CALL || t == 300) {
+            int up = 0;
+            for (var e : l.getAllEntities()) if (e.getType() == EntityType.HUSK && e.isAlive()) {
+                up++;
+                if (t == 300) WitchsAtelier.LOGGER.info("[visualcheck] left: {} from the middle, {} of health", e.position().subtract(Vec3.atLowerCornerOf(field)), ((net.minecraft.world.entity.LivingEntity) e).getHealth());
+            }
+            WitchsAtelier.LOGGER.info("[visualcheck] husks on their feet at {}: {}", t, up);
+        }
         if (t != CALL) return;
         ServerLevel in = (ServerLevel) VisualCheck.player(l.getServer()).level();
         var recipe = GlyphLibrary.byName("water_dragon");

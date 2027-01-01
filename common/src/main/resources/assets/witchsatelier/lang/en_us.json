@@ -661,6 +661,7 @@
   "witchsatelier.configuration.kalhn": "Kalhn",
   "witchsatelier.configuration.kalhnAppears": "The Town Appears In The Sea",
   "witchsatelier.configuration.waterDragon": "Water Dragon",
+  "witchsatelier.configuration.waterDragonDamageMultiplier": "Damage",
   "witchsatelier.configuration.waterDragonClearsWeather": "Ends Rain And Thunder",
   "commands.witchsatelier.labyrinth.home": "%s brought home from the labyrinth",
   "commands.witchsatelier.labyrinth.nobody": "None of them is in a labyrinth",

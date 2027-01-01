@@ -12,6 +12,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -163,9 +164,30 @@ public final class WaterDragon {
         }
     }
 
+    /**
+     * What it takes from a creature it comes down on, or whose legs the wave has reached {@code d} blocks off. It is the one
+     * great spell, and the common dead do not get up again even at the rim of its wave. A witch is not killed by a single blow.
+     */
+    public static float force(boolean under, double d, double power, boolean player) {
+        double f = (under ? 34 : 27 * (1 - 0.35 * Math.min(1, d / WAVE))) * SpellHits.grow(power);
+        return (float) ((player ? Math.min(f * 0.4, 18) : f) * ServerConfig.get(ServerConfig.WATER_DRAGON_DAMAGE));
+    }
+
+    /** Whether a wall stands between: the wave goes over steps and hillocks, and comes down behind them. */
+    private static boolean sheltered(ServerLevel level, Vec3 at, Vec3 heart) {
+        Vec3 back = new Vec3(at.x - heart.x, 0, at.z - heart.z);
+        double d = back.length();
+        Vec3 crest = heart.add(back.normalize().scale(Math.min(4, d))).add(0, 3.5, 0);
+        return !open(level, at.add(0, 1.5, 0), heart) && !open(level, at.add(0, 6, 0), heart) && !open(level, crest, heart);
+    }
+
+    private static boolean open(ServerLevel level, Vec3 from, Vec3 to) {
+        return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty())).getType() != HitResult.Type.BLOCK;
+    }
+
     private static void hit(ServerLevel level, Vec3 at, Entity by, double power, int since, Set<Integer> struck) {
-        double run = front(since), grow = SpellHits.grow(power);
-        for (Entity e : level.getEntities((Entity) null, new AABB(at, at).inflate(Math.max(SPLASH, run) + 1, 6, Math.max(SPLASH, run) + 1), Entity::isAlive)) {
+        double run = front(since);
+        for (Entity e : level.getEntities((Entity) null, new AABB(at, at).inflate(Math.max(SPLASH, run) + 1, 8, Math.max(SPLASH, run) + 1), Entity::isAlive)) {
             if (e instanceof WaterDragonEntity || struck.contains(e.getId()) || by != null && ActiveSpell.carries(e, by)) continue;
             AABB box = e.getBoundingBox();
             double d = Math.hypot(Math.max(0, Math.max(box.minX - at.x, at.x - box.maxX)), Math.max(0, Math.max(box.minZ - at.z, at.z - box.maxZ)));
@@ -173,14 +195,14 @@ public final class WaterDragon {
             if (!under && (d > run || since == 0)) continue;
             // a wall keeps the wave off
             Vec3 heart = box.getCenter();
-            if (!under && level.clip(new ClipContext(at.add(0, 1.5, 0), heart, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty())).getType() == HitResult.Type.BLOCK) continue;
+            if (!under && sheltered(level, at, heart)) continue;
             struck.add(e.getId());
             if (SpellHits.spared(e, by)) continue;
             Vec3 away = new Vec3(heart.x - at.x, 0, heart.z - at.z);
             away = away.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : away.normalize();
             double left = 1 - 0.6 * Math.min(1, d / WAVE);
             if (e instanceof LivingEntity le) {
-                SpellHits.magic(level, le, by, (float) ((under ? 7.9 : 4 * left) * grow));
+                SpellHits.magic(level, le, by, force(under, d, power, le instanceof Player));
                 SpellHits.soak(level, le, by, 160);
                 if (le instanceof LabyrinthDragonEntity blue) blue.knockOut(OUT_TICKS);
             } else e.clearFire();

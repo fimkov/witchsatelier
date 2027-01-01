@@ -195,7 +195,7 @@ public final class WaterDragonGameTests {
         ServerPlayer witch = DragonGameTests.witch(h, 24.5, 1, 45.5);
         call(h, witch.getUUID());
         Map<BlockPos, BlockState> was = new HashMap<>();
-        LivingEntity[] who = new LivingEntity[6];
+        LivingEntity[] who = new LivingEntity[7];
         BlockPos[] marks = new BlockPos[4];
         h.startSequence().thenExecuteAfter(3, () -> {
             Vec3 at = h.relativeVec(dragon(h).position());
@@ -211,6 +211,9 @@ public final class WaterDragonGameTests {
             for (int x = -2; x <= 2; x++) for (int y = 1; y <= 4; y++) h.setBlock(BlockPos.containing(at.x + x, y, at.z - 8), Blocks.STONE_BRICKS);
             who[4] = stands(h, EntityType.HUSK, at.x, at.z - 9.5);
             who[5] = stands(h, EntityType.HUSK, at.x + 18, at.z + 18);
+            // a hillock is no wall: the wave goes over it
+            for (int z = -2; z <= 2; z++) for (int y = 1; y <= 2; y++) h.setBlock(BlockPos.containing(at.x - 9, y, at.z + z), Blocks.DIRT);
+            who[6] = stands(h, EntityType.HUSK, at.x - 11, at.z);
             marks[0] = BlockPos.containing(at.x - 5, 0, at.z + 3);
             marks[1] = BlockPos.containing(at.x - 6, 1, at.z - 3);
             marks[2] = BlockPos.containing(at.x + 5, 0, at.z + 5);
@@ -224,8 +227,13 @@ public final class WaterDragonGameTests {
             BlockPos.betweenClosed(h.absolutePos(new BlockPos(2, -2, 2)), h.absolutePos(new BlockPos(45, 9, 45))).forEach(p -> was.put(p.immutable(), h.getLevel().getBlockState(p)));
         }).thenWaitUntil(() -> struck(h)).thenExecute(() -> {
             float hard = who[0].getMaxHealth() - who[0].getHealth(), wave = who[1].getMaxHealth() - who[1].getHealth();
-            if (hard < 8 || hard > 16) h.fail("whoever it came down on lost " + hard);
-            if (wave < 2 || wave > hard) h.fail("the wave took " + wave + ", the strike " + hard);
+            if (hard < 32 || hard > 64) h.fail("whoever it came down on lost " + hard);
+            if (who[6].isAlive()) h.fail("a husk behind a hillock did not feel the wave: " + who[6].getHealth());
+            if (who[1].isAlive()) h.fail("a husk in the wave lost only " + wave);
+            for (double d = 0; d <= 22; d += 2) for (double power : new double[]{0, 5, 60}) {
+                if (WaterDragon.force(false, d, Math.max(power, 5), false) < 20) h.fail("a zombie " + d + " off outlives the wave");
+                if (WaterDragon.force(true, d, power, true) >= 20 || WaterDragon.force(false, d, power, true) >= 20) h.fail("it kills a witch at one blow");
+            }
             for (int i = 2; i < 6; i++) if (who[i].getHealth() < who[i].getMaxHealth()) h.fail(who[i].getType() + " at place " + i + " was hurt");
             if (witch.getHealth() < witch.getMaxHealth()) h.fail("it hurt who called it");
             for (var e : was.entrySet()) {
@@ -403,7 +411,11 @@ public final class WaterDragonGameTests {
         h.startSequence().thenWaitUntil(() -> {
             // (it comes down in the next chunk, which loads on its own)
             if (!lab.isPositionEntityTicking(at) || !lab.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(at.north(16)))) h.fail("the court is not there yet");
-        }).thenExecute(() -> cast[0] = PageService.castOnSurface(lab, page(GlyphLibrary.byName(NAME), 5), SurfacePlane.of(at.below(), Direction.UP), Vec3.atBottomCenterOf(at), null)).thenIdle(5).thenExecute(() -> {
+        }).thenExecute(() -> {
+            cast[0] = PageService.castOnSurface(lab, page(GlyphLibrary.byName(NAME), 5), SurfacePlane.of(at.below(), Direction.UP), Vec3.atBottomCenterOf(at), null);
+            // (every fresh glyph has a small chance to misfire, which is not what is looked at here)
+            if (cast[0] != null) cast[0].quiet = true;
+        }).thenIdle(5).thenExecute(() -> {
             var came = lab.getEntitiesOfClass(WaterDragonEntity.class, new AABB(at).inflate(40));
             lab.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
             if (came.size() != 1) h.fail(came.size() + " dragons came in the labyrinth; the spell " + (cast[0] == null ? "never was" : cast[0].program.summary() + ", age " + cast[0].age()
