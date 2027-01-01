@@ -22,6 +22,7 @@ import com.fimkov.witchsatelier.item.artifact.RaincleaverItem;
 import com.fimkov.witchsatelier.item.artifact.SnugstoneItem;
 import com.fimkov.witchsatelier.item.artifact.TentStaffItem;
 import com.fimkov.witchsatelier.item.artifact.VaporBubbleItem;
+import com.fimkov.witchsatelier.item.attire.SewnItem;
 import com.fimkov.witchsatelier.item.attire.WitchAttireItem;
 import com.fimkov.witchsatelier.platform.Reg;
 import com.fimkov.witchsatelier.platform.Registrar;
@@ -52,6 +53,7 @@ public final class ModItems {
             SearneedleItem::new, new Item.Properties().durability(1024).rarity(Rarity.UNCOMMON).fireResistant());
 
     public static final Reg<Item, BlockItem> PEN_BENCH = ITEMS.registerSimpleBlockItem(ModBlocks.PEN_BENCH);
+    public static final Reg<Item, BlockItem> TAILOR_TABLE = ITEMS.registerSimpleBlockItem(ModBlocks.TAILOR_TABLE);
 
     public static final Reg<Item, RagItem> RAG = ITEMS.registerItem("rag", RagItem::new);
 
@@ -81,6 +83,10 @@ public final class ModItems {
 
     public static final Reg<Item, WitchAttireItem> APPRENTICE_HAT = attire("apprentice_hat", WitchAttireItem.Style.APPRENTICE_HAT);
     public static final Reg<Item, WitchAttireItem> WITCH_HAT = attire("witch_hat", WitchAttireItem.Style.WITCH_HAT);
+
+    /** What is sewn at the tailor's table. */
+    public static final Reg<Item, SewnItem> SEWN_HAT = ITEMS.registerItem("sewn_hat", p -> new SewnItem(WitchAttireItem.Style.SEWN_HAT, p));
+    public static final Reg<Item, SewnItem> SEWN_CLOAK = ITEMS.registerItem("sewn_cloak", p -> new SewnItem(WitchAttireItem.Style.SEWN_CLOAK, p));
 
     private static Reg<Item, WitchAttireItem> attire(String name, WitchAttireItem.Style style) {
         return ITEMS.registerItem(name, p -> new WitchAttireItem(style, p));
@@ -179,8 +185,11 @@ public final class ModItems {
                 out.accept(GlyphLibrary.volumeBook(GlyphLibrary.BRIMHAT_NOTEBOOK, rnd));
                 out.accept(WITCH_GRIMOIRE.get());
                 // to wear
+                out.accept(TAILOR_TABLE.get());
                 out.accept(APPRENTICE_HAT.get());
                 out.accept(WITCH_HAT.get());
+                out.accept(SEWN_HAT.get());
+                out.accept(SEWN_CLOAK.get());
                 out.accept(MIRROR_MANTLE.get());
                 out.accept(LIGHT_TRACER_BANGLE.get());
                 out.accept(BRIMHAT_HAT.get());

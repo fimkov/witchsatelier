@@ -54,6 +54,9 @@ public final class ItemInfo {
                 of(ModItems.LIGHT_TRACER_BANGLE, "glyph.witchsatelier.light_tracer_bangle.desc", "jei.witchsatelier.info.awakening"),
                 of(ModItems.BLACKENED_TWIG, "jei.witchsatelier.info.blackened_silverwood_twig"),
                 of(ModItems.TORN_PAGE, "jei.witchsatelier.info.torn_page"),
+                of(ModItems.TAILOR_TABLE, "item.witchsatelier.tailor_table.desc"),
+                of(ModItems.SEWN_HAT, "jei.witchsatelier.info.sewn"),
+                of(ModItems.SEWN_CLOAK, "jei.witchsatelier.info.sewn"),
                 of(ModItems.BRIMHAT_HAT, "jei.witchsatelier.info.brimhat_hat"),
                 of(ModItems.GUIDANCE_ORB, "glyph.witchsatelier.guidance_orb.desc", "jei.witchsatelier.info.awakening")));
         // only there with Create; looked up by name so that nothing here touches Create's classes

@@ -1,7 +1,9 @@
 package com.fimkov.witchsatelier.entity;
 
 import com.fimkov.witchsatelier.block.StallBlock;
+import com.fimkov.witchsatelier.block.Tailoring;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
+import com.fimkov.witchsatelier.item.attire.Sewn;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.network.TradePayloads;
 import com.fimkov.witchsatelier.registry.ModItems;
@@ -13,6 +15,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
 import com.fimkov.witchsatelier.glyph.page.GlyphLibrary;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.ItemCost;
@@ -39,14 +42,26 @@ public final class TownTrades {
 
     private static Ware w(ItemLike i, int count, int price, int stock) { return new Ware(new ItemStack(i, count), price, stock); }
 
-    public static List<Ware> wares(int kind) {
+    /** What is worn in the town, in dyes: the cloth, the second and the third part. */
+    private static final DyeColor[][] WORN = {{DyeColor.CYAN, DyeColor.GREEN, DyeColor.YELLOW}, {DyeColor.BLUE, DyeColor.LIGHT_GRAY, DyeColor.WHITE}, {DyeColor.PURPLE, DyeColor.MAGENTA, DyeColor.PINK}, {DyeColor.GREEN, DyeColor.BROWN, DyeColor.WHITE},
+            {DyeColor.RED, DyeColor.BROWN, DyeColor.YELLOW}, {DyeColor.GRAY, DyeColor.BLACK, DyeColor.LIGHT_GRAY}, {DyeColor.WHITE, DyeColor.BROWN, DyeColor.ORANGE}, {DyeColor.PINK, DyeColor.PURPLE, DyeColor.WHITE},
+            {DyeColor.BROWN, DyeColor.GREEN, DyeColor.WHITE}, {DyeColor.ORANGE, DyeColor.BROWN, DyeColor.WHITE}, {DyeColor.LIGHT_BLUE, DyeColor.BLUE, DyeColor.WHITE}};
+
+    /** The hatters' piece of the day, the same in the whole town: a hat and a cloak by turns, cut as somebody of the town has it. */
+    public static Sewn piece(long day) {
+        TownLook l = TownLook.of((int) Math.floorMod(day * 37 + 5, 9973L), TownLook.GROWN, 0);
+        DyeColor[] d = WORN[(int) Math.floorMod(day * 4, (long) WORN.length)];
+        return day % 2 == 0 ? new Sewn(l.hat(), l.hatPattern(), l.hatTip(), d[0], d[2], d[2], 0) : new Sewn(l.cloak(), l.cloakPattern(), "none", d[0], d[1], d[2], 0);
+    }
+
+    public static List<Ware> wares(int kind, long day) {
         return switch (kind) {
             case STATIONER -> List.of(w(ModItems.INK_PEN.get(), 1, 3, 4), w(ModItems.PALM_QUIRE.get(), 1, 4, 4), w(ModItems.DRAWING_SHEET.get(), 4, 1, 8),
-                    w(ModItems.WITCH_GRIMOIRE.get(), 1, 9, 2), new Ware(GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, RandomSource.create(1)), 6, 3), new Ware(volume(0), 14, 2));
+                    w(ModItems.WITCH_GRIMOIRE.get(), 1, 9, 2), new Ware(GlyphLibrary.volumeBook(GlyphLibrary.PRIMER, RandomSource.create(1)), 6, 3), new Ware(volume(day), 14, 2));
             case INKS -> List.of(w(ModItems.CONJURING_INK.get(), 1, 2, 8), w(ModItems.WATERPROOF_INK.get(), 1, 4, 5), w(ModItems.LASTING_INK.get(), 1, 5, 4),
                     w(ModItems.INVISIBLE_INK.get(), 1, 6, 3), w(ModItems.INKWELL.get(), 1, 3, 4), w(ModItems.INK_VIAL.get(), 1, 2, 6));
             case HATTER -> List.of(w(ModItems.APPRENTICE_HAT.get(), 1, 8, 3), w(ModItems.WITCH_HAT.get(), 1, 14, 2), w(Items.BLUE_WOOL, 2, 1, 8),
-                    w(Items.LEATHER_BOOTS, 1, 4, 3), w(Items.WHITE_WOOL, 2, 1, 8), w(Items.STRING, 6, 1, 8));
+                    new Ware(Tailoring.piece(piece(day)), day % 2 == 0 ? 10 : 14, 2), w(Items.WHITE_WOOL, 2, 1, 8), w(Items.STRING, 6, 1, 8));
             case BAKER -> List.of(w(Items.BREAD, 4, 1, 12), w(Items.COOKIE, 10, 1, 8), w(Items.PUMPKIN_PIE, 3, 1, 8),
                     w(Items.APPLE, 5, 1, 8), w(Items.HONEY_BOTTLE, 2, 2, 5), w(Items.CAKE, 1, 3, 2));
             case HERBS -> List.of(w(Items.SWEET_BERRIES, 8, 1, 8), w(Items.GLOW_BERRIES, 5, 1, 8), w(Items.RED_MUSHROOM, 4, 1, 6),
@@ -79,8 +94,7 @@ public final class TownTrades {
     /** A day's offers: the goods, then what the stall takes. Two stationers are given different days, so that they have different books. */
     public static MerchantOffers offers(int kind, long day) {
         MerchantOffers all = new MerchantOffers();
-        for (Ware w : wares(kind)) all.add(new MerchantOffer(new ItemCost(Items.EMERALD, w.price), w.what.copy(), w.stock, 0, 0));
-        if (kind == STATIONER) all.set(GOODS - 1, new MerchantOffer(all.get(GOODS - 1).getItemCostA(), volume(day), all.get(GOODS - 1).getMaxUses(), 0, 0));
+        for (Ware w : wares(kind, day)) all.add(new MerchantOffer(new ItemCost(Items.EMERALD, w.price), w.what.copy(), w.stock, 0, 0));
         if (kind != NONE) all.add(new MerchantOffer(wanted(kind), new ItemStack(Items.EMERALD), 12, 0, 0));
         return all;
     }

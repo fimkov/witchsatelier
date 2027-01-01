@@ -178,6 +178,8 @@ public final class ClientSetup {
 
         PalmQuireItem.clientOpener = hand -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(hand)); };
         com.fimkov.witchsatelier.block.PenBenchBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new PenBenchScreen(pos));
+        com.fimkov.witchsatelier.block.TailorTableBlock.clientOpener = pos -> Minecraft.getInstance().setScreen(new TailorScreen(pos));
+        com.fimkov.witchsatelier.item.attire.SewnItem.clientTexture = com.fimkov.witchsatelier.client.model.SewnLook::texture;
         com.fimkov.witchsatelier.block.DrawingSheetBlock.clientOpener = pos -> { if (!com.fimkov.witchsatelier.glyph.Underwater.refuses(Minecraft.getInstance().player)) Minecraft.getInstance().setScreen(new PageScreen(pos)); };
         Events.on(InputEvent.InteractionKeyMappingTriggered.class, ClientDrawing::onInteract);
         Events.on(InputEvent.InteractionKeyMappingTriggered.class, ClientKeys::onInteract);
@@ -318,6 +320,7 @@ public final class ClientSetup {
             e.registerItem(hatModel(com.fimkov.witchsatelier.client.model.StrangerAttire.HAT), ModItems.IGUIN_HAT.get());
             e.registerItem(com.fimkov.witchsatelier.client.model.StrangerAttire.cloakExtension(), ModItems.IGUIN_CLOAK.get());
             e.registerItem(com.fimkov.witchsatelier.client.model.MantleModels.extension(), ModItems.MIRROR_MANTLE.get());
+            e.registerItem(com.fimkov.witchsatelier.client.model.SewnLook.look(), ModItems.SEWN_HAT.get(), ModItems.SEWN_CLOAK.get());
         });
         Events.on(ClientTickEvent.Pre.class, SoaringClient::onClientTick);
         Events.on(RenderLivingEvent.Pre.class, FlightTilt::onPre);

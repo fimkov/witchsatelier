@@ -359,9 +359,10 @@ final class RecruitBinding {
         Vec3 at = neck.add(0, -press + 0.85 * up, 0);
         float spin = 0.9f * over, tilt = Mth.PI * over;
         ModelLayerLocation layer = layerOf(oldHat);
-        if (layer != null && oldHat.getItem() instanceof WitchAttireItem w) {
+        boolean sewn = oldHat.getItem() instanceof com.fimkov.witchsatelier.item.attire.SewnItem;
+        if ((layer != null || sewn) && oldHat.getItem() instanceof WitchAttireItem w) {
             ResourceLocation tex = w.getArmorTexture(oldHat, mc.player, EquipmentSlot.HEAD, null, false);
-            ModelPart h = head(layer);
+            ModelPart h = sewn ? com.fimkov.witchsatelier.client.model.SewnLook.head(oldHat) : head(layer);
             h.getAllParts().forEach(ModelPart::resetPose);
             float shrink = 1 - 0.35f * gone;
             ps.pushPose();

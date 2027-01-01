@@ -28,7 +28,6 @@ final class KalhnWorldShots {
         shot(out, "kalhn_x3_market", 3000, 12, 200, s -> new Vec3[]{new Vec3(s.cx() + 2, 76, s.cz() + 64), new Vec3(s.cx() + 2, 69, s.cz() + 84)});
         map(out);
         KalhnBench.add(out);
-        TailorShots.add(out);
         ClothProbe.add(out);
         KalhnAlleyShots.add(out);
         KalhnPictures.add(out);

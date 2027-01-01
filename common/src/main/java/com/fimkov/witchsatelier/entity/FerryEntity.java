@@ -275,8 +275,7 @@ public class FerryEntity extends Entity {
     public static boolean welcome(Player p) { return hatted(p) && !TownAlarm.shuns(p); }
 
     public static boolean hatted(LivingEntity p) {
-        ItemStack s = p.getItemBySlot(EquipmentSlot.HEAD);
-        return s.is(ModItems.APPRENTICE_HAT.get()) || s.is(ModItems.WITCH_HAT.get());
+        return p.getItemBySlot(EquipmentSlot.HEAD).is(com.fimkov.witchsatelier.item.attire.WitchAttire.POINTED_HATS);
     }
 
     /** Whether somebody stands on the deck or sits on a bench. */

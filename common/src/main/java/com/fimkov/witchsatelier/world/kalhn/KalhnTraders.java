@@ -281,7 +281,7 @@ final class KalhnTraders {
                 column(w, 1, lit(Blocks.FURNACE, to), water(3), Blocks.CHAIN.defaultBlockState(), b.defaultBlockState());
             }
             case TownTrades.HATTER -> {
-                for (int k = 0; k < 3; k += 2) { w.low(k, 0, facing(Blocks.LOOM, to)); hang(w, k, length(k / 2)); }
+                for (int k = 0; k < 3; k += 2) { w.low(k, 0, facing(k == 0 ? ModBlocks.TAILOR_TABLE.get() : Blocks.LOOM, to)); hang(w, k, length(k / 2)); }
                 column(w, 1, barrel(to), hat(1), ledge(to), hat(2));
             }
             case TownTrades.BAKER -> {
@@ -370,6 +370,22 @@ final class KalhnTraders {
         else across(across, there);
         window();
         corner();
+        if (r.shop == TownTrades.HATTER) tailor();
+    }
+
+    /** Where a hatter's works found no place, one cask of the shelves makes room for the table. */
+    private void tailor() {
+        int[] best = null;
+        for (int a = across; a >= 0; a--) for (int j = 0; j < deep; j++) {
+            if (!r.room(i(a), j)) continue;
+            BlockState s = r.get(i(a), 0, j);
+            if (s.is(ModBlocks.TAILOR_TABLE.get())) return;
+            if (!s.is(Blocks.BARREL) || s.getValue(BarrelBlock.FACING).getAxis().isVertical()) continue;
+            for (int[] d : KalhnRooms.STEPS) if (r.way(d[0], d[1]) == s.getValue(BarrelBlock.FACING) && r.room(i(a) + d[0], j + d[1]) && r.clear(i(a) + d[0], j + d[1]) && (best == null || j > best[1])) best = new int[]{a, j};
+        }
+        if (best == null) return;
+        r.put(i(best[0]), 0, best[1], facing(ModBlocks.TAILOR_TABLE.get(), r.get(i(best[0]), 0, best[1]).getValue(BarrelBlock.FACING)));
+        r.put(i(best[0]), 1, best[1], Blocks.AIR);
     }
 
     private boolean baker() { return r.shop == TownTrades.BAKER; }
