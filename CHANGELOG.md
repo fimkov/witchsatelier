@@ -13,7 +13,7 @@ Clients and servers both need 2.5.0.
 
 ### Changed
 - More of the upstairs rooms in Kalhn are furnished to the last corner.
-- The people of Kalhn move with far more life. They talk with their hands while the other one listens and nods, shake hands, bow, kick a pebble, warm their palms, blow on their tea and drink it with both hands round the cup, tie a shoe or call out their wares, and children skip along, twirl and play clapping games. Everyone stands and walks in their own way.
+- The people of Kalhn move with far more life. They talk with their hands while the other one listens and nods, shake hands, bow, kick a pebble, warm their palms, blow on their tea and drink it with both hands round the cup, tie a shoe or call out their wares, and children skip along, twirl and play clapping games. Everyone stands and walks in their own way. Their arms bend at the elbow now.
 
 ### Fixes
 - Yards in Kalhn that lay too deep or too high have a step, so nobody is caught in them.

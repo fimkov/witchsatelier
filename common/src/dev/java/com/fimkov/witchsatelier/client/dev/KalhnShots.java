@@ -153,6 +153,9 @@ final class KalhnShots {
                 }
             }
         });
+        moves(out, "kalhn_md_more", TownWitchEntity.READ, TownWitchEntity.TEACH, TownWitchEntity.SHOW, TownWitchEntity.RUB);
+        moves(out, "kalhn_md_child", c + TownWitchEntity.RAISE, c + TownWitchEntity.HUSH, c + TownWitchEntity.PEER, c + TownWitchEntity.YAWN);
+        moves(out, "kalhn_md_fear", TownWitchEntity.STARTLE, TownWitchEntity.COWER, TownWitchEntity.REFUSE, TownWitchEntity.RELIEF);
         close(out, "kalhn_m7_talk", 4.4, 1.7, (l, b) -> {
             for (int k = 0; k < 2; k++) {
                 int kin = k == 0 ? TownLook.GROWN : TownLook.CHILD;
@@ -173,7 +176,7 @@ final class KalhnShots {
             close(out, grown ? "kalhn_m8_shake" : "kalhn_m8_patty", grown ? 3.0 : 2.4, grown ? 1.7 : 1.3, (l, b) -> {
                 // square to the lens
                 int kin = grown ? TownLook.GROWN : TownLook.CHILD, act = grown ? TownWitchEntity.SHAKE : TownWitchEntity.PATTY, lasts = grown ? 42 : 130;
-                double w = grown ? 0.57 : 0.43, x = b.getX() + 0.5, z = b.getZ() + 0.5;
+                double w = grown ? 0.52 : 0.43, x = b.getX() + 0.5, z = b.getZ() + 0.5;
                 var one = person(l, grown ? 21 : 51, kin, 1, x - 0.94 * w, b.getY() + 1, z + 0.35 * w, -110);
                 var two = person(l, grown ? 34 : 64, kin, 2, x + 0.94 * w, b.getY() + 1, z - 0.35 * w, 70);
                 for (int t = 60; t < 560; t += lasts + 24) {
@@ -257,6 +260,7 @@ final class KalhnShots {
         life(out, "kalhn_f4_tag", 6500, 8, 3.8, false, e -> e.stop().what() == TownWitchEntity.PLAY);
         life(out, "kalhn_f5_lamps", 12300, 4.4, 2.0, true, e -> e.stop().what() == TownWitchEntity.LAMPS);
         life(out, "kalhn_f6_sleep", 17000, 2.2, 2.2, false, e -> e.isSleeping());
+        life(out, "kalhn_f6_back", 17000, 2.2, 2.2, false, e -> e.isSleeping() && Math.floorMod(e.seed(), 3) == 1);
         life(out, "kalhn_f7_sweep", 1500, 4.2, 2.0, false, e -> e.stop().what() == TownWitchEntity.DOORSTEP);
         life(out, "kalhn_f8_pupils", 5000, 6.4, 3.2, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && !e.byHand());
         life(out, "kalhn_v2_pupils", 5000, 5.2, 3.0, true, e -> e.stop().what() == TownWitchEntity.FOLLOW && !e.byHand());

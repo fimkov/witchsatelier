@@ -132,12 +132,59 @@ public final class Townsfolk {
         PartDefinition head = root.addOrReplaceChild("head", CubeListBuilder.create().texOffs(0, 0).addBox(-4, -8, -4, 8, 8, 8, in).texOffs(32, 0).addBox(-4, -8, -4, 8, 8, 8, new CubeDeformation(0.45f)), PartPose.ZERO);
         root.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO);
         PartDefinition body = root.addOrReplaceChild("body", CubeListBuilder.create().texOffs(16, 16).addBox(-4, 0, -2, 8, 12, 4, in).texOffs(16, 32).addBox(-4, 0, -2, 8, 12, 4, out), PartPose.ZERO);
-        PartDefinition right = root.addOrReplaceChild("right_arm", CubeListBuilder.create().texOffs(40, 16).addBox(slim ? -2 : -3, -2, -2, a, 12, 4, in).texOffs(40, 32).addBox(slim ? -2 : -3, -2, -2, a, 12, 4, out), PartPose.offset(-5, 2, 0));
-        PartDefinition left = root.addOrReplaceChild("left_arm", CubeListBuilder.create().texOffs(32, 48).addBox(-1, -2, -2, a, 12, 4, in).texOffs(48, 48).addBox(-1, -2, -2, a, 12, 4, out), PartPose.offset(5, 2, 0));
+        arm(root, "right_arm", slim ? -2 : -3, a, 40, 16, 40, 32, -5);
+        arm(root, "left_arm", -1, a, 32, 48, 48, 48, 5);
         root.addOrReplaceChild("right_leg", CubeListBuilder.create().texOffs(0, 16).addBox(-2, 0, -2, 4, 12, 4, in).texOffs(0, 32).addBox(-2, 0, -2, 4, 12, 4, out), PartPose.offset(-1.9f, 12, 0));
         root.addOrReplaceChild("left_leg", CubeListBuilder.create().texOffs(16, 48).addBox(-2, 0, -2, 4, 12, 4, in).texOffs(0, 48).addBox(-2, 0, -2, 4, 12, 4, out), PartPose.offset(1.9f, 12, 0));
         for (TownsfolkData.Part p : TownsfolkData.EXTRAS) put(p.parent().equals("head") ? head : body, p, p.name());
-        return LayerDefinition.create(mesh, 128, 64).bakeRoot();
+        return fit(LayerDefinition.create(mesh, 128, 64).bakeRoot(), a);
+    }
+
+    /** The elbow, in an arm's own pixels: on its back edge, so that a bent arm closes to a corner and no gap opens. */
+    public static final float ELBOW_Y = 4, ELBOW_Z = 2;
+
+    /** An arm with an elbow: the upper half, and the lower one as its child "fore". The sheet is laid out as for a whole arm. */
+    private static void arm(PartDefinition root, String name, float x, int w, int u, int v, int u2, int v2, float at) {
+        CubeDeformation in = CubeDeformation.NONE;
+        PartDefinition upper = root.addOrReplaceChild(name, CubeListBuilder.create().texOffs(u, v).addBox(x, -2, -2, w, 6, 4, in)
+                .texOffs(u2, v2).addBox(x, -2, -2, w, 6, 4, new CubeDeformation(0.25f, 0, 0.25f)).texOffs(u2, v2).addBox(x, -2.25f, -2, w, 0.25f, 4, new CubeDeformation(0.24f, 0, 0.24f)), PartPose.offset(at, 2, 0));
+        PartDefinition fore = upper.addOrReplaceChild("fore", CubeListBuilder.create(), PartPose.offset(0, ELBOW_Y, ELBOW_Z));
+        var open = java.util.EnumSet.complementOf(java.util.EnumSet.of(net.minecraft.core.Direction.UP));
+        fore.addOrReplaceChild("skin", CubeListBuilder.create().texOffs(u, v + 6).addBox(-w / 2f, -3, -2, w, 6, 4, open), PartPose.offset(x + w / 2f, 3, -2));
+        fore.addOrReplaceChild("sleeve", CubeListBuilder.create().texOffs(u2, v2 + 6).addBox(-w / 2f, -3, -2, w, 6, 4, open), PartPose.offset(x + w / 2f, 3, -2));
+        // the halves would take their ends from the wrong rows: the hand has its own, and the elbow the colour of the sleeve
+        end(upper, "elbow", u2, v2 + 6, x, w, 4.02f, 0);
+        end(fore, "hand", u, v, x, w, 6, -2);
+        end(fore, "cuff", u2, v2, x, w, 6.25f, -2);
+    }
+
+    /** One face and no more, drawn about its middle so that it can be made to fit ({@link #fit}). */
+    private static void end(PartDefinition to, String name, int u, int v, float x, int w, float y, float z) {
+        to.addOrReplaceChild(name, CubeListBuilder.create().texOffs(u, v).addBox(-w / 2f, 0, -2, w, 0, 4, java.util.Set.of(net.minecraft.core.Direction.UP)), PartPose.offset(x + w / 2f, y, z));
+    }
+
+    private static ModelPart fit(ModelPart root, int w) {
+        for (String s : new String[]{"right_arm", "left_arm"}) {
+            ModelPart upper = root.getChild(s), fore = upper.getChild("fore");
+            for (ModelPart p : new ModelPart[]{upper.getChild("elbow"), fore.getChild("cuff")}) { p.xScale = (w + 0.5f) / w; p.zScale = 4.5f / 4; }
+            for (ModelPart p : new ModelPart[]{fore.getChild("skin"), fore.getChild("hand")}) { p.xScale = (w + 0.04f) / w; p.zScale = 1.01f; }
+            ModelPart sleeve = fore.getChild("sleeve");
+            sleeve.xScale = (w + 0.54f) / w; sleeve.yScale = 6.5f / 6; sleeve.zScale = 4.54f / 4;
+        }
+        return root;
+    }
+
+    /** A turn as the three angles of a part. The library's own getEulerAnglesZYX has a wrong sign in this version and misses. */
+    public static org.joml.Vector3f angles(org.joml.Quaternionf q) {
+        var x = q.transform(new org.joml.Vector3f(1, 0, 0));
+        float yz = q.transform(new org.joml.Vector3f(0, 1, 0)).z, zz = q.transform(new org.joml.Vector3f(0, 0, 1)).z;
+        return new org.joml.Vector3f((float) Math.atan2(yz, zz), (float) Math.asin(Math.max(-1, Math.min(1, -x.z))), (float) Math.atan2(x.y, x.x));
+    }
+
+    /** The part a thing in a hand is fastened to. */
+    private static ModelPart limb(ModelPart root, String name) {
+        ModelPart p = root.getChild(name);
+        return name.endsWith("_arm") ? p.getChild("fore") : p;
     }
 
     /** What goes with each cut of hair and of clothes. */
@@ -155,13 +202,17 @@ public final class Townsfolk {
         MeshDefinition mesh = bare();
         mesh.getRoot().addOrReplaceChild("free", CubeListBuilder.create(), PartPose.ZERO);
         int i = 0;
-        for (TownsfolkData.Part p : TownsfolkData.PROPS) put(mesh.getRoot().getChild(p.parent()), p, p.name() + "_" + i++);
+        for (TownsfolkData.Part p : TownsfolkData.PROPS) {
+            boolean held = p.parent().endsWith("_arm");
+            PartDefinition on = mesh.getRoot().getChild(p.parent());
+            put(held ? on.getChild("fore") : on, held ? new TownsfolkData.Part(p.name(), p.parent(), p.px(), p.py() - ELBOW_Y, p.pz() - ELBOW_Z, p.rx(), p.ry(), p.rz(), p.x(), p.y(), p.z(), p.w(), p.h(), p.d(), p.u(), p.v()) : p, p.name() + "_" + i++);
+        }
         return LayerDefinition.create(mesh, 128, 64).bakeRoot();
     }
 
     public static void hold(ModelPart root, String what) {
         int i = 0;
-        for (TownsfolkData.Part p : TownsfolkData.PROPS) root.getChild(p.parent()).getChild(p.name() + "_" + i++).visible = !p.parent().equals("free") && (" " + what + " ").contains(" " + p.name() + " ");
+        for (TownsfolkData.Part p : TownsfolkData.PROPS) limb(root, p.parent()).getChild(p.name() + "_" + i++).visible = !p.parent().equals("free") && (" " + what + " ").contains(" " + p.name() + " ");
     }
 
     /** Lets a thing hang from its hand: straight down however the arm is held, but for its own swing. */
@@ -170,10 +221,10 @@ public final class Townsfolk {
         for (TownsfolkData.Part p : TownsfolkData.PROPS) {
             String name = p.name() + "_" + i++;
             if (!p.name().equals(what)) continue;
-            ModelPart arm = root.getChild(p.parent());
-            var turn = new org.joml.Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot).conjugate().mul(new org.joml.Quaternionf().rotationZYX(roll, yaw, pitch));
-            var to = turn.getEulerAnglesZYX(new org.joml.Vector3f());
-            arm.getChild(name).setRotation(to.x, to.y, to.z);
+            ModelPart arm = root.getChild(p.parent()), fore = limb(root, p.parent());
+            var turn = new org.joml.Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot).rotateX(fore.xRot).conjugate().mul(new org.joml.Quaternionf().rotationZYX(roll, yaw, pitch));
+            var to = angles(turn);
+            fore.getChild(name).setRotation(to.x, to.y, to.z);
         }
     }
 
@@ -198,13 +249,13 @@ public final class Townsfolk {
         return CLOAKS.get(cut);
     }
 
-    public static ModelPart cloak(TownLook l) { return MantleModels.build(cloakShape(l)).bakeRoot(); }
+    public static ModelPart cloak(TownLook l) { return MantleModels.build(cloakShape(l), true).bakeRoot(); }
 
     private static MeshDefinition bare() {
         MeshDefinition mesh = HumanoidModel.createMesh(CubeDeformation.NONE, 0);
         for (String s : new String[]{"head", "hat", "body"}) mesh.getRoot().addOrReplaceChild(s, CubeListBuilder.create(), PartPose.ZERO);
-        mesh.getRoot().addOrReplaceChild("right_arm", CubeListBuilder.create(), PartPose.offset(-5, 2, 0));
-        mesh.getRoot().addOrReplaceChild("left_arm", CubeListBuilder.create(), PartPose.offset(5, 2, 0));
+        mesh.getRoot().addOrReplaceChild("right_arm", CubeListBuilder.create(), PartPose.offset(-5, 2, 0)).addOrReplaceChild("fore", CubeListBuilder.create(), PartPose.offset(0, ELBOW_Y, ELBOW_Z));
+        mesh.getRoot().addOrReplaceChild("left_arm", CubeListBuilder.create(), PartPose.offset(5, 2, 0)).addOrReplaceChild("fore", CubeListBuilder.create(), PartPose.offset(0, ELBOW_Y, ELBOW_Z));
         mesh.getRoot().addOrReplaceChild("right_leg", CubeListBuilder.create(), PartPose.offset(-1.9f, 12, 0));
         mesh.getRoot().addOrReplaceChild("left_leg", CubeListBuilder.create(), PartPose.offset(1.9f, 12, 0));
         return mesh;

@@ -112,16 +112,17 @@ public final class MantleCloth {
                 for (float z = edge + 0.2f; z < 3 && !hit; z += 0.5f) hit = across(col, arm, sign, z, -0.3 - up);
                 if (!hit) break;
             }
-            double[] r = col.rot[arm], o = col.pos[arm];
-            // where the hand is before the chest
-            float before = (float) -(o[2] + r[7] * 10) - 2.4f;
+            // where the hand is before the chest: at the end of the forearm, if the arm has an elbow
+            int low = col.n > 5 ? arm + 4 : arm;
+            double[] r = col.rot[low], o = col.pos[low];
+            float before = (float) -(o[2] + (low == arm ? r[7] * 10 : r[7] * 6 - r[8] * 2)) - 2.4f;
             float k = Mth.clamp(before / 3.2f, 0, 1);
             // and it stays open while the arm is up
             open = Math.max(k * k * (3 - 2 * k), Math.min(1, bare() * 1.6f));
         }
 
         private static boolean across(Colliders col, int arm, float sign, double z, double y) {
-            for (double x = 4.6; x < 10.6; x += 0.8) { PT[0] = sign * x; PT[1] = y; PT[2] = z; if (col.inside(PT, arm, 0.05)) return true; }
+            for (double x = 4.6; x < 10.6; x += 0.8) { PT[0] = sign * x; PT[1] = y; PT[2] = z; if (col.inside(PT, arm, 0.05) || col.n > 5 && col.inside(PT, arm + 4, 0.05)) return true; }
             return false;
         }
     }
@@ -486,8 +487,10 @@ public final class MantleCloth {
     /** The body, the arms and the legs as boxes, in the body's own frame, a little fattened for the cloth's thickness. */
     private static final class Colliders {
         static final Colliders INSTANCE = new Colliders();
-        final double[][] rot = new double[5][9], pos = new double[5][3];
-        final double[][] box = new double[5][6];
+        /** The body, two arms, two legs; then, if the arms have elbows, the two forearms. */
+        int n = 5;
+        final double[][] rot = new double[7][9], pos = new double[7][3];
+        final double[][] box = new double[7][6];
         static final double M = 0.55;
 
         static Colliders of(HumanoidModel<?> m) {
@@ -516,11 +519,25 @@ public final class MantleCloth {
                 System.arraycopy(tmp, 0, c.rot[i + 1], 0, 9);
                 c.box[i + 1] = boxes[i];
             }
+            c.n = m.rightArm.hasChild("fore") ? 7 : 5;
+            for (int i = 1; i < 3 && c.n > 5; i++) {
+                ModelPart fore = limbs[i - 1].getChild("fore");
+                double[] r = c.rot[i], o = c.pos[i], f = c.rot[i + 4], b = boxes[i - 1];
+                double cos = Math.cos(fore.xRot), sin = Math.sin(fore.xRot);
+                for (int k = 0; k < 3; k++) {
+                    c.pos[i + 4][k] = o[k] + r[3 * k] * fore.x + r[3 * k + 1] * fore.y + r[3 * k + 2] * fore.z;
+                    f[3 * k] = r[3 * k];
+                    f[3 * k + 1] = r[3 * k + 1] * cos + r[3 * k + 2] * sin;
+                    f[3 * k + 2] = -r[3 * k + 1] * sin + r[3 * k + 2] * cos;
+                }
+                c.box[i] = new double[]{b[0], b[1], b[2], b[3], 4.3, b[5]};
+                c.box[i + 4] = new double[]{b[0], -0.3, -4.3, b[3], 6.3, 0.3};
+            }
             return c;
         }
 
         boolean inside(double[] p) {
-            for (int i = 0; i < 5; i++) if (inside(p, i, M)) return true;
+            for (int i = 0; i < n; i++) if (inside(p, i, M)) return true;
             return false;
         }
 

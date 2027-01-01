@@ -11,6 +11,7 @@ import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -52,20 +53,55 @@ final class TownGrip {
 
     // ------------------------------------------------------------------------------------------------ arms and places
 
-    /** Turns an arm so that the middle of its hand points at a place, as far as {@code k} goes, and says where the hand is. */
+    /** From the elbow to the middle of the hand. */
+    private static final float FOREARM = 4.6f;
+
+    /** Where the middle of the hand is in an arm's own pixels, bent so far. */
+    private static Vector3f hand(float c, float bend) {
+        float cos = Mth.cos(bend), sin = Mth.sin(bend);
+        return new Vector3f(c, Townsfolk.ELBOW_Y + FOREARM * cos - Townsfolk.ELBOW_Z * sin, Townsfolk.ELBOW_Z - FOREARM * sin - Townsfolk.ELBOW_Z * cos);
+    }
+
+    /** Bends an arm so that the middle of its hand is at a place, as far as {@code k} goes, and says where the hand is. */
     static Vector3f reach(ModelPart arm, boolean right, boolean slim, Vector3f to, float k) {
-        float c = (slim ? 0.5f : 1) * (right ? -1 : 1), x = 0, y = 0;
-        Vector3f s = new Vector3f(arm.x, arm.y, arm.z), aim = new Vector3f(to).sub(s);
-        for (int i = 0; i < 3; i++) {
-            float h = Mth.sqrt(aim.x * aim.x + aim.z * aim.z);
-            x = (float) -Math.atan2(h, aim.y);
-            y = h < 0.4f ? 0 : (float) Math.atan2(-aim.x, -aim.z);
-            aim.set(to).sub(s).sub(new Quaternionf().rotationZYX(0, y, x).transform(new Vector3f(c, 0, 0)));
+        float side = right ? -1 : 1;
+        // behind the back the elbow stands out, over the shoulder it goes up with the hand a little, and else it hangs
+        float high = ease(arm.y - to.y, 2, 9);
+        Vector3f elbow = to.z > arm.z + 1.5f ? new Vector3f(side, 0, 0.35f) : new Vector3f(side * (0.55f + 0.5f * high), 1 - 0.55f * high, 0.25f);
+        // what lies across the chest lies level
+        float low = ease(to.y, 5.5f, 8);
+        if (to.z < arm.z - 2) elbow.lerp(new Vector3f(side * (1 - 0.75f * low), 0.35f + 0.85f * low, 0.1f), ease(-side * to.x, -1, 0) * ease(to.y, 3, 5));
+        return reach(arm, right, slim, to, k, elbow);
+    }
+
+    /** As above, with the way the elbow points. */
+    static Vector3f reach(ModelPart arm, boolean right, boolean slim, Vector3f to, float k, Vector3f elbow) {
+        float c = (slim ? 0.5f : 1) * (right ? -1 : 1);
+        ModelPart fore = arm.getChild("fore");
+        if (k > 0.001f) {
+            Vector3f v = new Vector3f(to).sub(arm.x, arm.y, arm.z);
+            float far = v.length();
+            // the shoulder gives a little for what is far off
+            if (far > 8.2f) {
+                float give = Math.min(1.8f, far - 8.2f) * k;
+                arm.x += v.x / far * give; arm.y += v.y / far * give; arm.z += v.z / far * give;
+                v.set(to).sub(arm.x, arm.y, arm.z);
+                far = v.length();
+            }
+            float lo = 0, hi = 2;
+            for (int i = 0; i < 14; i++) { float mid = (lo + hi) / 2; if (hand(c, mid).length() > far) lo = mid; else hi = mid; }
+            float bend = (lo + hi) / 2;
+            Vector3f e1 = hand(c, bend).normalize(), e2 = new Vector3f(0, 0, 1).sub(new Vector3f(e1).mul(e1.z)).normalize(), e3 = new Vector3f(e1).cross(e2);
+            Vector3f f1 = new Vector3f(v).normalize(), f2 = new Vector3f(elbow).sub(new Vector3f(f1).mul(f1.dot(elbow)));
+            if (f2.lengthSquared() < 1e-4f) f2.set(0, 0, 1).sub(new Vector3f(f1).mul(f1.z));
+            f2.normalize();
+            Vector3f f3 = new Vector3f(f1).cross(f2);
+            Quaternionf q = new Matrix3f(f1, f2, f3).mul(new Matrix3f(e1, e2, e3).transpose()).getNormalizedRotation(new Quaternionf());
+            Vector3f a = Townsfolk.angles(new Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot).slerp(q, Math.min(1, k)));
+            arm.setRotation(a.x, a.y, a.z);
+            fore.xRot = Mth.lerp(Math.min(1, k), fore.xRot, -bend);
         }
-        arm.xRot = Mth.lerp(k, arm.xRot, x);
-        arm.yRot = Mth.lerp(k, arm.yRot, y);
-        arm.zRot = Mth.lerp(k, arm.zRot, 0);
-        return new Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot).transform(new Vector3f(c, 8.6f, 0)).add(s);
+        return new Quaternionf().rotationZYX(arm.zRot, arm.yRot, arm.xRot).transform(hand(c, -fore.xRot)).add(arm.x, arm.y, arm.z);
     }
 
     /** The place on a stick from {@code a} toward {@code b} that is an arm's length from this shoulder, or the nearest there is. */
@@ -156,8 +192,8 @@ final class TownGrip {
             case TEA -> tea(e, b, m, slim, k, partial, e.act() == DRINK ? t % SIP : SIP, now);
             case EYES -> {
                 float peek = Mth.sin(now * 0.1f + e.getId()) > 0.93f ? 1 : 0;
-                reach(b.rightArm, true, slim, new Vector3f(b.head.x - 1.4f - 1.5f * peek, b.head.y - 4.2f + 2 * peek, b.head.z - 6.6f), k);
-                reach(b.leftArm, false, slim, new Vector3f(b.head.x + 1.4f, b.head.y - 4.2f, b.head.z - 6.6f), k);
+                reach(b.rightArm, true, slim, new Vector3f(b.head.x - 1.7f - 1.5f * peek, b.head.y - 4.2f + 2 * peek, b.head.z - 6.6f), k);
+                reach(b.leftArm, false, slim, new Vector3f(b.head.x + 1.7f, b.head.y - 4.2f, b.head.z - 6.6f), k);
                 // counting under the breath
                 b.head.xRot = Mth.lerp(k, b.head.xRot, 0.22f + 0.05f * Mth.sin(now * 0.5f));
                 b.head.yRot *= 1 - k;
@@ -167,7 +203,7 @@ final class TownGrip {
                 Vector3f held = new Vector3f(0, 10.5f, -8.4f), ball = local(e, partial, ball(e, partial, clock));
                 Vector3f to = held.lerp(ball, near > 0 ? 1 : 0.28f);
                 // one with empty hands keeps them ready
-                float wide = near > 0 ? 2.7f : 4.4f;
+                float wide = near > 0 ? 3.5f : 5;
                 reach(b.rightArm, true, slim, new Vector3f(to).add(-wide, 0, 0), k * (near > 0 ? 1 : 0.8f));
                 reach(b.leftArm, false, slim, new Vector3f(to).add(wide, 0, 0), k * (near > 0 ? 1 : 0.8f));
                 look(b.head, ball, 0.9f * k);
@@ -179,8 +215,8 @@ final class TownGrip {
             }
             case CLAP -> {
                 float c = Math.max(0, Mth.cos(clock * Mth.TWO_PI / TownGame.TURN));
-                reach(b.rightArm, true, slim, new Vector3f(-0.6f - 3 * (1 - c), 8, -8.4f), k);
-                reach(b.leftArm, false, slim, new Vector3f(0.6f + 3 * (1 - c), 8, -8.4f), k);
+                reach(b.rightArm, true, slim, new Vector3f(-1.5f - 3 * (1 - c), 5.6f, -6.8f), k);
+                reach(b.leftArm, false, slim, new Vector3f(1.5f + 3 * (1 - c), 5.6f, -6.8f), k);
             }
             case RING -> {
                 for (int side = 0; side < 2; side++) {
@@ -212,19 +248,26 @@ final class TownGrip {
         if (o == null) return;
         double high = 1.02 * Math.min(e.look().scale(), o.look().scale());
         if (e.act() == SHAKE) {
+            // the hands lie in each other: each comes from its own side and a little past the middle
             float k = ease(t, 4, 12) - ease(t, 30, 38);
-            reach(b.rightArm, true, slim, local(e, partial, joint(e, o, partial, high + 0.055 * Mth.sin(t * 0.75f) * (ease(t, 11, 14) - ease(t, 26, 32)))), k);
+            Vector3f at = local(e, partial, joint(e, o, partial, high + 0.055 * Mth.sin(t * 0.75f) * (ease(t, 11, 14) - ease(t, 26, 32))));
+            reach(b.rightArm, true, slim, at.add(-0.8f, 0, 0.7f), k);
             return;
         }
-        // one's own hands, then both of the other's; own hands again, then across
-        float beat = (e.level().getGameTime() % 24000 + partial) * Motion.BEAT / Mth.PI, k = ease(t, 2, 10) - ease(t, 118, 128), f = beat - Mth.floor(beat), on = Mth.sin(f * Mth.PI);
-        boolean out = (Mth.floor(beat) & 1) == 0;
-        int cross = Mth.floor(beat) / 2 & 3;
-        Vector3f mid = local(e, partial, joint(e, o, partial, high + 0.3));
+        // one's own hands together, then the right ones across; own, the left ones; own, and both
+        float beat = (e.level().getGameTime() % 24000 + partial) * Motion.BEAT / Mth.PI, k = ease(t, 2, 10) - ease(t, 118, 128), f = beat - Mth.floor(beat);
+        // there quickly, a moment palm on palm, and back
+        float on = ease(Mth.sin(f * Mth.PI), 0.15f, 0.75f), half = slim ? 1.5f : 2;
+        int n = Math.floorMod(Mth.floor(beat), 6);
+        Vector3f mid = local(e, partial, joint(e, o, partial, high + 0.2)).add(0, 0, 1.9f);
         for (int side = -1; side <= 1; side += 2) {
-            Vector3f own = new Vector3f(side * (0.5f + 4.2f * (1 - on)), 10.5f - 2.5f * on, -7.2f), to = own;
-            if (out) to = cross == 1 && side > 0 || cross == 3 && side < 0 ? own : new Vector3f(own).lerp(new Vector3f(mid).add(cross == 0 || cross == 2 ? side * 2.6f : 0, 0, 0), on);
-            reach(side < 0 ? b.rightArm : b.leftArm, side < 0, slim, to, k);
+            Vector3f home = new Vector3f(side * (half + 2.4f), 6.6f, -4.9f), to = switch (n) {
+                case 1 -> side < 0 ? mid : home;
+                case 3 -> side > 0 ? mid : home;
+                case 5 -> new Vector3f(mid).add(side * 3.1f, 0, 0);
+                default -> new Vector3f(side * half, 6.0f, -5.3f);
+            };
+            reach(side < 0 ? b.rightArm : b.leftArm, side < 0, slim, new Vector3f(home).lerp(to, on), k);
         }
     }
 
@@ -248,9 +291,6 @@ final class TownGrip {
         for (int side = -1; side <= 1; side += 2) {
             ModelPart arm = side < 0 ? b.rightArm : b.leftArm;
             Vector3f hand = turn.transform(new Vector3f(side * (slim ? 2.9f : 3.3f), 1.7f, 0.2f)).add(rim);
-            // the elbows give: the shoulder goes back as far as the arm is too long
-            float x = hand.x - arm.x, y = hand.y - arm.y, far = Mth.sqrt(Math.max(0, 8.6f * 8.6f - x * x - y * y));
-            arm.z += Mth.clamp(hand.z + far - arm.z, 0, 3) * k;
             reach(arm, side < 0, slim, hand, k);
         }
         // gone before the hands part

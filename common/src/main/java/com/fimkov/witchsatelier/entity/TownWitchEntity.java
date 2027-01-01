@@ -1158,7 +1158,7 @@ public class TownWitchEntity extends PathfinderMob {
                 nearing = leads && meet != 0;
                 if (nearing) {
                     // a hand to shake or a clapping game takes two arms' length
-                    double want = child() ? 0.86 : 1.14, far = Math.sqrt(d);
+                    double want = child() ? 0.86 : 1.04, far = Math.sqrt(d);
                     if (act() == IDLE && other.act() == IDLE && far < want + 0.12) { int len = meet == PATTY ? 130 : 42; act(meet, len); other.act(meet, len); pause = len + 12; left = Math.max(left, len + 90); meet = 0; }
                     else if (++tried > 90) meet = 0;
                     else if (far > want) {

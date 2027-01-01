@@ -66,7 +66,10 @@ public final class MantleModels {
         for (Shape s : ALL) e.registerLayerDefinition(layer(s), () -> build(s));
     }
 
-    static LayerDefinition build(Shape s) {
+    static LayerDefinition build(Shape s) { return build(s, false); }
+
+    /** With elbows, for a wearer whose arms have them: the cloth then keeps clear of each half. */
+    static LayerDefinition build(Shape s, boolean elbows) {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition root = mesh.getRoot();
         PartDefinition head = root.addOrReplaceChild("head", CubeListBuilder.create(), PartPose.ZERO);
@@ -93,6 +96,8 @@ public final class MantleModels {
             PartDefinition parent = r.parent == 1 ? head : r.parent == 2 ? hood : body;
             parent.addOrReplaceChild(r.name, CubeListBuilder.create().texOffs(r.u, r.v).addBox(r.x, r.y, r.z, r.w, r.h, r.d), PartPose.ZERO);
         }
+        if (elbows) for (String arm : new String[]{"right_arm", "left_arm"})
+            root.getChild(arm).addOrReplaceChild("fore", CubeListBuilder.create(), PartPose.offset(0, Townsfolk.ELBOW_Y, Townsfolk.ELBOW_Z));
         return LayerDefinition.create(mesh, s.tw, s.th);
     }
 
