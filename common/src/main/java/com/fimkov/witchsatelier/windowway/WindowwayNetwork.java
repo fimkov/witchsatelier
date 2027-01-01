@@ -44,20 +44,33 @@ public final class WindowwayNetwork extends SavedData {
 
     /**
      * One window as the network knows it. {@code up} is kept from the first casting so a window on a floor faces the
-     * same way after every restart; {@code sealedAt} orders the windows of a mark, oldest first.
+     * same way after every restart; {@code sealedAt} orders the windows of a mark, oldest first. {@code berth} is where a
+     * window in a ship's wall was last seen (see {@link PortalFrame#home}), to find the ship by while it is not loaded.
      */
     public record Station(UUID wid, ResourceKey<Level> dim, Set<Long> strokes, Vec3 center, Vec3 up, Vec3 n, double radius, UUID owner,
-                          String mark, Role role, boolean blood, boolean gated, long sealedAt) {
+                          String mark, Role role, boolean blood, boolean gated, long sealedAt, PortalFrame.Place berth) {
         public long frameId() {
             return WindowwayNetwork.frameId(wid);
         }
 
         Station withRole(Role r) {
-            return new Station(wid, dim, strokes, center, up, n, radius, owner, mark, r, blood, gated, sealedAt);
+            return new Station(wid, dim, strokes, center, up, n, radius, owner, mark, r, blood, gated, sealedAt, berth);
         }
 
         Station withBody(Set<Long> strokes, Vec3 center, Vec3 n, double radius, boolean blood, boolean gated) {
-            return new Station(wid, dim, Set.copyOf(strokes), center, up, n, radius, owner, mark, role, blood, gated, sealedAt);
+            return new Station(wid, dim, Set.copyOf(strokes), center, up, n, radius, owner, mark, role, blood, gated, sealedAt, berth);
+        }
+
+        Station withPlace(Set<Long> strokes, PortalFrame at) {
+            PortalFrame kept = at.kept();
+            return new Station(wid, dim, Set.copyOf(strokes), kept.center(), kept.v(), kept.n(), radius, owner, mark, role, blood, gated, sealedAt,
+                    at.aboard() ? at.place() : null);
+        }
+
+        /** Its frame, as far as anyone knows while it is not open. */
+        PortalFrame frame() {
+            PortalFrame kept = PortalFrame.of(frameId(), center, up, n, radius, -1);
+            return berth == null ? kept : kept.seenAt(berth);
         }
     }
 
@@ -130,7 +143,7 @@ public final class WindowwayNetwork extends SavedData {
                         String mark, boolean blood, boolean gated) {
         UUID who = owner == null ? NOBODY : owner;
         if (byWid.containsKey(wid) || byWid.size() >= PER_SERVER || ownedBy(who) >= PER_OWNER) return null;
-        Station s = new Station(wid, dim, Set.copyOf(strokes), center, up, n, radius, who, mark, roleFor(who, mark), blood, gated, nextSeal++);
+        Station s = new Station(wid, dim, Set.copyOf(strokes), center, up, n, radius, who, mark, roleFor(who, mark), blood, gated, nextSeal++, null);
         put(s);
         return s;
     }
@@ -149,6 +162,12 @@ public final class WindowwayNetwork extends SavedData {
         Station s = old.withBody(strokes, center, n, radius, blood, gated);
         if (!s.equals(old)) put(s);
         return s;
+    }
+
+    /** The window's wall was carried off, with its ink, or its ship has sailed on. */
+    void move(UUID wid, Set<Long> strokes, PortalFrame at) {
+        Station old = byWid.get(wid);
+        if (old != null) put(old.withPlace(strokes, at));
     }
 
     /**
@@ -226,6 +245,11 @@ public final class WindowwayNetwork extends SavedData {
             t.putBoolean("blood", s.blood());
             t.putBoolean("gated", s.gated());
             t.putLong("sealedAt", s.sealedAt());
+            if (s.berth() != null) {
+                putVec(t, "berth", s.berth().center());
+                putVec(t, "berthUp", s.berth().v());
+                putVec(t, "berthN", s.berth().n());
+            }
             list.add(t);
         }
         tag.put("stations", list);
@@ -262,7 +286,8 @@ public final class WindowwayNetwork extends SavedData {
             for (long id : t.getLongArray("strokes")) strokes.add(id);
             stations.add(new Station(t.getUUID("wid"), ResourceKey.create(Registries.DIMENSION, dim), Set.copyOf(strokes), vec(t, "center"),
                     up, n, t.getDouble("radius"), t.getUUID("owner"), t.getString("mark"), role,
-                    t.getBoolean("blood"), t.getBoolean("gated"), t.getLong("sealedAt")));
+                    t.getBoolean("blood"), t.getBoolean("gated"), t.getLong("sealedAt"),
+                    t.contains("berth") ? new PortalFrame.Place(vec(t, "berth"), vec(t, "berthUp"), vec(t, "berthN")) : null));
         }
         stations.sort(Comparator.comparingLong(Station::sealedAt));
         for (Station s : stations) {

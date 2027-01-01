@@ -48,6 +48,7 @@ public final class ModNetwork {
         void windowwayCarried(Payloads.WindowwayCarried p);
         void farView(Payloads.FarViewData p);
         void farViewDrop(Payloads.FarViewDrop p);
+        void windowwayDrift(Payloads.WindowwayDrift p);
         void techniques(Payloads.Techniques p);
         void badApple(Payloads.BadApple p);
 
@@ -198,6 +199,7 @@ public final class ModNetwork {
         });
         r.playToClient(Payloads.FarViewData.TYPE, Payloads.FarViewData.CODEC, (p, ctx) -> { if (client != null) client.farView(p); });
         r.playToClient(Payloads.FarViewDrop.TYPE, Payloads.FarViewDrop.CODEC, (p, ctx) -> { if (client != null) client.farViewDrop(p); });
+        r.playToClient(Payloads.WindowwayDrift.TYPE, Payloads.WindowwayDrift.CODEC, (p, ctx) -> { if (client != null) client.windowwayDrift(p); });
         r.playToServer(Payloads.BootsJoin.TYPE, Payloads.BootsJoin.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleBootsJoin(sp);
         });

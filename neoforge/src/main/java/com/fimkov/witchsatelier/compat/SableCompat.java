@@ -31,7 +31,10 @@ public final class SableCompat {
     private SableCompat() {}
 
     public static void init(net.neoforged.bus.api.IEventBus modBus) {
-        modBus.addListener((net.neoforged.neoforge.event.RegisterGameTestsEvent e) -> e.register(ShipGameTests.class));
+        modBus.addListener((net.neoforged.neoforge.event.RegisterGameTestsEvent e) -> {
+            e.register(ShipGameTests.class);
+            e.register(ShipWindowTests.class);
+        });
         SableEventPlatform.INSTANCE.onPhysicsTick(SableCompat::physicsTick);
         SableEventPlatform.INSTANCE.onSubLevelContainerReady((level, ships) -> {
             if (level instanceof ServerLevel server) ships.addObserver(new SubLevelObserver() {

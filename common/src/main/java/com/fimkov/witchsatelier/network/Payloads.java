@@ -783,6 +783,16 @@ public final class Payloads {
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** Where the window {@code frame}, on a ship under way that this client does not have, is seen now; sent every tick it moves. */
+    public record WindowwayDrift(long frame, PortalFrame.Place at) implements CustomPacketPayload {
+        public static final Type<WindowwayDrift> TYPE = typeOf("windowway_drift");
+        public static final StreamCodec<ByteBuf, WindowwayDrift> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_LONG, WindowwayDrift::frame, PortalFrame.Place.CODEC, WindowwayDrift::at, WindowwayDrift::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     public record BootsJoin() implements CustomPacketPayload {
         public static final Type<BootsJoin> TYPE = typeOf("boots_join");
         public static final StreamCodec<ByteBuf, BootsJoin> CODEC = StreamCodec.unit(new BootsJoin());

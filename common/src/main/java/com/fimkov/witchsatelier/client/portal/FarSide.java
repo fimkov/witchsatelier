@@ -116,7 +116,7 @@ final class FarSide {
     /** A block changed on the client; any far side that shows it re-meshes the sections around it. */
     static void blockChanged(BlockPos pos) {
         if (VIEWS.isEmpty()) return;
-        for (View v : VIEWS.values()) {
+        for (View v : allViews()) {
             for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
                 Section s = v.sections.get(SectionPos.asLong(SectionPos.blockToSectionCoord(pos.getX() + dx),
                         SectionPos.blockToSectionCoord(pos.getY() + dy), SectionPos.blockToSectionCoord(pos.getZ() + dz)));
@@ -127,7 +127,7 @@ final class FarSide {
 
     static void sectionChanged(int sx, int sy, int sz) {
         if (VIEWS.isEmpty()) return;
-        for (View v : VIEWS.values()) {
+        for (View v : allViews()) {
             for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
                 Section s = v.sections.get(SectionPos.asLong(sx + dx, sy + dy, sz + dz));
                 if (s != null) s.dirty = true;
@@ -168,6 +168,7 @@ final class FarSide {
     private static List<View> allViews() {
         List<View> out = new ArrayList<>(VIEWS.values());
         if (landing != null) out.add(landing);
+        for (int i = out.size() - 1; i >= 0; i--) if (out.get(i).air != null) out.add(out.get(i).air);
         return out;
     }
 
@@ -194,27 +195,70 @@ final class FarSide {
      * Returns false when nothing could be drawn yet, so the caller falls back to the plain disc.
      */
     static boolean draw(PortalFrame near, PortalFrame far, RenderLevelStageEvent e, double open, SnapshotLevel snap) {
+        Matrix3f deck = deck(near);
+        aboard(deck);
+        try {
+            return draw(near, near.kept(), far, e, open, snap, deck);
+        } finally {
+            ashore(deck);
+        }
+    }
+
+    /**
+     * How a ship has turned the window kept at {@code f.kept()}, or null for a window that is on none. Behind a window
+     * aboard everything is meshed and placed as if the ship lay still where it is kept, and the eye were carried there;
+     * the whole of it is then turned with the ship.
+     */
+    private static Matrix3f deck(PortalFrame f) {
+        if (!f.aboard()) return null;
+        Vec3 x = PortalFrame.movedDir(f.kept(), f, new Vec3(1, 0, 0)), y = PortalFrame.movedDir(f.kept(), f, new Vec3(0, 1, 0)),
+                z = PortalFrame.movedDir(f.kept(), f, new Vec3(0, 0, 1));
+        return new Matrix3f(new Vector3f((float) x.x, (float) x.y, (float) x.z), new Vector3f((float) y.x, (float) y.y, (float) y.z),
+                new Vector3f((float) z.x, (float) z.y, (float) z.z));
+    }
+
+    private static void aboard(Matrix3f deck) {
+        if (deck == null) return;
+        var stack = RenderSystem.getModelViewStack();
+        stack.pushMatrix();
+        stack.mul(new Matrix4f(deck));
+        RenderSystem.applyModelViewMatrix();
+    }
+
+    private static void ashore(Matrix3f deck) {
+        if (deck == null) return;
+        RenderSystem.getModelViewStack().popMatrix();
+        RenderSystem.applyModelViewMatrix();
+    }
+
+    private static boolean draw(PortalFrame seenNear, PortalFrame near, PortalFrame seenFar, RenderLevelStageEvent e, double open, SnapshotLevel snap, Matrix3f deck) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) return false;
+        PortalFrame far = seenFar.kept();
         View view = VIEWS.get(near.id());
         if (view == null || !view.near.samePlace(near) || !view.far.samePlace(far) || view.snap != snap || (snap == null && view.level != level)) {
             View old = VIEWS.put(near.id(), view = new View(near, far, snap == null ? level : null, snap));
             if (old != null) old.retire();
         }
         view.usedAt = frame;
+        view.deck = deck;
         long started = System.nanoTime();
+        view.sail(seenFar, level);
         view.build(level);
         if (!view.anyBuilt) {
             if (TIMING) statNanos += System.nanoTime() - started;
             return false;
         }
 
-        Vec3 cam = e.getCamera().getPosition();
+        Vec3 cam = PortalFrame.moved(seenNear, near, e.getCamera().getPosition());
+        Quaternionf look = new Quaternionf(e.getCamera().rotation());
+        if (deck != null) look = new Matrix3f(deck).transpose().getNormalizedRotation(new Quaternionf()).mul(look);
         Vec3 c = near.center().subtract(cam);
         double r = near.discRadius() * Math.max(0.02, Math.min(1, open));
         // the view of this frame, as WindowwayClient builds it: Sodium leaves the event's own frustum stale
         Matrix4f viewProj = new Matrix4f(e.getProjectionMatrix()).mul(e.getModelViewMatrix());
+        if (deck != null) viewProj.mul(new Matrix4f(deck));
         FarBudget.OnScreen seen = FarBudget.onScreen(near, c, r, viewProj);
         // none of the disc is on screen: there is nothing of its far side to draw, and nothing to fall back to
         if (seen == null) {
@@ -245,22 +289,26 @@ final class FarSide {
         // the meshes lie round a block corner near the far disc, not round the disc itself (see View#shift)
         Vec3 m = c.add(view.shift.x, view.shift.y, view.shift.z);
         float ox = (float) m.x, oy = (float) m.y, oz = (float) m.z;
-        float[] lights = view.level != null ? view.toMesh(FarLights.around(level, near, e.getPartialTick().getGameTimeDeltaPartialTick(false))) : null;
+        float[] lights = view.level != null ? view.toMesh(FarLights.around(level, seenNear, e.getPartialTick().getGameTimeDeltaPartialTick(false))) : null;
         List<Section> shown = view.visible(cone, ox, oy, oz, share, lights);
         // everything from here to the end of the opening is kept inside the disc by the card itself: the screen is cut
         // to the disc's box, and the rest of that box is made nearer than anything for as long as the far side draws
         double time = level.getGameTime() + e.getPartialTick().getGameTimeDeltaPartialTick(false);
         // windows inside the far side that show their own far side (one level deep), the rest a plain disc
-        List<PortalFrame> through = view.level != null && c.length() < NESTED_REACH ? nestedWindows(view, cam) : List.of();
+        List<PortalFrame> through = view.level != null && !seenFar.aboard() && c.length() < NESTED_REACH ? nestedWindows(view, cam) : List.of();
+        if (view.air != null) view.air.pass(near, seenFar, cam, cone, share);
         List<Later> inner = new ArrayList<>();
         hole.open(mc);
         try {
-            for (int l : OPAQUE) drawLayer(view, shown, l, m, null, lights, ox, oy, oz, buffers);
+            for (int l : OPAQUE) {
+                drawLayer(view, shown, l, m, null, lights, ox, oy, oz, buffers);
+                drawAir(view.air, l, buffers);
+            }
             nestedDiscs(view, cone, cam, ox, oy, oz, time, through);
             // a snapshot holds no creatures and no block entities: through it only the blocks are seen
             if (view.level != null) {
                 long thingsStarted = System.nanoTime();
-                things(view, cone, cam, e, mc, buffers, share.reach());
+                things(view, cone, cam, look, e, mc, buffers, share.reach());
                 if (TIMING) statThingsNanos += System.nanoTime() - thingsStarted;
             }
             if (!through.isEmpty()) {
@@ -272,7 +320,7 @@ final class FarSide {
             hole.close(mc);
         }
         Later later = new Later(view, cone, shown, m, ox, oy, oz, lights, cam, hole, size,
-                new Quaternionf(e.getCamera().rotation()), e.getPartialTick().getGameTimeDeltaPartialTick(false));
+                look, e.getPartialTick().getGameTimeDeltaPartialTick(false));
         later.inner().addAll(inner);
         LATER.add(later);
         if (TIMING) {
@@ -307,10 +355,11 @@ final class FarSide {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null || snap == null) return false;
-        if (landing == null || landing.snap != snap || !landing.far.samePlace(far)) {
+        if (landing == null || landing.snap != snap || !landing.far.samePlace(far.kept())) {
             if (landing != null) landing.retire();
-            landing = new View(null, far, null, snap);
+            landing = new View(null, far.kept(), null, snap);
         }
+        landing.sail(far, mc.level);
         return drawInPlace(landing, e, null);
     }
 
@@ -321,10 +370,11 @@ final class FarSide {
     static void prepareLanding(SnapshotLevel snap, PortalFrame far) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || snap == null) return;
-        if (landing == null || landing.snap != snap || !landing.far.samePlace(far)) {
+        if (landing == null || landing.snap != snap || !landing.far.samePlace(far.kept())) {
             if (landing != null) landing.retire();
-            landing = new View(null, far, null, snap);
+            landing = new View(null, far.kept(), null, snap);
         }
+        landing.sail(far, mc.level);
         landing.usedAt = frame;
         landing.build(mc.level);
     }
@@ -335,7 +385,8 @@ final class FarSide {
      */
     static void steppedThrough(PortalFrame near, PortalFrame far) {
         View v = VIEWS.get(near.id());
-        if (v == null || v.retired || v.level == null || !v.far.samePlace(far) || !v.anyBuilt) return;
+        if (v == null || v.retired || v.level == null || !v.far.samePlace(far.kept()) || !v.anyBuilt) return;
+        v.sail(far, v.level);
         stepped = v;
         steppedUntil = System.currentTimeMillis() + STEPPED_MS;
     }
@@ -345,6 +396,8 @@ final class FarSide {
         View v = stepped;
         if (v == null) return;
         Minecraft mc = Minecraft.getInstance();
+        PortalFrame now = WindowwayClient.frame(v.seen.id());
+        if (now != null && now.samePlace(v.seen) && mc.level != null) v.sail(now, mc.level);
         if (v.retired || mc.level != v.level || System.currentTimeMillis() > steppedUntil
                 // drawn in the far place itself: carried back from the space behind the near disc it was meshed into
                 || !drawInPlace(v, e, new Matrix3f(v.normals).transpose())) {
@@ -363,9 +416,14 @@ final class FarSide {
         if (level == null) return false;
         view.usedAt = frame;
         view.build(level);
+        boolean round = view.air != null && drawInPlace(view.air, e, null);
+        // a ship this client has is there already
+        if (view.seen.aboard() && WindowwayClient.has(level, view.seen)) return round;
         // whatever is on the card already stands in: the rest comes in over the next frames
         Vec3 cam = e.getCamera().getPosition();
-        Vec3 c = view.origin.subtract(cam);
+        Vec3 c = PortalFrame.moved(view.far, view.seen, view.origin).subtract(cam);
+        Matrix3f deck = deck(view.seen);
+        if (deck != null) turn = turn == null ? deck : deck.mul(turn);
         List<Section> shown = new ArrayList<>();
         boolean left = false;
         for (Section s : view.byDistance) {
@@ -374,7 +432,7 @@ final class FarSide {
             left = true;
             if (s.uploaded && s.quads > 0) shown.add(s);
         }
-        if (!left) return false;
+        if (!left) return round;
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         for (int l : OPAQUE) drawLayer(view, shown, l, c, turn, null, 0, 0, 0, buffers);
         // the level renderer draws no creature in a section it has not built: those standing in one are drawn here
@@ -388,7 +446,7 @@ final class FarSide {
     private static void standingIn(Minecraft mc, ClientLevel level, View view, List<Section> shown, Vec3 cam, float pt, MultiBufferSource.BufferSource buffers) {
         var entities = mc.getEntityRenderDispatcher();
         PoseStack pose = new PoseStack();
-        AABB region = new AABB(view.far.center(), view.far.center()).inflate(RADIUS);
+        AABB region = new AABB(view.seen.center(), view.seen.center()).inflate(RADIUS);
         int left = MAX_CREATURES;
         boolean any = false;
         for (Entity en : level.getEntities((Entity) null, region, x -> !x.isRemoved() && x != mc.getCameraEntity())) {
@@ -494,14 +552,19 @@ final class FarSide {
             View v = l.view();
             if (v.retired) continue;
             Opening hole = l.hole();
+            Matrix3f deck = hole == null ? null : v.deck;
+            aboard(deck);
             if (hole != null) hole.reopen(mc);
             try {
-                for (int layer : SEE_THROUGH) drawLayer(v, l.shown(), layer, l.c(), l.turn(), l.lights(), l.ox(), l.oy(), l.oz(), buffers);
+                for (int layer : SEE_THROUGH) {
+                    drawLayer(v, l.shown(), layer, l.c(), l.turn(), l.lights(), l.ox(), l.oy(), l.oz(), buffers);
+                    if (hole != null) drawAir(v.air, layer, buffers);
+                }
                 // the magic round the far window, for the two biggest far sides on screen at most
                 if (l.cone() != null && v.near != null && v.level != null && l.size() >= FX_SIZE && fx++ < 2) {
                     long fxStarted = System.nanoTime();
                     try {
-                        FarLook.draw(v.near, v.far, l.cone(), l.cam(), l.look(), l.pt(), buffers);
+                        FarLook.draw(v.near, v.seen, l.cone(), l.cam(), l.look(), l.pt(), buffers);
                     } catch (Throwable t) {
                         WitchsAtelier.LOGGER.debug("far side magic failed", t);
                     }
@@ -519,9 +582,10 @@ final class FarSide {
                 }
             } finally {
                 if (hole != null) hole.close(mc);
+                ashore(deck);
             }
             // a far side in another kind of dimension: its depth is kept for the destination's air over the finished frame
-            FarAtmosphere.Look look = hole == null ? null : FarAtmosphere.of(v.snap, v.far, IrisHook.packActive());
+            FarAtmosphere.Look look = hole == null ? null : FarAtmosphere.of(v.snap, v.seen, IrisHook.packActive());
             if (look != null) {
                 boolean packTarget = IrisHook.bindBlockTarget();
                 FarAtmosphere.capture(hole, look);
@@ -600,6 +664,40 @@ final class FarSide {
         }
     }
 
+    /**
+     * One layer of the world round a ship, as a window aboard looks out on it ({@link View#pass}). What the far disc's
+     * plane cuts through is copied into the frame without the faces behind the plane, which would stand before the disc.
+     */
+    private static void drawAir(View air, int l, MultiBufferSource.BufferSource buffers) {
+        if (air == null || air.cone == null) return;
+        drawLayer(air, air.whole, l, air.at, air.turned, null, 0, 0, 0, buffers);
+        VertexConsumer out = null;
+        RenderType type = l == 2 && IrisHook.packActive() ? LAYERS[1] : LAYERS[l];
+        float ox = (float) air.at.x, oy = (float) air.at.y, oz = (float) air.at.z;
+        Vector3f v = new Vector3f();
+        float[] q = new float[4 * STRIDE];
+        for (Section s : air.cut) {
+            if (s.counts == null || s.counts[l] == 0) continue;
+            float[] d = s.data[l];
+            for (int i = 0; i + 3 < s.counts[l]; i += 4) {
+                System.arraycopy(d, i * STRIDE, q, 0, q.length);
+                float x = 0, y = 0, z = 0;
+                for (int k = 0; k < 4; k++) {
+                    int o = k * STRIDE;
+                    air.turned.transform(q[o], q[o + 1], q[o + 2], v);
+                    q[o] = v.x; q[o + 1] = v.y; q[o + 2] = v.z;
+                    air.turned.transform(q[o + 7], q[o + 8], q[o + 9], v);
+                    q[o + 7] = v.x; q[o + 8] = v.y; q[o + 9] = v.z;
+                    x += q[o] / 4; y += q[o + 1] / 4; z += q[o + 2] / 4;
+                }
+                if (air.cone.dist(air.cone.count - 1, x + ox, y + oy, z + oz) < 0) continue;
+                if (out == null) out = buffers.getBuffer(type);
+                for (int k = 0; k < 4; k++) emit(out, q, k * STRIDE, ox, oy, oz, null);
+            }
+        }
+        if (out != null) buffers.endBatch(type);
+    }
+
     private static void emit(VertexConsumer out, float[] d, int i, float ox, float oy, float oz, float[] lights) {
         int color = Float.floatToRawIntBits(d[i + 3]);
         int light = Float.floatToRawIntBits(d[i + 6]);
@@ -618,50 +716,68 @@ final class FarSide {
      * Creatures and block entities on the far side that can be seen through the opening, within {@code reach} of the
      * far disc, the nearest first and only so many of them.
      */
-    private static void things(View view, Cone cone, Vec3 cam, RenderLevelStageEvent e, Minecraft mc, MultiBufferSource.BufferSource buffers, float reach) {
+    private static void things(View view, Cone cone, Vec3 cam, Quaternionf look, RenderLevelStageEvent e, Minecraft mc, MultiBufferSource.BufferSource buffers, float reach) {
         float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        PortalFrame near = view.near, far = view.far;
-        Quaternionf rot = PortalFrame.rotation(far, near);
+        PortalFrame near = view.near;
         PoseStack pose = new PoseStack();
+        boolean any = creaturesSeen(view.seen, near, cone, cam, look, pt, pose, buffers, mc, e, reach);
+        // pictures on a ship's walls, and whatever else is kept with its blocks
+        if (view.seen.aboard()) any |= creaturesSeen(view.far, near, cone, cam, look, pt, pose, buffers, mc, e, reach);
+        int[] left = {MAX_BLOCK_ENTITIES};
+        any |= blockEntities(view, view.far, near, cone, cam, look, pt, pose, buffers, mc, reach, left);
+        if (view.air != null) any |= blockEntities(view.air, view.seen, near, cone, cam, look, pt, pose, buffers, mc, reach, left);
+        long flushStarted = System.nanoTime();
+        if (any) buffers.endBatch();
+        if (TIMING) statFlushNanos += System.nanoTime() - flushStarted;
+    }
+
+    private static boolean creaturesSeen(PortalFrame far, PortalFrame near, Cone cone, Vec3 cam, Quaternionf look, float pt, PoseStack pose,
+                                         MultiBufferSource.BufferSource buffers, Minecraft mc, RenderLevelStageEvent e, float reach) {
         var entities = mc.getEntityRenderDispatcher();
         AABB region = new AABB(far.center(), far.center()).inflate(Math.min(RADIUS, reach));
-        boolean any;
         // the creatures are drawn for an eye looking out of the far window: name tags turn to it and show within its
         // reach, and not to the eye here, which may be a thousand blocks off and look another way
-        var here = e.getCamera();
-        THROUGH.place(PortalFrame.mapPoint(near, far, cam), PortalFrame.rotation(near, far).mul(new Quaternionf(here.rotation())));
+        THROUGH.place(PortalFrame.mapPoint(near, far, cam), PortalFrame.rotation(near, far).mul(new Quaternionf(look)));
         entities.prepare(mc.level, THROUGH, mc.crosshairPickEntity);
-        long creaturesStarted = System.nanoTime();
+        long started = System.nanoTime();
         try {
-            any = creatures(far, near, cone, cam, rot, pt, region, pose, buffers, mc);
+            return creatures(far, near, cone, cam, PortalFrame.rotation(far, near), pt, region, pose, buffers, mc);
         } finally {
-            entities.prepare(mc.level, here, mc.crosshairPickEntity);
+            entities.prepare(mc.level, e.getCamera(), mc.crosshairPickEntity);
+            if (TIMING) statCreatureNanos += System.nanoTime() - started;
         }
-        if (TIMING) statCreatureNanos += System.nanoTime() - creaturesStarted;
+    }
+
+    /** The block entities {@code view} holds, carried from where they lie by {@code far} to behind the near disc. */
+    private static boolean blockEntities(View view, PortalFrame far, PortalFrame near, Cone cone, Vec3 cam, Quaternionf look, float pt, PoseStack pose,
+                                         MultiBufferSource.BufferSource buffers, Minecraft mc, float reach, int[] left) {
         var blockEntities = mc.getBlockEntityRenderDispatcher();
         // block entities too are drawn for the eye looking out of the far window: the wall round a window standing in
         // the far side shows its face toward that window only to an eye in front of it, and the eye here, a thousand
         // blocks off, is in front of it or not by chance
         var eye = blockEntities.camera;
+        THROUGH.place(PortalFrame.mapPoint(near, far, cam), PortalFrame.rotation(near, far).mul(new Quaternionf(look)));
         blockEntities.camera = THROUGH;
-        float ox = (float) (near.center().x - cam.x) + view.shift.x, oy = (float) (near.center().y - cam.y) + view.shift.y,
-                oz = (float) (near.center().z - cam.z) + view.shift.z;
-        int left = MAX_BLOCK_ENTITIES;
+        Quaternionf rot = PortalFrame.rotation(far, near);
+        boolean any = false;
         try {
             for (Section s : view.byDistance) {
-                if (left <= 0 || s.order > reach + 14) break;
-                if (s.blockEntities == null || s.beCenters == null) continue;
-                for (int i = 0; i < s.blockEntities.size() && left > 0; i++) {
+                if (left[0] <= 0 || s.order > reach + 14) break;
+                if (s.blockEntities == null) continue;
+                for (int i = 0; i < s.blockEntities.size() && left[0] > 0; i++) {
                     BlockPos p = s.blockEntities.get(i);
-                    float x = s.beCenters[i * 3] + ox, y = s.beCenters[i * 3 + 1] + oy, z = s.beCenters[i * 3 + 2] + oz;
-                    if (!cone.touchesSphere(x, y, z, 1.6f)) continue;
+                    Vec3 mid = Vec3.atCenterOf(p);
+                    // a block behind the plane of the disc would stand before it
+                    if (view.round && far.side(mid) < 0.2) continue;
+                    Vec3 at = PortalFrame.mapPoint(far, near, mid).subtract(cam);
+                    if (!cone.touchesSphere((float) at.x, (float) at.y, (float) at.z, 1.6f)) continue;
                     BlockEntity be = mc.level.getBlockEntity(p);
                     if (be == null) continue;
                     @SuppressWarnings({"unchecked", "rawtypes"})
                     net.minecraft.client.renderer.blockentity.BlockEntityRenderer<BlockEntity> renderer =
                             (net.minecraft.client.renderer.blockentity.BlockEntityRenderer) blockEntities.getRenderer(be);
                     if (renderer == null) continue;
-                    left--;
+                    left[0]--;
                     Vec3 there = PortalFrame.mapPoint(far, near, Vec3.atLowerCornerOf(p)).subtract(cam);
                     pose.pushPose();
                     pose.translate(there.x, there.y, there.z);
@@ -679,9 +795,7 @@ final class FarSide {
         } finally {
             blockEntities.camera = eye;
         }
-        long flushStarted = System.nanoTime();
-        if (any) buffers.endBatch();
-        if (TIMING) statFlushNanos += System.nanoTime() - flushStarted;
+        return any;
     }
 
     // ---- windows inside a far side ----------------------------------------------------------------------------------
@@ -712,7 +826,8 @@ final class FarSide {
             if (g.id() == far.id() || far.side(g.center()) < 0.2 || g.center().distanceTo(far.center()) > RADIUS * NESTED_DEPTH_SHARE
                     || g.side(eye) <= 0.01 || g.has(PortalFrame.SHUT)) continue;
             WindowwayClient.Dest d = WindowwayClient.dest(g);
-            if (d == null || !d.here()) continue;
+            // on a ship: the plain disc
+            if (d == null || !d.here() || g.aboard() || d.frame().aboard()) continue;
             Vec3 to = d.frame().center();
             if (!mc.level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(to.x), SectionPos.blockToSectionCoord(to.z))) continue;
             out.add(g);
@@ -900,7 +1015,7 @@ final class FarSide {
      * keeps its walls shut ({@link #wallFor}).
      */
     private static void nestedDiscs(View view, Cone cone, Vec3 cam, float ox, float oy, float oz, double time, List<PortalFrame> through) {
-        PortalFrame near = view.near, far = view.far;
+        PortalFrame near = view.near, far = view.seen;
         Minecraft mc = Minecraft.getInstance();
         PortalFrame known = WindowwayClient.frame(far.id());
         if (near == null || mc.level == null || (view.level == null && (known == null || !known.samePlace(far)))) return;
@@ -1047,7 +1162,7 @@ final class FarSide {
         int y0 = Math.max(0, (int) Math.floor((seen.y0() * 0.5 + 0.5) * h) - 2), y1 = Math.min(h, (int) Math.ceil((seen.y1() * 0.5 + 0.5) * h) + 2);
         MAIN_DEPTH.take(vp, x0, y0, x1, y1);
 
-        Vec3 sky = mc.level.getSkyColor(cam, 1f);
+        Vec3 sky = mc.level.getSkyColor(mc.gameRenderer.getMainCamera().getPosition(), 1f);
         float[] fog = RenderSystem.getShaderFogColor();
         Vec3 c = f.center().add(f.n().scale(f.side(cam) > 0 ? 0.004 : -0.004)).subtract(cam);
         int seg = 48;
@@ -1418,6 +1533,18 @@ final class FarSide {
             return inside ? 1 : 0;
         }
 
+        /** As {@link #classify(float, float, float, float, float, float)}, of a box that is turned, by its corners; 2: cut by the disc's own plane. */
+        int classify(float[] corners) {
+            boolean cut = false;
+            for (int i = 0; i < all; i++) {
+                int in = 0;
+                for (int k = 0; k < corners.length; k += 3) if (dist(i, corners[k], corners[k + 1], corners[k + 2]) >= 0) in++;
+                if (in == 0) return -1;
+                if (i == count - 1 && in < 8) cut = true;
+            }
+            return cut ? 2 : 1;
+        }
+
         /**
          * Whether any part of the box (given by its corners) can show through the opening. What sticks out past
          * the rim lies behind the wall the disc is drawn on, so the wall hides it.
@@ -1489,7 +1616,7 @@ final class FarSide {
 
     private static final class Section {
         final long key;
-        final double order;
+        double order;
         /** The faces of each layer, relative to the near disc, as last meshed; kept for a held light and for a shader pack switched on or off. */
         float[][] data;
         int[] counts;
@@ -1498,8 +1625,6 @@ final class FarSide {
         int[][] places;
         int quads;
         List<BlockPos> blockEntities;
-        /** Where each block entity's middle lies, relative to the near disc. */
-        float[] beCenters;
         float minX, minY, minZ, maxX, maxY, maxZ;
         boolean dirty = true;
         /** Out with the mesher now, and how many times it has been sent there. */
@@ -1603,7 +1728,23 @@ final class FarSide {
         final Vec3 origin;
         final Vector3f shift;
         final Map<Long, Section> sections = new HashMap<>();
-        final Section[] byDistance;
+        Section[] byDistance;
+        /** The far window where it is seen now: {@link #far} itself, but for one aboard a ship, of which {@code far} is where it is kept. */
+        PortalFrame seen;
+        /** How the ship the near window is on lies, or null. */
+        Matrix3f deck;
+        /**
+         * What the ship the far window is on passes by: meshed as it lies, {@code round} a place near the ship and
+         * {@link #follow}ing it, and carried behind the near disc anew each frame. Null for a far window that is on none.
+         */
+        View air;
+        final boolean round;
+        private Vec3 station;
+        /** Where that is drawn this frame: from the eye, how turned, kept inside what; the sections drawn whole and those the disc's plane cuts. */
+        Vec3 at;
+        Matrix3f turned;
+        Cone cone;
+        final List<Section> whole = new ArrayList<>(), cut = new ArrayList<>();
         final long createdAt = frame;
         long usedAt;
         boolean anyBuilt, retired;
@@ -1620,8 +1761,13 @@ final class FarSide {
         boolean hidden;
 
         View(PortalFrame near, PortalFrame far, ClientLevel level, SnapshotLevel snap) {
+            this(near, far, level, snap, false);
+        }
+
+        private View(PortalFrame near, PortalFrame far, ClientLevel level, SnapshotLevel snap, boolean round) {
+            this.round = round;
             this.near = near;
-            this.far = far;
+            this.far = seen = far;
             this.level = level;
             this.snap = snap;
             if (near == null) {
@@ -1640,7 +1786,7 @@ final class FarSide {
             shift = normals.transform(new Vector3f((float) (origin.x - far.center().x), (float) (origin.y - far.center().y), (float) (origin.z - far.center().z)));
             toNear = new Matrix4f(normals).translate((float) -origin.x, (float) -origin.y, (float) -origin.z);
 
-            List<FarRegion.Sec> region = FarRegion.sections(far);
+            List<FarRegion.Sec> region = round ? List.of() : FarRegion.sections(far);
             byDistance = new Section[region.size()];
             for (int i = 0; i < region.size(); i++) {
                 FarRegion.Sec r = region.get(i);
@@ -1651,10 +1797,82 @@ final class FarSide {
             unmeshed = byDistance.length;
         }
 
+        /** The far window is seen at {@code now}: for one aboard, the ship has gone on. */
+        void sail(PortalFrame now, ClientLevel clock) {
+            seen = now;
+            if (!now.aboard()) return;
+            if (air != null && air.origin.distanceToSqr(now.center()) > 1_000_000) {
+                air.retire();
+                air = null;
+            }
+            if (air == null) air = new View(null, now, level, snap, true);
+            air.seen = PortalFrame.of(now.id(), now.center(), now.v(), now.n(), now.radius(), now.link());
+            air.follow(now.center());
+            air.usedAt = frame;
+            air.build(clock);
+        }
+
+        /** Takes up the sections the ship has come near, and lets go of those it left behind. */
+        private void follow(Vec3 center) {
+            Vec3 to = FarRegion.station(center);
+            if (to.equals(station)) return;
+            station = to;
+            List<FarRegion.Sec> region = FarRegion.passing(to, Integer.MIN_VALUE / 2, Integer.MAX_VALUE / 2);
+            Map<Long, Section> was = new HashMap<>(sections);
+            sections.clear();
+            byDistance = new Section[region.size()];
+            unmeshed = 0;
+            for (int i = 0; i < byDistance.length; i++) {
+                FarRegion.Sec r = region.get(i);
+                long key = SectionPos.asLong(r.sx(), r.sy(), r.sz());
+                Section s = was.remove(key);
+                if (s == null) s = new Section(key, r.order());
+                s.order = r.order();
+                if (!s.installed) unmeshed++;
+                byDistance[i] = s;
+                sections.put(key, s);
+            }
+            for (Section s : was.values()) {
+                s.gen++;
+                s.close();
+            }
+            if (snap != null) snap.leave(to, RADIUS + 48);
+        }
+
+        /** Works out how the world round the ship is drawn this frame, behind {@code near}, for the eye at {@code cam}. */
+        void pass(PortalFrame near, PortalFrame far, Vec3 cam, Cone cone, FarBudget.Share share) {
+            whole.clear();
+            cut.clear();
+            this.cone = cone;
+            turned = new Matrix3f().rotation(PortalFrame.rotation(far, near));
+            at = PortalFrame.mapPoint(far, near, origin).subtract(cam);
+            int budget = share.quads();
+            float[] corners = new float[24];
+            Vector3f v = new Vector3f();
+            for (Section s : byDistance) {
+                if (!s.uploaded || s.quads == 0 || s.order > share.reach() + 18) continue;
+                for (int k = 0; k < 8; k++) {
+                    turned.transform((k & 1) == 0 ? s.minX : s.maxX, (k & 2) == 0 ? s.minY : s.maxY, (k & 4) == 0 ? s.minZ : s.maxZ, v);
+                    corners[k * 3] = v.x + (float) at.x; corners[k * 3 + 1] = v.y + (float) at.y; corners[k * 3 + 2] = v.z + (float) at.z;
+                }
+                int in = cone.classify(corners);
+                if (in < 0) continue;
+                s.lit = false;
+                (in == 2 ? cut : whole).add(s);
+                budget -= s.quads;
+                if (budget <= 0) break;
+            }
+        }
+
         /** Held lights given round the near disc's middle, made relative to the meshes' origin. */
         float[] toMesh(float[] lights) {
             if (lights == null) return null;
+            Matrix3f back = deck == null ? null : new Matrix3f(deck).transpose();
             for (int i = 0; i + 3 < lights.length; i += 4) {
+                if (back != null) {
+                    Vector3f v = back.transform(new Vector3f(lights[i], lights[i + 1], lights[i + 2]));
+                    lights[i] = v.x; lights[i + 1] = v.y; lights[i + 2] = v.z;
+                }
                 lights[i] -= shift.x;
                 lights[i + 1] -= shift.y;
                 lights[i + 2] -= shift.z;
@@ -1741,6 +1959,7 @@ final class FarSide {
             query = 0;
             asking = false;
             for (Section s : byDistance) s.close();
+            if (air != null) air.retire();
             if (stepped == this) stepped = null;
         }
 
@@ -1778,7 +1997,8 @@ final class FarSide {
                     install(s, new Meshed(this, s, s.gen, null, null, null, null, null, 0, false));
                     continue;
                 }
-                boolean ready = snap != null ? snap.has(sx, sy, sz) : level.getChunkSource().hasChunk(sx, sz);
+                // (the chunks a ship is kept in are not among those the chunk source counts)
+                boolean ready = snap != null ? snap.has(sx, sy, sz) : seen.aboard() || level.getChunkSource().hasChunk(sx, sz);
                 if (!ready) continue;
                 // the first meshes all come at once: their next looks are spread over a whole round, so that they
                 // never come together again (all of them in one tick was a hitch every few seconds)
@@ -1822,16 +2042,6 @@ final class FarSide {
             // a section that takes long to mesh (leaves, mostly) is looked at again less often
             if (cost > REFRESH_NANOS) s.refreshAt += REFRESH_TICKS * Math.min(7, cost / REFRESH_NANOS);
             s.blockEntities = m.blockEntities();
-            s.beCenters = null;
-            if (s.blockEntities != null) {
-                s.beCenters = new float[s.blockEntities.size() * 3];
-                Vector3f v = new Vector3f();
-                for (int i = 0; i < s.blockEntities.size(); i++) {
-                    BlockPos p = s.blockEntities.get(i);
-                    toNear.transformPosition(p.getX() + 0.5f, p.getY() + 0.5f, p.getZ() + 0.5f, v);
-                    s.beCenters[i * 3] = v.x; s.beCenters[i * 3 + 1] = v.y; s.beCenters[i * 3 + 2] = v.z;
-                }
-            }
             int[] counts = m.counts();
             float[][] data = m.data();
             int quads = 0;
@@ -1880,7 +2090,7 @@ final class FarSide {
                 if (s.uploaded && s.uploadedForPack != pack && s.data != null) s.needsUpload = true;
                 if (!s.needsUpload) continue;
                 // a landing goes to the card whole: she is standing in it now, and it is small
-                if (uploadSpent > UPLOAD_NANOS && near != null) return;
+                if (uploadSpent > UPLOAD_NANOS && (near != null || round)) return;
                 long started = System.nanoTime();
                 upload(s, pack);
                 long took = System.nanoTime() - started;
@@ -1971,14 +2181,14 @@ final class FarSide {
             for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) {
                 p.set(sx * 16 + x, sy * 16 + y, sz * 16 + z);
                 double dx = p.getX() + 0.5 - c.x, dy = p.getY() + 0.5 - c.y, dz = p.getZ() + 0.5 - c.z;
-                if (dx * dx + dy * dy + dz * dz > (double) RADIUS * RADIUS) continue;
+                if (!round && dx * dx + dy * dy + dz * dz > (double) RADIUS * RADIUS) continue;
                 // a landing is the place itself, all round the traveller; a far side only what lies in front of its disc
                 if (near != null && !ahead(far, p)) continue;
                 BlockState st = getter.getBlockState(p);
                 if (st.isAir()) continue;
                 // a snapshot holds no block entities, so the wall a window there opened has no block it stands in for:
                 // the window is shut with the wall beside it, and what lies behind that wall does not show through
-                if (near != null && snap != null && st.getBlock() instanceof WindowwayGapBlock) {
+                if ((near != null || round) && snap != null && st.getBlock() instanceof WindowwayGapBlock) {
                     st = wallFor(getter, p, st.getValue(WindowwayGapBlock.FACING));
                     if (st == null) continue;
                 }

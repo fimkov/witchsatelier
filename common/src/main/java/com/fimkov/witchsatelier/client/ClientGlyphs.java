@@ -178,6 +178,11 @@ public final class ClientGlyphs implements ModNetwork.ClientHandlers {
     }
 
     @Override
+    public void windowwayDrift(Payloads.WindowwayDrift p) {
+        WindowwayClient.drift(p.frame(), p.at());
+    }
+
+    @Override
     public void flightPuff(Payloads.FlightPuffFx p) {
         com.fimkov.witchsatelier.client.fx.DrawnFx.flightPuff(p.kind(), p.x(), p.y(), p.z());
         var level = net.minecraft.client.Minecraft.getInstance().level;

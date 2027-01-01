@@ -62,11 +62,17 @@ final class FarPick {
      */
     static BlockHitResult pickSnapshot(SnapshotLevel snap, Entity camera, PortalFrame from, PortalFrame to, Vec3 at, Vec3 look, double blockLeft) {
         if (blockLeft <= 0) return null;
-        Vec3 dir = PortalFrame.mapDir(from, to, look).normalize();
-        Vec3 start = PortalFrame.mapPoint(from, to, at).add(to.n().scale(1e-4));
-        Vec3 end = start.add(dir.scale(blockLeft));
-        BlockHitResult block = snap.clip(new ClipContext(start, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, camera));
-        if (block.getType() != HitResult.Type.BLOCK || block.getLocation().distanceTo(start) > blockLeft) return null;
+        BlockHitResult block = null;
+        // aboard a ship, its own blocks where they are kept, and those of the world it passes by
+        for (PortalFrame by : to.aboard() ? new PortalFrame[]{to.kept(), to} : new PortalFrame[]{to}) {
+            Vec3 dir = PortalFrame.mapDir(from, by, look).normalize();
+            Vec3 start = PortalFrame.mapPoint(from, by, at).add(by.n().scale(1e-4));
+            BlockHitResult hit = snap.clip(new ClipContext(start, start.add(dir.scale(blockLeft)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, camera));
+            if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceTo(start) > blockLeft) continue;
+            block = hit;
+            blockLeft = hit.getLocation().distanceTo(start);
+        }
+        if (block == null) return null;
         FarHandsClient.target = new FarHandsClient.Target(from, to, snap, block);
         return block;
     }
@@ -83,7 +89,9 @@ final class FarPick {
         Vec3 start = PortalFrame.mapPoint(from, to, at).add(to.n().scale(1e-4));
         Vec3 end = start.add(dir.scale(reach));
         BlockHitResult block = level.clip(new ClipContext(start, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, camera));
-        double blockSq = block.getType() == HitResult.Type.MISS ? reach * reach : block.getLocation().distanceToSqr(start);
+        // (a ship's block is hit where it is kept, far away: what counts is where it is seen)
+        double blockSq = block.getType() == HitResult.Type.MISS ? reach * reach
+                : com.fimkov.witchsatelier.compat.Ships.hitPoint(level, block, start, end).distanceToSqr(start);
         Vec3 entityEnd = start.add(dir.scale(Math.sqrt(blockSq)));
         EntityHitResult entity = ProjectileUtil.getEntityHitResult(camera, start, entityEnd, new AABB(start, entityEnd).inflate(1),
                 e -> !e.isSpectator() && e.isPickable(), blockSq);
@@ -126,6 +134,8 @@ final class FarPick {
         Minecraft mc = Minecraft.getInstance();
         BlockState state = level.getBlockState(pos);
         if (state.isAir()) return;
+        // a ship's block, where it is kept
+        far = far.by(Vec3.atCenterOf(pos));
         Entity camera = mc.getCameraEntity() == null ? mc.player : mc.getCameraEntity();
         Vec3 cam = e.getCamera().getPosition();
         PoseStack ps = e.getPoseStack();

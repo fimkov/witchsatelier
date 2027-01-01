@@ -32,7 +32,7 @@ public final class MobsSeeThrough {
     /** Ink and the window's own wall lie in the plane: the sight lines are traced from this far off it. */
     private static final double OFF_PLANE = 0.35;
 
-    private record Lure(ServerLevel level, PortalFrame window, UUID player, long until) {}
+    private record Lure(ServerLevel level, long window, UUID player, long until) {}
 
     private static final Map<UUID, Lure> LURED = new HashMap<>();
 
@@ -65,12 +65,16 @@ public final class MobsSeeThrough {
                 it.remove();
                 continue;
             }
+            PortalFrame w = WindowwayService.frame(l.level(), l.window());
+            if (w == null) {
+                it.remove();
+                continue;
+            }
             if (mob.getNavigation().isDone() || now % EVERY == 1) {
-                Vec3 to = into(l.level(), l.window());
+                Vec3 to = into(l.level(), w);
                 mob.getNavigation().moveTo(to.x, to.y, to.z, 1.1);
             }
             // at the foot of a window set in a wall above its head: it leaps up into the hole, as a player would
-            PortalFrame w = l.window();
             Vec3 n = w.n().normalize();
             if (Math.abs(n.y) < 0.5 && mob.onGround()) {
                 Vec3 rel = mob.position().subtract(w.center());
@@ -107,7 +111,7 @@ public final class MobsSeeThrough {
                     if (far.side(from) <= 0.05 || from.distanceTo(seen) > followRange(mob)) continue;
                     if (!sees(there, p.serverLevel(), far, near, from, seen, eye, mob)) continue;
                     mob.getLookControl().setLookAt(seen.x, seen.y, seen.z);
-                    LURED.put(mob.getUUID(), new Lure(there, far, p.getUUID(), now + KEEP));
+                    LURED.put(mob.getUUID(), new Lure(there, far.id(), p.getUUID(), now + KEEP));
                 }
             }
         }
@@ -131,16 +135,17 @@ public final class MobsSeeThrough {
     }
 
     /** A spot on the floor just inside the window's hole, so a monster sent there walks through it. */
-    private static Vec3 into(ServerLevel level, PortalFrame f) {
+    private static Vec3 into(ServerLevel level, PortalFrame window) {
+        PortalFrame f = window.kept();
         Vec3 n = f.n().normalize();
         Vec3 p = f.center().subtract(n.scale(0.6));
         // a wall window: down to the floor of the hole; a floor or ceiling window is made for at its middle
         if (Math.abs(n.y) < 0.5) {
             BlockPos b = BlockPos.containing(p);
             for (int i = 0; i < 4 && level.getBlockState(b.below()).getCollisionShape(level, b.below()).isEmpty(); i++) b = b.below();
-            return new Vec3(p.x, b.getY(), p.z);
+            p = new Vec3(p.x, b.getY(), p.z);
         }
-        return p;
+        return PortalFrame.moved(f, window, p);
     }
 
     private static boolean prey(ServerPlayer p) {

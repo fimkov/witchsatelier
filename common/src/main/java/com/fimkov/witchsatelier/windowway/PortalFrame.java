@@ -11,8 +11,12 @@ import org.joml.Vector3f;
 /**
  * Where a Windowway lies and where it looks. {@code tint} and {@code flags} are only what a client is told about it:
  * the colour its rim shows (-1 for a plain window, which shows its pair's colour) and what kind of window it is.
+ *
+ * <p>A window in a ship's wall lies in two places: its ink and its wall are kept in the ship's plot, far off, and it is
+ * seen where the ship flies. Its frame is the one where it is seen, and {@code home} the same window where it is kept
+ * (see {@link com.fimkov.witchsatelier.compat.Ships}); {@code home} is null for every other window.
  */
-public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double radius, long link, int tint, byte flags) {
+public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double radius, long link, int tint, byte flags, PortalFrame home) {
     /** A lasting window of the network: a Sill, a Kin, or a quiet one over its witch's count. */
     public static final int STATION = 1;
     /** A window that only visits its mark's Sill. */
@@ -26,33 +30,85 @@ public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double r
 
     public static final StreamCodec<ByteBuf, PortalFrame> CODEC = StreamCodec.of((buf, f) -> {
         buf.writeLong(f.id);
-        buf.writeDouble(f.center.x); buf.writeDouble(f.center.y); buf.writeDouble(f.center.z);
-        buf.writeFloat((float) f.v.x); buf.writeFloat((float) f.v.y); buf.writeFloat((float) f.v.z);
-        buf.writeFloat((float) f.n.x); buf.writeFloat((float) f.n.y); buf.writeFloat((float) f.n.z);
+        Place.CODEC.encode(buf, f.kept().place());
         buf.writeFloat((float) f.radius);
         buf.writeLong(f.link);
         buf.writeInt(f.tint);
         buf.writeByte(f.flags);
+        buf.writeBoolean(f.aboard());
+        if (f.aboard()) Place.CODEC.encode(buf, f.place());
     }, buf -> {
         long id = buf.readLong();
-        Vec3 c = new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble());
-        Vec3 v = new Vec3(buf.readFloat(), buf.readFloat(), buf.readFloat());
-        Vec3 n = new Vec3(buf.readFloat(), buf.readFloat(), buf.readFloat());
-        PortalFrame f = of(id, c, v, n, buf.readFloat(), buf.readLong());
-        return f.withLook(buf.readInt(), buf.readByte());
+        Place p = Place.CODEC.decode(buf);
+        PortalFrame f = of(id, p.center, p.v, p.n, buf.readFloat(), buf.readLong()).withLook(buf.readInt(), buf.readByte());
+        return buf.readBoolean() ? f.seenAt(Place.CODEC.decode(buf)) : f;
     });
+
+    /** Where a window lies and which way it faces, and no more. */
+    public record Place(Vec3 center, Vec3 v, Vec3 n) {
+        public static final StreamCodec<ByteBuf, Place> CODEC = StreamCodec.of((buf, p) -> {
+            buf.writeDouble(p.center.x); buf.writeDouble(p.center.y); buf.writeDouble(p.center.z);
+            buf.writeFloat((float) p.v.x); buf.writeFloat((float) p.v.y); buf.writeFloat((float) p.v.z);
+            buf.writeFloat((float) p.n.x); buf.writeFloat((float) p.n.y); buf.writeFloat((float) p.n.z);
+        }, buf -> new Place(new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()),
+                new Vec3(buf.readFloat(), buf.readFloat(), buf.readFloat()), new Vec3(buf.readFloat(), buf.readFloat(), buf.readFloat())));
+    }
+
+    public Place place() {
+        return new Place(center, v, n);
+    }
+
+    /** The same window, kept where it lies now and seen at {@code p}. */
+    public PortalFrame seenAt(Place p) {
+        PortalFrame at = of(id, p.center, p.v, p.n, radius, link);
+        return new PortalFrame(id, at.center, at.u, at.v, at.n, radius, link, tint, flags, kept());
+    }
+
+    /** The window where its ink and its wall are: itself, but for one in a ship's wall. */
+    public PortalFrame kept() {
+        return home == null ? this : home;
+    }
+
+    /** Whether it is in a ship's wall. */
+    public boolean aboard() {
+        return home != null;
+    }
+
+    /** The window in whichever of its two places {@code p} is by: where a ship's blocks are kept, or where it is seen. */
+    public PortalFrame by(Vec3 p) {
+        return home != null && home.center.distanceToSqr(p) < center.distanceToSqr(p) ? home : this;
+    }
+
+    /** Whether the ship it is on flies more or less upright, so that up aboard is up in the world. */
+    public boolean upright() {
+        return home == null || movedDir(home, this, new Vec3(0, 1, 0)).y > 0.7;
+    }
+
+    /** Where a point by window {@code from} is by the same window at {@code to}: carried along with it, not through it. */
+    public static Vec3 moved(PortalFrame from, PortalFrame to, Vec3 p) {
+        return from == to ? p : to.center.add(movedDir(from, to, p.subtract(from.center)));
+    }
+
+    public static Vec3 movedDir(PortalFrame from, PortalFrame to, Vec3 d) {
+        return from == to ? d : to.u.scale(d.dot(from.u)).add(to.v.scale(d.dot(from.v))).add(to.n.scale(d.dot(from.n)));
+    }
+
+    /** As {@link #moved}, for the feet of someone {@code height} tall, who stays upright whichever way the window turned. */
+    public static Vec3 movedFeet(PortalFrame from, PortalFrame to, Vec3 feet, double height) {
+        return from == to ? feet : moved(from, to, feet.add(0, height / 2, 0)).subtract(0, height / 2, 0);
+    }
 
     public static PortalFrame of(long id, Vec3 center, Vec3 up, Vec3 n, double radius, long link) {
         Vec3 nn = n.normalize(), vv = up.normalize();
-        return new PortalFrame(id, center, vv.cross(nn).normalize(), vv, nn, radius, link, -1, (byte) 0);
+        return new PortalFrame(id, center, vv.cross(nn).normalize(), vv, nn, radius, link, -1, (byte) 0, null);
     }
 
     public PortalFrame withLink(long link) {
-        return new PortalFrame(id, center, u, v, n, radius, link, tint, flags);
+        return new PortalFrame(id, center, u, v, n, radius, link, tint, flags, home == null ? null : home.withLink(link));
     }
 
     public PortalFrame withLook(int tint, int flags) {
-        return new PortalFrame(id, center, u, v, n, radius, link, tint, (byte) flags);
+        return new PortalFrame(id, center, u, v, n, radius, link, tint, (byte) flags, home == null ? null : home.withLook(tint, flags));
     }
 
     public boolean has(int flag) {
@@ -64,8 +120,9 @@ public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double r
         return tint >= 0;
     }
 
-    /** The same window in the same place, whatever it looks at now. */
+    /** The same window in the same place (on the same ship, wherever that has flown), whatever it looks at now. */
     public boolean samePlace(PortalFrame o) {
+        if (o != null && (home != null || o.home != null)) return aboard() == o.aboard() && home.samePlace(o.home);
         return o != null && id == o.id && center.equals(o.center) && n.equals(o.n) && v.equals(o.v) && radius == o.radius;
     }
 
@@ -99,6 +156,7 @@ public record PortalFrame(long id, Vec3 center, Vec3 u, Vec3 v, Vec3 n, double r
 
     public boolean inOpening(Vec3 hit) {
         if (inPlane(hit) <= discRadius()) return true;
+        if (home != null) return home.inOpening(moved(this, home, hit));
         BlockPos behind = BlockPos.containing(hit.subtract(n.scale(0.25)));
         return opens(Vec3.atCenterOf(behind).add(n.scale(0.5)));
     }

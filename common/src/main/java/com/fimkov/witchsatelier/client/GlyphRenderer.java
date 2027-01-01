@@ -163,7 +163,7 @@ public final class GlyphRenderer {
             if (far != null) {
                 // most ink is nowhere near the far window; and ink on the far window's own wall lies in the plane of the
                 // opening, where nothing of it can be seen through it
-                Vec3 raw = plane.toWorld(uv[0], uv[1], 0);
+                Vec3 raw = seen(plane, uv[0], uv[1], 0);
                 if (!far.shows(raw) || Math.abs(far.far().side(raw)) < 0.1) continue;
             }
             Vec3 at = seen(plane, uv[0], uv[1], 0);
@@ -368,7 +368,8 @@ public final class GlyphRenderer {
     private static float partial;
     private static UnaryOperator<Vec3> frame;
 
-    static Vec3 seen(SurfacePlane plane, double u, double v, double offset) {
+    /** Where a point of ink is seen: on a ship, where the ship is now, and not where its blocks are kept. */
+    public static Vec3 seen(SurfacePlane plane, double u, double v, double offset) {
         Vec3 kept = plane.toWorld(u, v, offset);
         var level = Minecraft.getInstance().level;
         var f = level == null ? null : Ships.toWorld(level, BlockPos.containing(plane.toWorld(u, v, -0.01)), partial);

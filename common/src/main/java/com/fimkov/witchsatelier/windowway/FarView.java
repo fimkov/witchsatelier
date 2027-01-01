@@ -1,6 +1,7 @@
 package com.fimkov.witchsatelier.windowway;
 
 import com.fimkov.witchsatelier.WitchsAtelier;
+import com.fimkov.witchsatelier.compat.Ships;
 import com.fimkov.witchsatelier.network.Net;
 import com.fimkov.witchsatelier.network.Payloads;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
@@ -68,8 +69,12 @@ public final class FarView {
         final long window;
         final long farFrame;
         final ResourceKey<Level> dim;
-        final PortalFrame far;
+        /** The far window as last seen. */
+        PortalFrame far;
         final List<FarRegion.Sec> sections;
+        /** Sections of the world a ship passes by (see {@link FarRegion#passing}), and where they were last reckoned from. */
+        final LongOpenHashSet passing = new LongOpenHashSet();
+        Vec3 station;
         final LongOpenHashSet keys = new LongOpenHashSet();
         final LongLinkedOpenHashSet todo = new LongLinkedOpenHashSet();
         final int generation;
@@ -86,11 +91,32 @@ public final class FarView {
             this.dim = there.dimension();
             this.far = far;
             this.generation = generation;
-            this.sections = FarRegion.sections(far, there.getMinBuildHeight(), there.getMaxBuildHeight());
+            this.sections = FarRegion.sections(far.kept(), there.getMinBuildHeight(), there.getMaxBuildHeight());
             for (FarRegion.Sec s : sections) {
                 keys.add(s.key());
                 todo.add(s.key());
             }
+            if (far.aboard()) pass(there);
+        }
+
+        /** The ship has gone on: what lies round it now is sent, what it left behind is let go of. */
+        void pass(ServerLevel there) {
+            Vec3 now = FarRegion.station(far.center());
+            if (now.equals(station)) return;
+            station = now;
+            LongOpenHashSet round = new LongOpenHashSet();
+            for (FarRegion.Sec s : FarRegion.passing(now, there.getMinBuildHeight(), there.getMaxBuildHeight())) {
+                round.add(s.key());
+                if (!passing.add(s.key())) continue;
+                keys.add(s.key());
+                todo.add(s.key());
+            }
+            passing.removeIf((long k) -> {
+                if (round.contains(k)) return false;
+                keys.remove(k);
+                todo.remove(k);
+                return true;
+            });
         }
     }
 
@@ -132,9 +158,23 @@ public final class FarView {
             if (!can) continue;
             if ((now + (p.getUUID().hashCode() & 0xFFFF)) % SCAN_EVERY == 0) scan(server, p, now);
             Map<Long, Watch> m = WATCHES.get(p.getUUID());
-            if (m != null && !m.isEmpty()) send(server, p, m, now);
+            if (m == null || m.isEmpty()) continue;
+            if (Ships.frames != null) sail(server, p, m);
+            send(server, p, m, now);
         }
         if (now % 200 == 0) WATCHES.keySet().removeIf(id -> server.getPlayerList().getPlayer(id) == null);
+    }
+
+    /** Follows the ships her far views look out of: her client, which has none of them, is told where they are. */
+    private static void sail(MinecraftServer server, ServerPlayer p, Map<Long, Watch> m) {
+        for (Watch w : m.values()) {
+            if (!w.far.aboard()) continue;
+            PortalFrame now = WindowwayService.frame(server.getLevel(w.dim), w.farFrame);
+            if (now == null || !now.aboard()) continue;
+            if (!now.place().equals(w.far.place())) Net.toPlayer(p, new Payloads.WindowwayDrift(w.farFrame, now.place()));
+            w.far = now;
+            w.pass(server.getLevel(w.dim));
+        }
     }
 
     /** Looks over the windows round a player: starts far views of those that need one, drops those she has left. */
@@ -179,6 +219,7 @@ public final class FarView {
         if (d.level() != p.serverLevel()) return true;
         ChunkTrackingView view = p.getChunkTrackingView();
         Vec3 c = d.frame().center();
+        if (d.frame().aboard() && !Ships.frames.sentTo(p, Ships.blockOf(d.frame()))) return true;
         int r = FarRegion.RADIUS;
         for (int cx = SectionPos.blockToSectionCoord(c.x - r); cx <= SectionPos.blockToSectionCoord(c.x + r); cx++)
             for (int cz = SectionPos.blockToSectionCoord(c.z - r); cz <= SectionPos.blockToSectionCoord(c.z + r); cz++)
@@ -207,7 +248,7 @@ public final class FarView {
             Map<Holder<Biome>, Integer> biomeIds = new HashMap<>();
             for (Iterator<Long> it = w.todo.iterator(); it.hasNext() && part.size() < budget; ) {
                 long key = it.next();
-                Raw r = grab(there, w.far, SectionPos.x(key), SectionPos.y(key), SectionPos.z(key), biomes, biomeIds);
+                Raw r = grab(there, w.passing.contains(key) ? null : w.far.kept(), SectionPos.x(key), SectionPos.y(key), SectionPos.z(key), biomes, biomeIds);
                 if (r == null) continue;
                 part.add(r);
                 it.remove();
