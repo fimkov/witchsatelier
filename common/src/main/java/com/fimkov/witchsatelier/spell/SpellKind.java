@@ -33,7 +33,8 @@ public final class SpellKind {
             // water
             "spilling_water", Kind.UTILITY, "tidal_ring", Kind.UTILITY, "rising_water", Kind.UTILITY,
             "water_horse", Kind.UTILITY, "breath_of_the_deep", Kind.UTILITY, "rainflinger", Kind.UTILITY,
-            "floating_drops", Kind.UTILITY,
+            "floating_drops", Kind.UTILITY, "fire_horse", Kind.UTILITY, "wind_horse", Kind.UTILITY, "earth_horse", Kind.UTILITY,
+            "light_horse", Kind.UTILITY,
             "water_jet", Kind.COMBAT, "water_cage", Kind.COMBAT, "water_bolts", Kind.COMBAT, "rising_wave", Kind.COMBAT,
             "water_whip", Kind.COMBAT, "whirlpool", Kind.COMBAT, "rime", Kind.COMBAT, "mud", Kind.COMBAT,
             // wind

@@ -770,7 +770,7 @@ public final class ActiveSpell {
      */
     public void stop(ServerLevel level, WindowwayService.Reason reason) {
         stopped = true;
-        if (steed != null && level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.WaterHorseEntity w) w.splash();
+        if (steed != null && level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.ElementHorse h) h.dissolve();
         WindowwayService.close(level, id, reason);
         // (when the server stops, TimedBlocks takes the cloud's blocks away with every other conjured block)
         if (reason != WindowwayService.Reason.SHUTDOWN) dropCloud();
@@ -1439,7 +1439,7 @@ public final class ActiveSpell {
     private void manifest(ServerLevel level) {
         SpellProgram p = program;
         if (p.has(SpellProgram.CAGE)) { waterCage(level); return; }
-        if (p.has(SpellProgram.STEED)) { waterHorse(level); return; }
+        if (p.has(SpellProgram.STEED)) { steed(level); return; }
         // a Radial sign sends Water out as a Rising Wave and Earth as a ring of spikes running along the ground
         if (p.gentle() && (p.element() == Sigil.WATER || p.element() == Sigil.EARTH)) { runningRing(level, p.element() == Sigil.WATER); return; }
         Vec3 o = p.origin().add(p.normal().scale(0.4));
@@ -2968,26 +2968,25 @@ public final class ActiveSpell {
 
     private UUID steed;
 
-    private void waterHorse(ServerLevel level) {
+    /** The Horse sign: a horse of the glyph's element, one for as long as the glyph is whole. When it is gone the spell is over. */
+    private void steed(ServerLevel level) {
         SpellProgram p = program;
         fxLength = 0;
         fxWidth = (float) p.radius();
-        var horse = steed == null ? null : level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.WaterHorseEntity w && w.isAlive() ? w : null;
-        if (horse == null && steed != null) {
-            ticksLeft = 1;
+        if (steed != null) {
+            if (!(level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.ElementHorse h) || !h.isAlive() || h.dissolving()) ticksLeft = 1;
             return;
         }
-        if (horse == null) {
-            horse = com.fimkov.witchsatelier.registry.ModEntities.WATER_HORSE.get().create(level);
-            if (horse == null) return;
-            Vec3 at = handheld ? casterEntity(level) == null ? p.origin() : casterEntity(level).position() : p.origin().add(p.normal().scale(0.2));
-            horse.moveTo(at.x, at.y, at.z, level.random.nextFloat() * 360, 0);
-            horse.conjure(caster == null ? null : level.getPlayerByUUID(caster));
-            level.addFreshEntity(horse);
-            steed = horse.getUUID();
-            level.sendParticles(Drawn.splash(), at.x, at.y + 1, at.z, 40, 0.6, 0.6, 0.6, 0.2);
-            level.playSound(null, at.x, at.y, at.z, SoundEvents.HORSE_AMBIENT, SoundSource.NEUTRAL, 1f, 1.3f);
-        }
+        var kind = com.fimkov.witchsatelier.entity.HorseKind.of(p.element());
+        var horse = kind == null ? null : kind.type().create(level);
+        if (horse == null) return;
+        Vec3 at = handheld ? casterEntity(level) == null ? p.origin() : casterEntity(level).position() : p.origin().add(p.normal().scale(0.2));
+        horse.moveTo(at.x, at.y, at.z, level.random.nextFloat() * 360, 0);
+        horse.setYBodyRot(horse.getYRot());
+        horse.setYHeadRot(horse.getYRot());
+        horse.conjure(caster == null ? null : level.getPlayerByUUID(caster));
+        level.addFreshEntity(horse);
+        steed = horse.getUUID();
     }
 
     private void waterCage(ServerLevel level) {

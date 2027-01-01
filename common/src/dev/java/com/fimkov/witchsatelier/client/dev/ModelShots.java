@@ -90,7 +90,7 @@ final class ModelShots {
     // ---- stages ---------------------------------------------------------------------------------------------------
 
     /** A wide meadow with a pond in it: grass all round, sand under the water, a couple of reeds. */
-    private static void meadow(ServerLevel l, long time) {
+    static void meadow(ServerLevel l, long time) {
         l.setDayTime(time);
         var p = VisualCheck.player(l.getServer());
         if (p != null) {

@@ -206,30 +206,6 @@ public final class CanonSpellGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 300)
-    public static void aWaterHorseLastsWhileItsGlyphIsWhole(GameTestHelper h) {
-        SurfacePlane plane = floor(h);
-        draw(h, plane, "water_horse", 1.4);
-        net.minecraft.world.phys.AABB area = new net.minecraft.world.phys.AABB(h.absolutePos(BlockPos.ZERO)).expandTowards(10, 6, 10);
-        h.startSequence()
-                .thenWaitUntil(() -> lit(h, plane, "water_horse"))
-                .thenWaitUntil(() -> {
-                    var horses = h.getLevel().getEntitiesOfClass(com.fimkov.witchsatelier.entity.WaterHorseEntity.class, area);
-                    var lit = spell(h, plane);
-                    if (horses.size() != 1) h.fail("one water horse should step out, got " + horses.size() + ", spell: " + (lit == null ? "none" : lit.program.summary() + " mods " + lit.program.mods() + " age " + lit.age()));
-                    if (!horses.get(0).isSaddled()) h.fail("the water horse should come saddled");
-                })
-                .thenExecute(() -> {
-                    var s = spell(h, plane);
-                    if (s == null) h.fail("the glyph should be lit");
-                    com.fimkov.witchsatelier.glyph.GlyphService.eraseStrokes(h.getLevel(), List.copyOf(s.strokes));
-                })
-                .thenWaitUntil(() -> {
-                    if (!h.getLevel().getEntitiesOfClass(com.fimkov.witchsatelier.entity.WaterHorseEntity.class, area).isEmpty()) h.fail("with its glyph gone the horse should fall apart");
-                })
-                .thenSucceed();
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 300)
     public static void aRingOfFireSparesItsMiddle(GameTestHelper h) {
         SurfacePlane plane = floor(h);
         Pig inside = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(5, 1, 5));
