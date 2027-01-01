@@ -154,7 +154,10 @@ public record SpellProgram(
         SHORE,
 
         /** Earthworks: the stone stretched out as a ribbon (Boulder Stretch Rope). */
-        ROPE
+        ROPE,
+
+        /** Qifrey's dragon out of the water of the clouds (see {@link WaterDragon}); {@link #bolts()} is its length in blocks. */
+        WATER_DRAGON
     }
 
     /** The forbidden spells (see {@link Curses}); each is cast once and leaves its mark on what it took. */

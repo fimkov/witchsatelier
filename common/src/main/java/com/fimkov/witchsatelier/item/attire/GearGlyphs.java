@@ -234,8 +234,8 @@ public final class GearGlyphs {
     /** What a spell does on gear (see the class's notes). */
     public static Use use(SpellProgram p) {
         return switch (p.form()) {
-            // earthworks belong to the pick and the shovel head, not to armour or a blade
-            case FIZZLE, CRUSH, RESTORE, OBLIVION, BORE, STAIR, VEIN, SHORE, ROPE -> Use.NONE;
+            // earthworks belong to the pick and the shovel head, not to armour or a blade, and a dragon comes to nobody's sleeve
+            case FIZZLE, CRUSH, RESTORE, OBLIVION, BORE, STAIR, VEIN, SHORE, ROPE, WATER_DRAGON -> Use.NONE;
             case CENTER_SIGN -> p.centerSign() == SignType.WINDOW ? Use.NONE : Use.STEADY;
             case MANIFEST, LIFT, RAIN -> Use.STEADY;
             case BEAM, SPILL, BOLTS, BIRD, BURST, PULL, PETRIFY, CURSE -> Use.STRIKE;

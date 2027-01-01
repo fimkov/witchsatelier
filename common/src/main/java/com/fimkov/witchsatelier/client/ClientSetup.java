@@ -232,6 +232,7 @@ public final class ClientSetup {
         com.fimkov.witchsatelier.client.portal.FarLook.add(SpellFxClient::drawFar);
         com.fimkov.witchsatelier.client.fx.PassageStarsSky.init();
         com.fimkov.witchsatelier.client.fx.LabyrinthAir.init();
+        com.fimkov.witchsatelier.client.fx.WaterDragonSky.init();
         Events.on(ClientPlayerNetworkEvent.LoggingOut.class, e -> { ClientGlyphs.INSTANCE.reset(); SoaringClient.windHabit = 0; PlateMeshes.clear(); });
         Events.on(LevelEvent.Unload.class, e -> { if (e.getLevel().isClientSide()) PlateMeshes.clear(); });
         Events.on(ClientPlayerNetworkEvent.Clone.class, e -> PenPoses.clear());
@@ -358,6 +359,7 @@ public final class ClientSetup {
                     e.registerEntityRenderer(ModEntities.BRIMHAT.get(), BrimhatRenderer::new);
                     e.registerEntityRenderer(ModEntities.LABYRINTH_DRAGON.get(), LabyrinthDragonRenderer::new);
                     e.registerEntityRenderer(ModEntities.WATER_HORSE.get(), WaterHorseRenderer::new);
+                    e.registerEntityRenderer(ModEntities.WATER_DRAGON.get(), WaterDragonRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STATUE_BE.get(), StatueRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.STALL_BE.get(), StallRenderer::new);
                     e.registerBlockEntityRenderer(ModBlocks.PEN_BENCH_BE.get(), PenBenchRenderer::new);

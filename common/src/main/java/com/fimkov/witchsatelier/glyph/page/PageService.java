@@ -397,6 +397,10 @@ public final class PageService {
         HeldPages.Outcome outcome = HeldPages.outcome(kind, !needsSurface && GlyphPlateBlockEntity.fits(program), again);
         // waking by itself only ever brings back a spell the page holds: what goes off once needs its ring closed by hand
         if (resume && outcome != HeldPages.Outcome.HOLD) return;
+        if (program.form() == Form.WATER_DRAGON && com.fimkov.witchsatelier.spell.WaterDragon.restLeft(level, player.getUUID()) > 0) {
+            level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 0.3f, 1.8f);
+            return;
+        }
         if (outcome == HeldPages.Outcome.KEEP) {
             long now = level.getGameTime();
             Long next = REFIRE.get(player.getUUID());
