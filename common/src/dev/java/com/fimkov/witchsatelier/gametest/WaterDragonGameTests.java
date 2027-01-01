@@ -89,6 +89,13 @@ public final class WaterDragonGameTests {
 
     private static void call(GameTestHelper h, UUID caster) {
         PageService.castOnSurface(h.getLevel(), page(GlyphLibrary.byName(NAME), 5), SurfacePlane.of(h.absolutePos(RING), Direction.UP), h.absoluteVec(new Vec3(24.5, 1, 40.5)), caster);
+        sure(h);
+    }
+
+    /** What these tests look at is the dragon, and not the chance every fresh glyph has to misfire. */
+    private static void sure(GameTestHelper h) {
+        AABB field = new AABB(h.absolutePos(new BlockPos(24, 1, 24))).inflate(30);
+        GlyphService.activeSpells(h.getLevel()).stream().filter(s -> field.contains(s.program.origin())).forEach(s -> s.quiet = true);
     }
 
     private static List<WaterDragonEntity> dragons(GameTestHelper h) {
@@ -264,6 +271,7 @@ public final class WaterDragonGameTests {
         paper.set(ModComponents.GLYPH_PAGES.get(), new GlyphPages(List.of(page(GlyphLibrary.byName(NAME), 5)), 0));
         witch.setItemInHand(InteractionHand.OFF_HAND, paper);
         PageService.handleQuickClose(witch);
+        sure(h);
         h.startSequence().thenIdle(5).thenExecute(() -> {
             dragon(h);
             int left = WaterDragon.restLeft(h.getLevel(), witch.getUUID());
