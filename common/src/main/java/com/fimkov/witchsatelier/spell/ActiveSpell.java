@@ -2977,6 +2977,8 @@ public final class ActiveSpell {
             if (!(level.getEntity(steed) instanceof com.fimkov.witchsatelier.entity.ElementHorse h) || !h.isAlive() || h.dissolving()) ticksLeft = 1;
             return;
         }
+        // a glyph that misfired goes out with this tick: no horse steps out of it only to fall apart
+        if (ticksLeft <= 1) return;
         var kind = com.fimkov.witchsatelier.entity.HorseKind.of(p.element());
         var horse = kind == null ? null : kind.type().create(level);
         if (horse == null) return;

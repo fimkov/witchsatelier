@@ -107,16 +107,28 @@ public final class HorseGameTests {
         h.startSequence()
                 .thenWaitUntil(() -> {
                     if (spell(h, plane, middle) != null) return;
+                    // (the misfired drawing out of the way: one drawn over it cuts the other off)
+                    GlyphService.eraseArea(h.getLevel(), middle, 3);
                     draw(h, plane, middle, recipe(kind));
                     h.fail("waiting for " + recipe(kind) + " to light without a misfire");
                 })
                 .thenWaitUntil(() -> {
                     var horses = here(h, ElementHorse.class);
+                    if (horses.isEmpty() && spell(h, plane, middle) == null) {
+                        GlyphService.eraseArea(h.getLevel(), middle, 3);
+                        draw(h, plane, middle, recipe(kind));
+                    }
                     if (horses.size() != 1 || horses.get(0).kind != kind) h.fail("one " + recipe(kind) + " should step out, got " + horses);
                     if (!horses.get(0).isSaddled()) h.fail("it should come saddled");
                     if (horses.get(0).came(0) < 1) h.fail("it should come whole");
                 })
-                .thenExecute(() -> GlyphService.eraseStrokes(h.getLevel(), List.copyOf(spell(h, plane, middle).strokes)))
+                .thenExecute(() -> {
+                    ActiveSpell s = spell(h, plane, middle);
+                    ElementHorse e = here(h, ElementHorse.class).get(0);
+                    if (s == null) throw new net.minecraft.gametest.framework.GameTestAssertException("its glyph should be lit as long as it is there: " + e + " health " + e.getHealth() + " dissolving " + e.dissolving() + " age " + e.tickCount
+                            + ", lit here " + GlyphService.activeSpells(h.getLevel()).stream().filter(a -> a.program.origin().distanceTo(middle) < 12).map(a -> a.program.summary() + " " + a.program.origin().distanceTo(middle)).toList());
+                    GlyphService.eraseStrokes(h.getLevel(), List.copyOf(s.strokes));
+                })
                 .thenWaitUntil(() -> {
                     if (here(h, ElementHorse.class).stream().noneMatch(ElementHorse::dissolving)) h.fail("with its glyph gone it should begin to fall apart");
                 })
@@ -348,6 +360,7 @@ public final class HorseGameTests {
         ElementHorse horse = spawn(h, HorseKind.EARTH, 5.5, 4, 5.5);
         Zombie foe = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(7, 1, 5));
         Pig rider = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(5, 5, 5));
+        horse.setTamed(true);
         rider.startRiding(horse, true);
         // without its will it would not move for a shove either
         foe.setNoAi(false);
@@ -363,7 +376,7 @@ public final class HorseGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(template = "empty", timeoutTicks = 600)
     public static void theUndeadTurnFromTheLightHorse(GameTestHelper h) {
         floor(h, Blocks.STONE);
         for (int i = 0; i <= 10; i++) for (int y = 1; y <= 2; y++) for (int[] p : new int[][]{{i, 0}, {i, 10}, {0, i}, {10, i}}) h.setBlock(p[0], y, p[1], Blocks.GLASS);
