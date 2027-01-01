@@ -25,25 +25,26 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Draws the Water Dragon as the anime does: a long body of bright water with a net of white strands running back over it,
- * ragged with tongues of water at every edge and ending in drops. The body is skinned over its way through the air, the head
- * is solid. Where the sun of the opened sky falls on it the water glows gold; by night and in shade it is clear blue. Where it
+ * Draws the Water Dragon as the anime does: a long body woven of torn streams that run back along it, with the air seen between them and
+ * deeper water within, shreds of it flying all about. The body is skinned over its way through the air, the head is solid. Where the sun of the opened sky falls on it the water glows gold; by night and in shade it is clear blue. Where it
  * struck, a wave and a thin sheet of water run out and drain away: they are only drawn, the world stays dry.
  */
 public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
     private static final int FRAMES = 8, FULL = LightTexture.FULL_BRIGHT;
     private static final RenderType WATER = RenderType.entityTranslucentCull(texture("water")), GOLD = RenderType.entityTranslucentCull(texture("gold")),
-            TONGUE = RenderType.entityTranslucent(texture("tongue")), SHEET = RenderType.entityTranslucent(texture("sheet")),
+            WATER_WAVE = RenderType.entityTranslucent(texture("water")), TONGUE = RenderType.entityTranslucent(texture("tongue")), SHEET = RenderType.entityTranslucent(texture("sheet")),
             TONGUE_GOLD = RenderType.entityTranslucent(texture("tongue_gold")),
             DROP = RenderType.entityTranslucent(texture("drop")), DROP_GOLD = RenderType.entityTranslucent(texture("drop_gold")), HALO = RenderType.eyes(texture("halo"));
-    private static final RenderType[] STRANDS = new RenderType[FRAMES], SHINE = new RenderType[FRAMES];
-    private static final int TONGUES = 64, DROPS = 110, CREST = 34;
+    private static final RenderType[] STRANDS = new RenderType[FRAMES], SHINE = new RenderType[FRAMES], FLOW = new RenderType[FRAMES], FLOW_GOLD = new RenderType[FRAMES];
+    private static final int DROPS = 200, SHREDS = 150, STREAMS = 22;
     /** How long its head is, and how long the whole of it for the head to be so, in blocks. */
     private static final float HEAD = 9, USUAL = 54;
 
     static {
         for (int i = 0; i < FRAMES; i++) {
             STRANDS[i] = RenderType.entityTranslucentCull(texture("strands_" + i));
+            FLOW[i] = RenderType.entityTranslucent(texture("flow_" + i));
+            FLOW_GOLD[i] = RenderType.entityTranslucent(texture("flow_gold_" + i));
             SHINE[i] = RenderType.eyes(texture("strands_" + i));
         }
     }
@@ -87,7 +88,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         final Vec3 now;
         final Vector3f eye;
         final float t, head, size, sun, top;
-        final List<Skin> skins = new ArrayList<>(), bone = new ArrayList<>();
+        final List<Skin> trunk = new ArrayList<>(), skins = new ArrayList<>(), bone = new ArrayList<>();
         final List<Tongue> tongues = new ArrayList<>();
 
         Shape(WaterDragonEntity e, Vec3 now, Vector3f eye, float t, float sun) {
@@ -149,9 +150,30 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
                 rings.add(new Ring(p, side.mul(r), up.mul(r, new Vector3f()).mul(0.94f), (d + t * 0.32f) / 4, a, 1));
                 if (d >= 0) fringe(d, step, p, along, rings.getLast(), a);
             }
-            if (rings.size() > 1) skins.add(new Skin(rings, 12, 3));
+            if (rings.size() > 1) trunk.add(new Skin(rings, 16, 3));
+            loose();
             limbs(all * 0.2f, 1);
             limbs(all * 0.5f, 0.85f);
+        }
+
+        /** Streams that have come away from it and run along beside it, and the shreds that fly off behind them. */
+        private void loose() {
+            for (int i = 0; i < STREAMS + SHREDS; i++) {
+                boolean shred = i >= STREAMS;
+                float turn = (t * (shred ? 0.02f + 0.014f * hash(i, 81) : 0.011f + 0.005f * hash(i, 81)) + hash(i, 82)) % 1, much = Mth.sin((float) Math.PI * turn);
+                float d = hash(i, 83) * (float) path.length * 0.9f + (shred ? 9 : 12) * turn, long0 = (shred ? 1.2f + 2.6f * hash(i, 84) : 7 + 6 * hash(i, 84)) * size;
+                if (nape() - d - long0 < 2 || nape() - d > path.atStrike + 2) continue;
+                float round = Mth.TWO_PI * hash(i, 85), off = shred ? 0.15f + (0.5f + 2.2f * hash(i, 86)) * turn : 0.1f + 0.9f * much;
+                int n = shred ? 2 : 9;
+                Vector3f[] way = new Vector3f[n + 1];
+                for (int k = 0; k <= n; k++) {
+                    float f = k / (float) n, q = d + long0 * f, s = nape() - q, a = round + (shred ? 0.1f : 1.5f) * f + t * 0.02f;
+                    float r = thick(q) + off * size * (shred ? 1 + 0.3f * f : 0.35f + Mth.sin((float) Math.PI * f) + 0.35f * Mth.sin(f * 7 - t * 0.2f + i));
+                    Vec3 up = path.up(s), side = path.along(s).cross(up);
+                    way[k] = line(q).add(side.scale(Math.sin(a) * r).add(up.scale(Math.cos(a) * r)).toVector3f());
+                }
+                tongues.add(new Tongue(way, (shred ? 0.35f + 0.6f * hash(i, 87) : 0.9f + 0.7f * hash(i, 87)) * size * (0.25f + 0.75f * much), solid(nape() - d), 1));
+            }
         }
 
         /** Tongues along the back and here and there all round. */
@@ -195,7 +217,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             float r = thick(d), a = solid(s);
             for (int m = -1; m <= 1; m += 2) {
                 float swing = Mth.sin(t * 0.11f + m + d) * 0.5f;
-                float[][] knee = {{0.6f * r, -0.5f * r, 0, 1.05f}, {r + 1.3f, -r - 0.5f, -0.6f, 0.9f}, {r + 2.3f, -r - 1.9f - swing, -2.5f, 0.66f}, {r + 2.2f, -r - 2.5f - swing * 1.6f, -5, 0.52f}, {r + 1.9f, -r - 3.1f - swing * 2, -6.6f, 0.62f}};
+                float[][] knee = {{0.6f * r, -0.5f * r, 0, 1.05f}, {r + 1.3f, -r - 0.5f, -0.6f, 0.9f}, {r + 2.3f, -r - 1.9f - swing, -2.5f, 0.66f}, {r + 2.2f, -r - 2.5f - swing * 1.6f, -5, 0.52f}, {r + 1.9f, -r - 3.1f - swing * 2, -6.6f, 0.62f}, {r + 1.8f, -r - 3.3f - swing * 2.1f, -7.3f, 0.1f}};
                 List<Ring> rings = new ArrayList<>();
                 Vector3f last = null;
                 for (int i = 0; i < knee.length; i++) {
@@ -204,7 +226,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
                     float[] n = knee[Math.min(knee.length - 1, i + 1)], b = knee[Math.max(0, i - 1)];
                     Vector3f to = new Vector3f(side).mul(m * (n[0] - b[0])).add(new Vector3f(up).mul(n[1] - b[1])).add(new Vector3f(along).mul(n[2] - b[2])).normalize();
                     rings.add(ring(at, to, along, q[3] * k, q[3] * k, (i * 2.2f + t * 0.3f) / 4, a));
-                    last = at;
+                    if (i < knee.length - 1) last = at;
                 }
                 skins.add(new Skin(rings, 8, 1));
                 for (int c = -1; c <= 1; c++) {
@@ -353,17 +375,26 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
 
     private void draw(Shape s, PoseStack.Pose m, MultiBufferSource buffers) {
         int frame = Math.floorMod((int) (s.t / 2.5f), FRAMES);
+        // deep water within, its own way and slower, then the torn streams over it: the far side shows between them
+        for (int in = 1; in >= 0; in--) {
+            int f = in == 1 ? (frame + 4) % FRAMES : frame;
+            float more = in == 1 ? -0.42f : 0;
+            if (in == 1 || s.sun < 0.99f) skins(s, s.trunk, buffers.getBuffer(FLOW[f]), m, more, in == 1 ? 6 : 0);
+            if (in == 0 && s.sun > 0.01f) skins(s, s.trunk, buffers.getBuffer(FLOW_GOLD[f]), m, more, 2);
+        }
         if (s.sun < 0.99f) skins(s, s.skins, buffers.getBuffer(WATER), m, 0, 0);
         else skins(s, s.skins, buffers.getBuffer(WATER), m, 0, 1);
         if (s.sun > 0.01f) skins(s, s.skins, buffers.getBuffer(GOLD), m, 0, 2);
         skins(s, s.bone, buffers.getBuffer(TONGUE), m, 0, 3);
-        skins(s, s.skins, buffers.getBuffer(STRANDS[frame]), m, 0.16f * s.size, 4);
+        skins(s, s.skins, buffers.getBuffer(STRANDS[frame]), m, 0.1f * s.size, 4);
+        skins(s, s.trunk, buffers.getBuffer(STRANDS[frame]), m, 0.1f * s.size, 4);
         if (s.sun < 0.99f) spray(s, buffers, m, false);
         if (s.sun > 0.01f) {
             spray(s, buffers, m, true);
             // (a shader pack does not add light to light: it would paint these over the gold, dark)
             if (PackDraws.on()) return;
             skins(s, s.skins, buffers.getBuffer(SHINE[frame]), m, 0.2f * s.size, 5);
+            skins(s, s.trunk, buffers.getBuffer(SHINE[frame]), m, 0.2f * s.size, 5);
             halo(s, buffers.getBuffer(HALO), m);
         }
     }
@@ -397,22 +428,31 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         }
     }
 
-    /** {@code what}: the water, the same only where the gold over it lets it be seen, the gold, bone, the strands, their shine. */
+    /** {@code what}: the water, the same only where the gold over it lets it be seen, the gold, bone, the strands, their shine,
+     * the deep water within, which the sun does not turn. {@code more} is how far out it lies, in blocks, or below none how much thinner it is. */
     private void skins(Shape s, List<Skin> skins, VertexConsumer out, PoseStack.Pose m, float more, int what) {
         for (Skin k : skins) {
             int n = k.sides;
+            boolean trunk = k.sides == 16;
             float[][] was = null;
             for (Ring r : k.rings) {
                 float[][] is = new float[n + 1][];
                 float rw = r.wide.length(), rh = r.high.length(), ew = (rw + more) / Math.max(1e-4f, rw), eh = (rh + more) / Math.max(1e-4f, rh);
+                if (more < 0) ew = eh = 1 + more;
                 if (rw < 0.05f) ew = eh = 1;
                 for (int i = 0; i <= n; i++) {
-                    float a = Mth.TWO_PI * i / n, c = Mth.cos(a), q = Mth.sin(a);
+                    float a = Mth.TWO_PI * (i % n) / n, c = Mth.cos(a), q = Mth.sin(a);
+                    if (trunk) {
+                        // it swells and sinks as the streams run back along it
+                        float run = r.v * 4, w = 1 + 0.13f * Mth.sin(3 * a + run * 0.55f) * Mth.sin(a - run * 0.31f + 1) + 0.09f * Mth.sin(5 * a - run * 0.9f);
+                        c *= w;
+                        q *= w;
+                    }
                     float nx = r.wide.x * c / rw + r.high.x * q / rh, ny = r.wide.y * c / rw + r.high.y * q / rh, nz = r.wide.z * c / rw + r.high.z * q / rh;
                     float l = Mth.sqrt(nx * nx + ny * ny + nz * nz);
                     if (l < 1e-5f) { nx = nz = 0; ny = l = 1; }
                     float x = r.at.x + r.wide.x * c * ew + r.high.x * q * eh, y = r.at.y + r.wide.y * c * ew + r.high.y * q * eh, z = r.at.z + r.wide.z * c * ew + r.high.z * q * eh;
-                    is[i] = new float[]{x, y, z, nx / l, ny / l, nz / l, k.turns * i / n, r.v, r.solid, s.gold(y, ny / l)};
+                    is[i] = new float[]{x, y, z, nx / l, ny / l, nz / l, k.turns * i / n, r.v * (more < 0 ? 0.42f : 0.5f), r.solid, s.gold(y, ny / l)};
                 }
                 if (was != null && (r.solid > 0.004f || was[0][8] > 0.004f)) for (int i = 0; i < n; i++) {
                     // the near ring first, seen from without
@@ -429,7 +469,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
     /** That light is a torch's in a shader pack, and would turn the water rosy: as far as it is not gold, its warmth is taken out. */
     private static int cool(int colour, float gold) {
         if (!PackDraws.on()) return colour;
-        float r = Mth.lerp(gold, 0.42f, 1), g = Mth.lerp(gold, 0.74f, 1);
+        float r = Mth.lerp(gold, 0.32f, 1), g = Mth.lerp(gold, 0.84f, 1);
         return colour & 0xFF0000FF | (int) ((colour >> 16 & 255) * r) << 16 | (int) ((colour >> 8 & 255) * g) << 8;
     }
 
@@ -444,12 +484,17 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         switch (what) {
             case 0, 1 -> {
                 colour = argb(a * 0.84f, 1, 1, 1);
-                light = lit(7 + (int) (8 * gold));
+                light = lit(11 + (int) (4 * gold));
             }
             // where the sky's light does not reach the gold is deeper, never grey
             case 2 -> {
                 float low = Mth.clamp(0.35f - p[4] * 0.65f, 0, 1);
                 colour = argb(a * gold, 1, 1 - 0.16f * low, 1 - 0.4f * low);
+            }
+            case 6 -> {
+                colour = PackDraws.on() ? argb(a, 0.5f, 1, 1) : argb(a, 0.62f, 0.8f, 1);
+                light = lit(13);
+                gold = 0;
             }
             case 3 -> {
                 colour = argb(a, 1, 1, Mth.lerp(gold, 1, 0.86f));
@@ -458,7 +503,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             }
             case 4 -> {
                 colour = argb(a * 0.96f, Mth.lerp(gold, 0.86f, 1), Mth.lerp(gold, 0.95f, 0.98f), Mth.lerp(gold, 1, 0.74f));
-                light = lit(10 + (int) (5 * gold));
+                light = lit(13 + (int) (2 * gold));
             }
             default -> {
                 float g = a * gold * 0.34f;
@@ -481,7 +526,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         for (int i = 0; i <= n; i++) {
             Vector3f p = g.way[i], a = g.way[Math.max(0, i - 1)], b = g.way[Math.min(n, i + 1)];
             b.sub(a, side).cross(s.eye.x - p.x, s.eye.y - p.y, s.eye.z - p.z);
-            if (side.lengthSquared() > 1e-6f) side.normalize(g.wide * 0.5f);
+            if (side.lengthSquared() > 1e-6f) side.normalize(g.wide * 0.5f * Math.min(1, 0.12f + 3.2f * i / n));
             float gold = s.gold(p.y, 0.25f), v = i / (float) n;
             float[] is = {p.x - side.x, p.y - side.y, p.z - side.z, p.x + side.x, p.y + side.y, p.z + side.z, v, gold};
             if (was != null) {
@@ -497,7 +542,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
     /** Foam and tongues: near white, and over that, as far as the sun reaches, all gold. */
     private static void flat(VertexConsumer out, PoseStack.Pose m, float x, float y, float z, float u, float v, float a, float gold, boolean golden) {
         out.addVertex(m, x, y, z).setColor(golden ? argb(a * gold, 1, 1, 1) : cool(argb(a, 0.66f, 0.85f, 1), 0)).setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(lit(9 + (int) (6 * gold))).setNormal(m, 0, 1, 0);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(lit(12 + (int) (3 * gold))).setNormal(m, 0, 1, 0);
     }
 
     /** What tears off it and falls behind. */
@@ -529,7 +574,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
 
     // ------------------------------------------------------------------------------------------------ the flood
 
-    private static final int WIDE = 14;
+    private static final int WIDE = 25;
 
     /** The ground round the place, one height for each block, as it was when the wave came. */
     private static float[] floor(WaterDragonEntity e) {
@@ -546,8 +591,8 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
 
     /** The crown where it went in, the wave that runs out, and the sheet of water behind it that drains away. */
     private void floods(Shape s, PoseStack.Pose m, MultiBufferSource buffers) {
-        float since = s.t - s.path.strike, front = (float) WaterDragon.front(since), dry = ease((since - 26) / 62f);
-        float gold = s.sun * 0.55f;
+        float since = s.t - s.path.strike, front = (float) WaterDragon.front(since), dry = ease((since - 34) / 70f);
+        float gold = s.sun * 0.12f;
         if (dry < 1) {
             VertexConsumer out = buffers.getBuffer(SHEET);
             float[] floor = floor(s.e);
@@ -556,7 +601,7 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
             for (int x = -WIDE; x <= WIDE; x++) for (int z = -WIDE; z <= WIDE; z++) {
                 float y = floor[(x + WIDE) * (2 * WIDE + 1) + z + WIDE], d = Mth.sqrt((x + ox + 0.5f) * (x + ox + 0.5f) + (z + oz + 0.5f) * (z + oz + 0.5f));
                 // it drains from its rim inwards, unevenly
-                float in = Mth.clamp((front - d) * 0.8f, 0, 1) * Mth.clamp((1 - dry) * 1.5f - d / 24 - hash(x + 40, z + 90) * 0.25f, 0, 1);
+                float in = Mth.clamp((front - d) * 0.8f, 0, 1) * Mth.clamp((1 - dry) * 1.5f - d / 44 - hash(x + 40, z + 90) * 0.25f, 0, 1);
                 if (Float.isNaN(y) || in <= 0.01f) continue;
                 y += 0.07f;
                 int c = argb(in * 0.8f, Mth.lerp(gold, 0.45f, 1), Mth.lerp(gold, 0.68f, 0.85f), Mth.lerp(gold, 0.98f, 0.5f));
@@ -566,9 +611,11 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
                             .setLight(lit(7)).setNormal(m, 0, 1, 0);
                 }
             }
-            crest(s, m, buffers.getBuffer(SHEET), floor, ox, oz, front, since, gold);
+            int frame = Math.floorMod((int) (s.t / 2.5f), FRAMES);
+            crest(s, m, buffers.getBuffer(WATER_WAVE), floor, ox, oz, front, since, gold, false);
+            crest(s, m, buffers.getBuffer(FLOW[frame]), floor, ox, oz, front, since, gold, true);
         }
-        if (s.sun < 0.99f) crown(s, m, buffers.getBuffer(TONGUE), since, false);
+        crown(s, m, buffers.getBuffer(TONGUE), since, false);
         if (s.sun > 0.01f) crown(s, m, buffers.getBuffer(TONGUE_GOLD), since, true);
     }
 
@@ -578,11 +625,13 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
     }
 
     /** The wave itself: a wall of water that leans out, lower the farther it has come. */
-    private static void crest(Shape s, PoseStack.Pose m, VertexConsumer out, float[] floor, float ox, float oz, float front, float since, float gold) {
-        float life = 1 - ease((since - 15) / 15f), tall = (0.5f + 2.5f * Mth.sin((float) Math.PI * Math.min(1, 0.18f + since / 34f))) * life;
+    private static void crest(Shape s, PoseStack.Pose m, VertexConsumer out, float[] floor, float ox, float oz, float front, float since, float gold, boolean torn) {
+        float life = 1 - ease((since - 22) / 18f), tall = (1 + 6 * Mth.sin((float) Math.PI * Math.min(1, 0.2f + since / 44f))) * life * s.size;
         if (tall < 0.05f) return;
-        int n = 64;
-        float[][] shape = {{-3.1f, 0.04f}, {-1.7f, 0.42f}, {-0.6f, 0.86f}, {0.12f, 1}, {0.5f, 0.84f}, {0.3f, 0.45f}, {0.15f, 0}};
+        int n = 128;
+        // over the whole of it, and above its edge, torn water and foam
+        if (torn) tall *= 1.22f;
+        float[][] shape = {{-6.5f, 0.02f}, {-4.4f, 0.24f}, {-2.6f, 0.56f}, {-1.1f, 0.88f}, {0.2f, 1}, {1.1f, 0.93f}, {1.3f, 0.78f}, {0.7f, 0.55f}, {0.3f, 0.28f}, {0.2f, 0}};
         float[] ground = new float[n + 1];
         float last = 0;
         for (int i = 0; i <= n; i++) {
@@ -592,27 +641,47 @@ public class WaterDragonRenderer extends EntityRenderer<WaterDragonEntity> {
         }
         for (int i = 0; i < n; i++) for (int k = 0; k + 1 < shape.length; k++) for (int c = 0; c < 4; c++) {
             int side = c == 1 || c == 2 ? 1 : 0, row = k + (c >= 2 ? 1 : 0), at = (i + side) % n;
-            float a = Mth.TWO_PI * at / n, high = tall * (0.82f + 0.3f * Mth.sin(at * 1.15f + since * 0.2f) * Mth.sin(at * 0.39f + 2));
-            float ground0 = (ground[at] + ground[(at + 1) % n] + ground[(at + n - 1) % n]) / 3, r = Math.max(0.1f, front + shape[row][0] * (0.5f + 0.5f * life));
+            float a = Mth.TWO_PI * at / n, high = tall * crestAt(at, since);
+            float ground0 = (ground[at] + ground[(at + 1) % n] + ground[(at + n - 1) % n]) / 3, r = Math.max(0.1f, front + shape[row][0] * (0.5f + 0.5f * life) + (torn ? 0.25f : 0));
             out.addVertex(m, Mth.cos(a) * r, ground0 + shape[row][1] * high, Mth.sin(a) * r)
-                    .setColor(argb(life * (row == 0 ? 0 : 0.95f), Mth.lerp(gold, 0.55f, 1), Mth.lerp(gold, 0.78f, 0.9f), Mth.lerp(gold, 1, 0.55f)))
-                    .setUv((i + side) / 4f, row * 0.22f - since * 0.03f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lit(8)).setNormal(m, 0, 1, 0);
+                    .setColor(cool(argb(row == 0 ? 0 : 0.95f, Mth.lerp(shape[row][1], 0.55f, 1), Mth.lerp(shape[row][1], 0.85f, 1), 1), (torn ? 0.5f : 0.15f) * shape[row][1]))
+                    .setUv((i + side) / 8f, (torn ? 0.5f : 0) - row * 0.16f - since * (torn ? 0.03f : 0.02f)).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lit(8)).setNormal(m, 0, 1, 0);
         }
     }
 
-    /** Tongues thrown up where its head went in: up, over and down again. */
+    /** How much higher or lower the wave is at each of its 128 places. */
+    private static float crestAt(int at, float since) {
+        float a = Mth.TWO_PI * at / 128;
+        return 0.88f + 0.14f * Mth.sin(a * 7 + since * 0.09f) * Mth.sin(a * 3 + 2) + 0.05f * Mth.sin(a * 13 - since * 0.12f);
+    }
+
+    /** Spray torn off the top of the wave, thrown on before it, and tongues thrown up where its head went in: up, over and down again. */
     private static void crown(Shape s, PoseStack.Pose m, VertexConsumer out, float since, boolean golden) {
-        for (int i = 0; i < 40; i++) {
-            float late = 14 * hash(i, 71), t = since - late, whole = 22 + 12 * hash(i, 72);
+        for (int i = 0; i < 150 && !golden; i++) {
+            float late = 2 + 24 * hash(i, 91), t = since - late, whole = 12 + 8 * hash(i, 92);
             if (t <= 0 || t >= whole) continue;
-            float a = Mth.TWO_PI * (i + hash(i, 73)) / 40, far = 0.1f + 0.17f * hash(i, 74), up = 0.44f + 0.42f * hash(i, 75), pull = 2 * up / whole;
+            float a = Mth.TWO_PI * (i + hash(i, 93)) / 150, from = (float) WaterDragon.front(late);
+            float tall = (1 + 6 * Mth.sin((float) Math.PI * Math.min(1, 0.2f + late / 44f))) * s.size * 0.85f, out0 = 0.45f + 0.3f * hash(i, 94), up = 0.22f + 0.2f * hash(i, 95);
+            Vector3f[] way = new Vector3f[4];
+            for (int k = 0; k < 4; k++) {
+                float q = Math.max(0, t - 5 * (1 - k / 3f)), r = from + out0 * q;
+                way[k] = new Vector3f(Mth.cos(a) * r, Math.max(-0.5f, tall + up * q - 0.035f * q * q), Mth.sin(a) * r);
+            }
+            tongue(s, new Tongue(way, 0.6f * s.size * (0.6f + 0.7f * hash(i, 96)) * Math.min(1, (whole - t) / 6), 1, 1), out, m, golden);
+        }
+        for (int i = 0; i < 130; i++) {
+            // every other one is still gold as it flies up, the rest plain water
+            if (golden ? i % 2 == 1 : i % 2 == 0 && s.sun > 0.99f) continue;
+            float late = 16 * hash(i, 71), t = since - late, whole = 30 + 18 * hash(i, 72);
+            if (t <= 0 || t >= whole) continue;
+            float a = Mth.TWO_PI * (i + hash(i, 73)) / 130, far = 0.1f + 0.3f * hash(i, 74) * hash(i, 77), up = (0.7f + 0.9f * hash(i, 75)) * s.size, pull = 2 * up / whole;
             Vector3f[] way = new Vector3f[5];
             // its root lags behind its tip
             for (int k = 0; k < 5; k++) {
-                float q = Math.max(0, t - 7 * (1 - k / 4f)), r = 1.2f + far * q;
+                float q = Math.max(0, t - (9 + 9 * hash(i, 78)) * (1 - k / 4f)), r = 1.6f + far * q;
                 way[k] = new Vector3f(Mth.cos(a) * r, Math.max(-0.5f, up * q - pull * q * q / 2), Mth.sin(a) * r);
             }
-            Tongue g = new Tongue(way, 1.5f * s.size * (0.7f + 0.6f * hash(i, 76)), Math.min(1, (whole - t) / 7), 1);
+            Tongue g = new Tongue(way, 1.5f * s.size * (0.5f + 0.9f * hash(i, 76)) * Math.min(1, (whole - t) / 14), 1, 1);
             tongue(s, g, out, m, golden);
         }
     }

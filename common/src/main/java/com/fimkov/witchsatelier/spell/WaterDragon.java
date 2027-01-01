@@ -43,8 +43,8 @@ public final class WaterDragon {
     /** How long the labyrinth's dragon lies senseless. */
     public static final int OUT_TICKS = 1200;
     /** How long the wave runs, and how far it comes. */
-    public static final int WAVE_TICKS = 26;
-    private static final double SPLASH = 4, WAVE = 13;
+    public static final int WAVE_TICKS = 36;
+    private static final double SPLASH = 4.5, WAVE = 22;
 
     private static final Map<UUID, Long> RESTS = new HashMap<>();
 
@@ -165,7 +165,7 @@ public final class WaterDragon {
 
     private static void hit(ServerLevel level, Vec3 at, Entity by, double power, int since, Set<Integer> struck) {
         double run = front(since), grow = SpellHits.grow(power);
-        for (Entity e : level.getEntities((Entity) null, new AABB(at, at).inflate(Math.max(SPLASH, run) + 1, 4, Math.max(SPLASH, run) + 1), Entity::isAlive)) {
+        for (Entity e : level.getEntities((Entity) null, new AABB(at, at).inflate(Math.max(SPLASH, run) + 1, 6, Math.max(SPLASH, run) + 1), Entity::isAlive)) {
             if (e instanceof WaterDragonEntity || struck.contains(e.getId()) || by != null && ActiveSpell.carries(e, by)) continue;
             AABB box = e.getBoundingBox();
             double d = Math.hypot(Math.max(0, Math.max(box.minX - at.x, at.x - box.maxX)), Math.max(0, Math.max(box.minZ - at.z, at.z - box.maxZ)));

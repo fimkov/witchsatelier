@@ -209,7 +209,7 @@ public final class WaterDragonGameTests {
             // behind a wall the wave does not come
             for (int x = -2; x <= 2; x++) for (int y = 1; y <= 4; y++) h.setBlock(BlockPos.containing(at.x + x, y, at.z - 8), Blocks.STONE_BRICKS);
             who[4] = stands(h, EntityType.HUSK, at.x, at.z - 9.5);
-            who[5] = stands(h, EntityType.HUSK, at.x, at.z + 17);
+            who[5] = stands(h, EntityType.HUSK, at.x + 18, at.z + 18);
             marks[0] = BlockPos.containing(at.x - 5, 0, at.z + 3);
             marks[1] = BlockPos.containing(at.x - 6, 1, at.z - 3);
             marks[2] = BlockPos.containing(at.x + 5, 0, at.z + 5);

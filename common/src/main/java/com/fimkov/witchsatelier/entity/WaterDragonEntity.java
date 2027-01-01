@@ -164,12 +164,12 @@ public class WaterDragonEntity extends Entity {
                         v.x + random.nextGaussian() * 0.06, v.y * 0.5 - 0.05, v.z + random.nextGaussian() * 0.06);
             }
         }
-        if (since >= 0 && since < 30) {
+        if (since >= 0 && since < 40) {
             double r = WaterDragon.front(since);
-            for (int i = 0; i < 26; i++) {
+            for (int i = 0; i < 44; i++) {
                 double a = random.nextDouble() * Math.PI * 2, out = 0.1 + random.nextDouble() * 0.3;
                 Vec3 at = position().add(Math.cos(a) * r, 0.3, Math.sin(a) * r);
-                level().addAlwaysVisibleParticle(ElementLook.droplet(), true, at.x, at.y, at.z, Math.cos(a) * out, 0.25 + random.nextDouble() * 0.35, Math.sin(a) * out);
+                level().addAlwaysVisibleParticle(ElementLook.droplet(), true, at.x, at.y, at.z, Math.cos(a) * out, 0.35 + random.nextDouble() * 0.5, Math.sin(a) * out);
                 if (i % 3 == 0) level().addAlwaysVisibleParticle(Drawn.splash(), true, at.x, at.y, at.z, 0, 0.1, 0);
             }
             // the rest of it comes down where the head went in
