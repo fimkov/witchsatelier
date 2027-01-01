@@ -31,6 +31,11 @@ public final class ModComponents {
             COMPONENTS.registerComponentType("pen_look", b -> b.persistent(com.fimkov.witchsatelier.item.PenLook.CODEC)
                     .networkSynchronized(com.fimkov.witchsatelier.item.PenLook.STREAM_CODEC));
 
+    /** How a hat or a cloak from the tailor's table is cut. */
+    public static final Reg<DataComponentType<?>, DataComponentType<com.fimkov.witchsatelier.item.attire.Sewn>> SEWN =
+            COMPONENTS.registerComponentType("sewn", b -> b.persistent(com.fimkov.witchsatelier.item.attire.Sewn.CODEC)
+                    .networkSynchronized(com.fimkov.witchsatelier.item.attire.Sewn.STREAM_CODEC));
+
     public static final Reg<DataComponentType<?>, DataComponentType<LoadedInk>> INKWELL_INK =
             COMPONENTS.registerComponentType("inkwell_ink", b -> b.persistent(LoadedInk.CODEC).networkSynchronized(LoadedInk.STREAM_CODEC));
 

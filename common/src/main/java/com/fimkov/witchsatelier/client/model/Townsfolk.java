@@ -42,6 +42,7 @@ public final class Townsfolk {
     public static void forget() {
         TEMPLATES.values().forEach(NativeImage::close);
         TEMPLATES.clear();
+        SewnLook.forget();
         DRESSES.values().forEach(Townsfolk::release);
         DRESSES.clear();
     }
@@ -69,12 +70,16 @@ public final class Townsfolk {
         shut.add("mark_shut");
         body.addAll(over);
         shut.addAll(over);
-        d = new Dress(sew(l, body), sew(l, shut), sew(l, List.of("hat_" + l.hat() + "_" + l.hatPattern())), sew(l, List.of("cloak_" + l.cloak() + "_" + l.cloakPattern())), sew(l, List.of("props")));
+        int[] c = l.colours();
+        d = new Dress(sew(c, body), sew(c, shut), sew(c, List.of("hat_" + l.hat() + "_" + l.hatPattern())), sew(c, List.of("cloak_" + l.cloak() + "_" + l.cloakPattern())), sew(c, List.of("props")));
         DRESSES.put(l, d);
         return d;
     }
 
-    private static ResourceLocation sew(TownLook l, List<String> of) {
+    private static ResourceLocation sew(int[] colours, List<String> of) { return sew(colours, of, new TownsfolkData.Part[0]); }
+
+    /** The templates in these colours, one over another; what {@code tips} cover is all of it in the colour of the tip. */
+    static ResourceLocation sew(int[] colours, List<String> of, TownsfolkData.Part[] tips) {
         NativeImage im = new NativeImage(128, 64, true);
         for (String s : of) {
             NativeImage t = TEMPLATES.computeIfAbsent(s, Townsfolk::template);
@@ -83,7 +88,8 @@ public final class Townsfolk {
                 int p = t.getPixelRGBA(x, y);
                 if (p >>> 24 == 0) continue;
                 int m = p & 255;
-                if (m > 0 && m < TownLook.COLOURS) im.setPixelRGBA(x, y, dye(l.colours()[m], p >> 8 & 255));
+                for (TownsfolkData.Part q : tips) if (x >= q.u() && x < q.u() + 2 * (q.w() + q.d()) && y >= q.v() && y < q.v() + q.h() + q.d()) m = TownLook.TIP;
+                if (m > 0 && m < TownLook.COLOURS) im.setPixelRGBA(x, y, dye(colours[m], p >> 8 & 255));
             }
         }
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "dynamic/townsfolk_" + made++);
@@ -185,9 +191,11 @@ public final class Townsfolk {
 
     private static final Map<String, Shape> CLOAKS = new HashMap<>();
 
-    public static Shape cloakShape(TownLook l) {
+    public static Shape cloakShape(TownLook l) { return cloakShape(l.cloak()); }
+
+    static Shape cloakShape(String cut) {
         if (CLOAKS.isEmpty()) for (TownsfolkData.Cloak c : TownsfolkData.CLOAKS) CLOAKS.put(c.name(), c.shape());
-        return CLOAKS.get(l.cloak());
+        return CLOAKS.get(cut);
     }
 
     public static ModelPart cloak(TownLook l) { return MantleModels.build(cloakShape(l)).bakeRoot(); }
@@ -203,9 +211,14 @@ public final class Townsfolk {
     }
 
     /** The hat, a chain of storeys as {@link HatSway} moves them, its cuff round the forehead. */
-    public static ModelPart hat(TownLook l) {
-        TownsfolkData.Hat hat = TownsfolkData.HATS[0];
-        for (TownsfolkData.Hat h : TownsfolkData.HATS) if (h.name().equals(l.hat())) hat = h;
+    public static ModelPart hat(TownLook l) { return hat(hatOf(l.hat()), l.hatTip()); }
+
+    static TownsfolkData.Hat hatOf(String cut) {
+        for (TownsfolkData.Hat h : TownsfolkData.HATS) if (h.name().equals(cut)) return h;
+        return TownsfolkData.HATS[0];
+    }
+
+    static ModelPart hat(TownsfolkData.Hat hat, String top) {
         MeshDefinition mesh = bare();
         PartDefinition on = mesh.getRoot().getChild("head").addOrReplaceChild("hat_root", CubeListBuilder.create(), PartPose.offsetAndRotation(0, -7.4f, 0.2f, -0.06f, 0, 0)), tip = on;
         TownsfolkData.Tier[] tiers = hat.tiers();
@@ -217,15 +230,14 @@ public final class Townsfolk {
         int i = 0;
         for (TownsfolkData.Part p : hat.parts()) {
             boolean end = p.name().startsWith("tip_");
-            if (!end || p.name().equals("tip_" + l.hatTip())) put(end ? tip : on, p, p.name() + i++);
+            if (!end || p.name().equals("tip_" + top)) put(end ? tip : on, p, p.name() + i++);
         }
         return LayerDefinition.create(mesh, 128, 64).bakeRoot();
     }
 
     /** Of every storey of someone's hat its height, its width and how it leans on the one below, from the head up. */
     public static float[][] storeys(TownLook l) {
-        TownsfolkData.Hat hat = TownsfolkData.HATS[0];
-        for (TownsfolkData.Hat h : TownsfolkData.HATS) if (h.name().equals(l.hat())) hat = h;
+        TownsfolkData.Hat hat = hatOf(l.hat());
         float[][] out = new float[hat.tiers().length][];
         for (int i = 0; i < out.length; i++) { TownsfolkData.Tier t = hat.tiers()[i]; out[i] = new float[]{t.h(), t.w(), t.rx()}; }
         return out;

@@ -165,7 +165,7 @@ public final class StallRenderer implements BlockEntityRenderer<StallBlock.Entit
         ps.popPose();
         float k = head ? 0.5f : 0.36f;
         // a pointed cap sits on the crown, a mask comes down to the chin
-        boolean cap = s.is(com.fimkov.witchsatelier.registry.ModItems.APPRENTICE_HAT.get()) || s.is(com.fimkov.witchsatelier.registry.ModItems.WITCH_HAT.get());
+        boolean cap = s.is(com.fimkov.witchsatelier.item.attire.WitchAttire.POINTED_HATS);
         ps.translate(0, head ? 0.12 - (cap ? 1.8 : 1.42) * k : 0.02 - 0.3 * k, 0);
         ps.scale(k, k, k);
         Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(a).render(a, 180, 0, ps, buf, light);

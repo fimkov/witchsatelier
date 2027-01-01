@@ -37,7 +37,9 @@ public class WitchAttireItem extends ArmorItem {
 
         IGUIN_HAT(Type.HELMET, "stranger_hat"),
         IGUIN_CLOAK(Type.CHESTPLATE, "stranger_cloak"),
-        BOOTS(Type.BOOTS, null);
+        BOOTS(Type.BOOTS, null),
+        SEWN_HAT(Type.HELMET, null),
+        SEWN_CLOAK(Type.CHESTPLATE, null);
 
         public final Type type;
 

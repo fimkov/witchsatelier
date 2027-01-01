@@ -38,6 +38,7 @@
     "client.MinecraftFarHandsMixin",
     "client.BoltTrailMixin",
     "client.BoltFireMixin",
+    "client.CapeLayerMixin",
     "client.CameraMixin",
     "client.RenderTypeStateAccess",
     "client.CompositeStateAccess",

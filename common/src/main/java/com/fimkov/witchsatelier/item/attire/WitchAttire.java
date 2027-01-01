@@ -9,8 +9,10 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterial;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 
@@ -30,6 +32,9 @@ public final class WitchAttire {
             }),
             18, SoundEvents.ARMOR_EQUIP_LEATHER, () -> Ingredient.of(ItemTags.WOOL),
             List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "witch"))), 0f, 0f));
+
+    /** The pointed hats a witch is known by. */
+    public static final TagKey<Item> POINTED_HATS = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(WitchsAtelier.MODID, "pointed_hats"));
 
     public static Holder<ArmorMaterial> material() {
         return WITCH_CLOTH.holder();

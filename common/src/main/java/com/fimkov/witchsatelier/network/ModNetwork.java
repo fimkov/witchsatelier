@@ -145,6 +145,9 @@ public final class ModNetwork {
         r.playToServer(Payloads.PenAssemble.TYPE, Payloads.PenAssemble.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.PenMaking.assemble(sp, p.pos());
         });
+        r.playToServer(Payloads.TailorSew.TYPE, Payloads.TailorSew.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer sp) com.fimkov.witchsatelier.block.Tailoring.sew(sp, p.pos(), p.look(), p.alter());
+        });
         r.playToServer(Payloads.QuireCast.TYPE, Payloads.QuireCast.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer sp) PageService.handleQuireCast(sp, p.page());
         });
